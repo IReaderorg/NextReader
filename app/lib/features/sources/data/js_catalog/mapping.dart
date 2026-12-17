@@ -9,6 +9,17 @@ typedef CatalogPayload = ({
   RemoteBook? book,
 });
 
+typedef CatalogResult<T> = ({T value, Map<Uri, Uri> covers});
+
+void _remember(Map<Uri, Uri> covers, Source source, Uri book, Object? raw) {
+  if (raw is! String || covers.containsKey(book)) return;
+  try {
+    covers[book] = sourceCover(source, raw);
+  } on FormatException {
+    // Optional artwork must never prevent reading valid text.
+  }
+}
+
 enum KeyKind { book, chapter }
 
 const _badKey = SourceFailure(
@@ -82,19 +93,21 @@ String _label(Object? raw, {bool optional = false}) {
 final _unsafe = RegExp(r'[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]');
 final _space = RegExp(r'\s+');
 
-List<RemoteBook> decodeBooks(CatalogPayload payload) {
+CatalogResult<List<RemoteBook>> decodeBooks(CatalogPayload payload) {
+  final covers = <Uri, Uri>{};
   final records = payload.output['Books']! as List<Object?>;
   final books = <Uri, RemoteBook>{};
   for (final record in records) {
     final item = record! as Map<String, Object?>;
     final url = _identity(payload.source, KeyKind.book, item['path']);
     final title = _label(item['name']);
+    _remember(covers, payload.source, url, item['cover']);
     books.putIfAbsent(url, () => (url: url, title: title, author: ''));
   }
-  return books.values.toList(growable: false);
+  return (value: books.values.toList(growable: false), covers: covers);
 }
 
-BookDetails decodeDetails(CatalogPayload payload) {
+CatalogResult<BookDetails> decodeDetails(CatalogPayload payload) {
   final novel = payload.output['Novel']! as Map<String, Object?>;
   final book = payload.book!;
   final title = _label(novel['name']);
@@ -112,21 +125,26 @@ BookDetails decodeDetails(CatalogPayload payload) {
   if (chapters.isEmpty) {
     throw const SourceFailure('No readable chapters found.');
   }
+  final covers = <Uri, Uri>{};
+  _remember(covers, payload.source, book.url, novel['cover']);
   return (
-    book: (
-      url: book.url,
-      title: title,
-      author: author.isEmpty ? book.author : author,
+    covers: covers,
+    value: (
+      book: (
+        url: book.url,
+        title: title,
+        author: author.isEmpty ? book.author : author,
+      ),
+      summary: summary,
+      chapters: chapters.values.toList(growable: false),
     ),
-    summary: summary,
-    chapters: chapters.values.toList(growable: false),
   );
 }
 
-String decodeChapter(CatalogPayload payload) {
+CatalogResult<String> decodeChapter(CatalogPayload payload) {
   final text = sourceHtmlText(payload.output['Chapter']! as String);
   if (text.isEmpty) {
     throw const SourceFailure('No readable chapter text found.');
   }
-  return text;
+  return (value: text, covers: const <Uri, Uri>{});
 }

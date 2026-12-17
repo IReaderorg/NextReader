@@ -5,6 +5,9 @@ import 'script_files.dart';
 
 ScriptFiles createScriptFiles() => _UnsupportedFiles();
 
+Future<Uint8List> downloadScriptCover(Source source, Uri url) =>
+    Future.error(const SourceFailure('Script artwork requires a native host.'));
+
 final class _UnsupportedFiles implements ScriptFiles {
   Future<T> _unsupported<T>() => Future.error(
     const SourceFailure(

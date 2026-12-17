@@ -19,6 +19,8 @@ Call `execute(&plugin, operation, &limits, &cancellation, &mut broker)` on a sup
 
 Pages start at 1. Arguments are passed as values and paths are opaque. Treat all returned data as untrusted. Sanitize chapter HTML, strip scripts, block external subresources and validate cover URLs before any fetch. Do not pass returned markup into a privileged WebView.
 
+Both JavaScript interfaces can supply a cover on a listing or a book. The client resolves it against the first approved website. Only artwork on that same HTTPS origin is eligible. The image helper checks every direct connection and redirect using the public-address and TLS checks for publisher files. It rejects compressed bodies, unsupported media types, mismatched lengths and internal book keys. It accepts JPEG and PNG candidates up to 4 MiB. The worker supplies only a URL. A missing or rejected image leaves the book readable, and stale results are discarded when authorization changes.
+
 The shim includes promise-driven UTF-8 `fetch`, a small `Headers` interface, URL resolution and common `URLSearchParams` methods. It assumes the plugin bundles its own parsers. Browser DOM, Node, native loaders, external modules, persistent storage, binary responses, authentication, general timers, challenges and custom filter editing are outside this slice. A plugin relying on any of these may fail. The runtime defines no network, filesystem or process API.
 
 ### Limits

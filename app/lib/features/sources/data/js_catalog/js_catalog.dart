@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/registry.dart';
 import '../../domain/source.dart';
+import '../html_catalog.dart' show CoverCandidate;
 import '../js_worker/js_worker.dart';
 import 'mapping.dart';
 
@@ -14,11 +15,13 @@ final class JsCatalog implements OrderedCatalog {
     required this.registry,
     required this.worker,
     required this.readScript,
+    this.onCover,
   }) {
     _changes = registry.changes.listen((_) => _invalidate());
   }
 
   final SourceRegistry registry;
+  final CoverCandidate? onCover;
   final JsWorker worker;
   final Future<String> Function(Source) readScript;
   late final StreamSubscription<void> _changes;
@@ -71,7 +74,7 @@ final class JsCatalog implements OrderedCatalog {
   Future<T> _request<T>(
     Source source,
     JsOperation operation,
-    T Function(CatalogPayload) decode, {
+    CatalogResult<T> Function(CatalogPayload) decode, {
     RemoteBook? book,
   }) async {
     try {
@@ -126,13 +129,19 @@ final class JsCatalog implements OrderedCatalog {
         recheck();
         if (result['type'] == 'error') throw _failure(result['error']);
         final output = result['output']! as Map<String, Object?>;
-        final T value = await compute<CatalogPayload, T>(decode, (
-          source: source,
-          output: output,
-          book: book,
-        ), debugLabel: 'Read source catalog');
+        final decoded = await compute<CatalogPayload, CatalogResult<T>>(
+          decode,
+          (source: source, output: output, book: book),
+          debugLabel: 'Read source catalog',
+        );
         recheck();
-        return value;
+        final remember = onCover;
+        if (remember != null) {
+          for (final candidate in decoded.covers.entries) {
+            remember(source, candidate.key, candidate.value);
+          }
+        }
+        return decoded.value;
       } finally {
         _jobs.remove(job);
       }

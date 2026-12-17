@@ -24,10 +24,9 @@ final class SourceCovers {
   int _loading = 0;
 
   void remember(Source source, Uri book, Uri image) {
-    if (source.script != null) return;
     try {
       final key = (source.id, sourceUrl(book.toString(), origin: source.base));
-      final safe = sourceUrl(image.toString(), origin: source.base);
+      final safe = sourceCover(source, image.toString());
       _candidates.remove(key);
       if (_candidates.length >= 256) _candidates.remove(_candidates.keys.first);
       _candidates[key] = (source: source, image: safe);
@@ -104,7 +103,7 @@ final class SourceCovers {
   }
 
   Future<Uint8List?> fetch(Source source, Uri image) async {
-    final uri = sourceUrl(image.toString(), origin: source.base);
+    final uri = sourceCover(source, image.toString());
     final data = await _load(source, uri);
     return data.isEmpty || data.length > 4 * 1024 * 1024 ? null : data;
   }

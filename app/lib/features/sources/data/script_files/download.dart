@@ -6,6 +6,7 @@ import '../../../../shared/data/bounded_bytes.dart';
 import '../../domain/source.dart';
 import '../js_worker/codec.dart' show publicEndpoint;
 import '../js_worker/network.dart' show readPinnedDocument;
+import '../source_image.dart';
 import 'verification.dart';
 
 typedef ScriptPage = ({
@@ -49,15 +50,16 @@ const _types = {
   'text/plain',
 };
 
-void _validateHeaders(ScriptPage page) {
+void _validateHeaders(ScriptPage page, int limit, bool image) {
   if (page.status != 200) {
     throw SourceFailure('The publisher returned HTTP ${page.status}.');
   }
   if (page.type == null ||
-      page.length > ScriptIdentity.maxBytes ||
+      page.length > limit ||
       (page.encoding != null && page.encoding!.toLowerCase() != 'identity')) {
     throw badScript;
   }
+  if (image) return;
   final type = ContentType.parse(page.type!);
   final charset = type.charset?.toLowerCase();
   if (!_types.contains(type.mimeType.toLowerCase()) ||
@@ -66,12 +68,31 @@ void _validateHeaders(ScriptPage page) {
   }
 }
 
-Future<Uint8List> downloadScript(Uri requested, VisitScriptPage visit) async {
+Future<Uint8List> downloadScript(Uri requested, VisitScriptPage visit) =>
+    _download(requested, visit);
+
+Future<Uint8List> downloadScriptCover(
+  Source source,
+  Uri image, {
+  VisitScriptPage visit = visitScriptPage,
+}) => _download(image, visit, artwork: source);
+
+/// Both publisher downloads and optional script artwork receive a fresh TLS
+/// connection with a pinned peer and a single deadline across same-site hops.
+Future<Uint8List> _download(
+  Uri requested,
+  VisitScriptPage visit, {
+  Source? artwork,
+}) async {
   final clock = Stopwatch()..start();
-  const total = Duration(seconds: 18);
+  final total = Duration(seconds: artwork == null ? 18 : 5);
+  final limit = artwork == null ? ScriptIdentity.maxBytes : maxCoverBytes;
   final seen = <Uri>{};
   try {
-    final original = publicEndpoint(requested.toString());
+    Uri endpoint(Uri uri) => artwork == null
+        ? publicEndpoint(uri.toString())
+        : sourceCover(artwork, uri.toString());
+    final original = endpoint(requested);
     var current = original;
     while (seen.length <= 3 && seen.add(current)) {
       final remaining = total - clock.elapsed;
@@ -84,20 +105,20 @@ Future<Uint8List> downloadScript(Uri requested, VisitScriptPage visit) async {
             throw badScript;
           }
           final next = sourceUrl(location, base: current, origin: original);
-          redirect = publicEndpoint(next.toString());
+          redirect = endpoint(next);
           return null;
         }
-        _validateHeaders(page);
+        _validateHeaders(page, limit, artwork != null);
         final bytes = await readBoundedBytes(
           page.body,
-          maxBytes: ScriptIdentity.maxBytes,
+          maxBytes: limit,
           overflow: badScript,
         );
         if (page.length >= 0 && bytes.length != page.length) throw badScript;
-        return bytes;
+        return artwork == null ? bytes : checkCover(bytes, page.type);
       }).timeout(remaining);
       if (bytes != null) {
-        await decodeScript(bytes);
+        if (artwork == null) await decodeScript(bytes);
         return bytes;
       }
       current = redirect ?? (throw badScript);

@@ -27,6 +27,31 @@ Uri scriptEndpoint(String raw, {bool grant = false}) {
   return uri;
 }
 
+/// A book identity can contain opaque extension keys. It must never become
+/// an image request, even via a relative URL or an encoded path separator.
+Uri sourceCover(Source source, String raw) {
+  if (source.script == null) return sourceUrl(raw, origin: source.base);
+  const invalid = FormatException('Unapproved extension image.');
+  if (raw.isEmpty ||
+      raw.length > 4096 ||
+      RegExp(r'[\s\\#\x00-\x1f\x7f]').hasMatch(raw)) {
+    throw invalid;
+  }
+  final uri = scriptEndpoint(source.base.resolve(raw).toString());
+  if (uri.origin != source.base.origin ||
+      !source.script!.origins.contains(uri.origin) ||
+      uri.pathSegments.any(
+        (segment) =>
+            segment == '.nextreader' ||
+            segment.contains('/') ||
+            segment.contains('\\') ||
+            segment.contains('%'),
+      )) {
+    throw invalid;
+  }
+  return uri;
+}
+
 /// Immutable authority for one reviewed script. Never parsed from repository JSON.
 final class ScriptIdentity {
   ScriptIdentity({

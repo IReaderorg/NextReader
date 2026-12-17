@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/sources/data/script_files/native.dart';
+import 'package:nextreader/features/sources/data/script_files/download.dart'
+    show downloadScriptCover;
 import 'package:nextreader/features/sources/data/script_files/script_files.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:path/path.dart' as path;
@@ -80,6 +82,51 @@ void main() {
   tearDown(() async {
     expect(path.basename(support.path), startsWith('nextreader-scripts-test-'));
     await support.delete(recursive: true);
+  });
+
+  test('script images stay on the approved origin and share the pinned direct GET, bounds and raster checks', () async {
+    final source = _source(identity);
+    final image = source.base.resolve('/covers/1');
+    final jpeg = [255, 216, 255, 224];
+    Future<Uint8List> fetch(Uri uri) => downloadScriptCover(
+      source,
+      uri,
+      visit: (url, remaining, read) {
+        calls.add(url);
+        expect(remaining.inMilliseconds, inInclusiveRange(1, 5000));
+        return read(route(url));
+      },
+    );
+    route = (url) => url == image
+        ? _page(status: 302, location: '1.jpg')
+        : _page(type: 'image/jpeg', length: 4, chunks: [jpeg]);
+    expect(await fetch(image), jpeg);
+    expect(calls, [image, image.resolve('1.jpg')]);
+    for (final page in [
+      _page(status: 302, location: 'https://img.example.org/c.jpg'),
+      _page(status: 302, location: '/.nextreader/ln1/secret'),
+      _page(status: 302, location: '/covers/1'),
+      _page(status: 403, type: 'image/jpeg', chunks: [jpeg]),
+      _page(type: 'image/svg+xml', chunks: [jpeg]),
+      _page(type: 'image/png', chunks: [jpeg]),
+      _page(type: 'image/jpeg', encoding: 'gzip', chunks: [jpeg]),
+      _page(type: 'image/jpeg', length: 5, chunks: [jpeg]),
+      _page(type: 'image/jpeg', length: 4194305, chunks: [jpeg]),
+      _page(type: 'image/jpeg', chunks: [jpeg, Uint8List(4194304)]),
+    ]) {
+      calls.clear();
+      route = (_) => page;
+      await expectLater(fetch(image), failed);
+      expect(calls, [image]);
+    }
+    calls.clear();
+    await expectLater(fetch(_origin), failed);
+    await expectLater(
+      fetch(source.base.resolve('/.nextreader/ln1/secret')),
+      failed,
+    );
+    expect(calls, isEmpty);
+    expect(diskAccesses, 0);
   });
 
   test('SHA-256 uses lowercase hex and exact original UTF-8 bytes', () async {

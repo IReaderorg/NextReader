@@ -51,6 +51,7 @@ final Catalog catalog = SourceCatalog(
   scripts: JsCatalog(
     registry: sourceRegistry,
     worker: _jsWorker,
+    onCover: sourceCovers.remember,
     readScript: _scriptFiles.readScript,
   ),
 );

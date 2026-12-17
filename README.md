@@ -29,7 +29,11 @@ The browser preview uses an in-memory shelf for development. Browser reloads dis
 - In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or a [NextReader .nrb backup](docs/backup.md). Backups are unencrypted.
 - In **Sources → Extensions**, choose **Add source** to review supported indexes, files or pasted JSON. The [source format](docs/source-format.md) and [compatibility matrix](docs/extension-compatibility.md) describe supported formats and exact versions. The app uses the exact [reviewed edition](docs/source-ports.md) for an eligible APK or JAR listing. It does not execute the binary. Other editions may appear for reference.
 - For a supported LNReader or IReader JavaScript entry, expand it, choose **Review extension** and download the file for review. Check the publisher, fingerprint and website list. Only approve websites you trust. Removing an extension revokes its access and leaves downloaded chapters available.
-- Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books.
+- Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
+
+## Privacy and reading preferences
+
+Use [Security & Privacy](docs/privacy.md) to set a PIN, a password, optional device authentication, a timeout or screenshot protection. Use [Typography](docs/reader.md) to import a trusted TTF or OTF file. The [listening player](docs/speech.md) can use a separate layout, jump to a chapter or switch between available text variants.
 
 ## Sources, downloads and reading
 

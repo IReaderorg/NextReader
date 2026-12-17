@@ -7,6 +7,10 @@ import 'package:http/http.dart' as http;
 import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
+import 'source_image.dart';
+import 'script_files/stub.dart'
+    if (dart.library.io) 'script_files/download.dart'
+    show downloadScriptCover;
 import 'ports/madara.dart';
 import 'ports/kays_translations.dart';
 import 'ports/wuxia_site_co.dart';
@@ -32,23 +36,11 @@ class SourceHttp {
       _request(uri, source, limit, _text);
 
   Future<Uint8List> getImage(Uri uri, {required Source source}) =>
-      _request(uri, source, 4 * 1024 * 1024, _cover);
+      source.script == null
+      ? _request(uri, source, maxCoverBytes, checkCover)
+      : downloadScriptCover(source, uri);
 
   static String _text(Uint8List data, String? type) => utf8.decode(data);
-
-  static Uint8List _cover(Uint8List data, String? type) {
-    final magic = switch (type?.split(';').first.trim().toLowerCase()) {
-      'image/jpeg' => const [255, 216, 255],
-      'image/png' => const [137, 80, 78, 71, 13, 10, 26, 10],
-      _ => const <int>[],
-    };
-    if (magic.isEmpty ||
-        data.length < magic.length ||
-        magic.indexed.any((e) => data[e.$1] != e.$2)) {
-      throw const SourceFailure('Use a JPEG or PNG cover.');
-    }
-    return data;
-  }
 
   /// Only a reviewed listing may choose a field, page and endpoint.
   Future<String> postListing(
