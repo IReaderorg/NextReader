@@ -19,7 +19,7 @@ Preview verifies the entire file and reads the destination without writing to it
 
 Applying verifies the file again and checks for duplicates under a SQLite write lock. If the file or destination changed after preview, the counts can change. All imported records and links commit together. Any failed insert rolls back the merge. You can retry without clearing the library.
 
-Matching uses the same digest as normal import. Two books with the same title and different chapter text can coexist. Local books use title, author, chapter headings and text. IReader books use source ID and book key. Linked books use a separate identity based on the exact source ID and canonical book URL. Existing matches keep their content, reading positions, bookmarks, notes, favorites and memberships. Annotations are imported only for books that are being added. A repeated entry in the file is skipped after its first occurrence. Collections with identical names are reused. An IReader record with no chapters stays off the shelf until an import supplies its chapters.
+Matching uses the same digest as normal import. Two books with the same title and different chapter text can coexist. Local books use title, author, chapter headings and text. IReader books use source ID and book key. Linked books use a separate identity based on the exact source ID and canonical book URL. A [reconnected IReader book](legacy-import.md#reconnecting-a-restored-book) matches either its original IReader identity or its active linked identity. Existing matches keep their content, reading positions, bookmarks, notes, favorites and memberships. Annotations are imported only for books that are being added. A repeated entry in the file is skipped after its first occurrence. Collections with identical names are reused. An IReader record with no chapters stays off the shelf until an import supplies its chapters.
 
 ## Linked books
 
@@ -28,6 +28,10 @@ A linked book can be on the shelf before any text has been downloaded. Restoring
 Refreshing updates the metadata and chapter names. Existing chapter URLs keep their positions, downloads, bookmarks and read state. New URLs are appended in source order. A chapter omitted by the source remains in the library. Evicting one downloaded chapter clears only its offline text.
 
 The engine accepts HTTPS URLs on the default port. Chapter URLs must share the book origin. Fragments, user credentials, IP addresses, single-label hosts and reserved local suffixes are rejected. The engine validates these keys without resolving DNS. Query strings are part of the identity and may contain sensitive data, so keep backups private. IReader imports retain their original keys separately. A numeric source ID or a matching title alone cannot establish a safe match to an installed source.
+
+After changing sources, a book can have both linked and unlinked chapters. Each linked chapter retains its own local position, even when the source lists chapters in a different order. Restoring preserves the active chapter links, original IReader keys and detached chapter data. The previous link set used for one-step undo stays on the original device.
+
+Remote covers use the same stored image field as imported books. New remote covers must be static JPEG or PNG images from the active source's approved HTTPS origin. The engine checks the source revision after decoding. A failed replacement keeps the previous cover. Archives include the image bytes and restore them offline.
 
 ## Highlights and notes
 
@@ -39,7 +43,7 @@ Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an
 
 ## Format and limits
 
-Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. A library with annotations uses `0x03`. A library without annotations uses `0x02` for linked books and `0x01` otherwise. NextReader accepts all three versions. Older versions can reject files containing features they cannot preserve. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters and annotation records. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs` and `engine/src/data/backup/annotations.rs`.
+Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. A library with a source migration uses `0x04` to preserve both identities and chapters without active links. Otherwise, annotations use `0x03`, linked books use `0x02` and other libraries use `0x01`. NextReader accepts all four versions. Older versions can reject files containing features they cannot preserve. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters and annotation records. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs` and `engine/src/data/backup/annotations.rs`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -54,7 +58,9 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Encoded annotation record | 25 KiB |
 | Collections and memberships | 10,000 and 250,000 |
 | Encoded book record including cover | 12 MiB |
-| Cover | 8 MiB |
+| Imported cover | 8 MiB |
+| New remote cover | 4 MiB encoded, 4,096 pixels per side and 16 MiB decoded |
+| Combined linked covers when saving a remote image | 128 MiB |
 | Encoded chapter record | 33 MiB |
 | Encoded pending IReader record | 2 MiB |
 | Linked chapter text | 8 MiB per chapter |
@@ -63,4 +69,4 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 
 Oversized libraries fail as a whole. Keep the original library until you have checked the restored one.
 
-From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test restore --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.
+From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test migration --test restore --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.

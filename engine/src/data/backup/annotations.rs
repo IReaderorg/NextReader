@@ -65,6 +65,7 @@ impl BackupAnnotation {
 pub(super) fn validate(
     marks: &[BackupAnnotation],
     chapters: &[BackupChapter],
+    migrated: bool,
 ) -> Result<(), String> {
     let mut previous = None;
     let mut digest = None;
@@ -105,8 +106,8 @@ pub(super) fn validate(
             if prefix != mark.prefix || suffix != mark.suffix {
                 return Err(INVALID.into());
             }
-        } else if chapter.link_url.is_none() {
-            // Only linked chapters may change text or become unavailable.
+        } else if chapter.link_url.is_none() && !migrated {
+            // A migrated chapter may have changed before it was detached.
             return Err(INVALID.into());
         }
     }

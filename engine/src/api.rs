@@ -214,3 +214,83 @@ pub fn batch_chapters(
 pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32, String> {
     annotations::evict_chapters(&mut crate::data::annotations::open(&db)?, book_id, &urls)
 }
+
+use crate::domain::migration::{self, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan};
+
+pub fn migration_origin(db: String, book_id: u32) -> Result<Option<MigrationOrigin>, String> {
+    migration::migration_origin(&mut crate::data::migration::open(&db)?, book_id)
+}
+pub fn linked_state(db: String, book_id: u32) -> Result<Option<LinkedState>, String> {
+    migration::linked_state(&mut crate::data::migration::open(&db)?, book_id)
+}
+pub fn preview_migration(db: String, draft: MigrationDraft) -> Result<MigrationPlan, String> {
+    migration::preview_migration(&mut crate::data::migration::open(&db)?, draft)
+}
+pub fn apply_migration(
+    db: String,
+    draft: MigrationDraft,
+    token: String,
+) -> Result<BookSummary, String> {
+    migration::apply_migration(&mut crate::data::migration::open(&db)?, draft, &token)
+}
+pub fn undo_migration(db: String, book_id: u32, revision: u32) -> Result<BookSummary, String> {
+    migration::undo_migration(&mut crate::data::migration::open(&db)?, book_id, revision)
+}
+pub fn store_linked_download(
+    db: String,
+    book_id: u32,
+    revision: u32,
+    index: u32,
+    url: String,
+    text: String,
+) -> Result<(), String> {
+    migration::store_linked_download(
+        &mut crate::data::migration::open(&db)?,
+        book_id,
+        revision,
+        index,
+        &url,
+        &text,
+    )
+}
+pub fn refresh_linked_book(
+    db: String,
+    book_id: u32,
+    revision: u32,
+    details: LinkedDetails,
+) -> Result<BookSummary, String> {
+    migration::refresh_linked_book(
+        &mut crate::data::migration::open(&db)?,
+        book_id,
+        revision,
+        details,
+    )
+}
+pub fn evict_linked_chapters(
+    db: String,
+    book_id: u32,
+    revision: u32,
+    urls: Vec<String>,
+) -> Result<u32, String> {
+    migration::evict_linked_chapters(
+        &mut crate::data::migration::open(&db)?,
+        book_id,
+        revision,
+        &urls,
+    )
+}
+pub fn save_linked_cover(
+    db: String,
+    book_id: u32,
+    revision: u32,
+    url: String,
+    bytes: Vec<u8>,
+) -> Result<BookSummary, String> {
+    migration::save_linked_cover(
+        &mut crate::data::migration::open(&db)?,
+        book_id,
+        revision,
+        &url,
+        &bytes,
+    )
+}

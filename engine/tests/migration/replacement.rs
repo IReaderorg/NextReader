@@ -1,0 +1,477 @@
+use nextreader_engine::{
+    api,
+    data::migration::open,
+    domain::{
+        linked::{LinkedChapter, LinkedDetails},
+        migration::{
+            MigrationDraft, apply_migration, linked_state, migration_origin, preview_migration,
+            undo_migration,
+        },
+    },
+};
+
+fn details(host: &str, rows: &[(&str, &str)]) -> LinkedDetails {
+    LinkedDetails {
+        source_id: format!("reader:{host}"),
+        book_url: format!("https://{host}.example/book"),
+        title: "Sea".into(),
+        author: "River".into(),
+        synopsis: "Notes".into(),
+        chapters: rows
+            .iter()
+            .map(|(path, title)| LinkedChapter {
+                url: format!("https://{host}.example/{path}"),
+                title: (*title).into(),
+            })
+            .collect(),
+    }
+}
+
+fn seed() -> (tempfile::TempDir, String, u32) {
+    let tmp = tempfile::tempdir().expect("workspace");
+    let db = tmp.path().join("library.db").display().to_string();
+    let saved = api::link_source_book(
+        db.clone(),
+        details(
+            "first",
+            &[
+                ("one", "Opening"),
+                ("two", "An interlude"),
+                ("end", "Closing"),
+            ],
+        ),
+    )
+    .expect("initial link");
+    api::store_download(
+        db.clone(),
+        saved.id,
+        "https://first.example/two".into(),
+        "Quiet sea.".into(),
+    )
+    .expect("old chapter");
+    api::bookmark(db.clone(), saved.id, 1, true).expect("bookmark");
+    api::set_position(db.clone(), saved.id, 1, 0.67).expect("position");
+    (tmp, db, saved.id)
+}
+
+fn replacement(book_id: u32) -> MigrationDraft {
+    MigrationDraft {
+        book_id,
+        target: details(
+            "other",
+            &[("c", "Closing"), ("a", " OPENING "), ("extra", "Epilogue")],
+        ),
+        choices: vec![],
+    }
+}
+
+#[test]
+fn review_does_not_mutate_and_sparse_replacement_preserves_chapter_ordinals() {
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("migration");
+    let old = linked_state(&mut repo, id)
+        .expect("lookup")
+        .expect("linked");
+    let draft = replacement(id);
+    let review = preview_migration(&mut repo, draft.clone()).expect("review");
+    assert_eq!((review.matched, review.unmatched), (2, 1));
+    assert_eq!(review.append, [2]);
+    assert_eq!(
+        review
+            .rows
+            .iter()
+            .map(|r| (r.index, r.target_index, r.reason.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (0, Some(1), "title"),
+            (1, None, "unmatched"),
+            (2, Some(0), "title")
+        ]
+    );
+    assert!(review.rows[1].available && review.rows[1].bookmarked);
+    assert_eq!(
+        linked_state(&mut repo, id).expect("unmodified").as_ref(),
+        Some(&old)
+    );
+
+    let result = apply_migration(&mut repo, draft.clone(), &review.token).expect("apply");
+    assert_eq!(
+        (
+            result.id,
+            result.chapter_count,
+            result.chapter,
+            result.progress,
+            result.downloaded
+        ),
+        (id, 4, 1, 0.67, 1)
+    );
+    let active = linked_state(&mut repo, id)
+        .expect("lookup")
+        .expect("active");
+    assert_eq!(active.ordinals, [0, 2, 3]);
+    assert_eq!(active.details.chapters[0].url, "https://other.example/a");
+    assert_eq!(active.details.chapters[1].url, "https://other.example/c");
+    assert!(active.revision > old.revision);
+    assert!(api::contents(db.clone(), id).expect("chapters")[1].bookmarked);
+    assert_eq!(
+        api::read_chapter(db.clone(), id, 1).expect("cached").text,
+        "Quiet sea."
+    );
+    assert!(apply_migration(&mut repo, draft, &review.token).is_err());
+    assert!(
+        migration_origin(&mut repo, id)
+            .expect("origin")
+            .expect("book")
+            .can_undo
+    );
+
+    let restored = undo_migration(&mut repo, id, active.revision).expect("undo");
+    assert_eq!((restored.id, restored.chapter_count), (id, 4));
+    let prior = linked_state(&mut repo, id)
+        .expect("lookup")
+        .expect("previous");
+    assert_eq!(prior.details, old.details);
+    assert_eq!(prior.ordinals, old.ordinals);
+    assert!(prior.revision > active.revision);
+    assert!(undo_migration(&mut repo, id, prior.revision).is_err());
+}
+
+#[test]
+fn guarded_operations_reject_stale_callbacks_and_refresh_appends_after_all_ordinals() {
+    use nextreader_engine::domain::migration::{
+        evict_linked_chapters, refresh_linked_book, store_linked_download,
+    };
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("repo");
+    let old = linked_state(&mut repo, id).expect("before").expect("old");
+    let draft = replacement(id);
+    let plan = preview_migration(&mut repo, draft.clone()).expect("preview");
+    apply_migration(&mut repo, draft, &plan.token).expect("apply");
+    let active = linked_state(&mut repo, id).expect("after").expect("new");
+    let rev = active.revision;
+    let remote = &active.details.chapters[1].url;
+    assert!(store_linked_download(&mut repo, id, old.revision, 2, remote, "stale").is_err());
+    assert!(store_linked_download(&mut repo, id, rev, 1, remote, "wrong index").is_err());
+    assert!(refresh_linked_book(&mut repo, id, old.revision, old.details.clone()).is_err());
+    assert!(refresh_linked_book(&mut repo, id, rev, old.details.clone()).is_err());
+    assert_eq!(api::list_books(db.clone()).expect("shelf").len(), 1);
+    store_linked_download(&mut repo, id, rev, 2, remote, "New text.").expect("fill correct index");
+    assert!(
+        evict_linked_chapters(&mut repo, id, old.revision, std::slice::from_ref(remote)).is_err()
+    );
+    assert!(
+        evict_linked_chapters(
+            &mut repo,
+            id,
+            rev,
+            &[remote.clone(), "https://other.example/missing".into()]
+        )
+        .is_err()
+    );
+    let more = details("other", &[("d", "Afterword"), ("c", "Closing again")]);
+    let summary = refresh_linked_book(&mut repo, id, rev, more).expect("refresh");
+    assert_eq!((summary.chapter_count, summary.downloaded), (5, 2));
+    assert_eq!(
+        api::read_chapter(db.clone(), id, 2).expect("retained").text,
+        "New text."
+    );
+    assert_eq!(
+        linked_state(&mut repo, id)
+            .expect("lookup")
+            .expect("active")
+            .ordinals,
+        [0, 2, 3, 4]
+    );
+    assert_eq!(
+        evict_linked_chapters(&mut repo, id, rev, &[remote.clone(), remote.clone()])
+            .expect("evict"),
+        1
+    );
+    assert!(api::read_chapter(db.clone(), id, 2).is_err());
+    undo_migration(&mut repo, id, rev).expect("undo");
+    assert!(
+        store_linked_download(
+            &mut repo,
+            id,
+            old.revision,
+            1,
+            &old.details.chapters[1].url,
+            "late old response"
+        )
+        .is_err()
+    );
+    assert_eq!(
+        api::read_chapter(db, id, 1).expect("original").text,
+        "Quiet sea."
+    );
+}
+
+#[test]
+fn stale_or_ambiguous_manual_choices_and_unsafe_targets_never_replace_the_original() {
+    use nextreader_engine::domain::migration::MigrationChoice;
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("repo");
+    let old = linked_state(&mut repo, id).expect("before");
+    let mut draft = replacement(id);
+    draft.target.chapters[2].title = "Opening".into();
+    let review = preview_migration(&mut repo, draft.clone()).expect("review");
+    assert_eq!(review.rows[0].reason, "ambiguous");
+    assert_eq!(review.rows[0].target_index, None);
+    draft.choices = vec![MigrationChoice {
+        index: 0,
+        target_index: Some(1),
+    }];
+    let confirmed = preview_migration(&mut repo, draft.clone()).expect("override");
+    assert!(apply_migration(&mut repo, draft.clone(), &review.token).is_err());
+    for (index, target_index) in [(0, None), (1, Some(1)), (3, Some(2)), (2, Some(15))] {
+        let mut invalid = draft.clone();
+        invalid.choices.push(MigrationChoice {
+            index,
+            target_index,
+        });
+        assert!(preview_migration(&mut repo, invalid).is_err());
+    }
+    for url in [
+        "https://other.example/a",
+        "https://a.example/other",
+        "http://other.example/",
+        "https://user@other.example/a",
+        "https://other.example/c#fragment",
+        "https://127.0.0.1/data",
+    ] {
+        let mut invalid = draft.clone();
+        invalid.target.chapters[0].url = url.into();
+        assert!(preview_migration(&mut repo, invalid).is_err());
+    }
+    let mut changed = draft.clone();
+    changed.target.chapters[0].title = "Edited".into();
+    assert!(apply_migration(&mut repo, changed, &confirmed.token).is_err());
+    api::bookmark(db.clone(), id, 0, true).expect("saved since review");
+    assert!(apply_migration(&mut repo, draft.clone(), &confirmed.token).is_err());
+    api::link_source_book(db, draft.target.clone()).expect("already saved elsewhere");
+    assert!(preview_migration(&mut repo, draft).is_err());
+    assert_eq!(linked_state(&mut repo, id).expect("unchanged"), old);
+}
+
+#[test]
+fn failed_inspection_creates_no_file_and_failed_apply_rolls_back_every_mapping() {
+    let (dir, db, id) = seed();
+    let missing = dir.path().join("absent.db");
+    let mut empty = open(&missing.display().to_string()).expect("configure");
+    let draft = replacement(id);
+    assert!(preview_migration(&mut empty, draft.clone()).is_err());
+    assert!(!missing.exists());
+    let mut repo = open(&db).expect("repo");
+    let old = linked_state(&mut repo, id).expect("before");
+    let preview = preview_migration(&mut repo, draft.clone()).expect("review");
+    let conn = rusqlite::Connection::open(&db).expect("database");
+    conn.execute_batch(
+        "CREATE TRIGGER fail_mapping BEFORE INSERT ON linked_chapters
+        WHEN NEW.ordinal=3 BEGIN SELECT RAISE(ABORT,'late failure'); END;",
+    )
+    .expect("abort");
+    assert!(apply_migration(&mut repo, draft.clone(), &preview.token).is_err());
+    assert_eq!(linked_state(&mut repo, id).expect("untouched"), old);
+    assert_eq!(api::contents(db.clone(), id).expect("toc").len(), 3);
+    assert!(
+        !migration_origin(&mut repo, id)
+            .expect("lookup")
+            .expect("source")
+            .can_undo
+    );
+    conn.execute_batch("DROP TRIGGER fail_mapping")
+        .expect("release");
+    let sync = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let attempts = [0, 1].map(|_| {
+        let sync = sync.clone();
+        let db = db.clone();
+        let token = preview.token.clone();
+        let draft = draft.clone();
+        std::thread::spawn(move || {
+            let mut client = open(&db).expect("writer");
+            sync.wait();
+            apply_migration(&mut client, draft, &token).is_ok()
+        })
+    });
+    assert_eq!(
+        attempts
+            .into_iter()
+            .map(|t| t.join().expect("writer") as u32)
+            .sum::<u32>(),
+        1
+    );
+    let active = linked_state(&mut repo, id).expect("after").expect("active");
+    api::link_source_book(db, old.expect("linked").details)
+        .expect("previous now owned by another book");
+    assert!(undo_migration(&mut repo, id, active.revision).is_err());
+    assert_eq!(
+        linked_state(&mut repo, id).expect("still active"),
+        Some(active)
+    );
+}
+
+#[test]
+fn remote_covers_are_limited_to_checked_still_images_on_the_current_source() {
+    use image::{DynamicImage, ImageFormat};
+    use nextreader_engine::domain::migration::save_linked_cover;
+    let (tmp, db, id) = seed();
+    let mut repo = open(&db).expect("repo");
+    let initial = linked_state(&mut repo, id).expect("link").expect("linked");
+    let revision = initial.revision;
+    let url = "https://first.example/cover";
+    let encode = |image: DynamicImage, format| {
+        let mut buffer = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut buffer, format).expect("image fixture");
+        buffer.into_inner()
+    };
+    let jpg = encode(DynamicImage::new_rgb8(4, 6), ImageFormat::Jpeg);
+    let png = encode(DynamicImage::new_rgba8(4, 6), ImageFormat::Png);
+    for bytes in [&jpg, &png] {
+        assert!(
+            save_linked_cover(&mut repo, id, revision, url, bytes)
+                .expect("cover")
+                .has_cover
+        );
+        assert_eq!(
+            api::cover(db.clone(), id).expect("stored").as_deref(),
+            Some(bytes.as_slice())
+        );
+    }
+    for invalid in [
+        "https://not-first.example/cover",
+        "http://first.example/cover",
+        "https://first.example/cover#hidden",
+    ] {
+        assert!(save_linked_cover(&mut repo, id, revision, invalid, &jpg).is_err());
+    }
+    for bytes in [
+        b"<svg>bad</svg>".to_vec(),
+        jpg[..jpg.len() / 2].to_vec(),
+        png[..25].to_vec(),
+        vec![0; 4 * 1024 * 1024 + 1],
+        encode(DynamicImage::new_rgb8(4097, 1), ImageFormat::Png),
+        encode(DynamicImage::new_rgba8(2048, 2049), ImageFormat::Png),
+    ] {
+        assert!(save_linked_cover(&mut repo, id, revision, url, &bytes).is_err());
+    }
+    let draft = replacement(id);
+    let review = preview_migration(&mut repo, draft.clone()).expect("review");
+    apply_migration(&mut repo, draft, &review.token).expect("switch");
+    assert!(
+        save_linked_cover(&mut repo, id, revision, "https://other.example/cover", &jpg).is_err()
+    );
+    assert_eq!(
+        api::cover(db.clone(), id).expect("still original"),
+        Some(png.clone())
+    );
+    let backup = tmp.path().join("covers.nrb").display().to_string();
+    std::fs::write(&backup, api::backup_library(db).expect("backup")).expect("file");
+    let target = tmp.path().join("copy.db").display().to_string();
+    api::restore_backup(target.clone(), backup, true).expect("restore");
+    assert_eq!(api::cover(target, id).expect("restored"), Some(png));
+}
+
+#[test]
+fn old_calls_cannot_change_reused_urls_and_explicit_add_keeps_the_existing_migrated_book() {
+    use nextreader_engine::{
+        data::{annotations, linked},
+        domain::{
+            annotations::evict_chapters,
+            linked::{LinkedRepository, evict_download, save_download},
+            migration::store_linked_download,
+        },
+    };
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("repo");
+    let draft = replacement(id);
+    let review = preview_migration(&mut repo, draft.clone()).expect("review");
+    apply_migration(&mut repo, draft.clone(), &review.token).expect("switch");
+    let active = linked_state(&mut repo, id).expect("after").expect("active");
+    let mut old = linked::open(&db).expect("legacy interface");
+    assert!(
+        old.linked_details(id).is_err(),
+        "sparse mappings require explicit ordinals"
+    );
+    let saved = api::link_source_book(db.clone(), draft.target).expect("explicit add again");
+    assert_eq!((saved.id, saved.chapter_count), (id, 4));
+    let links = linked_state(&mut repo, id)
+        .expect("after add")
+        .expect("active");
+    assert_eq!(links.revision, active.revision);
+    assert_eq!(links.ordinals, [0, 2, 3]);
+    let url = &links.details.chapters[0].url;
+    store_linked_download(&mut repo, id, links.revision, 0, url, "Still current.")
+        .expect("guarded");
+    assert!(save_download(&mut old, id, url, "stale").is_err());
+    assert!(evict_download(&mut old, id, url).is_err());
+    assert!(
+        evict_chapters(
+            &mut annotations::open(&db).expect("batch"),
+            id,
+            std::slice::from_ref(url)
+        )
+        .is_err()
+    );
+    assert_eq!(
+        api::read_chapter(db.clone(), id, 0).expect("original").text,
+        "Still current."
+    );
+    undo_migration(&mut repo, id, links.revision).expect("undo");
+    assert!(
+        save_download(
+            &mut old,
+            id,
+            "https://first.example/two",
+            "previous callback"
+        )
+        .is_err()
+    );
+    assert_eq!(
+        api::read_chapter(db, id, 1).expect("preserved").text,
+        "Quiet sea."
+    );
+}
+
+#[test]
+fn preview_never_upgrades_a_v5_database_and_apply_preserves_positions() {
+    let tmp = tempfile::tempdir().expect("folder");
+    let db = tmp.path().join("v5.db").display().to_string();
+    let conn = rusqlite::Connection::open(&db).expect("v5");
+    for migration in [
+        include_str!("../../src/data/library.sql"),
+        include_str!("../../src/data/categories.sql"),
+        include_str!("../../src/data/activity.sql"),
+        include_str!("../../src/data/linked.sql"),
+        include_str!("../../src/data/annotations.sql"),
+    ] {
+        conn.execute_batch(migration).expect("schema");
+    }
+    conn.execute_batch(
+        "INSERT INTO books(id,digest,title,author,chapter_count,progress,last_read)
+        VALUES(7,zeroblob(32),'Sea','A.',1,0.25,42);
+        INSERT INTO chapters(book_id,ordinal,title,body,bookmarked,was_read,added_at,visited_at)
+        VALUES(7,0,'Opening','A tide.',1,1,20,42);
+        INSERT INTO linked_books VALUES(7,'test','https://first.example/book','');
+        INSERT INTO linked_chapters VALUES(7,0,'https://first.example/one');",
+    )
+    .expect("book");
+    let version = || {
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .expect("version")
+    };
+    let draft = replacement(7);
+    let review = api::preview_migration(db.clone(), draft.clone()).expect("preview");
+    assert_eq!(version(), 5);
+    let state = api::linked_state(db.clone(), 7)
+        .expect("read")
+        .expect("existing");
+    assert_eq!(state.revision, 0);
+    assert_eq!(version(), 5);
+    let saved = api::apply_migration(db.clone(), draft, review.token).expect("upgrade");
+    assert_eq!(version(), 6);
+    assert_eq!((saved.id, saved.progress, saved.last_read), (7, 0.25, 42.0));
+    assert_eq!(
+        api::read_chapter(db, 7, 0).expect("original").text,
+        "A tide."
+    );
+}

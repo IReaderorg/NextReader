@@ -115,9 +115,7 @@ impl AnnotationRepository for SqliteLibrary {
 
     fn evict(&mut self, book_id: u32, urls: &[String]) -> Result<(), String> {
         let tx = self.connection().transaction().map_err(db_error)?;
-        for url in urls {
-            super::linked::set_download(&tx, book_id, url, None)?;
-        }
+        super::linked::evict(&tx, book_id, 0, urls)?;
         tx.commit().map_err(db_error)
     }
 

@@ -14,6 +14,7 @@ import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/linked.dart';
+import 'domain/migration.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
@@ -51,6 +52,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LinkedDetails dco_decode_box_autoadd_linked_details(dynamic raw);
 
   @protected
+  LinkedState dco_decode_box_autoadd_linked_state(dynamic raw);
+
+  @protected
+  MigrationDraft dco_decode_box_autoadd_migration_draft(dynamic raw);
+
+  @protected
+  MigrationOrigin dco_decode_box_autoadd_migration_origin(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -70,6 +80,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedDetails dco_decode_linked_details(dynamic raw);
+
+  @protected
+  LinkedState dco_decode_linked_state(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
@@ -93,10 +106,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LinkedChapter> dco_decode_list_linked_chapter(dynamic raw);
 
   @protected
+  List<MigrationChoice> dco_decode_list_migration_choice(dynamic raw);
+
+  @protected
+  List<MigrationRow> dco_decode_list_migration_row(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
 
   @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -108,6 +130,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
 
   @protected
+  MigrationChoice dco_decode_migration_choice(dynamic raw);
+
+  @protected
+  MigrationDraft dco_decode_migration_draft(dynamic raw);
+
+  @protected
+  MigrationOrigin dco_decode_migration_origin(dynamic raw);
+
+  @protected
+  MigrationPlan dco_decode_migration_plan(dynamic raw);
+
+  @protected
+  MigrationRow dco_decode_migration_row(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -115,6 +152,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedDetails? dco_decode_opt_box_autoadd_linked_details(dynamic raw);
+
+  @protected
+  LinkedState? dco_decode_opt_box_autoadd_linked_state(dynamic raw);
+
+  @protected
+  MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -172,6 +215,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LinkedState sse_decode_box_autoadd_linked_state(SseDeserializer deserializer);
+
+  @protected
+  MigrationDraft sse_decode_box_autoadd_migration_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationOrigin sse_decode_box_autoadd_migration_origin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -191,6 +247,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedDetails sse_decode_linked_details(SseDeserializer deserializer);
+
+  @protected
+  LinkedState sse_decode_linked_state(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -216,10 +275,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<MigrationChoice> sse_decode_list_migration_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<MigrationRow> sse_decode_list_migration_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
 
   @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -233,6 +305,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
+  MigrationChoice sse_decode_migration_choice(SseDeserializer deserializer);
+
+  @protected
+  MigrationDraft sse_decode_migration_draft(SseDeserializer deserializer);
+
+  @protected
+  MigrationOrigin sse_decode_migration_origin(SseDeserializer deserializer);
+
+  @protected
+  MigrationPlan sse_decode_migration_plan(SseDeserializer deserializer);
+
+  @protected
+  MigrationRow sse_decode_migration_row(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -240,6 +327,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LinkedDetails? sse_decode_opt_box_autoadd_linked_details(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LinkedState? sse_decode_opt_box_autoadd_linked_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MigrationOrigin? sse_decode_opt_box_autoadd_migration_origin(
     SseDeserializer deserializer,
   );
 
@@ -307,6 +404,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_linked_state(
+    LinkedState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_migration_draft(
+    MigrationDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_migration_origin(
+    MigrationOrigin self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -326,6 +441,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_linked_details(LinkedDetails self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_linked_state(LinkedState self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -358,6 +476,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_migration_choice(
+    List<MigrationChoice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_migration_row(
+    List<MigrationRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_32_loose(
     List<int> self,
     SseSerializer serializer,
@@ -368,6 +498,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint32List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -388,6 +521,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_migration_choice(
+    MigrationChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_draft(
+    MigrationDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_origin(
+    MigrationOrigin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_migration_plan(MigrationPlan self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_migration_row(MigrationRow self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -396,6 +553,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_linked_details(
     LinkedDetails? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_linked_state(
+    LinkedState? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_migration_origin(
+    MigrationOrigin? self,
     SseSerializer serializer,
   );
 

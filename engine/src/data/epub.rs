@@ -1,4 +1,5 @@
 //! EPUB files are read entirely in memory. Archive paths never touch the filesystem.
+use super::cover::{MAX_COVER, cover_media};
 use crate::domain::{Chapter, Manuscript};
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
@@ -10,7 +11,6 @@ const MIB: usize = 1024 * 1024;
 const MAX_ARCHIVE: usize = 128 * MIB;
 const MAX_EXPANDED: usize = 96 * MIB;
 const MAX_CHAPTER: usize = 4 * MIB;
-const MAX_COVER: usize = 8 * MIB;
 const MAX_ENTRIES: usize = 25_000;
 const MAX_CHAPTERS: usize = 10_000;
 
@@ -140,19 +140,6 @@ fn resolve(package: &str, href: &str) -> Result<String, String> {
         }
     }
     Ok(parts.join("/"))
-}
-
-// Only expose raster data, never executable SVG or arbitrary manifest bytes.
-fn cover_media(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(("png", "image/png"))
-    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        Some(("jpg", "image/jpeg"))
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(("gif", "image/gif"))
-    } else {
-        None
-    }
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {

@@ -20,6 +20,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 const MAGIC: &[u8] = b"NextReader\x1a\x01";
 const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
 const ANNOTATED_MAGIC: &[u8] = b"NextReader\x1a\x03";
+const MIGRATED_MAGIC: &[u8] = b"NextReader\x1a\x04";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -86,6 +87,8 @@ struct BackupBook {
     link: Option<BackupLink>,
     #[prost(uint32, tag = "13")]
     annotation_count: u32,
+    #[prost(bool, tag = "14")]
+    migrated: bool,
 }
 
 #[derive(Message)]
@@ -113,8 +116,9 @@ impl BackupLink {
         }
         let mut keys = HashSet::new();
         for chapter in chapters {
-            let url = chapter.link_url.as_deref().ok_or(INVALID)?;
-            if chapter_key(&origin, &chapter.title, url)? != url || !keys.insert(url) {
+            if let Some(url) = chapter.link_url.as_deref()
+                && (chapter_key(&origin, &chapter.title, url)? != url || !keys.insert(url))
+            {
                 return Err(INVALID.into());
             }
             if chapter.available {
@@ -122,6 +126,9 @@ impl BackupLink {
             } else if !chapter.body.is_empty() {
                 return Err(INVALID.into());
             }
+        }
+        if keys.is_empty() {
+            return Err(INVALID.into());
         }
         Ok(linked_digest(&self.source_id, &self.book_url))
     }
@@ -220,17 +227,24 @@ struct SourceChapter {
 
 impl BackupBook {
     fn validate(&self, chapters: &[BackupChapter]) -> Result<(), String> {
-        if self.link.is_some() && self.source.is_some()
+        if !self.migrated && self.link.is_some() && self.source.is_some()
+            || self.migrated && self.link.is_none() && self.source.is_none()
             || self.title.trim().is_empty()
             || self.count as usize != chapters.len()
             || self.chapter >= self.count
             || !(0.0..=1.0).contains(&self.progress)
             || !self.last_read.is_finite()
             || self.last_read < 0.0
-            || self.cover.as_ref().is_some_and(|c| c.len() > 8 * MIB)
+            || self
+                .cover
+                .as_ref()
+                .is_some_and(|c| c.len() > super::cover::MAX_COVER)
             || chapters.iter().any(|c| {
-                c.link_url.is_some() != self.link.is_some()
-                    || c.source.is_some() != self.source.is_some()
+                c.link_url.is_some() && self.link.is_none()
+                    || c.source.is_some() && self.source.is_none()
+                    || !self.migrated
+                        && (c.link_url.is_some() != self.link.is_some()
+                            || c.source.is_some() != self.source.is_some())
                     || !c.added_at.is_finite()
                     || c.added_at < 0.0
                     || !c.visited_at.is_finite()
@@ -239,14 +253,22 @@ impl BackupBook {
         {
             return Err(INVALID.into());
         }
-        let digest = if let Some(link) = &self.link {
-            link.validate(self, chapters)?
-        } else if let Some(source) = &self.source {
+        if let Some(source) = &self.source {
             source.validate()?;
             let mut keys = HashSet::new();
-            for c in chapters {
-                let item = c.source.as_ref().ok_or(INVALID)?;
-                if item.key.is_empty()
+            // Legacy records remain a contiguous prefix. Later additions from
+            // a replacement source have no historical key or page position.
+            for (i, c) in chapters.iter().enumerate() {
+                let Some(item) = c.source.as_ref() else {
+                    if c.available {
+                        validate_text(&c.body)?;
+                    } else if !c.body.is_empty() {
+                        return Err(INVALID.into());
+                    }
+                    continue;
+                };
+                if i != keys.len()
+                    || item.key.is_empty()
                     || !keys.insert(&item.key)
                     || !(0.0..=1.0).contains(&item.progress)
                     || item.number.is_some_and(|n| !n.is_finite())
@@ -255,6 +277,13 @@ impl BackupBook {
                     return Err(INVALID.into());
                 }
             }
+            if keys.is_empty() {
+                return Err(INVALID.into());
+            }
+        }
+        let digest = if let Some(link) = &self.link {
+            link.validate(self, chapters)?
+        } else if let Some(source) = &self.source {
             legacy_digest(source.id, &source.key)
         } else {
             book_digest(
@@ -341,8 +370,10 @@ struct Entry {
     marks: Vec<BackupAnnotation>,
 }
 
-fn version(linked: bool, annotated: bool) -> &'static [u8] {
-    if annotated {
+fn version(linked: bool, annotated: bool, migrated: bool) -> &'static [u8] {
+    if migrated {
+        MIGRATED_MAGIC
+    } else if annotated {
         ANNOTATED_MAGIC
     } else if linked {
         LINKED_MAGIC
@@ -363,9 +394,9 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     // Old readers must reject features they cannot preserve.
     let magic = txn
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations)",
+            "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations), EXISTS(SELECT 1 FROM books WHERE link_revision>0)",
             [],
-            |r| Ok(version(r.get(0)?, r.get(1)?)),
+            |r| Ok(version(r.get(0)?, r.get(1)?,r.get(2)?)),
         )
         .map_err(db_error)?;
     let mut out = Frames {
@@ -467,7 +498,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
     let mut books = conn
         .prepare(
             "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover,
-                    source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id) FROM books
+                    source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id),link_revision>0 FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -501,6 +532,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                     collections: Vec::new(),
                     source: None,
                     annotation_count: r.get(13)?,
+                    migrated: r.get(14)?,
                     link: match r.get(10)? {
                         Some(source_id) => Some(BackupLink {
                             source_id,
@@ -533,9 +565,11 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
         out.put(&book)?;
         let records = pages
             .query_map([id], |r| {
-                let source = if book.source.is_some() {
+                let source = if book.source.is_some()
+                    && let Some(key) = r.get::<_, Option<String>>(9)?
+                {
                     Some(SourceChapter {
-                        key: r.get(9)?,
+                        key,
                         order: r.get(10)?,
                         number: r.get(11)?,
                         page: r.get(12)?,
@@ -585,7 +619,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                 out.put(&mark)?;
                 marks.push(mark);
             }
-            annotations::validate(&marks, &chapters)?;
+            annotations::validate(&marks, &chapters, book.migrated)?;
         }
     }
     Ok(())
@@ -599,7 +633,11 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     }
     let mut magic = [0u8; MAGIC.len()];
     file.read_exact(&mut magic).map_err(|_| INVALID)?;
-    if magic != MAGIC && magic != LINKED_MAGIC && magic != ANNOTATED_MAGIC {
+    if magic != MAGIC
+        && magic != LINKED_MAGIC
+        && magic != ANNOTATED_MAGIC
+        && magic != MIGRATED_MAGIC
+    {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
     let input = BufReader::new(file.take((MAX_FILE + 1 - MAGIC.len()) as u64));
@@ -657,7 +695,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         for _ in 0..book.annotation_count {
             marks.push(frames.get()?);
         }
-        annotations::validate(&marks, &chapters)?;
+        annotations::validate(&marks, &chapters, book.migrated)?;
         books.push(Entry {
             book,
             chapters,
@@ -668,6 +706,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         != version(
             books.iter().any(|e| e.book.link.is_some()),
             remaining_marks != MAX_MARKS,
+            books.iter().any(|e| e.book.migrated),
         )
     {
         return Err(INVALID.into());
@@ -700,7 +739,7 @@ fn insert(
 ) -> rusqlite::Result<()> {
     conn.prepare_cached(
         "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,
-                          last_read,favorite,cover) VALUES(?,?,?,?,?,?,?,?,?)",
+                          last_read,favorite,cover,link_revision) VALUES(?,?,?,?,?,?,?,?,?,?)",
     )?
     .execute(params![
         book.digest,
@@ -712,6 +751,7 @@ fn insert(
         book.last_read,
         book.favorite,
         book.cover,
+        book.migrated,
     ])?;
     let id = conn.last_insert_rowid();
     if let Some(source) = &book.source {
@@ -814,7 +854,19 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
         marks,
     } in backup.books
     {
-        if !seen.insert(book.digest.clone())
+        let origin = book
+            .source
+            .as_ref()
+            .map(|s| legacy_digest(s.id, &s.key).to_vec());
+        let existing_origin = if let Some(source) = &book.source {
+            has_sources && conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM legacy_books WHERE source_id=? AND book_key=? AND book_id IS NOT NULL)")?
+                .query_row(params![source.id,source.key],|r|r.get::<_,bool>(0))?
+        } else {
+            false
+        };
+        if existing_origin
+            || seen.contains(&book.digest)
+            || origin.as_ref().is_some_and(|key| seen.contains(key))
             || has_books
                 && conn
                     .prepare_cached("SELECT EXISTS(SELECT 1 FROM books WHERE digest=?)")?
@@ -823,6 +875,8 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
             report.duplicates += 1;
             continue;
         }
+        seen.insert(book.digest.clone());
+        seen.extend(origin);
         report.added += 1;
         annotations += marks.len();
         report.unavailable += chapters.iter().filter(|c| !c.available).count() as u32;

@@ -39,7 +39,14 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
         .map_err(db_error)?
         .collect::<rusqlite::Result<HashMap<_, _>>>()
         .map_err(db_error)?;
-    let count = existing.len()
+    // Sparse mappings retain local-only chapters, so linked row count is
+    // not the next available ordinal.
+    let occupied: u32 = conn
+        .query_row("SELECT count(*) FROM chapters WHERE book_id=?", [id], |r| {
+            r.get(0)
+        })
+        .map_err(db_error)?;
+    let count = occupied as usize
         + chapters
             .iter()
             .filter(|c| !existing.contains_key(&c.url))
@@ -50,7 +57,7 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
         .map_err(db_error)?;
     let mut insert = conn.prepare(INSERT_CHAPTER).map_err(db_error)?;
     let mut link = conn.prepare(INSERT_CHAPTER_LINK).map_err(db_error)?;
-    let mut next = existing.len() as u32;
+    let mut next = occupied;
     for chapter in chapters {
         if let Some(ordinal) = existing.get(&chapter.url) {
             update
@@ -73,23 +80,25 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
     Ok(())
 }
 
-impl LinkedRepository for SqliteLibrary {
-    fn upsert(&mut self, details: &LinkedDetails) -> Result<BookSummary, String> {
-        let digest = linked_digest(&details.source_id, &details.book_url);
-        // Recheck identity and chapter count under the same lock as every insertion.
-        let tx = self
-            .connection()
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
-        let existing: Option<u32> = tx
-            .query_row(
-                "SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?",
-                params![details.source_id, details.book_url],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(db_error)?;
-        let id = if let Some(id) = existing {
+pub(super) fn save_link(
+    tx: &Connection,
+    details: &LinkedDetails,
+    expected: Option<u32>,
+) -> Result<BookSummary, String> {
+    let digest = linked_digest(&details.source_id, &details.book_url);
+    let existing: Option<u32> = tx
+        .query_row(
+            "SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?",
+            params![details.source_id, details.book_url],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db_error)?;
+    if expected.is_some() && expected != existing {
+        return Err("This book has changed sources. Reopen it before refreshing.".into());
+    }
+    let id =
+        if let Some(id) = existing {
             tx.execute(
                 "UPDATE books SET title=?, author=? WHERE id=?",
                 params![details.title, details.author, id],
@@ -113,38 +122,34 @@ impl LinkedRepository for SqliteLibrary {
             .map_err(db_error)?;
             id
         };
-        append_chapters(&tx, id, &details.chapters)?;
-        let summary = by_digest(&tx, &digest).map_err(db_error)?;
+    append_chapters(tx, id, &details.chapters)?;
+    by_digest(tx, &digest).map_err(db_error)
+}
+
+impl LinkedRepository for SqliteLibrary {
+    fn upsert(&mut self, details: &LinkedDetails) -> Result<BookSummary, String> {
+        // Recheck identity and chapter count under the same lock as every insertion.
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let summary = save_link(&tx, details, None)?;
         tx.commit().map_err(db_error)?;
         Ok(summary)
     }
 
     fn linked_details(&mut self, id: u32) -> Result<Option<LinkedDetails>, String> {
         let txn = self.connection().transaction().map_err(db_error)?;
-        let mut result = txn
-            .query_row(
-                "SELECT source_id,book_url,title,author,synopsis FROM linked_books
-             JOIN books ON id=book_id WHERE book_id=?",
-                [id],
-                |r| {
-                    Ok(LinkedDetails {
-                        source_id: r.get(0)?,
-                        book_url: r.get(1)?,
-                        title: r.get(2)?,
-                        author: r.get(3)?,
-                        synopsis: r.get(4)?,
-                        chapters: Vec::new(),
-                    })
-                },
-            )
-            .optional()
-            .map_err(db_error)?;
-        if let Some(book) = result.as_mut() {
-            book.chapters=txn.prepare(
-                "SELECT title,chapter_url FROM chapters JOIN linked_chapters USING(book_id,ordinal)
-                 WHERE book_id=? ORDER BY ordinal").map_err(db_error)?
-                .query_map([id],|r|Ok(LinkedChapter{title:r.get(0)?,url:r.get(1)?})).map_err(db_error)?
-                .collect::<rusqlite::Result<_>>().map_err(db_error)?;
+        let result = read_link(&txn, id)?;
+        if let Some(book) = &result {
+            let total: u32 = txn
+                .query_row("SELECT chapter_count FROM books WHERE id=?", [id], |r| {
+                    r.get(0)
+                })
+                .map_err(db_error)?;
+            if book.chapters.len() != total as usize {
+                return Err("Read the source links with their library chapter positions.".into());
+            }
         }
         txn.commit().map_err(db_error)?;
         Ok(result)
@@ -160,25 +165,79 @@ impl LinkedRepository for SqliteLibrary {
     }
 
     fn set_download(&mut self, id: u32, url: &str, text: Option<&str>) -> Result<(), String> {
-        set_download(self.connection(), id, url, text)
+        set_download(self.connection(), id, 0, None, url, text)
     }
+}
+
+pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
+    let mut result = txn
+        .query_row(
+            "SELECT source_id,book_url,title,author,synopsis FROM linked_books
+             JOIN books ON id=book_id WHERE book_id=?",
+            [id],
+            |r| {
+                Ok(LinkedDetails {
+                    source_id: r.get(0)?,
+                    book_url: r.get(1)?,
+                    title: r.get(2)?,
+                    author: r.get(3)?,
+                    synopsis: r.get(4)?,
+                    chapters: Vec::new(),
+                })
+            },
+        )
+        .optional()
+        .map_err(db_error)?;
+    if let Some(book) = result.as_mut() {
+        book.chapters = txn
+            .prepare(
+                "SELECT title,chapter_url FROM chapters JOIN linked_chapters USING(book_id,ordinal)
+                 WHERE book_id=? ORDER BY ordinal",
+            )
+            .map_err(db_error)?
+            .query_map([id], |r| {
+                Ok(LinkedChapter {
+                    title: r.get(0)?,
+                    url: r.get(1)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)?;
+    }
+    Ok(result)
+}
+
+pub(super) fn evict(
+    conn: &Connection,
+    id: u32,
+    revision: u32,
+    urls: &[String],
+) -> Result<(), String> {
+    for url in urls {
+        set_download(conn, id, revision, None, url, None)?;
+    }
+    Ok(())
 }
 
 pub(super) fn set_download(
     conn: &Connection,
     id: u32,
+    revision: u32,
+    index: Option<u32>,
     url: &str,
     text: Option<&str>,
 ) -> Result<(), String> {
-    // Never accept a caller-provided ordinal. Only a URL already linked to this
-    // book can become available. The update changes no reading or activity state.
+    // A callback is valid only for this link revision, even when a later
+    // migration restores the exact same URL. Unversioned callers use zero.
     let count = conn
         .prepare_cached(
             "UPDATE chapters SET body=?1,available=?2 WHERE book_id=?3 AND ordinal=(
-             SELECT ordinal FROM linked_chapters WHERE book_id=?3 AND chapter_url=?4)",
+             SELECT ordinal FROM linked_chapters JOIN books ON id=book_id
+             WHERE book_id=?3 AND chapter_url=?4 AND link_revision=?5 AND (?6 IS NULL OR ordinal=?6))",
         )
         .map_err(db_error)?
-        .execute(params![text.unwrap_or_default(), text.is_some(), id, url])
+        .execute(params![text.unwrap_or_default(), text.is_some(), id, url,revision,index])
         .map_err(db_error)?;
     if count != 1 {
         return Err("This chapter is no longer linked to this book.".into());

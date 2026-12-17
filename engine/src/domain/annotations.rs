@@ -339,11 +339,7 @@ pub fn batch_chapters(
     Ok(distinct.len() as u32)
 }
 
-pub fn evict_chapters(
-    repo: &mut impl AnnotationRepository,
-    book_id: u32,
-    urls: &[String],
-) -> Result<u32, String> {
+pub(crate) fn eviction_targets(urls: &[String]) -> Result<Vec<String>, String> {
     check_batch(urls.len())?;
     let mut distinct = urls
         .iter()
@@ -351,6 +347,16 @@ pub fn evict_chapters(
         .collect::<Result<Vec<_>, _>>()?;
     distinct.sort_unstable();
     distinct.dedup();
+
+    Ok(distinct)
+}
+
+pub fn evict_chapters(
+    repo: &mut impl AnnotationRepository,
+    book_id: u32,
+    urls: &[String],
+) -> Result<u32, String> {
+    let distinct = eviction_targets(urls)?;
     repo.evict(book_id, &distinct)?;
     Ok(distinct.len() as u32)
 }

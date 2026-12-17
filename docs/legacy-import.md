@@ -36,10 +36,25 @@ When you apply a restore, NextReader reads the backup again and checks identitie
 - Restored books are marked as favorites. The reader resumes at the most recent matching history entry, falling back to the first unread chapter or the start of the book. Categories with the same trimmed name share an entry. A matching collection already in NextReader keeps its ID and existing members. The activity screen shows the most recent matching chapter as visited. Older per-chapter timestamps stay in the original source metadata.
 - `legacy_books` retains source IDs, keys, descriptions, cover URLs and original category names. `legacy_chapters` keeps chapter keys, original ordering, numbers, page positions, timestamps and progress. The restore process never opens the stored URLs or installs extensions.
 
+## Reconnecting a restored book
+
+The backup keys identify records in the old library. They do not establish which installed source should be trusted. IReader stores a signed 64-bit source number with the book's URL key and scopes each chapter URL key to its book. The original SQL indexes are in `data/src/commonMain/sqldelight/data/book.sq` and `chapter.sq`. The exporter preserves these keys verbatim, including relative paths and opaque identifiers.
+
+Choose an enabled source and the edition to connect. Review the proposed chapter matches and newly listed chapters before applying. The review reads the existing library without changing it. Cancel to leave every link in place. A book that has only pending metadata needs an import with chapter records before it can be connected.
+
+- A URL match requires the same source ID and a matching book key. A root-relative path is checked against the reviewed HTTPS origin. Query strings remain part of the key.
+- A chapter title can suggest a match only when it occurs once in each table of contents after trimming and lowercasing. Chapter numbers, position and similar wording do not establish a match. If several old keys resolve to the same target URL, choose manually.
+- Map each old chapter to at most one target, and each target to at most one old chapter. You can leave a chapter unlinked. At least one match is required to apply the plan. Unused target chapters appear at the end of the existing book in their source order.
+- New links retain the local book ID, chapter positions, offline text, history, progress, bookmarks, notes, favorites and collections. If an old title, author or matched chapter heading falls outside the supported text limits, the shelf uses the reviewed edition’s value. Downloading a missing chapter requires an active link. An unmatched chapter keeps any saved text. An unavailable, unmatched chapter needs a later link before it can be downloaded.
+- Applying checks the reviewed source, chosen matches and current chapter state again under one database write lock. A concurrent change can require a fresh review. A target already used by another book cannot be assigned.
+- Undo restores the preceding set of source links. It keeps newly added chapters and downloads in the library, leaving chapters without an earlier link detached. A second migration replaces the earlier undo record. Undo is local to this device and unavailable if another book has since claimed the earlier source identity.
+
+The original IReader keys remain available for duplicate checks. [Portable backups](backup.md) retain both identities without installing the source. The engine never contacts a source during review, apply, undo or restore.
+
 ## Limits and tests
 
 Read at most `MAX_FILE_BYTES + 1` bytes from a selected file and reject input above 128 MiB. The decoder limits expanded payload data to 96 MiB, books to 10,000, chapters and histories to 100,000 each, and chapter text to 8 MiB. ZIP members stay in memory and never become filesystem paths.
 
 Run `cargo test --locked --offline --test legacy --jobs 2` from `engine/` after dependency setup. Fixtures are synthetic protobuf records assembled independently from field numbers. They exercise stable metadata, old string pages, double-gzip metadata with history, and zipped text content. No personal backups are included.
 
-Run `cargo test --locked --offline --test restore --jobs 2` to check preview isolation, read state and categories, duplicate imports, concurrent writers, rollback after an injected failure and recovery of books saved without chapters.
+Run `cargo test --locked --offline --test restore --test migration --jobs 2` to check preview isolation, read state and categories, duplicate imports, concurrent writers, rollback after an injected failure recovery of books saved without chapters, source replacement, ambiguous keys, undo and delayed downloads.

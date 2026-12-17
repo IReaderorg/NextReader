@@ -75,6 +75,18 @@ pub(crate) fn parse_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
+pub(crate) fn valid_title(value: &str) -> bool {
+    !value.trim().is_empty() && value.len() <= 4096 && !value.contains('\0')
+}
+
+pub(crate) fn valid_author(value: &str) -> bool {
+    value.len() <= 4096 && !value.contains('\0')
+}
+
+pub(crate) fn valid_heading(value: &str) -> bool {
+    value.len() <= 2048 && valid_title(value)
+}
+
 pub(crate) fn validate_book(
     source_id: &str,
     book_url: &str,
@@ -91,11 +103,10 @@ pub(crate) fn validate_book(
     {
         return Err("Invalid source identifier.".into());
     }
-    if title.trim().is_empty()
-        || title.len() > 4096
-        || author.len() > 4096
+    if !valid_title(title)
+        || !valid_author(author)
         || synopsis.len() > 64 * 1024
-        || [title, author, synopsis].iter().any(|s| s.contains('\0'))
+        || synopsis.contains('\0')
     {
         return Err("Invalid source book metadata.".into());
     }
@@ -111,7 +122,7 @@ pub(crate) fn check_count(count: usize) -> Result<(), String> {
 }
 
 pub(crate) fn chapter_key(book: &Url, title: &str, raw: &str) -> Result<String, String> {
-    if title.trim().is_empty() || title.len() > 2048 || title.contains('\0') {
+    if !valid_heading(title) {
         return Err("Invalid chapter title.".into());
     }
     let url = parse_url(raw)?;
@@ -121,11 +132,7 @@ pub(crate) fn chapter_key(book: &Url, title: &str, raw: &str) -> Result<String, 
     Ok(url.into())
 }
 
-/// Keep the first title for duplicate links in a source's table of contents.
-pub fn link_book(
-    repo: &mut impl LinkedRepository,
-    mut details: LinkedDetails,
-) -> Result<BookSummary, String> {
+pub(crate) fn normalize_details(details: &mut LinkedDetails) -> Result<(), String> {
     let book = validate_book(
         &details.source_id,
         &details.book_url,
@@ -134,15 +141,29 @@ pub fn link_book(
         &details.synopsis,
         details.chapters.len(),
     )?;
-    let mut unique = HashSet::new();
     for chapter in &mut details.chapters {
         chapter.url = chapter_key(&book, &chapter.title, &chapter.url)?;
     }
+    details.book_url = book.into();
+
+    Ok(())
+}
+
+/// Keep the first title for duplicate links in a source's table of contents.
+pub fn link_book(
+    repo: &mut impl LinkedRepository,
+    details: LinkedDetails,
+) -> Result<BookSummary, String> {
+    repo.upsert(&canonical_book(details)?)
+}
+
+pub(crate) fn canonical_book(mut details: LinkedDetails) -> Result<LinkedDetails, String> {
+    normalize_details(&mut details)?;
+    let mut unique = HashSet::new();
     details
         .chapters
         .retain(|chapter| unique.insert(chapter.url.clone()));
-    details.book_url = book.into();
-    repo.upsert(&details)
+    Ok(details)
 }
 pub(crate) fn validate_text(text: &str) -> Result<(), String> {
     if text.len() > 8 * 1024 * 1024 || text.trim().is_empty() || text.contains('\0') {

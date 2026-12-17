@@ -1,0 +1,438 @@
+//! Explicitly reviewed changes to a book's active source. Source keys from
+//! a backup are inert hints and never confer permission to fetch a URL.
+use super::{
+    BookSummary,
+    linked::{self, LinkedDetails},
+};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use url::Url;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MigrationOrigin {
+    pub legacy_source_id: Option<String>,
+    pub legacy_book_key: Option<String>,
+    pub source_id: Option<String>,
+    pub book_url: Option<String>,
+    pub can_undo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedState {
+    pub details: LinkedDetails,
+    /// Local chapter ordinal for each of the returned remote chapters.
+    pub ordinals: Vec<u32>,
+    pub revision: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MigrationChoice {
+    pub index: u32,
+    /// None leaves a chapter in the library without a remote URL.
+    pub target_index: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MigrationDraft {
+    pub book_id: u32,
+    pub target: LinkedDetails,
+    pub choices: Vec<MigrationChoice>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct MigrationRow {
+    pub index: u32,
+    pub title: String,
+    pub available: bool,
+    pub bookmarked: bool,
+    pub was_read: bool,
+    pub notes: u32,
+    pub target_index: Option<u32>,
+    pub reason: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct MigrationPlan {
+    pub token: String,
+    pub rows: Vec<MigrationRow>,
+    pub append: Vec<u32>,
+    pub matched: u32,
+    pub unmatched: u32,
+}
+
+pub trait MigrationRepository {
+    fn save_cover(
+        &mut self,
+        id: u32,
+        expected: u32,
+        url: &str,
+        bytes: &[u8],
+    ) -> Result<BookSummary, String>;
+    fn refresh(
+        &mut self,
+        id: u32,
+        expected: u32,
+        target: &LinkedDetails,
+    ) -> Result<BookSummary, String>;
+    fn evict(&mut self, id: u32, expected: u32, urls: &[String]) -> Result<(), String>;
+    fn store(
+        &mut self,
+        book_id: u32,
+        revision: u32,
+        index: u32,
+        url: &str,
+        text: &str,
+    ) -> Result<(), String>;
+    fn origin(&mut self, book_id: u32) -> Result<Option<MigrationOrigin>, String>;
+    fn state(&mut self, book_id: u32) -> Result<Option<LinkedState>, String>;
+    fn preview(&mut self, draft: &MigrationDraft) -> Result<MigrationPlan, String>;
+    fn apply(&mut self, draft: &MigrationDraft, token: &str) -> Result<BookSummary, String>;
+    fn undo(&mut self, book_id: u32, revision: u32) -> Result<BookSummary, String>;
+}
+
+pub fn save_linked_cover(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    revision: u32,
+    url: &str,
+    bytes: &[u8],
+) -> Result<BookSummary, String> {
+    check_id(book_id)?;
+    repo.save_cover(book_id, revision, linked::parse_url(url)?.as_str(), bytes)
+}
+
+pub fn refresh_linked_book(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    revision: u32,
+    details: LinkedDetails,
+) -> Result<BookSummary, String> {
+    check_id(book_id)?;
+    repo.refresh(book_id, revision, &linked::canonical_book(details)?)
+}
+
+pub fn evict_linked_chapters(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    revision: u32,
+    urls: &[String],
+) -> Result<u32, String> {
+    check_id(book_id)?;
+    let distinct = super::annotations::eviction_targets(urls)?;
+    repo.evict(book_id, revision, &distinct)?;
+    Ok(distinct.len() as u32)
+}
+
+pub fn store_linked_download(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    revision: u32,
+    index: u32,
+    url: &str,
+    text: &str,
+) -> Result<(), String> {
+    check_id(book_id)?;
+    linked::validate_text(text)?;
+    repo.store(
+        book_id,
+        revision,
+        index,
+        linked::parse_url(url)?.as_str(),
+        text,
+    )
+}
+
+fn check_id(id: u32) -> Result<(), String> {
+    if id == 0 {
+        return Err("Choose a book in the library.".into());
+    }
+    Ok(())
+}
+
+pub fn migration_origin(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+) -> Result<Option<MigrationOrigin>, String> {
+    check_id(book_id)?;
+    repo.origin(book_id)
+}
+
+pub fn linked_state(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+) -> Result<Option<LinkedState>, String> {
+    check_id(book_id)?;
+    repo.state(book_id)
+}
+
+fn normalized(mut draft: MigrationDraft) -> Result<MigrationDraft, String> {
+    check_id(draft.book_id)?;
+    let target = &mut draft.target;
+    linked::normalize_details(target)?;
+    // A choice addresses a specific reviewed row, so merging duplicate URLs
+    // as in a regular import would silently change the meaning of the choice.
+    let mut urls = HashSet::new();
+    for chapter in &target.chapters {
+        if !urls.insert(&chapter.url) {
+            return Err("The selected source returned duplicate chapter URLs.".into());
+        }
+    }
+    if draft.choices.len() > linked::MAX_CHAPTERS {
+        return Err("Too many chapter choices.".into());
+    }
+    Ok(draft)
+}
+
+pub fn preview_migration(
+    repo: &mut impl MigrationRepository,
+    draft: MigrationDraft,
+) -> Result<MigrationPlan, String> {
+    repo.preview(&normalized(draft)?)
+}
+
+pub fn apply_migration(
+    repo: &mut impl MigrationRepository,
+    draft: MigrationDraft,
+    token: &str,
+) -> Result<BookSummary, String> {
+    if token.len() != 64 {
+        return Err("Review this migration before applying it.".into());
+    }
+    repo.apply(&normalized(draft)?, token)
+}
+
+pub fn undo_migration(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    revision: u32,
+) -> Result<BookSummary, String> {
+    check_id(book_id)?;
+    if revision == 0 {
+        return Err("There is no migration to undo.".into());
+    }
+    repo.undo(book_id, revision)
+}
+
+pub(crate) struct ChapterIdentity {
+    pub row: MigrationRow,
+    pub key: Option<String>,
+}
+
+fn old_url(key: &str, origin: &Url) -> Option<String> {
+    if key.len() > 4096 {
+        return None;
+    }
+    let raw = if key.starts_with('/') && !key.starts_with("//") {
+        format!("{}{key}", origin.origin().ascii_serialization())
+    } else {
+        key.to_owned()
+    };
+    linked::parse_url(&raw)
+        .ok()
+        .filter(|u| u.origin() == origin.origin())
+        .map(String::from)
+}
+
+fn titles(title: &str) -> String {
+    title.trim().to_lowercase()
+}
+
+/// None represents an ambiguous key. Do not pick a first or closest match.
+fn unique(keys: impl Iterator<Item = (String, u32)>) -> HashMap<String, Option<u32>> {
+    let mut result = HashMap::new();
+    for (key, index) in keys {
+        result
+            .entry(key)
+            .and_modify(|value| *value = None)
+            .or_insert(Some(index));
+    }
+    result
+}
+
+fn offer(row: &mut MigrationRow, index: Option<u32>, assigned: &mut HashSet<u32>, reason: &str) {
+    if let Some(candidate) = index
+        && assigned.insert(candidate)
+    {
+        row.target_index = Some(candidate);
+        row.reason = reason.into();
+    } else {
+        row.reason = "ambiguous".into();
+    }
+}
+
+pub(crate) fn plan(
+    draft: &MigrationDraft,
+    origin: &MigrationOrigin,
+    revision: u32,
+    mut chapters: Vec<ChapterIdentity>,
+) -> Result<MigrationPlan, String> {
+    let target = &draft.target;
+    let mut assigned = HashSet::new();
+    for choice in &draft.choices {
+        let row = &mut chapters
+            .get_mut(choice.index as usize)
+            .ok_or("A selected chapter was removed.")?
+            .row;
+        if !row.reason.is_empty()
+            || choice
+                .target_index
+                .is_some_and(|i| i as usize >= target.chapters.len() || !assigned.insert(i))
+        {
+            return Err("Map each chapter at most once.".into());
+        }
+        row.target_index = choice.target_index;
+        row.reason = if row.target_index.is_some() {
+            "manual"
+        } else {
+            "skipped"
+        }
+        .into();
+    }
+
+    // A root-relative key has meaning only after the user selects the same
+    // source and the original book URL agrees with the chosen edition.
+    let book_url = linked::parse_url(&target.book_url)?;
+    let same_source = origin
+        .source_id
+        .as_ref()
+        .or(origin.legacy_source_id.as_ref())
+        == Some(&target.source_id);
+    let original = origin
+        .book_url
+        .as_deref()
+        .or(origin.legacy_book_key.as_deref());
+    let mut disputed = HashSet::new();
+    if same_source
+        && original.and_then(|s| old_url(s, &book_url)).as_ref() == Some(&target.book_url)
+    {
+        let destinations: HashMap<_, _> = target
+            .chapters
+            .iter()
+            .enumerate()
+            .map(|(i, chapter)| (chapter.url.as_str(), i as u32))
+            .collect();
+        let candidates: Vec<_> = chapters
+            .iter()
+            .map(|item| {
+                let url = old_url(item.key.as_deref()?, &book_url)?;
+                destinations.get(url.as_str()).copied()
+            })
+            .collect();
+        let mut unique = HashSet::new();
+        for &index in candidates.iter().flatten() {
+            if !unique.insert(index) {
+                disputed.insert(index);
+            }
+        }
+        for (item, candidate) in chapters.iter_mut().zip(candidates) {
+            if let Some(index) = candidate
+                && item.row.reason.is_empty()
+            {
+                let available = (!disputed.contains(&index)).then_some(index);
+                offer(&mut item.row, available, &mut assigned, "url");
+            }
+        }
+    }
+
+    let before = unique(chapters.iter().map(|c| (titles(&c.row.title), c.row.index)));
+    let after = unique(
+        target
+            .chapters
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (titles(&c.title), i as u32)),
+    );
+    for item in &mut chapters {
+        let row = &mut item.row;
+        if !row.reason.is_empty() {
+            continue;
+        }
+        let key = titles(&row.title);
+        if let Some(dest) = after.get(&key) {
+            let candidate = before
+                .get(&key)
+                .copied()
+                .flatten()
+                .and(*dest)
+                .filter(|i| !disputed.contains(i));
+            offer(row, candidate, &mut assigned, "title");
+        } else {
+            row.reason = "unmatched".into();
+        }
+    }
+    let append: Vec<_> = (0..target.chapters.len() as u32)
+        .filter(|i| !assigned.contains(i))
+        .collect();
+    linked::check_count(chapters.len() + append.len())?;
+    let token = fingerprint(draft, origin, revision, &chapters);
+    let matched = assigned.len() as u32;
+    let unmatched = chapters.len() as u32 - matched;
+    Ok(MigrationPlan {
+        token,
+        matched,
+        unmatched,
+        append,
+        rows: chapters.into_iter().map(|c| c.row).collect(),
+    })
+}
+
+// Fingerprint the reviewed state, including changes to user choices and to
+// the incoming source. Length prefixes prevent concatenation ambiguity.
+fn fingerprint(
+    draft: &MigrationDraft,
+    origin: &MigrationOrigin,
+    revision: u32,
+    chapters: &[ChapterIdentity],
+) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"nextreader/migration/v1\0");
+    hash.update(draft.book_id.to_be_bytes());
+    hash.update(revision.to_be_bytes());
+    fn field(hash: &mut Sha256, s: &str) {
+        hash.update((s.len() as u64).to_be_bytes());
+        hash.update(s.as_bytes());
+    }
+    for value in [
+        &origin.source_id,
+        &origin.book_url,
+        &origin.legacy_source_id,
+        &origin.legacy_book_key,
+    ] {
+        field(&mut hash, value.as_deref().unwrap_or_default());
+    }
+    let target = &draft.target;
+    for value in [
+        &target.source_id,
+        &target.book_url,
+        &target.title,
+        &target.author,
+        &target.synopsis,
+    ] {
+        field(&mut hash, value);
+    }
+    hash.update((target.chapters.len() as u32).to_be_bytes());
+    for remote in &target.chapters {
+        field(&mut hash, &remote.title);
+        field(&mut hash, &remote.url);
+    }
+    for chapter in chapters {
+        let row = &chapter.row;
+        field(&mut hash, chapter.key.as_deref().unwrap_or_default());
+        field(&mut hash, &row.title);
+        field(&mut hash, &row.reason);
+        hash.update(row.target_index.unwrap_or(u32::MAX).to_be_bytes());
+        hash.update(row.notes.to_be_bytes());
+        hash.update([
+            row.available as u8,
+            row.was_read as u8,
+            row.bookmarked as u8,
+        ]);
+    }
+    use std::fmt::Write;
+    hash.finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}

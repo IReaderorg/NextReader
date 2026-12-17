@@ -8,6 +8,7 @@ import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/linked.dart';
+import 'domain/migration.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -264,4 +265,91 @@ Future<int> evictChapters({
   db: db,
   bookId: bookId,
   urls: urls,
+);
+
+Future<MigrationOrigin?> migrationOrigin({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiMigrationOrigin(db: db, bookId: bookId);
+
+Future<LinkedState?> linkedState({required String db, required int bookId}) =>
+    RustLib.instance.api.crateApiLinkedState(db: db, bookId: bookId);
+
+Future<MigrationPlan> previewMigration({
+  required String db,
+  required MigrationDraft draft,
+}) => RustLib.instance.api.crateApiPreviewMigration(db: db, draft: draft);
+
+Future<BookSummary> applyMigration({
+  required String db,
+  required MigrationDraft draft,
+  required String token,
+}) => RustLib.instance.api.crateApiApplyMigration(
+  db: db,
+  draft: draft,
+  token: token,
+);
+
+Future<BookSummary> undoMigration({
+  required String db,
+  required int bookId,
+  required int revision,
+}) => RustLib.instance.api.crateApiUndoMigration(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+);
+
+Future<void> storeLinkedDownload({
+  required String db,
+  required int bookId,
+  required int revision,
+  required int index,
+  required String url,
+  required String text,
+}) => RustLib.instance.api.crateApiStoreLinkedDownload(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  index: index,
+  url: url,
+  text: text,
+);
+
+Future<BookSummary> refreshLinkedBook({
+  required String db,
+  required int bookId,
+  required int revision,
+  required LinkedDetails details,
+}) => RustLib.instance.api.crateApiRefreshLinkedBook(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  details: details,
+);
+
+Future<int> evictLinkedChapters({
+  required String db,
+  required int bookId,
+  required int revision,
+  required List<String> urls,
+}) => RustLib.instance.api.crateApiEvictLinkedChapters(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  urls: urls,
+);
+
+Future<BookSummary> saveLinkedCover({
+  required String db,
+  required int bookId,
+  required int revision,
+  required String url,
+  required List<int> bytes,
+}) => RustLib.instance.api.crateApiSaveLinkedCover(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  url: url,
+  bytes: bytes,
 );

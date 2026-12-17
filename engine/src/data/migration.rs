@@ -1,0 +1,362 @@
+//! Reassign only URL mappings. Chapter rows and user data stay in place.
+use super::{
+    linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest, read_link},
+    restore::{INSERT_CHAPTER, preview_library, table_exists},
+    sqlite::{SqliteLibrary, by_digest, db_error},
+};
+use crate::domain::{
+    BookSummary,
+    linked::{valid_author, valid_heading, valid_title},
+    migration::{
+        ChapterIdentity, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan,
+        MigrationRepository, MigrationRow, plan,
+    },
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+
+pub fn open(db: &str) -> Result<impl MigrationRepository + use<>, String> {
+    if db.is_empty() {
+        return Err("Choose an existing library.".into());
+    }
+    Ok(MigrationStore(db.to_owned()))
+}
+
+struct MigrationStore(String);
+
+const STALE: &str = "The source or book changed. Review it again.";
+const CONFLICT: &str = "Another book already uses this source and book URL.";
+
+impl MigrationStore {
+    // Preview must not create a missing file or upgrade an old schema.
+    fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+        let mut conn = preview_library(&self.0)?;
+        let tx = conn.transaction().map_err(db_error)?;
+        if !table_exists(&tx, "linked_books").map_err(db_error)? {
+            return Err("Open your library before reviewing a migration.".into());
+        }
+        let result = f(&tx)?;
+        tx.rollback().map_err(db_error)?;
+        Ok(result)
+    }
+
+    fn write<T>(&self, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+        let mut library = SqliteLibrary::open(&self.0)?;
+        let tx = library
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let result = f(&tx)?;
+        tx.commit().map_err(db_error)?;
+        Ok(result)
+    }
+}
+
+fn origin(conn: &Connection, id: u32) -> Result<Option<MigrationOrigin>, String> {
+    let active: Option<(String, String)> = conn
+        .query_row(
+            "SELECT source_id,book_url FROM linked_books WHERE book_id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(db_error)?;
+    let legacy: Option<(String, String)> =
+        if table_exists(conn, "legacy_books").map_err(db_error)? {
+            conn.query_row(
+                "SELECT CAST(source_id AS TEXT),book_key FROM legacy_books WHERE book_id=?",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_error)?
+        } else {
+            None
+        };
+    if active.is_none() && legacy.is_none() {
+        return Ok(None);
+    }
+    let can_undo = table_exists(conn, "migration_undo").map_err(db_error)?
+        && conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM migration_undo WHERE book_id=?)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
+    let (source_id, book_url) = active.unzip();
+    let (legacy_source_id, legacy_book_key) = legacy.unzip();
+    Ok(Some(MigrationOrigin {
+        legacy_source_id,
+        legacy_book_key,
+        source_id,
+        book_url,
+        can_undo,
+    }))
+}
+
+fn revision(conn: &Connection, id: u32) -> Result<u32, String> {
+    if !table_exists(conn, "migration_undo").map_err(db_error)? {
+        return Ok(0);
+    }
+    conn.query_row("SELECT link_revision FROM books WHERE id=?", [id], |r| {
+        r.get(0)
+    })
+    .map_err(db_error)
+}
+
+fn no_conflict(conn: &Connection, id: u32, digest: &[u8]) -> Result<(), String> {
+    let clash: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM books WHERE digest=? AND id<>?)",
+            params![digest, id],
+            |r| r.get(0),
+        )
+        .map_err(db_error)?;
+    if clash {
+        return Err(CONFLICT.into());
+    }
+    Ok(())
+}
+
+fn review(conn: &Connection, draft: &MigrationDraft) -> Result<MigrationPlan, String> {
+    let id = draft.book_id;
+    let info =
+        origin(conn, id)?.ok_or("Only a restored or linked source book can change sources.")?;
+    no_conflict(
+        conn,
+        id,
+        &linked_digest(&draft.target.source_id, &draft.target.book_url),
+    )?;
+    let (key, join) = if info.source_id.is_some() {
+        (
+            "chapter_url",
+            "LEFT JOIN linked_chapters USING(book_id,ordinal)",
+        )
+    } else {
+        (
+            "chapter_key",
+            "LEFT JOIN legacy_chapters USING(book_id,ordinal)",
+        )
+    };
+    let notes = if table_exists(conn, "annotations").map_err(db_error)? {
+        "(SELECT count(*) FROM annotations a WHERE a.book_id=c.book_id AND a.ordinal=c.ordinal)"
+    } else {
+        "0"
+    };
+    let sql = format!(
+        "SELECT c.ordinal,c.title,c.available,c.bookmarked,c.was_read,{notes},{key}
+        FROM chapters c {join} WHERE c.book_id=? ORDER BY c.ordinal LIMIT 10001"
+    );
+    let mut query = conn.prepare(&sql).map_err(db_error)?;
+    let chapters = query
+        .query_map([id], |r| {
+            Ok(ChapterIdentity {
+                row: MigrationRow {
+                    index: r.get(0)?,
+                    title: r.get(1)?,
+                    available: r.get(2)?,
+                    bookmarked: r.get(3)?,
+                    was_read: r.get(4)?,
+                    notes: r.get(5)?,
+                    target_index: None,
+                    reason: String::new(),
+                },
+                key: r.get(6)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    if chapters
+        .iter()
+        .enumerate()
+        .any(|(i, c)| i != c.row.index as usize)
+    {
+        return Err(STALE.into());
+    }
+    plan(draft, &info, revision(conn, id)?, chapters)
+}
+
+fn remember(conn: &Connection, id: u32) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM migration_undo WHERE book_id=?", [id])?;
+    conn.execute("INSERT INTO migration_undo(book_id,digest,source_id,book_url,synopsis)
+        SELECT id,digest,source_id,book_url,synopsis FROM books LEFT JOIN linked_books ON id=book_id WHERE id=?",[id])?;
+    conn.execute("INSERT INTO migration_undo_chapters SELECT book_id,ordinal,chapter_url FROM linked_chapters WHERE book_id=?",[id])?;
+    Ok(())
+}
+
+fn assign(
+    conn: &Connection,
+    draft: &MigrationDraft,
+    review: &MigrationPlan,
+) -> rusqlite::Result<BookSummary> {
+    let id = draft.book_id;
+    remember(conn, id)?;
+    conn.execute("DELETE FROM linked_books WHERE book_id=?", [id])?;
+    let target = &draft.target;
+    let digest = linked_digest(&target.source_id, &target.book_url);
+    let count = review.rows.len() + review.append.len();
+    // Some legacy backups have blank or oversized headings. Retain each
+    // usable label and fall back to the explicitly reviewed edition otherwise.
+    let (title, author): (String, String) =
+        conn.query_row("SELECT title,author FROM books WHERE id=?", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+    let title = if valid_title(&title) {
+        &title
+    } else {
+        &target.title
+    };
+    let author = if valid_author(&author) {
+        &author
+    } else {
+        &target.author
+    };
+    conn.execute("UPDATE books SET digest=?,chapter_count=?,title=?,author=?,link_revision=link_revision+1 WHERE id=?",
+        params![&digest[..],count as u32,title,author,id])?;
+    conn.execute(
+        INSERT_LINK,
+        params![id, target.source_id, target.book_url, target.synopsis],
+    )?;
+    let mut link = conn.prepare(INSERT_CHAPTER_LINK)?;
+    for row in &review.rows {
+        if let Some(index) = row.target_index {
+            let chapter = &target.chapters[index as usize];
+            if !valid_heading(&row.title) {
+                conn.prepare_cached("UPDATE chapters SET title=? WHERE book_id=? AND ordinal=?")?
+                    .execute(params![chapter.title, id, row.index])?;
+            }
+            link.execute(params![id, row.index, chapter.url])?;
+        }
+    }
+    let mut add = conn.prepare(INSERT_CHAPTER)?;
+    for (i, index) in review.append.iter().enumerate() {
+        let ordinal = (review.rows.len() + i) as u32;
+        let chapter = &target.chapters[*index as usize];
+        add.execute(params![id, ordinal, chapter.title, "", 0, 0, 0, 0, 0])?;
+        link.execute(params![id, ordinal, chapter.url])?;
+    }
+    by_digest(conn, &digest)
+}
+
+fn undo(conn: &Connection, id: u32, expected: u32) -> Result<BookSummary, String> {
+    require_revision(conn, id, expected)?;
+    let digest: Vec<u8> = conn
+        .query_row(
+            "SELECT digest FROM migration_undo WHERE book_id=?",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db_error)?
+        .ok_or("There is no migration to undo.")?;
+    no_conflict(conn, id, &digest)?;
+    conn.execute("DELETE FROM linked_books WHERE book_id=?", [id])
+        .map_err(db_error)?;
+    conn.execute(
+        "UPDATE books SET digest=?,link_revision=link_revision+1 WHERE id=?",
+        params![digest, id],
+    )
+    .map_err(db_error)?;
+    conn.execute("INSERT INTO linked_books(book_id,source_id,book_url,synopsis)
+        SELECT book_id,source_id,book_url,synopsis FROM migration_undo WHERE book_id=? AND source_id IS NOT NULL",[id]).map_err(db_error)?;
+    conn.execute(
+        "INSERT INTO linked_chapters(book_id,ordinal,chapter_url)
+        SELECT book_id,ordinal,chapter_url FROM migration_undo_chapters WHERE book_id=?",
+        [id],
+    )
+    .map_err(db_error)?;
+    conn.execute("DELETE FROM migration_undo WHERE book_id=?", [id])
+        .map_err(db_error)?;
+    by_digest(conn, &digest).map_err(db_error)
+}
+
+fn require_revision(conn: &Connection, id: u32, expected: u32) -> Result<(), String> {
+    if revision(conn, id)? != expected {
+        return Err(STALE.into());
+    }
+    Ok(())
+}
+
+impl MigrationRepository for MigrationStore {
+    fn save_cover(
+        &mut self,
+        id: u32,
+        expected: u32,
+        url: &str,
+        bytes: &[u8],
+    ) -> Result<BookSummary, String> {
+        // Complete decoding without a database write lock and recheck identity inside the transaction.
+        super::cover::validate_remote(bytes)?;
+        self.write(|conn| {
+            require_revision(conn, id, expected)?;
+            super::cover::save(conn, id, url, bytes)
+        })
+    }
+    fn refresh(
+        &mut self,
+        id: u32,
+        expected: u32,
+        target: &crate::domain::linked::LinkedDetails,
+    ) -> Result<BookSummary, String> {
+        self.write(|conn| {
+            require_revision(conn, id, expected)?;
+            super::linked::save_link(conn, target, Some(id))
+        })
+    }
+    fn evict(&mut self, id: u32, expected: u32, urls: &[String]) -> Result<(), String> {
+        self.write(|conn| super::linked::evict(conn, id, expected, urls))
+    }
+    fn store(
+        &mut self,
+        id: u32,
+        expected: u32,
+        index: u32,
+        url: &str,
+        text: &str,
+    ) -> Result<(), String> {
+        self.write(|conn| {
+            super::linked::set_download(conn, id, expected, Some(index), url, Some(text))
+        })
+    }
+    fn origin(&mut self, id: u32) -> Result<Option<MigrationOrigin>, String> {
+        self.read(|conn| origin(conn, id))
+    }
+    fn state(&mut self, id: u32) -> Result<Option<LinkedState>, String> {
+        self.read(|conn| {
+            let Some(details) = read_link(conn, id)? else {
+                return Ok(None);
+            };
+            let ordinals = conn
+                .prepare("SELECT ordinal FROM linked_chapters WHERE book_id=? ORDER BY ordinal")
+                .map_err(db_error)?
+                .query_map([id], |r| r.get(0))
+                .map_err(db_error)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(db_error)?;
+            Ok(Some(LinkedState {
+                details,
+                ordinals,
+                revision: revision(conn, id)?,
+            }))
+        })
+    }
+    fn preview(&mut self, draft: &MigrationDraft) -> Result<MigrationPlan, String> {
+        self.read(|conn| review(conn, draft))
+    }
+    fn apply(&mut self, draft: &MigrationDraft, token: &str) -> Result<BookSummary, String> {
+        self.write(|conn| {
+            let current = review(conn, draft)?;
+            if current.token != token {
+                return Err(STALE.into());
+            }
+            if current.matched == 0 {
+                return Err("Match at least one chapter before changing sources.".into());
+            }
+            assign(conn, draft, &current).map_err(db_error)
+        })
+    }
+    fn undo(&mut self, id: u32, revision: u32) -> Result<BookSummary, String> {
+        self.write(|conn| undo(conn, id, revision))
+    }
+}

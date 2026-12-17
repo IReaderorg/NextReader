@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 flate2 = "1"
 flutter_rust_bridge = "=2.13.0"
+image = { version = "0.25", default-features = false, features = ["jpeg","png"] }
 lopdf = { version = "0.48", default-features = false }
 prost = "0.14"
 regex = "1"
