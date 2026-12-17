@@ -17,7 +17,16 @@ class NarrationSequence {
   NarrationLoader? _load;
   String? _origin;
   String? _current;
-  String? _queued;
+  Narration? _queued;
+  Narration? _confirmed;
+
+  /// Never expose speculative text until its native chapter ID is confirmed.
+  Narration? playing(String? id) {
+    if (id == null) return null;
+    if (_queued?.id == id) return _queued;
+    return _confirmed?.id == id ? _confirmed : null;
+  }
+
   String? _switching;
   bool _automatic = false;
   bool get automatic => _automatic;
@@ -34,7 +43,7 @@ class NarrationSequence {
   bool owns(String selected, String? playing) =>
       playing != null &&
       (selected == _origin || selected == _current || selected == playing) &&
-      (playing == _current || playing == _queued);
+      (playing == _current || playing == _queued?.id);
 
   /// The cursor advances only on a confirmed native transition, never on a
   /// speculative load. A new reader anchored to the playing chapter starts at 0.
@@ -44,7 +53,7 @@ class NarrationSequence {
         !owns(selected, playing)) {
       return 0;
     }
-    return _offset + (playing == _queued ? 1 : 0);
+    return _offset + (playing == _queued?.id ? 1 : 0);
   }
 
   Future<void> enable(
@@ -92,7 +101,7 @@ class NarrationSequence {
     required bool automatic,
     required bool Function() active,
   }) async {
-    if (direction.abs() != 1 || _switching != null || !active()) return false;
+    if (direction == 0 || _switching != null || !active()) return false;
     final offset = offsetFor(origin, after) + direction;
     if (!available(offset)) return false;
     final request = _generation;
@@ -119,6 +128,8 @@ class NarrationSequence {
       final received = _latest?.chapterId == target.id ? _latest : null;
       _reset();
       _bind(origin, target.id, offset, load, automatic, received);
+      _confirmed = target;
+      _updates.add(null);
       if (automatic) unawaited(_prepare());
       return true;
     } finally {
@@ -148,12 +159,14 @@ class NarrationSequence {
     }
     _latest = state;
     if (id == _current || id == _switching) return;
-    if (id != _queued) {
+    if (id != _queued?.id) {
       _reset();
       return;
     }
     _current = id;
+    _confirmed = _queued;
     _offset++;
+    _updates.add(null);
     _queued = null;
     unawaited(_prepare());
   }
@@ -172,7 +185,7 @@ class NarrationSequence {
       if (!_valid(chapter, id)) {
         throw const FormatException('Invalid next chapter');
       }
-      _queued = chapter.id;
+      _queued = chapter;
       await _repository.enqueue(id, chapter);
     } catch (_) {
       if (generation != _generation) return;
@@ -188,7 +201,8 @@ class NarrationSequence {
     _generation++;
     unawaited(_subscription?.cancel());
     _subscription = null;
-    _current = _queued = _origin = _switching = null;
+    _current = _origin = _switching = null;
+    _confirmed = _queued = null;
     _automatic = false;
     _latest = null;
     _load = null;

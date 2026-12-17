@@ -15,9 +15,11 @@ class SleepTimerTile extends StatefulWidget {
     required this.deadline,
     required this.onChanged,
     this.now = DateTime.now,
+    this.compact = false,
   });
 
   final int minutes;
+  final bool compact;
   final DateTime? deadline;
   final ValueChanged<int>? onChanged;
   final DateTime Function() now;
@@ -77,12 +79,25 @@ class _SleepTimerTileState extends State<SleepTimerTile> {
   }
 
   @override
-  Widget build(BuildContext context) => ActionTile(
-    icon: Icons.bedtime_outlined,
-    title: context.l10n.sleepTimer,
-    subtitle: _remaining,
-    onTap: widget.onChanged == null ? null : _choose,
-  );
+  Widget build(BuildContext context) => widget.compact
+      ? IconButton(
+          tooltip: widget.minutes == 0
+              ? context.l10n.sleepTimer
+              : '${context.l10n.sleepTimer} · $_remaining',
+          icon: Badge(
+            isLabelVisible: widget.minutes != 0,
+            label: Text(_remaining, textScaler: TextScaler.noScaling),
+            offset: const Offset(-12, -6),
+            child: const Icon(Icons.bedtime_outlined),
+          ),
+          onPressed: widget.onChanged == null ? null : _choose,
+        )
+      : ActionTile(
+          icon: Icons.bedtime_outlined,
+          title: context.l10n.sleepTimer,
+          subtitle: _remaining,
+          onTap: widget.onChanged == null ? null : _choose,
+        );
 }
 
 class _DurationChoices extends StatefulWidget {

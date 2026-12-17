@@ -33,13 +33,17 @@ void main() {
       );
       events.add(const SpeechState());
       await tester.pumpAndSettle();
-      final toggle = find.text('Continue to next chapter');
+      await tester.tap(find.byTooltip('TTS Settings'));
+      await tester.pumpAndSettle();
+      final toggle = find.text('Auto-next Chapter');
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(loads, isEmpty);
-      await tester.ensureVisible(find.byTooltip('Listen'));
-      await tester.tap(find.byTooltip('Listen'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Play'));
+      await tester.tap(find.byTooltip('Play'));
       await tester.pumpAndSettle();
       expect(speech.queued, [(first.id, second)]);
       events.add(
@@ -80,6 +84,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('TTS Settings'));
+      await tester.pumpAndSettle();
       final clear = find.text('Clear listening position');
       await tester.ensureVisible(clear);
       await tester.tap(clear);
@@ -114,7 +120,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Continue to next chapter'), findsOneWidget);
+    await tester.tap(find.byTooltip('TTS Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-next Chapter'), findsOneWidget);
     expect(loads, isEmpty);
   });
 
@@ -149,7 +157,12 @@ void main() {
       );
       await tester.pump();
       expect(find.byTooltip('Pause'), findsOneWidget);
+      await tester.tap(find.byTooltip('TTS Settings'));
+      await tester.pumpAndSettle();
       expect(find.text('Pitch'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byTooltip('Next paragraph'));
       await tester.pump();
       expect(speech.actions, [SpeechAction.next]);

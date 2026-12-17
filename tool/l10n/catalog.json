@@ -535,5 +535,15 @@
   "colorForNonCurrentParagraphs": "color_for_non_current_paragraphs",
   "translated": "translated",
   "displayMode": "display_mode",
-  "textColor": "text_color_1"
+  "textColor": "text_color_1",
+  "failedToLoadFont": {
+    "key": "failed_to_load_font",
+    "args": [
+      "reason"
+    ]
+  },
+  "deleteFont": "delete_font",
+  "importFont": "import_font",
+  "fontImportedSuccessfully": "font_imported_successfully",
+  "fontDeletedSuccessfully": "font_deleted_successfully"
 }

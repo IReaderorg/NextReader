@@ -375,5 +375,10 @@
   "useCustomColors": "Использовать пользовательские цвета",
   "translated": "Переведено",
   "displayMode": "Режим отображения",
-  "textColor": "Цвет текста"
+  "textColor": "Цвет текста",
+  "failedToLoadFont": "Не удалось загрузить шрифт: {0}",
+  "deleteFont": "Удалить шрифт",
+  "importFont": "Импортировать шрифт",
+  "fontImportedSuccessfully": "Шрифт успешно импортирован",
+  "fontDeletedSuccessfully": "Шрифт успешно удален"
 }

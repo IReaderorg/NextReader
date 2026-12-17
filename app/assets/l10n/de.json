@@ -375,5 +375,10 @@
   "useCustomColors": "Benutzerdefinierte Farben verwenden",
   "translated": "Übersetzt",
   "displayMode": "Anzeigemodus",
-  "textColor": "Textfarbe"
+  "textColor": "Textfarbe",
+  "failedToLoadFont": "Schriftart laden fehlgeschlagen: {0}",
+  "deleteFont": "Schriftart löschen",
+  "importFont": "Schriftart importieren",
+  "fontImportedSuccessfully": "Schriftart erfolgreich importiert",
+  "fontDeletedSuccessfully": "Schriftart erfolgreich gelöscht"
 }

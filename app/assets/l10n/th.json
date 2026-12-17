@@ -375,5 +375,10 @@
   "useCustomColors": "ใช้สีที่กำหนดเอง",
   "translated": "แปลแล้ว",
   "displayMode": "โหมดการแสดงผล",
-  "textColor": "สีข้อความ"
+  "textColor": "สีข้อความ",
+  "failedToLoadFont": "โหลดฟอนต์ล้มเหลว: {0}",
+  "deleteFont": "ลบฟอนต์",
+  "importFont": "นำเข้าแบบอักษร",
+  "fontImportedSuccessfully": "นำเข้าฟอนต์สำเร็จ",
+  "fontDeletedSuccessfully": "ลบฟอนต์สำเร็จ"
 }

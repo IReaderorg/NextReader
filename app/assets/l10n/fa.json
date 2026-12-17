@@ -375,5 +375,10 @@
   "useCustomColors": "استفاده از رنگ‌های سفارشی",
   "translated": "ترجمه شده",
   "displayMode": "حالت نمایش",
-  "textColor": "رنگ متن"
+  "textColor": "رنگ متن",
+  "failedToLoadFont": "بارگیری فونت ناموفق بود: {0}",
+  "deleteFont": "حذف فونت",
+  "importFont": "وارد کردن فونت",
+  "fontImportedSuccessfully": "فونت با موفقیت وارد شد",
+  "fontDeletedSuccessfully": "فونت با موفقیت حذف شد"
 }

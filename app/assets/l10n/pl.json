@@ -375,5 +375,10 @@
   "useCustomColors": "Użyj niestandardowych kolorów",
   "translated": "Przetłumaczono",
   "displayMode": "Tryb wyświetlania",
-  "textColor": "Kolor tekstu"
+  "textColor": "Kolor tekstu",
+  "failedToLoadFont": "Nie udało się załadować czcionki: {0}",
+  "deleteFont": "Usuń czcionkę",
+  "importFont": "Importuj czcionkę",
+  "fontImportedSuccessfully": "Czcionka zaimportowana pomyślnie",
+  "fontDeletedSuccessfully": "Czcionka usunięta pomyślnie"
 }

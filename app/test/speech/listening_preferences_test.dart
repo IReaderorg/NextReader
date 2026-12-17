@@ -6,8 +6,6 @@ import 'package:nextreader/features/speech/data/listening_store.dart';
 import 'package:nextreader/features/speech/domain/listening_preferences.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/presentation/spoken_paragraph.dart';
-import 'package:nextreader/features/speech/presentation/speech_sheet.dart'
-    show leavingSpeechReader;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'playback_test.dart' show TestSpeech;
@@ -53,7 +51,7 @@ void main() {
     },
   );
 
-  test('only leaving the matching active reader can pause a player', () async {
+  test('only leaving a matching listening screen can pause a player', () async {
     final settings = ListeningPreferences(LocalListeningStore());
     await settings.load();
     final speech = TestSpeech();
@@ -71,7 +69,6 @@ void main() {
     await settings.update(pauseOnExit: false);
     await settings.leave(speech, state, matches: true);
     expect(speech.actions, [SpeechAction.pause]);
-    await leavingSpeechReader(chapter);
   });
 
   test(

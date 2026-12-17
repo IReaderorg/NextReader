@@ -375,5 +375,10 @@
   "useCustomColors": "Sử dụng màu tùy chỉnh",
   "translated": "Đã dịch",
   "displayMode": "Chế độ hiển thị",
-  "textColor": "Màu chữ"
+  "textColor": "Màu chữ",
+  "failedToLoadFont": "Không thể tải phông chữ: {0}",
+  "deleteFont": "Xóa phông chữ",
+  "importFont": "Nhập Phông chữ",
+  "fontImportedSuccessfully": "Phông chữ đã nhập thành công",
+  "fontDeletedSuccessfully": "Phông chữ đã xóa thành công"
 }

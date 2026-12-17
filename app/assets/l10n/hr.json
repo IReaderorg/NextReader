@@ -375,5 +375,10 @@
   "useCustomColors": "Koristi prilagođene boje",
   "translated": "Prevedeno",
   "displayMode": "Način prikaza",
-  "textColor": "Boja teksta"
+  "textColor": "Boja teksta",
+  "failedToLoadFont": "Učitavanje fonta nije uspjelo: {0}",
+  "deleteFont": "Izbriši font",
+  "importFont": "Uvezi font",
+  "fontImportedSuccessfully": "Font uspješno uvezen",
+  "fontDeletedSuccessfully": "Font uspješno izbrisan"
 }

@@ -375,5 +375,10 @@
   "useCustomColors": "අභිරුචි වර්ණ භාවිතා කරන්න",
   "translated": "පරිවර්තනය කරන ලදි",
   "displayMode": "දර්ශන මාදිලිය",
-  "textColor": "පෙළ වර්ණය"
+  "textColor": "පෙළ වර්ණය",
+  "failedToLoadFont": "අකුරු පූරණය කිරීමට අසමත් විය: {0}",
+  "deleteFont": "අකුරු මකන්න",
+  "importFont": "අකුරු ආයාත කරන්න",
+  "fontImportedSuccessfully": "අකුරු සාර්ථකව ආයාත කරන ලදී",
+  "fontDeletedSuccessfully": "අකුරු සාර්ථකව මකා ඇත"
 }

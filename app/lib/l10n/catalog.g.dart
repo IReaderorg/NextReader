@@ -435,5 +435,10 @@ mixin _Messages {
   String get translated => _text('translated', 'Translated');
   String get displayMode => _text('displayMode', 'Display Mode');
   String get textColor => _text('textColor', 'Text Color');
+  String failedToLoadFont(String reason) => _text('failedToLoadFont', 'Failed to load font: {0}', [reason]);
+  String get deleteFont => _text('deleteFont', 'Delete Font');
+  String get importFont => _text('importFont', 'Import Font');
+  String get fontImportedSuccessfully => _text('fontImportedSuccessfully', 'Font imported successfully');
+  String get fontDeletedSuccessfully => _text('fontDeletedSuccessfully', 'Font deleted successfully');
 }
 // dart format on

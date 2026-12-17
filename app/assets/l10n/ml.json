@@ -375,5 +375,10 @@
   "useCustomColors": "ഇഷ്‌ടമുള്ള നിറങ്ങൾ ഉപയോഗിക്കുക",
   "translated": "വിവർത്തനം ചെയ്തു",
   "displayMode": "ഡിസ്‌പ്ലേ മോഡ്",
-  "textColor": "ടെക്സ്റ്റ് നിറം"
+  "textColor": "ടെക്സ്റ്റ് നിറം",
+  "failedToLoadFont": "ഫോണ്ട് ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല: {0}",
+  "deleteFont": "ഫോണ്ട് ഇല്ലാതാക്കുക",
+  "importFont": "ഫോണ്ട് ഇറക്കുമതി ചെയ്യുക",
+  "fontImportedSuccessfully": "ഫോണ്ട് വിജയകരമായി ഇറക്കുമതി ചെയ്തു",
+  "fontDeletedSuccessfully": "ഫോണ്ട് വിജയകരമായി ഇല്ലാതാക്കി"
 }

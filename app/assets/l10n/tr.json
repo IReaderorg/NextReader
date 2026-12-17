@@ -375,5 +375,10 @@
   "useCustomColors": "Özel Renkler Kullan",
   "translated": "Çevrildi",
   "displayMode": "Görüntüleme Modu",
-  "textColor": "Metin Rengi"
+  "textColor": "Metin Rengi",
+  "failedToLoadFont": "Yazı tipi yüklenemedi: {0}",
+  "deleteFont": "Yazı Tipini Sil",
+  "importFont": "Yazı Tipi İçe Aktar",
+  "fontImportedSuccessfully": "Yazı tipi başarıyla içe aktarıldı",
+  "fontDeletedSuccessfully": "Yazı tipi başarıyla silindi"
 }

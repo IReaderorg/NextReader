@@ -326,7 +326,7 @@ void main() {
   );
 
   testWidgets(
-    'a matching narration pauses on leaving the book, never on closing the speech sheet',
+    'a matching narration pauses once when leaving the full-screen player',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final library = PreviewLibrary(empty: true);
@@ -368,6 +368,8 @@ void main() {
       await platform.emit(tester, narration.id, 'speaking', 1);
       expect(platform.calls, contains('listen'));
       final sheet = tester.widget<SpeechSheet>(find.byType(SpeechSheet));
+      expect(sheet.book, isNotNull);
+      expect(sheet.settings, same(settings));
       final available = sheet.chapterAvailable!;
       expect(available(-2), isFalse);
       expect(available(-1), isTrue);
@@ -381,7 +383,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(ReaderPage), findsOneWidget);
-      expect(platform.calls, isNot(contains('pause')));
+      expect(platform.calls.where((value) => value == 'pause'), hasLength(1));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(ReaderPage), findsNothing);

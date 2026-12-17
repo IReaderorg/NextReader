@@ -375,5 +375,10 @@
   "useCustomColors": "কাস্টম রঙ ব্যবহার করুন",
   "translated": "অনুবাদিত",
   "displayMode": "প্রদর্শন মোড",
-  "textColor": "পাঠ্যের রঙ"
+  "textColor": "পাঠ্যের রঙ",
+  "failedToLoadFont": "ফন্ট লোড করতে ব্যর্থ হয়েছে: {0}",
+  "deleteFont": "ফন্ট মুছুন",
+  "importFont": "ফন্ট আমদানি করুন",
+  "fontImportedSuccessfully": "ফন্ট সফলভাবে ইম্পোর্ট হয়েছে",
+  "fontDeletedSuccessfully": "ফন্ট সফলভাবে মুছে ফেলা হয়েছে"
 }

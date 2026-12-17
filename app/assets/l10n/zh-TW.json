@@ -375,5 +375,10 @@
   "useCustomColors": "使用自訂顏色",
   "translated": "已翻譯",
   "displayMode": "顯示模式",
-  "textColor": "文字顏色"
+  "textColor": "文字顏色",
+  "failedToLoadFont": "載入字體失敗: {0}",
+  "deleteFont": "刪除字體",
+  "importFont": "匯入字體",
+  "fontImportedSuccessfully": "字體匯入成功",
+  "fontDeletedSuccessfully": "字體刪除成功"
 }

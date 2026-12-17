@@ -375,5 +375,10 @@
   "useCustomColors": "カスタムカラーを使用",
   "translated": "翻訳済み",
   "displayMode": "表示モード",
-  "textColor": "テキストの色"
+  "textColor": "テキストの色",
+  "failedToLoadFont": "フォントの読み込みに失敗しました：{0}",
+  "deleteFont": "フォントを削除",
+  "importFont": "フォントをインポート",
+  "fontImportedSuccessfully": "フォントのインポートに成功しました",
+  "fontDeletedSuccessfully": "フォントの削除に成功しました"
 }

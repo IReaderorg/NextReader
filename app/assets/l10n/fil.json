@@ -375,5 +375,10 @@
   "useCustomColors": "Gumamit ng Custom na Kulay",
   "translated": "Naisalin",
   "displayMode": "Mode ng Pagpapakita",
-  "textColor": "Kulay ng Teksto"
+  "textColor": "Kulay ng Teksto",
+  "failedToLoadFont": "Nabigo ang pag-load ng font: {0}",
+  "deleteFont": "Tanggalin ang Font",
+  "importFont": "Mag-import ng Font",
+  "fontImportedSuccessfully": "Matagumpay na na-import ang font",
+  "fontDeletedSuccessfully": "Matagumpay na na-delete ang font"
 }

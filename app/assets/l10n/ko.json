@@ -375,5 +375,10 @@
   "useCustomColors": "사용자 지정 색상 사용",
   "translated": "번역됨",
   "displayMode": "표시 모드",
-  "textColor": "글자색"
+  "textColor": "글자색",
+  "failedToLoadFont": "글꼴 로드 실패: {0}",
+  "deleteFont": "글꼴 삭제",
+  "importFont": "글꼴 가져오기",
+  "fontImportedSuccessfully": "글꼴 가져오기 성공",
+  "fontDeletedSuccessfully": "글꼴 삭제 성공"
 }

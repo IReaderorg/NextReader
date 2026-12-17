@@ -375,5 +375,10 @@
   "useCustomColors": "Käytä mukautettuja värejä",
   "translated": "Käännetty",
   "displayMode": "Näyttötila",
-  "textColor": "Tekstin väri"
+  "textColor": "Tekstin väri",
+  "failedToLoadFont": "Fontin lataaminen epäonnistui: {0}",
+  "deleteFont": "Poista fontti",
+  "importFont": "Tuo fontti",
+  "fontImportedSuccessfully": "Fontti tuotu onnistuneesti",
+  "fontDeletedSuccessfully": "Fontti poistettu onnistuneesti"
 }

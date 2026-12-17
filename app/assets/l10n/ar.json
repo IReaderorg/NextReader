@@ -375,5 +375,10 @@
   "useCustomColors": "استخدام ألوان مخصصة",
   "translated": "مترجم",
   "displayMode": "وضع العرض",
-  "textColor": "لون النص"
+  "textColor": "لون النص",
+  "failedToLoadFont": "فشل تحميل الخط: {0}",
+  "deleteFont": "حذف الخط",
+  "importFont": "استيراد خط",
+  "fontImportedSuccessfully": "تم استيراد الخط بنجاح",
+  "fontDeletedSuccessfully": "تم حذف الخط بنجاح"
 }

@@ -375,5 +375,10 @@
   "useCustomColors": "Egyéni színek használata",
   "translated": "Lefordítva",
   "displayMode": "Megjelenítési mód",
-  "textColor": "Szövegszín"
+  "textColor": "Szövegszín",
+  "failedToLoadFont": "Nem sikerült betűtípust betölteni: {0}",
+  "deleteFont": "Betűtípus törlése",
+  "importFont": "Betűtípus importálása",
+  "fontImportedSuccessfully": "Betűtípus sikeresen importálva",
+  "fontDeletedSuccessfully": "Betűtípus sikeresen törölve"
 }

@@ -1,20 +1,22 @@
 # Listening to a chapter
 
-Open a chapter and select **Listen**. The player can pause, resume, move by paragraph, adjust speed and pitch, set a sleep timer or stop. Closing the controls leaves playback running. Enabling **Continue to next chapter** requests one chapter ahead from the reader. A chapter must be available to that reader for playback to advance. Failed prefetch does not interrupt the current chapter.
+Open a chapter and select **Listen**. The listening screen opens without speaking. Tap a paragraph to choose a starting point, then select **Play**. Tapping during playback moves to that paragraph and preserves the current play or pause state. The chapter, paragraph and play controls keep their positions when you reach the first or last chapter.
 
-Choose **Sleep Timer** to select a preset, enter 1–120 minutes, or switch it off. The countdown starts with playback. The operating system owns the timer, so closing the controls or advancing to a queued chapter keeps the original deadline. Reopening the player displays the remaining time. When it expires, narration pauses.
+Open **Content** to choose another local chapter, reverse the list or locate the current chapter. Open **TTS Settings** for voice, speed, pitch, page mode, reader typography, paper, alignment and playback options. **Auto-next Chapter** queues one local chapter ahead. If the next chapter is unavailable, playback finishes the current one. Selecting **Fullscreen** hides the controls. Tap the text again to restore them.
+
+Choose **Sleep Timer** to select a preset, enter 1–120 minutes, or switch it off. The countdown starts with playback. The operating system owns the timer, so closing a drawer or advancing to a queued chapter keeps the original deadline. Reopening the player displays the remaining time. When it expires, narration pauses.
 
 ## Following the text
 
-The reader highlights the current paragraph by default. **Sentence Highlighting** uses punctuation near the latest native speech position, including Persian and CJK sentence endings. Accuracy depends on the voice. Android engines can report positions within an utterance. The Windows player reports the start of each short passage. Turning off the current paragraph highlight disables speech focus without changing saved notes.
+The reader highlights the current paragraph by default. **Sentence Highlighting** uses punctuation near the latest native speech position, including Persian and CJK sentence endings. Accuracy depends on the voice. Android engines can report positions within an utterance. The Windows player reports the start of each short passage. Turning off the current paragraph highlight removes the highlight without changing saved notes. Playback still follows the current text in the listening screen.
 
-Adjacent chapter buttons appear only for chapters available on this device. A manual jump requests the target on demand, checks the expected playback identity again on the native thread, and keeps pause state and the sleep deadline. A delayed request cannot restart stopped playback. Automatic playback, initially off, still queues only one chapter. The signed offset passed to the reader loader is relative to the displayed chapter when the controls opened.
+Adjacent chapter buttons are enabled only for chapters available on this device. A manual jump requests the target on demand, checks the expected playback identity again on the native thread, and keeps pause state and the sleep deadline. A delayed request cannot restart stopped playback. Automatic playback, initially off, still queues only one chapter. The signed offset passed to the reader loader is relative to the displayed chapter when the controls opened.
 
-Going Home, changing apps and dismissing the controls leave playback running. Leaving the book pauses the matching session by default. Disable **Pause when leaving the player** to listen outside the reader. These choices, automatic playback and the two highlighting options are stored locally in a single versioned preference.
+Going Home, changing apps and closing a drawer leave playback running. Back from the listening screen pauses the matching session by default. Disable **Pause when leaving the player** to listen outside the reader. These choices, automatic playback and the two highlighting options are stored locally in a single versioned preference.
 
 ## Voices and privacy
 
-On Android, open **Voice** before playing to browse the device’s speech engines. Search by name or language, filter by locale, or limit the list to voices marked offline. Browsing a different engine uses a short-lived silent client and leaves the current selection unchanged. When an engine advertises an installer, **Download** opens its voice-data installer. Refresh the list after returning.
+On Android, open **TTS Settings** and **Select Voice** before playing to browse the device’s speech engines. Search by name or language, filter by locale, or limit the list to voices marked offline. Browsing a different engine uses a short-lived silent client and leaves the current selection unchanged. When an engine advertises an installer, **Download** opens its voice-data installer. Refresh the list after returning.
 
 Android reports network requirements and installation status through [Voice](https://developer.android.com/reference/android/speech/tts/Voice). NextReader prefers an installed offline voice in the default locale. Selecting a network voice requires confirmation for that specific engine and voice. The choice applies to subsequent chapters until the voice or engine changes. The app cannot verify what a third-party engine does internally. Only use an engine you trust. Install a local voice if the default engine cannot offer one.
 
@@ -24,7 +26,7 @@ Windows uses the same searchable picker with [installed Windows voices and langu
 
 - `SpeechRepository` is the playback port. `VoiceRepository` handles voice discovery and selection. The native Android service and Windows runner own audio, media controls, timers and the pending chapter.
 - The saved listening position contains a chapter fingerprint and a UTF-16 offset. The app does not persist the title or prose in the speech settings. **Clear listening position** erases the saved spot and suppresses further position saves for that active chapter.
-- `SpeechFeed` shares a single native event stream. Passive readers receive the current paragraph only when the title and displayed text match the narration identity. Reopening the sheet during playback reuses the current state. Opening a book alone does not start a speech engine.
+- `SpeechFeed` shares a single native event stream. Passive readers receive the current paragraph only when the title and displayed text match the narration identity. Reopening the player during playback reuses the current state. Opening a book alone does not start a speech engine.
 - Foreground Android playback uses Media3, audio focus and headset disconnect handling. An engine change invalidates pending callbacks before the replacement client starts. Playback preserves the queued chapter and timer while changing voices.
 
 ## Verification

@@ -375,5 +375,10 @@
   "useCustomColors": "Gunakan Warna Kustom",
   "translated": "Diterjemahkan",
   "displayMode": "Mode Tampilan",
-  "textColor": "Warna Teks"
+  "textColor": "Warna Teks",
+  "failedToLoadFont": "Gagal memuat font: {0}",
+  "deleteFont": "Hapus Font",
+  "importFont": "Impor Font",
+  "fontImportedSuccessfully": "Font berhasil diimpor",
+  "fontDeletedSuccessfully": "Font berhasil dihapus"
 }

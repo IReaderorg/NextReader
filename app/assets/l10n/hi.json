@@ -375,5 +375,10 @@
   "useCustomColors": "कस्टम रंगों का उपयोग करें",
   "translated": "अनुवादित",
   "displayMode": "प्रदर्शन मोड",
-  "textColor": "पाठ रंग"
+  "textColor": "पाठ रंग",
+  "failedToLoadFont": "फ़ॉन्ट लोड करने में विफल: {0}",
+  "deleteFont": "फ़ॉन्ट हटाएँ",
+  "importFont": "फ़ॉन्ट आयात करें",
+  "fontImportedSuccessfully": "फ़ॉन्ट सफलतापूर्वक आयात किया गया",
+  "fontDeletedSuccessfully": "फ़ॉन्ट सफलतापूर्वक हटा दिया गया"
 }

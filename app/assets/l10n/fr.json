@@ -375,5 +375,10 @@
   "useCustomColors": "Utiliser des couleurs personnalisées",
   "translated": "Traduit",
   "displayMode": "Mode d'affichage",
-  "textColor": "Couleur du texte"
+  "textColor": "Couleur du texte",
+  "failedToLoadFont": "Échec du chargement de la police: {0}",
+  "deleteFont": "Supprimer la police",
+  "importFont": "Importer une police",
+  "fontImportedSuccessfully": "Police importée avec succès",
+  "fontDeletedSuccessfully": "Police supprimée avec succès"
 }

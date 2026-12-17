@@ -43,21 +43,30 @@ void main() {
         native.add(const SpeechState());
         await tester.pumpAndSettle();
         expect(speech.queued, isEmpty);
-        await tester.tap(find.byTooltip('Listen'));
+        await tester.tap(find.byTooltip('Play'));
         await tester.pumpAndSettle();
         native.add(active);
         await tester.pumpAndSettle();
         expect(speech.queued, [(chapter.id, next)]);
-        final toggle = find.text('Continue to next chapter');
+        await tester.tap(find.byTooltip('TTS Settings'));
+        await tester.pumpAndSettle();
+        final toggle = find.text('Auto-next Chapter');
         await tester.ensureVisible(toggle);
         await tester.tap(toggle);
         await tester.pumpAndSettle();
         expect(preferences.value.autoNext, isFalse);
         expect(speech.queued.last, (chapter.id, null));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
         );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );

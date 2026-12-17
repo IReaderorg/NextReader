@@ -85,6 +85,29 @@ void main() {
     },
   );
 
+  test('a drawer jump skips unavailable siblings without exposing speculative text', () async {
+    await sequence.enable(opened.id, load, current: active);
+    expect(sequence.playing(opened.id), isNull);
+    expect(
+      await sequence.jump(
+        origin: opened.id,
+        after: opened.id,
+        direction: 2,
+        load: load,
+        available: chapters.containsKey,
+        automatic: false,
+        active: () => true,
+      ),
+      isTrue,
+    );
+    expect(loads, [1, 2]);
+    expect(sequence.playing(last.id), same(last));
+    expect(sequence.playing(next.id), isNull);
+    expect(sequence.offsetFor(opened.id, last.id), 2);
+    await sequence.disable();
+    expect(sequence.playing(last.id), isNull);
+  });
+
   test('failed, cancelled or stale jumps leave playback untouched', () async {
     Future<bool> jump({
       NarrationLoader? loader,
@@ -166,7 +189,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byTooltip('Resume'), findsOneWidget);
-      expect(find.byTooltip('Previous chapter'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.fast_rewind_rounded),
+            )
+            .onPressed,
+        isNull,
+      );
       await tester.tap(find.byTooltip('Next chapter'));
       await tester.pumpAndSettle();
       expect(loads, [-1, 0]);

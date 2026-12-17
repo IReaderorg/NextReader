@@ -24,15 +24,3 @@ final speechSequence = NarrationSequence(
 Stream<SpeechState> get passiveSpeech => _device.feed.passive;
 
 final listeningPreferences = ListeningPreferences(LocalListeningStore());
-
-Future<void> leavingSpeechReader(Narration chapter) async {
-  final active = _device.feed.latest;
-  if (active == null) return;
-  final id = chapter.id;
-  await listeningPreferences.leave(
-    speechRepository,
-    active,
-    matches:
-        active.chapterId == id || speechSequence.owns(id, active.chapterId),
-  );
-}

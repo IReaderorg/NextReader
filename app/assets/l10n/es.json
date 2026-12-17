@@ -375,5 +375,10 @@
   "useCustomColors": "Usar colores personalizados",
   "translated": "Traducido",
   "displayMode": "Modo de visualización",
-  "textColor": "Color del texto"
+  "textColor": "Color del texto",
+  "failedToLoadFont": "No se pudo cargar la fuente: {0}",
+  "deleteFont": "Eliminar fuente",
+  "importFont": "Importar fuente",
+  "fontImportedSuccessfully": "Fuente importada con éxito",
+  "fontDeletedSuccessfully": "Fuente eliminada con éxito"
 }

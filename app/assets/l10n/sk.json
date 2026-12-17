@@ -375,5 +375,10 @@
   "useCustomColors": "Použiť vlastné farby",
   "translated": "Preložené",
   "displayMode": "Režim zobrazenia",
-  "textColor": "Farba textu"
+  "textColor": "Farba textu",
+  "failedToLoadFont": "Nepodarilo sa načítať písmo: {0}",
+  "deleteFont": "Odstrániť písmo",
+  "importFont": "Importovať písmo",
+  "fontImportedSuccessfully": "Písmo bolo úspešne importované",
+  "fontDeletedSuccessfully": "Písmo bolo úspešne odstránené"
 }

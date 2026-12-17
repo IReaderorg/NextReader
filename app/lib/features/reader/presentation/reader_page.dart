@@ -243,10 +243,6 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _leave() async {
     if (closing) return;
     closing = true;
-    final part = displayed;
-    if (speechSupported && part != null) {
-      unawaited(leavingSpeechReader(_narration(widget.book, part)));
-    }
     activity?.clock.progress(fraction);
     _syncActivity();
     _debounce?.cancel();
@@ -269,41 +265,17 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _listen(Chapter part) {
-    final first = index;
-    final book = widget.book;
-    final rows = widget.chapters;
-    final library = widget.library;
-    final plain = showOriginal;
-    final single = translated != null && !plain;
-    final sessions = activity;
-    final narration = _narration(book, part);
-    sessions?.register(narration, (bookId: book.id, index: first));
-    bool available(int offset) {
-      final next = first + offset;
-      return !single && next >= 0 && next < rows.length && rows[next].available;
-    }
-
-    Future<Narration?> load(int offset) async {
-      if (!available(offset)) return null;
-      final next = first + offset;
-      final chapter = await library.read(book.id, next);
-      final narration = _narration(book, (
-        title: chapter.title,
-        text: plain
-            ? chapter.text
-            : await applyReadingRules(bookId: book.id, text: chapter.text),
-      ));
-      sessions?.register(narration, (bookId: book.id, index: next));
-      return narration;
-    }
-
-    final adjacent = available(-1) || available(1);
-    showSpeechSheet(
+    showListeningPlayer(
       context,
-      title: narration.title,
-      text: part.text,
-      loadNextChapter: adjacent ? load : null,
-      chapterAvailable: adjacent ? available : null,
+      book: widget.book,
+      library: widget.library,
+      chapters: widget.chapters,
+      index: index,
+      original: original!,
+      displayed: part,
+      translated: translated,
+      showOriginal: showOriginal,
+      settings: widget.settings,
     );
   }
 

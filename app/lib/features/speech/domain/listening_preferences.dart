@@ -73,7 +73,7 @@ class ListeningPreferences {
     return change;
   }
 
-  /// Only the book route calls this. Backgrounding and closing controls
+  /// Only Back from the player calls this. Backgrounding and closing drawers
   /// leave the media session running.
   Future<void> leave(
     SpeechRepository repository,

@@ -375,5 +375,10 @@
   "useCustomColors": "Utilizați culori personalizate",
   "translated": "Tradus",
   "displayMode": "Mod afișare",
-  "textColor": "Culoare text"
+  "textColor": "Culoare text",
+  "failedToLoadFont": "Nu s-a putut încărca fontul: {0}",
+  "deleteFont": "Șterge fontul",
+  "importFont": "Importă font",
+  "fontImportedSuccessfully": "Font importat cu succes",
+  "fontDeletedSuccessfully": "Font șters cu succes"
 }

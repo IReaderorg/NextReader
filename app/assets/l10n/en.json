@@ -430,5 +430,10 @@
   "colorForNonCurrentParagraphs": "Color for non-current paragraphs",
   "translated": "Translated",
   "displayMode": "Display Mode",
-  "textColor": "Text Color"
+  "textColor": "Text Color",
+  "failedToLoadFont": "Failed to load font: {0}",
+  "deleteFont": "Delete Font",
+  "importFont": "Import Font",
+  "fontImportedSuccessfully": "Font imported successfully",
+  "fontDeletedSuccessfully": "Font deleted successfully"
 }

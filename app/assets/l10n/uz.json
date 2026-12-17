@@ -307,5 +307,10 @@
   "immersiveMode": "To'liq ekran rejimi",
   "colorTheme": "Rangli mavzu",
   "translated": "Tarjima qilingan",
-  "displayMode": "Ko'rsatish rejimi"
+  "displayMode": "Ko'rsatish rejimi",
+  "failedToLoadFont": "Shriftni yuklash muvaffaqiyatsiz tugadi: {0}",
+  "deleteFont": "Shriftni o'chirish",
+  "importFont": "Shriftni import qilish",
+  "fontImportedSuccessfully": "Shrift muvaffaqiyatli import qilindi",
+  "fontDeletedSuccessfully": "Shrift muvaffaqiyatli o'chirildi"
 }

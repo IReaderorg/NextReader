@@ -330,5 +330,10 @@
   "useCustomColors": "Gunakan Warna Tersuai",
   "translated": "Diterjemahkan",
   "displayMode": "Mod Paparan",
-  "textColor": "Warna Teks"
+  "textColor": "Warna Teks",
+  "failedToLoadFont": "Gagal memuatkan fon: {0}",
+  "deleteFont": "Padam Fon",
+  "importFont": "Import Fon",
+  "fontImportedSuccessfully": "Fon diimport dengan jayanya",
+  "fontDeletedSuccessfully": "Fon dipadamkan dengan jayanya"
 }

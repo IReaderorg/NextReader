@@ -375,5 +375,10 @@
   "useCustomColors": "Використовувати власні кольори",
   "translated": "Перекладено",
   "displayMode": "Режим відображення",
-  "textColor": "Колір тексту"
+  "textColor": "Колір тексту",
+  "failedToLoadFont": "Не вдалося завантажити шрифт: {0}",
+  "deleteFont": "Видалити шрифт",
+  "importFont": "Імпортувати шрифт",
+  "fontImportedSuccessfully": "Шрифт успішно імпортовано",
+  "fontDeletedSuccessfully": "Шрифт успішно видалено"
 }
