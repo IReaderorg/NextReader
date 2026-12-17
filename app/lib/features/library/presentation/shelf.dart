@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
@@ -31,7 +32,8 @@ class LibraryShelf extends StatefulWidget {
   final List<Book> books;
   final ReadingPreferences settings;
   final OpenChapter open;
-  final VoidCallback onImport, onRefresh, onSources;
+  final VoidCallback onImport, onSources;
+  final Future<void> Function() onRefresh;
   @override
   State<LibraryShelf> createState() => _LibraryShelfState();
 }
@@ -121,7 +123,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
       child: Column(
         children: [
           HomeToolbar(
-            'Library',
+            context.l10n.library,
             hint: 'Search library',
             onSearch: (v) => setState(() => query = v),
             onClose: searching ? _closeSearch : null,
@@ -154,18 +156,18 @@ class _LibraryShelfState extends State<LibraryShelf> {
                     value: _Action.importFile,
                     child: Text('Import a file'),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: _Action.categories,
-                    child: Text('Categories'),
+                    child: Text(context.l10n.categories),
                   ),
                   if (widget.books.isNotEmpty)
                     const PopupMenuItem(
                       value: _Action.random,
                       child: Text('Open random book'),
                     ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: _Action.refresh,
-                    child: Text('Refresh'),
+                    child: Text(context.l10n.refresh),
                   ),
                 ],
               ),
@@ -259,7 +261,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Categories',
+                                  tooltip: context.l10n.categories,
                                   onPressed: () => _categories(),
                                   icon: const Icon(
                                     Icons.category_outlined,
@@ -357,9 +359,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
 
         final storage = PageStorageKey(('library', page, layout, searching));
         return RefreshIndicator(
-          onRefresh: () async {
-            widget.onRefresh();
-          },
+          onRefresh: widget.onRefresh,
           child: layout == ShelfLayout.list
               ? ListView.builder(
                   key: storage,

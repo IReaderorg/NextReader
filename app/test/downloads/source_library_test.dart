@@ -53,6 +53,44 @@ class TestCatalog implements Catalog {
 }
 
 void main() {
+  test(
+    'refresh updates enabled books only and eviction supersedes late downloads',
+    () async {
+      final registry = SourceRegistry(Store());
+      final source = decodeSources(sourceJson).sources.single;
+      await registry.install([source], null);
+      final library = PreviewLibrary(empty: true);
+      final catalog = TestCatalog();
+      final linked = SourceLibrary(
+        library,
+        registry,
+        catalog,
+        QueuePreferences(null),
+      );
+      addTearDown(linked.dispose);
+      final book = await linked.save(source, catalog.current, catalog.chapters);
+      await catalog.started.future;
+      await library.linkSource('removed', catalog.current);
+      catalog.chapters.add((
+        title: 'Later',
+        url: catalog.book.url.resolve('later'),
+      ));
+      final report = await linked.refreshAll();
+      expect(report.added, 1);
+      expect(report.failed, 1);
+      expect(
+        (await library.linkedBook(book.id))!.details.chapters,
+        hasLength(3),
+      );
+      await linked.evict(book.id, 0);
+      catalog.release.complete();
+      await linked.queue.idle();
+      final chapters = await library.contents(book.id);
+      expect(chapters.first.available, isFalse);
+      expect(chapters[1].available, isTrue);
+      expect(chapters.last.available, isFalse);
+    },
+  );
   test('add without network, request just one chapter, revoke, then retry and refresh', () async {
     final registry = SourceRegistry(Store());
     final source = decodeSources(sourceJson).sources.single;

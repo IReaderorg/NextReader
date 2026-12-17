@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
@@ -19,6 +20,7 @@ class ReadingPreferences extends ChangeNotifier {
   double get sideMargin => size.clamp(12, 32);
   double get verticalMargin => (size * .8).roundToDouble().clamp(8, 24);
   double get paragraphSpace => (size / 2).floorToDouble().clamp(4, 24);
+  late String languageTag = _store?.getString('languageTag') ?? '';
   late bool incognito = _store?.getBool('incognito') ?? false;
   late bool serif = _store?.getBool('serif') ?? true;
   late ShelfLayout layout = ShelfLayout.values.firstWhere(
@@ -32,6 +34,7 @@ class ReadingPreferences extends ChangeNotifier {
 
   Future<void> update({
     Palette? palette,
+    String? languageTag,
     double? size,
     double? leading,
     bool? serif,
@@ -42,6 +45,12 @@ class ReadingPreferences extends ChangeNotifier {
   }) async {
     final store = _store;
     final writes = <Future<bool>>[];
+    if (languageTag != null) {
+      this.languageTag = languageTag;
+      if (store != null) {
+        writes.add(store.setString('languageTag', languageTag));
+      }
+    }
     if (palette != null) {
       _palette = palette;
       if (store != null) writes.add(store.setString('palette', palette.name));
@@ -91,7 +100,7 @@ class PreferencesSheet extends StatelessWidget {
         children: [
           Text('Reading preferences', style: type.titleLarge),
           const SizedBox(height: Space.xl),
-          Text('Appearance', style: type.titleMedium),
+          Text(context.l10n.appearance, style: type.titleMedium),
           const SizedBox(height: Space.sm),
           Wrap(
             spacing: Space.sm,
@@ -99,9 +108,9 @@ class PreferencesSheet extends StatelessWidget {
               for (final choice in Palette.values)
                 ChoiceChip(
                   label: Text(switch (choice) {
-                    Palette.system => 'System',
+                    Palette.system => context.l10n.system,
                     Palette.paper => 'Paper',
-                    Palette.night => 'Dark',
+                    Palette.night => context.l10n.dark,
                     Palette.oled => 'OLED',
                     Palette.ink => 'E-Ink',
                   }),

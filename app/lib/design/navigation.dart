@@ -1,17 +1,24 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import 'theme.dart';
 
 enum ReaderTab {
-  library('Library', Icons.auto_stories_rounded),
-  updates('Updates', Icons.notifications_rounded),
-  history('History', Icons.history_rounded),
-  sources('Sources', Icons.explore_rounded),
-  more('More', Icons.more_horiz_rounded);
+  library(Icons.auto_stories_rounded),
+  updates(Icons.notifications_rounded),
+  history(Icons.history_rounded),
+  sources(Icons.explore_rounded),
+  more(Icons.more_horiz_rounded);
 
-  const ReaderTab(this.label, this.icon);
-  final String label;
+  const ReaderTab(this.icon);
   final IconData icon;
+  String title(AppStrings strings) => switch (this) {
+    ReaderTab.library => strings.library,
+    ReaderTab.updates => strings.updates,
+    ReaderTab.history => strings.history,
+    ReaderTab.sources => strings.sources,
+    ReaderTab.more => strings.more,
+  };
 }
 
 /// The original five IReader destinations, shared by the tablet rail and phone bar.
@@ -80,6 +87,7 @@ class ReaderNavigation extends StatelessWidget {
 
   Widget _destination(BuildContext context, ReaderTab item) {
     final active = selected == item;
+    final name = item.title(context.l10n);
     final palette = Theme.of(context).colorScheme;
     final color = active
         ? palette.onPrimaryContainer
@@ -91,9 +99,9 @@ class ReaderNavigation extends StatelessWidget {
     return Semantics(
       selected: active,
       button: true,
-      label: item.label,
+      label: name,
       child: Tooltip(
-        message: item.label,
+        message: name,
         excludeFromSemantics: true,
         child: AnimatedContainer(
           duration: MediaQuery.disableAnimationsOf(context)
@@ -121,7 +129,7 @@ class ReaderNavigation extends StatelessWidget {
                         const SizedBox(height: 2),
                         if (MediaQuery.textScalerOf(context).scale(12) <= 18)
                           Text(
-                            item.label,
+                            name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: label,

@@ -12,12 +12,13 @@ final class SettingsStore implements TranslationRepository {
 
   static const key = 'translation.settings.v1';
   final void Function()? onChanged;
-  Future<void> _writes = Future.value();
+  Future<void>? _writes;
   TranslationSettings? _cached;
 
   @override
   Future<TranslationSettings> load() async {
-    await _writes;
+    final active = _writes;
+    if (active != null) await active;
     return _read();
   }
 
@@ -84,7 +85,7 @@ final class SettingsStore implements TranslationRepository {
   Future<void> _write(
     TranslationSettings Function(TranslationSettings)? change,
   ) {
-    final pending = _writes.then((_) async {
+    final pending = (_writes ?? Future<void>.value()).then((_) async {
       final prefs = await SharedPreferences.getInstance();
       if (change == null) {
         if (!await prefs.remove(key)) {
@@ -125,7 +126,11 @@ final class SettingsStore implements TranslationRepository {
       }
       onChanged?.call();
     });
-    _writes = pending.catchError((Object _) {});
+    final completed = pending.catchError((Object _) {});
+    _writes = completed;
+    completed.then((_) {
+      if (identical(completed, _writes)) _writes = null;
+    });
     return pending;
   }
 }

@@ -12,12 +12,15 @@ dependencies:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
   flutter_rust_bridge_hooks: 2.13.0
+  flutter_secure_storage: ^11.2.0
   html: ^0.15.8
   http: ^1.7.0
+  intl: ^0.20.3
   material_ui: ^1.1.0
   path: ^1.9.1
   path_provider: ^2.1.7
   shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_lints: ^6.0.0
@@ -29,6 +32,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/l10n/
     - assets/fonts/OFL.txt
     - assets/fonts/roboto_license.txt
     - assets/licenses/iris/NOTICE.txt

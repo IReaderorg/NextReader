@@ -12,7 +12,7 @@ import 'shared.dart';
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key, required this.discover, required this.onSave});
   final bool discover;
-  final SaveBook onSave;
+  final SaveSelection onSave;
 
   @override
   State<SourcesPage> createState() => _SourcesPageState();

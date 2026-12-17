@@ -25,6 +25,9 @@ jobs:
           flutter-version: '3.50.3'
           channel: stable
           cache: true
+          # Keep Kotlin plugin sources and Gradle outputs on the checkout drive.
+          cache-path: '${{ runner.temp }}/flutter-sdk'
+          pub-cache-path: '${{ runner.temp }}/pub-cache'
       - name: Verify engine, boundaries, widget tests and formatting
         run: ./tool/dev.ps1 check
       - name: Test native library on Windows

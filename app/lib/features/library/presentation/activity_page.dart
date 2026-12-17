@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
@@ -16,12 +17,14 @@ class ActivityPage extends StatefulWidget {
     required this.books,
     required this.open,
     required this.onChanged,
+    required this.onRefresh,
   });
   final bool history;
   final LibraryRepository library;
   final List<Book> books;
   final OpenChapter open;
   final VoidCallback onChanged;
+  final Future<void> Function() onRefresh;
   @override
   State<ActivityPage> createState() => _ActivityPageState();
 }
@@ -71,6 +74,9 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  Future<void> _refresh() =>
+      widget.history ? _load(reset: true) : widget.onRefresh();
+
   Future<void> _clear([Book? book]) async {
     final yes = await showDialog<bool>(
       context: context,
@@ -84,11 +90,11 @@ class _ActivityPageState extends State<ActivityPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
+            child: Text(context.l10n.clear),
           ),
         ],
       ),
@@ -124,7 +130,7 @@ class _ActivityPageState extends State<ActivityPage> {
     return Column(
       children: [
         HomeToolbar(
-          history ? 'History' : 'Updates',
+          history ? context.l10n.history : context.l10n.updates,
           actions: [
             if (history && items.isNotEmpty)
               IconButton(
@@ -133,8 +139,8 @@ class _ActivityPageState extends State<ActivityPage> {
                 icon: const Icon(Icons.delete_outline_rounded),
               ),
             IconButton(
-              tooltip: 'Refresh',
-              onPressed: loading ? null : () => _load(reset: true),
+              tooltip: context.l10n.refresh,
+              onPressed: loading ? null : _refresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
@@ -152,7 +158,7 @@ class _ActivityPageState extends State<ActivityPage> {
                       : Icons.notifications_none_rounded,
                 )
               : RefreshIndicator(
-                  onRefresh: () => _load(reset: true),
+                  onRefresh: _refresh,
                   child: ListView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.only(bottom: Space.section),

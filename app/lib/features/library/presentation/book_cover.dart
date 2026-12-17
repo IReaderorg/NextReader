@@ -49,7 +49,7 @@ class _BookCoverState extends State<BookCover> {
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    final fallback = _MissingCover(
+    final fallback = MissingBookCover(
       seed: widget.book.id,
       label: widget.missingLabel,
     );
@@ -85,8 +85,8 @@ class _BookCoverState extends State<BookCover> {
 }
 
 /// Port of IReader's MissingBookCover. The same book keeps its artwork across screens.
-class _MissingCover extends StatelessWidget {
-  const _MissingCover({required this.seed, this.label});
+class MissingBookCover extends StatelessWidget {
+  const MissingBookCover({super.key, required this.seed, this.label});
   final int seed;
   final Widget? label;
   @override

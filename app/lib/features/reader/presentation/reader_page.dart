@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import '../../speech/presentation/speech_sheet.dart';
+import '../../translation/translation.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../downloads/download_services.dart';
+import '../../sources/domain/source.dart';
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
@@ -23,10 +27,18 @@ Future<void> openChapter(
   try {
     final rows = chapters ?? await library.contents(book.id);
     if (!context.mounted) return;
-    if (index < 0 || index >= rows.length || !rows[index].available) {
+    if (index < 0 || index >= rows.length) {
       notify(context, 'Chapter text is missing from the backup.');
       return;
     }
+    if (!rows[index].available &&
+        await DownloadScope.of(context).library.linkedBook(book.id) == null) {
+      if (context.mounted) {
+        notify(context, 'Chapter text is missing from the backup.');
+      }
+      return;
+    }
+    if (!context.mounted) return;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -69,6 +81,63 @@ class _ReaderPageState extends State<ReaderPage> {
   Timer? _debounce;
   Future<void> _writing = Future.value();
   Chapter? chapter;
+  Chapter? original;
+  String? translated;
+  bool showOriginal = false;
+  int _rulesVersion = 0;
+  Chapter? get displayed {
+    final raw = original;
+    if (raw == null || showOriginal) return raw;
+    if (translated != null) return (title: raw.title, text: translated!);
+    return chapter;
+  }
+
+  Future<void> _rulesChanged() async {
+    final raw = original;
+    if (raw == null) return;
+    final key = ++_rulesVersion;
+    final request = generation;
+    final next = await applyReadingRules(
+      bookId: widget.book.id,
+      text: raw.text,
+    );
+    if (!mounted || request != generation || key != _rulesVersion) return;
+    setState(() {
+      chapter = (title: raw.title, text: next);
+      translated = null;
+      showOriginal = false;
+    });
+  }
+
+  Future<void> _readerAction(String choice) async {
+    final raw = original;
+    if (raw == null) return;
+    switch (choice) {
+      case 'original':
+        setState(() => showOriginal = !showOriginal);
+      case 'rules':
+        await showTranslationSettings(
+          context,
+          bookId: widget.book.id,
+          bookTitle: widget.book.title,
+        );
+      case 'translate':
+        final request = generation;
+        final result = await showChapterTranslation(
+          context,
+          bookId: widget.book.id,
+          title: raw.title,
+          text: raw.text,
+        );
+        if (mounted && request == generation && result != null) {
+          setState(() {
+            translated = result;
+            showOriginal = false;
+          });
+        }
+    }
+  }
+
   Object? error;
   int generation = 0;
   bool chrome = true;
@@ -88,19 +157,26 @@ class _ReaderPageState extends State<ReaderPage> {
     final book = widget.book;
     final rows = widget.chapters;
     final library = widget.library;
+    final plain = showOriginal;
+    final single = translated != null && !plain;
     showSpeechSheet(
       context,
       title: '${book.title} · ${part.title}',
       text: part.text,
       loadNextChapter: (offset) async {
         final next = first + offset;
-        if (next < 0 || next >= rows.length || !rows[next].available) {
+        if (single ||
+            next < 0 ||
+            next >= rows.length ||
+            !rows[next].available) {
           return null;
         }
         final chapter = await library.read(book.id, next);
         return Narration(
           title: '${book.title} · ${chapter.title}',
-          text: chapter.text,
+          text: plain
+              ? chapter.text
+              : await applyReadingRules(bookId: book.id, text: chapter.text),
         );
       },
     );
@@ -113,6 +189,7 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void initState() {
     super.initState();
+    readingRulesChanged.addListener(_rulesChanged);
     lifecycle = AppLifecycleListener(
       onInactive: () {
         unawaited(_save());
@@ -123,25 +200,49 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _open(int target, {bool initial = false}) async {
     if (target < 0 || target >= marks.length || closing) return;
-    if (!widget.chapters[target].available) {
-      notify(context, 'This chapter is missing from the backup.');
-      return;
-    }
     if (!initial && chapter != null) unawaited(_save());
     final revision = ++generation;
     _debounce?.cancel();
     setState(() {
       index = target;
       chapter = null;
+      original = null;
+      translated = null;
+      showOriginal = false;
       error = null;
     });
     try {
+      if (!widget.chapters[target].available) {
+        final downloads = DownloadScope.of(context);
+        final latest = await widget.library.contents(widget.book.id);
+        if (!mounted || revision != generation) return;
+        if (!latest[target].available) {
+          if (await downloads.library.linkedBook(widget.book.id) == null) {
+            throw const SourceFailure(
+              'Chapter text is missing from the backup.',
+            );
+          }
+          await downloads.readNow(
+            widget.book.id,
+            target,
+            () => mounted && !closing && revision == generation,
+          );
+        }
+        if (!mounted || revision != generation) return;
+      }
       final part = await widget.library.read(widget.book.id, target);
+      final text = await applyReadingRules(
+        bookId: widget.book.id,
+        text: part.text,
+      );
       if (!mounted || revision != generation) return;
       fraction = initial && target == widget.book.chapter
           ? widget.book.progress
           : 0;
-      setState(() => chapter = part);
+      setState(() {
+        original = part;
+        chapter = (title: part.title, text: text);
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || revision != generation || !scroll.hasClients) return;
         scroll.jumpTo(fraction * scroll.position.maxScrollExtent);
@@ -194,6 +295,7 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void dispose() {
     _debounce?.cancel();
+    readingRulesChanged.removeListener(_rulesChanged);
     lifecycle.dispose();
     if (!closing) unawaited(_save());
     scroll.dispose();
@@ -204,7 +306,7 @@ class _ReaderPageState extends State<ReaderPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final last = index == marks.length - 1;
-    final part = chapter;
+    final part = displayed;
     final settings = widget.settings;
     return PopScope<void>(
       canPop: false,
@@ -255,6 +357,33 @@ class _ReaderPageState extends State<ReaderPage> {
                         icon: const Icon(Icons.text_fields_rounded),
                         tooltip: 'Reading preferences',
                       ),
+                      PopupMenuButton<String>(
+                        tooltip: 'Reader actions',
+                        enabled: part != null,
+                        onSelected: _readerAction,
+                        itemBuilder: (_) => [
+                          if (translated != null ||
+                              original?.text != chapter?.text)
+                            PopupMenuItem(
+                              value: 'original',
+                              child: Text(
+                                !showOriginal
+                                    ? 'Show original'
+                                    : translated == null
+                                    ? 'Apply replacements'
+                                    : 'Show translation',
+                              ),
+                            ),
+                          PopupMenuItem(
+                            value: 'translate',
+                            child: Text(context.l10n.translate),
+                          ),
+                          const PopupMenuItem(
+                            value: 'rules',
+                            child: Text('Text & translation'),
+                          ),
+                        ],
+                      ),
                     ],
                   )
                 : null,
@@ -264,10 +393,12 @@ class _ReaderPageState extends State<ReaderPage> {
                         ? const Center(child: CircularProgressIndicator())
                         : EmptyPanel(
                             title: 'Couldn’t open chapter',
-                            message: 'Try opening this chapter again.',
+                            message: error is SourceFailure
+                                ? (error! as SourceFailure).message
+                                : 'Try opening this chapter again.',
                             action: FilledButton(
                               onPressed: () => _open(index),
-                              child: const Text('Retry'),
+                              child: Text(context.l10n.retry),
                             ),
                           )
                   : NotificationListener<ScrollNotification>(
@@ -340,7 +471,7 @@ class _ReaderPageState extends State<ReaderPage> {
                                 ? null
                                 : () => _open(index - 1),
                             icon: const Icon(Icons.chevron_left),
-                            tooltip: 'Previous chapter',
+                            tooltip: context.l10n.previousChapter,
                           ),
                           Expanded(
                             child: TextButton.icon(
@@ -356,7 +487,7 @@ class _ReaderPageState extends State<ReaderPage> {
                           IconButton(
                             onPressed: last ? null : () => _open(index + 1),
                             icon: const Icon(Icons.chevron_right),
-                            tooltip: 'Next chapter',
+                            tooltip: context.l10n.nextChapter,
                           ),
                         ],
                       ),

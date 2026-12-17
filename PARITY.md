@@ -4,13 +4,16 @@ The following workflows have implementation and test evidence. Rows below remain
 
 | Workflow | Verified coverage | Remaining checks |
 | --- | --- | --- |
-| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages and clearing history | Bulk operations, linked-source updates, advanced filtering, long-library performance |
+| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages and clearing history | Advanced filtering, bulk UI, long-library performance |
+| Linked books | Shared book details, per-URL offline copies, chapter updates and revocation during a fetch, partial refresh, pause, cancellation, interrupted queue recovery and retry | Platform background scheduling and notifications, storage controls, remapping legacy books |
+| Highlights, notes and search | Native Windows round trip for UTF-16 ranges, stale writes, case-insensitive search, and atomic chapter changes. Engine tests for portable annotation archives | Selection, navigation and visible management controls |
 | IReader backup | Bounded legacy decode, dry-run, category and identity mapping, rollback and concurrent merge | Consented real backup compatibility, partial or unavailable chapters and source remapping |
 | NextReader backup | Native .nrb round trip with progress, chapters and collections, duplicate merge, read-state preservation | User-selected Android document providers and very large libraries |
 | EPUB, TXT, Markdown and PDF | Offline engine tests for import, EPUB export and text PDF extraction | Real fixtures on devices, OCR and visual PDF layout |
 | Sources | Reviewed JSON, supported Legado subset, IReader index review and two exact version ports in [compatibility](docs/extension-compatibility.md) | General APK, JAR, Kotlin JS and LNReader execution, login, challenges and provider updates |
 | Speech | Android foreground service and Windows synthesis, pause, paragraph navigation, restoration, timer and chapter queue | Audible and hardware controls on devices, remaining engines and UI |
-| Interface | Flutter tests for shelf, navigation, search, incognito, categories, history and preview-before-restore | Complete screen-by-screen comparison, locale coverage and device accessibility |
+| Reading rules | Per-book and global substitutions, glossary and provider tests, local original text toggle and consent before translation | More providers, real opt-in provider test, persistent translations and background jobs |
+| Interface | Flutter tests for shelf, navigation, search, incognito, categories, history and preview-before-restore. 31 language catalogs and Persian navigation after restart | Complete screen-by-screen comparison, remaining English text, real device accessibility |
 
 Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
 

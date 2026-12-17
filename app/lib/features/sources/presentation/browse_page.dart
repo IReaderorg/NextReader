@@ -10,7 +10,7 @@ import 'shared.dart';
 class BrowsePage extends StatefulWidget {
   const BrowsePage({super.key, required this.sources, required this.onSave});
   final List<Source> sources;
-  final SaveBook onSave;
+  final SaveSelection onSave;
   @override
   State<BrowsePage> createState() => _BrowsePageState();
 }

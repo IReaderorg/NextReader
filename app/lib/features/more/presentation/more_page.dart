@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../downloads/presentation/downloads_page.dart';
+import '../../translation/translation.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
@@ -23,9 +25,10 @@ class MorePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
     return Column(
       children: [
-        const HomeToolbar('More'),
+        HomeToolbar(strings.more),
         Expanded(
           child: Align(
             alignment: Alignment.topCenter,
@@ -41,29 +44,40 @@ class MorePage extends StatelessWidget {
                     children: [
                       SwitchListTile.adaptive(
                         secondary: const Icon(Icons.visibility_off_outlined),
-                        title: const Text('Incognito mode'),
-                        subtitle: const Text('Pause reading history'),
+                        title: Text(strings.incognitoMode),
+                        subtitle: Text(strings.incognitoSummary),
                         value: settings.incognito,
                         onChanged: (v) => settings.update(incognito: v),
                       ),
                       ActionTile(
                         icon: Icons.settings_outlined,
-                        title: 'Settings',
-                        subtitle: 'Configure app preferences',
+                        title: strings.settings,
+                        subtitle: strings.configurePreferences,
                         onTap: () => sheet<void>(
                           context,
                           PreferencesSheet(settings: settings),
                         ),
                       ),
+                      ActionTile(
+                        icon: Icons.language_rounded,
+                        title: strings.appLanguage,
+                        subtitle: strings.languageName(settings.languageTag),
+                        onTap: () => showLanguagePicker(
+                          context,
+                          selected: settings.languageTag,
+                          onSelected: (tag) =>
+                              settings.update(languageTag: tag),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: Space.lg),
-                  const SectionHeader('Library Management'),
+                  SectionHeader(strings.libraryManagement),
                   SettingsGroup(
                     children: [
                       ActionTile(
                         icon: Icons.category_outlined,
-                        title: 'Categories',
+                        title: strings.categories,
                         subtitle: 'Organize your library',
                         onTap: () async {
                           await sheet<Collection>(
@@ -75,7 +89,7 @@ class MorePage extends StatelessWidget {
                       ),
                       ActionTile(
                         icon: Icons.download_outlined,
-                        title: 'Downloads',
+                        title: strings.downloads,
                         subtitle: 'Manage your download queue',
                         onTap: () async {
                           await showDownloads(context);
@@ -85,7 +99,7 @@ class MorePage extends StatelessWidget {
                       if (!kIsWeb)
                         ActionTile(
                           icon: Icons.settings_backup_restore_rounded,
-                          title: 'Backup and restore',
+                          title: strings.backupAndRestore,
                           subtitle: 'Save your library or restore a backup',
                           onTap: () => Navigator.push<void>(
                             context,
@@ -100,12 +114,24 @@ class MorePage extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: Space.lg),
+                  SettingsGroup(
+                    children: [
+                      ActionTile(
+                        icon: Icons.translate_rounded,
+                        title: 'Text & translation',
+                        subtitle:
+                            '${strings.textReplacement} · ${strings.glossary}',
+                        onTap: () => showTranslationSettings(context),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Space.lg),
                   const SectionHeader('Information and support'),
                   SettingsGroup(
                     children: [
                       ActionTile(
                         icon: Icons.info_outline_rounded,
-                        title: 'About',
+                        title: strings.about,
                         subtitle: 'NextReader',
                         onTap: () => showAboutDialog(
                           context: context,

@@ -160,6 +160,12 @@ typedef BookDetails = ({
   String summary,
   List<RemoteChapter> chapters,
 });
+typedef SaveSelection = Future<void> Function(
+  Source source,
+  BookDetails details,
+  List<RemoteChapter> selection,
+);
+
 typedef SavedChapter = ({String title, String text});
 typedef SaveBook = Future<void> Function(
   String title,

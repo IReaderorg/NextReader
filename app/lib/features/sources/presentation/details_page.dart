@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
+import '../../downloads/download_services.dart';
+import '../../library/presentation/book_cover.dart';
+import '../../library/presentation/book_header.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
 import '../source_services.dart';
@@ -10,7 +13,7 @@ import 'shared.dart';
 class DetailsPage extends StatefulWidget {
   const DetailsPage({super.key, required this.match, required this.onSave});
   final BookMatch match;
-  final SaveBook onSave;
+  final SaveSelection onSave;
   @override
   State<DetailsPage> createState() => _DetailsPageState();
 }
@@ -19,34 +22,35 @@ class _DetailsPageState extends State<DetailsPage> {
   late Future<BookDetails> _detail = _fetch();
   final _selected = <Uri>{};
   bool _selecting = false;
-  bool _cancelled = false;
-  int? _completed;
-  bool get _busy => _completed != null;
+  bool _busy = false;
+  bool _saved = false;
   Future<BookDetails> _fetch() =>
-      catalog.details(widget.match.source, widget.match.book);
+      DownloadScope.of(context).catalog
+          .details(widget.match.source, widget.match.book);
 
   void _toggle(Uri uri) => setState(() {
     if (!_selected.remove(uri)) _selected.add(uri);
   });
 
-  Future<void> _save(RemoteBook book, List<RemoteChapter> chapters) async {
-    _cancelled = false;
-    setState(() => _completed = 0);
+  Future<void> _save(BookDetails details, List<RemoteChapter> chapters) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
-      await SaveOffline(catalog, widget.onSave)(
-        (source: widget.match.source, book: book),
-        chapters,
-        progress: (value) => setState(() => _completed = value),
-        cancelled: () => !mounted || _cancelled,
-      );
-      if (!mounted || _cancelled) return;
+      await widget.onSave(widget.match.source, details, chapters);
+      if (!mounted) return;
       _selected.clear();
       _selecting = false;
-      notify(context, 'Saved to your library');
+      _saved = true;
+      notify(
+        context,
+        chapters.isEmpty
+            ? 'Added to your library'
+            : 'Saved to your library. Manage downloads in More.',
+      );
     } catch (error) {
-      if (mounted && !_cancelled) notify(context, message(error));
+      if (mounted) notify(context, message(error));
     } finally {
-      if (mounted) setState(() => _completed = null);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -96,23 +100,33 @@ class _DetailsPageState extends State<DetailsPage> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(book.title, style: theme.textTheme.headlineMedium),
-                    if (book.author.isNotEmpty)
-                      Text(
-                        book.author,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
+                    BookHeader(
+                      title: book.title,
+                      author: book.author,
+                      source: widget.match.source.name,
+                      chapters: chapters.length,
+                      read: 0,
+                      cover: (width) => SizedBox(
+                        width: width,
+                        height: width * 1.5,
+                        child: MissingBookCover(seed: book.url.hashCode),
                       ),
-                    if (detail.summary.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Text(
-                          detail.summary,
-                          style: theme.textTheme.bodyLarge,
+                    ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        icon: Icon(
+                          _saved
+                              ? Icons.library_add_check_outlined
+                              : Icons.library_add_outlined,
                         ),
+                        label: Text(_saved ? 'In library' : 'Add to library'),
+                        onPressed: _busy || chapters.isEmpty || _saved
+                            ? null
+                            : () => _save(detail, const []),
                       ),
-                    const SizedBox(height: Space.page),
+                    ),
+                    BookSynopsis(text: detail.summary),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -174,32 +188,16 @@ class _DetailsPageState extends State<DetailsPage> {
             Space.md,
           ),
           child: _busy
-              ? Column(
-                  children: [
-                    LinearProgressIndicator(value: _completed! / batch.length),
-                    TextButton(
-                      onPressed: _cancelled || _completed == batch.length
-                          ? null
-                          : () => setState(() => _cancelled = true),
-                      child: Text(
-                        _cancelled
-                            ? 'Cancelling…'
-                            : _completed == batch.length
-                            ? 'Saving…'
-                            : 'Cancel · $_completed of ${batch.length}',
-                      ),
-                    ),
-                  ],
-                )
+              ? const LinearProgressIndicator()
               : SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
                     icon: const Icon(Icons.download_outlined),
-                    onPressed: batch.isEmpty ? null : () => _save(book, batch),
+                    onPressed: batch.isEmpty
+                        ? null
+                        : () => _save(detail, batch),
                     label: Text(
-                      _selecting
-                          ? 'Save ${batch.length} offline'
-                          : 'Save book offline',
+                      _selecting ? 'Download ${batch.length}' : 'Download all',
                     ),
                   ),
                 ),

@@ -42,7 +42,7 @@ void main() {
       expect(find.text('Chapter 2'), findsOneWidget);
       await tester.tap(find.byTooltip('Clear history'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear'));
+      await tester.tap(find.text('clear'));
       await tester.pumpAndSettle();
       expect(find.text('No reading history'), findsOneWidget);
       expect((await library.books()).single.chapter, 1);

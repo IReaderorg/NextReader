@@ -29,6 +29,14 @@ The browser preview uses an in-memory shelf for development. Browser reloads dis
 - In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or a [NextReader .nrb backup](docs/backup.md). Backups are unencrypted.
 - In **Sources → Extensions**, choose **Add source** to review supported indexes, files or pasted JSON. The [source format](docs/source-format.md) and [compatibility matrix](docs/extension-compatibility.md) describe supported formats and exact versions. A listing alone does not make a legacy plugin executable.
 
+## Sources, downloads and reading
+
+1. In **Sources**, open a book from an enabled extension. **Add to library** saves the table of contents. Choose **Download all** or select individual chapters to keep offline. Reading a missing linked chapter fetches it from the enabled source and stores it on this device.
+2. Open **More → Downloads** to pause, resume, retry or cancel pending work. On restart, queued jobs wait for you to resume them. Currently the worker runs while the app is active. Removing an offline copy preserves the bookmark and reading progress.
+3. Use **Update** on a book or **Refresh** in Library or Updates to check linked books. The app matches chapters by URL and appends new chapters. Previously saved chapters never move when a source changes its ordering.
+4. Use **More → App Language** to choose one of the [language packs](docs/localization.md). Untranslated text falls back to English.
+5. Use **More → Text & translation** or the reader menu for [replacements, glossary and opt-in translation](docs/translation.md). Translating a chapter sends its text to your configured service only after confirmation.
+
 ## Work on the migration
 
 Use [agent guidance](AGENTS.md), [architecture](ARCHITECTURE.md), [IReader design mapping](DESIGN.md), the [migration plan](MIGRATION.md) and the [reference inventory](inventory.tsv). Keep production data out of fixtures and use the original screens and defaults as acceptance criteria.

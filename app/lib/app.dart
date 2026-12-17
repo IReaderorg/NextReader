@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'features/downloads/domain/linked_library.dart';
@@ -14,6 +15,7 @@ import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
 import 'features/library/presentation/book_page.dart';
 import 'features/library/presentation/shelf.dart';
+import 'features/sources/domain/source.dart';
 import 'features/sources/presentation/sources_page.dart';
 import 'settings.dart';
 
@@ -53,6 +55,10 @@ class _NextReaderState extends State<NextReader> {
           final ink = settings.palette == Palette.ink;
           return MaterialApp(
             title: 'NextReader',
+            locale: AppStrings.localeFor(settings.languageTag),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            localeListResolutionCallback: AppStrings.resolve,
             debugShowCheckedModeBanner: false,
             theme: ReaderDesign.theme(settings.palette, Brightness.light),
             darkTheme: ReaderDesign.theme(settings.palette, Brightness.dark),
@@ -76,7 +82,7 @@ class _NextReaderState extends State<NextReader> {
 
 class _Home extends StatefulWidget {
   const _Home({required this.library, required this.settings});
-  final LibraryRepository library;
+  final LinkedLibrary library;
   final ReadingPreferences settings;
   @override
   State<_Home> createState() => _HomeState();
@@ -86,6 +92,45 @@ class _HomeState extends State<_Home> {
   ReaderTab tab = ReaderTab.library;
   late Future<List<Book>> shelf = widget.library.books();
   bool importing = false;
+  bool updating = false;
+  bool _stopUpdate = false;
+  double? updateProgress;
+
+  Future<void> _checkSources() async {
+    if (updating) return;
+    setState(() {
+      updating = true;
+      updateProgress = null;
+      _stopUpdate = false;
+    });
+    try {
+      final report = await DownloadScope.of(context).refreshAll(
+        cancelled: () => !mounted || _stopUpdate,
+        progress: (current, total) {
+          if (mounted) setState(() => updateProgress = current / total);
+        },
+      );
+      if (!mounted) return;
+      _refresh();
+      if (report.checked > 0) {
+        final result = _stopUpdate
+            ? 'Update stopped'
+            : report.added == 0
+            ? 'No new chapters'
+            : '${report.added} new chapters';
+        notify(
+          context,
+          report.failed == 0
+              ? result
+              : '$result · ${report.failed} books could not update',
+        );
+      }
+    } catch (_) {
+      if (mounted) notify(context, 'Could not check your library for updates.');
+    } finally {
+      if (mounted) setState(() => updating = false);
+    }
+  }
 
   void _select(ReaderTab item) => setState(() => tab = item);
   void _refresh() {
@@ -118,11 +163,11 @@ class _HomeState extends State<_Home> {
   }
 
   Future<void> _save(
-    String title,
-    String author,
-    List<Chapter> chapters,
+    Source source,
+    BookDetails details,
+    List<RemoteChapter> chapters,
   ) async {
-    await widget.library.saveBook(title, author, chapters);
+    await DownloadScope.of(context).save(source, details, chapters);
     if (mounted) _refresh();
   }
 
@@ -165,11 +210,11 @@ class _HomeState extends State<_Home> {
         length: 2,
         child: Column(
           children: [
-            const HomeToolbar('Sources'),
-            const TabBar(
+            HomeToolbar(context.l10n.sources),
+            TabBar(
               tabs: [
-                Tab(text: 'Sources'),
-                Tab(text: 'Extensions'),
+                Tab(text: context.l10n.sources),
+                Tab(text: context.l10n.extensions),
               ],
             ),
             Expanded(
@@ -209,6 +254,7 @@ class _HomeState extends State<_Home> {
             history: tab == ReaderTab.history,
             open: _open,
             onChanged: _refresh,
+            onRefresh: _checkSources,
           );
         }
         return LibraryShelf(
@@ -217,7 +263,7 @@ class _HomeState extends State<_Home> {
           settings: widget.settings,
           open: _open,
           onImport: _import,
-          onRefresh: _refresh,
+          onRefresh: _checkSources,
           onSources: () => _select(ReaderTab.sources),
         );
       },
@@ -244,6 +290,25 @@ class _HomeState extends State<_Home> {
                   child: Column(
                     children: [
                       if (importing) const LinearProgressIndicator(),
+                      if (updating)
+                        Padding(
+                          padding: Space.gutter,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: LinearProgressIndicator(
+                                  value: updateProgress,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _stopUpdate
+                                    ? null
+                                    : () => setState(() => _stopUpdate = true),
+                                child: const Text('Stop update'),
+                              ),
+                            ],
+                          ),
+                        ),
                       Expanded(child: _body()),
                     ],
                   ),

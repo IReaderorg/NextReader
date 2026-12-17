@@ -1,0 +1,170 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show Intl;
+import 'package:material_ui/material_ui.dart';
+
+import '../design/controls.dart';
+import '../design/theme.dart';
+
+part 'catalog.g.dart';
+part 'language_picker.dart';
+
+extension LocalizedReader on BuildContext {
+  AppStrings get l10n => AppStrings.of(this);
+}
+
+final class AppStrings with _Messages {
+  const AppStrings._(this.locale, this._values);
+  final Locale locale;
+  final Map<String, dynamic> _values;
+
+  static const _english = AppStrings._(Locale('en'), {});
+  static const _names = {
+    'en': 'English',
+    'ar': 'العربية',
+    'bn': 'বাংলা',
+    'de': 'Deutsch',
+    'es': 'Español',
+    'fa': 'فارسی',
+    'fi': 'Suomi',
+    'fil': 'Filipino',
+    'fr': 'Français',
+    'hi': 'हिन्दी',
+    'hr': 'Hrvatski',
+    'hu': 'Magyar',
+    'id': 'Bahasa Indonesia',
+    'it': 'Italiano',
+    'ja': '日本語',
+    'ko': '한국어',
+    'ml': 'മലയാളം',
+    'ms': 'Bahasa Melayu',
+    'pl': 'Polski',
+    'pt': 'Português',
+    'ro': 'Română',
+    'ru': 'Русский',
+    'si': 'සිංහල',
+    'sk': 'Slovenčina',
+    'th': 'ไทย',
+    'tr': 'Türkçe',
+    'uk': 'Українська',
+    'uz': 'O‘zbekcha',
+    'vi': 'Tiếng Việt',
+    'zh-CN': '简体中文',
+    'zh-TW': '繁體中文',
+  };
+  static final List<Locale> supportedLocales = List.unmodifiable([
+    for (final tag in _names.keys)
+      if (tag.startsWith('zh-'))
+        Locale('zh', tag.substring(3))
+      else
+        Locale(tag),
+  ]);
+
+  static const delegates = <LocalizationsDelegate<dynamic>>[
+    _AppStringsDelegate(),
+    ...GlobalMaterialLocalizations.delegates,
+  ];
+
+  static AppStrings of(BuildContext context) =>
+      Localizations.of<AppStrings>(context, AppStrings) ?? _english;
+
+  /// An empty or unrecognized preference follows the device locale list.
+  static Locale? localeFor(String tag) {
+    final parts = tag.trim().toLowerCase().split(RegExp('[-_]'));
+    final language = parts.first == 'in' ? 'id' : parts.first;
+    if (language == 'zh') {
+      final traditional =
+          parts.contains('hant') ||
+          !parts.contains('hans') &&
+              parts.any(const {'tw', 'hk', 'mo'}.contains);
+      return Locale('zh', traditional ? 'TW' : 'CN');
+    }
+    return _names.containsKey(language) ? Locale(language) : null;
+  }
+
+  static Locale resolve(List<Locale>? preferred, Iterable<Locale> supported) {
+    for (final requested in preferred ?? const <Locale>[]) {
+      final found = localeFor(requested.toLanguageTag());
+      if (found != null && supported.contains(found)) return found;
+    }
+    return supported.contains(_english.locale) || supported.isEmpty
+        ? _english.locale
+        : supported.first;
+  }
+
+  String languageName(String tag) =>
+      _names[localeFor(tag)?.toLanguageTag()] ?? system;
+
+  static bool _registered = false;
+  static Future<AppStrings> load(Locale requested) async {
+    if (!_registered) {
+      _registered = true;
+      LicenseRegistry.addLicense(() async* {
+        final notice = await rootBundle.loadString('assets/l10n/NOTICE.txt');
+        final license = await rootBundle.loadString('assets/l10n/LICENSE.txt');
+        yield LicenseEntryWithLineBreaks([
+          'IReader translations',
+        ], '$notice\n$license');
+      });
+    }
+    final selected = localeFor(requested.toLanguageTag());
+    if (selected == null || selected == _english.locale) return _english;
+    try {
+      final raw = await rootBundle.loadString(
+        'assets/l10n/${selected.toLanguageTag()}.json',
+      );
+      final data = jsonDecode(raw);
+      if (data is Map<String, dynamic>) return AppStrings._(selected, data);
+    } on FormatException {
+      return _english;
+    } on FlutterError {
+      return _english;
+    }
+    return _english;
+  }
+
+  static final _placeholder = RegExp(r'\{([0-9]+)\}');
+
+  String _fill(String template, List<Object> args) => template.replaceAllMapped(
+    _placeholder,
+    (match) => args[int.parse(match[1]!)].toString(),
+  );
+
+  @override
+  String _text(String key, String fallback, [List<Object> args = const []]) {
+    final entry = _values[key];
+    final template = entry is String ? entry : fallback;
+    return args.isEmpty ? template : _fill(template, args);
+  }
+
+  @override
+  String _plural(String key, int count, Map<String, String> fallback) {
+    final entry = _values[key];
+    final forms = entry is Map<String, dynamic> ? entry : fallback;
+    final template = Intl.plural(
+      count,
+      locale: identical(forms, fallback) ? 'en' : locale.toString(),
+      zero: forms['zero'] as String?,
+      one: forms['one'] as String?,
+      two: forms['two'] as String?,
+      few: forms['few'] as String?,
+      many: forms['many'] as String?,
+      other: forms['other'] as String,
+    );
+    return _fill(template, [count]);
+  }
+}
+
+final class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
+  const _AppStringsDelegate();
+  @override
+  bool isSupported(Locale locale) =>
+      AppStrings.localeFor(locale.toLanguageTag()) != null;
+  @override
+  Future<AppStrings> load(Locale locale) => AppStrings.load(locale);
+  @override
+  bool shouldReload(_AppStringsDelegate old) => false;
+}

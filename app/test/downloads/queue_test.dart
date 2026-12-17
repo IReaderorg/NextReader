@@ -19,6 +19,37 @@ class MemoryStore implements QueueStore {
 }
 
 void main() {
+  test('cancel survives late responses, interrupted queue recovery and storage failure', () async {
+    final store = MemoryStore();
+    store.jobs = [
+      DownloadJob(bookId: 2, title: 'A', chapters: [4, 8], completed: 1),
+    ];
+    final started = Completer<void>();
+    final release = Completer<void>();
+    var writes = 0;
+    final queue = DownloadQueue(store, (id, index, active) async {
+      expect(index, 8);
+      started.complete();
+      await release.future;
+      if (active()) writes++;
+    });
+    addTearDown(queue.dispose);
+    await queue.load();
+    expect(queue.jobs.single.state, DownloadState.paused);
+    expect(started.isCompleted, isFalse);
+    store.fail = true;
+    await expectLater(queue.resume(2), throwsStateError);
+    expect(queue.jobs.single.state, DownloadState.paused);
+    store.fail = false;
+    await queue.resume(2);
+    await started.future;
+    await queue.cancel(2);
+    release.complete();
+    await queue.idle();
+    expect(writes, 0);
+    expect(store.jobs, isEmpty);
+  });
+
   test('a stalled download never blocks pausing, and its late result cannot resume the queue', () async {
     final store = MemoryStore();
     final ready = Completer<void>();

@@ -108,16 +108,36 @@ class SourceLibrary {
       _fetch(id, index, active);
 
   Future<void> evict(int id, int index) async {
+    await queue.exclude(id, {index});
     final link = await _linked(id);
     await library.evictDownload(id, link.details.chapters[index].url);
   }
 
-  Future<int> refresh(int id) async {
+  Future<({int added, int failed, int checked})> refreshAll({
+    bool Function()? cancelled,
+    void Function(int current, int total)? progress,
+  }) async {
+    final books = await library.linkedIds();
+    int added = 0, failed = 0, checked = 0;
+    for (final id in books) {
+      if (_disposed || cancelled?.call() == true) break;
+      try {
+        added += await refresh(id, cancelled: cancelled);
+      } catch (_) {
+        failed++;
+      }
+      progress?.call(++checked, books.length);
+    }
+    return (added: added, failed: failed, checked: checked);
+  }
+
+  Future<int> refresh(int id, {bool Function()? cancelled}) async {
     await registry.load();
     final link = await _linked(id);
     final book = link.details.book;
     final entry = _authorized(link.sourceId, book.url);
     final latest = await catalog.details(entry.source, book);
+    if (cancelled?.call() == true) return 0;
     _recheck(entry, book.url);
     if (book.url != latest.book.url) {
       throw const SourceFailure('The source returned a different book.');

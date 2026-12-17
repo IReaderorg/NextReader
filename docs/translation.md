@@ -2,7 +2,7 @@
 
 ## Local reading
 
-Open **Text & translation** in settings for global rules. Open it from a book to manage that book’s exceptions.
+Open **More → Text & translation** for global rules. Open **Text & translation** from the reader menu to manage that book’s exceptions.
 
 - **Text replacements** use literal text. Matching ignores case unless **Match case** is enabled. Leave the replacement empty to remove a phrase. Reorder entries from their menus. Enabled rules run top to bottom, first global, then book-specific. A book rule supersedes a global rule with the same search term and case mode. Later rules can match earlier substitutions.
 - **Glossary** stores a term, preferred translation, category and optional notes. Search, edit, disable or remove entries by scope. Glossary substitution runs after the reading rules and only when translating with **Use glossary** enabled. The longest matching term wins and each match is replaced once. The translation engine may still translate the resulting phrase.

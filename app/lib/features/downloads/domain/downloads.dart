@@ -108,6 +108,21 @@ class DownloadQueue {
       _edit(bookId, (job) => job?.status(DownloadState.queued));
   Future<void> cancel(int bookId) => _edit(bookId, (_) => null);
 
+  Future<void> exclude(int bookId, Set<int> chapters) => _edit(bookId, (job) {
+    if (job == null) return null;
+    final pending = job.chapters.skip(job.completed);
+    final kept = pending.where((i) => !chapters.contains(i)).toList();
+    if (kept.length == job.chapters.length - job.completed) return job;
+    if (kept.isEmpty) return null;
+    return DownloadJob(
+      bookId: bookId,
+      title: job.title,
+      chapters: kept,
+      state: job.state,
+      failure: job.failure,
+    );
+  });
+
   Future<void> _edit(int id, DownloadJob? Function(DownloadJob?) change) {
     final action = _writes.then((_) async {
       await load();
@@ -117,7 +132,7 @@ class DownloadQueue {
       if (identical(prior, next)) return;
       final updated = List<DownloadJob>.unmodifiable([
         for (final item in _jobs)
-          if (item.bookId != id) item else if (next != null) next,
+          if (item.bookId != id) item else ?next,
         if (prior == null && next != null) next,
       ]);
       await store.save(updated);
