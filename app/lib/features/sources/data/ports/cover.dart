@@ -2,6 +2,7 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 import 'madara.dart';
+import 'public.dart';
 import 'standalone.dart';
 import 'mtl.dart';
 import 'freewebnovel.dart';
@@ -9,6 +10,11 @@ import 'readwn.dart';
 
 /// Extract an inert candidate only from a reviewed site's designated field.
 Uri? listingCover(Source source, Element item, Uri page) {
+  if (source is PublicSource) {
+    return _image(source, page, item.querySelector(source.listImage), const [
+      'src',
+    ]);
+  }
   if (source is MtlSource) {
     return _image(source, page, item.querySelector('amp-img.list-img'), const [
       'src',
@@ -37,6 +43,14 @@ Uri? listingCover(Source source, Element item, Uri page) {
 }
 
 Uri? detailCover(Source source, Document doc, Uri page) {
+  if (source is PublicSource) {
+    return _image(
+      source,
+      page,
+      doc.querySelector(source.detailImage),
+      source.details is MetaDetails ? const ['content'] : const ['src'],
+    );
+  }
   if (source is MtlSource) {
     return _image(source, page, doc.querySelector('div.nov-head img'), const [
       'src',

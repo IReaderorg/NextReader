@@ -3,7 +3,7 @@ import 'package:html/dom.dart';
 import '../../domain/source.dart';
 import 'site.dart';
 
-final class WbNovelSource extends Source {
+final class WbNovelSource extends OrderedSource {
   static const _site = PortSite(
     '6480076862656966258',
     'WbNovel',
@@ -19,12 +19,21 @@ final class WbNovelSource extends Source {
         version: _site.code,
         base: Uri.https(_site.host, '/'),
         edition: entry,
-        browse: const AttributeCatalog(
-          '/all-novel/page/{page}/?m_orderby=latest',
-          '.page-item-detail .item-thumb',
-          'a',
-          maxPage: 50,
-        ),
+        listings: {
+          for (final choice in const {
+            SourceOrder.latest: 'latest',
+            SourceOrder.trending: 'trending',
+            SourceOrder.newest: 'new-manga',
+            SourceOrder.views: 'views',
+            SourceOrder.rating: 'rating',
+          }.entries)
+            choice.key: AttributeCatalog(
+              '/all-novel/page/{page}/?m_orderby=${choice.value}',
+              '.page-item-detail .item-thumb',
+              'a',
+              maxPage: 50,
+            ),
+        },
         search: const CatalogRules(
           '/page/{page}/?s={query}&post_type=wp-manga',
           '.c-tabs-item .row',
@@ -35,7 +44,7 @@ final class WbNovelSource extends Source {
         details: const DetailRules('.post-title', author: '.author-content a'),
         summary: 'summary__content p, .summary__content p',
         toc: null,
-        chapters: const ChapterRules('.wp-manga-chapter', 'a', 'a', false),
+        chapters: const ChapterRules('.wp-manga-chapter', 'a', 'a', true),
         content: '.reading-content p',
       );
   static WbNovelSource? reviewed(ExtensionListing entry) =>
@@ -93,7 +102,7 @@ final class AllNovelSource extends Source {
         doc.querySelector('#rating')?.attributes['data-novel-id'] ??
         doc.querySelector('input#id_post')?.attributes['value'] ??
         RegExp(r'[0-9]+').firstMatch(book.path)?.group(0);
-    return id != null && RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(id) ? id : null;
+    return id != null && validBookId(id) ? id : null;
   }
 
   Uri archive(String id) => base.resolve('/ajax-chapter-option?novelId=$id');

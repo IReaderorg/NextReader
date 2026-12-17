@@ -1,5 +1,6 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/public.dart';
 import 'ports/standalone.dart';
 import 'ports/mtl.dart';
 import 'ports/freewebnovel.dart';
@@ -51,6 +52,7 @@ Source? reviewedPort(ExtensionListing entry) {
           MtlSource.reviewed(entry) ??
           AllNovelSource.reviewed(entry) ??
           WbNovelSource.reviewed(entry) ??
+          PublicSource.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
   };
 }
@@ -131,13 +133,17 @@ Map<String, String> requestHeaders(Source? source) {
   }
   if (approved is MadaraSource) return approved.headers;
   if (approved is MtlSource) return approved.headers;
-  // SourceFactory.requestBuilder defaults, with NovelDeGlace's override.
+  // SourceFactory.requestBuilder defaults, with reviewed desktop overrides.
   const mobile =
       'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.71 Mobile Safari/537.36';
   const desktop =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36';
   return {
-    'User-Agent': entry.packageName == 'ireader.noveldeglace.fr'
+    'User-Agent':
+        const {
+          'ireader.noveldeglace.fr',
+          'ireader.chireads.fr',
+        }.contains(entry.packageName)
         ? desktop
         : mobile,
     'Cache-Control': 'max-age=0',

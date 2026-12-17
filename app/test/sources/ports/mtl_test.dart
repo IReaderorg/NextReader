@@ -6,12 +6,7 @@ import 'package:nextreader/features/sources/data/html_catalog.dart';
 import 'package:nextreader/features/sources/data/source_codec.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 
-const catalogIndex = r'''[
-{"pkg":"ireader.mtlnovelen.en","id":8534701682490653111,"apk":"ireader-en-mtlnovelen-v2.2.apk","name":"MtlNovelEn","code":2,"version":"2.2","description":"","nsfw":false,"lang":"en"},
-{"pkg":"ireader.mtlnoveles.es","id":1239644387367325472,"apk":"ireader-es-mtlnoveles-v2.2.apk","name":"MtlNovelEs","code":2,"version":"2.2","description":"","nsfw":false,"lang":"es"},
-{"pkg":"ireader.mtlnovelfr.fr","id":8224812544459805883,"apk":"ireader-fr-mtlnovelfr-v2.2.apk","name":"MtlNovelFr","code":2,"version":"2.2","description":"","nsfw":false,"lang":"fr"},
-{"pkg":"ireader.mtlnovelin.in","id":1158147437730880777,"apk":"ireader-in-mtlnovelin-v2.2.apk","name":"MtlNovelIn","code":2,"version":"2.2","description":"","nsfw":false,"lang":"in"}
-]''';
+import 'edition_fixtures.dart';
 
 const index =
     '<div class="box"><a class="list-title" aria-label="Orchid" href="/book/orchid/">Read</a><amp-img class="list-img" src="/cover.png"></amp-img></div>';
@@ -23,7 +18,7 @@ const text =
     '<h1 class="main-title">Dawn</h1><div class="par"><p>Petals</p><p>Leaves</p></div>';
 
 void main() {
-  final sources = decodeSources(catalogIndex).sources;
+  final sources = decodeSources(mtlIndex).sources;
   test(
     'MTL editions keep the locale origin isolated during concurrent searches',
     () async {

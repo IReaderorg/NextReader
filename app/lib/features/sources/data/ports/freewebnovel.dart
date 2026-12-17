@@ -4,17 +4,18 @@ import 'json.dart';
 
 const _link = "div.txt a[href*='/novel/']";
 
-final class _Latest extends AttributeCatalog {
-  const _Latest()
-    : super('/sort/latest-release/{page}', 'div.ul-list1 div.li-row', _link);
+final class _Section extends AttributeCatalog {
+  const _Section(this.path)
+    : super('/sort/$path/{page}', 'div.ul-list1 div.li-row', _link);
+  final String path;
   @override
   String request(String query, int page) =>
-      page <= 1 ? '/sort/latest-release' : super.request(query, page);
+      page <= 1 ? '/sort/$path' : super.request(query, page);
 }
 
 /// This native edition shares a published ID with a separate JS edition.
 /// The exact native filenames and format must still match.
-final class FreeWebNovel extends Source {
+final class FreeWebNovel extends OrderedSource {
   static const _site = PortSite(
     '3970612267773145070',
     'FreeWebNovel',
@@ -31,7 +32,11 @@ final class FreeWebNovel extends Source {
         version: _site.code,
         base: Uri.https(_site.host, '/'),
         edition: entry,
-        browse: const _Latest(),
+        listings: const {
+          SourceOrder.latest: _Section('latest-release'),
+          SourceOrder.popular: _Section('most-popular'),
+          SourceOrder.newest: _Section('latest-novel'),
+        },
         search: const AttributeCatalog(
           '/search?keyword={query}&page={page}',
           'div.ul-list1 div.li-row',

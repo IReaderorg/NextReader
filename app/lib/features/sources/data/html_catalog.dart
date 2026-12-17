@@ -3,12 +3,15 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/public.dart';
 import 'ports/standalone.dart';
 import 'ports/mtl.dart';
 import 'ports/site.dart';
 import 'ports/freewebnovel.dart';
 import 'ports/readwn.dart';
 import 'ports/cover.dart';
+
+part 'ports/chapter_pages.dart';
 
 typedef SearchPost = Future<String> Function(Source source, String query);
 
@@ -25,7 +28,7 @@ typedef Worker = Future<T> Function<T>(T Function() task);
 
 Future<T> direct<T>(T Function() task) async => task();
 
-class HtmlCatalog implements Catalog {
+class HtmlCatalog implements OrderedCatalog {
   HtmlCatalog({
     required this.load,
     this.worker = direct,
@@ -43,6 +46,28 @@ class HtmlCatalog implements Catalog {
   Future<List<RemoteBook>> browse(Source source, String query, int page) async {
     final rules = query.isEmpty ? source.browse : source.search;
     if (rules == null) throw const SourceFailure('Enter a search term.');
+    return _browse(source, rules, query, page);
+  }
+
+  @override
+  Future<List<RemoteBook>> browseOrdered(
+    Source source,
+    SourceOrder order,
+    int page,
+  ) async {
+    final rules = source is OrderedSource ? source.listings[order] : null;
+    if (rules == null) {
+      throw const SourceFailure('This source does not provide that list.');
+    }
+    return _browse(source, rules, '', page);
+  }
+
+  Future<List<RemoteBook>> _browse(
+    Source source,
+    CatalogRules rules,
+    String query,
+    int page,
+  ) async {
     final base = sourceUrl(
       rules.request(query, page),
       base: source.base,
@@ -107,6 +132,7 @@ class HtmlCatalog implements Catalog {
       final chapterId = switch (source) {
         MadaraSource() => source.chapterId(doc),
         AllNovelSource() => source.novelId(doc, url),
+        PublicSource() => source.postToken(url),
         _ => null,
       };
       final summary = source.summary == null ? '' : _text(doc, source.summary!);
@@ -119,147 +145,26 @@ class HtmlCatalog implements Catalog {
               url: info.url,
             )
           : info;
-      if (source is MtlSource) {
-        return (
-          metadata,
-          summary,
-          (chapters: <RemoteChapter>[], next: source.chapterList(url)),
-          chapterId,
-          cover,
-        );
-      }
-      if (source is FreeWebNovel) {
-        return (
-          metadata,
-          summary,
-          (chapters: <RemoteChapter>[], next: source.pageUrl(url, 1)),
-          chapterId,
-          cover,
-        );
-      }
-      if (source is ReadWnSource) {
-        return (
-          metadata,
-          summary,
-          (chapters: source.numbered(doc, url), next: null),
-          chapterId,
-          cover,
-        );
-      }
-      if (source.toc case final selector?) {
-        final link = _href(doc.querySelector(selector), url);
-        if (link == null) {
-          throw const SourceFailure('Cannot open this table of contents.');
-        }
-        return (
-          metadata,
-          summary,
-          (chapters: <RemoteChapter>[], next: link),
-          chapterId,
-          cover,
-        );
-      }
       return (
         metadata,
         summary,
-        _chapterPage(doc, source.chapters, url, url),
+        _firstChapterPage(doc, source, url),
         chapterId,
         cover,
       );
     });
 
-    var selected = initial.chapters;
-    final post = postChapters;
-    if (chapterId != null && source is AllNovelSource) {
-      final rawArchive = await load(source.archive(chapterId), source: source);
-      final options = await worker(
-        () => source.options(html.parse(rawArchive)),
-      );
-      if (options.isNotEmpty) selected = options;
-    }
-    if (chapterId != null && source is MadaraSource && post != null) {
-      for (final alternate in const [false, true]) {
-        final fragment = await post(source, chapterId, alternate: alternate);
-        final result = await worker(
-          () => _chapterPage(html.parse(fragment), source.chapters, url, url),
-        );
-        if (result.chapters.isNotEmpty) {
-          selected = result.chapters;
-          break;
-        }
-      }
-    }
-    final chapters = <Uri, RemoteChapter>{
-      for (final chapter in selected) chapter.url: chapter,
-    };
-    final visited = {url};
-    var next = initial.next;
-    int? totalPages;
-    while (next != null && visited.add(next)) {
-      if (visited.length > (source is FreeWebNovel ? 33 : 32)) {
-        throw const SourceFailure(
-          'The chapter list exceeds the 32-page limit.',
-        );
-      }
-      final pageUrl = next;
-      final htmlPage = await load(pageUrl, source: source);
-      final page = await worker(() {
-        if (source is FreeWebNovel) {
-          final data = source.pageData(htmlPage);
-          final number = int.parse(pageUrl.queryParameters['page']!);
-          if (number > data.total ||
-              totalPages != null && data.total != totalPages) {
-            throw const SourceFailure('The chapter list changed. Try again.');
-          }
-          final parsed = _chapterPage(
-            html.parse(data.html),
-            source.chapters,
-            source.base,
-            url,
-          );
-          if (parsed.chapters.isEmpty || parsed.chapters.length > 200) {
-            throw const SourceFailure('Invalid FreeWebNovel chapter list.');
-          }
-          return (
-            chapters: parsed.chapters,
-            next: number < data.total ? source.pageUrl(url, number + 1) : null,
-            total: data.total,
-          );
-        }
-        final parsed = _chapterPage(
-          html.parse(htmlPage),
-          source.chapters,
-          pageUrl,
-          url,
-        );
-        return (chapters: parsed.chapters, next: parsed.next, total: null);
-      });
-      totalPages = page.total;
-      for (final chapter in page.chapters) {
-        if (source is FreeWebNovel && chapters.containsKey(chapter.url)) {
-          throw const SourceFailure(
-            'Repeated chapter in the archive. Try again.',
-          );
-        }
-        chapters.putIfAbsent(chapter.url, () => chapter);
-      }
-      if (chapters.length > 10000) {
-        throw const SourceFailure('The chapter list exceeds 10,000 entries.');
-      }
-      next = page.next;
-    }
-    if (chapters.isEmpty) {
-      throw const SourceFailure(
-        'No readable chapters found. Check the source rules.',
-      );
-    }
-    if (cover != null) onCover?.call(source, url, cover);
-    final ordered = chapters.values.toList();
-    return (
-      book: metadata,
-      summary: summary,
-      chapters: source.chapters.reverse ? ordered.reversed.toList() : ordered,
+    final chapters = await _collectChapters(
+      source,
+      url,
+      initial,
+      chapterId,
+      worker: worker,
+      load: load,
+      post: postChapters,
     );
+    if (cover != null) onCover?.call(source, url, cover);
+    return (book: metadata, summary: summary, chapters: chapters);
   }
 
   @override
@@ -270,11 +175,17 @@ class HtmlCatalog implements Catalog {
     );
     return worker(() {
       final doc = html.parse(raw);
+      if (source is PublicSource && source.name == 'RoyalRoad') {
+        for (final ad in doc.querySelectorAll('ins')) {
+          ad.remove();
+        }
+      }
       var text = _text(doc, source.content);
       if (source is MadaraSource) {
         text = source.chapterText(doc, text);
       }
       final heading = switch (source) {
+        PublicSource() => source.heading,
         ReadWnSource() => '.titles h2',
         MtlSource() => 'h1.main-title',
         WbNovelSource() => '.cha-tit',
@@ -311,10 +222,16 @@ RemoteBook _metadata(
   String summary,
 ) {
   if (rules == null) return book;
-  final title = doc.querySelector(rules.title)?.text.trim() ?? '';
+  final title = rules is MetaDetails
+      ? doc.querySelector(rules.title)?.attributes['content']?.trim() ?? ''
+      : doc.querySelector(rules.title)?.text.trim() ?? '';
   var author = rules.author == null
       ? ''
       : doc.querySelector(rules.author!)?.text.trim() ?? '';
+  if (rules is MetaDetails) {
+    author =
+        doc.querySelector(rules.author!)?.attributes['content']?.trim() ?? '';
+  }
   if (rules is AttributeAuthor) {
     final label = doc.querySelector(rules.author!)?.attributes['title']?.trim();
     if (label != null && label.isNotEmpty) author = label;
@@ -377,55 +294,6 @@ String _text(Document doc, String selector) {
       .map((s) => s.trim())
       .where((s) => s.isNotEmpty)
       .join('\n\n');
-}
-
-({List<RemoteChapter> chapters, Uri? next}) _chapterPage(
-  Document doc,
-  ChapterRules rules,
-  Uri base,
-  Uri book,
-) {
-  final items = <Uri, RemoteChapter>{};
-  final root = book.path.endsWith('/') ? book.path : '${book.path}/';
-  for (final item in doc.querySelectorAll(rules.items)) {
-    final url = _link(item, rules.link, base);
-    if (url == null) continue;
-    if (rules.nextWithinBook != null &&
-        (!url.path.startsWith(root) || url.path == root)) {
-      continue;
-    }
-    final nested = rules is AttributeChapters
-        ? _label(item, rules.nestedTitle)
-        : '';
-    final title = nested.isNotEmpty
-        ? nested
-        : _label(
-            item,
-            rules.title,
-            rules is AttributeChapters ? 'title' : null,
-          );
-    if (title.isNotEmpty) {
-      if (rules is AttributeChapters &&
-          rules.unique &&
-          items.containsKey(url)) {
-        throw const SourceFailure(
-          'Repeated chapter in the archive. Try again.',
-        );
-      }
-      items.putIfAbsent(url, () => (title: title, url: url));
-    }
-    if (items.length > 10000) {
-      throw const SourceFailure('The chapter list exceeds 10,000 entries.');
-    }
-  }
-  final selector = rules.nextWithinBook;
-  final next = selector == null
-      ? null
-      : _href(doc.querySelector(selector), base);
-  return (
-    chapters: items.values.toList(),
-    next: next != null && next.path.startsWith('${root}page/') ? next : null,
-  );
 }
 
 Element? _field(Element item, String selector) =>

@@ -3,15 +3,10 @@ import 'package:nextreader/features/sources/data/html_catalog.dart';
 import 'package:nextreader/features/sources/data/source_codec.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 
-const allNovel = r'''[
-{"pkg":"ireader.allnovel.en","id":4368737766418014452,"apk":"ireader-en-allnovel-v2.1.apk","name":"AllNovel","code":1,"version":"2.1","description":"Read novels online","nsfw":false,"lang":"en"}
-]''';
-const wbNovel = r'''[
-{"pkg":"ireader.wbnovel.in","id":6480076862656966258,"apk":"ireader-in-wbnovel-v2.2.apk","name":"WbNovel","code":2,"version":"2.2","description":"","nsfw":false,"lang":"in"}
-]''';
+import 'edition_fixtures.dart';
 
 void main() {
-  test('WbNovel reads archive and search fields, preserving the published order', () async {
+  test('WbNovel reads archive and search fields, following SourceFactory chapter order', () async {
     final source = decodeSources(wbNovel).sources.single;
     final catalog = HtmlCatalog(
       load: (uri, {source}) async {
@@ -24,7 +19,7 @@ void main() {
           return '<div class="c-tabs-item"><div class="row"><a href="/story">Pines</a></div></div>';
         }
         if (uri.path == '/story') {
-          return '<h1 class="post-title">Pines</h1><div class="author-content"><a>Drew</a></div><summary__content><p>Forest</p></summary__content><div class="wp-manga-chapter"><a href="/start">Begin</a></div><div class="wp-manga-chapter"><a href="/end">End</a></div>';
+          return '<h1 class="post-title">Pines</h1><div class="author-content"><a>Drew</a></div><summary__content><p>Forest</p></summary__content><div class="wp-manga-chapter"><a href="/end">End</a></div><div class="wp-manga-chapter"><a href="/start">Begin</a></div>';
         }
         expect(uri.path, '/start');
         return '<h1 class="cha-tit">Begin</h1><div class="reading-content"><p>New day</p></div>';

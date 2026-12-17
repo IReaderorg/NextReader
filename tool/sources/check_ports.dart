@@ -9,6 +9,38 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/en/coolnovel/build.gradle.kts':
+      'd8732142cfe9adc6a70763a53231d994a07bc6b7',
+  'sources/en/coolnovel/main/src/ireader/daonovel/CoolNovel.kt':
+      '8bf2962279b0ab5cfb863369f177b67348f21ddf',
+  'sources/en/noveltop1net/build.gradle.kts':
+      'f8a1fb625eb1e5eb656cdd76eabc22129ebe08c7',
+  'sources/en/noveltop1net/main/src/ireader/noveltop1net/NovelTop1Net.kt':
+      'aaaf9da30598cf4734883614cb90afc6fe7e6de4',
+  'sources/en/pawread/build.gradle.kts':
+      '1ffbe0a5f55de1b92d92b4da2fdc9a7347f34af9',
+  'sources/en/pawread/main/src/ireader/pawread/Pawread.kt':
+      '3cddd4638ee1763a45de0340a0ff9fd645c7919d',
+  'sources/en/royalroad/build.gradle.kts':
+      '4f5fee62c620896028b34a72bf2a393810632be7',
+  'sources/en/royalroad/main/src/ireader/royalroad/RoyalRoad.kt':
+      '0bbd2ad578aef224d88700a4acc19180b1fa51d3',
+  'sources/en/scribblehub/build.gradle.kts':
+      '9e26b0e7ce6ba18e2f98f09f2019aaff06023495',
+  'sources/en/scribblehub/main/src/ireader/scribblehub/Scribblehub.kt':
+      'd7f131699649ea17d6bc1f4272e83b6cacfc3797',
+  'sources/en/webnovelsite/build.gradle.kts':
+      '0ed233bcbe58d020b32f8f2027f7e184df2520a2',
+  'sources/en/webnovelsite/main/src/ireader/webnovelsite/WebNovelSite.kt':
+      '7e03c11d0c226ee7aded9cd25efdb09129e8b78a',
+  'sources/fr/chireads/build.gradle.kts':
+      '5267303a6147b40fda568645c9907bae44f9af45',
+  'sources/fr/chireads/main/src/ireader/chireads/Chireads.kt':
+      'd859c89302c2d8a7cc9a73f595f9ef2668a07239',
+  'sources/in/indowebnovel/build.gradle.kts':
+      'aad3df980d44636bebc6f065e5eaa127561eda57',
+  'sources/in/indowebnovel/main/src/ireader/indowebnovel/IndoWebNovel.kt':
+      'b723d1ffdf6131d300aac4117a700dbdc60556c0',
   'sources/multisrc/skynovel/build.gradle.kts':
       '903cf099f2995f5f58bdf7c7dfae764a43459110',
   'sources/multisrc/skynovel/main/src/ireader/skynovelmodel/SkyNovelModel.kt':
@@ -160,6 +192,14 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.indowebnovel.in': 0,
+  'ireader.chireads.fr': 0,
+  'ireader.coolnovel.en': 0,
+  'ireader.pawread.en': 0,
+  'ireader.noveltop1net.en': 0,
+  'ireader.scribblehub.en': 0,
+  'ireader.royalroad.en': 0,
+  'ireader.webnovelsite.en': 0,
   'ireader.wbnovel.in': 0,
   'ireader.allnovel.en': 0,
   'ireader.mtlnovelen.en': 0,
@@ -255,6 +295,13 @@ Future<void> main(List<String> arguments) async {
     throw StateError(
       'Index coverage changed. Review supported and unavailable editions.',
     );
+  }
+  final ordered = review.sources.where((source) => source.orders.length > 1);
+  if (ordered.length != 46 ||
+      ordered.any(
+        (source) => source.orders.toSet().length != source.orders.length,
+      )) {
+    throw StateError('Recheck supported listing orders and their defaults.');
   }
   final transport = SourceHttp();
   final catalog = HtmlCatalog(

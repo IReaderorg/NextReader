@@ -36,8 +36,9 @@ class AttributeCatalog extends CatalogRules {
     String link, {
     this.attribute = 'title',
     this.maxPage,
-  }) : super(url, items, link, link, null);
-  final String attribute;
+    String? titleSelector,
+  }) : super(url, items, titleSelector ?? link, link, null);
+  final String? attribute;
   final int? maxPage;
   @override
   String request(String query, int page) {
@@ -53,8 +54,38 @@ final class AttributeAuthor extends DetailRules {
 }
 
 final class AttributeChapters extends ChapterRules {
-  const AttributeChapters(String items, {this.nestedTitle, this.unique = false})
-    : super(items, 'self', 'self', false);
+  const AttributeChapters(
+    String items, {
+    this.nestedTitle,
+    this.unique = false,
+    bool reverse = false,
+  }) : super(items, 'self', 'self', reverse);
   final String? nestedTitle;
   final bool unique;
 }
+
+/// Alternative listing rules belong to a single immutable installation.
+abstract base class OrderedSource extends Source {
+  OrderedSource({
+    required super.id,
+    required super.name,
+    required super.language,
+    required super.version,
+    required super.base,
+    required super.edition,
+    required Map<SourceOrder, CatalogRules> listings,
+    required super.search,
+    required super.details,
+    required super.summary,
+    required super.toc,
+    required super.chapters,
+    required super.content,
+  }) : listings = Map.unmodifiable(listings),
+       super(
+         browse: listings.values.first,
+         orders: List.unmodifiable(listings.keys),
+       );
+  final Map<SourceOrder, CatalogRules> listings;
+}
+
+bool validBookId(String value) => RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value);

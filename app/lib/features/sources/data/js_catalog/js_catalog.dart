@@ -9,7 +9,7 @@ import 'mapping.dart';
 
 /// Only the currently enabled installation can provide grants. Reading a script
 /// is a local, integrity-checked operation supplied by the installation owner.
-final class JsCatalog implements Catalog {
+final class JsCatalog implements OrderedCatalog {
   JsCatalog({
     required this.registry,
     required this.worker,
@@ -32,6 +32,23 @@ final class JsCatalog implements Catalog {
         ? JsOperation.popular(page: page)
         : JsOperation.search(term: query, page: page);
     return _request(source, operation, decodeBooks);
+  }
+
+  @override
+  Future<List<RemoteBook>> browseOrdered(
+    Source source,
+    SourceOrder order,
+    int page,
+  ) async {
+    if (!source.orders.contains(order) ||
+        (order != SourceOrder.popular && order != SourceOrder.latest)) {
+      throw const SourceFailure('This extension does not support this order.');
+    }
+    return _request(
+      source,
+      JsOperation.popular(page: page, latest: order == SourceOrder.latest),
+      decodeBooks,
+    );
   }
 
   @override

@@ -1,0 +1,179 @@
+part of '../html_catalog.dart';
+
+typedef _ChapterPage = ({List<RemoteChapter> chapters, Uri? next});
+
+_ChapterPage _firstChapterPage(Document doc, Source source, Uri book) {
+  if (source is ReadWnSource) {
+    return (chapters: source.numbered(doc, book), next: null);
+  }
+  final remote = switch (source) {
+    PublicSource() => source.chapterArchive(doc),
+    MtlSource() => source.chapterList(book),
+    FreeWebNovel() => source.pageUrl(book, 1),
+    _ => null,
+  };
+  if (remote != null) return (chapters: const [], next: remote);
+  if (source.toc case final selector?) {
+    final url = _href(doc.querySelector(selector), book);
+    if (url == null) {
+      throw const SourceFailure('Cannot open this table of contents.');
+    }
+    return (chapters: const [], next: url);
+  }
+  return _chapterPage(doc, source.chapters, book, book);
+}
+
+/// Resolve optional archives and forms using the approved transport. Every
+/// request owns its progress so concurrent books cannot share cursors.
+Future<List<RemoteChapter>> _collectChapters(
+  Source source,
+  Uri url,
+  _ChapterPage initial,
+  String? chapterId, {
+  required Worker worker,
+  required FetchText load,
+  required ChapterPost? post,
+}) async {
+  var selected = initial.chapters;
+  if (chapterId != null && source is AllNovelSource) {
+    final rawArchive = await load(source.archive(chapterId), source: source);
+    final options = await worker(() => source.options(html.parse(rawArchive)));
+    if (options.isNotEmpty) selected = options;
+  }
+  if (chapterId != null && source is PublicSource && post == null) {
+    throw const SourceFailure('Cannot request these chapters.');
+  }
+  if (chapterId != null &&
+      post != null &&
+      (source is MadaraSource || source is PublicSource)) {
+    final attempts = source is MadaraSource
+        ? const [false, true]
+        : const [false];
+    for (final alternate in attempts) {
+      final fragment = await post(source, chapterId, alternate: alternate);
+      final result = await worker(
+        () => _chapterPage(html.parse(fragment), source.chapters, url, url),
+      );
+      if (result.chapters.isNotEmpty) {
+        selected = result.chapters;
+        break;
+      }
+    }
+  }
+  final chapters = <Uri, RemoteChapter>{
+    for (final chapter in selected) chapter.url: chapter,
+  };
+  final visited = {url};
+  var next = initial.next;
+  int? totalPages;
+  while (next != null && visited.add(next)) {
+    if (visited.length > (source is FreeWebNovel ? 33 : 32)) {
+      throw const SourceFailure('The chapter list exceeds the 32-page limit.');
+    }
+    final pageUrl = next;
+    final htmlPage = await load(pageUrl, source: source);
+    final page = await worker(() {
+      if (source is FreeWebNovel) {
+        final data = source.pageData(htmlPage);
+        final number = int.parse(pageUrl.queryParameters['page']!);
+        if (number > data.total ||
+            totalPages != null && data.total != totalPages) {
+          throw const SourceFailure('The chapter list changed. Try again.');
+        }
+        final parsed = _chapterPage(
+          html.parse(data.html),
+          source.chapters,
+          source.base,
+          url,
+        );
+        if (parsed.chapters.isEmpty || parsed.chapters.length > 200) {
+          throw const SourceFailure('Invalid FreeWebNovel chapter list.');
+        }
+        return (
+          chapters: parsed.chapters,
+          next: number < data.total ? source.pageUrl(url, number + 1) : null,
+          total: data.total,
+        );
+      }
+      final parsed = _chapterPage(
+        html.parse(htmlPage),
+        source.chapters,
+        pageUrl,
+        url,
+      );
+      return (chapters: parsed.chapters, next: parsed.next, total: null);
+    });
+    totalPages = page.total;
+    for (final chapter in page.chapters) {
+      if (source is FreeWebNovel && chapters.containsKey(chapter.url)) {
+        throw const SourceFailure(
+          'Repeated chapter in the archive. Try again.',
+        );
+      }
+      chapters.putIfAbsent(chapter.url, () => chapter);
+    }
+    if (chapters.length > 10000) {
+      throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+    }
+    next = page.next;
+  }
+  if (chapters.isEmpty) {
+    throw const SourceFailure(
+      'No readable chapters found. Check the source rules.',
+    );
+  }
+
+  final ordered = chapters.values.toList();
+  return source.chapters.reverse ? ordered.reversed.toList() : ordered;
+}
+
+_ChapterPage _chapterPage(
+  Document doc,
+  ChapterRules rules,
+  Uri base,
+  Uri book,
+) {
+  final items = <Uri, RemoteChapter>{};
+  final root = book.path.endsWith('/') ? book.path : '${book.path}/';
+  for (final item in doc.querySelectorAll(rules.items)) {
+    final url = rules is PawLinks
+        ? rules.linkFor(item, base)
+        : _link(item, rules.link, base);
+    if (url == null) continue;
+    if (rules.nextWithinBook != null &&
+        (!url.path.startsWith(root) || url.path == root)) {
+      continue;
+    }
+    final nested = rules is AttributeChapters
+        ? _label(item, rules.nestedTitle)
+        : '';
+    final title = nested.isNotEmpty
+        ? nested
+        : _label(
+            item,
+            rules.title,
+            rules is AttributeChapters ? 'title' : null,
+          );
+    if (title.isNotEmpty) {
+      if (rules is AttributeChapters &&
+          rules.unique &&
+          items.containsKey(url)) {
+        throw const SourceFailure(
+          'Repeated chapter in the archive. Try again.',
+        );
+      }
+      items.putIfAbsent(url, () => (title: title, url: url));
+    }
+    if (items.length > 10000) {
+      throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+    }
+  }
+  final selector = rules.nextWithinBook;
+  final next = selector == null
+      ? null
+      : _href(doc.querySelector(selector), base);
+  return (
+    chapters: items.values.toList(),
+    next: next != null && next.path.startsWith('${root}page/') ? next : null,
+  );
+}

@@ -18,6 +18,8 @@ class FindBooks {
     String query,
     int page, {
     bool Function()? cancelled,
+    SourceOrder? order,
+    bool Function(Source)? authorized,
   }) async {
     final matches = <BookMatch>[];
     final errors = <String>[];
@@ -32,7 +34,25 @@ class FindBooks {
           continue;
         }
         try {
-          final books = await catalog.browse(source, query, page);
+          void check() {
+            if (authorized?.call(source) == false) {
+              throw const SourceFailure('The source changed. Open it again.');
+            }
+          }
+
+          check();
+          final adapter = catalog;
+          final List<RemoteBook> books;
+          if (order != null && query.isEmpty && sources.length == 1) {
+            if (!source.orders.contains(order) || adapter is! OrderedCatalog) {
+              throw const SourceFailure('This listing is unavailable.');
+            }
+            books = await adapter.browseOrdered(source, order, page);
+          } else {
+            books = await adapter.browse(source, query, page);
+          }
+          if (cancelled?.call() == true) return;
+          check();
           next = next || (books.isNotEmpty && pages);
           matches.addAll(books.map((book) => (source: source, book: book)));
         } catch (error) {

@@ -35,7 +35,7 @@ const _sites = {
   ),
 };
 
-final class MtlSource extends Source {
+final class MtlSource extends OrderedSource {
   MtlSource._(ExtensionListing entry, PortSite site)
     : super(
         id: entry.id,
@@ -44,12 +44,20 @@ final class MtlSource extends Source {
         version: site.code,
         base: Uri.https(site.host, '/'),
         edition: entry,
-        browse: const AttributeCatalog(
-          '/novel-list/?orderby=date&order=desc&status=all&pg={page}',
-          'div.box',
-          'a.list-title',
-          attribute: 'aria-label',
-        ),
+        listings: const {
+          SourceOrder.latest: AttributeCatalog(
+            '/novel-list/?orderby=date&order=desc&status=all&pg={page}',
+            'div.box',
+            'a.list-title',
+            attribute: 'aria-label',
+          ),
+          SourceOrder.popular: AttributeCatalog(
+            '/monthly-rank/page/{page}/',
+            'div.box',
+            'a.list-title',
+            attribute: 'aria-label',
+          ),
+        },
         search: const CatalogRules(
           '/wp-admin/admin-ajax.php?action=autosuggest&q={query}&__amp_source_origin=https%3A%2F%2Fwww.mtlnovels.com',
           'items',

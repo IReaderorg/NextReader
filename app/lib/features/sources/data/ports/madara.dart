@@ -267,22 +267,22 @@ const _sites = {
 };
 
 final class _Archive extends CatalogRules {
-  _Archive(this.archive)
+  _Archive(this.archive, this.order)
     : super(
-        '/$archive/page/{page}/?m_orderby=latest',
+        '/$archive/page/{page}/?m_orderby=$order',
         '.page-item-detail',
         '.post-title',
         '.post-title a',
         null,
       );
-  final String archive;
+  final String archive, order;
 
   @override
   String request(String query, int page) =>
-      page == 1 ? '/$archive/?m_orderby=latest' : super.request(query, page);
+      page == 1 ? '/$archive/?m_orderby=$order' : super.request(query, page);
 }
 
-final class MadaraSource extends Source {
+final class MadaraSource extends OrderedSource {
   MadaraSource._(ExtensionListing entry, PortSite site)
     : super(
         id: site.id,
@@ -291,7 +291,14 @@ final class MadaraSource extends Source {
         version: site.code,
         base: Uri.https(site.host, '/'),
         edition: entry,
-        browse: _Archive(site.archive),
+        // The upstream rating key is misspelled and New routes back to latest.
+        // Keep only distinct, unambiguous publisher query keys.
+        listings: {
+          SourceOrder.latest: _Archive(site.archive, 'latest'),
+          SourceOrder.alphabetical: _Archive(site.archive, 'alphabet'),
+          SourceOrder.trending: _Archive(site.archive, 'trending'),
+          SourceOrder.views: _Archive(site.archive, 'views'),
+        },
         search: const CatalogRules(
           '/?s={query}&post_type=wp-manga&op=&author=&artist=&release=&adult=',
           'div.c-tabs-item__content',
@@ -316,15 +323,12 @@ final class MadaraSource extends Source {
         : null;
   }
 
-  static bool validId(String value) =>
-      RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value);
-
   String? chapterId(Document doc) {
     final id = doc
         .querySelector('.rating-post-id')
         ?.attributes['value']
         ?.trim();
-    return id != null && validId(id) ? id : null;
+    return id != null && validBookId(id) ? id : null;
   }
 
   String author(Document doc, String fallback) {

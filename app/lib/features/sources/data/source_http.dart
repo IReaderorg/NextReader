@@ -8,6 +8,8 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'ports/madara.dart';
+import 'ports/public.dart';
+import 'ports/site.dart';
 import 'ports/readwn.dart';
 
 typedef _Form = ({
@@ -69,13 +71,27 @@ class SourceHttp {
     );
   }
 
-  /// Fixed read-only WordPress form. A page can supply only a decimal ID.
+  /// Read-only endpoints and fields are pinned to each reviewed edition.
   Future<String> postChapters(
     Source source,
     String bookId, {
     required bool alternate,
   }) async {
-    if (source is! MadaraSource || !MadaraSource.validId(bookId)) {
+    if (source is PublicSource && !alternate) {
+      final request = source.chapterRequest(bookId);
+      return _request(
+        request.url,
+        source,
+        2 * 1024 * 1024,
+        _text,
+        form: (
+          fields: request.fields,
+          headers: const {},
+          allowSearchRedirect: false,
+        ),
+      );
+    }
+    if (source is! MadaraSource || !validBookId(bookId)) {
       throw const SourceFailure('Invalid chapter form.');
     }
     final path = alternate ? '/ajax/chapters/' : '/wp-admin/admin-ajax.php';

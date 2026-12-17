@@ -76,6 +76,35 @@ final class _Capture implements JsTransport {
 }
 
 void main() {
+  test('both JS formats receive latest and popular with the chosen page and strict order validation', () async {
+    for (final ln in [false, true]) {
+      final registry = SourceRegistry(MemoryStore());
+      final transport = _Capture();
+      final worker = JsWorker(transport: transport);
+      final catalog = JsCatalog(
+        registry: registry,
+        worker: worker,
+        readScript: (_) async => _code,
+      );
+      addTearDown(() async {
+        catalog.dispose();
+        await worker.close();
+      });
+      final source = _source(ln: ln);
+      await registry.install([source], null);
+      expect(source.orders, [SourceOrder.popular, SourceOrder.latest]);
+      await catalog.browseOrdered(source, SourceOrder.latest, 3);
+      await catalog.browseOrdered(source, SourceOrder.popular, 1);
+      await expectLater(
+        catalog.browseOrdered(source, SourceOrder.rating, 1),
+        throwsA(isA<SourceFailure>()),
+      );
+      expect(transport.calls.map((call) => call['operation']), [
+        {'kind': 'popular', 'page': 3, 'latest': true},
+        {'kind': 'popular', 'page': 1, 'latest': false},
+      ]);
+    }
+  });
   test('scripted IReader catalog calls the exact module ID and isolates opaque links by ABI, package and source', () async {
     final registry = SourceRegistry(MemoryStore());
     final transport = _Capture();

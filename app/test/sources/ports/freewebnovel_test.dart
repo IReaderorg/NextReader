@@ -5,9 +5,7 @@ import 'package:nextreader/features/sources/data/html_catalog.dart';
 import 'package:nextreader/features/sources/data/source_codec.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 
-const catalogIndex = r'''[
-{"pkg":"ireader.freewebnovel.en","id":3970612267773145070,"apk":"ireader-en-freewebnovel-v2.21.apk","name":"FreeWebNovel","code":21,"version":"2.21","description":"","nsfw":false,"lang":"en"}
-]''';
+import 'edition_fixtures.dart';
 
 const listing =
     '<div class="ul-list1"><div class="li-row"><div class="txt"><a href="/novel/cloud" title="Cloud">C</a></div><div class="pic"><img src="/small.jpg"></div></div></div>';
@@ -17,7 +15,7 @@ const text =
     '<div class="txt"><div id="article"><h4>Arrival</h4><p>Trees</p><p>Fog</p></div></div>';
 void main() {
   test('native FreeWebNovel reads paged JSON chapter HTML, preserving order, IDs and filters', () async {
-    final source = decodeSources(catalogIndex).sources.single;
+    final source = decodeSources(freeIndex).sources.single;
     final requests = <Uri>[], covers = <Uri>[];
     final catalog = HtmlCatalog(
       onCover: (s, b, i) => covers.add(i),
@@ -65,7 +63,7 @@ void main() {
   test(
     'repeated chapter IDs stop requests before a third page can be fetched',
     () async {
-      final source = decodeSources(catalogIndex).sources.single;
+      final source = decodeSources(freeIndex).sources.single;
       var calls = 0;
       final repeated = jsonEncode({
         'totalPage': 5,
@@ -88,7 +86,7 @@ void main() {
   test(
     'concurrent books and sequential retries never share pagination state',
     () async {
-      final source = decodeSources(catalogIndex).sources.single;
+      final source = decodeSources(freeIndex).sources.single;
       final catalog = HtmlCatalog(
         load: (uri, {source}) async {
           if (!uri.hasQuery) return detail;
@@ -113,7 +111,7 @@ void main() {
   test(
     'malformed or unbounded chapter payloads fail before another request',
     () async {
-      final source = decodeSources(catalogIndex).sources.single;
+      final source = decodeSources(freeIndex).sources.single;
       final repeated = '<li><a href="/same">One</a></li>' * 2;
       for (final raw in [
         jsonEncode({'html': repeated}),

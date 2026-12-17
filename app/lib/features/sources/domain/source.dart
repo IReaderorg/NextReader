@@ -56,6 +56,20 @@ final class ScriptIdentity {
   final List<String> origins;
 }
 
+enum SourceOrder {
+  latest,
+  popular,
+  trending,
+  newest,
+  views,
+  rating,
+  alphabetical,
+  completed,
+  weeklyPopular,
+  risingStars,
+  writathon,
+}
+
 class Source {
   const Source({
     required this.id,
@@ -72,6 +86,7 @@ class Source {
     this.edition,
     this.script,
     this.details,
+    this.orders = const [],
   });
 
   factory Source.scripted(
@@ -92,6 +107,7 @@ class Source {
       base: Uri.parse(identity.origins.first),
       edition: listing,
       script: identity,
+      orders: const [SourceOrder.popular, SourceOrder.latest],
       browse: null,
       search: null,
       summary: null,
@@ -109,6 +125,9 @@ class Source {
   final Uri base;
   final String language;
   final int version;
+
+  /// Only the source defines these choices. The first is the default listing.
+  final List<SourceOrder> orders;
   final CatalogRules? browse;
   final CatalogRules? search;
   final String? summary;
@@ -289,4 +308,12 @@ abstract interface class Catalog {
   Future<List<RemoteBook>> browse(Source source, String query, int page);
   Future<BookDetails> details(Source source, RemoteBook book);
   Future<String> read(Source source, RemoteChapter chapter);
+}
+
+abstract interface class OrderedCatalog implements Catalog {
+  Future<List<RemoteBook>> browseOrdered(
+    Source source,
+    SourceOrder order,
+    int page,
+  );
 }
