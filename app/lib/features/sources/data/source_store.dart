@@ -16,7 +16,7 @@ class PreferenceStore implements SourceRepository {
     if (raw == null) return [];
     final record = jsonDecode(raw) as Json;
     final rules = decodeSources(record['rules'] as String);
-    if (rules.rejected > 0) {
+    if (rules.rejected > 0 || rules.extensions.isNotEmpty) {
       throw const SourceFailure('Cannot read the saved sources.');
     }
     final origins = record['repositories'] as Json;

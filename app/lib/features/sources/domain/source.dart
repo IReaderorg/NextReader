@@ -57,7 +57,46 @@ class ChapterRules {
   final bool reverse;
 }
 
-typedef SourceBatch = ({List<Source> sources, int rejected});
+enum ExtensionFormat { ireader, lnreader, ireaderJs }
+
+/// Repository metadata only. An extension cannot enter the installable registry.
+class ExtensionListing {
+  const ExtensionListing({
+    required this.format,
+    required this.id,
+    required this.packageName,
+    required this.name,
+    required this.version,
+    required this.language,
+    required this.files,
+    this.code,
+    this.adult = false,
+    this.initializer,
+  });
+
+  final ExtensionFormat format;
+
+  /// Signed 64-bit source ID as decimal text, including in a browser.
+  final String id;
+
+  /// Keep the original plugin ID too. Different LNReader IDs can hash alike.
+  final String packageName;
+  final String name;
+  final String version;
+  final String language;
+  final int? code;
+  final bool adult;
+  final String? initializer;
+
+  /// Paths relative to the index for IReader, absolute URLs for LNReader.
+  final List<Uri> files;
+}
+
+typedef SourceBatch = ({
+  List<Source> sources,
+  List<ExtensionListing> extensions,
+  int rejected,
+});
 
 /// Only public HTTPS hostnames on the default port. Links must stay on
 /// the source origin approved at install time, including redirects.

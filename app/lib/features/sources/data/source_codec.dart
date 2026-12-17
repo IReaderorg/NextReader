@@ -4,6 +4,8 @@ import 'package:html/dom.dart';
 
 import '../domain/source.dart';
 
+part 'extension_index.dart';
+
 typedef Json = Map<String, Object?>;
 const maxManifestBytes = 1024 * 1024;
 
@@ -14,7 +16,7 @@ SourceBatch decodeSources(String raw) {
   }
   final Object? value;
   try {
-    value = jsonDecode(raw);
+    value = jsonDecode(_preserveIds(raw));
   } on FormatException {
     throw const SourceFailure('Select a JSON source or repository index.');
   }
@@ -27,8 +29,23 @@ SourceBatch decodeSources(String raw) {
     throw const SourceFailure('Use an index with at most 500 entries.');
   }
   final sources = <String, Source>{};
+  final extensions = <ExtensionListing>[];
+  final packages = <(ExtensionFormat, String)>{};
+  final ids = <(ExtensionFormat, String)>{};
   for (final entry in items.whereType<Json>()) {
     try {
+      if (_extension(entry) case final listing?) {
+        final package = (listing.format, listing.packageName);
+        final id = (listing.format, listing.id);
+        if (packages.contains(package) ||
+            (listing.format != ExtensionFormat.lnreader && ids.contains(id))) {
+          continue;
+        }
+        packages.add(package);
+        ids.add(id);
+        extensions.add(listing);
+        continue;
+      }
       final source = _parse(
         entry.containsKey('bookSourceUrl') ? _legado(entry) : entry,
       );
@@ -37,14 +54,15 @@ SourceBatch decodeSources(String raw) {
       continue;
     }
   }
-  if (sources.isEmpty) {
+  if (sources.isEmpty && extensions.isEmpty) {
     throw const SourceFailure(
-      'No compatible sources found. Use declarative JSON rules. APK, JAR and script plugins cannot be loaded here.',
+      'No valid entries found. Check the JSON rules or extension index.',
     );
   }
   return (
     sources: sources.values.toList(),
-    rejected: items.length - sources.length,
+    extensions: List.unmodifiable(extensions),
+    rejected: items.length - sources.length - extensions.length,
   );
 }
 

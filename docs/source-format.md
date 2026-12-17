@@ -47,14 +47,20 @@ This example uses a reserved example host. Replace the host, paths and selectors
 - `summary` is optional. If chapters are on a separate page, use `toc` to select its link on the book page. Otherwise chapters are read directly from the book page. Use `reverse` for newest-first lists.
 - `content` selects chapter text. Use basic CSS tags, classes, IDs, attributes, descendant or child selectors. Avoid matching an element and its children simultaneously. Scripts, styles, iframes and templates are excluded.
 
+## Review an extension repository
+
+Paste an [IReader index](https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json) or the [LNReader index used by IReader](https://raw.githubusercontent.com/kazemcodes/lnreader-plugins-unminified/refs/heads/repo/plugins/plugins.min.json) and choose **Review**. A local copy works too. Search by name, language, package or ID, then expand a row to see its details.
+
+IReader APK/JAR, IReader Kotlin/JS and LNReader JavaScript entries appear as **Preview only**. Reviewing a repository reads metadata without fetching icons or executable files. The inventory is discarded when you leave. A mixed index still lets you select supported declarative sources for installation. See [extension compatibility](extension-compatibility.md) for the runtime requirements and verification plan.
+
 ## Compatibility and limits
 
 The CSS-only Legado adapter supports `bookSourceName`, `bookSourceUrl`, `searchUrl` with `{{key}}` and optional `{{page}}`, `ruleSearch`, optional `ruleBookInfo`, `ruleToc` and `ruleContent`. It understands `@css:`, `@text`, `@textNodes` and `@href` in basic CSS rules. One Legado ID is derived per hostname. XPath, JavaScript, regex transforms, POST requests, dynamic pages, authenticated sites, native APK/JAR extensions and LNReader plugins require other runtimes and are unsupported in this adapter.
 
 HTTPS GET requests use the standard port. Catalog paths, redirects and result links must remain on the approved origin. This adapter sends no app credentials or arbitrary user-defined headers. Sites and repository hosts can see requested URLs. Avoid putting tokens or private data in repository URLs because source configuration is stored locally. Browser previews are subject to browser network restrictions.
 
-Limits include 500 manifest entries, 1 MiB per index and installed declarations, 2 MiB per HTML page, 250 results per catalog page, three redirects, 18 seconds per request and 12 MiB of chapter text per offline save. This client checks hostnames and origins. It does not verify publisher signatures or pin DNS addresses.
+Limits include 500 entries per index, 1 MiB per index and installed declarations, 2 MiB per HTML page, 250 results per catalog page, three redirects, 18 seconds per request and 12 MiB of chapter text per offline save. This client checks hostnames and origins. It does not verify publisher signatures or pin DNS addresses.
 
 ## Verification
 
-From `app`, run `flutter test --no-pub test/sources` for the source workflow and `dart analyze lib/features/sources test/sources` for static checks. All fixtures are synthetic and no live account or site is required.
+From `app`, run `flutter test --no-pub test/sources` for the source workflow and `dart analyze lib/features/sources test/sources` for static checks. Fixtures use synthetic pages and a few public index entries. No live account or site is required.

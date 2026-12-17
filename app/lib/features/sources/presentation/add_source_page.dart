@@ -3,6 +3,7 @@ import 'package:nextreader/design/theme.dart';
 
 import '../domain/source.dart';
 import '../source_services.dart';
+import 'extension_inventory.dart';
 import 'shared.dart';
 
 class AddSourcePage extends StatefulWidget {
@@ -84,86 +85,98 @@ class _AddSourcePageState extends State<AddSourcePage> {
         title: Text(preview == null ? 'Add source' : 'Review sources'),
       ),
       body: SourceBody(
-        child: ListView(
-          padding: Space.sheet,
-          children: [
-            if (preview == null) ...[
-              Text(
-                'Use a repository link or paste JSON rules.',
-                style: theme.textTheme.titleMedium,
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: Space.sheet,
+              sliver: SliverList.list(
+                children: [
+                  if (preview == null) ...[
+                    Text(
+                      'Use a repository link or paste JSON rules.',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: Space.lg),
+                    TextField(
+                      controller: _input,
+                      minLines: 2,
+                      maxLines: 5,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      enabled: !_busy,
+                      decoration: const InputDecoration(
+                        labelText: 'HTTPS address or JSON',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: _busy ? null : () => _review(),
+                      child: const Text('Review'),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _review(file: true),
+                      icon: const Icon(Icons.file_open_outlined),
+                      label: const Text('Open JSON file'),
+                    ),
+                    const SizedBox(height: Space.page),
+                    Text(
+                      'Install NextReader rules or CSS-based Legado sources. You can also preview IReader and LNReader extension indexes.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ] else ...[
+                    Text(
+                      preview.origin?.host ?? 'Local JSON',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: Space.sm),
+                    if (preview.batch.sources.isNotEmpty)
+                      const Text(
+                        'Only install trusted sources. Sites receive your requests and search terms when you use them.',
+                      ),
+                    if (preview.batch.rejected > 0)
+                      Text(
+                        '${preview.batch.rejected} unsupported or duplicate entries skipped.',
+                      ),
+                    const SizedBox(height: Space.md),
+                    if (preview.batch.sources.isNotEmpty) ...[
+                      for (final source in preview.batch.sources)
+                        _choice(source),
+                      const SizedBox(height: Space.lg),
+                      FilledButton(
+                        onPressed: _selection.isEmpty || _busy
+                            ? null
+                            : () => _install(preview),
+                        child: const Text('Install'),
+                      ),
+                    ],
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _preview = null;
+                              _error = null;
+                            }),
+                      child: const Text('Change source'),
+                    ),
+                  ],
+                  if (_busy) const LinearProgressIndicator(),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: Space.lg),
-              TextField(
-                controller: _input,
-                minLines: 2,
-                maxLines: 5,
-                autocorrect: false,
-                enableSuggestions: false,
-                enabled: !_busy,
-                decoration: const InputDecoration(
-                  labelText: 'HTTPS address or JSON',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _busy ? null : () => _review(),
-                child: const Text('Review'),
-              ),
-              const SizedBox(height: Space.sm),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _review(file: true),
-                icon: const Icon(Icons.file_open_outlined),
-                label: const Text('Open JSON file'),
-              ),
-              const SizedBox(height: Space.page),
-              Text(
-                'Supports NextReader rules and CSS-based Legado sources. Scripts, APKs and JARs are not supported.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ] else ...[
-              Text(
-                preview.origin?.host ?? 'Local JSON',
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: Space.sm),
-              const Text(
-                'Only install trusted sources. Sites receive your requests and search terms when you use them.',
-              ),
-              if (preview.batch.rejected > 0)
-                Text(
-                  '${preview.batch.rejected} unsupported or duplicate entries skipped.',
-                ),
-              const SizedBox(height: Space.md),
-              for (final source in preview.batch.sources) _choice(source),
-              const SizedBox(height: Space.lg),
-              FilledButton(
-                onPressed: _selection.isEmpty || _busy
-                    ? null
-                    : () => _install(preview),
-                child: const Text('Install'),
-              ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _preview = null;
-                        _error = null;
-                      }),
-                child: const Text('Change source'),
-              ),
-            ],
-            if (_busy) const LinearProgressIndicator(),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
+            ),
+            if (preview != null && preview.batch.extensions.isNotEmpty)
+              ExtensionInventory(entries: preview.batch.extensions),
           ],
         ),
       ),
