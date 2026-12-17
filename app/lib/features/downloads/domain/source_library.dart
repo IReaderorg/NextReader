@@ -5,18 +5,26 @@ import '../../sources/domain/use_cases.dart';
 import '../../sources/domain/source.dart';
 import 'downloads.dart';
 import 'linked_library.dart';
+import 'source_covers.dart';
 
 part 'source_migration.dart';
 
 /// The library stores identities, never trust grants. Every network read uses
 /// the currently enabled installation and discards responses after a change.
 class SourceLibrary {
-  SourceLibrary(this.library, this.registry, this.catalog, QueueStore store) {
+  SourceLibrary(
+    this.library,
+    this.registry,
+    this.catalog,
+    QueueStore store, {
+    this.covers,
+  }) {
     queue = DownloadQueue(store, _fetch);
   }
   final LinkedLibrary library;
   final SourceRegistry registry;
   final Catalog catalog;
+  final SourceCovers? covers;
   late final DownloadQueue queue;
 
   // A sequential queue can reuse a single validated table of contents. It
@@ -68,7 +76,7 @@ class SourceLibrary {
     List<RemoteChapter> selection,
   ) async {
     await registry.load();
-    _installation(source, details.book.url);
+    final entry = _installation(source, details.book.url);
     final book = await library.linkSource(source.id, details);
     forget(book.id);
     if (selection.isNotEmpty) {
@@ -79,7 +87,43 @@ class SourceLibrary {
           if (urls.contains(entry.value.url)) entry.key,
       ]);
     }
-    return book;
+    return _cover(book, entry, details.book.url);
+  }
+
+  Future<Book> _cover(
+    Book book,
+    InstalledSource entry,
+    Uri url, {
+    bool Function()? cancelled,
+  }) async {
+    final cache = covers;
+    if (cache == null ||
+        book.hasCover ||
+        _disposed ||
+        cancelled?.call() == true) {
+      return book;
+    }
+    final source = entry.source;
+    final image = cache.take(source, url);
+    if (image == null) return book;
+    try {
+      final record = await _linked(book.id);
+      if (record.sourceId != source.id ||
+          record.details.book.url != url ||
+          cancelled?.call() == true) {
+        return book;
+      }
+      _recheck(entry, url);
+      final bytes = await cache
+          .fetch(source, image)
+          .timeout(const Duration(seconds: 5));
+      if (bytes == null || cancelled?.call() == true) return book;
+      _recheck(entry, url);
+      return await library.saveCover(book.id, record.revision, image, bytes);
+    } catch (_) {
+      // Artwork must never prevent saving or updating the text.
+      return book;
+    }
   }
 
   Future<void> download(Book book, Iterable<int> indices) async {
@@ -168,6 +212,7 @@ class SourceLibrary {
       latest,
     );
     forget(id);
+    await _cover(saved, entry, latest.book.url, cancelled: cancelled);
     return saved.count - previous;
   }
 

@@ -137,7 +137,7 @@ extension SourceMigration on SourceLibrary {
       review.plan.token,
     );
     forget(id);
-    return book;
+    return _cover(book, review._entry, url);
   }
 
   Future<Book> undoMigration(int id, int revision) async {

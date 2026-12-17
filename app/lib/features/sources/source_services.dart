@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:file_picker/file_picker.dart';
 
+import '../downloads/domain/source_covers.dart';
 import 'data/html_catalog.dart';
 import 'data/js_worker/js_worker.dart';
 import 'data/js_catalog/js_catalog.dart';
@@ -31,9 +32,13 @@ final scriptInstaller = InstallScript(
   digest: scriptDigest,
   available: _jsWorker.available,
 );
+final sourceCovers = SourceCovers(
+  (source, uri) => _http.getImage(uri, source: source),
+);
 final Catalog catalog = SourceCatalog(
   html: HtmlCatalog(
     load: _http.get,
+    onCover: sourceCovers.remember,
     postChapters: _http.postChapters,
     postSearch: _http.postSearch,
     worker: _worker,

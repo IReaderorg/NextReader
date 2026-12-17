@@ -15,6 +15,7 @@ SourceLibrary createDownloads(
   sourceRegistry,
   catalog,
   QueuePreferences(kIsWeb ? null : preferences),
+  covers: sourceCovers,
 );
 
 /// Created once for the application, so leaving a source never stops its queue.
