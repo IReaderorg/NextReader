@@ -10,7 +10,6 @@ class BrandMark extends StatelessWidget {
     'assets/mark.png',
     width: size,
     height: size,
-    color: Theme.of(context).colorScheme.primary,
     excludeFromSemantics: true,
   );
 }
