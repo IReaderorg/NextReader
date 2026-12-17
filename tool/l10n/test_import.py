@@ -37,6 +37,10 @@ class CatalogTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / "app/assets/l10n/en.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(data["useAppStorage"],"Use App Storage Instead")
+        self.assertEqual(data["requireAuthenticationToOpenTheApp"],"Require authentication to open the app")
+        self.assertEqual(data["pinsDoNotMatch"],"PINs do not match")
+        self.assertEqual(data["textColor"],"Text Color")
+        self.assertEqual(data["ttsSettings"],"TTS Settings")
         self.assertEqual(data["increaseSpeed"],"Increase speed")
         self.assertEqual(data["decreaseSpeed"],"Decrease speed")
         self.assertEqual(data["pinCode"],"PIN")
