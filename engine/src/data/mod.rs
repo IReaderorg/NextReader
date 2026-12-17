@@ -10,5 +10,6 @@ pub(crate) mod local;
 pub mod migration;
 mod pdf;
 pub mod restore;
+pub mod shelf;
 pub(crate) mod sqlite;
 pub mod statistics;

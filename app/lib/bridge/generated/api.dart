@@ -372,3 +372,31 @@ Future<void> setReadingGoals({
 
 Future<void> clearReadingStatistics({required String db}) =>
     RustLib.instance.api.crateApiClearReadingStatistics(db: db);
+
+Future<String?> markShelfRead({
+  required String db,
+  required List<int> bookIds,
+  required bool read,
+}) => RustLib.instance.api.crateApiMarkShelfRead(
+  db: db,
+  bookIds: bookIds,
+  read: read,
+);
+
+Future<bool> restoreShelfRead({required String db, required String token}) =>
+    RustLib.instance.api.crateApiRestoreShelfRead(db: db, token: token);
+
+Future<void> changeShelfCategories({
+  required String db,
+  required List<int> bookIds,
+  required List<int> added,
+  required List<int> removed,
+}) => RustLib.instance.api.crateApiChangeShelfCategories(
+  db: db,
+  bookIds: bookIds,
+  added: added,
+  removed: removed,
+);
+
+Future<void> unfileShelf({required String db, required List<int> bookIds}) =>
+    RustLib.instance.api.crateApiUnfileShelf(db: db, bookIds: bookIds);

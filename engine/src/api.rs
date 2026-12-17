@@ -312,3 +312,37 @@ pub fn set_reading_goals(db: String, goals: ReadingGoals) -> Result<(), String> 
 pub fn clear_reading_statistics(db: String) -> Result<(), String> {
     statistics::reset_reading_statistics(&mut crate::data::statistics::open(&db)?)
 }
+
+pub fn mark_shelf_read(
+    db: String,
+    book_ids: Vec<u32>,
+    read: bool,
+) -> Result<Option<String>, String> {
+    crate::domain::shelf::mark_read(&mut crate::data::shelf::open(&db)?, &book_ids, read)
+}
+pub fn restore_shelf_read(db: String, token: String) -> Result<bool, String> {
+    crate::domain::shelf::restore_read(&mut crate::data::shelf::open(&db)?, &token)
+}
+
+pub fn change_shelf_categories(
+    db: String,
+    book_ids: Vec<u32>,
+    added: Vec<u32>,
+    removed: Vec<u32>,
+) -> Result<(), String> {
+    crate::domain::shelf::file(
+        &mut crate::data::shelf::open(&db)?,
+        &book_ids,
+        crate::domain::shelf::Filing::Change {
+            added: &added,
+            removed: &removed,
+        },
+    )
+}
+pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
+    crate::domain::shelf::file(
+        &mut crate::data::shelf::open(&db)?,
+        &book_ids,
+        crate::domain::shelf::Filing::Unfile,
+    )
+}
