@@ -343,5 +343,11 @@
   "protectWithPin": "Védelem 4-6 számjegyű PIN kóddal",
   "enterPinToSecureApp": "Adj meg egy 4-6 számjegyű PIN kódot az alkalmazásod védelméhez",
   "usePinPasswordInstead": "PIN/Jelszó használata helyette",
-  "protectWithPassword": "Védelem jelszóval"
+  "protectWithPassword": "Védelem jelszóval",
+  "increaseSpeed": "Sebesség növelése",
+  "decreaseSpeed": "Sebesség csökkentése",
+  "off": "Ki",
+  "playback": "Lejátszás",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Következő fejezet automatikus lejátszása az aktuális befejezésekor",
+  "autoNextChapter": "Automatikus következő fejezet"
 }

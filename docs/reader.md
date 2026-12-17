@@ -19,6 +19,12 @@ Android volume navigation is opt-in. Only the resumed, visible reader owns the r
 
 Use the slider to seek within a chapter. The chapter button opens the searchable list at the current chapter. A picked chapter uses the same offline checks, on-demand download and progress path as a chapter opened from the book screen. Advancing past the end completes the chapter and opens the next one or closes the finished book.
 
+## Auto Scroll
+
+Tap Auto Scroll beside the progress slider in a scrollable chapter. The speed controls replace the slider while the chapter moves. The saved level ranges from 1 to 8 and defaults to 1. NextReader follows the active overlay in IReader's `AutoScrollSpeedControl.kt` and `ContinuousReaderMode.kt`. Each level moves one physical pixel per 16 milliseconds. Flutter's scroll position handles animation at the device refresh rate.
+
+The reader stores only the speed. Touching the text, using a navigation key or wheel, opening a menu or sending the app to the background stops automatic scrolling. Returning to the app leaves it stopped. At the end it can advance once to an already downloaded chapter, then waits for user input. An unavailable chapter requires a manual action before any network request. Automatic scrolling never closes a finished book.
+
 ## State and ownership
 
 - `features/reader/domain/reader_options.dart` owns the validated options record and gesture mapping. `ReadingPreferences` stores this record under `readerOptions.v1`. A malformed record falls back to default controls.

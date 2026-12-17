@@ -343,5 +343,11 @@
   "protectWithPin": "4~6자리 PIN으로 보호",
   "enterPinToSecureApp": "앱 보안을 위해 4~6자리 PIN을 입력하세요.",
   "usePinPasswordInstead": "PIN/비밀번호 대신 사용",
-  "protectWithPassword": "비밀번호로 보호"
+  "protectWithPassword": "비밀번호로 보호",
+  "increaseSpeed": "속도 늘리기",
+  "decreaseSpeed": "속도 줄이기",
+  "off": "끄기",
+  "playback": "재생",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "현재 챕터가 끝나면 다음 챕터 자동 재생",
+  "autoNextChapter": "자동 다음 챕터"
 }

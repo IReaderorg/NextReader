@@ -14,6 +14,7 @@ import '../../sources/domain/source.dart';
 import 'notebook/notebook.dart';
 import 'reader_time.dart';
 import 'reader_navigation.dart';
+import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
 import 'paged_chapter.dart';
 import 'volume_keys.dart';
@@ -93,6 +94,17 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> {
   late int index = widget.start;
   final scroll = ScrollController();
+  late final _auto = ReaderAutoScroll(scroll, widget.settings, () {
+    if (!mounted || closing || !_visible || _paged || chapter == null) return;
+    final next = index + 1;
+    // Auto-scroll can advance one local chapter. Remote chapters still need
+    // explicit user action before any network request.
+    if (next < widget.chapters.length && widget.chapters[next].available) {
+      _boundary(ReadingAction.forward);
+    } else {
+      unawaited(_save());
+    }
+  });
   ReadingActivity? activity;
   bool _visible = false;
   final _display = DisplayRequest();
@@ -111,6 +123,7 @@ class _ReaderPageState extends State<ReaderPage> {
         !closing &&
         chapter != null &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!active || _paged) _auto.stop();
     _display.update(active && widget.settings.keepScreenOn);
     unawaited(_keys.update(active && widget.settings.readerOptions.volumeKeys));
   }
@@ -118,7 +131,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void _settingsChanged() {
     _syncDisplay();
     setState(() {});
-    if (!_paged) {
+    if (!_paged && !_auto.running) {
       final request = generation;
       final value = fraction;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -415,12 +428,19 @@ class _ReaderPageState extends State<ReaderPage> {
     if (chapter == null || closing) return;
     fraction = next.clamp(0, 1);
     _position.value = fraction;
-    _debounce?.cancel();
     activity?.clock.progress(fraction);
-    _debounce = Timer(const Duration(milliseconds: 350), _save);
+    if (_auto.running && _debounce?.isActive == true) return;
+    _debounce?.cancel();
+    _debounce = Timer(
+      _auto.running
+          ? const Duration(seconds: 10)
+          : const Duration(milliseconds: 350),
+      _save,
+    );
   }
 
   void _seek(double value) {
+    _auto.stop();
     if (_paged) {
       _pager.currentState?.seek(value);
     } else if (scroll.hasClients) {
@@ -429,6 +449,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _move(ReadingAction action) {
+    _auto.stop();
     if (chapter == null || closing) return;
     if (action == ReadingAction.controls) {
       setState(() => chrome = !chrome);
@@ -506,6 +527,7 @@ class _ReaderPageState extends State<ReaderPage> {
       activity?.clock.show(null, 0);
       unawaited(_save());
     }
+    _auto.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -651,6 +673,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     index: index,
                     count: marks.length,
                     progress: _position,
+                    autoScroll: _paged ? null : _auto,
                     seek: part == null ? null : _seek,
                     previous: index == 0 ? null : () => _open(index - 1),
                     next: last ? null : () => _open(index + 1),
@@ -757,38 +780,53 @@ class _ReaderPageState extends State<ReaderPage> {
                   ),
                 ),
               )
-            : NotificationListener<ScrollNotification>(
-                onNotification: (event) {
-                  if (event.depth == 0 &&
-                      event is ScrollUpdateNotification &&
-                      event.metrics.maxScrollExtent > 0) {
-                    _record(
-                      event.metrics.pixels / event.metrics.maxScrollExtent,
-                    );
-                  }
-                  return false;
-                },
-                child: ListView(
-                  controller: scroll,
-                  padding: EdgeInsets.fromLTRB(
-                    settings.sideMargin,
-                    settings.verticalMargin,
-                    settings.sideMargin,
-                    64,
-                  ),
-                  children: [
-                    surface(
-                      Column(
+            : Listener(
+                onPointerDown: (_) => _auto.stop(),
+                onPointerSignal: (_) => _auto.stop(),
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (event) {
+                    if (event.depth == 0) _auto.report(event.metrics);
+                    return false;
+                  },
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (event) {
+                      if (event.depth == 0 &&
+                          event is ScrollUpdateNotification &&
+                          event.metrics.maxScrollExtent > 0) {
+                        _auto.report(event.metrics);
+                        _record(
+                          event.metrics.pixels / event.metrics.maxScrollExtent,
+                        );
+                      }
+                      return false;
+                    },
+                    child: SingleChildScrollView(
+                      key: const Key('reader-scroll'),
+                      controller: scroll,
+                      padding: EdgeInsets.fromLTRB(
+                        settings.sideMargin,
+                        settings.verticalMargin,
+                        settings.sideMargin,
+                        64,
+                      ),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [...header, body],
+                        children: [
+                          surface(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [...header, body],
+                            ),
+                          ),
+                          const SizedBox(height: Space.section),
+                          FilledButton.tonal(
+                            onPressed: () => _boundary(ReadingAction.forward),
+                            child: Text(last ? 'Finish book' : 'Next chapter'),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: Space.section),
-                    FilledButton.tonal(
-                      onPressed: () => _boundary(ReadingAction.forward),
-                      child: Text(last ? 'Finish book' : 'Next chapter'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
       ),

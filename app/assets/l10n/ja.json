@@ -343,5 +343,11 @@
   "protectWithPin": "4〜6桁のPINで保護",
   "enterPinToSecureApp": "アプリを保護するために4〜6桁のPINを入力してください",
   "usePinPasswordInstead": "PIN/パスワードを使用",
-  "protectWithPassword": "パスワードで保護"
+  "protectWithPassword": "パスワードで保護",
+  "increaseSpeed": "速度を速くする",
+  "decreaseSpeed": "速度を遅くする",
+  "off": "オフ",
+  "playback": "再生",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "現在の章が終了したら、次の章を自動的に再生する",
+  "autoNextChapter": "自動次章"
 }

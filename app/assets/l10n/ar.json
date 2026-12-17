@@ -343,5 +343,11 @@
   "protectWithPin": "الحماية برقم تعريف شخصي مكون من 4-6 أرقام",
   "enterPinToSecureApp": "أدخل رقم PIN مكونًا من 4-6 أرقام لتأمين تطبيقك",
   "usePinPasswordInstead": "استخدام رقم التعريف الشخصي/كلمة المرور بدلاً من ذلك",
-  "protectWithPassword": "الحماية بكلمة مرور"
+  "protectWithPassword": "الحماية بكلمة مرور",
+  "increaseSpeed": "زيادة السرعة",
+  "decreaseSpeed": "تقليل السرعة",
+  "off": "إيقاف",
+  "playback": "تشغيل",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "تشغيل الفصل التالي تلقائيًا عند انتهاء الفصل الحالي",
+  "autoNextChapter": "تلقائي الفصل التالي"
 }

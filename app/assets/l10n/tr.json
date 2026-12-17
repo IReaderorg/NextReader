@@ -343,5 +343,11 @@
   "protectWithPin": "4-6 haneli bir PIN ile koruyun",
   "enterPinToSecureApp": "Uygulamanızı güvenceye almak için 4-6 haneli bir PIN girin",
   "usePinPasswordInstead": "PIN/Şifre Kullan",
-  "protectWithPassword": "Bir şifre ile koruyun"
+  "protectWithPassword": "Bir şifre ile koruyun",
+  "increaseSpeed": "Hızı artır",
+  "decreaseSpeed": "Hızı azalt",
+  "off": "Kapalı",
+  "playback": "Oynatma",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Mevcut bölüm bittiğinde sonraki bölümü otomatik olarak çal",
+  "autoNextChapter": "Otomatik-sonraki Bölüm"
 }

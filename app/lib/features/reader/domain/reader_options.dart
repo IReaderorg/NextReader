@@ -17,8 +17,10 @@ final class ReaderOptions {
     this.volumeKeys = false,
     this.invertVolume = false,
     this.transitions = true,
+    this.scrollSpeed = 1,
   });
 
+  final int scrollSpeed;
   final ReadingMode mode;
   final ProseAlignment alignment;
   final int? margin, verticalMargin;
@@ -35,6 +37,7 @@ final class ReaderOptions {
     bool? volumeKeys,
     bool? invertVolume,
     bool? transitions,
+    int? scrollSpeed,
   }) => ReaderOptions(
     mode: mode ?? this.mode,
     alignment: alignment ?? this.alignment,
@@ -47,6 +50,13 @@ final class ReaderOptions {
     volumeKeys: volumeKeys ?? this.volumeKeys,
     invertVolume: invertVolume ?? this.invertVolume,
     transitions: transitions ?? this.transitions,
+    scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, 8),
+  );
+
+  /// IReader advances one speed unit per 16 ms in physical pixels.
+  Duration scrollDuration(double distance, double devicePixelRatio) => Duration(
+    microseconds:
+        (distance * devicePixelRatio * 16000 / scrollSpeed.clamp(1, 8)).ceil(),
   );
 
   ReadingAction tap(double x) {
@@ -73,6 +83,7 @@ final class ReaderOptions {
     'volumeKeys': volumeKeys,
     'invertVolume': invertVolume,
     'transitions': transitions,
+    'scrollSpeed': scrollSpeed,
   });
 
   factory ReaderOptions.restore(Object? value) {
@@ -87,7 +98,9 @@ final class ReaderOptions {
         return size;
       }
 
+      final speed = data['scrollSpeed'];
       return ReaderOptions(
+        scrollSpeed: speed is int && speed >= 1 && speed <= 8 ? speed : 1,
         mode: ReadingMode.values.byName(data['mode'] as String),
         alignment: ProseAlignment.values.byName(data['alignment'] as String),
         margin: margin('margin'),

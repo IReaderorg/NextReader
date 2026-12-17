@@ -343,5 +343,11 @@
   "protectWithPin": "Suojaa 4-6-numeroisella PIN-koodilla",
   "enterPinToSecureApp": "Syötä 4-6-numeroinen PIN-koodi sovelluksen suojaamiseksi",
   "usePinPasswordInstead": "Käytä PIN-koodia/salasanaa sen sijaan",
-  "protectWithPassword": "Suojaa salasanalla"
+  "protectWithPassword": "Suojaa salasanalla",
+  "increaseSpeed": "Lisää nopeutta",
+  "decreaseSpeed": "Vähennä nopeutta",
+  "off": "Pois",
+  "playback": "Toisto",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Toista seuraava luku automaattisesti, kun nykyinen päättyy",
+  "autoNextChapter": "Automaattinen seuraava luku"
 }

@@ -343,5 +343,11 @@
   "protectWithPin": "使用 4-6 位數字的 PIN 碼保護",
   "enterPinToSecureApp": "輸入 4-6 位數的 PIN 碼來保護您的應用程式",
   "usePinPasswordInstead": "改用 PIN/密碼",
-  "protectWithPassword": "使用密碼保護"
+  "protectWithPassword": "使用密碼保護",
+  "increaseSpeed": "提高速度",
+  "decreaseSpeed": "降低速度",
+  "off": "關",
+  "playback": "播放",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "目前章節結束時自動播放下一章",
+  "autoNextChapter": "自動下一章"
 }

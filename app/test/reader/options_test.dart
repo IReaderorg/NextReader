@@ -90,4 +90,20 @@ void main() {
       expect(ReaderOptions.restore(invalid).volumeKeys, isFalse);
     },
   );
+
+  test('the auto scroll overlay preserves its safe speed but never a running session', () {
+    const base = ReaderOptions();
+    expect(base.scrollSpeed, 1);
+    expect(base.copyWith(scrollSpeed: 0).scrollSpeed, 1);
+    expect(base.copyWith(scrollSpeed: 27).scrollSpeed, 8);
+    final fast = base.copyWith(scrollSpeed: 4);
+    expect(ReaderOptions.restore(fast.encode()).scrollSpeed, 4);
+    expect(
+      ReaderOptions.restore(
+        fast.encode().replaceAll('"scrollSpeed":4', '"scrollSpeed":99'),
+      ).scrollSpeed,
+      1,
+    );
+    expect(fast.scrollDuration(100, 2), const Duration(milliseconds: 800));
+  });
 }

@@ -343,5 +343,11 @@
   "protectWithPin": "৪-৬ ডিজিটের পিন দিয়ে সুরক্ষিত করুন",
   "enterPinToSecureApp": "আপনার অ্যাপ সুরক্ষিত করতে একটি ৪-৬ ডিজিটের পিন লিখুন",
   "usePinPasswordInstead": "পিন/পাসওয়ার্ড ব্যবহার করুন",
-  "protectWithPassword": "পাসওয়ার্ড দিয়ে সুরক্ষিত করুন"
+  "protectWithPassword": "পাসওয়ার্ড দিয়ে সুরক্ষিত করুন",
+  "increaseSpeed": "গতি বাড়ান",
+  "decreaseSpeed": "গতি কমান",
+  "off": "বন্ধ",
+  "playback": "প্লেব্যাক",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "বর্তমান চ্যাপ্টার শেষ হলে স্বয়ংক্রিয়ভাবে পরবর্তী চ্যাপ্টার চালান",
+  "autoNextChapter": "স্বয়ংক্রিয়-পরবর্তী চ্যাপ্টার"
 }

@@ -343,5 +343,11 @@
   "protectWithPin": "Protektahan gamit ang 4-6 digit na PIN",
   "enterPinToSecureApp": "Maglagay ng 4-6 na digit na PIN upang masiguro ang iyong app",
   "usePinPasswordInstead": "Gumamit ng PIN/Password sa Halip",
-  "protectWithPassword": "Protektahan gamit ang password"
+  "protectWithPassword": "Protektahan gamit ang password",
+  "increaseSpeed": "Dagdagan ang bilis",
+  "decreaseSpeed": "Bawasan ang bilis",
+  "off": "Naka-off",
+  "playback": "Playback",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Awtomatikong i-play ang susunod na kabanata kapag natapos ang kasalukuyan",
+  "autoNextChapter": "Awtomatikong Susunod na Kabanata"
 }

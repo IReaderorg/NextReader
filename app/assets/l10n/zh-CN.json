@@ -346,5 +346,11 @@
   "protectWithPin": "使用 4-6 位数字 PIN 码保护",
   "enterPinToSecureApp": "输入 4-6 位 PIN 码以保护您的应用",
   "usePinPasswordInstead": "使用PIN码/密码代替",
-  "protectWithPassword": "使用密码保护"
+  "protectWithPassword": "使用密码保护",
+  "increaseSpeed": "提高速度",
+  "decreaseSpeed": "降低速度",
+  "off": "关闭",
+  "playback": "播放",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "当前章节结束后自动播放下一章节",
+  "autoNextChapter": "自动下一章"
 }

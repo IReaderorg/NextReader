@@ -343,5 +343,11 @@
   "protectWithPin": "Protejează cu un cod PIN de 4-6 cifre",
   "enterPinToSecureApp": "Introdu un cod PIN de 4-6 cifre pentru a securiza aplicația",
   "usePinPasswordInstead": "Folosește PIN/Parolă în schimb",
-  "protectWithPassword": "Protejează cu o parolă"
+  "protectWithPassword": "Protejează cu o parolă",
+  "increaseSpeed": "Mărește viteza",
+  "decreaseSpeed": "Micșorează viteza",
+  "off": "Oprit",
+  "playback": "Redare",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Redă automat următorul capitol când cel curent se termină",
+  "autoNextChapter": "Capitolul următor automat"
 }

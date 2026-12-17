@@ -343,5 +343,11 @@
   "protectWithPin": "ป้องกันด้วย PIN 4-6 หลัก",
   "enterPinToSecureApp": "ป้อน PIN 4-6 หลักเพื่อรักษาความปลอดภัยแอปของคุณ",
   "usePinPasswordInstead": "ใช้ PIN/รหัสผ่านแทน",
-  "protectWithPassword": "ป้องกันด้วยรหัสผ่าน"
+  "protectWithPassword": "ป้องกันด้วยรหัสผ่าน",
+  "increaseSpeed": "เพิ่มความเร็ว",
+  "decreaseSpeed": "ลดความเร็ว",
+  "off": "ปิด",
+  "playback": "การเล่น",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "เล่นบทถัดไปโดยอัตโนมัติเมื่อจบบทปัจจุบัน",
+  "autoNextChapter": "บทถัดไปอัตโนมัติ"
 }

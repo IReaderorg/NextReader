@@ -343,5 +343,11 @@
   "protectWithPin": "Protéger avec un code PIN à 4-6 chiffres",
   "enterPinToSecureApp": "Entrez un code PIN à 4-6 chiffres pour sécuriser votre application",
   "usePinPasswordInstead": "Utiliser un code PIN/mot de passe à la place",
-  "protectWithPassword": "Protéger avec un mot de passe"
+  "protectWithPassword": "Protéger avec un mot de passe",
+  "increaseSpeed": "Augmenter la vitesse",
+  "decreaseSpeed": "Diminuer la vitesse",
+  "off": "Désactivé",
+  "playback": "Lecture",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Lire automatiquement le chapitre suivant à la fin du chapitre actuel",
+  "autoNextChapter": "Chapitre suivant auto"
 }

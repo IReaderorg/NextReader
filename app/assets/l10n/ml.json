@@ -343,5 +343,11 @@
   "protectWithPin": "4-6 അക്ക PIN ഉപയോഗിച്ച് പരിരക്ഷിക്കുക",
   "enterPinToSecureApp": "നിങ്ങളുടെ ആപ്ലിക്കേഷൻ സുരക്ഷിതമാക്കാൻ 4-6 അക്ക PIN നൽകുക",
   "usePinPasswordInstead": "PIN/கடவுச்சொல்லுக்கு பதிலாக பயன்படுத்தவும்",
-  "protectWithPassword": "ഒരു പാസ്‌വേഡ് ഉപയോഗിച്ച് പരിരക്ഷിക്കുക"
+  "protectWithPassword": "ഒരു പാസ്‌വേഡ് ഉപയോഗിച്ച് പരിരക്ഷിക്കുക",
+  "increaseSpeed": "വേഗത കൂട്ടുക",
+  "decreaseSpeed": "വേഗത കുറയ്ക്കുക",
+  "off": "ഓഫ്",
+  "playback": "പ്ലേബാക്ക്",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "നിലവിലെ അധ്യായം അവസാനിക്കുമ്പോൾ അടുത്ത അധ്യായം സ്വയമേവ പ്ലേ ചെയ്യുക",
+  "autoNextChapter": "தானியங்கி அடுத்த அத்தியாயம்"
 }

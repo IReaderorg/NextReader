@@ -343,5 +343,11 @@
   "protectWithPin": "Proteger com um PIN de 4-6 dígitos",
   "enterPinToSecureApp": "Digite um PIN de 4-6 dígitos para proteger seu aplicativo",
   "usePinPasswordInstead": "Usar PIN/Senha em vez disso",
-  "protectWithPassword": "Proteger com uma senha"
+  "protectWithPassword": "Proteger com uma senha",
+  "increaseSpeed": "Aumentar velocidade",
+  "decreaseSpeed": "Diminuir velocidade",
+  "off": "Desativado",
+  "playback": "Reprodução",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Reproduzir automaticamente o próximo capítulo quando o atual terminar",
+  "autoNextChapter": "Próximo Capítulo Automático"
 }

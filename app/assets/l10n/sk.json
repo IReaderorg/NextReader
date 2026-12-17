@@ -343,5 +343,11 @@
   "protectWithPin": "Chráňte 4-6 miestnym PIN kódom",
   "enterPinToSecureApp": "Zadajte 4-6 miestny PIN na zabezpečenie aplikácie",
   "usePinPasswordInstead": "Použiť PIN/Heslo namiesto",
-  "protectWithPassword": "Chráňte heslom"
+  "protectWithPassword": "Chráňte heslom",
+  "increaseSpeed": "Zvýšiť rýchlosť",
+  "decreaseSpeed": "Znížiť rýchlosť",
+  "off": "Vyp.",
+  "playback": "Prehrávanie",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Automaticky prehrať ďalšiu kapitolu po skončení aktuálnej",
+  "autoNextChapter": "Automaticky ďalšia kapitola"
 }

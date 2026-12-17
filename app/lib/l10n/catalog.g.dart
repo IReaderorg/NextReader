@@ -348,8 +348,8 @@ mixin _Messages {
   String get currentEngine => _text('currentEngine', 'Current Engine');
   String get voices => _text('voices', 'Voices');
   String get speechRate => _text('speechRate', 'Speech Rate');
-  String get previousParagraph => _text('previousParagraph', 'Previous Paragraph');
-  String get nextParagraph => _text('nextParagraph', 'Next Paragraph');
+  String get previousParagraph => _text('previousParagraph', 'Previous paragraph');
+  String get nextParagraph => _text('nextParagraph', 'Next paragraph');
   String get autoNext => _text('autoNext', 'Auto-next');
   String get openTtsSettings => _text('openTtsSettings', 'Open TTS Settings');
   String get security => _text('security', 'Security');
@@ -393,5 +393,13 @@ mixin _Messages {
   String get enterPinToSecureApp => _text('enterPinToSecureApp', 'Enter a 4-6 digit PIN to secure your app');
   String get usePinPasswordInstead => _text('usePinPasswordInstead', 'Use PIN/Password Instead');
   String get protectWithPassword => _text('protectWithPassword', 'Protect with a password');
+  String get increaseSpeed => _text('increaseSpeed', 'Increase speed');
+  String get decreaseSpeed => _text('decreaseSpeed', 'Decrease speed');
+  String get off => _text('off', 'Off');
+  String get customMinutes => _text('customMinutes', 'Custom (minutes)');
+  String get playback => _text('playback', 'Playback');
+  String get automaticallyPlayNextChapterWhenCurrentEnds => _text('automaticallyPlayNextChapterWhenCurrentEnds', 'Automatically play next chapter when current ends');
+  String get keepSpokenParagraphCentered => _text('keepSpokenParagraphCentered', 'Keep currently spoken paragraph centered in reader');
+  String get autoNextChapter => _text('autoNextChapter', 'Auto-next Chapter');
 }
 // dart format on

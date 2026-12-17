@@ -343,5 +343,11 @@
   "protectWithPin": "Bảo vệ bằng mã PIN 4-6 chữ số",
   "enterPinToSecureApp": "Nhập mã PIN 4-6 chữ số để bảo mật ứng dụng của bạn",
   "usePinPasswordInstead": "Sử dụng Mã PIN/Mật khẩu thay thế",
-  "protectWithPassword": "Bảo vệ bằng mật khẩu"
+  "protectWithPassword": "Bảo vệ bằng mật khẩu",
+  "increaseSpeed": "Tăng tốc độ",
+  "decreaseSpeed": "Giảm tốc độ",
+  "off": "Tắt",
+  "playback": "Phát lại",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Tự động phát chương tiếp theo khi chương hiện tại kết thúc",
+  "autoNextChapter": "Tự Động Chương Kế Tiếp"
 }

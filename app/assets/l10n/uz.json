@@ -280,5 +280,11 @@
   "protectWithPin": "4-6 xonali PIN kod bilan himoyalash",
   "enterPinToSecureApp": "Ilovangizni himoyalash uchun 4-6 xonali PIN kiriting",
   "usePinPasswordInstead": "PIN/Paroldan foydalanish",
-  "protectWithPassword": "Parol bilan himoyalash"
+  "protectWithPassword": "Parol bilan himoyalash",
+  "increaseSpeed": "Tezlikni oshirish",
+  "decreaseSpeed": "Tezlikni kamaytirish",
+  "off": "O'chiq",
+  "playback": "Ijro etish",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Joriy bob tugagach, keyingi bobni avtomatik ijro etish",
+  "autoNextChapter": "Avtomatik keyingi bob"
 }

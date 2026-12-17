@@ -343,5 +343,11 @@
   "protectWithPin": "Защитите с помощью 4-6-значного PIN-кода",
   "enterPinToSecureApp": "Введите 4-6-значный PIN-код для защиты вашего приложения",
   "usePinPasswordInstead": "Использовать PIN/Пароль вместо этого",
-  "protectWithPassword": "Защитите с помощью пароля"
+  "protectWithPassword": "Защитите с помощью пароля",
+  "increaseSpeed": "Увеличить скорость",
+  "decreaseSpeed": "Уменьшить скорость",
+  "off": "Выкл",
+  "playback": "Воспроизведение",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Автоматически воспроизводить следующую главу по окончании текущей",
+  "autoNextChapter": "Автоматический переход к следующей главе"
 }

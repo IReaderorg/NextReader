@@ -343,5 +343,11 @@
   "protectWithPin": "4-6 अंकों के पिन से सुरक्षित करें",
   "enterPinToSecureApp": "अपने ऐप को सुरक्षित करने के लिए 4-6 अंकों का पिन दर्ज करें",
   "usePinPasswordInstead": "इसके बजाय पिन/पासवर्ड का उपयोग करें",
-  "protectWithPassword": "पासवर्ड से सुरक्षित करें"
+  "protectWithPassword": "पासवर्ड से सुरक्षित करें",
+  "increaseSpeed": "गति बढ़ाएँ",
+  "decreaseSpeed": "गति घटाएँ",
+  "off": "बंद",
+  "playback": "प्लेबैक",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "जब वर्तमान अध्याय समाप्त होता है तो स्वचालित रूप से अगला अध्याय चलाएं",
+  "autoNextChapter": "स्वचालित अगला अध्याय"
 }

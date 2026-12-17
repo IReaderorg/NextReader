@@ -343,5 +343,11 @@
   "protectWithPin": "Zaštitite s 4-6 znamenke PIN-a",
   "enterPinToSecureApp": "Unesite 4-6 znamenki PIN-a za zaštitu svoje aplikacije",
   "usePinPasswordInstead": "Upotrijebite PIN/Lozinku umjesto toga",
-  "protectWithPassword": "Zaštitite lozinkom"
+  "protectWithPassword": "Zaštitite lozinkom",
+  "increaseSpeed": "Povećaj brzinu",
+  "decreaseSpeed": "Smanji brzinu",
+  "off": "Isključeno",
+  "playback": "Reprodukcija",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Automatski reproduciraj sljedeće poglavlje kad trenutno završi",
+  "autoNextChapter": "Automatski sljedeće poglavlje"
 }

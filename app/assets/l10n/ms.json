@@ -300,5 +300,11 @@
   "protectWithPin": "Lindungi dengan PIN 4-6 digit",
   "enterPinToSecureApp": "Masukkan PIN 4-6 digit untuk melindungi apl anda",
   "usePinPasswordInstead": "Gunakan PIN/Kata Laluan Sebaliknya",
-  "protectWithPassword": "Lindungi dengan kata laluan"
+  "protectWithPassword": "Lindungi dengan kata laluan",
+  "increaseSpeed": "Tingkatkan kelajuan",
+  "decreaseSpeed": "Kurangkan kelajuan",
+  "off": "Mati",
+  "playback": "Main Balik",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Mainkan bab seterusnya secara automatik apabila bab semasa tamat",
+  "autoNextChapter": "Auto-Bab Seterusnya"
 }

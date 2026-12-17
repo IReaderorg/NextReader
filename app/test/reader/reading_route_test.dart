@@ -20,6 +20,7 @@ void main() {
     WidgetTester tester, {
     bool paged = true,
     bool volume = false,
+    bool nextAvailable = true,
     double scale = 1,
   }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -54,7 +55,18 @@ void main() {
           home: ReaderPage(
             book: book,
             library: library,
-            chapters: rows,
+            chapters: [
+              rows.first,
+              if (nextAvailable)
+                rows.last
+              else
+                (
+                  title: rows.last.title,
+                  bookmarked: false,
+                  available: false,
+                  wasRead: false,
+                ),
+            ],
             start: 0,
             settings: settings,
           ),
@@ -64,6 +76,92 @@ void main() {
     await tester.pumpAndSettle();
     return (library: library, settings: settings);
   }
+
+  testWidgets(
+    'auto scroll is opt-in, advances at the chosen rate and releases on interaction',
+    (tester) async {
+      final state = await open(tester, paged: false);
+      expect(state.settings.readerOptions.scrollSpeed, 1);
+      ScrollController controller() => tester
+          .widget<SingleChildScrollView>(find.byKey(const Key('reader-scroll')))
+          .controller!;
+      final ratio = MediaQuery.devicePixelRatioOf(
+        tester.element(find.byType(ReaderPage)),
+      );
+      expect(controller().offset, 0);
+      await tester.tap(find.byTooltip('Auto Scroll'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(controller().offset, closeTo(20 / ratio, .3));
+      await tester.tap(find.byKey(const Key('reader-faster')));
+      await tester.pump();
+      final initial = controller().offset;
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(controller().offset - initial, closeTo(40 / ratio, .3));
+      expect(state.settings.readerOptions.scrollSpeed, 2);
+      await tester.tapAt(const Offset(130, 250));
+      await tester.pumpAndSettle();
+      final paused = controller().offset;
+      await tester.pump(const Duration(seconds: 1));
+      expect(controller().offset, paused);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'auto scroll pauses under menus and in background and advances one local chapter',
+    (tester) async {
+      await open(tester, paged: false);
+      final trigger = find.byTooltip('Auto Scroll');
+      final active = find.byKey(const Key('reader-stop-scroll'));
+      Future<void> start() async {
+        await tester.tap(trigger);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(active, findsOneWidget);
+      }
+
+      await start();
+      await tester.tap(find.byTooltip('Reader actions'));
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      await start();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      await start();
+      await tester.pump(const Duration(minutes: 10));
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      expect(find.textContaining('A short chapter.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'auto scroll stops at a missing chapter without a source or network request',
+    (tester) async {
+      await open(tester, paged: false, nextAvailable: false);
+      await tester.tap(find.byTooltip('Auto Scroll'));
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 10));
+      await tester.pumpAndSettle();
+      expect(tester.widget<NotebookBody>(find.byType(NotebookBody)).index, 0);
+      expect(find.byKey(const Key('reader-stop-scroll')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'page taps, keyboard, progress, chapter picker and mode switching live on one route',

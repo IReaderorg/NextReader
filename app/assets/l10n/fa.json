@@ -343,5 +343,11 @@
   "protectWithPin": "محافظت با یک پین 4-6 رقمی",
   "enterPinToSecureApp": "یک پین 4-6 رقمی برای ایمن کردن برنامه خود وارد کنید",
   "usePinPasswordInstead": "به جای آن از PIN/رمز عبور استفاده کنید",
-  "protectWithPassword": "محافظت با یک رمز عبور"
+  "protectWithPassword": "محافظت با یک رمز عبور",
+  "increaseSpeed": "افزایش سرعت",
+  "decreaseSpeed": "کاهش سرعت",
+  "off": "خاموش",
+  "playback": "پخش",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "به طور خودکار پخش فصل بعدی در پایان فصل فعلی",
+  "autoNextChapter": "فصل بعدی خودکار"
 }

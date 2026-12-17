@@ -443,8 +443,14 @@
   "currentEngine": "current_engine",
   "voices": "voices",
   "speechRate": "speech_rate",
-  "previousParagraph": "previous_paragraph",
-  "nextParagraph": "next_paragraph",
+  "previousParagraph": {
+    "key": "previous_paragraph",
+    "english": "Previous paragraph"
+  },
+  "nextParagraph": {
+    "key": "next_paragraph",
+    "english": "Next paragraph"
+  },
   "autoNext": "auto_next",
   "openTtsSettings": "open_tts_settings",
   "security": "security",
@@ -487,5 +493,13 @@
   "protectWithPin": "protect_with_a_4_6_digit_pin",
   "enterPinToSecureApp": "enter_a_4_6_digit_pin_to_secure_your_app",
   "usePinPasswordInstead": "use_pinpassword_instead",
-  "protectWithPassword": "protect_with_a_password"
+  "protectWithPassword": "protect_with_a_password",
+  "increaseSpeed": "increase_speed",
+  "decreaseSpeed": "decrease_speed",
+  "off": "off",
+  "customMinutes": "custom_minutes",
+  "playback": "playback",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "automatically_play_next_chapter_when_current_ends",
+  "keepSpokenParagraphCentered": "keep_currently_spoken_paragraph_centered_in_read",
+  "autoNextChapter": "auto_next_chapter_1"
 }

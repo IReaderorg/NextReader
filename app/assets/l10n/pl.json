@@ -343,5 +343,11 @@
   "protectWithPin": "Chroń kodem PIN (4-6 cyfr)",
   "enterPinToSecureApp": "Wprowadź 4-6 cyfrowy kod PIN, aby zabezpieczyć aplikację",
   "usePinPasswordInstead": "Użyj PIN-u/hasła zamiast",
-  "protectWithPassword": "Chroń hasłem"
+  "protectWithPassword": "Chroń hasłem",
+  "increaseSpeed": "Zwiększ prędkość",
+  "decreaseSpeed": "Zmniejsz prędkość",
+  "off": "Wyłączone",
+  "playback": "Odtwarzanie",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Automatycznie odtwarzaj następny rozdział po zakończeniu bieżącego",
+  "autoNextChapter": "Autonastępny rozdział"
 }

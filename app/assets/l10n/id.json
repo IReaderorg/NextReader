@@ -343,5 +343,11 @@
   "protectWithPin": "Lindungi dengan PIN 4-6 digit",
   "enterPinToSecureApp": "Masukkan PIN 4-6 digit untuk mengamankan aplikasi Anda",
   "usePinPasswordInstead": "Gunakan PIN/Kata Sandi Sebagai Gantinya",
-  "protectWithPassword": "Lindungi dengan kata sandi"
+  "protectWithPassword": "Lindungi dengan kata sandi",
+  "increaseSpeed": "Tingkatkan kecepatan",
+  "decreaseSpeed": "Kurangi kecepatan",
+  "off": "Mati",
+  "playback": "Pemutaran",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Secara otomatis putar bab berikutnya saat yang saat ini selesai",
+  "autoNextChapter": "Bab Otomatis-berikutnya"
 }

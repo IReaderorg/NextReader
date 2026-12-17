@@ -343,5 +343,11 @@
   "protectWithPin": "4-6 ඉලක්කම් PIN එකකින් ආරක්ෂා කරන්න",
   "enterPinToSecureApp": "ඔබගේ යෙදුම සුරක්ෂිත කිරීමට 4-6 ඉලක්කම් PIN අංකයක් ඇතුළත් කරන්න",
   "usePinPasswordInstead": "ඒ වෙනුවට PIN/මුරපදය භාවිතා කරන්න",
-  "protectWithPassword": "මුරපදයකින් ආරක්ෂා කරන්න"
+  "protectWithPassword": "මුරපදයකින් ආරක්ෂා කරන්න",
+  "increaseSpeed": "වේගය වැඩි කරන්න",
+  "decreaseSpeed": "වේගය අඩු කරන්න",
+  "off": "අක්‍රිය",
+  "playback": "නැවත ධාවනය",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "වත්මන් පරිච්ඡේදය අවසන් වූ විට ඊළඟ පරිච්ඡේදය ස්වයංක්‍රීයව වාදනය කරන්න",
+  "autoNextChapter": "ස්වයංක්‍රීය ඊළඟ පරිච්ඡේදය"
 }

@@ -344,8 +344,8 @@
   "currentEngine": "Current Engine",
   "voices": "Voices",
   "speechRate": "Speech Rate",
-  "previousParagraph": "Previous Paragraph",
-  "nextParagraph": "Next Paragraph",
+  "previousParagraph": "Previous paragraph",
+  "nextParagraph": "Next paragraph",
   "autoNext": "Auto-next",
   "openTtsSettings": "Open TTS Settings",
   "security": "Security",
@@ -388,5 +388,13 @@
   "protectWithPin": "Protect with a 4-6 digit PIN",
   "enterPinToSecureApp": "Enter a 4-6 digit PIN to secure your app",
   "usePinPasswordInstead": "Use PIN/Password Instead",
-  "protectWithPassword": "Protect with a password"
+  "protectWithPassword": "Protect with a password",
+  "increaseSpeed": "Increase speed",
+  "decreaseSpeed": "Decrease speed",
+  "off": "Off",
+  "customMinutes": "Custom (minutes)",
+  "playback": "Playback",
+  "automaticallyPlayNextChapterWhenCurrentEnds": "Automatically play next chapter when current ends",
+  "keepSpokenParagraphCentered": "Keep currently spoken paragraph centered in reader",
+  "autoNextChapter": "Auto-next Chapter"
 }

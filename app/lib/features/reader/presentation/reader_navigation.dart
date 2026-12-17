@@ -9,6 +9,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/chapter_actions/chapter_list.dart';
 import '../domain/reader_options.dart';
+import 'auto_scroll.dart';
 
 /// Observe brief taps without taking the long-press or pan recognizer away
 /// from selectable text. A second pointer, movement or long hold cancels it.
@@ -83,12 +84,14 @@ class ReaderNavigationBar extends StatefulWidget {
     required this.previous,
     required this.next,
     required this.chapters,
+    this.autoScroll,
   });
   final int index, count;
   final ValueListenable<double> progress;
   final ValueChanged<double>? seek;
   final VoidCallback? previous, next;
   final VoidCallback chapters;
+  final ReaderAutoScroll? autoScroll;
 
   @override
   State<ReaderNavigationBar> createState() => _ReaderNavigationBarState();
@@ -101,6 +104,30 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final labels = context.l10n;
     final current = labels.formatNumber(widget.index + 1);
     final total = labels.formatNumber(widget.count);
+    final progress = ValueListenableBuilder<double>(
+      valueListenable: widget.progress,
+      builder: (context, value, _) {
+        final progress = _drag ?? value;
+        final percentage = '${labels.formatNumber((progress * 100).round())}%';
+        return Row(
+          children: [
+            Expanded(
+              child: Slider(
+                key: const Key('reader-progress'),
+                value: progress,
+                semanticFormatterCallback: (_) => percentage,
+                onChanged: (n) => setState(() => _drag = n),
+                onChangeEnd: (n) {
+                  setState(() => _drag = null);
+                  widget.seek?.call(n);
+                },
+              ),
+            ),
+            Text(percentage, style: Theme.of(context).textTheme.labelMedium),
+          ],
+        );
+      },
+    );
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: SafeArea(
@@ -111,34 +138,12 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.seek != null)
-                ValueListenableBuilder<double>(
-                  valueListenable: widget.progress,
-                  builder: (context, value, _) {
-                    final progress = _drag ?? value;
-                    final percentage =
-                        '${labels.formatNumber((progress * 100).round())}%';
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Slider(
-                            key: const Key('reader-progress'),
-                            value: progress,
-                            semanticFormatterCallback: (_) => percentage,
-                            onChanged: (n) => setState(() => _drag = n),
-                            onChangeEnd: (n) {
-                              setState(() => _drag = null);
-                              widget.seek?.call(n);
-                            },
-                          ),
-                        ),
-                        Text(
-                          percentage,
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                widget.autoScroll == null
+                    ? progress
+                    : AutomaticScrollBar(
+                        controller: widget.autoScroll!,
+                        progress: progress,
+                      ),
               Row(
                 children: [
                   IconButton(
