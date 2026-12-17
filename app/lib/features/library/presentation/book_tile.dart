@@ -1,0 +1,217 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../design/theme.dart';
+import '../../../settings.dart';
+
+/// Shared frame for remote and local books. Callers own the cover loader,
+/// badges and actions, while all layouts use the same title treatment.
+class BookTile extends StatelessWidget {
+  const BookTile({
+    super.key,
+    required this.title,
+    required this.author,
+    required this.layout,
+    required this.cover,
+    required this.onTap,
+    this.onLongPress,
+    this.badges,
+    this.trailing,
+    this.selected = false,
+  });
+  final String title, author;
+  final ShelfLayout layout;
+  final Widget cover;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Widget? badges, trailing;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final list = layout == ShelfLayout.list;
+    final listAction = selected
+        ? Icon(Icons.check_circle_rounded, color: colors.primary)
+        : trailing;
+    final caption = BookCaption(title: title, author: author);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: layout == ShelfLayout.cover ? title : null,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: Space.book,
+        child: list
+            ? ColoredBox(
+                color: selected ? colors.primaryContainer : Colors.transparent,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 54,
+                        height: 54 * Space.coverRatio,
+                        child: ClipRRect(
+                          borderRadius: Space.book,
+                          child: cover,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            caption,
+                            if (badges != null) ...[
+                              const SizedBox(height: Space.xs),
+                              badges!,
+                            ],
+                          ],
+                        ),
+                      ),
+                      ?listAction,
+                    ],
+                  ),
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final width = box.maxWidth;
+                  final comfortable = layout == ShelfLayout.comfortable;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: width,
+                        height: width * Space.coverRatio,
+                        child: ClipRRect(
+                          borderRadius: Space.book,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              cover,
+                              if (layout == ShelfLayout.compact)
+                                Align(
+                                  alignment: AlignmentDirectional.bottomStart,
+                                  child: BookCaption(
+                                    title: title,
+                                    author: author,
+                                    overlay: true,
+                                  ),
+                                ),
+                              if (badges != null)
+                                PositionedDirectional(
+                                  start: 6,
+                                  top: 6,
+                                  end: trailing != null ? 44 : 6,
+                                  child: badges!,
+                                ),
+                              if (trailing != null)
+                                Align(
+                                  alignment: AlignmentDirectional.topEnd,
+                                  child: trailing!,
+                                ),
+                              if (selected)
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: colors.primary.withValues(
+                                      alpha: .18,
+                                    ),
+                                    borderRadius: Space.book,
+                                    border: Border.all(
+                                      width: 3,
+                                      color: colors.primary,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: CircleAvatar(
+                                      backgroundColor: colors.primary,
+                                      foregroundColor: colors.onPrimary,
+                                      radius: 18,
+                                      child: const Icon(Icons.check, size: 22),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (comfortable)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: 7,
+                            left: 2,
+                            right: 2,
+                          ),
+                          child: caption,
+                        ),
+                    ],
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class BookCaption extends StatelessWidget {
+  const BookCaption({
+    super.key,
+    required this.title,
+    required this.author,
+    this.overlay = false,
+  });
+  final String title, author;
+  final bool overlay;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = overlay ? Colors.white : theme.colorScheme.onSurface;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+        if (author.trim().isNotEmpty)
+          Text(
+            author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: color.withValues(alpha: .84),
+            ),
+          ),
+      ],
+    );
+    if (!overlay) return content;
+    final simple = MediaQuery.disableAnimationsOf(context);
+    return Container(
+      width: double.infinity,
+      decoration: simple
+          ? const BoxDecoration(color: Colors.black)
+          : const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, .45, 1],
+                colors: [
+                  Colors.transparent,
+                  Color(0xad000000),
+                  Color(0xf0000000),
+                ],
+              ),
+            ),
+      padding: EdgeInsets.fromLTRB(10, simple ? 10 : 32, 10, 10),
+      child: content,
+    );
+  }
+}

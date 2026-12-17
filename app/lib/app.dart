@@ -13,6 +13,9 @@ import 'features/library/presentation/activity_page.dart';
 import 'features/reader/presentation/reader_page.dart';
 import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
+import 'features/onboarding/onboarding_screen.dart';
+import 'features/storage/domain/destination.dart';
+import 'features/storage/storage_scope.dart';
 import 'features/library/presentation/book_page.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
@@ -28,8 +31,10 @@ class NextReader extends StatefulWidget {
     this.preferences,
     this.downloads,
     this.statistics,
+    this.storage,
   });
   final LinkedLibrary library;
+  final BackupDestination? storage;
   final SourceLibrary? downloads;
   final StatisticsRepository? statistics;
   final SharedPreferences? preferences;
@@ -38,6 +43,7 @@ class NextReader extends StatefulWidget {
 }
 
 class _NextReaderState extends State<NextReader> {
+  late bool _started = widget.storage?.completed ?? true;
   late final downloads =
       widget.downloads ?? createDownloads(widget.library, widget.preferences);
   late final settings = ReadingPreferences(widget.preferences);
@@ -59,38 +65,50 @@ class _NextReaderState extends State<NextReader> {
   }
 
   @override
-  Widget build(BuildContext context) => DownloadScope(
-    downloads: downloads,
-    child: StatisticsScope(
-      activity: activity,
-      child: ReadingScope(
-        preferences: settings,
-        child: ListenableBuilder(
-          listenable: settings,
-          builder: (context, _) {
-            final ink = settings.palette == Palette.ink;
-            return MaterialApp(
-              title: 'NextReader',
-              locale: AppStrings.localeFor(settings.languageTag),
-              supportedLocales: AppStrings.supportedLocales,
-              localizationsDelegates: AppStrings.delegates,
-              localeListResolutionCallback: AppStrings.resolve,
-              debugShowCheckedModeBanner: false,
-              theme: ReaderDesign.theme(settings.palette, Brightness.light),
-              darkTheme: ReaderDesign.theme(settings.palette, Brightness.dark),
-              themeAnimationDuration: ink
-                  ? Duration.zero
-                  : kThemeAnimationDuration,
-              builder: (context, child) => ink
-                  ? MediaQuery(
-                      data: MediaQuery.of(context)
-                          .copyWith(disableAnimations: true),
-                      child: child!,
-                    )
-                  : child!,
-              home: _Home(library: widget.library, settings: settings),
-            );
-          },
+  Widget build(BuildContext context) => StorageScope(
+    storage: widget.storage,
+    child: DownloadScope(
+      downloads: downloads,
+      child: StatisticsScope(
+        activity: activity,
+        child: ReadingScope(
+          preferences: settings,
+          child: ListenableBuilder(
+            listenable: settings,
+            builder: (context, _) {
+              final ink = settings.palette == Palette.ink;
+              return MaterialApp(
+                title: 'NextReader',
+                locale: AppStrings.localeFor(settings.languageTag),
+                supportedLocales: AppStrings.supportedLocales,
+                localizationsDelegates: AppStrings.delegates,
+                localeListResolutionCallback: AppStrings.resolve,
+                debugShowCheckedModeBanner: false,
+                theme: ReaderDesign.theme(settings.palette, Brightness.light),
+                darkTheme: ReaderDesign.theme(
+                  settings.palette,
+                  Brightness.dark,
+                ),
+                themeAnimationDuration: ink
+                    ? Duration.zero
+                    : kThemeAnimationDuration,
+                builder: (context, child) => ink
+                    ? MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(disableAnimations: true),
+                        child: child!,
+                      )
+                    : child!,
+                home: _started
+                    ? _Home(library: widget.library, settings: settings)
+                    : OnboardingScreen(
+                        settings: settings,
+                        repository: widget.storage!,
+                        onComplete: () => setState(() => _started = true),
+                      ),
+              );
+            },
+          ),
         ),
       ),
     ),
@@ -108,6 +126,7 @@ class _Home extends StatefulWidget {
 class _HomeState extends State<_Home> {
   ReaderTab tab = ReaderTab.library;
   late Future<List<Book>> shelf = widget.library.books();
+  bool selecting = false;
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
@@ -280,6 +299,12 @@ class _HomeState extends State<_Home> {
           settings: widget.settings,
           open: _open,
           onImport: _import,
+          onChanged: _refresh,
+          onSelectionChanged: (value) {
+            if (mounted && selecting != value) {
+              setState(() => selecting = value);
+            }
+          },
           onRefresh: _checkSources,
           onSources: () => _select(ReaderTab.sources),
         );
@@ -296,7 +321,7 @@ class _HomeState extends State<_Home> {
       body: SafeArea(
         child: Row(
           children: [
-            if (wide) ...[
+            if (wide && !selecting) ...[
               ReaderNavigation(selected: tab, onSelect: _select, rail: true),
               const VerticalDivider(width: 1),
             ],
@@ -335,7 +360,7 @@ class _HomeState extends State<_Home> {
           ],
         ),
       ),
-      bottomNavigationBar: wide
+      bottomNavigationBar: wide || selecting
           ? null
           : ReaderNavigation(selected: tab, onSelect: _select),
     );

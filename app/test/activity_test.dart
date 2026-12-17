@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/features/library/presentation/shelf_tile.dart';
 import 'package:nextreader/preview.dart';
 
 void main() {
@@ -15,7 +16,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Library').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open last chapter').first);
+    await tester.tap(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('The Night Ferry'),
+          matching: find.byType(ShelfTile),
+        ),
+        matching: find.byTooltip('Open last chapter'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('The last ferry'), findsOneWidget);
     await tester.pageBack();

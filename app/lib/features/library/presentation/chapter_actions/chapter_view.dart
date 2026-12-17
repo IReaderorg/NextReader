@@ -3,6 +3,7 @@ import 'package:nextreader/shared/domain/numbers.dart';
 import 'dart:convert';
 
 import '../../domain/library.dart';
+import '../../domain/shelf/shelf_selection.dart';
 
 enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
 
@@ -162,27 +163,7 @@ List<int> searchChapters(
   ];
 }
 
-final class ChapterSelection {
-  final indices = <int>{};
-  void toggle(int index) {
-    if (!indices.remove(index)) indices.add(index);
-  }
-
-  void all(List<int> visible) {
-    indices
-      ..clear()
-      ..addAll(visible);
-  }
-
-  void invert(List<int> visible) =>
-      all(visible.where((i) => !indices.contains(i)).toList());
-
-  void between(List<int> visible) {
-    final start = visible.indexWhere(indices.contains);
-    final end = visible.lastIndexWhere(indices.contains);
-    if (start >= 0 && end > start) all(visible.sublist(start, end + 1));
-  }
-
+final class ChapterSelection extends ShelfSelection {
   /// IReader includes the furthest selected chapter and every earlier ordinal.
   List<int> get throughLast {
     final last = indices.fold<int>(-1, (a, b) => a > b ? a : b);
