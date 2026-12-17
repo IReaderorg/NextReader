@@ -8,6 +8,9 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+argon2 = { version = "0.5.3", features = ["zeroize"] }
+getrandom = "0.4"
+zeroize = "1"
 flate2 = "1"
 flutter_rust_bridge = "=2.13.0"
 image = { version = "0.25", default-features = false, features = ["jpeg","png"] }

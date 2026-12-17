@@ -14,6 +14,17 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+Future<String> createLockVerifier({required String secret}) =>
+    RustLib.instance.api.crateApiCreateLockVerifier(secret: secret);
+
+Future<bool> verifyLockSecret({
+  required String secret,
+  required String verifier,
+}) => RustLib.instance.api.crateApiVerifyLockSecret(
+  secret: secret,
+  verifier: verifier,
+);
+
 Future<BookSummary> importFile({required String db, required String path}) =>
     RustLib.instance.api.crateApiImportFile(db: db, path: path);
 

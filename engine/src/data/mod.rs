@@ -7,6 +7,7 @@ pub mod epub;
 pub mod legacy;
 pub mod linked;
 pub(crate) mod local;
+pub(crate) mod lock;
 pub mod migration;
 mod pdf;
 pub mod restore;

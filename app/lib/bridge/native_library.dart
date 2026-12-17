@@ -14,7 +14,7 @@ import '../features/sources/domain/source.dart';
 import 'generated/domain/linked.dart' as linked;
 import 'generated/api.dart' as api;
 import 'generated/domain.dart' as wire;
-import 'generated/frb_generated.dart';
+import 'engine.dart';
 import 'generated/domain/annotations.dart' as annotations;
 import '../features/library/domain/notebook.dart';
 
@@ -36,16 +36,10 @@ class NativeLibrary
     implements LinkedLibrary, BackupArchive, CoverRenderer {
   NativeLibrary({this.database});
   final String? database;
-  static Future<void>? _initialized;
   Future<String>? _location;
 
   Future<String> _open() async {
-    try {
-      await (_initialized ??= RustLib.init());
-    } catch (_) {
-      _initialized = null;
-      rethrow;
-    }
+    await ensureEngine();
     return database ??
         path.join(
           (await getApplicationSupportDirectory()).path,

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -651984684;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1577071908;
 
 // Section: executor
 
@@ -569,6 +569,39 @@ fn wire__crate__api__create_category_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::create_category(api_db, api_name, api_book_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__create_lock_verifier_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "create_lock_verifier",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_secret = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::create_lock_verifier(api_secret)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1923,6 +1956,40 @@ fn wire__crate__api__unfile_shelf_impl(
         },
     )
 }
+fn wire__crate__api__verify_lock_secret_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "verify_lock_secret",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_secret = <String>::sse_decode(&mut deserializer);
+            let api_verifier = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::verify_lock_secret(api_secret, api_verifier)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 
 // Section: dart2rust
 
@@ -2685,43 +2752,45 @@ fn pde_ffi_dispatcher_primary_impl(
         13 => wire__crate__api__cover_thumbnail_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__create_annotation_impl(port, ptr, rust_vec_len, data_len),
         15 => wire__crate__api__create_category_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__delete_annotation_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__delete_category_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__edit_annotation_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__evict_chapters_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__evict_download_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__evict_linked_chapters_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__export_book_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__import_file_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__library_activity_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__link_source_book_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__linked_book_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__linked_ids_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__linked_state_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__list_annotations_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__list_books_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__mark_as_read_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__mark_shelf_read_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__migration_origin_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__preview_migration_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__read_chapter_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__reading_statistics_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__record_reading_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__refresh_linked_book_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__remove_book_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__restore_backup_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__restore_shelf_read_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__save_book_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__save_linked_cover_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__search_book_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__set_favorite_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__set_membership_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__set_position_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__set_reading_goals_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__create_lock_verifier_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__delete_annotation_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__delete_category_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__edit_annotation_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__evict_chapters_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__evict_download_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__evict_linked_chapters_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__export_book_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__import_file_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__library_activity_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__link_source_book_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__linked_book_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__linked_ids_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__linked_state_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__list_annotations_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__list_books_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__mark_as_read_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__mark_shelf_read_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__migration_origin_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__preview_migration_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__read_chapter_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__reading_statistics_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__record_reading_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__refresh_linked_book_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__remove_book_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__restore_backup_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__restore_shelf_read_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__save_book_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__save_linked_cover_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__search_book_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__set_favorite_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__set_membership_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__set_position_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__set_reading_goals_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

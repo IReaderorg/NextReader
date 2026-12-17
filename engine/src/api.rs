@@ -1,6 +1,14 @@
 use crate::data::{local, sqlite::SqliteLibrary};
 use crate::domain::{BookSummary, Chapter, LibraryRepository, import_book, save_position};
 
+pub fn create_lock_verifier(secret: String) -> Result<String, String> {
+    crate::data::lock::create(secret)
+}
+
+pub fn verify_lock_secret(secret: String, verifier: String) -> Result<bool, String> {
+    crate::data::lock::verify(secret, &verifier)
+}
+
 pub fn import_file(db: String, path: String) -> Result<BookSummary, String> {
     let manuscript = local::load(std::path::Path::new(&path))?;
     import_book(&mut SqliteLibrary::open(&db)?, manuscript)
