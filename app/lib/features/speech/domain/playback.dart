@@ -1,0 +1,22 @@
+import 'speech.dart';
+
+abstract interface class SpeechRepository {
+  Stream<SpeechState> get changes;
+  Future<void> play(Narration chapter);
+  Future<void> command(SpeechAction action);
+  Future<void> configure({double? rate, String? voice, int? minutes});
+}
+
+class ToggleNarration {
+  const ToggleNarration(this.repository);
+  final SpeechRepository repository;
+
+  Future<void> call(Narration chapter, SpeechState state) async {
+    final action = state.actionFor(chapter);
+    if (action == SpeechAction.start) {
+      if (chapter.text.trim().isEmpty) throw ArgumentError('Empty chapter');
+      return repository.play(chapter);
+    }
+    return repository.command(action);
+  }
+}

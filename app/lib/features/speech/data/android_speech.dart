@@ -1,0 +1,61 @@
+import 'package:flutter/services.dart';
+
+import '../domain/playback.dart';
+import '../domain/speech.dart';
+
+final class AndroidSpeech implements SpeechRepository {
+  static const _channel = MethodChannel('dev.nextreader.app/speech');
+  static const _events = EventChannel('dev.nextreader.app/speech/state');
+  static final _changes = _events.receiveBroadcastStream().map(decode);
+
+  @override
+  Stream<SpeechState> get changes => _changes;
+
+  @override
+  Future<void> play(Narration chapter) => _channel.invokeMethod<void>('start', {
+    'id': chapter.id,
+    'title': chapter.title,
+    'text': chapter.text,
+  });
+
+  @override
+  Future<void> command(SpeechAction action) =>
+      _channel.invokeMethod<void>(action.name);
+
+  @override
+  Future<void> configure({double? rate, String? voice, int? minutes}) =>
+      _channel.invokeMethod<void>('configure', {
+        'rate': ?rate,
+        'voice': ?voice,
+        'minutes': ?minutes,
+      });
+
+  static SpeechState decode(Object? event) {
+    if (event is! Map<Object?, Object?>) {
+      return const SpeechState(phase: SpeechPhase.failed);
+    }
+    final values = event['voices'];
+    final voices = <String, String>{};
+    if (values is Map<Object?, Object?>) {
+      for (final entry in values.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is String && value is String) voices[key] = value;
+      }
+    }
+    return SpeechState(
+      phase: SpeechPhase.values.firstWhere(
+        (it) => it.name == event['phase'],
+        orElse: () => SpeechPhase.failed,
+      ),
+      chapterId: event['id'] as String?,
+      title: event['title'] as String? ?? '',
+      progress: ((event['progress'] as num?) ?? 0).clamp(0, 1).toDouble(),
+      rate: ((event['rate'] as num?) ?? 1).clamp(.5, 2).toDouble(),
+      voice: event['voice'] as String? ?? '',
+      voices: voices,
+      minutes: (event['minutes'] as int?) ?? 0,
+      error: event['error'] as String?,
+    );
+  }
+}

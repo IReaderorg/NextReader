@@ -1,0 +1,79 @@
+package dev.nextreader.app.speech
+
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.util.UnstableApi
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+
+/** Maps speech to a real Media3 session, without playing a silent audio track. */
+@UnstableApi
+internal class SpeechPlayer(
+    private val setPlaying: (Boolean) -> Unit,
+    private val stopPlayback: () -> Unit,
+) : SimpleBasePlayer(Looper.getMainLooper()) {
+    private val commands = Player.Commands.Builder().addAll(
+        Player.COMMAND_PLAY_PAUSE,
+        Player.COMMAND_STOP,
+        Player.COMMAND_RELEASE,
+        Player.COMMAND_GET_METADATA,
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+        Player.COMMAND_GET_TIMELINE,
+    ).build()
+    private var item: MediaItemData? = null
+    private var status: String = "idle"
+
+    fun update(playback: PlaybackSession?) {
+        val chapter = playback?.chapter
+        if (chapter == null) {
+            item = null
+        } else if (item?.uid != chapter.id) {
+            val metadata = MediaMetadata.Builder()
+                .setTitle(chapter.title)
+                .setArtist("NextReader")
+                .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
+                .build()
+            val media = MediaItem.Builder()
+                .setMediaId(chapter.id)
+                .setMediaMetadata(metadata)
+                .build()
+            item = MediaItemData.Builder(chapter.id)
+                .setMediaItem(media)
+                .setMediaMetadata(metadata)
+                .build()
+        }
+        status = playback?.phase ?: "idle"
+        invalidateState()
+    }
+
+    override fun getState(): State {
+        val mode = when (status) {
+            "preparing" -> Player.STATE_BUFFERING
+            "paused", "speaking" -> Player.STATE_READY
+            else -> Player.STATE_IDLE
+        }
+        return State.Builder()
+            .setAvailableCommands(commands)
+            .setPlaylist(listOfNotNull(item))
+            .setPlaybackState(mode)
+            .setPlayWhenReady(
+                status == "preparing" || status == "speaking",
+                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            ).build()
+    }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        setPlaying(playWhenReady)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleStop(): ListenableFuture<*> {
+        stopPlayback()
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
+}
