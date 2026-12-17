@@ -1,5 +1,6 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
+mod statistics;
 use annotations::BackupAnnotation;
 
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
@@ -21,6 +22,7 @@ const MAGIC: &[u8] = b"NextReader\x1a\x01";
 const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
 const ANNOTATED_MAGIC: &[u8] = b"NextReader\x1a\x03";
 const MIGRATED_MAGIC: &[u8] = b"NextReader\x1a\x04";
+const READING_MAGIC: &[u8] = b"NextReader\x1a\x05";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -40,11 +42,16 @@ struct BackupHeader {
     collections: u32,
     #[prost(uint32, tag = "3")]
     pending: u32,
+    #[prost(uint32, tag = "4")]
+    sessions: u32,
+    #[prost(message, optional, tag = "5")]
+    goals: Option<statistics::BackupGoals>,
 }
 impl BackupHeader {
     fn validate(&self) -> Result<(), String> {
         if (self.books as u64 + self.pending as u64) > MAX_BOOKS as u64
             || self.collections as usize > MAX_COLLECTIONS
+            || self.sessions > statistics::MAX_SESSIONS
         {
             return Err(LIMIT.into());
         }
@@ -370,8 +377,10 @@ struct Entry {
     marks: Vec<BackupAnnotation>,
 }
 
-fn version(linked: bool, annotated: bool, migrated: bool) -> &'static [u8] {
-    if migrated {
+fn version(linked: bool, annotated: bool, migrated: bool, reading: bool) -> &'static [u8] {
+    if reading {
+        READING_MAGIC
+    } else if migrated {
         MIGRATED_MAGIC
     } else if annotated {
         ANNOTATED_MAGIC
@@ -394,9 +403,10 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     // Old readers must reject features they cannot preserve.
     let magic = txn
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations), EXISTS(SELECT 1 FROM books WHERE link_revision>0)",
+            "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations), EXISTS(SELECT 1 FROM books WHERE link_revision>0),
+             EXISTS(SELECT 1 FROM reading_sessions) OR EXISTS(SELECT 1 FROM reading_goals)",
             [],
-            |r| Ok(version(r.get(0)?, r.get(1)?,r.get(2)?)),
+            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
         )
         .map_err(db_error)?;
     let mut out = Frames {
@@ -404,6 +414,7 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
         remaining: MAX_EXPANDED,
     };
     write_snapshot(&txn, &mut out)?;
+    statistics::write(&txn, &mut out)?;
     txn.commit().map_err(db_error)?;
     let data = out
         .stream
@@ -435,13 +446,16 @@ fn write_catalog(
     };
     let header = conn
         .query_row(
-            "SELECT (SELECT count(*) FROM books),(SELECT count(*) FROM categories)",
+            "SELECT (SELECT count(*) FROM books),(SELECT count(*) FROM categories),
+             (SELECT count(*) FROM reading_sessions)",
             [],
             |r| {
                 Ok(BackupHeader {
                     books: r.get(0)?,
                     collections: r.get(1)?,
                     pending,
+                    sessions: r.get(2)?,
+                    goals: super::statistics::goals(conn)?.map(Into::into),
                 })
             },
         )
@@ -625,7 +639,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
     Ok(())
 }
 
-fn read_snapshot(path: &str) -> Result<Snapshot, String> {
+fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
     let mut file = File::open(path).map_err(|_| "Cannot open the selected backup.")?;
     let info = file.metadata().map_err(|_| INVALID)?;
     if !info.is_file() || info.len() > MAX_FILE as u64 {
@@ -637,6 +651,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         && magic != LINKED_MAGIC
         && magic != ANNOTATED_MAGIC
         && magic != MIGRATED_MAGIC
+        && magic != READING_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -707,10 +722,12 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
             books.iter().any(|e| e.book.link.is_some()),
             remaining_marks != MAX_MARKS,
             books.iter().any(|e| e.book.migrated),
+            header.sessions > 0 || header.goals.is_some(),
         )
     {
         return Err(INVALID.into());
     }
+    let log = statistics::read(&mut frames, header, &books)?;
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || frames.stream.get_ref().get_ref().limit() == 0
@@ -723,11 +740,14 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     {
         return Err(INVALID.into());
     }
-    Ok(Snapshot {
-        books,
-        collections,
-        pending,
-    })
+    Ok((
+        Snapshot {
+            books,
+            collections,
+            pending,
+        },
+        log,
+    ))
 }
 
 fn insert(
@@ -915,20 +935,22 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
 
 /// Always verify the complete archive before opening the destination library.
 pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
-    let snapshot = read_snapshot(path)?;
+    let (snapshot, log) = read_snapshot(path)?;
     if apply {
         let mut library = SqliteLibrary::open(db)?;
         let txn = library
             .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        let report = merge(&txn, snapshot, true).map_err(db_error)?;
+        let mut report = merge(&txn, snapshot, true).map_err(db_error)?;
+        statistics::merge(&txn, log, true, &mut report)?;
         txn.commit().map_err(db_error)?;
         return Ok(report);
     }
     let mut reader = preview_library(db)?;
     let txn = reader.transaction().map_err(db_error)?;
-    let report = merge(&txn, snapshot, false).map_err(db_error)?;
+    let mut report = merge(&txn, snapshot, false).map_err(db_error)?;
+    statistics::merge(&txn, log, false, &mut report)?;
     txn.rollback().map_err(db_error)?;
     Ok(report)
 }

@@ -18,13 +18,17 @@ import '../features/library/domain/notebook.dart';
 import '../features/migration/domain/migration.dart';
 import 'generated/domain/migration.dart' as migration;
 
+import '../features/statistics/domain/statistics.dart';
+import 'generated/domain/statistics.dart' as statistics;
+
+part 'native_statistics.dart';
 part 'native_notebook.dart';
 part 'native_sources.dart';
 
 LinkedLibrary createLibrary() => NativeLibrary();
 
 class NativeLibrary
-    with _NativeNotebook, _NativeSources
+    with _NativeNotebook, _NativeSources, _NativeStatistics
     implements LinkedLibrary {
   NativeLibrary({this.database});
   final String? database;

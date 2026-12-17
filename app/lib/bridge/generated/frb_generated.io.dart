@@ -15,6 +15,7 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/statistics.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
@@ -59,6 +60,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin dco_decode_box_autoadd_migration_origin(dynamic raw);
+
+  @protected
+  ReadingGoals dco_decode_box_autoadd_reading_goals(dynamic raw);
+
+  @protected
+  ReadingSession dco_decode_box_autoadd_reading_session(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -127,6 +134,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReaderAnnotation> dco_decode_list_reader_annotation(dynamic raw);
 
   @protected
+  List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
+
+  @protected
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
 
   @protected
@@ -167,6 +177,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
+
+  @protected
+  ReadingDay dco_decode_reading_day(dynamic raw);
+
+  @protected
+  ReadingGoals dco_decode_reading_goals(dynamic raw);
+
+  @protected
+  ReadingSession dco_decode_reading_session(dynamic raw);
+
+  @protected
+  ReadingStatistics dco_decode_reading_statistics(dynamic raw);
 
   @protected
   RestoreReport dco_decode_restore_report(dynamic raw);
@@ -224,6 +246,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin sse_decode_box_autoadd_migration_origin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadingGoals sse_decode_box_autoadd_reading_goals(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadingSession sse_decode_box_autoadd_reading_session(
     SseDeserializer deserializer,
   );
 
@@ -302,6 +334,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReadingDay> sse_decode_list_reading_day(SseDeserializer deserializer);
+
+  @protected
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
@@ -348,6 +383,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
+
+  @protected
+  ReadingDay sse_decode_reading_day(SseDeserializer deserializer);
+
+  @protected
+  ReadingGoals sse_decode_reading_goals(SseDeserializer deserializer);
+
+  @protected
+  ReadingSession sse_decode_reading_session(SseDeserializer deserializer);
+
+  @protected
+  ReadingStatistics sse_decode_reading_statistics(SseDeserializer deserializer);
 
   @protected
   RestoreReport sse_decode_restore_report(SseDeserializer deserializer);
@@ -418,6 +465,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_migration_origin(
     MigrationOrigin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reading_goals(
+    ReadingGoals self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reading_session(
+    ReadingSession self,
     SseSerializer serializer,
   );
 
@@ -515,6 +574,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reading_day(
+    List<ReadingDay> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_search_hit(
     List<SearchHit> self,
     SseSerializer serializer,
@@ -580,6 +645,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reader_annotation(
     ReaderAnnotation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reading_day(ReadingDay self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_goals(ReadingGoals self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_session(
+    ReadingSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reading_statistics(
+    ReadingStatistics self,
     SseSerializer serializer,
   );
 

@@ -7,6 +7,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 - Book titles, authors, cover bytes, chapter order and offline text
 - Chapter availability, read flags, bookmarks, addition and visit timestamps, favorites and reading positions
 - Highlight colors, quotes, notes, original text positions, passage context, edit revisions and timestamps
+- [Timed reading and listening sessions](statistics.md) and the daily, weekly and monthly goals you saved
 - Collections, including empty collections, and book memberships
 - Linked source IDs, book and chapter URLs, synopsis and any downloaded chapters
 - IReader source IDs, book and chapter keys, descriptions, saved URL references, original category names, chapter metadata and pending books without chapter records
@@ -41,9 +42,15 @@ Text selections use the original chapter's UTF-16 offsets. The start is inclusiv
 
 Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an older editor from overwriting or deleting a newer note. Reviewing a backup reports the number of annotations that would be added.
 
+## Reading sessions and goals
+
+Preview reports the number of new or longer sessions that would merge, even when no books need to be added. Repeated sessions keep the greatest recorded duration. A conflicting identity stops the merge. Existing goal settings win, including a deliberate choice to disable every goal. An unset library takes the saved goals from the file.
+
+Removing a book leaves its dated statistics in the log. A backup may therefore contain only activity or goals. If a linked book on this device has fewer chapters than the copy in the backup, its local chapter list stays intact and the additional session time remains in the statistics. Restoring an old backup can bring back previously reset activity.
+
 ## Format and limits
 
-Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. A library with a source migration uses `0x04` to preserve both identities and chapters without active links. Otherwise, annotations use `0x03`, linked books use `0x02` and other libraries use `0x01`. NextReader accepts all four versions. Older versions can reject files containing features they cannot preserve. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters and annotation records. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs` and `engine/src/data/backup/annotations.rs`.
+Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. Libraries with sessions or saved reading goals use `0x05`. Without these, a library with a source migration uses `0x04` to preserve both identities and chapters without active links. Otherwise, annotations use `0x03`, linked books use `0x02` and other libraries use `0x01`. NextReader accepts all five versions. Older versions can reject files containing features they cannot preserve. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters and annotation records. Version 5 adds optional goals and the session count to the header, with one record per session after the books. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs`, `engine/src/data/backup/annotations.rs` and `engine/src/data/backup/statistics.rs`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -56,6 +63,8 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Annotations | 1,000 per chapter, 100,000 per archive |
 | Quote and note | 8 KiB and 16 KiB of UTF-8 text |
 | Encoded annotation record | 25 KiB |
+| Reading sessions | 250,000 per archive, 256 bytes per record |
+| Reading time | 25 hours per local calendar day |
 | Collections and memberships | 10,000 and 250,000 |
 | Encoded book record including cover | 12 MiB |
 | Imported cover | 8 MiB |
@@ -69,4 +78,4 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 
 Oversized libraries fail as a whole. Keep the original library until you have checked the restored one.
 
-From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test migration --test restore --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.
+From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test migration --test restore --test statistics --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.

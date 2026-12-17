@@ -294,3 +294,21 @@ pub fn save_linked_cover(
         &bytes,
     )
 }
+
+use crate::domain::statistics::{self, ReadingGoals, ReadingSession, ReadingStatistics};
+
+pub fn record_reading(db: String, session: ReadingSession) -> Result<bool, String> {
+    statistics::record_reading(&mut crate::data::statistics::open(&db)?, session)
+}
+
+pub fn reading_statistics(db: String, today: u32) -> Result<ReadingStatistics, String> {
+    statistics::reading_statistics(&mut crate::data::statistics::open(&db)?, today)
+}
+
+pub fn set_reading_goals(db: String, goals: ReadingGoals) -> Result<(), String> {
+    statistics::save_reading_goals(&mut crate::data::statistics::open(&db)?, goals)
+}
+
+pub fn clear_reading_statistics(db: String) -> Result<(), String> {
+    statistics::reset_reading_statistics(&mut crate::data::statistics::open(&db)?)
+}

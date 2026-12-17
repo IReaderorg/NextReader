@@ -1,0 +1,235 @@
+//! Session checkpoints use elapsed foreground time from a monotonic clock.
+//! A day is a local civil date counted from 1970-01-01, independent of DST.
+
+pub(crate) const MIN_SESSION_MS: u32 = 5_000;
+pub(crate) const COMPLETION_THRESHOLD: f64 = 0.8;
+pub(crate) const MAX_SESSION_MS: u32 = 25 * 60 * 60 * 1000;
+const DAYS_SHOWN: u32 = 365;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadingSession {
+    /// Reuse this ID only within one chapter, date and reading mode.
+    pub session_id: String,
+    pub book_id: u32,
+    pub index: u32,
+    pub day: u32,
+    pub elapsed_ms: u32,
+    pub progress: f64,
+    pub listening: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadingGoals {
+    /// A zero target disables that goal.
+    pub daily_minutes: u32,
+    pub weekly_minutes: u32,
+    pub monthly_minutes: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadingDay {
+    pub day: u32,
+    pub seconds: u32,
+    pub listening_seconds: u32,
+    pub chapters: u32,
+    pub books: u32,
+    pub sessions: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadingStatistics {
+    pub today: u32,
+    pub total_seconds: u32,
+    pub listening_seconds: u32,
+    pub today_seconds: u32,
+    pub week_seconds: u32,
+    pub month_seconds: u32,
+    pub chapters: u32,
+    pub books: u32,
+    pub words: u32,
+    pub words_per_minute: u32,
+    pub sessions: u32,
+    pub active_days: u32,
+    pub current_streak: u32,
+    pub longest_streak: u32,
+    pub last_day: Option<u32>,
+    pub goals: ReadingGoals,
+    /// The last 365 civil days, oldest first, including days without activity.
+    pub days: Vec<ReadingDay>,
+}
+
+/// Repository output, grouped in ascending day order.
+pub struct DayTotals {
+    pub day: u32,
+    pub elapsed_ms: u64,
+    pub listening_ms: u64,
+    pub chapters: u32,
+    pub books: u32,
+    pub words: u64,
+    pub sessions: u32,
+}
+
+pub struct ReadingSnapshot {
+    pub goals: ReadingGoals,
+    pub month_start: u32,
+    pub activity: Vec<DayTotals>,
+}
+
+pub trait StatisticsRepository {
+    fn checkpoint(&mut self, session: &ReadingSession) -> Result<bool, String>;
+    fn snapshot(&mut self, today: u32) -> Result<ReadingSnapshot, String>;
+    fn set_goals(&mut self, goals: &ReadingGoals) -> Result<(), String>;
+    fn reset_sessions(&mut self) -> Result<(), String>;
+}
+
+pub(crate) fn check_day(day: u32) -> Result<(), String> {
+    if day > 2_932_896 {
+        return Err("Unsupported reading date.".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_session(
+    id: &str,
+    index: u32,
+    day: u32,
+    elapsed_ms: u32,
+) -> Result<(), String> {
+    check_day(day)?;
+    if !(16..=96).contains(&id.len())
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        || index >= 100_000
+        || elapsed_ms > MAX_SESSION_MS
+    {
+        return Err("Invalid reading session.".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_goals(goals: &ReadingGoals) -> Result<(), String> {
+    if goals.daily_minutes > 1440
+        || goals.weekly_minutes > 7 * 1440
+        || goals.monthly_minutes > 31 * 1440
+    {
+        return Err("Choose a minute target within the selected period.".into());
+    }
+    Ok(())
+}
+
+pub fn save_reading_goals(
+    repo: &mut impl StatisticsRepository,
+    goals: ReadingGoals,
+) -> Result<(), String> {
+    validate_goals(&goals)?;
+    repo.set_goals(&goals)
+}
+
+pub fn record_reading(
+    repo: &mut impl StatisticsRepository,
+    session: ReadingSession,
+) -> Result<bool, String> {
+    validate_session(
+        &session.session_id,
+        session.index,
+        session.day,
+        session.elapsed_ms,
+    )?;
+    if session.book_id == 0 || !(0.0..=1.0).contains(&session.progress) {
+        return Err("Invalid book or reading progress.".into());
+    }
+    if session.elapsed_ms < MIN_SESSION_MS {
+        return Ok(false);
+    }
+    repo.checkpoint(&session)
+}
+
+pub(crate) fn completed_words(text: &str, progress: f64) -> u32 {
+    let count = text.split_whitespace().count();
+    (count as f64 * progress).floor() as u32
+}
+
+/// Reset the reading log while preserving the library and chosen goals.
+pub fn reset_reading_statistics(repo: &mut impl StatisticsRepository) -> Result<(), String> {
+    repo.reset_sessions()
+}
+
+fn count(value: u64) -> Result<u32, String> {
+    value
+        .try_into()
+        .map_err(|_| "Reading totals are too large to display.".into())
+}
+
+pub fn reading_statistics(
+    repo: &mut impl StatisticsRepository,
+    today: u32,
+) -> Result<ReadingStatistics, String> {
+    check_day(today)?;
+    let snapshot = repo.snapshot(today)?;
+    let week_start = today.saturating_sub((today + 3) % 7);
+    let start = today.saturating_sub(DAYS_SHOWN - 1);
+    let mut result = ReadingStatistics {
+        today,
+        goals: snapshot.goals,
+        days: (start..=today)
+            .map(|day| ReadingDay {
+                day,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let (mut elapsed, mut listening, mut week, mut month, mut words) =
+        (0u64, 0u64, 0u64, 0u64, 0u64);
+    for row in snapshot.activity {
+        let day = row.day;
+        if day > today {
+            continue;
+        }
+        if result.last_day.is_some_and(|last| last >= day) {
+            return Err("Invalid reading day order.".into());
+        }
+        elapsed += row.elapsed_ms;
+        listening += row.listening_ms;
+        words += row.words;
+        if day >= week_start {
+            week += row.elapsed_ms;
+        }
+        if day >= snapshot.month_start {
+            month += row.elapsed_ms;
+        }
+        result.active_days += 1;
+        result.sessions += row.sessions;
+        result.chapters += row.chapters;
+        result.books += row.books;
+        result.current_streak = if result.last_day.is_some_and(|last| last + 1 == day) {
+            result.current_streak + 1
+        } else {
+            1
+        };
+        result.longest_streak = result.longest_streak.max(result.current_streak);
+        result.last_day = Some(day);
+        if day >= start {
+            result.days[(day - start) as usize] = ReadingDay {
+                day,
+                seconds: count(row.elapsed_ms / 1000)?,
+                listening_seconds: count(row.listening_ms / 1000)?,
+                chapters: row.chapters,
+                books: row.books,
+                sessions: row.sessions,
+            };
+        }
+    }
+    if result.last_day.is_some_and(|last| last + 1 < today) {
+        result.current_streak = 0;
+    }
+    result.words = count(words)?;
+    result.total_seconds = count(elapsed / 1000)?;
+    result.listening_seconds = count(listening / 1000)?;
+    result.week_seconds = count(week / 1000)?;
+    result.month_seconds = count(month / 1000)?;
+    result.today_seconds = result.days.last().map_or(0, |row| row.seconds);
+    result.words_per_minute = count((words * 60_000).checked_div(elapsed).unwrap_or_default())?;
+    Ok(result)
+}

@@ -2,6 +2,7 @@ pub mod activity;
 pub mod annotations;
 pub mod linked;
 pub mod migration;
+pub mod statistics;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chapter {
     pub title: String,

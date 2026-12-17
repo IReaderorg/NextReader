@@ -9,6 +9,7 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/statistics.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -353,3 +354,21 @@ Future<BookSummary> saveLinkedCover({
   url: url,
   bytes: bytes,
 );
+
+Future<bool> recordReading({
+  required String db,
+  required ReadingSession session,
+}) => RustLib.instance.api.crateApiRecordReading(db: db, session: session);
+
+Future<ReadingStatistics> readingStatistics({
+  required String db,
+  required int today,
+}) => RustLib.instance.api.crateApiReadingStatistics(db: db, today: today);
+
+Future<void> setReadingGoals({
+  required String db,
+  required ReadingGoals goals,
+}) => RustLib.instance.api.crateApiSetReadingGoals(db: db, goals: goals);
+
+Future<void> clearReadingStatistics({required String db}) =>
+    RustLib.instance.api.crateApiClearReadingStatistics(db: db);

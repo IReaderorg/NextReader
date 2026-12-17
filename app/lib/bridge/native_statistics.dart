@@ -1,0 +1,68 @@
+part of 'native_library.dart';
+
+mixin _NativeStatistics implements StatisticsRepository {
+  Future<String> get _db;
+
+  @override
+  Future<bool> recordReading(ReadingSession session) async => api.recordReading(
+    db: await _db,
+    session: statistics.ReadingSession(
+      sessionId: session.sessionId,
+      bookId: session.bookId,
+      index: session.index,
+      day: session.day,
+      elapsedMs: session.elapsedMs,
+      progress: session.progress,
+      listening: session.listening,
+    ),
+  );
+  @override
+  Future<void> setReadingGoals(ReadingGoals goals) async => api.setReadingGoals(
+    db: await _db,
+    goals: statistics.ReadingGoals(
+      dailyMinutes: goals.dailyMinutes,
+      weeklyMinutes: goals.weeklyMinutes,
+      monthlyMinutes: goals.monthlyMinutes,
+    ),
+  );
+  @override
+  Future<void> clearReadingStatistics() async =>
+      api.clearReadingStatistics(db: await _db);
+  @override
+  Future<ReadingStatistics> readingStatistics(int today) async {
+    final result = await api.readingStatistics(db: await _db, today: today);
+    return (
+      today: result.today,
+      totalSeconds: result.totalSeconds,
+      listeningSeconds: result.listeningSeconds,
+      todaySeconds: result.todaySeconds,
+      weekSeconds: result.weekSeconds,
+      monthSeconds: result.monthSeconds,
+      chapters: result.chapters,
+      books: result.books,
+      words: result.words,
+      wordsPerMinute: result.wordsPerMinute,
+      sessions: result.sessions,
+      activeDays: result.activeDays,
+      currentStreak: result.currentStreak,
+      longestStreak: result.longestStreak,
+      lastDay: result.lastDay,
+      goals: (
+        dailyMinutes: result.goals.dailyMinutes,
+        weeklyMinutes: result.goals.weeklyMinutes,
+        monthlyMinutes: result.goals.monthlyMinutes,
+      ),
+      days: [
+        for (final d in result.days)
+          (
+            day: d.day,
+            seconds: d.seconds,
+            listeningSeconds: d.listeningSeconds,
+            chapters: d.chapters,
+            books: d.books,
+            sessions: d.sessions,
+          ),
+      ],
+    );
+  }
+}

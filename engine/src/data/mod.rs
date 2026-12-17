@@ -11,3 +11,4 @@ pub mod migration;
 mod pdf;
 pub mod restore;
 pub(crate) mod sqlite;
+pub mod statistics;

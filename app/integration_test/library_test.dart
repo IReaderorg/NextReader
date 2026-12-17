@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
 
+import 'statistics_cases.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  statisticsTests();
   testWidgets(
     'switching source retains a readable unmatched chapter, allows undo, and rejects stale workers',
     (tester) async {
