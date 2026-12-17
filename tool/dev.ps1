@@ -9,6 +9,8 @@ $ErrorActionPreference = 'Stop'
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
 $previousClang = $env:LIBCLANG_PATH
+$previousCl = $env:CL
+$previousLink = $env:_LINK_
 $root = Split-Path $PSScriptRoot -Parent
 $localFlutter = Join-Path $HOME 'develop/flutter/bin'
 if (!(Get-Command flutter -ErrorAction SilentlyContinue) -and (Test-Path $localFlutter)) {
@@ -24,6 +26,11 @@ function Invoke-ReaderTool {
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
+    $atl = Join-Path $root '.local/atl'
+    if ($Task -in @('native','windows') -and (Test-Path "$atl/include/atlstr.h")) {
+        $env:CL = '/I"' + $atl + '/include" ' + $env:CL
+        $env:_LINK_ = '/LIBPATH:"' + $atl + '/lib/x64" ' + $env:_LINK_
+    }
     if ($Task -notin @('doctor','check')) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }
@@ -32,11 +39,24 @@ try {
         windows { Invoke-ReaderTool flutter @('run','--no-pub','-d','windows') }
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
-            Invoke-ReaderTool flutter @('run','--no-pub','-d',$Device)
+            # Never fall back to uninstalling the reader on an install error.
+            $abis = (& adb -s $Device shell getprop ro.product.cpu.abilist)
+            if ($LASTEXITCODE -or !$abis) { throw 'Unable to read device architecture.' }
+            $target = switch -Regex ($abis) {
+                'arm64-v8a' { 'android-arm64'; break }
+                'x86_64' { 'android-x64'; break }
+                'armeabi-v7a' { 'android-arm'; break }
+                default { throw 'Unsupported device architecture.' }
+            }
+            Invoke-ReaderTool flutter @('build','apk','--debug','--no-pub','--target-platform',$target)
+            Invoke-ReaderTool adb @('-s',$Device,'install','--no-streaming','-r','-t','build/app/outputs/flutter-apk/app-debug.apk')
+            Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.nextreader.app/.MainActivity')
+            Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.nextreader.app')
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {
             if (!$Device) { $Device='windows' }
+            if ($Device -ne 'windows') { throw 'The native suite uses a disposable Windows library. Run device checks with a separate test package.' }
             Invoke-ReaderTool flutter @('test','--no-pub','integration_test/library_test.dart','--reporter','expanded','-d',$Device)
         }
         apk { Invoke-ReaderTool flutter @('build','apk','--no-pub','--debug','--target-platform','android-arm64') }
@@ -77,4 +97,6 @@ try {
     $env:PUB_HOSTED_URL = $previousRegistry
     $env:PATH = $previousPath
     $env:LIBCLANG_PATH = $previousClang
+    $env:CL = $previousCl
+    $env:_LINK_ = $previousLink
 }

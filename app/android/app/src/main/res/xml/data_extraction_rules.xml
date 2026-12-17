@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tracker preferences can only be decrypted with this installation's Keystore keys. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="nextreader_tracking.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_tracking.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_tracking.xml"/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="nextreader_tracking.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage:nextreader_tracking.xml"/>
+        <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:nextreader_tracking.xml"/>
+    </device-transfer>
+</data-extraction-rules>

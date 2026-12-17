@@ -32,11 +32,26 @@ jobs:
         run: ./tool/dev.ps1 check
       - name: Test native library on Windows
         run: ./tool/dev.ps1 native
+      - name: Check Windows extension host and isolation
+        run: |
+          ./tool/check-source-package.ps1 windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location engine
+          foreach ($crate in 'js_runtime','js_host','js_windows_host') {
+            cargo test --manifest-path "$crate/Cargo.toml" --locked --jobs 3
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Build web preview
         working-directory: app
         run: flutter build web --debug --no-pub --no-wasm-dry-run
       - name: Build Android ARM64
-        run: ./tool/dev.ps1 apk
+        run: |
+          if (!(Test-Path "$env:ANDROID_HOME/ndk/29.0.13846066")) {
+            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'ndk;29.0.13846066'
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          ./tool/dev.ps1 apk
+          ./tool/check-source-package.ps1 android
       - name: Android playback tests
         working-directory: app/android
         run: ./gradlew.bat :app:testDebugUnitTest --no-daemon

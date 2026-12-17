@@ -13,7 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 nextreader_js_runtime = { path = "../js_runtime" }
-serde = { version = "1", features = ["derive"] }
+nextreader_js_wire = { path = "wire" }
+
+[dev-dependencies]
 serde_json = "1"
 
 [lints.rust]

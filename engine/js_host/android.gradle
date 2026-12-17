@@ -1,0 +1,76 @@
+// Package the isolated arm64 worker. Source code still requires per-install approval.
+def enabled = providers.gradleProperty('nextreaderJsHost')
+    .orElse(providers.environmentVariable('NEXTREADER_JS_HOST'))
+    .getOrElse('true') == 'true'
+android.defaultConfig.manifestPlaceholders['nextReaderJsHost'] = enabled.toString()
+if (!enabled) return
+
+def host = rootProject.file('../../engine/js_host')
+def runtime = new File(host.parentFile, 'js_runtime')
+def windows = System.getProperty('os.name').startsWith('Windows')
+def suffix = windows ? '.exe' : ''
+def sdk = androidComponents.sdkComponents.sdkDirectory.get().asFile
+def ndk = providers.environmentVariable('ANDROID_NDK_29_HOME').orNull ?: new File(sdk, 'ndk/29.0.13846066').path
+def hostTag = windows ? 'windows-x86_64' : 'linux-x86_64'
+def toolchain = new File(ndk, "toolchains/llvm/prebuilt/$hostTag")
+def bin = new File(toolchain, 'bin')
+def clang = new File(bin, "clang$suffix")
+def llvmAr = new File(bin, "llvm-ar$suffix")
+def resourceDir = new File(toolchain, 'lib/clang').listFiles()?.find { new File(it, 'include/stddef.h').isFile() }
+if (!clang.isFile() || !llvmAr.isFile() || !resourceDir) {
+    throw new GradleException('Install Android NDK 29.0.13846066 or point ANDROID_NDK_29_HOME to it.')
+}
+
+// bindgen needs a native libclang even when the requested target is Android.
+def candidates = [bin, new File(toolchain, 'lib'), new File(toolchain, 'lib64')]
+def explicit = providers.environmentVariable('LIBCLANG_PATH').orNull
+if (explicit) candidates.add(0, new File(explicit))
+if (!windows) {
+    candidates.addAll((new File('/usr/lib').listFiles() ?: []).findAll { it.name.startsWith('llvm-') }
+        .collect { new File(it, 'lib') })
+    candidates.add(new File('/usr/lib/x86_64-linux-gnu'))
+}
+def libclang = candidates.find { base ->
+    def files = base.isDirectory() ? base.listFiles() : [base]
+    files?.any { file ->
+        file.isFile() && (windows ? file.name == 'libclang.dll' : file.name ==~ /libclang(-[0-9]+)?\.so(\.[0-9]+)*/)
+    }
+}
+if (!libclang) throw new GradleException('Install libclang-dev or set LIBCLANG_PATH to the directory containing libclang.')
+
+def rustHome = providers.environmentVariable('CARGO_HOME').orNull ?: new File(System.getProperty('user.home'), '.cargo').path
+def cargo = new File(rustHome, "bin/cargo$suffix")
+def target = 'aarch64-linux-android'
+def api = '--target=aarch64-linux-android24'
+def normalized = { file -> file.absolutePath.replace('\\', '/') }
+def sysroot = normalized(new File(toolchain, 'sysroot'))
+def includes = normalized(resourceDir)
+def library = new File(host, "target/$target/release/libnextreader_js_host.so")
+def compile = tasks.register('buildNextReaderJsHost', Exec) {
+    inputs.files(fileTree(host) { include 'Cargo.*', 'src/**', 'wire/src/**', 'wire/Cargo.toml', 'android.gradle' })
+    inputs.files(fileTree(runtime) { include 'Cargo.toml', 'src/**' })
+    inputs.property('ndk', toolchain.absolutePath)
+    inputs.property('libclang', libclang.absolutePath)
+    outputs.file(library)
+    workingDir host
+    environment 'CARGO_TARGET_DIR', new File(host, 'target').absolutePath
+    environment 'CARGO_BUILD_JOBS', '3'
+    environment 'LIBCLANG_PATH', libclang.absolutePath
+    environment 'PATH', bin.absolutePath + File.pathSeparator + System.getenv('PATH')
+    environment 'CC_aarch64_linux_android', clang.absolutePath
+    environment 'AR_aarch64_linux_android', llvmAr.absolutePath
+    environment 'CFLAGS_aarch64_linux_android', api
+    environment 'CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER', clang.absolutePath
+    environment 'CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS', "-C link-arg=$api -C link-arg=-Wl,-z,max-page-size=16384"
+    environment 'BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android', "$api --sysroot=\"$sysroot\" -resource-dir=\"$includes\""
+    commandLine cargo.isFile() ? cargo.absolutePath : 'cargo', 'build', '--locked', '--release', '--target', target, '--lib'
+}
+
+def generated = layout.buildDirectory.dir('generated/sourceWorker/jniLibs')
+def stage = tasks.register('stageNextReaderJsHost', Sync) {
+    dependsOn compile
+    from(library) { into 'arm64-v8a' }
+    into generated
+}
+android.sourceSets.main.jniLibs.srcDir(generated.get().asFile)
+tasks.named('preBuild').configure { dependsOn stage }

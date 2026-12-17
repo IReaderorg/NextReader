@@ -6,7 +6,7 @@ The reference app and NextReader have independent installations and storage. Nex
 
 ## Run the app
 
-Use Flutter 3.50.3 with Dart 3.14.3 and a Rust installation managed by rustup. [The engine toolchain](engine/rust-toolchain.toml) pins Rust and its targets. Windows needs Visual Studio with Desktop development with C++, the Windows SDK and CMake. Android needs the Android SDK, the NDK selected by Flutter, CMake and a compatible Java installation. This project was tested with JDK 21.
+Use Flutter 3.50.3 with Dart 3.14.3 and a Rust installation managed by rustup. [The engine toolchain](engine/rust-toolchain.toml) pins Rust and its targets. Windows needs Visual Studio with Desktop development with C++, the Windows SDK, CMake and C++ ATL for the latest x64/x86 build tools (secure storage). Android needs the Android SDK, the NDK selected by Flutter, CMake and a compatible Java installation. The isolated source worker also needs Android NDK 29.0.13846066 for libclang. This project was tested with JDK 21.
 
 Run these commands from the repository root in PowerShell.
 

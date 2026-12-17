@@ -323,7 +323,7 @@ name = "nextreader_js_host"
 version = "0.1.0"
 dependencies = [
  "nextreader_js_runtime",
- "serde",
+ "nextreader_js_wire",
  "serde_json",
 ]
 
@@ -335,6 +335,14 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "nextreader_js_wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

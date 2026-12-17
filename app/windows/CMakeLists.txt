@@ -57,6 +57,17 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Only the trusted supervisor is installed. Its build pins the sandbox worker.
+set(SOURCE_HOST "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/js_windows_host")
+set(SOURCE_BIN "${SOURCE_HOST}/target/release/nextreader-js-supervisor.exe")
+add_custom_target(nextreader_source_host
+    COMMAND cargo build --locked --release --jobs 3
+            --target-dir "${SOURCE_HOST}/target" --bin nextreader-js-supervisor
+    WORKING_DIRECTORY "${SOURCE_HOST}"
+    BYPRODUCTS "${SOURCE_BIN}"
+    VERBATIM)
+add_dependencies(${BINARY_NAME} nextreader_source_host)
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
@@ -76,6 +87,9 @@ install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
+  COMPONENT Runtime)
+
+install(FILES "${SOURCE_BIN}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
