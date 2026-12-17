@@ -49,6 +49,30 @@ int main() {
     assert(!blocked.ClearPosition());
     assert(blocked.Current() == expected);
   }
+  {
+    SpeechStore store(file);
+    auto settings = store.Current();
+    const auto book = [](int i) { return nextreader::ChapterKey("book", std::to_string(i)); };
+    for (int i = 0; i != 66; ++i) settings.Mark(book(i), key, i + 1);
+    assert(!settings.Resume(book(1), key));
+    assert(settings.Resume(book(2), key) == 3);
+    assert(!settings.Resume(book(2), nextreader::ChapterKey("changed", "text")));
+    settings.Mark(book(2), key, 0);
+    assert(!settings.Resume(book(2), key));
+    store.Save(settings);
+  }
+  {
+    SpeechStore store(file);
+    const auto book = nextreader::ChapterKey("book", "65");
+    assert(store.Current().Resume(book, key) == 66);
+    assert(store.Current().HasPosition());
+    assert(store.ClearPosition());
+  }
+  assert(!SpeechStore(file).Current().HasPosition());
+  {
+    std::ofstream(file, std::ios::binary) << "1 1250 900 145\n" << key << "\nvoice-en\n";
+  }
+  assert(SpeechStore(file).Current() == expected);
   for (auto bytes : {"", "invalid", "1 2500 900 1\n\nunstable", "1 1000 500 2000001\n\nv"}) {
     std::ofstream(file, std::ios::binary) << bytes;
     assert(SpeechStore(file).Current() == SpeechSettings{});

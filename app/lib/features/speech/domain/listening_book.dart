@@ -15,6 +15,7 @@ final class ListeningBook {
     required this.read,
     required this.prepare,
     required this.register,
+    this.remember = true,
   }) {
     opened = narration(displayed, 0);
     _active = (
@@ -27,6 +28,7 @@ final class ListeningBook {
   }
 
   final Book book;
+  final bool remember;
   final int index;
   final List<ChapterInfo> chapters;
   final Chapter original;
@@ -89,6 +91,8 @@ final class ListeningBook {
     final result = Narration(
       title: '${book.title} · ${part.title}',
       text: part.text,
+      bookId: book.id,
+      remember: remember,
     );
     register(result, index + offset);
     return result;

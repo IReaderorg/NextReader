@@ -8,60 +8,46 @@ class SpeechPassages {
   SpokenRange? _paragraph;
   SpokenRange? _sentence;
 
-  bool _line(int i) => switch (text.codeUnitAt(i)) {
-    10 || 13 || 0x2028 || 0x2029 => true,
-    _ => false,
-  };
-
-  bool _space(int i) {
-    final c = text.codeUnitAt(i);
-    return c <= 32 ||
-        c == 0x85 ||
-        c == 0xa0 ||
-        c == 0x1680 ||
-        c >= 0x2000 && c <= 0x200a ||
-        c == 0x2028 ||
-        c == 0x2029 ||
-        c == 0x202f ||
-        c == 0x205f ||
-        c == 0x3000 ||
-        c == 0xfeff;
-  }
+  bool _line(int i) => endsParagraph(text.codeUnitAt(i));
+  bool _space(int i) => narrationSpace(text.codeUnitAt(i));
 
   late final SpokenRange? first = _find(0, 1);
 
-  // Index only non-empty line starts. Empty separators never become spoken
-  // paragraphs, and repeated word events cost logarithmic time without
-  // allocating the chapter as a list of substrings.
-  late final List<int> _starts = _paragraphStarts();
-  List<int> _paragraphStarts() {
-    final starts = <int>[];
-    var fresh = true;
-    for (var i = 0; i < text.length; i++) {
+  // Count nonempty lines with a sparse index. Even a chapter of one million
+  // tiny paragraphs needs fewer than 4,000 checkpoints and no copied strings.
+  static const _step = 512;
+  late final List<_Count> _counts = _index();
+  List<_Count> _index() {
+    final counts = <_Count>[(count: 0, fresh: true)];
+    for (var start = 0; start < text.length; start += _step) {
+      counts.add(
+        _scan(counts.last, start, (start + _step).clamp(0, text.length)),
+      );
+    }
+    return counts;
+  }
+
+  _Count _scan(_Count before, int start, int end) {
+    var fresh = before.fresh;
+    var count = before.count;
+    for (var i = start; i < end; i++) {
       if (_line(i)) {
         fresh = true;
       } else if (fresh && !_space(i)) {
-        starts.add(i);
+        count++;
         fresh = false;
       }
     }
-    return starts;
+    return (count: count, fresh: fresh);
   }
 
   ({int current, int total}) progress(int offset) {
-    final total = _starts.length;
+    final total = _counts.last.count;
     if (total == 0) return (current: 0, total: 0);
-    var low = 0;
-    var high = total;
-    while (low < high) {
-      final middle = (low + high) ~/ 2;
-      if (_starts[middle] <= offset) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return (current: low == 0 ? 1 : low, total: total);
+    final end = (offset + 1).clamp(0, text.length);
+    final i = end ~/ _step;
+    final count = _scan(_counts[i], i * _step, end).count;
+    return (current: count == 0 ? 1 : count, total: total);
   }
 
   SpokenRange? neighbor(int offset, {required bool forward}) {
@@ -162,4 +148,25 @@ class SpeechPassages {
     0x300f => true,
     _ => false,
   };
+}
+
+typedef _Count = ({int count, bool fresh});
+
+bool endsParagraph(int unit) => switch (unit) {
+  10 || 13 || 0x2028 || 0x2029 => true,
+  _ => false,
+};
+
+bool narrationSpace(int c) {
+  return c <= 32 ||
+      c == 0x85 ||
+      c == 0xa0 ||
+      c == 0x1680 ||
+      c >= 0x2000 && c <= 0x200a ||
+      c == 0x2028 ||
+      c == 0x2029 ||
+      c == 0x202f ||
+      c == 0x205f ||
+      c == 0x3000 ||
+      c == 0xfeff;
 }

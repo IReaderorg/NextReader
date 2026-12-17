@@ -8,10 +8,18 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace nextreader {
 
 std::string ChapterKey(const std::string& title, const std::string& text);
+
+struct BookPosition {
+  std::string book;
+  std::string chapter;
+  int offset;
+  bool operator==(const BookPosition&) const = default;
+};
 
 struct SpeechSettings {
   double rate = 1;
@@ -19,6 +27,11 @@ struct SpeechSettings {
   std::string voice;
   std::string chapter;
   int offset = 0;
+  std::vector<BookPosition> positions{};
+
+  bool HasPosition() const { return !chapter.empty() || !positions.empty(); }
+  int Resume(const std::string& book, const std::string& key) const;
+  void Mark(const std::string& book, const std::string& key, int at);
 
   bool operator==(const SpeechSettings&) const = default;
 };

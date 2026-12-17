@@ -65,12 +65,17 @@ class ChapterBody extends StatefulWidget {
     required this.text,
     this.spans,
     this.focus,
+    this.focusStyle,
     this.onAnnotate,
     this.onTapOffset,
   });
   final String text;
   final List<TextSpan>? spans;
   final TextRange? focus;
+
+  /// Used when there are no explicit annotation spans. Clip the range to the
+  /// visible window before allocating marked text for very long chapters.
+  final TextStyle? focusStyle;
   final ValueChanged<TextRange>? onAnnotate;
   final ValueChanged<int>? onTapOffset;
 
@@ -111,6 +116,7 @@ class ChapterBody extends StatefulWidget {
     return ChapterBody(
       text: text.substring(start, end),
       spans: spans == null ? null : pieces,
+      focusStyle: focusStyle,
       focus: target != null && target.start < end && target.end > start
           ? TextRange(
               start: target.start.clamp(start, end) - start,
@@ -133,6 +139,24 @@ class ChapterBody extends StatefulWidget {
               }
             },
     );
+  }
+
+  List<TextSpan>? get _visibleMarks {
+    final target = focus;
+    if (spans != null ||
+        focusStyle == null ||
+        target == null ||
+        !target.isValid ||
+        !target.isNormalized ||
+        target.isCollapsed ||
+        target.end > text.length) {
+      return spans;
+    }
+    return [
+      if (target.start > 0) TextSpan(text: text.substring(0, target.start)),
+      TextSpan(text: target.textInside(text), style: focusStyle),
+      if (target.end < text.length) TextSpan(text: text.substring(target.end)),
+    ];
   }
 
   static double spacingOf(BuildContext context) =>
@@ -320,7 +344,7 @@ class _ChapterBodyState extends State<ChapterBody> {
       style,
       MediaQuery.textScalerOf(context),
       ChapterBody.spacingOf(context),
-      marks: widget.spans,
+      marks: widget._visibleMarks,
     );
     final child = Align(
       alignment: Alignment.topCenter,

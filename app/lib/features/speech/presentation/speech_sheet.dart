@@ -11,16 +11,16 @@ import '../../reader/domain/reader_options.dart';
 import '../../statistics/reading_activity.dart';
 import '../../translation/translation.dart';
 import '../domain/listening_book.dart';
-import '../domain/change_narration_text.dart';
+import '../domain/playback_controls.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/narration_sequence.dart';
-import '../domain/passage.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/voices.dart';
 import '../speech_services.dart';
 import 'listening_settings.dart';
 import 'listening_text.dart';
+import 'text_windows.dart';
 import 'playback_bar.dart';
 import 'sleep_timer.dart';
 
@@ -47,6 +47,7 @@ Future<void> showListeningPlayer(
     index: index,
     chapters: chapters,
     original: original,
+    remember: !settings.incognito,
     displayed: displayed,
     translated: translated,
     showOriginal: showOriginal,
@@ -107,37 +108,40 @@ class _SpeechSheetState extends State<SpeechSheet> {
   late final _settings = widget.settings ?? ReadingPreferences(null);
   late final _paper = ReadingPreferences.preview(_settings);
   StreamSubscription<ListeningOptions>? _preferenceChanges;
-  late Narration _selected = widget.chapter;
-  int _offset = 0;
-  int? _requested;
+  late final _controls = PlaybackControls(
+    opened: widget.chapter,
+    repository: widget.repository,
+    book: widget.book,
+    preferences: widget.preferences,
+    sequence: widget.sequence,
+    load: widget.loadNextChapter,
+    available: widget.chapterAvailable,
+  );
+  TextWindows? _follow;
   bool _fullscreen = false;
   bool _paged = false;
   bool _leaving = false;
-  SpeechPassages? _passages;
   String? _failure;
   bool _busy = false;
-  bool? _continue;
-  late final _sequence =
-      widget.sequence ?? NarrationSequence(widget.repository);
   late final StreamSubscription<void> _updates;
 
   @override
   void initState() {
     super.initState();
-    _continue = widget.preferences?.value.autoNext;
     _fullscreen = widget.preferences?.value.immersive ?? false;
     _settings.addListener(_syncPaper);
     _preferenceChanges = widget.preferences?.changes.listen(
       (_) => _syncPaper(),
     );
     _syncPaper();
-    _updates = _sequence.updates.listen((_) {
+    _updates = _controls.sequence.updates.listen((_) {
       if (mounted) setState(() {});
     });
   }
 
   @override
   void dispose() {
+    _controls.detach();
     unawaited(_updates.cancel());
     unawaited(_preferenceChanges?.cancel());
     _settings.removeListener(_syncPaper);
@@ -164,121 +168,19 @@ class _SpeechSheetState extends State<SpeechSheet> {
     );
   }
 
-  bool get _translated => widget.book?.isTranslated == true;
-  bool get _automatic => !_translated && (_continue ?? _sequence.automatic);
-
-  void _select(Narration chapter, int offset) {
-    if (_selected.id == chapter.id && _offset == offset) return;
-    _selected = chapter;
-    _offset = offset;
-    _passages = null;
-    _requested = null;
-  }
-
-  Future<void> _toggle(SpeechState state) async {
-    final chapter = _selected;
-    final loader = widget.loadNextChapter;
-    final starting = state.actionFor(chapter) == SpeechAction.start;
-    if (starting) await _sequence.disable();
-    if (!mounted || _leaving) return;
-    await ToggleNarration(widget.repository)(
-      chapter,
-      state,
-      offset: _requested,
-    );
-    if (starting) {
-      _requested = null;
-      if (loader != null &&
-          (_automatic || _offset != 0 || _selected.id != widget.chapter.id)) {
-        unawaited(
-          _sequence.enable(
-            chapter.id,
-            loader,
-            origin: widget.chapter.id,
-            offset: _offset,
-            automatic: _automatic,
-            selected: chapter,
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _setContinuous(
-    bool value,
-    SpeechState state,
-    bool active,
-  ) async {
-    await widget.preferences?.update(autoNext: value);
-    _continue = value;
-    if (!active || !mounted) return;
-    if (value || _offset != 0) {
-      await _sequence.enable(
-        state.chapterId!,
-        widget.loadNextChapter!,
-        current: state,
-        origin: widget.chapter.id,
-        offset: _offset,
-        automatic: value,
-        selected: _selected,
-      );
-    } else {
-      await _sequence.disable();
-    }
-  }
-
-  Future<void> _jump(SpeechState state, int target, bool active) async {
-    final load = widget.loadNextChapter;
-    final available = widget.chapterAvailable;
-    if (load == null ||
-        available == null ||
-        !available(target) ||
-        target == _offset) {
-      return;
-    }
-    if (!active) {
-      final chapter = await load(target);
-      if (chapter != null &&
-          mounted &&
-          !_leaving &&
-          available(target) &&
-          chapter.text.trim().isNotEmpty) {
-        _select(chapter, target);
-        return;
-      }
-    } else if (await _sequence.jump(
-      origin: widget.chapter.id,
-      after: state.chapterId!,
-      direction: target - _offset,
-      load: load,
-      available: available,
-      automatic: _automatic,
-      active: () => mounted && !_leaving,
-    )) {
-      return;
-    }
-    _failure = 'This chapter is no longer available for playback.';
-  }
-
-  Future<void> _seek(int target, bool active) async {
-    if (!active) {
-      _requested = target;
-    } else if (!await widget.repository.seekTo(_selected.id, target)) {
-      _failure = 'Playback moved to another chapter.';
-    }
-  }
-
-  Future<void> _textVersion(
-    SpeechState state, {
+  Future<void> _textVersion({
     required bool translated,
     bool request = false,
     bool rules = false,
   }) async {
     final source = widget.book!;
-    final offset = _offset;
-    final chapter = _selected;
+    final offset = _controls.offset;
+    final chapter = _controls.selected;
     bool same() =>
-        mounted && !_leaving && offset == _offset && chapter.id == _selected.id;
+        mounted &&
+        !_leaving &&
+        offset == _controls.offset &&
+        chapter.id == _controls.selected.id;
     String? added;
     if (request) {
       final raw = await source.raw(offset);
@@ -306,21 +208,11 @@ class _SpeechSheetState extends State<SpeechSheet> {
       if (!changed) return;
     }
     if (!same()) return;
-    final changed = await ChangeNarrationText(source, _sequence)(
-      offset: offset,
-      before: chapter,
-      playback: state,
-      active: same,
-      automatic: _continue ?? _sequence.automatic,
-      translated: translated,
+    await _controls.replaceText(
+      useTranslation: translated,
       added: added,
       rulesChanged: rules,
     );
-    if (changed != null && mounted && !_leaving) {
-      _select(changed, offset);
-    } else {
-      _failure = 'Playback moved to another chapter.';
-    }
   }
 
   Future<void> _run(Future<void> Function() command) async {
@@ -331,6 +223,12 @@ class _SpeechSheetState extends State<SpeechSheet> {
     });
     try {
       await command();
+    } on PlaybackFailure catch (failure) {
+      _failure = switch (failure) {
+        PlaybackFailure.unavailable =>
+          'This chapter is no longer available for playback.',
+        PlaybackFailure.stale => 'Playback moved to another chapter.',
+      };
     } on ListeningSaveFailure {
       _failure = 'Could not save this listening preference.';
     } on PlatformException catch (error) {
@@ -353,7 +251,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       listenable: _paper,
       builder: (context, _) => StreamBuilder<SpeechState>(
         stream: widget.repository.changes,
-        initialData: _sequence.latest,
+        initialData: _controls.sequence.latest,
         builder: _player,
       ),
     ),
@@ -366,23 +264,21 @@ class _SpeechSheetState extends State<SpeechSheet> {
     final options = prefs?.value ?? const ListeningOptions();
     final book = widget.book;
     final state = event.data ?? const SpeechState();
-    final origin = widget.chapter.id;
-    final continued = _sequence.owns(origin, state.chapterId);
-    if (continued) {
-      final confirmed = _sequence.playing(state.chapterId);
-      if (confirmed != null) {
-        _select(confirmed, _sequence.offsetFor(origin, state.chapterId));
-      }
-    }
-    final action = state.actionFor(_selected);
-    final active = action != SpeechAction.start;
+    _controls.update(state);
+    final continued = _controls.continued;
+    final active = _controls.active;
+    final action = _controls.action;
     final playing = action == SpeechAction.pause;
     final awaiting = !event.hasData || _busy;
-    final passages = _passages ??= SpeechPassages(_selected.text);
-    final cursor = active
-        ? state.offset ?? (state.progress * _selected.text.length).round()
-        : _requested ?? passages.first?.start ?? 0;
-    final focus = passages.at(cursor, sentence: options.sentences);
+    final passages = _controls.passages;
+    final cursor = _controls.cursor;
+    if (_follow?.text != passages.text) {
+      _follow = TextWindows(passages.text, step: 256);
+    }
+    final focus = _follow!.focus(
+      cursor,
+      passages.at(cursor, sentence: options.sentences),
+    );
     final issue =
         _failure ??
         state.error ??
@@ -399,40 +295,27 @@ class _SpeechSheetState extends State<SpeechSheet> {
     };
 
     void toggleControls() => setState(() => _fullscreen = !_fullscreen);
-    void select(int target) => _run(() => _jump(state, target, active));
+    void select(int target) => _run(() => _controls.jump(target));
     VoidCallback? jump(int direction) {
-      final target = _offset + direction;
-      if (awaiting ||
-          widget.loadNextChapter == null ||
-          widget.chapterAvailable?.call(target) != true) {
-        return null;
-      }
-      return () => select(target);
+      final target = _controls.offset + direction;
+      return awaiting || !_controls.canJump(target)
+          ? null
+          : () => select(target);
     }
 
     VoidCallback? step(bool forward) {
-      if (awaiting) return null;
-      if (active) {
-        if (!(forward ? state.canNext : state.canPrevious)) return null;
-        return () => _run(
-          () => widget.repository.command(
-            forward ? SpeechAction.next : SpeechAction.previous,
-          ),
-        );
-      }
-      final target = passages.neighbor(cursor, forward: forward);
-      return target == null
-          ? null
-          : () => setState(() => _requested = target.start);
+      final adjacent = awaiting ? null : _controls.step(forward);
+      return adjacent == null ? null : () => _run(adjacent);
     }
 
     final title = book == null
-        ? _selected.title
-        : book.chapters[book.index + _offset].title;
+        ? _controls.selected.title
+        : book.chapters[book.index + _controls.offset].title;
     return PopScope<void>(
       onPopInvokedWithResult: (popped, _) {
         if (!popped || _leaving) return;
         _leaving = true;
+        _controls.detach();
         unawaited(prefs?.leave(widget.repository, state, matches: active));
       },
       child: Scaffold(
@@ -441,7 +324,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
             ? null
             : ListeningChapters(
                 book: book,
-                offset: _offset,
+                offset: _controls.offset,
                 select: awaiting ? null : select,
               ),
         endDrawer: ListeningSettings(
@@ -456,23 +339,21 @@ class _SpeechSheetState extends State<SpeechSheet> {
             await prefs?.update(immersive: value);
             _fullscreen = value;
           }),
-          translated: _translated,
-          readTranslated: book?.translationAt(_offset) == null
+          translated: _controls.translated,
+          readTranslated: book?.translationAt(_controls.offset) == null
               ? null
-              : (v) => _run(() => _textVersion(state, translated: v)),
+              : (v) => _run(() => _textVersion(translated: v)),
           manageRules: book == null
               ? null
-              : () => _run(
-                  () => _textVersion(state, translated: false, rules: true),
-                ),
+              : () => _run(() => _textVersion(translated: false, rules: true)),
           awaiting: awaiting,
-          continuous: _continue ?? (continued && _sequence.automatic),
-          setContinuous: widget.loadNextChapter == null || _translated
+          continuous: _controls.automatic,
+          setContinuous: widget.loadNextChapter == null || _controls.translated
               ? null
-              : (value) => _run(() => _setContinuous(value, state, active)),
-          nextStatus: continued && _sequence.loadFailed
+              : (value) => _run(() => _controls.setContinuous(value)),
+          nextStatus: continued && _controls.sequence.loadFailed
               ? 'The next chapter could not be loaded.'
-              : continued && _sequence.lastChapter
+              : continued && _controls.sequence.lastChapter
               ? 'This is the last chapter.'
               : null,
           paged: _paged,
@@ -506,17 +387,16 @@ class _SpeechSheetState extends State<SpeechSheet> {
                     IconButton(
                       icon: Icon(
                         Icons.translate_rounded,
-                        color: _translated ? theme.colorScheme.primary : null,
+                        color: _controls.translated
+                            ? theme.colorScheme.primary
+                            : null,
                       ),
                       tooltip: labels.translateChapter,
                       onPressed: awaiting
                           ? null
                           : () => _run(
-                              () => _textVersion(
-                                state,
-                                translated: true,
-                                request: true,
-                              ),
+                              () =>
+                                  _textVersion(translated: true, request: true),
                             ),
                     ),
                   SleepTimerTile(
@@ -551,7 +431,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
               ),
             Expanded(
               child: ListeningText(
-                key: ValueKey(_selected.id),
+                key: ValueKey(_controls.selected.id),
                 passages: passages,
                 offset: cursor,
                 focus: focus,
@@ -561,7 +441,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
                 paged: _paged,
                 translated: book?.isTranslated == true,
                 onSeek: (offset) {
-                  if (!awaiting) _run(() => _seek(offset, active));
+                  if (!awaiting) _run(() => _controls.seek(offset));
                 },
                 onBoundary: (action) {
                   jump(action == ReadingAction.forward ? 1 : -1)?.call();
@@ -577,7 +457,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
             : PlaybackBar(
                 label: label,
                 playing: playing,
-                toggle: awaiting ? null : () => _run(() => _toggle(state)),
+                toggle: awaiting ? null : () => _run(_controls.toggle),
                 previousChapter: jump(-1),
                 nextChapter: jump(1),
                 previousParagraph: step(false),
@@ -592,9 +472,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear listening position?'),
+        title: const Text('Clear all listening positions?'),
         content: const Text(
-          'The last saved spot will be removed. Your voice settings and reading progress will stay the same.',
+          'This removes saved listening positions for every book on this device. Your voice settings and reading progress will stay the same.',
         ),
         actions: [
           TextButton(

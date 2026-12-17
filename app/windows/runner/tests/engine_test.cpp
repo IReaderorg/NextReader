@@ -123,6 +123,30 @@ int main() {
     assert(snapshot.progress == 0);
     engine.ClearResume();
   }
+  const std::string book_a(64, 'a');
+  const std::string book_b(64, 'b');
+  {
+    nextreader::SpeechEngine engine(window, capture, true, file);
+    engine.Start("a", "One", "Start then end", 6, book_a);
+    engine.Control(nextreader::SpeechCommand::pause);
+    engine.Start("b", "One", "Start then end", 11, book_b);
+    engine.Control(nextreader::SpeechCommand::pause);
+  }
+  {
+    nextreader::SpeechEngine engine(window, capture, true, file);
+    engine.Start("private", "One", "Start then end", std::nullopt, book_a, false);
+    assert(snapshot.offset == 0);
+    engine.Control(nextreader::SpeechCommand::pause);
+    assert(engine.SeekTo("private", 3));
+    engine.Start("again", "One", "Start then end", std::nullopt, book_a);
+    assert(snapshot.offset == 6);
+    engine.Start("b", "One", "Start then end", std::nullopt, book_b);
+    assert(snapshot.offset == 11);
+    engine.ClearResume();
+    engine.Start("again", "One", "Start then end", std::nullopt, book_a);
+    assert(snapshot.offset == 0);
+    assert(!snapshot.has_position);
+  }
   DestroyWindow(window);
   RoUninitialize();
   std::cout << "Muted WinRT playback, transport and cancellation passed\n";

@@ -8,6 +8,7 @@ import '../../reader/domain/reader_options.dart';
 import '../../reader/presentation/paged_chapter.dart';
 import '../domain/passage.dart';
 import '../domain/listening_style.dart';
+import 'listening_viewport.dart';
 
 /// Renders the same chapter text and offsets as the reader. Native callbacks
 /// can arrive for every word. Rebuild the selectable text only on range changes.
@@ -79,18 +80,7 @@ class _ListeningTextState extends State<ListeningText> {
       focus: range == null
           ? null
           : TextRange(start: range.start, end: range.end),
-      spans: range == null || !widget.highlight
-          ? null
-          : [
-              if (range.start > 0)
-                TextSpan(text: text.substring(0, range.start)),
-              TextSpan(
-                text: text.substring(range.start, range.end),
-                style: mark,
-              ),
-              if (range.end < text.length)
-                TextSpan(text: text.substring(range.end)),
-            ],
+      focusStyle: widget.highlight ? mark : null,
       onTapOffset: (offset) {
         if (widget.fullscreen) return;
         final target = widget.passages.at(offset.clamp(0, text.length - 1));
@@ -128,7 +118,11 @@ class _ListeningTextState extends State<ListeningText> {
               onProgress: (_) {},
             ),
           )
-        : SingleChildScrollView(padding: padding, child: body);
+        : ListeningViewport(
+            content: body,
+            cursor: widget.offset,
+            padding: padding,
+          );
     return ReaderPaper(
       settings: settings,
       child: SafeArea(

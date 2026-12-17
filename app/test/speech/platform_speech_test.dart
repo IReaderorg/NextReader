@@ -114,6 +114,37 @@ void main() {
     },
   );
 
+  test(
+    'platform resume scopes separate books without retaining private playback',
+    () async {
+      final sent = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call.arguments as Map<Object?, Object?>);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final service = PlatformSpeech();
+      const first = Narration(title: 'First', text: 'A.', bookId: 12);
+      const second = Narration(title: 'Second', text: 'B.', bookId: 12);
+      const other = Narration(title: 'First', text: 'A.', bookId: 13);
+      const private = Narration(
+        title: 'First',
+        text: 'A.',
+        bookId: 12,
+        remember: false,
+      );
+      await service.play(first);
+      await service.enqueue(first.id, second);
+      await service.switchChapter(first.id, other);
+      await service.play(private);
+      expect(sent[0]['book'], matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(sent[0]['book'], sent[1]['book']);
+      expect(sent[0]['book'], isNot(sent[2]['book']));
+      expect(sent.last['remember'], isFalse);
+      expect(sent.last.containsKey('book'), isFalse);
+    },
+  );
+
   test('native events preserve progress and reject unknown status values', () {
     final state = PlatformSpeech.decode({
       'phase': 'speaking',

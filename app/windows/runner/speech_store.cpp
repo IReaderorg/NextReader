@@ -3,6 +3,7 @@
 #include <bcrypt.h>
 #include <shlobj.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <fstream>
@@ -12,9 +13,19 @@
 namespace nextreader {
 namespace {
 namespace fs = std::filesystem;
-constexpr size_t kMaxFile = 1024;
+constexpr size_t kMaxFile = 10240;
+constexpr size_t kBooks = 64;
+
+bool Digest(const std::string& value) {
+  return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
 
 bool Valid(const SpeechSettings& settings) {
+  if (settings.positions.size() > kBooks) return false;
+  for (const auto& position : settings.positions) {
+    if (!Digest(position.book) || !Digest(position.chapter) ||
+        position.offset <= 0 || position.offset >= 2000000) return false;
+  }
   const auto& key = settings.chapter;
   const auto& voice = settings.voice;
   return settings.rate >= .5 && settings.rate <= 2. &&
@@ -24,7 +35,7 @@ bool Valid(const SpeechSettings& settings) {
                                                static_cast<int>(voice.size()), nullptr, 0) > 0) &&
          settings.offset >= 0 && settings.offset < 2000000 &&
          ((key.empty() && !settings.offset) ||
-          (key.size() == 64 && key.find_first_not_of("0123456789abcdef") == std::string::npos));
+          Digest(key));
 }
 
 SpeechSettings Read(const fs::path& file) {
@@ -36,9 +47,18 @@ SpeechSettings Read(const fs::path& file) {
   std::istringstream data(std::string(buffer.data(), static_cast<size_t>(input.gcount())));
   SpeechSettings settings;
   int version, speed, pitch;
-  if (!(data >> version >> speed >> pitch >> settings.offset) || version != 1 ||
+  if (!(data >> version >> speed >> pitch >> settings.offset) || (version != 1 && version != 2) ||
       data.get() != '\n' || !std::getline(data, settings.chapter) ||
-      !std::getline(data, settings.voice) || data.peek() != EOF) return {};
+      !std::getline(data, settings.voice)) return {};
+  if (version == 1 && data.peek() != EOF) return {};
+  std::string line;
+  while (std::getline(data, line)) {
+    BookPosition position{};
+    std::istringstream row(line);
+    if (settings.positions.size() >= kBooks ||
+        !(row >> position.book >> position.chapter >> position.offset) || row.peek() != EOF) return {};
+    settings.positions.push_back(std::move(position));
+  }
   settings.rate = speed / 1000.;
   settings.pitch = pitch / 1000.;
   return Valid(settings) ? settings : SpeechSettings{};
@@ -48,9 +68,12 @@ bool Write(const fs::path& file, const SpeechSettings& settings) {
   std::error_code error;
   if (file.has_parent_path()) fs::create_directories(file.parent_path(), error);
   if (error) return false;
-  const auto bytes = "1 " + std::to_string(std::lround(settings.rate * 1000)) + " " +
+  auto bytes = "2 " + std::to_string(std::lround(settings.rate * 1000)) + " " +
       std::to_string(std::lround(settings.pitch * 1000)) + " " +
       std::to_string(settings.offset) + "\n" + settings.chapter + "\n" + settings.voice + "\n";
+  for (const auto& position : settings.positions) {
+    bytes += position.book + " " + position.chapter + " " + std::to_string(position.offset) + "\n";
+  }
   auto staging = file;
   staging += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
   const HANDLE handle = CreateFileW(staging.c_str(), GENERIC_WRITE, 0, nullptr,
@@ -80,6 +103,29 @@ std::string ChapterKey(const std::string& title, const std::string& text) {
     result.push_back(hex[byte & 15]);
   }
   return result;
+}
+
+int SpeechSettings::Resume(const std::string& book, const std::string& key) const {
+  if (key.empty()) return 0;
+  for (const auto& position : positions) {
+    if (book == position.book) return key == position.chapter ? position.offset : 0;
+  }
+  return key == chapter ? offset : 0;  // Legacy single-position file.
+}
+
+void SpeechSettings::Mark(const std::string& book, const std::string& key, int at) {
+  if ((!book.empty() && !Digest(book)) || !Digest(key) || at < 0 || at >= 2000000) return;
+  chapter.clear();
+  offset = 0;
+  if (book.empty()) {
+    if (at) chapter = key;
+    offset = at;
+    return;
+  }
+  std::erase_if(positions, [&](const BookPosition& value) { return value.book == book; });
+  if (!at) return;
+  if (positions.size() == kBooks) positions.erase(positions.begin());
+  positions.push_back({book, key, at});
 }
 
 fs::path SpeechStore::LocalFile() {
@@ -118,6 +164,7 @@ bool SpeechStore::ClearPosition() {
   const auto before = current_;
   auto next = current_;
   next.chapter.clear();
+  next.positions.clear();
   next.offset = 0;
   Save(std::move(next));
   std::unique_lock lock(mutex_);

@@ -16,13 +16,36 @@ internal object SpeechHost {
     var pending: Chapter? = null
     var pendingNext: Chapter? = null
     var options = SpeechOptions()
-    var hasPosition = false
+    private var positions = ListeningPositions()
+    private var legacy: PlaybackSession.Bookmark? = null
+    val hasPosition get() = positions.any || legacy != null
     var error: String? = null
     var events: EventChannel.EventSink? = null
 
+    fun restore(prefs: SharedPreferences) {
+        val saved = prefs.all
+        positions = ListeningPositions.decode(saved["positions.v2"] as? String ?: "")
+        val chapter = saved["lastChapter"] as? String
+        val offset = saved["lastOffset"] as? Int
+        legacy = if (chapter != null && chapter.length <= 64 && offset != null && offset in 1 until 2_000_000) {
+            PlaybackSession.Bookmark(chapter, offset)
+        } else null
+    }
+
+    fun saved(chapter: Chapter) = if (chapter.remember) positions.get(chapter.book) ?: legacy else null
+
+    fun store(prefs: SharedPreferences, chapter: Chapter, point: PlaybackSession.Bookmark?) {
+        if (!chapter.remember) return
+        positions.save(chapter.book, point)
+        legacy = null
+        prefs.edit().remove("lastChapter").remove("lastOffset")
+            .putString("positions.v2", positions.encode()).apply()
+    }
+
     fun erasePosition(prefs: SharedPreferences) {
-        hasPosition = false
-        prefs.edit().remove("lastChapter").remove("lastOffset").apply()
+        positions = ListeningPositions()
+        legacy = null
+        prefs.edit().remove("lastChapter").remove("lastOffset").remove("positions.v2").apply()
     }
 
     fun publish() {
@@ -69,7 +92,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         if (SpeechHost.service == null) {
-            SpeechHost.hasPosition = prefs.getInt("lastOffset", 0) > 0
+            SpeechHost.restore(prefs)
             SpeechHost.options = SpeechHost.options.copy(
                 rate = prefs.getFloat("rate", 1f),
                 pitch = prefs.getFloat("pitch", 1f),

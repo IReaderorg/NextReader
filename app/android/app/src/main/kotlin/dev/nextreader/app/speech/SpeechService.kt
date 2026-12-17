@@ -39,13 +39,9 @@ class SpeechService : MediaSessionService() {
     private fun savePosition() {
         val session = playback?.takeIf { it.canSavePosition } ?: return
         val position = session.bookmark
-        if (position.offset <= 0 || position.offset >= session.chapter.text.length) {
-            SpeechHost.erasePosition(prefs)
-            return
-        }
-        SpeechHost.hasPosition = true
-        prefs.edit().putString("lastChapter", position.key)
-            .putInt("lastOffset", position.offset).apply()
+        SpeechHost.store(prefs, session.chapter, position.takeIf {
+            it.offset in 1 until session.chapter.text.length
+        })
         lastSave = SystemClock.elapsedRealtime()
     }
 
@@ -85,6 +81,7 @@ class SpeechService : MediaSessionService() {
             this, outputChange, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        SpeechHost.restore(prefs)
         SpeechHost.service = this
     }
 
@@ -99,10 +96,7 @@ class SpeechService : MediaSessionService() {
         playback?.pause()
         main.removeCallbacks(stalled)
         engine?.stop()
-        val saved = PlaybackSession.Bookmark(
-            prefs.getString("lastChapter", "") ?: "",
-            prefs.getInt("lastOffset", 0),
-        )
+        val saved = SpeechHost.saved(chapter)
         playback = PlaybackSession(chapter, saved).apply {
             ready = initialized
             enqueue(chapter.id, SpeechHost.pendingNext)
@@ -227,7 +221,7 @@ class SpeechService : MediaSessionService() {
         val next = playback?.replace(after, chapter) ?: return false
         main.removeCallbacks(stalled)
         engine?.stop()
-        SpeechHost.erasePosition(prefs)
+        SpeechHost.store(prefs, chapter, null)
         playback = next
         update()
         speak()
@@ -339,7 +333,7 @@ class SpeechService : MediaSessionService() {
                         return@post
                     }
                     // Retain the existing engine, media session, focus and sleep deadline.
-                    SpeechHost.erasePosition(prefs)
+                    SpeechHost.store(prefs, session.chapter, null)
                     playback = PlaybackSession(next).apply { ready = initialized }
                 } else if (SystemClock.elapsedRealtime() - lastSave >= 15_000) {
                     savePosition()

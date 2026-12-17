@@ -6,7 +6,15 @@ enum SpeechAction { start, pause, resume, stop, previous, next, clearResume }
 typedef NarrationLoader = Future<Narration?> Function(int offset);
 
 class Narration {
-  const Narration({required this.title, required this.text});
+  const Narration({
+    required this.title,
+    required this.text,
+    this.bookId,
+    this.remember = true,
+  });
+
+  final int? bookId;
+  final bool remember;
 
   final String title;
   final String text;

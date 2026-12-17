@@ -5,9 +5,12 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     // The stored position never includes prose, a title, or a Dart-isolate-specific ID.
     data class Bookmark(val key: String, val offset: Int)
 
-    private val key = "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}"
-    private val queue = SpeechQueue(chapter.text, chapter.offset ?: resume?.takeIf { it.key == key }?.offset ?: 0)
-    var canSavePosition = true
+    private val key = if (chapter.remember) ListeningPositions.key(chapter) else ""
+    private val queue = SpeechQueue(chapter.text, chapter.offset ?: resume?.takeIf {
+        chapter.remember && (it.key == key || it.key ==
+            "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}")
+    }?.offset ?: 0)
+    var canSavePosition = chapter.remember
         private set
 
     fun forgetPosition() {

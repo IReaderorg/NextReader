@@ -7,14 +7,19 @@ class ChapterList extends StatelessWidget {
   const ChapterList({
     super.key,
     required this.controller,
-    required this.header,
+    this.header,
     required this.count,
-    required this.anchor,
+    this.anchor,
+    this.anchorPosition = .3,
+    this.padding = const EdgeInsets.symmetric(horizontal: Space.lg),
     required this.row,
-  });
+  }) : assert(anchorPosition >= 0 && anchorPosition <= 1),
+       assert(count >= 0);
 
   final ScrollController controller;
-  final Widget header;
+  final Widget? header;
+  final double anchorPosition;
+  final EdgeInsetsGeometry padding;
   final int count;
   final int? anchor;
   final IndexedWidgetBuilder row;
@@ -29,14 +34,14 @@ class ChapterList extends StatelessWidget {
         IndexedSemantics(index: position, child: row(context, position));
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+      padding: padding,
       child: CustomScrollView(
         controller: controller,
         semanticChildCount: count,
         center: anchored ? center : null,
-        anchor: anchored ? .3 : 0,
+        anchor: anchored ? anchorPosition : 0,
         slivers: [
-          SliverToBoxAdapter(child: header),
+          if (header != null) SliverToBoxAdapter(child: header),
           if (start > 0)
             SliverList.builder(
               itemCount: start,

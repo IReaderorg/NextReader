@@ -1,6 +1,13 @@
 package dev.nextreader.app.speech
 
-internal data class Chapter(val id: String, val title: String, val text: String, val offset: Int? = null) {
+internal data class Chapter(
+    val id: String,
+    val title: String,
+    val text: String,
+    val offset: Int? = null,
+    val book: String = "",
+    val remember: Boolean = true,
+) {
     companion object {
         fun from(args: Map<*, *>): Chapter {
             val id = args["id"] as? String
@@ -13,7 +20,10 @@ internal data class Chapter(val id: String, val title: String, val text: String,
             }
             val offset = if ("offset" in args) requireNotNull(args["offset"] as? Int) else null
             require(offset == null || SpeechQueue.validOffset(text, offset))
-            return Chapter(id, title.take(256), text, offset)
+            val book = if ("book" in args) requireNotNull(args["book"] as? String) else ""
+            val remember = if ("remember" in args) requireNotNull(args["remember"] as? Boolean) else true
+            require(ListeningPositions.validBook(book))
+            return Chapter(id, title.take(256), text, offset, book, remember)
         }
     }
 }

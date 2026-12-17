@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/playback.dart';
@@ -13,10 +16,16 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
   @override
   Stream<SpeechState> get changes => feed.changes;
 
-  Map<String, String> _chapter(Narration chapter) => {
+  Map<String, Object> _chapter(Narration chapter) => {
     'id': chapter.id,
     'title': chapter.title,
     'text': chapter.text,
+    if (!chapter.remember)
+      'remember': false
+    else if (chapter.bookId case final id?)
+      'book': sha256
+          .convert(utf8.encode('nextreader:speech:v1:$id'))
+          .toString(),
   };
 
   @override

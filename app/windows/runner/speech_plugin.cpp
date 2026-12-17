@@ -33,6 +33,10 @@ const std::string& Required(const Map& options, const char* key) {
   if (const auto* value = Find<std::string>(options, key)) return *value;
   throw std::invalid_argument("Incomplete speech request.");
 }
+SpeechChapter Chapter(const Map& args) {
+  return {Required(args, "id"), Required(args, "title"), Required(args, "text"),
+          Option<std::string>(args, "book").value_or(""), Option<bool>(args, "remember").value_or(true)};
+}
 }  // namespace
 
 SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist)
@@ -69,7 +73,7 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
             const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
             if (!args) throw std::invalid_argument("Expected speech arguments.");
             result->Success(Value(engine_.SwitchChapter(Required(*args, "afterId"),
-                {Required(*args, "id"), Required(*args, "title"), Required(*args, "text")})));
+                Chapter(*args))));
           } else if (Dispatch(call)) {
             result->Success();
           } else {
@@ -118,13 +122,14 @@ bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
     if (!options) throw std::invalid_argument("Expected speech arguments.");
     if (name == "start") {
       engine_.Start(Required(*options, "id"), Required(*options, "title"),
-                    Required(*options, "text"), Option<int>(*options, "offset"));
+                    Required(*options, "text"), Option<int>(*options, "offset"),
+                    Option<std::string>(*options, "book").value_or(""),
+                    Option<bool>(*options, "remember").value_or(true));
     } else if (name == "enqueue") {
       const auto& after = Required(*options, "afterId");
       const auto* id = Find<std::string>(*options, "id");
       if (id) {
-        engine_.Enqueue(after, SpeechChapter{*id, Required(*options, "title"),
-                                             Required(*options, "text")});
+        engine_.Enqueue(after, Chapter(*options));
       } else {
         engine_.Enqueue(after, std::nullopt);
       }

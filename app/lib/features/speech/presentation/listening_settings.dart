@@ -141,7 +141,8 @@ class ListeningSettings extends StatelessWidget {
                       ActionTile(
                         icon: Icons.history_rounded,
                         title: 'Clear listening position',
-                        subtitle: 'Forget the last saved spot on this device',
+                        subtitle:
+                            'Forget every book’s saved position on this device',
                         onTap: awaiting ? null : clearResume,
                       ),
                     if (setContinuous != null)

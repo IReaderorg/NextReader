@@ -24,7 +24,7 @@ import 'collections_sheet.dart';
 import 'chapter_actions/chapter_view.dart';
 import 'chapter_actions/chapter_options.dart';
 import 'chapter_actions/chapter_bar.dart';
-import 'chapter_actions/chapter_list.dart';
+import 'package:nextreader/design/chapter_list.dart';
 import 'chapter_actions/chapter_transfers.dart';
 
 typedef _BookData = ({

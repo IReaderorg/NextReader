@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../library/presentation/chapter_actions/chapter_bar.dart';
-import '../../library/presentation/chapter_actions/chapter_list.dart';
+
+import 'package:nextreader/design/chapter_list.dart';
+
 import '../domain/listening_book.dart';
 
 /// IReader's six transport buttons keep a stable location at chapter edges.

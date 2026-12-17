@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
-import 'package:nextreader/features/library/presentation/chapter_actions/chapter_list.dart';
+import 'package:nextreader/design/chapter_list.dart';
 
 import 'fixtures.dart';
 

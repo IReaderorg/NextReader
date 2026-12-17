@@ -17,6 +17,8 @@ struct SpeechChapter {
   std::string id;
   std::string title;
   std::string text;
+  std::string book{};
+  bool remember = true;
 };
 
 struct SpeechVoice {
@@ -57,7 +59,7 @@ class SpeechEngine {
   void Listen();
   void ClearResume();
   void Start(std::string id, std::string title, const std::string& text,
-             std::optional<int> offset = std::nullopt);
+             std::optional<int> offset = std::nullopt, std::string book = {}, bool remember = true);
   bool SeekTo(const std::string& id, int offset);
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);

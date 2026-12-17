@@ -7,7 +7,7 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../library/domain/library.dart';
-import '../../library/presentation/chapter_actions/chapter_list.dart';
+import 'package:nextreader/design/chapter_list.dart';
 import '../domain/reader_options.dart';
 import 'auto_scroll.dart';
 
