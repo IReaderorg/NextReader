@@ -7,6 +7,7 @@ import '../../../settings.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../reader/presentation/paged_chapter.dart';
 import '../domain/passage.dart';
+import '../domain/listening_style.dart';
 
 /// Renders the same chapter text and offsets as the reader. Native callbacks
 /// can arrive for every word. Rebuild the selectable text only on range changes.
@@ -17,6 +18,7 @@ class ListeningText extends StatefulWidget {
     required this.offset,
     required this.focus,
     required this.highlight,
+    required this.style,
     required this.settings,
     required this.paged,
     required this.translated,
@@ -29,6 +31,7 @@ class ListeningText extends StatefulWidget {
   final int offset;
   final SpokenRange? focus;
   final ReadingPreferences settings;
+  final ListeningStyle style;
   final bool highlight, paged, translated, fullscreen;
   final ValueChanged<int> onSeek;
   final ValueChanged<ReadingAction> onBoundary;
@@ -53,6 +56,7 @@ class _ListeningTextState extends State<ListeningText> {
     super.didUpdateWidget(oldWidget);
     if (widget.focus != oldWidget.focus ||
         widget.passages != oldWidget.passages ||
+        widget.style != oldWidget.style ||
         widget.highlight != oldWidget.highlight) {
       _body = null;
     }
@@ -63,8 +67,12 @@ class _ListeningTextState extends State<ListeningText> {
     final range = widget.focus;
     final colors = Theme.of(context).colorScheme;
     final mark = TextStyle(
-      color: colors.onPrimaryContainer,
-      backgroundColor: colors.primaryContainer,
+      color: widget.style.custom
+          ? Color(widget.style.current)
+          : colors.onPrimaryContainer,
+      backgroundColor: widget.style.custom
+          ? Color(widget.style.mark)
+          : colors.primaryContainer,
     );
     return ChapterBody(
       text: text,
@@ -100,6 +108,7 @@ class _ListeningTextState extends State<ListeningText> {
       return Center(child: Text(labels.noContentAvailable));
     }
     final style = Theme.of(context).textTheme;
+    final number = widget.passages.progress(widget.offset);
     final fraction = (widget.offset / text.length).clamp(0.0, 1.0);
     final padding = EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width >= Space.rail
@@ -151,7 +160,7 @@ class _ListeningTextState extends State<ListeningText> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '${labels.formatNumber((100 * fraction).floor())}%',
+                      '${labels.formatNumber(number.current)}/${labels.formatNumber(number.total)}',
                       style: style.labelSmall,
                     ),
                     if (widget.translated) ...[

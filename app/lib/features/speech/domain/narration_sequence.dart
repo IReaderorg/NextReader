@@ -4,7 +4,7 @@ import 'playback.dart';
 import 'speech.dart';
 
 /// Prefetch one chapter. Native playback owns the transition and can keep
-/// reading when the sheet is closed or Flutter is suspended.
+/// reading when the player is closed or Flutter is suspended.
 class NarrationSequence {
   NarrationSequence(this._repository, {Stream<SpeechState>? transitions})
     : _transitions = transitions ?? _repository.changes;
@@ -63,9 +63,11 @@ class NarrationSequence {
     String? origin,
     int offset = 0,
     bool automatic = true,
+    Narration? selected,
   }) async {
     if (_subscription != null) await disable();
     _bind(origin ?? id, id, offset, load, automatic, current);
+    _confirmed = selected?.id == id ? selected : null;
     if (automatic) await _prepare();
   }
 
@@ -119,6 +121,30 @@ class NarrationSequence {
         !_valid(target, after)) {
       return false;
     }
+    return replace(
+      origin: origin,
+      after: after,
+      target: target,
+      offset: offset,
+      load: load,
+      automatic: automatic,
+      active: active,
+    );
+  }
+
+  /// Replace an active text variant through the same compare-and-switch
+  /// command as a chapter jump, preserving the pause state and native timer.
+  Future<bool> replace({
+    required String origin,
+    required String after,
+    required Narration target,
+    required int offset,
+    required NarrationLoader load,
+    required bool automatic,
+    required bool Function() active,
+    void Function()? onAccepted,
+  }) async {
+    if (!active() || _switching != null || !_valid(target, after)) return false;
     _switching = target.id;
     try {
       if (!await _repository.switchChapter(after, target) ||
@@ -129,6 +155,7 @@ class NarrationSequence {
       _reset();
       _bind(origin, target.id, offset, load, automatic, received);
       _confirmed = target;
+      onAccepted?.call();
       _updates.add(null);
       if (automatic) unawaited(_prepare());
       return true;

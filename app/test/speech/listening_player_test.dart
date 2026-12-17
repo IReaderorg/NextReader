@@ -6,6 +6,8 @@ import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/speech/data/listening_store.dart';
 import 'package:nextreader/features/speech/domain/listening_book.dart';
+import 'package:nextreader/features/speech/domain/narration_sequence.dart';
+import 'package:nextreader/features/speech/domain/change_narration_text.dart';
 import 'package:nextreader/features/speech/domain/listening_preferences.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
@@ -67,6 +69,75 @@ void main() {
     expect(await translated.load(-1), isNull);
     expect(loads, [3, 3]);
   });
+
+  test(
+    'choosing a translation stays local and never queues untranslated prose',
+    () async {
+      final source = makeBook(translation: 'Bonjour');
+      final prepared = await source.edition(0, useTranslation: false);
+      expect(prepared.narration.text, first.text.toUpperCase());
+      expect(source.isTranslated, isTrue);
+      source.activate(prepared);
+      expect(source.available(-1), isTrue);
+      expect((await source.load(0))?.text, first.text.toUpperCase());
+      final next = await source.edition(
+        -1,
+        useTranslation: true,
+        translation: 'Salut',
+      );
+      expect(source.isTranslated, isFalse);
+      source.activate(next);
+      expect(source.isTranslated, isTrue);
+      expect(source.available(-1), isTrue);
+      expect(source.available(0), isFalse);
+      expect(await source.load(0), isNull);
+      expect((await source.load(-1))?.text, 'Salut');
+      expect(source.translationAt(0), isNull);
+      expect(source.translationAt(-1), 'Salut');
+    },
+  );
+
+  test(
+    'a stopped or superseded chapter never accepts delayed translated text',
+    () async {
+      final source = makeBook();
+      final native = StreamController<SpeechState>.broadcast(sync: true);
+      final speech = TestSpeech(stream: native.stream)..acceptSwitch = false;
+      final sequence = NarrationSequence(speech);
+      final before = source.opened;
+      final now = SpeechState(
+        chapterId: before.id,
+        phase: SpeechPhase.speaking,
+      );
+      final change = ChangeNarrationText(source, sequence);
+      Future<Narration?> translate(bool Function() active) => change(
+        offset: 0,
+        before: before,
+        playback: now,
+        active: active,
+        automatic: true,
+        translated: true,
+        added: 'Bonjour',
+      );
+      var onScreen = true;
+      final delayed = translate(() => onScreen);
+      onScreen = false;
+      expect(await delayed, isNull);
+      expect(speech.switches, isEmpty);
+      expect(await translate(() => true), isNull);
+      expect(source.isTranslated, isFalse);
+      expect(source.translationAt(0), isNull);
+      speech.acceptSwitch = true;
+      final accepted = await translate(() => true);
+      expect(accepted?.text, 'Bonjour');
+      expect(source.isTranslated, isTrue);
+      expect(speech.queued, isEmpty);
+      expect(speech.starts, 0);
+      expect(sequence.automatic, isFalse);
+      await sequence.disable();
+      await native.close();
+    },
+  );
 
   testWidgets(
     'tap selects a paragraph silently, Play starts there, paused seeks preserve the session',
@@ -192,6 +263,106 @@ void main() {
       await tester.pumpAndSettle();
       expect(speech.actions, [SpeechAction.pause]);
       expect(find.text('Open'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'playing a translated version is a private guarded switch that keeps pause',
+    (tester) async {
+      final source = makeBook(translation: 'Bonjour');
+      final native = StreamController<SpeechState>.broadcast(sync: true);
+      addTearDown(native.close);
+      final speech = TestSpeech(stream: native.stream);
+      final settings = ReadingPreferences(null);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = ListeningPreferences(LocalListeningStore());
+      await prefs.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpeechSheet(
+            chapter: source.opened,
+            book: source,
+            settings: settings,
+            repository: speech,
+            preferences: prefs,
+            loadNextChapter: source.load,
+            chapterAvailable: source.available,
+          ),
+        ),
+      );
+      native.add(
+        SpeechState(chapterId: source.opened.id, phase: SpeechPhase.paused),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Translate Chapter'), findsOneWidget);
+      expect(find.text('1/1'), findsOneWidget);
+      await tester.tap(find.byTooltip('TTS Settings'));
+      await tester.pumpAndSettle();
+      final choose = find.text('Read Translated Text');
+      await tester.ensureVisible(choose);
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      final replacement = speech.switches.single;
+      expect(replacement.$1, source.opened.id);
+      expect(replacement.$2.text, first.text.toUpperCase());
+      native.add(
+        SpeechState(chapterId: replacement.$2.id, phase: SpeechPhase.paused),
+      );
+      await tester.pumpAndSettle();
+      expect(speech.actions, isEmpty);
+      final colors = find.text('Use Custom Colors');
+      await tester.ensureVisible(colors);
+      await tester.tap(colors);
+      await tester.pumpAndSettle();
+      expect(prefs.value.style.custom, isTrue);
+      expect(settings.readerOptions.paper, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.byTooltip('Resume'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'immersive player returns to controls on tap and chapter drawer skips unavailable rows',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = ListeningPreferences(LocalListeningStore());
+      await prefs.load();
+      await prefs.update(immersive: true);
+      final source = makeBook();
+      final speech = TestSpeech(stream: Stream.value(const SpeechState()));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SpeechSheet(
+            chapter: source.opened,
+            book: source,
+            settings: ReadingPreferences(null),
+            repository: speech,
+            preferences: prefs,
+            loadNextChapter: source.load,
+            chapterAvailable: source.available,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play'), findsNothing);
+      await tester.tapAt(tester.getCenter(find.byType(Scaffold)));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Play'), findsOneWidget);
+      await tester.tap(find.byTooltip('Content'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reverse'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Find Current Chapter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Summer'));
+      await tester.pumpAndSettle();
+      expect(loads, [3]);
+      expect(speech.starts, 0);
+      expect(tester.widget<ChapterBody>(find.byType(ChapterBody)).text, 'DAY');
       expect(tester.takeException(), isNull);
     },
   );

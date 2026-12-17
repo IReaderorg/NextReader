@@ -10,32 +10,74 @@ final class ListeningBook {
     required this.chapters,
     required this.original,
     required Chapter displayed,
-    required this.translated,
+    required String? translated,
     required this.showOriginal,
     required this.read,
     required this.prepare,
     required this.register,
   }) {
     opened = narration(displayed, 0);
+    _active = (
+      offset: 0,
+      narration: opened,
+      translated: translated,
+      readingTranslation: translated != null && !showOriginal,
+    );
+    _plain = showOriginal;
   }
 
   final Book book;
   final int index;
   final List<ChapterInfo> chapters;
   final Chapter original;
-  final String? translated;
+  late ListeningEdition _active;
+  late bool _plain;
   final bool showOriginal;
   final Future<Chapter> Function(int index) read;
   final Future<String> Function(String text) prepare;
   final void Function(Narration, int index) register;
   late final Narration opened;
 
-  bool get isTranslated => translated != null && !showOriginal;
+  bool get isTranslated => _active.readingTranslation;
+  String? translationAt(int offset) =>
+      offset == _active.offset ? _active.translated : null;
+
+  /// Only already translated text or the user's explicit translation job may
+  /// enter this session. Loading adjacent chapters cannot contact a service.
+  Future<ListeningEdition> edition(
+    int offset, {
+    required bool useTranslation,
+    String? translation,
+    bool clearTranslation = false,
+  }) async {
+    if (!available(offset)) throw StateError('Unavailable chapter');
+    final source = await raw(offset);
+    final translated = clearTranslation
+        ? null
+        : translation ?? translationAt(offset);
+    final text = useTranslation ? translated : await prepare(source.text);
+    if (text == null || text.trim().isEmpty || text.length > 2000000) {
+      throw ArgumentError('Unreadable chapter');
+    }
+    return (
+      offset: offset,
+      narration: narration((title: source.title, text: text), offset),
+      translated: translated,
+      readingTranslation: useTranslation,
+    );
+  }
+
+  /// Commit only after any active platform session accepted the same content.
+  void activate(ListeningEdition next) {
+    _active = next;
+    _plain = false;
+  }
+
   bool available(int offset) {
+    if (isTranslated) return offset == _active.offset;
     if (offset == 0) return true;
     final target = index + offset;
-    return !isTranslated &&
-        target >= 0 &&
+    return target >= 0 &&
         target < chapters.length &&
         chapters[target].available;
   }
@@ -54,14 +96,21 @@ final class ListeningBook {
 
   Future<Narration?> load(int offset) async {
     if (!available(offset)) return null;
-    if (offset == 0) {
-      register(opened, index);
-      return opened;
+    if (offset == _active.offset) {
+      register(_active.narration, index + offset);
+      return _active.narration;
     }
     final chapter = await raw(offset);
     return narration((
       title: chapter.title,
-      text: showOriginal ? chapter.text : await prepare(chapter.text),
+      text: _plain ? chapter.text : await prepare(chapter.text),
     ), offset);
   }
 }
+
+typedef ListeningEdition = ({
+  int offset,
+  Narration narration,
+  String? translated,
+  bool readingTranslation,
+});

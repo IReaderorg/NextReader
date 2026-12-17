@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../reader/domain/reader_options.dart';
 import '../domain/listening_preferences.dart';
+import '../domain/listening_style.dart';
 
 /// A single versioned write contains behavior flags only, never reading data.
 final class LocalListeningStore implements ListeningStore {
@@ -15,7 +17,31 @@ final class LocalListeningStore implements ListeningStore {
     if (raw is! String || raw.length > 1024) return const ListeningOptions();
     final json = jsonDecode(raw);
     if (json is! Map<String, dynamic>) return const ListeningOptions();
+    const fallback = ListeningStyle();
+    int argb(String key, int value) {
+      final stored = json[key];
+      return stored is int &&
+              (stored >= 0xff000000 || key == 'mark' && stored == 0) &&
+              stored <= 0xffffffff
+          ? stored
+          : value;
+    }
+
+    final size = json['size'];
     return ListeningOptions(
+      immersive: json['immersive'] == true,
+      style: ListeningStyle(
+        custom: json['custom'] == true,
+        background: argb('background', fallback.background),
+        current: argb('current', fallback.current),
+        other: argb('other', fallback.other),
+        mark: argb('mark', fallback.mark),
+        size: size is int && size >= 14 && size <= 36 ? size : fallback.size,
+        alignment: ProseAlignment.values.firstWhere(
+          (v) => v.name == json['alignment'],
+          orElse: () => fallback.alignment,
+        ),
+      ),
       autoNext: json['autoNext'] == true,
       pauseOnExit: json['pauseOnExit'] != false,
       highlight: json['highlight'] != false,
@@ -29,6 +55,14 @@ final class LocalListeningStore implements ListeningStore {
     final written = await preferences.setString(
       _key,
       jsonEncode({
+        'immersive': options.immersive,
+        'custom': options.style.custom,
+        'background': options.style.background,
+        'current': options.style.current,
+        'other': options.style.other,
+        'mark': options.style.mark,
+        'size': options.style.size,
+        'alignment': options.style.alignment.name,
         'autoNext': options.autoNext,
         'pauseOnExit': options.pauseOnExit,
         'highlight': options.highlight,

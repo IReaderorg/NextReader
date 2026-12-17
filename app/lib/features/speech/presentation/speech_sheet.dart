@@ -11,6 +11,7 @@ import '../../reader/domain/reader_options.dart';
 import '../../statistics/reading_activity.dart';
 import '../../translation/translation.dart';
 import '../domain/listening_book.dart';
+import '../domain/change_narration_text.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/narration_sequence.dart';
 import '../domain/passage.dart';
@@ -104,6 +105,8 @@ class SpeechSheet extends StatefulWidget {
 class _SpeechSheetState extends State<SpeechSheet> {
   final _scaffold = GlobalKey<ScaffoldState>();
   late final _settings = widget.settings ?? ReadingPreferences(null);
+  late final _paper = ReadingPreferences.preview(_settings);
+  StreamSubscription<ListeningOptions>? _preferenceChanges;
   late Narration _selected = widget.chapter;
   int _offset = 0;
   int? _requested;
@@ -122,6 +125,12 @@ class _SpeechSheetState extends State<SpeechSheet> {
   void initState() {
     super.initState();
     _continue = widget.preferences?.value.autoNext;
+    _fullscreen = widget.preferences?.value.immersive ?? false;
+    _settings.addListener(_syncPaper);
+    _preferenceChanges = widget.preferences?.changes.listen(
+      (_) => _syncPaper(),
+    );
+    _syncPaper();
     _updates = _sequence.updates.listen((_) {
       if (mounted) setState(() {});
     });
@@ -130,9 +139,33 @@ class _SpeechSheetState extends State<SpeechSheet> {
   @override
   void dispose() {
     unawaited(_updates.cancel());
+    unawaited(_preferenceChanges?.cancel());
+    _settings.removeListener(_syncPaper);
+    _paper.dispose();
     if (widget.settings == null) _settings.dispose();
     super.dispose();
   }
+
+  // Reuse the reader's text layout and style controls with playback-local
+  // size, alignment and palette. Changes here never overwrite reading paper.
+  void _syncPaper() {
+    final style = (widget.preferences?.value ?? const ListeningOptions()).style;
+    _paper.size = style.size.toDouble();
+    _paper.serif = _settings.serif;
+    _paper.leading = _settings.leading;
+    unawaited(
+      _paper.saveReaderOptions(
+        _settings.readerOptions.copyWith(
+          alignment: style.alignment,
+          paper: style.custom ? style.background : null,
+          ink: style.custom ? style.other : null,
+        ),
+      ),
+    );
+  }
+
+  bool get _translated => widget.book?.isTranslated == true;
+  bool get _automatic => !_translated && (_continue ?? _sequence.automatic);
 
   void _select(Narration chapter, int offset) {
     if (_selected.id == chapter.id && _offset == offset) return;
@@ -155,14 +188,16 @@ class _SpeechSheetState extends State<SpeechSheet> {
     );
     if (starting) {
       _requested = null;
-      if (loader != null && (_continue == true || _offset != 0)) {
+      if (loader != null &&
+          (_automatic || _offset != 0 || _selected.id != widget.chapter.id)) {
         unawaited(
           _sequence.enable(
             chapter.id,
             loader,
             origin: widget.chapter.id,
             offset: _offset,
-            automatic: _continue == true,
+            automatic: _automatic,
+            selected: chapter,
           ),
         );
       }
@@ -185,6 +220,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
         origin: widget.chapter.id,
         offset: _offset,
         automatic: value,
+        selected: _selected,
       );
     } else {
       await _sequence.disable();
@@ -216,7 +252,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       direction: target - _offset,
       load: load,
       available: available,
-      automatic: _continue ?? _sequence.automatic,
+      automatic: _automatic,
       active: () => mounted && !_leaving,
     )) {
       return;
@@ -228,6 +264,61 @@ class _SpeechSheetState extends State<SpeechSheet> {
     if (!active) {
       _requested = target;
     } else if (!await widget.repository.seekTo(_selected.id, target)) {
+      _failure = 'Playback moved to another chapter.';
+    }
+  }
+
+  Future<void> _textVersion(
+    SpeechState state, {
+    required bool translated,
+    bool request = false,
+    bool rules = false,
+  }) async {
+    final source = widget.book!;
+    final offset = _offset;
+    final chapter = _selected;
+    bool same() =>
+        mounted && !_leaving && offset == _offset && chapter.id == _selected.id;
+    String? added;
+    if (request) {
+      final raw = await source.raw(offset);
+      if (!mounted || !same()) return;
+      added = await showChapterTranslation(
+        context,
+        bookId: source.book.id,
+        title: raw.title,
+        text: raw.text,
+      );
+      if (added == null) return;
+    } else if (rules) {
+      bool changed = false;
+      void invalidate() => changed = true;
+      readingRulesChanged.addListener(invalidate);
+      try {
+        await showTranslationSettings(
+          context,
+          bookId: source.book.id,
+          bookTitle: source.book.title,
+        );
+      } finally {
+        readingRulesChanged.removeListener(invalidate);
+      }
+      if (!changed) return;
+    }
+    if (!same()) return;
+    final changed = await ChangeNarrationText(source, _sequence)(
+      offset: offset,
+      before: chapter,
+      playback: state,
+      active: same,
+      automatic: _continue ?? _sequence.automatic,
+      translated: translated,
+      added: added,
+      rulesChanged: rules,
+    );
+    if (changed != null && mounted && !_leaving) {
+      _select(changed, offset);
+    } else {
       _failure = 'Playback moved to another chapter.';
     }
   }
@@ -257,9 +348,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
 
   @override
   Widget build(BuildContext context) => ReadingScope(
-    preferences: _settings,
+    preferences: _paper,
     child: ListenableBuilder(
-      listenable: _settings,
+      listenable: _paper,
       builder: (context, _) => StreamBuilder<SpeechState>(
         stream: widget.repository.changes,
         initialData: _sequence.latest,
@@ -360,9 +451,23 @@ class _SpeechSheetState extends State<SpeechSheet> {
           voiceManager: widget.voiceManager,
           preferences: prefs,
           settings: _settings,
+          paper: _paper,
+          immersive: (value) => _run(() async {
+            await prefs?.update(immersive: value);
+            _fullscreen = value;
+          }),
+          translated: _translated,
+          readTranslated: book?.translationAt(_offset) == null
+              ? null
+              : (v) => _run(() => _textVersion(state, translated: v)),
+          manageRules: book == null
+              ? null
+              : () => _run(
+                  () => _textVersion(state, translated: false, rules: true),
+                ),
           awaiting: awaiting,
           continuous: _continue ?? (continued && _sequence.automatic),
-          setContinuous: widget.loadNextChapter == null
+          setContinuous: widget.loadNextChapter == null || _translated
               ? null
               : (value) => _run(() => _setContinuous(value, state, active)),
           nextStatus: continued && _sequence.loadFailed
@@ -397,6 +502,23 @@ class _SpeechSheetState extends State<SpeechSheet> {
                     tooltip: labels.fullscreen,
                     onPressed: toggleControls,
                   ),
+                  if (book != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.translate_rounded,
+                        color: _translated ? theme.colorScheme.primary : null,
+                      ),
+                      tooltip: labels.translateChapter,
+                      onPressed: awaiting
+                          ? null
+                          : () => _run(
+                              () => _textVersion(
+                                state,
+                                translated: true,
+                                request: true,
+                              ),
+                            ),
+                    ),
                   SleepTimerTile(
                     minutes: state.minutes,
                     deadline: state.sleepDeadline,
@@ -434,7 +556,8 @@ class _SpeechSheetState extends State<SpeechSheet> {
                 offset: cursor,
                 focus: focus,
                 highlight: options.highlight,
-                settings: _settings,
+                settings: _paper,
+                style: options.style,
                 paged: _paged,
                 translated: book?.isTranslated == true,
                 onSeek: (offset) {

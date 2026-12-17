@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/speech/data/listening_store.dart';
 import 'package:nextreader/features/speech/domain/listening_preferences.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
@@ -50,6 +51,42 @@ void main() {
       expect(second.value.highlight, isTrue);
     },
   );
+
+  test('the IReader listening palette, immersive mode, size and alignment persist independently', () async {
+    final prefs = ListeningPreferences(LocalListeningStore());
+    await prefs.load();
+    expect(prefs.value.immersive, isFalse);
+    expect(prefs.value.style.size, 18);
+    expect(prefs.value.style.custom, isFalse);
+    expect(prefs.value.style.background, 0xff1e1e1e);
+    expect(prefs.value.style.current, 0xffffffff);
+    expect(prefs.value.style.other, 0xff808080);
+    expect(prefs.value.style.mark, 0);
+    final next = prefs.value.style.copyWith(
+      custom: true,
+      size: 22,
+      mark: 0xffeeddbb,
+      alignment: ProseAlignment.right,
+    );
+    await prefs.update(style: next, immersive: true);
+    await prefs.update(autoNext: true);
+    final fresh = ListeningPreferences(LocalListeningStore());
+    await fresh.load();
+    expect(fresh.value.style.alignment, ProseAlignment.right);
+    expect(fresh.value.style.size, 22);
+    expect(fresh.value.style.mark, 0xffeeddbb);
+    expect(fresh.value.immersive, isTrue);
+    SharedPreferences.setMockInitialValues({
+      'speech.playback.v1': '{"size":-50,"mark":-1,"background":"bad","alignment":"bad","pauseOnExit":false}',
+    });
+    final malformed = ListeningPreferences(LocalListeningStore());
+    await malformed.load();
+    expect(malformed.value.style.size, 18);
+    expect(malformed.value.style.mark, 0);
+    expect(malformed.value.style.alignment, ProseAlignment.left);
+    expect(malformed.value.style.background, 0xff1e1e1e);
+    expect(malformed.value.pauseOnExit, isFalse);
+  });
 
   test('only leaving a matching listening screen can pause a player', () async {
     final settings = ListeningPreferences(LocalListeningStore());

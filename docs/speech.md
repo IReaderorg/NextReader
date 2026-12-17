@@ -2,7 +2,9 @@
 
 Open a chapter and select **Listen**. The listening screen opens without speaking. Tap a paragraph to choose a starting point, then select **Play**. Tapping during playback moves to that paragraph and preserves the current play or pause state. The chapter, paragraph and play controls keep their positions when you reach the first or last chapter.
 
-Open **Content** to choose another local chapter, reverse the list or locate the current chapter. Open **TTS Settings** for voice, speed, pitch, page mode, reader typography, paper, alignment and playback options. **Auto-next Chapter** queues one local chapter ahead. If the next chapter is unavailable, playback finishes the current one. Selecting **Fullscreen** hides the controls. Tap the text again to restore them.
+Open **Content** to choose another local chapter, reverse the list or locate the current chapter. Open **TTS Settings** for voice, speed, pitch, page mode, reader typography, paper, alignment and playback options. **Auto-next Chapter** queues one local chapter ahead. If the next chapter is unavailable, playback finishes the current one. Selecting **Fullscreen** hides the controls. Tap the text again to restore them. **Immersive mode** opens future listening sessions in fullscreen.
+
+The counter shows the current paragraph and the number of nonempty paragraphs. The player starts at 18 sp with left alignment. It remembers its own font size, alignment and optional listening palette. Typeface, weight, line height and paragraph spacing follow reader settings. Under **Use Custom Colors**, select a paper color, active and inactive text colors, or a transparent highlight. The listening palette never overwrites the reader’s paper.
 
 Choose **Sleep Timer** to select a preset, enter 1–120 minutes, or switch it off. The countdown starts with playback. The operating system owns the timer, so closing a drawer or advancing to a queued chapter keeps the original deadline. Reopening the player displays the remaining time. When it expires, narration pauses.
 
@@ -12,7 +14,13 @@ The reader highlights the current paragraph by default. **Sentence Highlighting*
 
 Adjacent chapter buttons are enabled only for chapters available on this device. A manual jump requests the target on demand, checks the expected playback identity again on the native thread, and keeps pause state and the sleep deadline. A delayed request cannot restart stopped playback. Automatic playback, initially off, still queues only one chapter. The signed offset passed to the reader loader is relative to the displayed chapter when the controls opened.
 
-Going Home, changing apps and closing a drawer leave playback running. Back from the listening screen pauses the matching session by default. Disable **Pause when leaving the player** to listen outside the reader. These choices, automatic playback and the two highlighting options are stored locally in a single versioned preference.
+Going Home, changing apps and closing a drawer leave playback running. Back from the listening screen pauses the matching session by default. Disable **Pause when leaving the player** to listen outside the reader. Playback and display preferences are stored locally in a single versioned record.
+
+## Translation and replacement
+
+Opening the player uses exactly the words displayed in the reader, including an existing translation. **Translate Chapter** opens the same confirmation and service controls as the reader. The player never translates unattended chapters. When a local translation is available, **Read Translated Text** switches between the translation and the locally prepared source text. Translated playback stays in that chapter. Switch back to the source to resume chapter navigation or automatic playback.
+
+**Manage Text Replacements** opens the shared book and global rules. After a change the player prepares the original chapter again, discards any stale translation and checks that the same chapter is still active before replacing playback. Switching versions preserves pause state and sleep deadline. Translations are held in the current session only.
 
 ## Voices and privacy
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'playback.dart';
+import 'listening_style.dart';
 import 'speech.dart';
 
 class ListeningOptions {
@@ -9,11 +10,15 @@ class ListeningOptions {
     this.pauseOnExit = true,
     this.highlight = true,
     this.sentences = false,
+    this.immersive = false,
+    this.style = const ListeningStyle(),
   });
   final bool autoNext;
   final bool pauseOnExit;
   final bool highlight;
   final bool sentences;
+  final bool immersive;
+  final ListeningStyle style;
 }
 
 abstract interface class ListeningStore {
@@ -33,16 +38,19 @@ class ListeningPreferences {
   ListeningOptions _value = const ListeningOptions();
   ListeningOptions get value => _value;
   Future<void>? _loading;
-  Future<void> _writes = Future.value();
+  Future<void>? _writes;
+  bool _loaded = false;
 
-  Future<void> load() => _loading ??= _read();
+  Future<void> load() => _loaded ? Future.value() : _loading ??= _read();
 
   Future<void> _read() async {
     try {
       _value = await _store.load();
+      _loaded = true;
       _updates.add(_value);
     } on Exception {
       // Old or unreadable flags must never prevent playback.
+    } finally {
       _loading = null;
     }
   }
@@ -52,14 +60,18 @@ class ListeningPreferences {
     bool? pauseOnExit,
     bool? highlight,
     bool? sentences,
+    bool? immersive,
+    ListeningStyle? style,
   }) {
-    final change = _writes.then((_) async {
+    final change = (_writes ?? Future<void>.value()).then((_) async {
       await load();
       final next = ListeningOptions(
         autoNext: autoNext ?? _value.autoNext,
         pauseOnExit: pauseOnExit ?? _value.pauseOnExit,
         highlight: highlight ?? _value.highlight,
         sentences: sentences ?? _value.sentences,
+        immersive: immersive ?? _value.immersive,
+        style: style ?? _value.style,
       );
       try {
         await _store.save(next);
@@ -69,7 +81,13 @@ class ListeningPreferences {
       _value = next;
       _updates.add(_value);
     });
-    _writes = change.catchError((Object _) {});
+    final pending = change.catchError((Object _) {});
+    _writes = pending;
+    unawaited(
+      pending.then((_) {
+        if (identical(_writes, pending)) _writes = null;
+      }),
+    );
     return change;
   }
 

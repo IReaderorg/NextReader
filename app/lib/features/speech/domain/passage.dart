@@ -30,6 +30,40 @@ class SpeechPassages {
 
   late final SpokenRange? first = _find(0, 1);
 
+  // Index only non-empty line starts. Empty separators never become spoken
+  // paragraphs, and repeated word events cost logarithmic time without
+  // allocating the chapter as a list of substrings.
+  late final List<int> _starts = _paragraphStarts();
+  List<int> _paragraphStarts() {
+    final starts = <int>[];
+    var fresh = true;
+    for (var i = 0; i < text.length; i++) {
+      if (_line(i)) {
+        fresh = true;
+      } else if (fresh && !_space(i)) {
+        starts.add(i);
+        fresh = false;
+      }
+    }
+    return starts;
+  }
+
+  ({int current, int total}) progress(int offset) {
+    final total = _starts.length;
+    if (total == 0) return (current: 0, total: 0);
+    var low = 0;
+    var high = total;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (_starts[middle] <= offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return (current: low == 0 ? 1 : low, total: total);
+  }
+
   SpokenRange? neighbor(int offset, {required bool forward}) {
     final passage = at(offset);
     if (passage == null) return null;

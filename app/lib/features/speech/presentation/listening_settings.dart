@@ -4,7 +4,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
-import '../../reader/presentation/reader_appearance_controls.dart';
+import 'listening_appearance.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
@@ -20,6 +20,11 @@ class ListeningSettings extends StatelessWidget {
     required this.voiceManager,
     required this.preferences,
     required this.settings,
+    required this.paper,
+    required this.immersive,
+    required this.readTranslated,
+    required this.translated,
+    required this.manageRules,
     required this.awaiting,
     required this.continuous,
     required this.setContinuous,
@@ -33,7 +38,11 @@ class ListeningSettings extends StatelessWidget {
   final Future<void> Function(Future<void> Function()) run;
   final VoiceRepository? voiceManager;
   final ListeningPreferences? preferences;
-  final ReadingPreferences settings;
+  final ReadingPreferences settings, paper;
+  final ValueChanged<bool> immersive;
+  final ValueChanged<bool>? readTranslated;
+  final bool translated;
+  final VoidCallback? manageRules;
   final bool awaiting, continuous, paged;
   final ValueChanged<bool>? setContinuous;
   final String? nextStatus;
@@ -72,7 +81,19 @@ class ListeningSettings extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (voiceManager case final manager?)
+                    if (voiceManager case final manager?) ...[
+                      Text(
+                        labels.ttsEngine,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      ListTile(
+                        title: Text(labels.currentEngine),
+                        subtitle: Text(
+                          state.engine.isEmpty
+                              ? labels.systemDefault
+                              : state.engine,
+                        ),
+                      ),
                       ActionTile(
                         icon: Icons.record_voice_over_outlined,
                         title: labels.selectVoice,
@@ -88,6 +109,8 @@ class ListeningSettings extends StatelessWidget {
                                 voice: state.voice,
                               ),
                       ),
+                    ],
+                    Text(labels.playback, style: theme.textTheme.titleMedium),
                     _VoiceSlider(
                       label: labels.readingSpeed,
                       value: state.rate,
@@ -128,6 +151,12 @@ class ListeningSettings extends StatelessWidget {
                         subtitle: nextStatus == null ? null : Text(nextStatus!),
                         onChanged: awaiting ? null : setContinuous,
                       ),
+                    if (readTranslated != null)
+                      SwitchListTile(
+                        title: Text(labels.readTranslatedText),
+                        value: translated,
+                        onChanged: awaiting ? null : readTranslated,
+                      ),
                     if (prefs != null) ...[
                       SwitchListTile(
                         title: Text(labels.ttsPauseOnExit),
@@ -159,10 +188,29 @@ class ListeningSettings extends StatelessWidget {
                       value: paged,
                       onChanged: setPaged,
                     ),
-                    const SizedBox(height: Space.md),
-                    settings.typeControls,
+                    if (prefs != null)
+                      SwitchListTile(
+                        title: Text(labels.immersiveMode),
+                        subtitle: Text(labels.ttsImmersiveSummary),
+                        value: prefs.value.immersive,
+                        onChanged: awaiting ? null : immersive,
+                      ),
+                    if (manageRules != null)
+                      ActionTile(
+                        icon: Icons.find_replace_rounded,
+                        title: labels.manageTextReplacements,
+                        onTap: awaiting ? null : manageRules,
+                      ),
                     const SizedBox(height: Space.lg),
-                    ReaderAppearanceControls(settings: settings),
+                    if (prefs != null)
+                      ListeningAppearance(
+                        paper: paper,
+                        reader: settings,
+                        style: prefs.value.style,
+                        save: (value) => run(() => prefs.update(style: value)),
+                      )
+                    else
+                      settings.typeControls,
                   ],
                 ),
               ),

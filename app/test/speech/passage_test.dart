@@ -6,6 +6,20 @@ import 'package:nextreader/features/speech/domain/speech.dart';
 import 'playback_test.dart' show TestSpeech;
 
 void main() {
+  test('chapter progress counts nonempty multilingual paragraphs with signed jumps', () {
+    final ranges = SpeechPassages(
+      '   Alpha\n \n\rBeta\r\n\u2028  😊\u2029\u2029Omega  ',
+    );
+    expect(ranges.progress(0), (current: 1, total: 4));
+    expect(ranges.progress(ranges.text.indexOf('😊')), (current: 3, total: 4));
+    expect(ranges.progress(ranges.text.indexOf('Beta')), (
+      current: 2,
+      total: 4,
+    ));
+    expect(ranges.progress(ranges.text.length), (current: 4, total: 4));
+    expect(SpeechPassages('\n   ').progress(1), (current: 0, total: 0));
+  });
+
   test('idle navigation skips blanks and uses the same paragraph boundaries as tapping', () {
     const text = '  First.\r\n\r\n  🌲 Second.\u2028Last.  ';
     final passages = SpeechPassages(text);
