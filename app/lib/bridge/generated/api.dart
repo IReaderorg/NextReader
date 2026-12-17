@@ -6,6 +6,7 @@
 import 'data/restore.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
+import 'domain/linked.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -149,3 +150,32 @@ Future<void> markAsRead({
   index: index,
   value: value,
 );
+
+Future<BookSummary> linkSourceBook({
+  required String db,
+  required LinkedDetails details,
+}) => RustLib.instance.api.crateApiLinkSourceBook(db: db, details: details);
+
+Future<LinkedDetails?> linkedBook({required String db, required int id}) =>
+    RustLib.instance.api.crateApiLinkedBook(db: db, id: id);
+
+Future<Uint32List> linkedIds({required String db}) =>
+    RustLib.instance.api.crateApiLinkedIds(db: db);
+
+Future<void> storeDownload({
+  required String db,
+  required int id,
+  required String url,
+  required String text,
+}) => RustLib.instance.api.crateApiStoreDownload(
+  db: db,
+  id: id,
+  url: url,
+  text: text,
+);
+
+Future<void> evictDownload({
+  required String db,
+  required int id,
+  required String url,
+}) => RustLib.instance.api.crateApiEvictDownload(db: db, id: id, url: url);

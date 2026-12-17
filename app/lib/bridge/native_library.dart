@@ -5,14 +5,17 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+import '../features/downloads/domain/linked_library.dart';
 import '../features/library/domain/library.dart';
+import '../features/sources/domain/source.dart';
+import 'generated/domain/linked.dart' as linked;
 import 'generated/api.dart' as api;
 import 'generated/domain.dart' as wire;
 import 'generated/frb_generated.dart';
 
 LibraryRepository createLibrary() => NativeLibrary();
 
-class NativeLibrary implements LibraryRepository {
+class NativeLibrary implements LibraryRepository, LinkedLibrary {
   NativeLibrary({this.database});
   final String? database;
   static Future<void>? _initialized;
@@ -54,6 +57,59 @@ class NativeLibrary implements LibraryRepository {
     favorite: value.favorite,
     lastRead: value.lastRead,
   );
+
+  @override
+  Future<Book> linkSource(String sourceId, BookDetails details) async => _book(
+    await api.linkSourceBook(
+      db: await _db,
+      details: linked.LinkedDetails(
+        sourceId: sourceId,
+        bookUrl: details.book.url.toString(),
+        title: details.book.title,
+        author: details.book.author,
+        synopsis: details.summary,
+        chapters: [
+          for (final chapter in details.chapters)
+            linked.LinkedChapter(
+              title: chapter.title,
+              url: chapter.url.toString(),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Future<LinkedBook?> linkedBook(int id) async {
+    final saved = await api.linkedBook(db: await _db, id: id);
+    if (saved == null) return null;
+    return (
+      sourceId: saved.sourceId,
+      details: (
+        book: (
+          title: saved.title,
+          author: saved.author,
+          url: Uri.parse(saved.bookUrl),
+        ),
+        summary: saved.synopsis,
+        chapters: List<RemoteChapter>.unmodifiable([
+          for (final chapter in saved.chapters)
+            (title: chapter.title, url: Uri.parse(chapter.url)),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Future<List<int>> linkedIds() async => api.linkedIds(db: await _db);
+
+  @override
+  Future<void> storeDownload(int id, Uri url, String text) async =>
+      api.storeDownload(db: await _db, id: id, url: url.toString(), text: text);
+
+  @override
+  Future<void> evictDownload(int id, Uri url) async =>
+      api.evictDownload(db: await _db, id: id, url: url.toString());
 
   @override
   Future<List<ChapterActivity>> activity({

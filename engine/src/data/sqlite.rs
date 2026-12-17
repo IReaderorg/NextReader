@@ -28,6 +28,12 @@ const FIELDS: &str =
     (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0),
     (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1) FROM books";
 
+pub(super) fn by_digest(conn: &Connection, digest: &[u8]) -> rusqlite::Result<BookSummary> {
+    conn.query_row(&format!("{FIELDS} WHERE digest=?"), [digest], summary)
+}
+
+const SCHEMA_VERSION: u32 = 4;
+
 // Two first-time openers can both hold a read lock when switching to WAL.
 // SQLite can report a failed lock upgrade before its normal busy timeout.
 fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
@@ -61,10 +67,10 @@ impl SqliteLibrary {
         let version: u32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db_error)?;
-        if version > 3 {
+        if version > SCHEMA_VERSION {
             return Err("This library requires a newer NextReader version.".into());
         }
-        if version < 3 {
+        if version < SCHEMA_VERSION {
             if version == 0 {
                 enable_wal(&conn).map_err(db_error)?;
             }
@@ -84,6 +90,10 @@ impl SqliteLibrary {
             }
             if current < 3 {
                 txn.execute_batch(include_str!("activity.sql"))
+                    .map_err(db_error)?;
+            }
+            if current < 4 {
+                txn.execute_batch(include_str!("linked.sql"))
                     .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
@@ -110,9 +120,7 @@ impl LibraryRepository for SqliteLibrary {
                     .map_err(db_error)?;
             }
         }
-        let result = txn
-            .query_row(&format!("{FIELDS} WHERE digest=?"), [digest], summary)
-            .map_err(db_error)?;
+        let result = by_digest(&txn, digest).map_err(db_error)?;
         txn.commit().map_err(db_error)?;
         Ok(result)
     }

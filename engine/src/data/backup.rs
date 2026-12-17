@@ -1,10 +1,12 @@
 //! Portable data records. An archive never contains executable SQL or a database.
+use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
     LINK_COLLECTION, RestoreReport, legacy_digest, preview_library, table_exists,
 };
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::book_digest;
+use crate::domain::linked::{chapter_key, validate_book, validate_text};
 use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
 use prost::Message;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -13,6 +15,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 
 const MAGIC: &[u8] = b"NextReader\x1a\x01";
+const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
 const MAX_EXPANDED: usize = 160 * MIB;
@@ -74,6 +77,47 @@ struct BackupBook {
     collections: Vec<u32>,
     #[prost(message, optional, tag = "11")]
     source: Option<SourceBook>,
+    #[prost(message, optional, tag = "12")]
+    link: Option<BackupLink>,
+}
+
+#[derive(Message)]
+struct BackupLink {
+    #[prost(string, tag = "1")]
+    source_id: String,
+    #[prost(string, tag = "2")]
+    book_url: String,
+    #[prost(string, tag = "3")]
+    synopsis: String,
+}
+
+impl BackupLink {
+    fn validate(&self, book: &BackupBook, chapters: &[BackupChapter]) -> Result<[u8; 32], String> {
+        let origin = validate_book(
+            &self.source_id,
+            &self.book_url,
+            &book.title,
+            &book.author,
+            &self.synopsis,
+            chapters.len(),
+        )?;
+        if origin.as_str() != self.book_url {
+            return Err(INVALID.into());
+        }
+        let mut keys = HashSet::new();
+        for chapter in chapters {
+            let url = chapter.link_url.as_deref().ok_or(INVALID)?;
+            if chapter_key(&origin, &chapter.title, url)? != url || !keys.insert(url) {
+                return Err(INVALID.into());
+            }
+            if chapter.available {
+                validate_text(&chapter.body)?;
+            } else if !chapter.body.is_empty() {
+                return Err(INVALID.into());
+            }
+        }
+        Ok(linked_digest(&self.source_id, &self.book_url))
+    }
 }
 
 #[derive(Message)]
@@ -94,6 +138,8 @@ struct BackupChapter {
     added_at: f64,
     #[prost(double, tag = "8")]
     visited_at: f64,
+    #[prost(string, optional, tag = "9")]
+    link_url: Option<String>,
 }
 
 #[derive(Message)]
@@ -167,7 +213,8 @@ struct SourceChapter {
 
 impl BackupBook {
     fn validate(&self, chapters: &[BackupChapter]) -> Result<(), String> {
-        if self.title.trim().is_empty()
+        if self.link.is_some() && self.source.is_some()
+            || self.title.trim().is_empty()
             || self.count as usize != chapters.len()
             || self.chapter >= self.count
             || !(0.0..=1.0).contains(&self.progress)
@@ -175,7 +222,9 @@ impl BackupBook {
             || self.last_read < 0.0
             || self.cover.as_ref().is_some_and(|c| c.len() > 8 * MIB)
             || chapters.iter().any(|c| {
-                !c.added_at.is_finite()
+                c.link_url.is_some() != self.link.is_some()
+                    || c.source.is_some() != self.source.is_some()
+                    || !c.added_at.is_finite()
                     || c.added_at < 0.0
                     || !c.visited_at.is_finite()
                     || c.visited_at < 0.0
@@ -183,7 +232,9 @@ impl BackupBook {
         {
             return Err(INVALID.into());
         }
-        let digest = if let Some(source) = &self.source {
+        let digest = if let Some(link) = &self.link {
+            link.validate(self, chapters)?
+        } else if let Some(source) = &self.source {
             source.validate()?;
             let mut keys = HashSet::new();
             for c in chapters {
@@ -199,9 +250,6 @@ impl BackupBook {
             }
             legacy_digest(source.id, &source.key)
         } else {
-            if chapters.iter().any(|c| c.source.is_some()) {
-                return Err(INVALID.into());
-            }
             book_digest(
                 &self.title,
                 &self.author,
@@ -291,8 +339,16 @@ struct Snapshot {
 pub fn export(db: &str) -> Result<Vec<u8>, String> {
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
+    // Keep older readers compatible when there are no linked books. They must
+    // reject an archive with source links instead of losing its URL identities.
+    let linked: bool = txn
+        .query_row("SELECT EXISTS(SELECT 1 FROM linked_books)", [], |r| {
+            r.get(0)
+        })
+        .map_err(db_error)?;
+    let magic = if linked { LINKED_MAGIC } else { MAGIC };
     let mut out = Frames {
-        stream: GzEncoder::new(MAGIC.to_vec(), Compression::fast()),
+        stream: GzEncoder::new(magic.to_vec(), Compression::fast()),
         remaining: MAX_EXPANDED,
     };
     write_snapshot(&txn, &mut out)?;
@@ -386,19 +442,22 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
     };
     let mut books = conn
         .prepare(
-            "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover
-         FROM books ORDER BY id",
+            "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover,
+                    source_id,book_url,synopsis FROM books
+             LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
     let mut pages = conn
         .prepare(if legacy {
             "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at,
-                chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress
-         FROM chapters LEFT JOIN legacy_chapters USING(book_id,ordinal)
-         WHERE book_id=? ORDER BY ordinal"
+                    chapter_url,chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress
+             FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
+             LEFT JOIN legacy_chapters USING(book_id,ordinal)
+             WHERE book_id=? ORDER BY ordinal"
         } else {
-            "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at
-         FROM chapters WHERE book_id=? ORDER BY ordinal"
+            "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at,chapter_url
+             FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
+             WHERE book_id=? ORDER BY ordinal"
         })
         .map_err(db_error)?;
     let rows = books
@@ -417,6 +476,14 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                     cover: r.get(9)?,
                     collections: Vec::new(),
                     source: None,
+                    link: match r.get(10)? {
+                        Some(source_id) => Some(BackupLink {
+                            source_id,
+                            book_url: r.get(11)?,
+                            synopsis: r.get(12)?,
+                        }),
+                        None => None,
+                    },
                 },
             ))
         })
@@ -443,12 +510,12 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
             .query_map([id], |r| {
                 let source = if book.source.is_some() {
                     Some(SourceChapter {
-                        key: r.get(8)?,
-                        order: r.get(9)?,
-                        number: r.get(10)?,
-                        page: r.get(11)?,
-                        last_read: r.get(12)?,
-                        progress: r.get(13)?,
+                        key: r.get(9)?,
+                        order: r.get(10)?,
+                        number: r.get(11)?,
+                        page: r.get(12)?,
+                        last_read: r.get(13)?,
+                        progress: r.get(14)?,
                     })
                 } else {
                     None
@@ -463,6 +530,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                         was_read: r.get(5)?,
                         added_at: r.get(6)?,
                         visited_at: r.get(7)?,
+                        link_url: r.get(8)?,
                         source,
                     },
                 ))
@@ -490,7 +558,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     }
     let mut magic = [0u8; MAGIC.len()];
     file.read_exact(&mut magic).map_err(|_| INVALID)?;
-    if magic != MAGIC {
+    if magic != MAGIC && magic != LINKED_MAGIC {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
     let input = BufReader::new(file.take((MAX_FILE + 1 - MAGIC.len()) as u64));
@@ -542,6 +610,9 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         book.validate(&chapters)?;
         books.push((book, chapters));
     }
+    if (magic == LINKED_MAGIC) != books.iter().any(|(book, _)| book.link.is_some()) {
+        return Err(INVALID.into());
+    }
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || frames.stream.get_ref().get_ref().limit() == 0
@@ -586,6 +657,14 @@ fn insert(
     if let Some(source) = &book.source {
         source.save(conn, Some(id))?;
     }
+    if let Some(link) = &book.link {
+        conn.prepare_cached(INSERT_LINK)?.execute(params![
+            id,
+            link.source_id,
+            link.book_url,
+            link.synopsis
+        ])?;
+    }
     let mut link = conn.prepare_cached(LINK_COLLECTION)?;
     for category in &book.collections {
         link.execute(params![id, collections[category]])?;
@@ -610,6 +689,10 @@ fn insert(
                 "UPDATE chapters SET added_at=0,visited_at=? WHERE book_id=? AND ordinal=?",
             )?
             .execute(params![chapter.visited_at, id, i as u32])?;
+        }
+        if let Some(url) = &chapter.link_url {
+            conn.prepare_cached(INSERT_CHAPTER_LINK)?
+                .execute(params![id, i as u32, url])?;
         }
         if let Some(source) = &chapter.source {
             conn.prepare_cached(INSERT_SOURCE_CHAPTER)?

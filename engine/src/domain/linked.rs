@@ -1,0 +1,166 @@
+//! Stable identities for reviewed source books. This layer never fetches URLs.
+use super::BookSummary;
+use std::collections::HashSet;
+use url::Url;
+
+pub(crate) const MAX_CHAPTERS: usize = 10_000;
+const BAD_URL: &str =
+    "Use a public HTTPS link on the same source without credentials or fragments.";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedChapter {
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedDetails {
+    pub source_id: String,
+    pub book_url: String,
+    pub title: String,
+    pub author: String,
+    pub synopsis: String,
+    pub chapters: Vec<LinkedChapter>,
+}
+
+pub trait LinkedRepository {
+    fn upsert(&mut self, details: &LinkedDetails) -> Result<BookSummary, String>;
+    fn linked_details(&mut self, id: u32) -> Result<Option<LinkedDetails>, String>;
+    fn linked_ids(&mut self) -> Result<Vec<u32>, String>;
+    fn set_download(&mut self, id: u32, url: &str, text: Option<&str>) -> Result<(), String>;
+}
+
+fn public_domain(host: &str) -> bool {
+    let Some((_, suffix)) = host.rsplit_once('.') else {
+        return false;
+    };
+    host.len() <= 253
+        && (2..=63).contains(&suffix.len())
+        && suffix.bytes().all(|b| b.is_ascii_lowercase())
+        && !matches!(suffix, "internal" | "local" | "localhost" | "home" | "lan")
+        && host.split('.').all(|part| {
+            !part.is_empty()
+                && part.len() <= 63
+                && !part.starts_with('-')
+                && !part.ends_with('-')
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+fn parse_url(raw: &str) -> Result<Url, String> {
+    if raw.len() > 4096
+        || raw.contains('\\')
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+        || !raw
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https://"))
+        || raw[8..]
+            .split(['/', '?', '#'])
+            .next()
+            .is_none_or(|authority| authority.is_empty() || authority.contains('@'))
+    {
+        return Err(BAD_URL.into());
+    }
+    let url = Url::parse(raw).map_err(|_| BAD_URL)?;
+    if url.scheme() != "https"
+        || url.port_or_known_default() != Some(443)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || !url.domain().is_some_and(public_domain)
+        || url.as_str().len() > 4096
+    {
+        return Err(BAD_URL.into());
+    }
+    Ok(url)
+}
+
+pub(crate) fn validate_book(
+    source_id: &str,
+    book_url: &str,
+    title: &str,
+    author: &str,
+    synopsis: &str,
+    count: usize,
+) -> Result<Url, String> {
+    if source_id.is_empty()
+        || source_id.len() > 512
+        || source_id
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("Invalid source identifier.".into());
+    }
+    if title.trim().is_empty()
+        || title.len() > 4096
+        || author.len() > 4096
+        || synopsis.len() > 64 * 1024
+        || [title, author, synopsis].iter().any(|s| s.contains('\0'))
+    {
+        return Err("Invalid source book metadata.".into());
+    }
+    check_count(count)?;
+    parse_url(book_url)
+}
+
+pub(crate) fn check_count(count: usize) -> Result<(), String> {
+    if !(1..=MAX_CHAPTERS).contains(&count) {
+        return Err("A source book needs between 1 and 10,000 chapters.".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn chapter_key(book: &Url, title: &str, raw: &str) -> Result<String, String> {
+    if title.trim().is_empty() || title.len() > 2048 || title.contains('\0') {
+        return Err("Invalid chapter title.".into());
+    }
+    let url = parse_url(raw)?;
+    if url.origin() != book.origin() {
+        return Err(BAD_URL.into());
+    }
+    Ok(url.into())
+}
+
+/// Keep the first title for duplicate links in a source's table of contents.
+pub fn link_book(
+    repo: &mut impl LinkedRepository,
+    mut details: LinkedDetails,
+) -> Result<BookSummary, String> {
+    let book = validate_book(
+        &details.source_id,
+        &details.book_url,
+        &details.title,
+        &details.author,
+        &details.synopsis,
+        details.chapters.len(),
+    )?;
+    let mut unique = HashSet::new();
+    for chapter in &mut details.chapters {
+        chapter.url = chapter_key(&book, &chapter.title, &chapter.url)?;
+    }
+    details
+        .chapters
+        .retain(|chapter| unique.insert(chapter.url.clone()));
+    details.book_url = book.into();
+    repo.upsert(&details)
+}
+pub(crate) fn validate_text(text: &str) -> Result<(), String> {
+    if text.len() > 8 * 1024 * 1024 || text.trim().is_empty() || text.contains('\0') {
+        return Err("A downloaded chapter must contain readable text up to 8 MiB.".into());
+    }
+    Ok(())
+}
+
+pub fn save_download(
+    repo: &mut impl LinkedRepository,
+    id: u32,
+    url: &str,
+    text: &str,
+) -> Result<(), String> {
+    validate_text(text)?;
+    repo.set_download(id, parse_url(url)?.as_str(), Some(text))
+}
+
+pub fn evict_download(repo: &mut impl LinkedRepository, id: u32, url: &str) -> Result<(), String> {
+    repo.set_download(id, parse_url(url)?.as_str(), None)
+}

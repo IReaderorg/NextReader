@@ -1,0 +1,178 @@
+//! Linked source keys live beside the existing shelf and chapter data.
+use super::restore::INSERT_CHAPTER;
+use super::sqlite::{SqliteLibrary, by_digest, db_error};
+use crate::domain::{
+    BookSummary,
+    linked::{LinkedChapter, LinkedDetails, LinkedRepository, check_count},
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+
+pub fn open(db: &str) -> Result<impl LinkedRepository + use<>, String> {
+    SqliteLibrary::open(db)
+}
+
+pub(super) fn linked_digest(source_id: &str, book_url: &str) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(b"nextreader/linked/v1\0")
+        .chain_update((source_id.len() as u64).to_be_bytes())
+        .chain_update(source_id.as_bytes())
+        .chain_update(book_url.as_bytes())
+        .finalize()
+        .into()
+}
+
+pub(super) const INSERT_LINK: &str =
+    "INSERT INTO linked_books(book_id,source_id,book_url,synopsis) VALUES(?,?,?,?)";
+pub(super) const INSERT_CHAPTER_LINK: &str =
+    "INSERT INTO linked_chapters(book_id,ordinal,chapter_url) VALUES(?,?,?)";
+
+fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Result<(), String> {
+    let mut query = conn
+        .prepare("SELECT chapter_url,ordinal FROM linked_chapters WHERE book_id=?")
+        .map_err(db_error)?;
+    let existing = query
+        .query_map([id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
+        })
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<HashMap<_, _>>>()
+        .map_err(db_error)?;
+    let count = existing.len()
+        + chapters
+            .iter()
+            .filter(|c| !existing.contains_key(&c.url))
+            .count();
+    check_count(count)?;
+    let mut update = conn
+        .prepare("UPDATE chapters SET title=?1 WHERE book_id=?2 AND ordinal=?3 AND title<>?1")
+        .map_err(db_error)?;
+    let mut insert = conn.prepare(INSERT_CHAPTER).map_err(db_error)?;
+    let mut link = conn.prepare(INSERT_CHAPTER_LINK).map_err(db_error)?;
+    let mut next = existing.len() as u32;
+    for chapter in chapters {
+        if let Some(ordinal) = existing.get(&chapter.url) {
+            update
+                .execute(params![chapter.title, id, ordinal])
+                .map_err(db_error)?;
+        } else {
+            insert
+                .execute(params![id, next, chapter.title, "", 0, 0, 0, 0, 0])
+                .map_err(db_error)?;
+            link.execute(params![id, next, chapter.url])
+                .map_err(db_error)?;
+            next += 1;
+        }
+    }
+    conn.execute(
+        "UPDATE books SET chapter_count=? WHERE id=?",
+        params![next, id],
+    )
+    .map_err(db_error)?;
+    Ok(())
+}
+
+impl LinkedRepository for SqliteLibrary {
+    fn upsert(&mut self, details: &LinkedDetails) -> Result<BookSummary, String> {
+        let digest = linked_digest(&details.source_id, &details.book_url);
+        // Recheck identity and chapter count under the same lock as every insertion.
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let existing: Option<u32> = tx
+            .query_row(
+                "SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?",
+                params![details.source_id, details.book_url],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let id = if let Some(id) = existing {
+            tx.execute(
+                "UPDATE books SET title=?, author=? WHERE id=?",
+                params![details.title, details.author, id],
+            )
+            .map_err(db_error)?;
+            tx.execute(
+                "UPDATE linked_books SET synopsis=? WHERE book_id=?",
+                params![details.synopsis, id],
+            )
+            .map_err(db_error)?;
+            id
+        } else {
+            let id:u32=tx.query_row(
+                "INSERT INTO books(digest,title,author,chapter_count) VALUES(?,?,?,?) RETURNING id",
+                params![&digest[..],details.title,details.author,details.chapters.len() as u32],
+                |r|r.get(0)).map_err(db_error)?;
+            tx.execute(
+                INSERT_LINK,
+                params![id, details.source_id, details.book_url, details.synopsis],
+            )
+            .map_err(db_error)?;
+            id
+        };
+        append_chapters(&tx, id, &details.chapters)?;
+        let summary = by_digest(&tx, &digest).map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
+        Ok(summary)
+    }
+
+    fn linked_details(&mut self, id: u32) -> Result<Option<LinkedDetails>, String> {
+        let txn = self.connection().transaction().map_err(db_error)?;
+        let mut result = txn
+            .query_row(
+                "SELECT source_id,book_url,title,author,synopsis FROM linked_books
+             JOIN books ON id=book_id WHERE book_id=?",
+                [id],
+                |r| {
+                    Ok(LinkedDetails {
+                        source_id: r.get(0)?,
+                        book_url: r.get(1)?,
+                        title: r.get(2)?,
+                        author: r.get(3)?,
+                        synopsis: r.get(4)?,
+                        chapters: Vec::new(),
+                    })
+                },
+            )
+            .optional()
+            .map_err(db_error)?;
+        if let Some(book) = result.as_mut() {
+            book.chapters=txn.prepare(
+                "SELECT title,chapter_url FROM chapters JOIN linked_chapters USING(book_id,ordinal)
+                 WHERE book_id=? ORDER BY ordinal").map_err(db_error)?
+                .query_map([id],|r|Ok(LinkedChapter{title:r.get(0)?,url:r.get(1)?})).map_err(db_error)?
+                .collect::<rusqlite::Result<_>>().map_err(db_error)?;
+        }
+        txn.commit().map_err(db_error)?;
+        Ok(result)
+    }
+    fn linked_ids(&mut self) -> Result<Vec<u32>, String> {
+        self.connection()
+            .prepare("SELECT book_id FROM linked_books ORDER BY book_id")
+            .map_err(db_error)?
+            .query_map([], |r| r.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)
+    }
+
+    fn set_download(&mut self, id: u32, url: &str, text: Option<&str>) -> Result<(), String> {
+        // Never accept a caller-provided ordinal. Only a URL already linked to this
+        // book can become available. The update changes no reading or activity state.
+        let count = self
+            .connection()
+            .execute(
+                "UPDATE chapters SET body=?1,available=?2 WHERE book_id=?3 AND ordinal=(
+             SELECT ordinal FROM linked_chapters WHERE book_id=?3 AND chapter_url=?4)",
+                params![text.unwrap_or_default(), text.is_some(), id, url],
+            )
+            .map_err(db_error)?;
+        if count != 1 {
+            return Err("This chapter is no longer linked to this book.".into());
+        }
+        Ok(())
+    }
+}

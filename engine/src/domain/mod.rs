@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod linked;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chapter {
     pub title: String,

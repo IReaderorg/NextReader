@@ -516,3 +516,57 @@ fn v1_library_upgrade_and_export_retain_known_history_without_inventing_addition
         assert!(api::categories(library).expect("collections").is_empty());
     }
 }
+
+#[test]
+fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity() {
+    use nextreader_engine::{
+        data::linked::open,
+        domain::linked::{LinkedChapter, LinkedDetails, link_book},
+    };
+    let (_tmp, db, path, target) = fixture();
+    let book = LinkedDetails {
+        title: "Remote".into(),
+        author: "Reader".into(),
+        synopsis: "Metadata only".into(),
+        source_id: "source-old".into(),
+        book_url: "https://books.example/novel".into(),
+        chapters: [1, 2]
+            .map(|n| LinkedChapter {
+                title: format!("Part {n}"),
+                url: format!("https://books.example/{n}"),
+            })
+            .to_vec(),
+    };
+    link_book(&mut open(&db).expect("open"), book).expect("link");
+    seed(&db, "Local story.");
+    let valid = export(&db).expect("mixed local and remote");
+    assert_eq!(valid[MAGIC.len() - 1], 2);
+    std::fs::write(&path, &valid).expect("original");
+    let preview = restore(&target, &path, false).expect("review");
+    assert_eq!((preview.added, preview.unavailable), (2, 2));
+    let raw = frames(&valid);
+    for (before, after) in [
+        ("https://books.example/2", "https://other.example/2"),
+        ("https://books.example/2", "https://books.example/1"),
+        ("https://books.example/2", "https://books.example/#"),
+        ("source-old", "source-new"),
+    ] {
+        let mut forged = raw.clone();
+        let offset = raw
+            .windows(before.len())
+            .position(|chunk| chunk == before.as_bytes())
+            .expect("test data");
+        forged[offset..offset + before.len()].copy_from_slice(after.as_bytes());
+        // Recompute the gzip checksum so these must fail domain-level checks.
+        let mut changed = encode_frames(&forged);
+        changed[MAGIC.len() - 1] = 2;
+        std::fs::write(&path, changed).expect("tampered file");
+        for apply in [false, true] {
+            assert!(restore(&target, &path, apply).is_err());
+            assert!(!std::path::Path::new(&target).exists());
+        }
+    }
+    std::fs::write(&path, encode_frames(&raw)).expect("v2 content disguised as v1");
+    assert!(restore(&target, &path, true).is_err());
+    assert!(!std::path::Path::new(&target).exists());
+}

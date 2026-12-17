@@ -47,4 +47,56 @@ void main() {
     expect(restored.progress, .5);
     expect((await destination.contents(restored.id)).last.bookmarked, isTrue);
   });
+
+  testWidgets('source updates preserve previously downloaded chapters by URL', (
+    tester,
+  ) async {
+    final dir = await Directory.systemTemp.createTemp('nextreader-linked-');
+    addTearDown(() => dir.delete(recursive: true));
+    final db = '${dir.path}/library.sqlite3';
+    final native = NativeLibrary(database: db);
+    final url = Uri.parse('https://fiction.example.org/river/');
+    final book = (title: 'River', author: 'Author', url: url);
+    final first = (title: 'Spring', url: url.resolve('spring'));
+    final second = (title: 'Summer', url: url.resolve('summer'));
+    final source = '-8910629616352283624';
+    final saved = await native.linkSource(source, (
+      book: book,
+      summary: 'Seasons',
+      chapters: [first],
+    ));
+    expect(saved.downloaded, 0);
+    await native.storeDownload(saved.id, first.url, 'Rain and clouds.');
+    await native.position(saved.id, 0, 0.6);
+    await native.bookmark(saved.id, 0, true);
+    final reopened = NativeLibrary(database: db);
+    final refreshed = await reopened.linkSource(source, (
+      book: book,
+      summary: 'Seasons',
+      chapters: [second, first],
+    ));
+    expect(refreshed.id, saved.id);
+    expect(await reopened.linkedIds(), [saved.id]);
+    final linked = (await reopened.linkedBook(saved.id))!;
+    expect(linked.sourceId, source);
+    expect(linked.details.book, book);
+    expect(linked.details.chapters, [first, second]);
+    expect(refreshed.progress, 0.6);
+    expect((await reopened.read(saved.id, 0)).text, 'Rain and clouds.');
+    expect((await reopened.contents(saved.id)).last.available, isFalse);
+    final archive = File('${dir.path}/linked.nrb');
+    await archive.writeAsBytes(await reopened.backupBytes());
+    final restored = NativeLibrary(database: '${dir.path}/restored.sqlite3');
+    await restored.restorePath(archive.path, (plan) async => plan.added == 1);
+    final id = (await restored.linkedIds()).single;
+    expect((await restored.linkedBook(id))!.details.chapters, [first, second]);
+    expect((await restored.read(id, 0)).text, 'Rain and clouds.');
+    await restored.evictDownload(id, first.url);
+    final evicted = (await restored.contents(id)).first;
+    expect(evicted.available, isFalse);
+    expect(evicted.bookmarked, isTrue);
+    expect((await restored.books()).single.progress, 0.6);
+    await restored.remove(id);
+    expect(await restored.linkedIds(), isEmpty);
+  });
 }

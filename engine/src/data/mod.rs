@@ -3,6 +3,7 @@ pub mod backup;
 mod categories;
 pub mod epub;
 pub mod legacy;
+pub mod linked;
 pub(crate) mod local;
 mod pdf;
 pub mod restore;

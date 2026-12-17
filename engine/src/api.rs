@@ -116,3 +116,25 @@ pub fn clear_history(db: String, id: Option<u32>) -> Result<(), String> {
 pub fn mark_as_read(db: String, id: u32, index: u32, value: bool) -> Result<(), String> {
     SqliteLibrary::open(&db)?.mark_as_read(id, index, value)
 }
+
+use crate::domain::linked::{self, LinkedDetails, LinkedRepository};
+
+pub fn link_source_book(db: String, details: LinkedDetails) -> Result<BookSummary, String> {
+    linked::link_book(&mut crate::data::linked::open(&db)?, details)
+}
+
+pub fn linked_book(db: String, id: u32) -> Result<Option<LinkedDetails>, String> {
+    crate::data::linked::open(&db)?.linked_details(id)
+}
+
+pub fn linked_ids(db: String) -> Result<Vec<u32>, String> {
+    crate::data::linked::open(&db)?.linked_ids()
+}
+
+pub fn store_download(db: String, id: u32, url: String, text: String) -> Result<(), String> {
+    linked::save_download(&mut crate::data::linked::open(&db)?, id, &url, &text)
+}
+
+pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
+    linked::evict_download(&mut crate::data::linked::open(&db)?, id, &url)
+}
