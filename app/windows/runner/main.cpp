@@ -1,9 +1,12 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <roapi.h>
 
 #include "flutter_window.h"
 #include "utils.h"
+
+static int RunNextReader();
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -13,10 +16,16 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
-  // Initialize COM, so that it is available for use in the library and/or
-  // plugins.
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  // Set up the UI apartment for Flutter plugins and Windows system speech.
+  if (FAILED(::RoInitialize(RO_INIT_SINGLETHREADED))) {
+    return EXIT_FAILURE;
+  }
+  const int result = RunNextReader();
+  ::RoUninitialize();
+  return result;
+}
 
+static int RunNextReader() {
   flutter::DartProject project(L"data");
 
   std::vector<std::string> command_line_arguments =
@@ -38,6 +47,5 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
   return EXIT_SUCCESS;
 }

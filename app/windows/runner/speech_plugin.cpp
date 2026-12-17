@@ -1,0 +1,127 @@
+#include "speech_plugin.h"
+
+#include <flutter/event_stream_handler_functions.h>
+#include <flutter/standard_method_codec.h>
+
+#include <stdexcept>
+#include <utility>
+
+namespace nextreader {
+namespace {
+using Value = flutter::EncodableValue;
+using Map = flutter::EncodableMap;
+using StreamError = std::unique_ptr<flutter::StreamHandlerError<Value>>;
+
+template <typename T>
+const T* Find(const Map& options, const char* key) {
+  const auto it = options.find(Value(key));
+  if (it == options.end()) return nullptr;
+  const auto* value = std::get_if<T>(&it->second);
+  if (!value) throw std::invalid_argument("Invalid speech argument.");
+  return value;
+}
+
+template <typename T>
+std::optional<T> Option(const Map& options, const char* key) {
+  if (const auto* value = Find<T>(options, key)) return *value;
+  return std::nullopt;
+}
+
+const std::string& Required(const Map& options, const char* key) {
+  if (const auto* value = Find<std::string>(options, key)) return *value;
+  throw std::invalid_argument("Incomplete speech request.");
+}
+}  // namespace
+
+SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger)
+    : commands_(messenger, "dev.nextreader.app/speech",
+                &flutter::StandardMethodCodec::GetInstance()),
+      events_(messenger, "dev.nextreader.app/speech/state",
+              &flutter::StandardMethodCodec::GetInstance()),
+      engine_(window, [this](const SpeechState& state) { Publish(state); }) {
+  commands_.SetMethodCallHandler(
+      [this](const flutter::MethodCall<Value>& call,
+             std::unique_ptr<flutter::MethodResult<Value>> result) {
+        try {
+          if (Dispatch(call)) {
+            result->Success();
+          } else {
+            result->NotImplemented();
+          }
+        } catch (const std::invalid_argument& error) {
+          result->Error("invalid_argument", error.what());
+        } catch (...) {
+          engine_.Control(SpeechCommand::stop);
+          result->Error("speech_unavailable",
+                        "Windows speech is unavailable. Check your installed voices.");
+        }
+      });
+  events_.SetStreamHandler(std::make_unique<flutter::StreamHandlerFunctions<Value>>(
+      [this](const Value*, std::unique_ptr<flutter::EventSink<Value>>&& sink) -> StreamError {
+        sink_ = std::move(sink);
+        engine_.Listen();
+        return nullptr;
+      },
+      [this](const Value*) -> StreamError {
+        // The speech sheet can close while the chapter keeps playing.
+        sink_.reset();
+        return nullptr;
+      }));
+}
+
+SpeechPlugin::~SpeechPlugin() {
+  events_.SetStreamHandler(nullptr);
+  commands_.SetMethodCallHandler(nullptr);
+}
+
+bool SpeechPlugin::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) noexcept {
+  return engine_.HandleMessage(message, wparam, lparam);
+}
+
+bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
+  const auto& name = call.method_name();
+  if (name == "start" || name == "configure") {
+    const auto* options = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+    if (!options) throw std::invalid_argument("Expected speech arguments.");
+    if (name == "start") {
+      engine_.Start(Required(*options, "id"), Required(*options, "title"),
+                    Required(*options, "text"));
+    } else {
+      engine_.Configure(Option<double>(*options, "rate"), Option<double>(*options, "pitch"),
+                        Option<std::string>(*options, "voice"), Option<int>(*options, "minutes"));
+    }
+    return true;
+  }
+  static const std::map<std::string, SpeechCommand> controls = {
+      {"pause", SpeechCommand::pause}, {"resume", SpeechCommand::resume},
+      {"previous", SpeechCommand::previous}, {"next", SpeechCommand::next},
+      {"stop", SpeechCommand::stop}};
+  const auto it = controls.find(name);
+  if (it == controls.end()) return false;
+  engine_.Control(it->second);
+  return true;
+}
+
+void SpeechPlugin::Publish(const SpeechState& state) {
+  if (!sink_) return;
+  Map voices;
+  for (const auto& [id, name] : state.voices) {
+    voices.emplace(Value(id), Value(name));
+  }
+  Map event = {
+      {Value("phase"), Value(state.phase)},
+      {Value("title"), Value(state.title)},
+      {Value("voice"), Value(state.voice)},
+      {Value("voices"), Value(std::move(voices))},
+      {Value("rate"), Value(state.rate)},
+      {Value("pitch"), Value(state.pitch)},
+      {Value("progress"), Value(state.progress)},
+      {Value("canPrevious"), Value(state.can_previous)},
+      {Value("canNext"), Value(state.can_next)},
+      {Value("minutes"), Value(state.minutes)}};
+  if (!state.chapter_id.empty()) event.emplace(Value("id"), Value(state.chapter_id));
+  if (!state.error.empty()) event.emplace(Value("error"), Value(state.error));
+  sink_->Success(Value(std::move(event)));
+}
+
+}  // namespace nextreader

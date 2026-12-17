@@ -1,0 +1,104 @@
+#include "../speech_plugin.h"
+
+#include <flutter/method_result_functions.h>
+#include <flutter/standard_method_codec.h>
+#include <roapi.h>
+
+#include <cassert>
+#include <iostream>
+#include <utility>
+
+namespace {
+using Value = flutter::EncodableValue;
+using Map = flutter::EncodableMap;
+const auto& codec = flutter::StandardMethodCodec::GetInstance();
+constexpr char kCommands[] = "dev.nextreader.app/speech";
+constexpr char kEvents[] = "dev.nextreader.app/speech/state";
+
+// Exercise the real plugin and Flutter's binary method codec without a view.
+class Messenger : public flutter::BinaryMessenger {
+ public:
+  void SetMessageHandler(const std::string& name,
+                         flutter::BinaryMessageHandler handler) override {
+    if (handler) {
+      handlers[name] = std::move(handler);
+    } else {
+      handlers.erase(name);
+    }
+  }
+
+  void Send(const std::string& name, const uint8_t* bytes, size_t size,
+            flutter::BinaryReply) const override {
+    assert(name == kEvents);
+    flutter::MethodResultFunctions<> response(
+        [&](const Value* event) {
+          assert(event);
+          state = std::get<Map>(*event);
+          ++received;
+        }, nullptr, nullptr);
+    assert(codec.DecodeAndProcessResponseEnvelope(bytes, size, &response));
+  }
+
+  std::string Call(const std::string& channel, const std::string& method,
+                   Map args = {}) {
+    auto message = codec.EncodeMethodCall(
+        flutter::MethodCall<>(method, std::make_unique<Value>(std::move(args))));
+    assert(message);
+    std::string outcome = "pending";
+    handlers.at(channel)(message->data(), message->size(),
+        [&](const uint8_t* bytes, size_t size) {
+          if (!size) {
+            outcome = "unknown";
+            return;
+          }
+          flutter::MethodResultFunctions<> response(
+              [&](const Value*) { outcome = "ok"; },
+              [&](const std::string& code, const std::string&, const Value*) {
+                outcome = code;
+              }, nullptr);
+          assert(codec.DecodeAndProcessResponseEnvelope(bytes, size, &response));
+        });
+    return outcome;
+  }
+
+  std::map<std::string, flutter::BinaryMessageHandler> handlers;
+  mutable Map state;
+  mutable int received = 0;
+};
+}  // namespace
+
+int main() {
+  _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+  SetErrorMode(SEM_NOGPFAULTERRORBOX);
+  assert(SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED)));
+  Messenger host;
+  {
+    nextreader::SpeechPlugin plugin(nullptr, &host);
+    assert(host.Call(kEvents, "listen") == "ok");
+    assert(host.received == 1);
+    assert(std::get<std::string>(host.state.at(Value("phase"))) == "idle");
+    assert(!host.state.count(Value("id")) && !host.state.count(Value("error")));
+    const auto& voices = std::get<Map>(host.state.at(Value("voices")));
+    assert(!voices.empty());
+    assert(host.Call(kCommands, "configure",
+                     {{Value("rate"), Value(1.2)}, {Value("pitch"), Value(.9)},
+                      {Value("minutes"), Value(15)}}) == "ok");
+    assert(std::get<double>(host.state.at(Value("rate"))) == 1.2);
+    assert(std::get<double>(host.state.at(Value("pitch"))) == .9);
+    assert(std::get<int>(host.state.at(Value("minutes"))) == 15);
+    assert(host.Call(kCommands, "configure",
+                     {{Value("rate"), Value(50.)}}) == "invalid_argument");
+    assert(host.Call(kCommands, "start", {{Value("id"), Value("1")}}) ==
+           "invalid_argument");
+    assert(host.Call(kCommands, "unknown") == "unknown");
+    assert(host.Call(kEvents, "cancel") == "ok");
+    const int delivered = host.received;
+    assert(host.Call(kCommands, "stop") == "ok");
+    assert(host.received == delivered);
+    assert(host.Call(kEvents, "listen") == "ok");
+    assert(std::get<int>(host.state.at(Value("minutes"))) == 0);
+  }
+  assert(host.handlers.empty());
+  RoUninitialize();
+  std::cout << "Windows speech Flutter method and event channels passed\n";
+}

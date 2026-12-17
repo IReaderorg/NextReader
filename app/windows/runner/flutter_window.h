@@ -8,7 +8,11 @@
 
 #include "win32_window.h"
 
-// A window that does nothing but host a Flutter view.
+namespace nextreader {
+class SpeechPlugin;
+}
+
+// Native window hosting the Flutter view and the system speech adapter.
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
@@ -28,6 +32,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<nextreader::SpeechPlugin> speech_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -1,0 +1,75 @@
+#include "../speech_engine.h"
+
+#include <roapi.h>
+#include <cassert>
+#include <iostream>
+
+namespace {
+nextreader::SpeechEngine* speech = nullptr;
+LRESULT CALLBACK Process(HWND window, UINT message, WPARAM w, LPARAM l) {
+  if (speech && speech->HandleMessage(message, w, l)) return 0;
+  return DefWindowProc(window, message, w, l);
+}
+}  // namespace
+
+int main() {
+  _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+  SetErrorMode(SEM_NOGPFAULTERRORBOX);
+  assert(SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED)));
+  WNDCLASS klass{};
+  klass.lpfnWndProc = Process;
+  klass.hInstance = GetModuleHandle(nullptr);
+  klass.lpszClassName = L"NextReaderSpeechTest";
+  assert(RegisterClass(&klass));
+  HWND window = CreateWindow(klass.lpszClassName, L"", 0, 0, 0, 0, 0,
+                             HWND_MESSAGE, nullptr, klass.hInstance, nullptr);
+  assert(window);
+  {
+    nextreader::SpeechState state;
+    bool heard = false;
+    bool advanced = false;
+    nextreader::SpeechEngine engine(window,
+      [&](const nextreader::SpeechState& next) {
+        state = next;
+        heard |= next.phase == "speaking";
+        advanced |= next.can_previous;
+      }, true);  // Muted. Do not route system media keys in a smoke test.
+    speech = &engine;
+    engine.Listen();
+    if (state.voices.empty()) {
+      std::cerr << "No speech voices available: " << state.error << '\n';
+      return 2;
+    }
+    engine.Configure(1.2, .9, state.voices.begin()->first, 5);
+    assert(state.pitch == .9 && state.rate == 1.2 && state.minutes == 5);
+    engine.Start("chapter", "NextReader", "Welcome.\nSecond paragraph.");
+    engine.Control(nextreader::SpeechCommand::pause);
+    assert(state.phase == "paused");
+    engine.Control(nextreader::SpeechCommand::next);
+    assert(state.can_previous && !state.can_next);
+    engine.Control(nextreader::SpeechCommand::previous);
+    assert(!state.can_previous && state.can_next);
+    advanced = false;  // Verify playback itself advances to the second paragraph.
+    engine.Control(nextreader::SpeechCommand::resume);
+    const auto deadline = GetTickCount64() + 25000;
+    MSG event;
+    while (state.phase != "idle" && state.phase != "failed" && GetTickCount64() < deadline) {
+      if (PeekMessage(&event, nullptr, 0, 0, PM_REMOVE)) {
+        DispatchMessage(&event);
+      } else {
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+      }
+    }
+    if (!state.error.empty()) std::cerr << state.error << '\n';
+    assert(heard && advanced && state.phase == "idle");
+    engine.Start("old", "Slow", "An interrupted chapter.");
+    engine.Configure(.5, 2., state.voices.rbegin()->first, 0);
+    engine.Start("new", "Next", "A replacement chapter.");
+    engine.Control(nextreader::SpeechCommand::stop);
+    assert(state.phase == "idle" && state.chapter_id.empty());
+    speech = nullptr;
+  }
+  DestroyWindow(window);
+  RoUninitialize();
+  std::cout << "Muted WinRT playback, transport and cancellation passed\n";
+}
