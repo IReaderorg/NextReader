@@ -2,6 +2,8 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 import 'madara.dart';
+import 'full.dart';
+import 'regional.dart';
 import 'public.dart';
 import 'standalone.dart';
 import 'mtl.dart';
@@ -10,6 +12,20 @@ import 'readwn.dart';
 
 /// Extract an inert candidate only from a reviewed site's designated field.
 Uri? listingCover(Source source, Element item, Uri page) {
+  if (source is FullSource) {
+    return _image(source, page, item.querySelector(source.listImage), const [
+      'src',
+    ]);
+  }
+  if (source is RegionalSource) {
+    return source.listImage.isEmpty
+        ? null
+        : _image(source, page, item.querySelector(source.listImage), const [
+            'data-src',
+            'data-lazy-src',
+            'src',
+          ]);
+  }
   if (source is PublicSource) {
     return _image(source, page, item.querySelector(source.listImage), const [
       'src',
@@ -43,6 +59,19 @@ Uri? listingCover(Source source, Element item, Uri page) {
 }
 
 Uri? detailCover(Source source, Document doc, Uri page) {
+  if (source is FullSource) {
+    return _image(source, page, doc.querySelector(source.detailImage), const [
+      'src',
+    ]);
+  }
+  if (source is RegionalSource) {
+    return _image(source, page, doc.querySelector(source.detailImage), const [
+      'data-src',
+      'data-lazy-src',
+      'src',
+      'content',
+    ]);
+  }
   if (source is PublicSource) {
     return _image(
       source,

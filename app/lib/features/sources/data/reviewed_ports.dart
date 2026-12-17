@@ -1,5 +1,7 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/full.dart';
+import 'ports/regional.dart';
 import 'ports/public.dart';
 import 'ports/standalone.dart';
 import 'ports/mtl.dart';
@@ -53,6 +55,8 @@ Source? reviewedPort(ExtensionListing entry) {
           AllNovelSource.reviewed(entry) ??
           WbNovelSource.reviewed(entry) ??
           PublicSource.reviewed(entry) ??
+          RegionalSource.reviewed(entry) ??
+          FullSource.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
   };
 }
@@ -132,7 +136,9 @@ Map<String, String> requestHeaders(Source? source) {
     return const {};
   }
   if (approved is MadaraSource) return approved.headers;
-  if (approved is MtlSource) return approved.headers;
+  if (approved is MtlSource || approved is FullSource && approved.counted) {
+    return pixelHeaders(approved.base);
+  }
   // SourceFactory.requestBuilder defaults, with reviewed desktop overrides.
   const mobile =
       'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.71 Mobile Safari/537.36';

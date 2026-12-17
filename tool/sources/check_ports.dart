@@ -9,6 +9,40 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/multisrc/madara/arnovel/src/ireader/arnovel/ArNovel.kt':
+      '63770738bf78a74cb56dd09920bd1ad44b096463',
+  'sources/multisrc/madara/main/src/ireader/madara/MadaraNovelArchive.kt':
+      '2d6c6d742554199c24d28518d2d8c7d566b1166a',
+  'sources/multisrc/madara/translatinotaku/src/ireader/translatinotaku/TranslatinOtaku.kt':
+      'eccd9a48c75f0df653e3ff3904e633e9ca501c3c',
+  'sources/en/allnovelfull/build.gradle.kts':
+      'cbbf859d0e89a369b3fbb1379f6b75e36d0a68c0',
+  'sources/en/allnovelfull/main/src/ireader/allnovelfull/AllNovelFull.kt':
+      '1142514bee561c60e72ece85e77781c7cdd271d8',
+  'sources/en/novelfull/build.gradle.kts':
+      '60d020a9171add153cc24b7f882349fab6dcf391',
+  'sources/en/novelfull/main/src/ireader/novelfull/NovelFull.kt':
+      '23398480a86fb5a34c7d36db5f6094cb51b3c32e',
+  'sources/ar/rewayahfans/build.gradle.kts':
+      '443edf94bc639d1e1081c09383ec089c2cbc3bbc',
+  'sources/ar/rewayahfans/main/src/ireader/rewayahfans/Rewayahfans.kt':
+      '8c6651b447e34962b3998c98fcdd8fc9e64052b8',
+  'sources/ar/rewayatfans/build.gradle.kts':
+      'fcf3951e4fcad8cecc1a33dfcf616f94f543df85',
+  'sources/ar/rewayatfans/main/src/ireader/rewayatfans/Rewayatfans.kt':
+      '1f27f4f1b7e8f8f8a9ede168b46540583ac042c7',
+  'sources/en/leafstudio/build.gradle.kts':
+      '9cf20df036d3777242b881b64dc50a6a16527a96',
+  'sources/en/leafstudio/main/src/ireader/leafstudio/LeafStudio.kt':
+      '15dfe8a554df1aef517e0151dfce7612fb4fb2f3',
+  'sources/en/novelhall/build.gradle.kts':
+      'a1c05073c058a6c8527806a078719bb49083b70c',
+  'sources/en/novelhall/main/src/ireader/novelhall/NovelHall.kt':
+      '0fb5f9274a1a28d00c8432f0226a5b5cb849eed4',
+  'sources/ru/jaomix/build.gradle.kts':
+      '02094cef473a4dc5fbad86c71d19a2dfce22a3ac',
+  'sources/ru/jaomix/main/src/ireader/jaomix/Jaomix.kt':
+      '687e6fc82ebb67f64278b021f85a413b200e39f3',
   'sources/en/coolnovel/build.gradle.kts':
       'd8732142cfe9adc6a70763a53231d994a07bc6b7',
   'sources/en/coolnovel/main/src/ireader/daonovel/CoolNovel.kt':
@@ -192,6 +226,15 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.arnovel.ar': 0,
+  'ireader.translatinotaku.en': 0,
+  'ireader.allnovelfull.en': 0,
+  'ireader.novelfull.en': 0,
+  'ireader.jaomix.ru': 0,
+  'ireader.leafstudio.en': 0,
+  'ireader.novelhall.en': 0,
+  'ireader.rewayahfans.ar': 0,
+  'ireader.rewayatfans.ar': 0,
   'ireader.indowebnovel.in': 0,
   'ireader.chireads.fr': 0,
   'ireader.coolnovel.en': 0,
@@ -269,6 +312,64 @@ Future<String> _git(List<String> args) async {
   return (result.stdout as String).trim();
 }
 
+// The 104-entry baseline was fixed at the 61-edition milestone. Each row
+// must remain pinned to the native snapshot, even when it becomes installable.
+void _checkInventory(SourceBatch review) {
+  final docs = File.fromUri(
+    Platform.script.resolve('../../docs/source-ports.md'),
+  ).readAsLinesSync();
+  const totals = {
+    'Opt-in': 12,
+    'Media': 21,
+    'Origin': 2,
+    'Protected': 1,
+    'Books': 3,
+    'Text': 11,
+    'Individual': 54,
+  };
+  final counts = <String, int>{};
+  final ready = review.sources.map((s) => s.edition!.packageName).toSet();
+  final preview = review.extensions.map((e) => e.packageName).toSet();
+  final all = {
+    for (final e in [
+      ...review.extensions,
+      ...review.sources.map((s) => s.edition!),
+    ])
+      e.packageName: e,
+  };
+  final seen = <String>{};
+  for (final line in docs.skipWhile(
+    (line) => line != '<!-- native-inventory -->',
+  )) {
+    if (line == '<!-- end-native-inventory -->') break;
+    if (!line.startsWith('| `ireader.')) continue;
+    final fields = line
+        .split('|')
+        .map((s) => s.replaceAll('`', '').trim())
+        .toList();
+    if (fields.length != 7) throw StateError('Malformed inventory row.');
+    final pkg = fields[1], group = fields[4];
+    final item = all[pkg];
+    if (item == null ||
+        item.version != fields[2] ||
+        item.id != fields[3] ||
+        item.adult != (group == 'Opt-in') ||
+        !totals.containsKey(group) ||
+        fields[5] != (ready.contains(pkg) ? 'Reviewed' : 'Preview') ||
+        !seen.add(pkg)) {
+      throw StateError('Recheck inventory identity or status for $pkg.');
+    }
+    counts.update(group, (n) => n + 1, ifAbsent: () => 1);
+  }
+  if (seen.length != 104 ||
+      !seen.containsAll(preview) ||
+      totals.entries.any((e) => counts[e.key] != e.value)) {
+    throw StateError(
+      'Recheck the 104 native inventory entries and their statuses.',
+    );
+  }
+}
+
 Future<void> main(List<String> arguments) async {
   if (arguments.isNotEmpty &&
       (arguments.length != 1 || arguments.single != '--live')) {
@@ -296,8 +397,9 @@ Future<void> main(List<String> arguments) async {
       'Index coverage changed. Review supported and unavailable editions.',
     );
   }
+  _checkInventory(review);
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 46 ||
+  if (ordered.length != 52 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {

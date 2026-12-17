@@ -1,10 +1,28 @@
 part of '../html_catalog.dart';
 
-typedef _ChapterPage = ({List<RemoteChapter> chapters, Uri? next});
+typedef _ChapterPage = ({List<RemoteChapter> chapters, Uri? next, int? total});
 
 _ChapterPage _firstChapterPage(Document doc, Source source, Uri book) {
   if (source is ReadWnSource) {
-    return (chapters: source.numbered(doc, book), next: null);
+    return (chapters: source.numbered(doc, book), next: null, total: null);
+  }
+  if (source is FullSource) {
+    if (book.hasQuery) {
+      throw const SourceFailure('Unexpected book query.');
+    }
+    if (source.counted) {
+      return (
+        chapters: const [],
+        next: book.replace(query: 'page=1'),
+        total: source.pageCount(doc),
+      );
+    }
+    final page = _chapterPage(doc, source.chapters, book, book);
+    return (
+      chapters: page.chapters,
+      next: source.nextPage(doc, book, 1, null),
+      total: null,
+    );
   }
   final remote = switch (source) {
     PublicSource() => source.chapterArchive(doc),
@@ -12,13 +30,13 @@ _ChapterPage _firstChapterPage(Document doc, Source source, Uri book) {
     FreeWebNovel() => source.pageUrl(book, 1),
     _ => null,
   };
-  if (remote != null) return (chapters: const [], next: remote);
+  if (remote != null) return (chapters: const [], next: remote, total: null);
   if (source.toc case final selector?) {
     final url = _href(doc.querySelector(selector), book);
     if (url == null) {
       throw const SourceFailure('Cannot open this table of contents.');
     }
-    return (chapters: const [], next: url);
+    return (chapters: const [], next: url, total: null);
   }
   return _chapterPage(doc, source.chapters, book, book);
 }
@@ -46,7 +64,7 @@ Future<List<RemoteChapter>> _collectChapters(
   if (chapterId != null &&
       post != null &&
       (source is MadaraSource || source is PublicSource)) {
-    final attempts = source is MadaraSource
+    final attempts = source is MadaraSource && !source.pathForm
         ? const [false, true]
         : const [false];
     for (final alternate in attempts) {
@@ -65,9 +83,10 @@ Future<List<RemoteChapter>> _collectChapters(
   };
   final visited = {url};
   var next = initial.next;
-  int? totalPages;
+  var totalPages = initial.total;
   while (next != null && visited.add(next)) {
-    if (visited.length > (source is FreeWebNovel ? 33 : 32)) {
+    if (visited.length >
+        (source is FreeWebNovel || totalPages != null ? 33 : 32)) {
       throw const SourceFailure('The chapter list exceeds the 32-page limit.');
     }
     final pageUrl = next;
@@ -95,15 +114,23 @@ Future<List<RemoteChapter>> _collectChapters(
           total: data.total,
         );
       }
-      final parsed = _chapterPage(
-        html.parse(htmlPage),
-        source.chapters,
-        pageUrl,
-        url,
-      );
-      return (chapters: parsed.chapters, next: parsed.next, total: null);
+      final doc = html.parse(htmlPage);
+      final parsed = _chapterPage(doc, source.chapters, pageUrl, url);
+      if (source is FullSource) {
+        final n = int.parse(pageUrl.queryParameters['page']!);
+        if (source.counted && parsed.chapters.isEmpty) {
+          throw const SourceFailure('An expected chapter page was empty.');
+        }
+        return (
+          chapters: parsed.chapters,
+          next: source.nextPage(doc, url, n, totalPages),
+          total: totalPages,
+        );
+      }
+      return parsed;
     });
     totalPages = page.total;
+    final previous = chapters.length;
     for (final chapter in page.chapters) {
       if (source is FreeWebNovel && chapters.containsKey(chapter.url)) {
         throw const SourceFailure(
@@ -114,6 +141,12 @@ Future<List<RemoteChapter>> _collectChapters(
     }
     if (chapters.length > 10000) {
       throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+    }
+    if (source is FullSource && previous == chapters.length) {
+      if (source.counted) {
+        throw const SourceFailure('Repeated chapter page.');
+      }
+      break;
     }
     next = page.next;
   }
@@ -136,11 +169,13 @@ _ChapterPage _chapterPage(
   final items = <Uri, RemoteChapter>{};
   final root = book.path.endsWith('/') ? book.path : '${book.path}/';
   for (final item in doc.querySelectorAll(rules.items)) {
+    if (rules is MadaraChapters && rules.locked(item)) continue;
     final url = rules is PawLinks
         ? rules.linkFor(item, base)
         : _link(item, rules.link, base);
     if (url == null) continue;
-    if (rules.nextWithinBook != null &&
+    if ((rules.nextWithinBook != null ||
+            rules is MadaraChapters && rules.scoped) &&
         (!url.path.startsWith(root) || url.path == root)) {
       continue;
     }
@@ -174,6 +209,7 @@ _ChapterPage _chapterPage(
       : _href(doc.querySelector(selector), base);
   return (
     chapters: items.values.toList(),
+    total: null,
     next: next != null && next.path.startsWith('${root}page/') ? next : null,
   );
 }

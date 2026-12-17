@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 61 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 23 use the [additional text rules](#additional-text-editions) below. The other 104 entries, including all 12 flagged adult editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 70 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 32 use the [additional text rules](#additional-text-editions) below. The other 95 entries, including all 12 flagged adult editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -82,6 +82,15 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.royalroad.en` | 2.3 | `7901266723452589635` | `www.royalroad.com` | RoyalRoad |
 | `ireader.scribblehub.en` | 2.4 | `1532879115917586894` | `www.scribblehub.com` | ScribbleHub |
 | `ireader.webnovelsite.en` | 2.2 | `9209566972422369682` | `webnovel.site` | WebNovelSite |
+| `ireader.allnovelfull.en` | 2.4 | `3273374795580060030` | `novgo.net` | AllNovelFull |
+| `ireader.arnovel.ar` | 2.6 | `3293873882157672578` | `ar-no.com` | ArNovel |
+| `ireader.jaomix.ru` | 2.1 | `6614572977670855607` | `jaomix.ru` | Jaomix |
+| `ireader.leafstudio.en` | 2.1 | `1363176977577976580` | `leafstudio.site` | LeafStudio |
+| `ireader.novelfull.en` | 2.9 | `1811616907726599068` | `novelfull.com` | NovelFull |
+| `ireader.novelhall.en` | 2.1 | `8288303759567562418` | `novelhall.com` | NovelHall |
+| `ireader.rewayahfans.ar` | 2.5 | `3980836936578107254` | `rewayahfans.net` | Rewayahfans |
+| `ireader.rewayatfans.ar` | 2.3 | `3083109954792853783` | `rewayatfans.com` | Rewayatfans |
+| `ireader.translatinotaku.en` | 2.1 | `7147657071576330951` | `translatinotaku.net` | TranslatinOtaku |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -93,24 +102,154 @@ The installed rules ship with NextReader. A catalog entry must match the package
 - **Pawread** reads a literal root-relative link from a chapter item. It never executes an event handler.
 - **NovelTop1Net** uses the page's numeric ID to load chapter links. **ScribbleHub** submits a fixed releases form for a numeric series ID. **WebNovelSite** posts only to the chapter-list endpoint under a validated novel, book or series slug. Neither form follows redirects.
 
+- **LeafStudio** selects public chapters. **Jaomix** and **NovelHall** extract bylines in the source language. **Rewayatfans** and **Rewayahfans** use separate Arabic archive rules and preserve links in document order.
+- **AllNovelFull** follows the next link only when it points to the same book's next page. **NovelFull** reads the site's zero-based final page number. Both stop after 32 chapter pages.
+- **ArNovel** and **TranslatinOtaku** load the book's own chapter endpoint. Their POST path accepts only reviewed route names and a single book slug. The parser skips rows marked as locked or premium. TranslatinOtaku also requires each chapter link to be inside the book's URL.
+
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
 ## Listing choices
 
-46 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
+52 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
 
 | Rules | Default | Other lists |
 | --- | --- | --- |
-| Madara | Latest | Alphabetical, trending, most viewed |
+| Madara and ArNovel | Latest | Alphabetical, trending, most viewed |
 | FreeWebNovel | Latest | Popular, new novels |
 | MTL | Latest | Popular |
 | WbNovel and WebNovelSite | Latest | Trending, new, most viewed, rating |
 | CoolNovel | Latest | Popular, new |
 | RoyalRoad | Latest updates | Trending, best rated, popular, complete, weekly popular, new releases, rising stars, Writathon |
-| ScribbleHub | Popular | Latest |
+| ScribbleHub and AllNovelFull | Popular | Latest |
+| NovelFull | Latest | Popular |
+| Jaomix | Weekly popular | Alphabetical, latest, new, most viewed |
+| Rewayatfans and Rewayahfans | Latest | Completed |
 
 The upstream Madara template maps New back to Latest and spells its rating value `raing`. Both choices are withheld until the upstream behavior can be verified.
 
 ## Verification
 
 The [upstream Madara template](https://github.com/IReaderorg/IReader-extensions/blob/758284b5800ddfc1e03d328786596d6c969a7171/sources/multisrc/madara/main/src/ireader/madara/Madara.kt), source declarations and generator inputs are pinned by Git blob ID in `tool/sources/check_ports.dart`. Run the [offline checks](extension-compatibility.md#attribution-and-verification) from `app`. They compare the published index to the exact allowlist and exercise browse, search, details, chapter forms and text extraction against synthetic responses for every entry. No live site availability is implied.
+
+## Native inventory after the 61-edition milestone
+
+The table follows the 104 remaining editions at commit `16d48e0`. The group records the review work identified then. The status follows the current code and is checked against the publisher index by the offline verifier.
+
+| Review group | Editions | Work involved |
+| --- | --- | --- |
+| Text | 11 | Implement site-specific public text rules, paged chapter lists and JSON decoding. |
+| Opt-in | 12 | Preserve the publisher's explicit-content marker. Check user settings before installation, discovery or refresh. Each edition also requires a separate adapter review. |
+| Media | 21 | Check manga-oriented and mixed-media variants for a usable text path. Image-only material needs a reader that preserves the original sequence. |
+| Origin | 2 | The full chapter list requires a second API host outside the original site grant. |
+| Protected | 1 | Verify a publisher-supported delivery path for public chapters. Protected delivery is outside the text adapter. |
+| Books | 3 | Implement catalog-specific browsing, authorized file downloads and import into the local reader. |
+| Individual | 54 | Review each site's custom listing, pagination, reader commands and response format. Some need sign-in, illustrations, additional origins or a browser. The inventory alone does not establish availability. |
+
+<!-- native-inventory -->
+| Package | Version | Published ID | Review group | Current status |
+| --- | --- | --- | --- | --- |
+| `ireader.gutenberg.en` | 2.4 | `8923715634821007` | Books | Preview |
+| `ireader.internetarchive.en` | 2.1 | `6705451448575376165` | Books | Preview |
+| `ireader.standardebooks.en` | 2.1 | `3721845692038715349` | Books | Preview |
+| `ireader.arabnovels.ar` | 2.2 | `7557029473695664746` | Individual | Preview |
+| `ireader.azorafly.ar` | 2.2 | `3640178312467147131` | Individual | Preview |
+| `ireader.fenrir.en` | 2.11 | `1971001510155696709` | Individual | Preview |
+| `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | Individual | Preview |
+| `ireader.fictionzone.en` | 2.3 | `6938628683888032691` | Individual | Preview |
+| `ireader.galaxynovels.ar` | 2.11 | `764266148474396018` | Individual | Preview |
+| `ireader.genesisstudio.en` | 2.2 | `8503963922947879196` | Individual | Preview |
+| `ireader.golden.ar` | 2.3 | `8229659245461031498` | Individual | Preview |
+| `ireader.ixdzs8.zh` | 2.1 | `4971005133293838533` | Individual | Preview |
+| `ireader.kakuyomu.jp` | 2.2 | `1867775413125979803` | Individual | Preview |
+| `ireader.kaystranslations.en` | 2.1 | `6907172317408571137` | Individual | Preview |
+| `ireader.kolnovel.ar` | 2.7 | `1070515268391361388` | Individual | Preview |
+| `ireader.lightnovelsme.en` | 2.7 | `6348192593570527696` | Individual | Preview |
+| `ireader.linovels.ar` | 2.2 | `7135525296328281035` | Individual | Preview |
+| `ireader.lnmtl.en` | 2.2 | `5475081638229100683` | Individual | Preview |
+| `ireader.lunox.en` | 2.1 | `6459012212363382280` | Individual | Preview |
+| `ireader.markazriwayat.ar` | 2.7 | `1441955874798897327` | Individual | Preview |
+| `ireader.mknov.ar` | 2.2 | `6954602463131438295` | Individual | Preview |
+| `ireader.mtlarabic.ar` | 2.3 | `773701570674721233` | Individual | Preview |
+| `ireader.mvlempyr.en` | 2.1 | `1545118809145757900` | Individual | Preview |
+| `ireader.neobook.ru` | 2.1 | `6785142598411740077` | Individual | Preview |
+| `ireader.novebo.tu` | 2.2 | `33619062789468770` | Individual | Preview |
+| `ireader.novel543.zh` | 2.1 | `4061570483653548699` | Individual | Preview |
+| `ireader.novelarab.ar` | 2.3 | `3940288497625517554` | Individual | Preview |
+| `ireader.novelfire.en` | 2.23 | `7165539527173321330` | Individual | Preview |
+| `ireader.novelgecesi.tu` | 2.2 | `525740147206608797` | Individual | Preview |
+| `ireader.novelight.en` | 2.1 | `4811723336535255643` | Individual | Preview |
+| `ireader.novelonline.en` | 2.2 | `8534783734268209516` | Individual | Preview |
+| `ireader.novelparadise.ar` | 2.11 | `7351326936191662005` | Individual | Preview |
+| `ireader.novelsonline.en` | 2.1 | `3828938891924570401` | Individual | Preview |
+| `ireader.noveltime.ar` | 2.3 | `5671794839356442001` | Individual | Preview |
+| `ireader.novelupdates.en` | 2.5 | `1332093254752367666` | Individual | Preview |
+| `ireader.procomicpro.ar` | 2.1 | `4864989315006513282` | Individual | Preview |
+| `ireader.quanben.zh` | 2.1 | `4712328156844803272` | Individual | Preview |
+| `ireader.ranobes.en` | 2.12 | `7992304614005451099` | Individual | Preview |
+| `ireader.ranobes.ru` | 2.3 | `2142278276308964093` | Individual | Preview |
+| `ireader.realmnovel.ar` | 2.6 | `9155405429017944360` | Individual | Preview |
+| `ireader.rewayatclub.ar` | 2.4 | `4602960474598733624` | Individual | Preview |
+| `ireader.riwyat.ar` | 2.14 | `3911602848528027929` | Individual | Preview |
+| `ireader.riwyatarab.ar` | 2.2 | `1682990838750578678` | Individual | Preview |
+| `ireader.seanovel.ar` | 2.3 | `7953088418839296694` | Individual | Preview |
+| `ireader.shu69.zh` | 2.1 | `3737326052029995756` | Individual | Preview |
+| `ireader.storyseedling.en` | 2.3 | `1923878708529299131` | Individual | Preview |
+| `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | Individual | Preview |
+| `ireader.syosetu.jp` | 2.3 | `1623191477460641191` | Individual | Preview |
+| `ireader.uaranobeclub.uk` | 2.1 | `5998737044107821420` | Individual | Preview |
+| `ireader.webnovel.en` | 2.2 | `2969574715769350777` | Individual | Preview |
+| `ireader.webnovelcom.en` | 2.9 | `1917247548522700447` | Individual | Preview |
+| `ireader.wnmtl.en` | 2.6 | `4763782515108004706` | Individual | Preview |
+| `ireader.wtrlab.en` | 2.3 | `7279785898999559336` | Individual | Preview |
+| `ireader.wuxiaclick.en` | 2.2 | `8205328871368913707` | Individual | Preview |
+| `ireader.wuxiaworld.en` | 2.4 | `6540843430852844328` | Individual | Preview |
+| `ireader.wuxiaworldsite.en` | 2.11 | `2450173456282426491` | Individual | Preview |
+| `ireader.wuxiaworldsiteco.en` | 2.9 | `1109443794350718243` | Individual | Preview |
+| `ireader.aquamanga.en` | 2.1 | `7096257385081747430` | Media | Preview |
+| `ireader.beautymanga.en` | 2.1 | `4579929140463516569` | Media | Preview |
+| `ireader.bestmanga.ru` | 2.1 | `6233473423796565229` | Media | Preview |
+| `ireader.coffeemanga.en` | 2.1 | `2150231233849325841` | Media | Preview |
+| `ireader.freemanga.en` | 2.1 | `3301001850560585422` | Media | Preview |
+| `ireader.harimanga.en` | 2.1 | `4088566215115473619` | Media | Preview |
+| `ireader.hizomanga.ar` | 2.5 | `3299958336217533379` | Media | Preview |
+| `ireader.isekaiscan.en` | 2.1 | `8770617315736214500` | Media | Preview |
+| `ireader.isekaiscaneu.en` | 2.1 | `2976569478403619124` | Media | Preview |
+| `ireader.kingmanga.en` | 2.1 | `399125517012908249` | Media | Preview |
+| `ireader.kissmanga.en` | 2.1 | `6198485597827155087` | Media | Preview |
+| `ireader.mangaread.en` | 2.1 | `8869272433642887003` | Media | Preview |
+| `ireader.mangarockteam.en` | 2.1 | `2124041555315976431` | Media | Preview |
+| `ireader.mangarosie.en` | 2.1 | `4327493825260308651` | Media | Preview |
+| `ireader.mangatx.en` | 2.1 | `3274683761704614629` | Media | Preview |
+| `ireader.mangaweebs.en` | 2.1 | `9068601967331760813` | Media | Preview |
+| `ireader.manhwachilllove.en` | 2.1 | `3710336805327480363` | Media | Preview |
+| `ireader.noobchan.en` | 2.1 | `8944393533938007909` | Media | Preview |
+| `ireader.pianmanga.en` | 2.1 | `3867197648922517218` | Media | Preview |
+| `ireader.toonily.en` | 2.1 | `5190569675461947007` | Media | Preview |
+| `ireader.zinmanga.en` | 2.1 | `5990114708086767078` | Media | Preview |
+| `ireader.archiveofourown.en` | 2.8 | `4202601623907093252` | Opt-in | Preview |
+| `ireader.fenrirscans.tu` | 2.1 | `3038477531460102180` | Opt-in | Preview |
+| `ireader.libgen.en` | 2.6 | `8146321774592308271` | Opt-in | Preview |
+| `ireader.lnmakineceviri.tu` | 2.1 | `3506103318696633667` | Opt-in | Preview |
+| `ireader.novelbin.en` | 2.4 | `1876355330276701201` | Opt-in | Preview |
+| `ireader.novelokur.tu` | 2.1 | `7538357009551148185` | Opt-in | Preview |
+| `ireader.novelshub.en` | 2.3 | `7287878848577420054` | Opt-in | Preview |
+| `ireader.readnovelfull.en` | 2.4 | `2528364313208007455` | Opt-in | Preview |
+| `ireader.tsundoku.pt` | 2.1 | `4543668598314739675` | Opt-in | Preview |
+| `ireader.tunovelaligera.es` | 2.1 | `948400227371517555` | Opt-in | Preview |
+| `ireader.turkcenoveloku.tu` | 2.1 | `6453212616850156491` | Opt-in | Preview |
+| `ireader.zelluloza.ru` | 2.1 | `7207524452353150991` | Opt-in | Preview |
+| `ireader.novelbuddy.en` | 2.12 | `1260875580122894435` | Origin | Preview |
+| `ireader.novelfullme.en` | 2.4 | `7539536711637595421` | Origin | Preview |
+| `ireader.noveldex.en` | 2.15 | `7550046916586684998` | Protected | Preview |
+| `ireader.allnovelfull.en` | 2.4 | `3273374795580060030` | Text | Reviewed |
+| `ireader.arnovel.ar` | 2.6 | `3293873882157672578` | Text | Reviewed |
+| `ireader.brightnovels.en` | 2.1 | `5063535590230494450` | Text | Preview |
+| `ireader.jaomix.ru` | 2.1 | `6614572977670855607` | Text | Reviewed |
+| `ireader.leafstudio.en` | 2.1 | `1363176977577976580` | Text | Reviewed |
+| `ireader.novelfull.en` | 2.9 | `1811616907726599068` | Text | Reviewed |
+| `ireader.novelhall.en` | 2.1 | `8288303759567562418` | Text | Reviewed |
+| `ireader.rewayahfans.ar` | 2.5 | `3980836936578107254` | Text | Reviewed |
+| `ireader.rewayatfans.ar` | 2.3 | `3083109954792853783` | Text | Reviewed |
+| `ireader.translatinotaku.en` | 2.1 | `7147657071576330951` | Text | Reviewed |
+| `ireader.wattpad.en` | 2.1 | `4553407678232489809` | Text | Preview |
+<!-- end-native-inventory -->

@@ -36,14 +36,19 @@ class AttributeCatalog extends CatalogRules {
     String link, {
     this.attribute = 'title',
     this.maxPage,
+    this.first,
     String? titleSelector,
   }) : super(url, items, titleSelector ?? link, link, null);
   final String? attribute;
+  final String? first;
   final int? maxPage;
   @override
   String request(String query, int page) {
     if (page < 1 || maxPage != null && page > maxPage!) {
       throw const SourceFailure('Outside the supported page range.');
+    }
+    if (first != null && page == 1) {
+      return first!.replaceAll('{query}', Uri.encodeComponent(query));
     }
     return super.request(query, page);
   }

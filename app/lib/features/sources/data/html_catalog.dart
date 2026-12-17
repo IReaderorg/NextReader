@@ -3,6 +3,8 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/full.dart';
+import 'ports/regional.dart';
 import 'ports/public.dart';
 import 'ports/standalone.dart';
 import 'ports/mtl.dart';
@@ -93,13 +95,28 @@ class HtmlCatalog implements OrderedCatalog {
       final filter = rules.localSearch ? query.trim().toLowerCase() : '';
       for (final item
           in doc.querySelectorAll(rules.items).take(rules.resultLimit)) {
-        final url = _link(item, rules.link, base);
-        final title = _label(
+        final url =
+            _link(item, rules.link, base) ??
+            (source is RegionalSource ? source.mediaLink(item) : null);
+        var title = _label(
           item,
           rules.title,
           rules is AttributeCatalog ? rules.attribute : null,
         );
+        if (title.isEmpty &&
+            source is RegionalSource &&
+            source.name == 'Rewayahfans' &&
+            url != null) {
+          final pieces = url.pathSegments.where((s) => s.isNotEmpty);
+          if (pieces.isNotEmpty) title = pieces.last.replaceAll('-', ' ');
+        }
         if (filter.isNotEmpty && !title.toLowerCase().contains(filter)) {
+          continue;
+        }
+        if (source is MadaraSource &&
+            source.scoped &&
+            url != null &&
+            !url.path.startsWith('/novel/')) {
           continue;
         }
         if (url != null && title.isNotEmpty) {
@@ -130,21 +147,28 @@ class HtmlCatalog implements OrderedCatalog {
       final doc = html.parse(raw);
       // Read the inert numeric field before sanitizing away input elements.
       final chapterId = switch (source) {
-        MadaraSource() => source.chapterId(doc),
+        MadaraSource() => source.chapterId(doc, url),
         AllNovelSource() => source.novelId(doc, url),
         PublicSource() => source.postToken(url),
         _ => null,
       };
-      final summary = source.summary == null ? '' : _text(doc, source.summary!);
+      if (source is MadaraSource && source.scoped) {
+        for (final extra in doc.querySelectorAll(
+          '.wp-biographia-container-around, .code-block, ul[id^=lcp_], a[href*=capitulo-]',
+        )) {
+          extra.remove();
+        }
+      }
+      var summary = source.summary == null ? '' : _text(doc, source.summary!);
+      if (source is RegionalSource) summary = source.description(doc, summary);
       final cover = detailCover(source, doc, url);
       final info = _metadata(doc, book, source.details, summary);
-      final metadata = source is MadaraSource
-          ? (
-              title: info.title,
-              author: source.author(doc, info.author),
-              url: info.url,
-            )
-          : info;
+      final author = switch (source) {
+        MadaraSource() => source.author(doc, info.author),
+        RegionalSource() => source.author(doc, info.author),
+        _ => info.author,
+      };
+      final metadata = (title: info.title, author: author, url: info.url);
       return (
         metadata,
         summary,
@@ -175,6 +199,11 @@ class HtmlCatalog implements OrderedCatalog {
     );
     return worker(() {
       final doc = html.parse(raw);
+      if (source is RegionalSource && source.name == 'Jaomix') {
+        for (final ad in doc.querySelectorAll('div.adblock-service')) {
+          ad.remove();
+        }
+      }
       if (source is PublicSource && source.name == 'RoyalRoad') {
         for (final ad in doc.querySelectorAll('ins')) {
           ad.remove();

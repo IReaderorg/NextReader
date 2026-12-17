@@ -7,6 +7,20 @@ import 'site.dart';
 // IReader-extensions repov2, 13c305b1. Use published IDs even where the
 // implementation's internal ID or display capitalization differs.
 const _sites = {
+  'ireader.arnovel.ar': PortSite(
+    '3293873882157672578',
+    'ArNovel',
+    'ar',
+    6,
+    'ar-no.com',
+  ),
+  'ireader.translatinotaku.en': PortSite(
+    '7147657071576330951',
+    'TranslatinOtaku',
+    'en',
+    1,
+    'translatinotaku.net',
+  ),
   'ireader.armtl.ar': PortSite(
     '2849828800266938903',
     'Armtl',
@@ -293,27 +307,47 @@ final class MadaraSource extends OrderedSource {
         edition: entry,
         // The upstream rating key is misspelled and New routes back to latest.
         // Keep only distinct, unambiguous publisher query keys.
-        listings: {
-          SourceOrder.latest: _Archive(site.archive, 'latest'),
-          SourceOrder.alphabetical: _Archive(site.archive, 'alphabet'),
-          SourceOrder.trending: _Archive(site.archive, 'trending'),
-          SourceOrder.views: _Archive(site.archive, 'views'),
-        },
-        search: const CatalogRules(
-          '/?s={query}&post_type=wp-manga&op=&author=&artist=&release=&adult=',
-          'div.c-tabs-item__content',
-          'div.post-title h3.h4 a',
-          'div.post-title h3.h4 a',
-          null,
-        ),
+        listings: site.name == 'TranslatinOtaku'
+            ? const {
+                SourceOrder.latest: AttributeCatalog(
+                  '/novel/page/{page}/',
+                  '.page-item-detail, .c-tabs-item__content',
+                  '.post-title a[href]',
+                  attribute: null,
+                  first: '/novel/',
+                ),
+              }
+            : {
+                SourceOrder.latest: _Archive(site.archive, 'latest'),
+                SourceOrder.alphabetical: _Archive(site.archive, 'alphabet'),
+                SourceOrder.trending: _Archive(site.archive, 'trending'),
+                SourceOrder.views: _Archive(site.archive, 'views'),
+              },
+        search: _usesPath(site.name)
+            ? const AttributeCatalog(
+                '/page/{page}/?s={query}&post_type=wp-manga',
+                'div.c-tabs-item__content, .page-item-detail',
+                '.post-title a[href]',
+                attribute: null,
+                first: '/?s={query}&post_type=wp-manga',
+              )
+            : const CatalogRules(
+                '/?s={query}&post_type=wp-manga&op=&author=&artist=&release=&adult=',
+                'div.c-tabs-item__content',
+                'div.post-title h3.h4 a',
+                'div.post-title h3.h4 a',
+                null,
+              ),
         details: const DetailRules(
           'div.post-title > h1',
           author: 'div.author-content > a',
         ),
         summary: 'div.description-summary div.summary__content',
         toc: null,
-        chapters: const ChapterRules('li.wp-manga-chapter', 'a', 'a', true),
-        content: '.text-left p, .text-right p',
+        chapters: MadaraChapters(scoped: site.name == 'TranslatinOtaku'),
+        content: site.name == 'TranslatinOtaku'
+            ? '.reading-content > .text-left > p, .reading-content > p'
+            : '.text-left p, .text-right p',
       );
 
   static MadaraSource? reviewed(ExtensionListing entry) {
@@ -323,7 +357,47 @@ final class MadaraSource extends OrderedSource {
         : null;
   }
 
-  String? chapterId(Document doc) {
+  static bool _usesPath(String name) =>
+      name == 'ArNovel' || name == 'TranslatinOtaku';
+  bool get pathForm => _usesPath(name);
+  bool get scoped => name == 'TranslatinOtaku';
+
+  Uri formEndpoint(String path) {
+    final parsed = Uri.tryParse(path);
+    if (!pathForm ||
+        parsed == null ||
+        parsed.hasScheme ||
+        parsed.hasAuthority ||
+        parsed.hasQuery ||
+        parsed.hasFragment ||
+        !path.startsWith('/') ||
+        parsed.path != path ||
+        path.contains('..') ||
+        path.contains(r'\')) {
+      throw const SourceFailure('Invalid book path.');
+    }
+    final parts = parsed.pathSegments;
+    final allowed = scoped
+        ? const {'novel'}
+        : const {'novel', 'series', 'book', 'رواية'};
+    if (parts.length != 3 ||
+        !allowed.contains(parts.first) ||
+        parts.last.isNotEmpty ||
+        !RegExp(
+          r'^[\p{L}\p{M}\p{N}_-]{1,220}$',
+          unicode: true,
+        ).hasMatch(parts[1])) {
+      throw const SourceFailure('Invalid novel path.');
+    }
+    return sourceUrl('${path}ajax/chapters/', base: base, origin: base);
+  }
+
+  String? chapterId(Document doc, Uri book) {
+    if (pathForm) {
+      final path = book.path.endsWith('/') ? book.path : '${book.path}/';
+      formEndpoint(path);
+      return path;
+    }
     final id = doc
         .querySelector('.rating-post-id')
         ?.attributes['value']
@@ -340,6 +414,7 @@ final class MadaraSource extends OrderedSource {
   }
 
   String chapterText(Document doc, String body) {
+    if (scoped) return body;
     final text = body
         .split('\n\n')
         .map((line) => line.replaceAll('Read latest Chapters at', '').trim())
@@ -358,4 +433,14 @@ final class MadaraSource extends OrderedSource {
     'Cache-Control': 'max-age=0',
     'Referer': base.origin,
   };
+}
+
+final class MadaraChapters extends ChapterRules {
+  const MadaraChapters({required this.scoped})
+    : super('li.wp-manga-chapter', 'a', 'a', !scoped);
+  final bool scoped;
+  bool locked(Element row) =>
+      row.classes.contains('locked') ||
+      row.classes.contains('premium') ||
+      row.querySelector('.fa-lock') != null;
 }

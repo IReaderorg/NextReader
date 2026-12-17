@@ -91,7 +91,16 @@ class SourceHttp {
         ),
       );
     }
-    if (source is! MadaraSource || !validBookId(bookId)) {
+    if (source is MadaraSource && source.pathForm && !alternate) {
+      return _request(
+        source.formEndpoint(bookId),
+        source,
+        2 * 1024 * 1024,
+        _text,
+        form: (fields: const {}, headers: const {}, allowSearchRedirect: false),
+      );
+    }
+    if (source is! MadaraSource || source.pathForm || !validBookId(bookId)) {
       throw const SourceFailure('Invalid chapter form.');
     }
     final path = alternate ? '/ajax/chapters/' : '/wp-admin/admin-ajax.php';
