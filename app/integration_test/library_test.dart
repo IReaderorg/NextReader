@@ -26,5 +26,25 @@ void main() {
     expect((await reopened.books()).single.progress, .5);
     expect((await reopened.contents(book.id)).last.bookmarked, isTrue);
     expect((await reopened.read(book.id, 1)).text, 'The second tide.');
+    final shelf = await reopened.createCollection('Train', bookId: book.id);
+    expect(await reopened.members(shelf), {book.id});
+    expect((await reopened.activity(history: true, offset: 0)).first.index, 1);
+    final snapshot = File('${dir.path}/export.nrb');
+    await snapshot.writeAsBytes(await reopened.backupBytes());
+    final destination = NativeLibrary(database: '${dir.path}/recovered.sqlite');
+    expect(
+      await destination.restorePath(snapshot.path, (report) async => false),
+      isNull,
+    );
+    expect(await destination.books(), isEmpty);
+    final result = await destination.restorePath(
+      snapshot.path,
+      (report) async => report.added == 1,
+    );
+    expect(result?.added, 1);
+    expect((await destination.collections()).single.name, 'Train');
+    final restored = (await destination.books()).single;
+    expect(restored.progress, .5);
+    expect((await destination.contents(restored.id)).last.bookmarked, isTrue);
   });
 }

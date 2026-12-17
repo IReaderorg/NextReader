@@ -1,0 +1,77 @@
+use super::sqlite::{SqliteLibrary, changed, db_error};
+use crate::domain::{Category, CollectionRepository};
+
+impl CollectionRepository for SqliteLibrary {
+    fn create(&mut self, name: &str, book_id: Option<u32>) -> Result<u32, String> {
+        let txn = self.connection().transaction().map_err(db_error)?;
+        let category: u32 = txn
+            .query_row(
+                "INSERT INTO categories(name) VALUES(?) RETURNING id",
+                [name],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
+        if let Some(id) = book_id {
+            txn.execute(
+                "INSERT INTO membership(category_id,book_id) VALUES(?,?)",
+                [category, id],
+            )
+            .map_err(db_error)?;
+        }
+        txn.commit().map_err(db_error)?;
+        Ok(category)
+    }
+    fn categories_for_book(&mut self, id: u32) -> Result<Vec<u32>, String> {
+        self.connection()
+            .prepare("SELECT category_id FROM membership WHERE book_id=? ORDER BY category_id")
+            .map_err(db_error)?
+            .query_map([id], |r| r.get(0))
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error)
+    }
+
+    fn categories(&mut self) -> Result<Vec<Category>, String> {
+        self.connection()
+            .prepare("SELECT id,name FROM categories ORDER BY name COLLATE NOCASE")
+            .map_err(db_error)?
+            .query_map([], |r| {
+                Ok(Category {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error)
+    }
+
+    fn category_books(&mut self, category: u32) -> Result<Vec<u32>, String> {
+        self.connection()
+            .prepare("SELECT book_id FROM membership WHERE category_id=? ORDER BY book_id")
+            .map_err(db_error)?
+            .query_map([category], |r| r.get(0))
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error)
+    }
+
+    fn set_membership(&mut self, category: u32, id: u32, value: bool) -> Result<(), String> {
+        let sql = if value {
+            "INSERT INTO membership(category_id,book_id) VALUES(?,?) ON CONFLICT DO NOTHING"
+        } else {
+            "DELETE FROM membership WHERE category_id=? AND book_id=?"
+        };
+        self.connection()
+            .execute(sql, [category, id])
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    fn delete(&mut self, category: u32) -> Result<(), String> {
+        changed(
+            self.connection()
+                .execute("DELETE FROM categories WHERE id=?", [category]),
+        )
+    }
+}

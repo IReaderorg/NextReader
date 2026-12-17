@@ -3,7 +3,9 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'data/restore.dart';
 import 'domain.dart';
+import 'domain/activity.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -73,3 +75,77 @@ Future<void> removeBook({required String db, required int id}) =>
 
 Future<Uint8List> exportBook({required String db, required int id}) =>
     RustLib.instance.api.crateApiExportBook(db: db, id: id);
+
+Future<int> createCategory({
+  required String db,
+  required String name,
+  int? bookId,
+}) => RustLib.instance.api.crateApiCreateCategory(
+  db: db,
+  name: name,
+  bookId: bookId,
+);
+
+Future<Uint32List> categoriesForBook({required String db, required int id}) =>
+    RustLib.instance.api.crateApiCategoriesForBook(db: db, id: id);
+
+Future<List<Category>> categories({required String db}) =>
+    RustLib.instance.api.crateApiCategories(db: db);
+
+Future<Uint32List> categoryBooks({required String db, required int category}) =>
+    RustLib.instance.api.crateApiCategoryBooks(db: db, category: category);
+
+Future<void> setMembership({
+  required String db,
+  required int category,
+  required int id,
+  required bool value,
+}) => RustLib.instance.api.crateApiSetMembership(
+  db: db,
+  category: category,
+  id: id,
+  value: value,
+);
+
+Future<void> deleteCategory({required String db, required int category}) =>
+    RustLib.instance.api.crateApiDeleteCategory(db: db, category: category);
+
+Future<RestoreReport> restoreBackup({
+  required String db,
+  required String path,
+  required bool apply,
+}) => RustLib.instance.api.crateApiRestoreBackup(
+  db: db,
+  path: path,
+  apply: apply,
+);
+
+Future<Uint8List> backupLibrary({required String db}) =>
+    RustLib.instance.api.crateApiBackupLibrary(db: db);
+
+Future<List<Activity>> libraryActivity({
+  required String db,
+  required bool history,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiLibraryActivity(
+  db: db,
+  history: history,
+  offset: offset,
+  limit: limit,
+);
+
+Future<void> clearHistory({required String db, int? id}) =>
+    RustLib.instance.api.crateApiClearHistory(db: db, id: id);
+
+Future<void> markAsRead({
+  required String db,
+  required int id,
+  required int index,
+  required bool value,
+}) => RustLib.instance.api.crateApiMarkAsRead(
+  db: db,
+  id: id,
+  index: index,
+  value: value,
+);

@@ -12,6 +12,8 @@ class BookSummary {
   final String title;
   final String author;
   final int chapterCount;
+  final int unread;
+  final int downloaded;
   final int chapter;
   final double progress;
   final bool hasCover;
@@ -23,6 +25,8 @@ class BookSummary {
     required this.title,
     required this.author,
     required this.chapterCount,
+    required this.unread,
+    required this.downloaded,
     required this.chapter,
     required this.progress,
     required this.hasCover,
@@ -36,6 +40,8 @@ class BookSummary {
       title.hashCode ^
       author.hashCode ^
       chapterCount.hashCode ^
+      unread.hashCode ^
+      downloaded.hashCode ^
       chapter.hashCode ^
       progress.hashCode ^
       hasCover.hashCode ^
@@ -51,11 +57,31 @@ class BookSummary {
           title == other.title &&
           author == other.author &&
           chapterCount == other.chapterCount &&
+          unread == other.unread &&
+          downloaded == other.downloaded &&
           chapter == other.chapter &&
           progress == other.progress &&
           hasCover == other.hasCover &&
           favorite == other.favorite &&
           lastRead == other.lastRead;
+}
+
+class Category {
+  final int id;
+  final String name;
+
+  const Category({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Category &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
 }
 
 class Chapter {
@@ -79,11 +105,22 @@ class Chapter {
 class ChapterInfo {
   final String title;
   final bool bookmarked;
+  final bool available;
+  final bool wasRead;
 
-  const ChapterInfo({required this.title, required this.bookmarked});
+  const ChapterInfo({
+    required this.title,
+    required this.bookmarked,
+    required this.available,
+    required this.wasRead,
+  });
 
   @override
-  int get hashCode => title.hashCode ^ bookmarked.hashCode;
+  int get hashCode =>
+      title.hashCode ^
+      bookmarked.hashCode ^
+      available.hashCode ^
+      wasRead.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -91,5 +128,7 @@ class ChapterInfo {
       other is ChapterInfo &&
           runtimeType == other.runtimeType &&
           title == other.title &&
-          bookmarked == other.bookmarked;
+          bookmarked == other.bookmarked &&
+          available == other.available &&
+          wasRead == other.wasRead;
 }

@@ -1,3 +1,4 @@
+pub mod activity;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chapter {
     pub title: String,
@@ -18,6 +19,8 @@ pub struct BookSummary {
     pub title: String,
     pub author: String,
     pub chapter_count: u32,
+    pub unread: u32,
+    pub downloaded: u32,
     pub chapter: u32,
     pub progress: f64,
     pub has_cover: bool,
@@ -29,6 +32,8 @@ pub struct BookSummary {
 pub struct ChapterInfo {
     pub title: String,
     pub bookmarked: bool,
+    pub available: bool,
+    pub was_read: bool,
 }
 
 pub trait LibraryRepository {
@@ -48,27 +53,47 @@ pub fn import_book(
     repo: &mut impl LibraryRepository,
     book: Manuscript,
 ) -> Result<BookSummary, String> {
+    let digest = book_digest(
+        &book.title,
+        &book.author,
+        book.chapters
+            .iter()
+            .map(|c| (c.title.as_str(), c.text.as_str())),
+    )?;
+    repo.insert(&digest, &book)
+}
+
+/// Canonical local identity is shared by normal imports and portable backups.
+pub(crate) fn book_digest<'a>(
+    title: &'a str,
+    author: &'a str,
+    chapters: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
+) -> Result<[u8; 32], String> {
     use sha2::{Digest, Sha256};
-    if book.title.trim().is_empty() || book.chapters.is_empty() || book.chapters.len() > 10000 {
+    if title.trim().is_empty() || !(1..=10_000).contains(&chapters.len()) {
         return Err("A book needs a title and between 1 and 10,000 chapters.".into());
     }
     let mut hash = Sha256::new();
     let mut bytes = 0usize;
-    for value in [&book.title, &book.author]
-        .into_iter()
-        .chain(book.chapters.iter().flat_map(|c| [&c.title, &c.text]))
-    {
+    let mut add = |value: &str| -> Result<(), String> {
         bytes = bytes.saturating_add(value.len());
         if bytes > 96 * 1024 * 1024 {
             return Err("The expanded book exceeds 96 MiB.".into());
         }
         hash.update((value.len() as u64).to_be_bytes());
         hash.update(value.as_bytes());
+        Ok(())
+    };
+    add(title)?;
+    add(author)?;
+    for (heading, text) in chapters {
+        if text.trim().is_empty() {
+            return Err("The book contains an empty chapter.".into());
+        }
+        add(heading)?;
+        add(text)?;
     }
-    if book.chapters.iter().any(|c| c.text.trim().is_empty()) {
-        return Err("The book contains an empty chapter.".into());
-    }
-    repo.insert(&hash.finalize(), &book)
+    Ok(hash.finalize().into())
 }
 
 pub fn save_position(
@@ -81,4 +106,28 @@ pub fn save_position(
         return Err("Invalid reading progress.".into());
     }
     repo.position(id, index, progress)
+}
+pub struct Category {
+    pub id: u32,
+    pub name: String,
+}
+pub trait CollectionRepository {
+    fn create(&mut self, name: &str, book_id: Option<u32>) -> Result<u32, String>;
+    fn categories_for_book(&mut self, id: u32) -> Result<Vec<u32>, String>;
+    fn categories(&mut self) -> Result<Vec<Category>, String>;
+    fn category_books(&mut self, category: u32) -> Result<Vec<u32>, String>;
+    fn set_membership(&mut self, category: u32, id: u32, value: bool) -> Result<(), String>;
+    fn delete(&mut self, category: u32) -> Result<(), String>;
+}
+
+pub fn create_collection(
+    repo: &mut impl CollectionRepository,
+    name: &str,
+    book_id: Option<u32>,
+) -> Result<u32, String> {
+    let clean = name.trim();
+    if clean.is_empty() || clean.chars().count() > 80 {
+        return Err("Enter a collection name of 1 to 80 characters.".into());
+    }
+    repo.create(clean, book_id)
 }

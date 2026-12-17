@@ -1,0 +1,717 @@
+//! Portable data records. An archive never contains executable SQL or a database.
+use super::restore::{
+    ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
+    LINK_COLLECTION, RestoreReport, legacy_digest, preview_library, table_exists,
+};
+use super::sqlite::{SqliteLibrary, db_error};
+use crate::domain::book_digest;
+use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
+use prost::Message;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+
+const MAGIC: &[u8] = b"NextReader\x1a\x01";
+const MIB: usize = 1024 * 1024;
+const MAX_FILE: usize = 128 * MIB;
+const MAX_EXPANDED: usize = 160 * MIB;
+const MAX_BOOKS: usize = 10_000;
+const MAX_CHAPTERS: usize = 100_000;
+const MAX_COLLECTIONS: usize = 10_000;
+const MAX_MEMBERSHIPS: usize = 250_000;
+const INVALID: &str = "The NextReader backup is incomplete or damaged.";
+const LIMIT: &str = "This library exceeds NextReader backup limits.";
+
+#[derive(Message)]
+struct BackupHeader {
+    #[prost(uint32, tag = "1")]
+    books: u32,
+    #[prost(uint32, tag = "2")]
+    collections: u32,
+    #[prost(uint32, tag = "3")]
+    pending: u32,
+}
+impl BackupHeader {
+    fn validate(&self) -> Result<(), String> {
+        if (self.books as u64 + self.pending as u64) > MAX_BOOKS as u64
+            || self.collections as usize > MAX_COLLECTIONS
+        {
+            return Err(LIMIT.into());
+        }
+        Ok(())
+    }
+}
+#[derive(Message)]
+struct BackupCollection {
+    #[prost(uint32, tag = "1")]
+    id: u32,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+#[derive(Message)]
+struct BackupBook {
+    #[prost(bytes = "vec", tag = "1")]
+    digest: Vec<u8>,
+    #[prost(string, tag = "2")]
+    title: String,
+    #[prost(string, tag = "3")]
+    author: String,
+    #[prost(uint32, tag = "4")]
+    count: u32,
+    #[prost(uint32, tag = "5")]
+    chapter: u32,
+    #[prost(double, tag = "6")]
+    progress: f64,
+    #[prost(double, tag = "7")]
+    last_read: f64,
+    #[prost(bool, tag = "8")]
+    favorite: bool,
+    #[prost(bytes = "vec", optional, tag = "9")]
+    cover: Option<Vec<u8>>,
+    #[prost(fixed32, repeated, tag = "10")]
+    collections: Vec<u32>,
+    #[prost(message, optional, tag = "11")]
+    source: Option<SourceBook>,
+}
+
+#[derive(Message)]
+struct BackupChapter {
+    #[prost(string, tag = "1")]
+    title: String,
+    #[prost(string, tag = "2")]
+    body: String,
+    #[prost(bool, tag = "3")]
+    bookmarked: bool,
+    #[prost(bool, tag = "4")]
+    available: bool,
+    #[prost(bool, tag = "5")]
+    was_read: bool,
+    #[prost(message, optional, tag = "6")]
+    source: Option<SourceChapter>,
+    #[prost(double, tag = "7")]
+    added_at: f64,
+    #[prost(double, tag = "8")]
+    visited_at: f64,
+}
+
+#[derive(Message)]
+struct SourceBook {
+    #[prost(int64, tag = "1")]
+    id: i64,
+    #[prost(string, tag = "2")]
+    key: String,
+    #[prost(string, tag = "3")]
+    title: String,
+    #[prost(string, tag = "4")]
+    author: String,
+    #[prost(string, tag = "5")]
+    description: String,
+    #[prost(string, tag = "6")]
+    cover_url: String,
+    #[prost(string, tag = "7")]
+    categories: String,
+}
+impl SourceBook {
+    fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get(0)?,
+            key: r.get(1)?,
+            title: r.get(2)?,
+            author: r.get(3)?,
+            description: r.get(4)?,
+            cover_url: r.get(5)?,
+            categories: r.get(6)?,
+        })
+    }
+    fn validate(&self) -> Result<(), String> {
+        if self.key.is_empty()
+            || self.title.trim().is_empty()
+            || self.categories.len() > MIB
+            || serde_json::from_str::<Vec<String>>(&self.categories).is_err()
+        {
+            return Err(INVALID.into());
+        }
+        Ok(())
+    }
+    fn save(&self, conn: &Connection, book_id: Option<i64>) -> rusqlite::Result<()> {
+        conn.prepare_cached(INSERT_SOURCE_BOOK)?.execute(params![
+            self.id,
+            self.key,
+            book_id,
+            self.title,
+            self.author,
+            self.description,
+            self.cover_url,
+            self.categories
+        ])?;
+        Ok(())
+    }
+}
+#[derive(Message)]
+struct SourceChapter {
+    #[prost(string, tag = "1")]
+    key: String,
+    #[prost(int64, tag = "2")]
+    order: i64,
+    #[prost(double, optional, tag = "3")]
+    number: Option<f64>,
+    #[prost(int64, tag = "4")]
+    page: i64,
+    #[prost(int64, tag = "5")]
+    last_read: i64,
+    #[prost(double, tag = "6")]
+    progress: f64,
+}
+
+impl BackupBook {
+    fn validate(&self, chapters: &[BackupChapter]) -> Result<(), String> {
+        if self.title.trim().is_empty()
+            || self.count as usize != chapters.len()
+            || self.chapter >= self.count
+            || !(0.0..=1.0).contains(&self.progress)
+            || !self.last_read.is_finite()
+            || self.last_read < 0.0
+            || self.cover.as_ref().is_some_and(|c| c.len() > 8 * MIB)
+            || chapters.iter().any(|c| {
+                !c.added_at.is_finite()
+                    || c.added_at < 0.0
+                    || !c.visited_at.is_finite()
+                    || c.visited_at < 0.0
+            })
+        {
+            return Err(INVALID.into());
+        }
+        let digest = if let Some(source) = &self.source {
+            source.validate()?;
+            let mut keys = HashSet::new();
+            for c in chapters {
+                let item = c.source.as_ref().ok_or(INVALID)?;
+                if item.key.is_empty()
+                    || !keys.insert(&item.key)
+                    || !(0.0..=1.0).contains(&item.progress)
+                    || item.number.is_some_and(|n| !n.is_finite())
+                    || c.available == c.body.trim().is_empty()
+                {
+                    return Err(INVALID.into());
+                }
+            }
+            legacy_digest(source.id, &source.key)
+        } else {
+            if chapters.iter().any(|c| c.source.is_some()) {
+                return Err(INVALID.into());
+            }
+            book_digest(
+                &self.title,
+                &self.author,
+                chapters.iter().map(|c| (c.title.as_str(), c.body.as_str())),
+            )?
+        };
+        if self.digest != digest {
+            return Err(INVALID.into());
+        }
+        Ok(())
+    }
+}
+
+// One length-prefixed record at a time. Repeated books and chapters never allocate
+// from a count in the input. Include every record length in the expansion budget.
+trait Record: Message + Default {
+    const MAX_BYTES: usize;
+}
+impl Record for BackupHeader {
+    const MAX_BYTES: usize = 1024;
+}
+impl Record for BackupCollection {
+    const MAX_BYTES: usize = 64 * 1024 + 16;
+}
+impl Record for SourceBook {
+    const MAX_BYTES: usize = 2 * MIB;
+}
+impl Record for BackupBook {
+    const MAX_BYTES: usize = 12 * MIB;
+}
+impl Record for BackupChapter {
+    const MAX_BYTES: usize = 33 * MIB;
+}
+struct Frames<T> {
+    stream: T,
+    remaining: usize,
+}
+impl<T> Frames<T> {
+    fn reserve<M: Record>(&mut self, len: usize) -> Result<(), String> {
+        if len > M::MAX_BYTES {
+            return Err(LIMIT.into());
+        }
+        self.remaining = self
+            .remaining
+            .checked_sub(len.saturating_add(4))
+            .ok_or(LIMIT)?;
+        Ok(())
+    }
+}
+impl<W: Write> Frames<W> {
+    fn put<M: Record>(&mut self, record: &M) -> Result<(), String> {
+        let len = record.encoded_len();
+        self.reserve::<M>(len)?;
+        self.stream
+            .write_all(&(len as u32).to_le_bytes())
+            .and_then(|_| self.stream.write_all(&record.encode_to_vec()))
+            .map_err(|_| "Cannot create a NextReader backup.".into())
+    }
+}
+impl<R: Read> Frames<R> {
+    fn get<M: Record>(&mut self) -> Result<M, String> {
+        let mut len = [0; 4];
+        self.stream.read_exact(&mut len).map_err(|_| INVALID)?;
+        let len = u32::from_le_bytes(len) as usize;
+        self.reserve::<M>(len)?;
+        let mut raw = Vec::new();
+        self.stream
+            .by_ref()
+            .take(len as u64)
+            .read_to_end(&mut raw)
+            .map_err(|_| INVALID)?;
+        if raw.len() != len {
+            return Err(INVALID.into());
+        }
+        M::decode(raw.as_slice()).map_err(|_| INVALID.into())
+    }
+}
+
+type Entry = (BackupBook, Vec<BackupChapter>);
+struct Snapshot {
+    books: Vec<Entry>,
+    collections: HashMap<u32, String>,
+    pending: Vec<SourceBook>,
+}
+
+/// The read transaction spans the entire snapshot, including every chapter body.
+pub fn export(db: &str) -> Result<Vec<u8>, String> {
+    let mut library = SqliteLibrary::open(db)?;
+    let txn = library.connection().transaction().map_err(db_error)?;
+    let mut out = Frames {
+        stream: GzEncoder::new(MAGIC.to_vec(), Compression::fast()),
+        remaining: MAX_EXPANDED,
+    };
+    write_snapshot(&txn, &mut out)?;
+    txn.commit().map_err(db_error)?;
+    let data = out
+        .stream
+        .finish()
+        .map_err(|_| "Cannot finish writing the backup.")?;
+    if data.len() > MAX_FILE {
+        return Err(LIMIT.into());
+    }
+    Ok(data)
+}
+
+const SOURCES: &str =
+    "SELECT source_id,book_key,title,author,description,cover_url,category_names FROM legacy_books";
+
+fn write_catalog(
+    conn: &Connection,
+    out: &mut Frames<impl Write>,
+    legacy: bool,
+) -> Result<(), String> {
+    let pending = if legacy {
+        conn.query_row(
+            "SELECT count(*) FROM legacy_books WHERE book_id IS NULL",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db_error)?
+    } else {
+        0
+    };
+    let header = conn
+        .query_row(
+            "SELECT (SELECT count(*) FROM books),(SELECT count(*) FROM categories)",
+            [],
+            |r| {
+                Ok(BackupHeader {
+                    books: r.get(0)?,
+                    collections: r.get(1)?,
+                    pending,
+                })
+            },
+        )
+        .map_err(db_error)?;
+    header.validate()?;
+    out.put(&header)?;
+    let mut collections = conn
+        .prepare("SELECT id,name FROM categories ORDER BY id")
+        .map_err(db_error)?;
+    for row in collections
+        .query_map([], |r| {
+            Ok(BackupCollection {
+                id: r.get(0)?,
+                name: r.get(1)?,
+            })
+        })
+        .map_err(db_error)?
+    {
+        out.put(&row.map_err(db_error)?)?;
+    }
+    if pending > 0 {
+        let mut staged = conn
+            .prepare(&format!(
+                "{SOURCES} WHERE book_id IS NULL ORDER BY source_id,book_key"
+            ))
+            .map_err(db_error)?;
+        for row in staged.query_map([], SourceBook::read).map_err(db_error)? {
+            let source = row.map_err(db_error)?;
+            source.validate()?;
+            out.put(&source)?;
+        }
+    }
+    Ok(())
+}
+
+fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(), String> {
+    let legacy = table_exists(conn, "legacy_books").map_err(db_error)?;
+    write_catalog(conn, out, legacy)?;
+    let mut memberships = conn
+        .prepare("SELECT category_id FROM membership WHERE book_id=? ORDER BY category_id")
+        .map_err(db_error)?;
+    let mut links = MAX_MEMBERSHIPS;
+    let mut source = if legacy {
+        Some(
+            conn.prepare(&format!("{SOURCES} WHERE book_id=?"))
+                .map_err(db_error)?,
+        )
+    } else {
+        None
+    };
+    let mut books = conn
+        .prepare(
+            "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover
+         FROM books ORDER BY id",
+        )
+        .map_err(db_error)?;
+    let mut pages = conn
+        .prepare(if legacy {
+            "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at,
+                chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress
+         FROM chapters LEFT JOIN legacy_chapters USING(book_id,ordinal)
+         WHERE book_id=? ORDER BY ordinal"
+        } else {
+            "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at
+         FROM chapters WHERE book_id=? ORDER BY ordinal"
+        })
+        .map_err(db_error)?;
+    let rows = books
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                BackupBook {
+                    digest: r.get(1)?,
+                    title: r.get(2)?,
+                    author: r.get(3)?,
+                    count: r.get(4)?,
+                    chapter: r.get(5)?,
+                    progress: r.get(6)?,
+                    last_read: r.get(7)?,
+                    favorite: r.get(8)?,
+                    cover: r.get(9)?,
+                    collections: Vec::new(),
+                    source: None,
+                },
+            ))
+        })
+        .map_err(db_error)?;
+    let mut remaining = MAX_CHAPTERS;
+    for row in rows {
+        let (id, mut book) = row.map_err(db_error)?;
+        if let Some(s) = source.as_mut() {
+            book.source = s
+                .query_row([id], SourceBook::read)
+                .optional()
+                .map_err(db_error)?;
+        }
+        for category in memberships
+            .query_map([id], |r| r.get(0))
+            .map_err(db_error)?
+        {
+            links = links.checked_sub(1).ok_or(LIMIT)?;
+            book.collections.push(category.map_err(db_error)?);
+        }
+        remaining = remaining.checked_sub(book.count as usize).ok_or(LIMIT)?;
+        out.put(&book)?;
+        let records = pages
+            .query_map([id], |r| {
+                let source = if book.source.is_some() {
+                    Some(SourceChapter {
+                        key: r.get(8)?,
+                        order: r.get(9)?,
+                        number: r.get(10)?,
+                        page: r.get(11)?,
+                        last_read: r.get(12)?,
+                        progress: r.get(13)?,
+                    })
+                } else {
+                    None
+                };
+                Ok((
+                    r.get::<_, u32>(0)? as usize,
+                    BackupChapter {
+                        title: r.get(1)?,
+                        body: r.get(2)?,
+                        bookmarked: r.get(3)?,
+                        available: r.get(4)?,
+                        was_read: r.get(5)?,
+                        added_at: r.get(6)?,
+                        visited_at: r.get(7)?,
+                        source,
+                    },
+                ))
+            })
+            .map_err(db_error)?;
+        let mut chapters = Vec::new();
+        for record in records {
+            let (ordinal, chapter) = record.map_err(db_error)?;
+            if ordinal != chapters.len() || ordinal >= book.count as usize {
+                return Err(INVALID.into());
+            }
+            out.put(&chapter)?;
+            chapters.push(chapter);
+        }
+        book.validate(&chapters)?;
+    }
+    Ok(())
+}
+
+fn read_snapshot(path: &str) -> Result<Snapshot, String> {
+    let mut file = File::open(path).map_err(|_| "Cannot open the selected backup.")?;
+    let info = file.metadata().map_err(|_| INVALID)?;
+    if !info.is_file() || info.len() > MAX_FILE as u64 {
+        return Err(LIMIT.into());
+    }
+    let mut magic = [0u8; MAGIC.len()];
+    file.read_exact(&mut magic).map_err(|_| INVALID)?;
+    if magic != MAGIC {
+        return Err("Choose a supported NextReader .nrb backup.".into());
+    }
+    let input = BufReader::new(file.take((MAX_FILE + 1 - MAGIC.len()) as u64));
+    let mut frames = Frames {
+        stream: GzDecoder::new(input),
+        remaining: MAX_EXPANDED,
+    };
+    let header: BackupHeader = frames.get()?;
+    header.validate()?;
+    let mut collections = HashMap::new();
+
+    for _ in 0..header.collections {
+        let collection: BackupCollection = frames.get()?;
+        if collection.name.trim().is_empty()
+            || collection.name.len() > 64 * 1024
+            || collections.insert(collection.id, collection.name).is_some()
+        {
+            return Err(INVALID.into());
+        }
+    }
+    if collections.values().collect::<HashSet<_>>().len() != collections.len() {
+        return Err(INVALID.into());
+    }
+    let mut pending = Vec::new();
+    for _ in 0..header.pending {
+        let source: SourceBook = frames.get()?;
+        source.validate()?;
+        pending.push(source);
+    }
+    let mut links = MAX_MEMBERSHIPS;
+    let mut books = Vec::new();
+    let mut remaining = MAX_CHAPTERS;
+    for _ in 0..header.books {
+        let book: BackupBook = frames.get()?;
+        links = links.checked_sub(book.collections.len()).ok_or(LIMIT)?;
+        if book.collections.windows(2).any(|w| w[0] >= w[1])
+            || book
+                .collections
+                .iter()
+                .any(|id| !collections.contains_key(id))
+        {
+            return Err(INVALID.into());
+        }
+        remaining = remaining.checked_sub(book.count as usize).ok_or(LIMIT)?;
+        let mut chapters = Vec::new();
+        for _ in 0..book.count {
+            chapters.push(frames.get()?);
+        }
+        book.validate(&chapters)?;
+        books.push((book, chapters));
+    }
+    // Force gzip trailer verification and reject trailing bytes or concatenated archives.
+    if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
+        || frames.stream.get_ref().get_ref().limit() == 0
+        || !frames
+            .stream
+            .get_mut()
+            .fill_buf()
+            .map_err(|_| INVALID)?
+            .is_empty()
+    {
+        return Err(INVALID.into());
+    }
+    Ok(Snapshot {
+        books,
+        collections,
+        pending,
+    })
+}
+
+fn insert(
+    conn: &Connection,
+    book: &BackupBook,
+    chapters: &[BackupChapter],
+    collections: &HashMap<u32, String>,
+) -> rusqlite::Result<()> {
+    conn.prepare_cached(
+        "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,
+                          last_read,favorite,cover) VALUES(?,?,?,?,?,?,?,?,?)",
+    )?
+    .execute(params![
+        book.digest,
+        book.title,
+        book.author,
+        book.count,
+        book.chapter,
+        book.progress,
+        book.last_read,
+        book.favorite,
+        book.cover,
+    ])?;
+    let id = conn.last_insert_rowid();
+    if let Some(source) = &book.source {
+        source.save(conn, Some(id))?;
+    }
+    let mut link = conn.prepare_cached(LINK_COLLECTION)?;
+    for category in &book.collections {
+        link.execute(params![id, collections[category]])?;
+    }
+    let mut add = conn.prepare_cached(INSERT_CHAPTER)?;
+    for (i, chapter) in chapters.iter().enumerate() {
+        add.execute(params![
+            id,
+            i as u32,
+            chapter.title,
+            chapter.body,
+            chapter.bookmarked,
+            chapter.available,
+            chapter.was_read,
+            chapter.added_at,
+            chapter.visited_at
+        ])?;
+        if chapter.added_at == 0.0 {
+            // The insert trigger dates new chapters. Pre-v3 rows may have no known date.
+            // Preserve that distinction and any visit a user intentionally cleared.
+            conn.prepare_cached(
+                "UPDATE chapters SET added_at=0,visited_at=? WHERE book_id=? AND ordinal=?",
+            )?
+            .execute(params![chapter.visited_at, id, i as u32])?;
+        }
+        if let Some(source) = &chapter.source {
+            conn.prepare_cached(INSERT_SOURCE_CHAPTER)?
+                .execute(params![
+                    id,
+                    i as u32,
+                    source.key,
+                    source.order,
+                    source.number,
+                    source.page,
+                    source.last_read,
+                    source.progress
+                ])?;
+        }
+    }
+    Ok(())
+}
+
+fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<RestoreReport> {
+    let mut report = RestoreReport {
+        added: 0,
+        duplicates: 0,
+        unavailable: 0,
+        warnings: Vec::new(),
+    };
+    let has_books = table_exists(conn, "books")?;
+    let has_sources = table_exists(conn, "legacy_books")?;
+    if apply
+        && !has_sources
+        && (!backup.pending.is_empty() || backup.books.iter().any(|(b, _)| b.source.is_some()))
+    {
+        conn.execute_batch(LEGACY_SCHEMA)?;
+    }
+    if !backup.collections.is_empty() {
+        let count = backup.collections.len();
+        let label = if count == 1 {
+            "collection"
+        } else {
+            "collections"
+        };
+        report.warnings.push(format!(
+            "The backup includes {count} {label}. Matching names are reused."
+        ));
+        if apply {
+            let mut category = conn.prepare(ENSURE_COLLECTION)?;
+            for name in backup.collections.values() {
+                category.execute([name])?;
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    for (book, chapters) in backup.books {
+        if !seen.insert(book.digest.clone())
+            || has_books
+                && conn
+                    .prepare_cached("SELECT EXISTS(SELECT 1 FROM books WHERE digest=?)")?
+                    .query_row([&book.digest], |r| r.get::<_, bool>(0))?
+        {
+            report.duplicates += 1;
+            continue;
+        }
+        report.added += 1;
+        report.unavailable += chapters.iter().filter(|c| !c.available).count() as u32;
+        if apply {
+            insert(conn, &book, &chapters, &backup.collections)?;
+        }
+    }
+    let mut pending = 0;
+    for source in backup.pending {
+        if !seen.insert(legacy_digest(source.id,&source.key).to_vec()) || has_sources && conn.prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM legacy_books WHERE source_id=? AND book_key=?)")?.query_row(params![source.id,source.key],|r|r.get::<_,bool>(0))?{
+            report.duplicates+=1;
+            continue;
+        }
+        pending += 1;
+        if apply {
+            source.save(conn, None)?;
+        }
+    }
+    if pending > 0 {
+        let label = if pending == 1 { "record" } else { "records" };
+        report.warnings.push(format!("The backup includes {pending} IReader {label} with metadata only. These entries stay off the shelf."));
+    }
+    Ok(report)
+}
+
+/// Always verify the complete archive before opening the destination library.
+pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
+    let snapshot = read_snapshot(path)?;
+    if apply {
+        let mut library = SqliteLibrary::open(db)?;
+        let txn = library
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let report = merge(&txn, snapshot, true).map_err(db_error)?;
+        txn.commit().map_err(db_error)?;
+        return Ok(report);
+    }
+    let mut reader = preview_library(db)?;
+    let txn = reader.transaction().map_err(db_error)?;
+    let report = merge(&txn, snapshot, false).map_err(db_error)?;
+    txn.rollback().map_err(db_error)?;
+    Ok(report)
+}

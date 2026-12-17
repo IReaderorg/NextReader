@@ -23,6 +23,9 @@ class PreviewLibrary implements LibraryRepository {
   }
   final _shelf = <int, Book>{};
   final _text = <int, List<Chapter>>{};
+  final _added = <int, double>{};
+  final _history = <(int, int), double>{};
+  final _read = <(int, int)>{};
   final _marks = <(int, int)>{};
   int _next = 0;
 
@@ -44,6 +47,7 @@ class PreviewLibrary implements LibraryRepository {
   Book _insert(String title, String author, List<Chapter> chapters) {
     final id = ++_next;
     _text[id] = chapters;
+    _added[id] = DateTime.now().millisecondsSinceEpoch / 1000;
     return _shelf[id] = Book(
       id: id,
       title: title,
@@ -67,7 +71,12 @@ class PreviewLibrary implements LibraryRepository {
   @override
   Future<List<ChapterInfo>> contents(int id) async => [
     for (final (i, ch) in _text[id]!.indexed)
-      (title: ch.title, bookmarked: _marks.contains((id, i))),
+      (
+        title: ch.title,
+        bookmarked: _marks.contains((id, i)),
+        available: true,
+        wasRead: _read.contains((id, i)),
+      ),
   ];
   @override
   Future<Chapter> read(int id, int chapter) async => _text[id]![chapter];
@@ -79,6 +88,8 @@ class PreviewLibrary implements LibraryRepository {
       title: b.title,
       author: b.author,
       count: b.count,
+      unread: b.count - _read.where((e) => e.$1 == id).length,
+      downloaded: b.count,
       chapter: chapter ?? b.chapter,
       progress: progress ?? b.progress,
       lastRead: chapter == null
@@ -89,8 +100,46 @@ class PreviewLibrary implements LibraryRepository {
   }
 
   @override
-  Future<void> position(int id, int chapter, double progress) async =>
-      _update(id, chapter: chapter, progress: progress);
+  Future<void> position(int id, int chapter, double progress) async {
+    if (progress >= 1) _read.add((id, chapter));
+    _history[(id, chapter)] = DateTime.now().millisecondsSinceEpoch / 1000;
+    _update(id, chapter: chapter, progress: progress);
+  }
+
+  @override
+  Future<List<ChapterActivity>> activity({
+    required bool history,
+    required int offset,
+    int limit = 60,
+  }) async {
+    final events = <ChapterActivity>[
+      for (final item in _text.entries)
+        for (final (i, ch) in item.value.indexed)
+          if (!history || _history.containsKey((item.key, i)))
+            (
+              bookId: item.key,
+              index: i,
+              title: ch.title,
+              time: history ? _history[(item.key, i)]! : _added[item.key]!,
+              available: true,
+              wasRead: _read.contains((item.key, i)),
+            ),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+    return events.skip(offset).take(limit).toList();
+  }
+
+  @override
+  Future<void> clearHistory({int? id}) async =>
+      _history.removeWhere((pair, _) => id == null || pair.$1 == id);
+  @override
+  Future<void> markRead(int id, int index, bool value) async {
+    if (value) {
+      _read.add((id, index));
+    } else {
+      _read.remove((id, index));
+    }
+    _update(id);
+  }
 
   @override
   Future<void> bookmark(int id, int chapter, bool value) async {
@@ -108,10 +157,59 @@ class PreviewLibrary implements LibraryRepository {
   Future<void> remove(int id) async {
     _shelf.remove(id);
     _text.remove(id);
+    _added.remove(id);
+    _read.removeWhere((e) => e.$1 == id);
+    await clearHistory(id: id);
+    for (final items in _members.values) {
+      items.remove(id);
+    }
     _marks.removeWhere((key) => key.$1 == id);
   }
 
   @override
   Future<bool> export(Book book) async =>
       throw UnsupportedError('Export requires the native app.');
+  final _collections = <int, Collection>{};
+  final _members = <int, Set<int>>{};
+  int _last = 0;
+  @override
+  Future<List<Collection>> collections() async => _collections.values.toList();
+  @override
+  Future<Set<int>> members(int category) async => _members[category] ?? {};
+  @override
+  Future<int> createCollection(String name, {int? bookId}) async {
+    final id = ++_last;
+    _collections[id] = Collection(id, name);
+    if (bookId != null) await assign(id, bookId, true);
+    return id;
+  }
+
+  @override
+  Future<void> assign(int category, int id, bool value) async {
+    final set = _members.putIfAbsent(category, () => {});
+    if (value) {
+      set.add(id);
+    } else {
+      set.remove(id);
+    }
+  }
+
+  @override
+  Future<void> deleteCollection(int category) async {
+    _collections.remove(category);
+    _members.remove(category);
+  }
+
+  @override
+  Future<BackupReport?> restore(
+    Future<bool> Function(BackupReport) approve,
+  ) async => throw UnsupportedError('Requires the native application.');
+  @override
+  Future<Set<int>> bookCollections(int id) async => {
+    for (final c in _members.entries)
+      if (c.value.contains(id)) c.key,
+  };
+  @override
+  Future<bool> backup() async =>
+      throw UnsupportedError('Requires the native application.');
 }

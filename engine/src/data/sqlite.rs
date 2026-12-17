@@ -3,7 +3,7 @@ use rusqlite::{Connection, Row, params};
 
 pub(crate) struct SqliteLibrary(Connection);
 
-fn db_error(error: rusqlite::Error) -> String {
+pub(super) fn db_error(error: rusqlite::Error) -> String {
     format!("Could not access the library: {error}")
 }
 
@@ -18,14 +18,42 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
         has_cover: row.get(6)?,
         favorite: row.get(7)?,
         last_read: row.get(8)?,
+        unread: row.get(9)?,
+        downloaded: row.get(10)?,
     })
 }
 
-const FIELDS: &str = "SELECT id,title,author,chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read FROM books";
+const FIELDS: &str =
+    "SELECT id,title,author,chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,
+    (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0),
+    (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1) FROM books";
+
+// Two first-time openers can both hold a read lock when switching to WAL.
+// SQLite can report a failed lock upgrade before its normal busy timeout.
+fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    use std::time::{Duration, Instant};
+
+    let start = Instant::now();
+    for delay in [5, 10, 20, 40, 80, 160] {
+        match conn.execute_batch("PRAGMA journal_mode=WAL;") {
+            Err(error)
+                if matches!(
+                    error.sqlite_error_code(),
+                    Some(DatabaseBusy | DatabaseLocked)
+                ) && start.elapsed() < Duration::from_millis(500) =>
+            {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            result => return result,
+        }
+    }
+    conn.execute_batch("PRAGMA journal_mode=WAL;")
+}
 
 impl SqliteLibrary {
     pub fn open(path: &str) -> Result<Self, String> {
-        let conn = Connection::open(path).map_err(db_error)?;
+        let mut conn = Connection::open(path).map_err(db_error)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(db_error)?;
         conn.execute_batch("PRAGMA foreign_keys=ON;")
@@ -33,17 +61,40 @@ impl SqliteLibrary {
         let version: u32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db_error)?;
-        match version {
-            0 => conn
-                .execute_batch(include_str!("library.sql"))
-                .map_err(db_error)?,
-            1 => (),
-            _ => return Err("This library requires a newer NextReader version.".into()),
+        if version > 3 {
+            return Err("This library requires a newer NextReader version.".into());
+        }
+        if version < 3 {
+            if version == 0 {
+                enable_wal(&conn).map_err(db_error)?;
+            }
+            let txn = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let current: u32 = txn
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .map_err(db_error)?;
+            if current == 0 {
+                txn.execute_batch(include_str!("library.sql"))
+                    .map_err(db_error)?;
+            }
+            if current < 2 {
+                txn.execute_batch(include_str!("categories.sql"))
+                    .map_err(db_error)?;
+            }
+            if current < 3 {
+                txn.execute_batch(include_str!("activity.sql"))
+                    .map_err(db_error)?;
+            }
+            txn.commit().map_err(db_error)?;
         }
         Ok(Self(conn))
     }
-}
 
+    pub(crate) fn connection(&mut self) -> &mut Connection {
+        &mut self.0
+    }
+}
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
         let txn = self.0.transaction().map_err(db_error)?;
@@ -79,7 +130,7 @@ impl LibraryRepository for SqliteLibrary {
     fn chapter(&self, id: u32, index: u32) -> Result<Chapter, String> {
         self.0
             .query_row(
-                "SELECT title,body FROM chapters WHERE book_id=? AND ordinal=?",
+                "SELECT title,body FROM chapters WHERE book_id=? AND ordinal=? AND available=1",
                 [id, index],
                 |r| {
                     Ok(Chapter {
@@ -91,7 +142,7 @@ impl LibraryRepository for SqliteLibrary {
             .map_err(db_error)
     }
     fn position(&self, id: u32, index: u32, progress: f64) -> Result<(), String> {
-        let changed=self.0.execute("UPDATE books SET chapter=?, progress=?, last_read=unixepoch('subsec') WHERE id=? AND chapter_count>?",
+        let changed=self.0.execute("UPDATE books SET chapter=?, progress=?, last_read=unixepoch('subsec') WHERE id=? AND EXISTS(SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=? AND available=1)",
              params![index,progress,id,index]).map_err(db_error)?;
         if changed == 0 {
             return Err("No such book or chapter.".into());
@@ -101,12 +152,14 @@ impl LibraryRepository for SqliteLibrary {
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
             .0
-            .prepare("SELECT title,bookmarked FROM chapters WHERE book_id=? ORDER BY ordinal")
+            .prepare("SELECT title,bookmarked,available,was_read FROM chapters WHERE book_id=? ORDER BY ordinal")
             .map_err(db_error)?;
         stmt.query_map([id], |r| {
             Ok(ChapterInfo {
                 title: r.get(0)?,
                 bookmarked: r.get(1)?,
+                available: r.get(2)?,
+                was_read: r.get(3)?,
             })
         })
         .map_err(db_error)?
@@ -140,6 +193,16 @@ impl LibraryRepository for SqliteLibrary {
 
     fn manuscript(&mut self, id: u32) -> Result<Manuscript, String> {
         let txn = self.0.transaction().map_err(db_error)?;
+        if txn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM chapters WHERE book_id=? AND available=0)",
+                [id],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(db_error)?
+        {
+            return Err("Cannot export a book with unavailable chapters.".into());
+        }
         let (title, author, cover) = txn
             .query_row(
                 "SELECT title,author,cover FROM books WHERE id=?",
@@ -169,7 +232,7 @@ impl LibraryRepository for SqliteLibrary {
     }
 }
 
-fn changed(result: rusqlite::Result<usize>) -> Result<(), String> {
+pub(super) fn changed(result: rusqlite::Result<usize>) -> Result<(), String> {
     if result.map_err(db_error)? == 1 {
         Ok(())
     } else {

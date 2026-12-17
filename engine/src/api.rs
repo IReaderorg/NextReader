@@ -60,3 +60,59 @@ pub fn remove_book(db: String, id: u32) -> Result<(), String> {
 pub fn export_book(db: String, id: u32) -> Result<Vec<u8>, String> {
     crate::data::epub::export(&SqliteLibrary::open(&db)?.manuscript(id)?)
 }
+use crate::domain::{Category, CollectionRepository, create_collection};
+
+pub fn create_category(db: String, name: String, book_id: Option<u32>) -> Result<u32, String> {
+    create_collection(&mut SqliteLibrary::open(&db)?, &name, book_id)
+}
+pub fn categories_for_book(db: String, id: u32) -> Result<Vec<u32>, String> {
+    SqliteLibrary::open(&db)?.categories_for_book(id)
+}
+
+pub fn categories(db: String) -> Result<Vec<Category>, String> {
+    SqliteLibrary::open(&db)?.categories()
+}
+
+pub fn category_books(db: String, category: u32) -> Result<Vec<u32>, String> {
+    SqliteLibrary::open(&db)?.category_books(category)
+}
+
+pub fn set_membership(db: String, category: u32, id: u32, value: bool) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.set_membership(category, id, value)
+}
+
+pub fn delete_category(db: String, category: u32) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.delete(category)
+}
+
+use crate::data::restore::RestoreReport;
+pub fn restore_backup(db: String, path: String, apply: bool) -> Result<RestoreReport, String> {
+    if std::path::Path::new(&path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("nrb"))
+    {
+        crate::data::backup::restore(&db, &path, apply)
+    } else {
+        crate::data::restore::restore(&db, &path, apply)
+    }
+}
+
+pub fn backup_library(db: String) -> Result<Vec<u8>, String> {
+    crate::data::backup::export(&db)
+}
+
+use crate::domain::activity::{Activity, ActivityRepository, recent_chapters};
+pub fn library_activity(
+    db: String,
+    history: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<Activity>, String> {
+    recent_chapters(&mut SqliteLibrary::open(&db)?, history, offset, limit)
+}
+pub fn clear_history(db: String, id: Option<u32>) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.clear_history(id)
+}
+pub fn mark_as_read(db: String, id: u32, index: u32, value: bool) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.mark_as_read(id, index, value)
+}

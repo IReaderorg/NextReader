@@ -1,7 +1,58 @@
 import 'dart:typed_data';
 
 typedef Chapter = ({String title, String text});
-typedef ChapterInfo = ({String title, bool bookmarked});
+typedef ChapterInfo = ({
+  String title,
+  bool bookmarked,
+  bool available,
+  bool wasRead,
+});
+typedef BackupReport = ({
+  int added,
+  int duplicates,
+  int unavailable,
+  List<String> warnings,
+});
+
+class Collection {
+  const Collection(this.id, this.name);
+  final int id;
+  final String name;
+  static const all = Collection(0, 'All');
+}
+
+abstract interface class BackupRepository {
+  Future<bool> backup();
+  Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve);
+}
+
+abstract interface class CollectionRepository {
+  Future<List<Collection>> collections();
+  Future<Set<int>> members(int category);
+  Future<Set<int>> bookCollections(int id);
+  Future<int> createCollection(String name, {int? bookId});
+  Future<void> assign(int category, int id, bool value);
+  Future<void> deleteCollection(int category);
+}
+
+typedef ChapterActivity = ({
+  int bookId,
+  int index,
+  String title,
+  double time,
+  bool available,
+  bool wasRead,
+});
+
+abstract interface class ActivityRepository {
+  Future<List<ChapterActivity>> activity({
+    required bool history,
+    required int offset,
+    int limit = 60,
+  });
+  Future<void> clearHistory({int? id});
+  Future<void> markRead(int id, int index, bool value);
+}
 
 class Book {
   const Book({
@@ -9,6 +60,8 @@ class Book {
     required this.title,
     required this.author,
     required this.count,
+    this.unread,
+    this.downloaded,
     this.chapter = 0,
     this.progress = 0,
     this.lastRead = 0,
@@ -19,6 +72,8 @@ class Book {
   final String title;
   final String author;
   final int count;
+  final int? unread;
+  final int? downloaded;
   final int chapter;
   final double progress;
   final double lastRead;
@@ -30,7 +85,8 @@ class Book {
   bool get finished => fraction >= 1;
 }
 
-abstract interface class LibraryRepository {
+abstract interface class LibraryRepository
+    implements CollectionRepository, BackupRepository, ActivityRepository {
   Future<List<Book>> books();
   Future<Book?> importBook();
   Future<Book> saveBook(String title, String author, List<Chapter> chapters);

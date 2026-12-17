@@ -46,12 +46,42 @@ class NativeLibrary implements LibraryRepository {
     title: value.title,
     author: value.author,
     count: value.chapterCount,
+    unread: value.unread,
+    downloaded: value.downloaded,
     chapter: value.chapter,
     progress: value.progress,
     hasCover: value.hasCover,
     favorite: value.favorite,
     lastRead: value.lastRead,
   );
+
+  @override
+  Future<List<ChapterActivity>> activity({
+    required bool history,
+    required int offset,
+    int limit = 60,
+  }) async => [
+    for (final row in await api.libraryActivity(
+      db: await _db,
+      history: history,
+      offset: offset,
+      limit: limit,
+    ))
+      (
+        bookId: row.bookId,
+        index: row.index,
+        title: row.title,
+        time: row.time,
+        available: row.available,
+        wasRead: row.wasRead,
+      ),
+  ];
+  @override
+  Future<void> clearHistory({int? id}) async =>
+      api.clearHistory(db: await _db, id: id);
+  @override
+  Future<void> markRead(int id, int index, bool value) async =>
+      api.markAsRead(db: await _db, id: id, index: index, value: value);
 
   @override
   Future<List<Book>> books() async =>
@@ -64,12 +94,34 @@ class NativeLibrary implements LibraryRepository {
       allowedExtensions: const ['txt', 'md', 'epub'],
     );
     if (file == null) return null;
+    return _withFile(file, importPath);
+  }
+
+  // Keep backup preview and apply tied to one immutable, bounded selection.
+  Future<T> _withFile<T>(
+    PlatformFile file,
+    Future<T> Function(String) use, {
+    bool snapshot = false,
+  }) async {
     final local = file.path;
-    if (local != null) return importPath(local);
+    if (!snapshot && local != null && !local.startsWith('content:')) {
+      return use(local);
+    }
     // Android's document provider may return a content URI rather than a file.
     final temp = await (await getTemporaryDirectory()).createTemp('book-');
     try {
-      final copy = File(path.join(temp.path, path.basename(file.name)));
+      final original = path
+          .basename(file.name)
+          .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+      if (original.isEmpty || original == '.' || original == '..') {
+        throw const FormatException('Invalid file name.');
+      }
+      final safeName = snapshot
+          ? (path.extension(original).toLowerCase() == '.nrb'
+                ? 'snapshot.nrb'
+                : 'snapshot.backup')
+          : original;
+      final copy = File(path.join(temp.path, safeName));
       var bytes = 0;
       await file
           .readAsByteStream()
@@ -81,7 +133,7 @@ class NativeLibrary implements LibraryRepository {
             return part;
           })
           .pipe(copy.openWrite());
-      return await importPath(copy.path);
+      return await use(copy.path);
     } finally {
       await temp.delete(recursive: true);
     }
@@ -112,7 +164,12 @@ class NativeLibrary implements LibraryRepository {
   @override
   Future<List<ChapterInfo>> contents(int id) async => [
     for (final ch in await api.contents(db: await _db, id: id))
-      (title: ch.title, bookmarked: ch.bookmarked),
+      (
+        title: ch.title,
+        bookmarked: ch.bookmarked,
+        available: ch.available,
+        wasRead: ch.wasRead,
+      ),
   ];
 
   @override
@@ -146,5 +203,79 @@ class NativeLibrary implements LibraryRepository {
       mimeType: 'application/epub+zip',
     );
     return saved != null;
+  }
+
+  @override
+  Future<List<Collection>> collections() async => [
+    for (final c in await api.categories(db: await _db))
+      Collection(c.id, c.name),
+  ];
+
+  @override
+  Future<Set<int>> members(int category) async =>
+      (await api.categoryBooks(db: await _db, category: category)).toSet();
+
+  @override
+  Future<int> createCollection(String name, {int? bookId}) async =>
+      api.createCategory(db: await _db, name: name, bookId: bookId);
+  @override
+  Future<Set<int>> bookCollections(int id) async =>
+      (await api.categoriesForBook(db: await _db, id: id)).toSet();
+  @override
+  Future<void> assign(int category, int id, bool value) async => api
+      .setMembership(db: await _db, category: category, id: id, value: value);
+  @override
+  Future<void> deleteCollection(int category) async =>
+      api.deleteCategory(db: await _db, category: category);
+
+  @override
+  Future<BackupReport?> restore(
+    Future<bool> Function(BackupReport) approve,
+  ) async {
+    final file = await FilePicker.pickFile(
+      dialogTitle: 'IReader or NextReader backup',
+    );
+    if (file == null) return null;
+    return _withFile(
+      file,
+      (path) => restorePath(path, approve),
+      snapshot: true,
+    );
+  }
+
+  Future<BackupReport?> restorePath(
+    String path,
+    Future<bool> Function(BackupReport) approve,
+  ) async {
+    Future<BackupReport> run(bool apply) async {
+      final result = await api.restoreBackup(
+        db: await _db,
+        path: path,
+        apply: apply,
+      );
+      return (
+        added: result.added,
+        duplicates: result.duplicates,
+        unavailable: result.unavailable,
+        warnings: result.warnings,
+      );
+    }
+
+    final plan = await run(false);
+    if (!await approve(plan)) return null;
+    return run(true);
+  }
+
+  Future<Uint8List> backupBytes() async => api.backupLibrary(db: await _db);
+  @override
+  Future<bool> backup() async {
+    final data = await backupBytes();
+    final date = DateTime.now().toIso8601String().substring(0, 10);
+    return (await FilePicker.saveFile(
+          fileName: 'NextReader-$date.nrb',
+          bytes: data,
+          mimeType: 'application/octet-stream',
+        )) !=
+        null;
   }
 }
