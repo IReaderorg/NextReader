@@ -21,9 +21,16 @@ import '../../sources/domain/source.dart';
 import 'book_header.dart';
 import 'book_cover.dart';
 import 'collections_sheet.dart';
+import 'chapter_actions/chapter_view.dart';
+import 'chapter_actions/chapter_options.dart';
+import 'chapter_actions/chapter_bar.dart';
+import 'chapter_actions/chapter_list.dart';
+import 'chapter_actions/chapter_transfers.dart';
 
 typedef _BookData = ({
   List<ChapterInfo> rows,
+  List<int> prepared,
+  Set<int> mapped,
   LinkedBook? link,
   MigrationOrigin? origin,
 });
@@ -62,7 +69,18 @@ class _BookPageState extends State<BookPage> {
       widget.library.linkedBook(book.id),
       service.migrationOrigin(book.id),
     ).wait;
-    return (rows: rows, link: link, origin: origin);
+    final prepared = rows.length < 500
+        ? _view.prepare(rows)
+        : await compute(_view.prepare, rows, debugLabel: 'Filter chapters');
+    return (
+      rows: rows,
+      link: link,
+      origin: origin,
+      prepared: prepared,
+      mapped:
+          link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
+          <int>{},
+    );
   }
 
   @override
@@ -88,13 +106,22 @@ class _BookPageState extends State<BookPage> {
 
   @override
   void dispose() {
+    _search.dispose();
+    _scroll.dispose();
     trackingChanges.removeListener(_checkTracking);
     unawaited(_subscription.cancel());
     super.dispose();
   }
 
-  bool marked = false;
-  String query = '';
+  late ChapterView _view = ChapterView.restore(
+    widget.settings.chapterView(book.id),
+  );
+  final _selection = ChapterSelection();
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  int? _anchor;
+  bool _searching = false;
+  String _query = '';
   bool busy = false;
 
   Future<void> _open(
@@ -130,41 +157,121 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _offline(int index, bool available) async {
+  Future<void> _setView(ChapterView view) async {
     if (busy) return;
     setState(() => busy = true);
     try {
-      if (available) {
-        final remove = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Remove download?'),
-            content: const Text(
-              'The chapter, bookmark and reading progress stay in your library.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Remove'),
-              ),
-            ],
-          ),
-        );
-        if (remove != true || !mounted) return;
-        await service.evict(book.id, index);
-        await _refresh();
-      } else {
-        await service.download(book, [index]);
+      await widget.settings.saveChapterView(book.id, view.encode());
+      if (mounted) {
+        setState(() {
+          _view = view;
+          _anchor = null;
+          _selection.indices.clear();
+          data = _load();
+        });
       }
     } catch (_) {
-      if (mounted) notify(context, 'Could not update the download.');
+      if (mounted) notify(context, context.l10n.error);
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _change(
+    _BookData current,
+    ChapterAction action, {
+    Iterable<int>? targets,
+  }) async {
+    if (busy) return;
+    final selected = targets ?? _selection.indices;
+    if (selected.isEmpty) return;
+    setState(() => busy = true);
+    try {
+      if (action == ChapterAction.download || action == ChapterAction.remove) {
+        final remove = action == ChapterAction.remove;
+        final valid = transferTargets(
+          current.rows,
+          selected,
+          current.mapped,
+          remove: remove,
+        );
+        if (valid.isEmpty) {
+          notify(context, context.l10n.noMatchesFound);
+          return;
+        }
+        if (remove) {
+          if (await confirmRemoval(context, valid.length) != true || !mounted) {
+            return;
+          }
+          await service.evictMany(book.id, valid);
+        } else {
+          await service.download(book, valid);
+          if (mounted) {
+            final strings = context.l10n;
+            notify(
+              context,
+              strings.chaptersQueuedForDownload(
+                strings.formatNumber(valid.length),
+              ),
+            );
+          }
+        }
+      } else {
+        final indices = action == ChapterAction.previous
+            ? _selection.throughLast
+            : (selected.toList()..sort());
+        await widget.library.changeChapters(
+          book.id,
+          indices,
+          read: switch (action) {
+            ChapterAction.read || ChapterAction.previous => true,
+            ChapterAction.unread => false,
+            _ => null,
+          },
+          bookmarked: switch (action) {
+            ChapterAction.bookmark => true,
+            ChapterAction.unbookmark => false,
+            _ => null,
+          },
+        );
+      }
+      if (!mounted) return;
+      _selection.indices.clear();
+      if (action != ChapterAction.download) await _refresh();
+    } catch (error) {
+      if (mounted) {
+        notify(
+          context,
+          error is SourceFailure ? error.message : context.l10n.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _chooseDownloads(_BookData current) async {
+    final indices = await chapterDownloads(context, current.rows);
+    if (mounted && indices != null) {
+      await _change(current, ChapterAction.download, targets: indices);
+    }
+  }
+
+  void _locate() {
+    FocusScope.of(context).unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _anchor = book.chapter);
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _anchor = null;
+      _searching = !_searching;
+      if (!_searching) {
+        _search.clear();
+        _query = '';
+      }
+    });
   }
 
   Future<void> _action(String action) async {
@@ -207,14 +314,9 @@ class _BookPageState extends State<BookPage> {
               added == 0 ? 'No new chapters' : '$added new chapters',
             );
           }
-        case 'download':
-          if (downloading) {
-            await showDownloads(context);
-            if (mounted) await _refresh();
-          } else {
-            await service.download(book, Iterable<int>.generate(book.count));
-            if (mounted) notify(context, 'Download request saved.');
-          }
+        case 'queue':
+          await showDownloads(context);
+          if (mounted) await _refresh();
         case 'favorite':
           await widget.library.favorite(book.id, !book.favorite);
           await _refresh();
@@ -271,307 +373,300 @@ class _BookPageState extends State<BookPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final type = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          IconButton(
-            tooltip: 'Organize book',
-            icon: const Icon(Icons.category_outlined),
-            onPressed: () => sheet<void>(
-              context,
-              CollectionsSheet(library: widget.library, bookId: book.id),
-            ),
-          ),
-          IconButton(
-            tooltip: book.favorite ? 'Remove favorite' : 'Add to favorites',
-            onPressed: busy ? null : () => _action('favorite'),
-            icon: Icon(
-              book.favorite
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
-            ),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Book actions',
-            enabled: !busy,
-            onSelected: _action,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'search', child: Text('Search in book')),
-              PopupMenuItem(value: 'notes', child: Text('Notes')),
-              if (!kIsWeb)
-                PopupMenuItem(value: 'export', child: Text('Export EPUB')),
-              PopupMenuItem(
-                value: 'remove',
-                child: Text('Remove from library'),
-              ),
-            ],
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: FutureBuilder<_BookData>(
-              future: data,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return EmptyPanel(
-                    title: 'Chapters unavailable',
-                    message: 'Try reading the library again.',
-                    action: FilledButton(
-                      onPressed: _refresh,
-                      child: Text(context.l10n.retry),
-                    ),
-                  );
-                }
-                final parts = snapshot.data?.rows;
-                final link = snapshot.data?.link;
-                if (parts == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final available = parts.where((p) => p.available).length;
-                final resume = book.finished ? 0 : book.chapter;
-                final start =
-                    resume < parts.length &&
-                        (parts[resume].available ||
-                            link?.byIndex.containsKey(resume) == true)
-                    ? resume
-                    : parts.indexed
-                              .where(
-                                (r) =>
-                                    r.$2.available ||
-                                    link?.byIndex.containsKey(r.$1) == true,
-                              )
-                              .firstOrNull
-                              ?.$1 ??
-                          -1;
-                final selected = parts.indexed
-                    .where(
-                      (p) =>
-                          (!marked || p.$2.bookmarked) &&
-                          p.$2.title.toLowerCase().contains(query),
-                    )
-                    .toList();
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                  itemCount: 1 + selected.length,
-                  itemBuilder: (context, i) {
-                    if (i == 0) {
-                      return Column(
-                        children: [
-                          FutureBuilder<bool>(
-                            future: tracked,
-                            builder: (_, status) => BookHeader(
-                              title: book.title,
-                              tracked: status.data ?? false,
-                              onTrack: trackingSupported
-                                  ? () => showBookTracking(
-                                      context,
-                                      bookId: book.id,
-                                      title: book.title,
-                                      chapter:
-                                          parts.lastIndexWhere(
-                                            (row) => row.wasRead,
-                                          ) +
-                                          1,
-                                      chapterCount: parts.length,
-                                    )
-                                  : null,
-                              author: book.author,
-                              source: link == null
-                                  ? null
-                                  : service.registry
-                                            .find(link.sourceId)
-                                            ?.source
-                                            .name ??
-                                        link.details.book.url.host,
-                              chapters: parts.length,
-                              read: parts.where((c) => c.wasRead).length,
-                              cover: (width) => BookCover(
-                                book: book,
-                                library: widget.library,
-                                width: width,
-                              ),
-                            ),
-                          ),
-                          if (link != null)
-                            BookSynopsis(text: link.details.summary),
-                          if (link != null || snapshot.data?.origin != null)
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                if (snapshot.data?.origin != null)
-                                  TextButton.icon(
-                                    onPressed: busy
-                                        ? null
-                                        : () => _action('migrate'),
-                                    icon: const Icon(Icons.swap_horiz_rounded),
-                                    label: const Text('Migrate'),
-                                  ),
-                                if (link != null) ...[
-                                  TextButton.icon(
-                                    onPressed: busy
-                                        ? null
-                                        : () => _action('refresh'),
-                                    icon: const Icon(Icons.refresh_rounded),
-                                    label: const Text('Update'),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed:
-                                        busy ||
-                                            (available == parts.length &&
-                                                !downloading)
-                                        ? null
-                                        : () => _action('download'),
-                                    icon: const Icon(Icons.download_outlined),
-                                    label: Text(
-                                      downloading
-                                          ? 'Downloads'
-                                          : 'Download all',
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          Text(
-                            available == book.count
-                                ? '${book.count} ${book.count == 1 ? 'chapter' : 'chapters'} · Offline'
-                                : '$available of ${book.count} chapters available offline',
-                            style: type.bodyMedium,
-                          ),
-                          const SizedBox(height: Space.md),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              icon: const Icon(Icons.menu_book_rounded),
-                              onPressed: start < 0
-                                  ? null
-                                  : () => _open(parts, start),
-                              label: Text(
-                                start < 0
-                                    ? 'No offline chapters'
-                                    : book.finished
-                                    ? 'Read again'
-                                    : book.started
-                                    ? 'Continue reading'
-                                    : 'Start reading',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: Space.xl),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  context.l10n.chapters,
-                                  style: type.titleLarge,
-                                ),
-                              ),
-                              IconButton(
-                                isSelected: marked,
-                                onPressed: () =>
-                                    setState(() => marked = !marked),
-                                icon: const Icon(Icons.bookmarks_outlined),
-                                selectedIcon: const Icon(
-                                  Icons.bookmarks_rounded,
-                                ),
-                                tooltip: marked
-                                    ? 'Show all chapters'
-                                    : 'Show bookmarks',
-                              ),
-                            ],
-                          ),
-                          if (parts.length > 6)
-                            TextField(
-                              onChanged: (v) => setState(
-                                () => query = v.trim().toLowerCase(),
-                              ),
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search),
-                                hintText: 'Find a chapter',
-                              ),
-                            ),
-                          if (selected.isEmpty)
-                            Padding(
-                              padding: Space.sheet,
-                              child: Text(
-                                marked
-                                    ? 'No matching bookmarks'
-                                    : 'No matching chapters',
-                              ),
-                            ),
-                        ],
-                      );
-                    }
-                    final (index, info) = selected[i - 1];
-                    final mapped = link?.byIndex.containsKey(index) == true;
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        info.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => FutureBuilder<_BookData>(
+    future: data,
+    builder: (context, snapshot) {
+      final current = snapshot.data;
+      final visible = current == null
+          ? const <int>[]
+          : searchChapters(current.rows, current.prepared, _query);
+      final selected = _selection.indices;
+      final selecting = current != null && selected.isNotEmpty;
+      void clear() => setState(selected.clear);
+      return PopScope(
+        canPop: !selecting,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && selecting && !busy) clear();
+        },
+        child: Scaffold(
+          appBar: selecting
+              ? chapterSelectionBar(
+                  context,
+                  count: selected.length,
+                  busy: busy,
+                  close: clear,
+                  selectAll: () => setState(() => _selection.all(visible)),
+                  invert: () => setState(() => _selection.invert(visible)),
+                  between: () => setState(() => _selection.between(visible)),
+                )
+              : AppBar(
+                  actions: [
+                    IconButton(
+                      tooltip: 'Organize book',
+                      icon: const Icon(Icons.category_outlined),
+                      onPressed: () => sheet<void>(
+                        context,
+                        CollectionsSheet(
+                          library: widget.library,
+                          bookId: book.id,
+                        ),
                       ),
-                      enabled: info.available || mapped,
-                      subtitle: info.available
-                          ? null
-                          : Text(
-                              mapped
-                                  ? 'Read online'
-                                  : 'Chapter text unavailable',
-                            ),
-                      selected: index == book.chapter && book.started,
-                      leading: Text('${index + 1}'),
-                      trailing: !mapped
-                          ? Icon(
-                              info.bookmarked
-                                  ? Icons.bookmark_rounded
-                                  : info.wasRead
-                                  ? Icons.check_rounded
-                                  : Icons.chevron_right_rounded,
-                            )
-                          : IconButton(
-                              tooltip: info.available
-                                  ? 'Remove download'
-                                  : 'Download chapter',
-                              icon: Icon(
-                                info.available
-                                    ? Icons.download_done_rounded
-                                    : Icons.download_outlined,
-                              ),
-                              onPressed: busy
-                                  ? null
-                                  : () => _offline(index, info.available),
-                            ),
-                      onTap: info.available || mapped
-                          ? () => _open(parts, index)
-                          : null,
-                      onLongPress: () async {
-                        try {
-                          await widget.library.markRead(
-                            book.id,
-                            index,
-                            !info.wasRead,
-                          );
-                          if (mounted) await _refresh();
-                        } catch (_) {
-                          if (context.mounted) {
-                            notify(context, 'Could not update this chapter.');
-                          }
-                        }
-                      },
-                    );
-                  },
-                );
-              },
+                    ),
+                    IconButton(
+                      tooltip: book.favorite
+                          ? 'Remove favorite'
+                          : 'Add to favorites',
+                      onPressed: busy ? null : () => _action('favorite'),
+                      icon: Icon(
+                        book.favorite
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Book actions',
+                      enabled: !busy,
+                      onSelected: _action,
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'search',
+                          child: Text('Search in book'),
+                        ),
+                        PopupMenuItem(value: 'notes', child: Text('Notes')),
+                        if (!kIsWeb)
+                          PopupMenuItem(
+                            value: 'export',
+                            child: Text('Export EPUB'),
+                          ),
+                        PopupMenuItem(
+                          value: 'remove',
+                          child: Text('Remove from library'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+          bottomNavigationBar: selecting
+              ? ChapterActionBar(
+                  rows: current.rows,
+                  selected: selected,
+                  mapped: current.mapped,
+                  onAction: busy ? null : (action) => _change(current, action),
+                )
+              : null,
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: snapshot.hasError
+                    ? EmptyPanel(
+                        title: 'Chapters unavailable',
+                        message: 'Try reading the library again.',
+                        action: FilledButton(
+                          onPressed: _refresh,
+                          child: Text(context.l10n.retry),
+                        ),
+                      )
+                    : current == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : _chapters(current, visible),
+              ),
             ),
           ),
         ),
-      ),
+      );
+    },
+  );
+
+  Widget _chapters(_BookData current, List<int> visible) {
+    final parts = current.rows;
+    final selecting = _selection.indices.isNotEmpty;
+    return ChapterList(
+      controller: _scroll,
+      header: _header(current, visible),
+      count: visible.length,
+      anchor: _anchor == null ? null : visible.indexOf(_anchor!),
+      row: (context, i) {
+        final index = visible[i];
+        final info = parts[index];
+        final mapped = current.mapped.contains(index);
+        return ChapterRow(
+          key: ValueKey(index),
+          index: index,
+          info: info,
+          mapped: mapped,
+          current: index == book.chapter && book.started,
+          selecting: selecting,
+          selected: _selection.indices.contains(index),
+          numbersOnly: _view.numbersOnly,
+          open: busy || !info.available && !mapped
+              ? null
+              : () => _open(parts, index),
+          select: busy
+              ? null
+              : () {
+                  FocusScope.of(context).unfocus();
+                  setState(() => _selection.toggle(index));
+                },
+          transfer: busy
+              ? null
+              : () => _change(
+                  current,
+                  info.available
+                      ? ChapterAction.remove
+                      : ChapterAction.download,
+                  targets: [index],
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _header(_BookData current, List<int> visible) {
+    final type = Theme.of(context).textTheme;
+    final link = current.link;
+    final parts = current.rows;
+    final canDownload = current.mapped.any((i) => !parts[i].available);
+    final selecting = _selection.indices.isNotEmpty;
+    final available = parts.where((p) => p.available).length;
+    final resume = book.finished ? 0 : book.chapter;
+    final start =
+        resume >= 0 &&
+            resume < parts.length &&
+            (parts[resume].available ||
+                link?.byIndex.containsKey(resume) == true)
+        ? resume
+        : parts.indexed
+                  .where(
+                    (r) =>
+                        r.$2.available ||
+                        link?.byIndex.containsKey(r.$1) == true,
+                  )
+                  .firstOrNull
+                  ?.$1 ??
+              -1;
+
+    return Column(
+      children: [
+        IgnorePointer(
+          ignoring: selecting,
+          child: Column(
+            children: [
+              FutureBuilder<bool>(
+                future: tracked,
+                builder: (_, status) => BookHeader(
+                  title: book.title,
+                  tracked: status.data ?? false,
+                  onTrack: trackingSupported
+                      ? () => showBookTracking(
+                          context,
+                          bookId: book.id,
+                          title: book.title,
+                          chapter:
+                              parts.lastIndexWhere((row) => row.wasRead) + 1,
+                          chapterCount: parts.length,
+                        )
+                      : null,
+                  author: book.author,
+                  source: link == null
+                      ? null
+                      : service.registry.find(link.sourceId)?.source.name ??
+                            link.details.book.url.host,
+                  chapters: parts.length,
+                  read: parts.where((c) => c.wasRead).length,
+                  cover: (width) => BookCover(
+                    book: book,
+                    library: widget.library,
+                    width: width,
+                  ),
+                ),
+              ),
+              if (link != null) BookSynopsis(text: link.details.summary),
+              if (link != null || current.origin != null)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (current.origin != null)
+                      TextButton.icon(
+                        onPressed: busy ? null : () => _action('migrate'),
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: Text(context.l10n.migrate),
+                      ),
+                    if (link != null) ...[
+                      TextButton.icon(
+                        onPressed: busy ? null : () => _action('refresh'),
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: Text(context.l10n.update),
+                      ),
+                      TextButton.icon(
+                        onPressed: busy || (!canDownload && !downloading)
+                            ? null
+                            : downloading
+                            ? () => _action('queue')
+                            : () => _change(
+                                current,
+                                ChapterAction.download,
+                                targets: current.mapped,
+                              ),
+                        icon: const Icon(Icons.download_outlined),
+                        label: Text(
+                          downloading
+                              ? context.l10n.downloads
+                              : context.l10n.downloadAll,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              Text(
+                available == book.count
+                    ? '${book.count} ${book.count == 1 ? 'chapter' : 'chapters'} · Offline'
+                    : '$available of ${book.count} chapters available offline',
+                style: type.bodyMedium,
+              ),
+              const SizedBox(height: Space.md),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.menu_book_rounded),
+                  onPressed: start < 0 ? null : () => _open(parts, start),
+                  label: Text(
+                    start < 0
+                        ? 'No offline chapters'
+                        : book.finished
+                        ? 'Read again'
+                        : book.started
+                        ? 'Continue reading'
+                        : 'Start reading',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.xl),
+        ChapterTools(
+          view: _view,
+          search: _searching ? _search : null,
+          active: !busy && !selecting,
+          onSearch: _toggleSearch,
+          onQuery: (value) => setState(() {
+            _anchor = null;
+            _query = value;
+          }),
+          onView: _setView,
+          onDownload: canDownload ? () => _chooseDownloads(current) : null,
+          onLocate: book.started && visible.contains(book.chapter)
+              ? _locate
+              : null,
+        ),
+        if (visible.isEmpty)
+          Padding(
+            padding: Space.sheet,
+            child: Text(context.l10n.noMatchesFound),
+          ),
+      ],
     );
   }
 }

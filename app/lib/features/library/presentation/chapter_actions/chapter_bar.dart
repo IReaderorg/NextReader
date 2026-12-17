@@ -1,0 +1,209 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+
+import '../../domain/library.dart';
+
+enum ChapterAction {
+  read,
+  unread,
+  previous,
+  bookmark,
+  unbookmark,
+  download,
+  remove,
+}
+
+AppBar chapterSelectionBar(
+  BuildContext context, {
+  required int count,
+  required bool busy,
+  required VoidCallback close,
+  required VoidCallback selectAll,
+  required VoidCallback invert,
+  required VoidCallback between,
+}) {
+  final strings = context.l10n;
+  return AppBar(
+    leading: IconButton(
+      tooltip: strings.deselectAll,
+      icon: const Icon(Icons.close_rounded),
+      onPressed: busy ? null : close,
+    ),
+    title: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(strings.formatNumber(count)),
+    ),
+    actions: [
+      IconButton(
+        tooltip: strings.selectAll,
+        icon: const Icon(Icons.select_all_rounded),
+        onPressed: busy ? null : selectAll,
+      ),
+      IconButton(
+        tooltip: strings.invertSelection,
+        icon: const Icon(Icons.flip_to_back_rounded),
+        onPressed: busy ? null : invert,
+      ),
+      IconButton(
+        tooltip: strings.selectBetween,
+        icon: const Icon(Icons.unfold_more_rounded),
+        onPressed: busy || count < 2 ? null : between,
+      ),
+    ],
+  );
+}
+
+class ChapterActionBar extends StatelessWidget {
+  const ChapterActionBar({
+    super.key,
+    required this.rows,
+    required this.selected,
+    required this.mapped,
+    required this.onAction,
+  });
+  final List<ChapterInfo> rows;
+  final Set<int> selected;
+  final Set<int> mapped;
+  final ValueChanged<ChapterAction>? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    Widget action(ChapterAction item, IconData icon, String tooltip) =>
+        IconButton(
+          tooltip: tooltip,
+          icon: Icon(icon),
+          onPressed: onAction == null ? null : () => onAction!(item),
+        );
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.xs),
+          child: Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            children: [
+              if (selected.any((i) => mapped.contains(i) && !rows[i].available))
+                action(
+                  ChapterAction.download,
+                  Icons.download_outlined,
+                  strings.download,
+                ),
+              if (selected.any((i) => !rows[i].bookmarked))
+                action(
+                  ChapterAction.bookmark,
+                  Icons.bookmark_add_outlined,
+                  strings.bookmark,
+                ),
+              if (selected.any((i) => rows[i].bookmarked))
+                action(
+                  ChapterAction.unbookmark,
+                  Icons.bookmark_remove_outlined,
+                  '${strings.remove} ${strings.bookmark}',
+                ),
+              if (selected.any((i) => !rows[i].wasRead))
+                action(
+                  ChapterAction.read,
+                  Icons.done_rounded,
+                  strings.markAsRead,
+                ),
+              if (selected.any((i) => rows[i].wasRead))
+                action(
+                  ChapterAction.unread,
+                  Icons.remove_done_rounded,
+                  strings.markAsUnread,
+                ),
+              action(
+                ChapterAction.previous,
+                Icons.playlist_add_check_rounded,
+                strings.markPreviousAsRead,
+              ),
+              if (selected.any((i) => mapped.contains(i) && rows[i].available))
+                action(
+                  ChapterAction.remove,
+                  Icons.delete_outline_rounded,
+                  strings.deleteContent,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ChapterRow extends StatelessWidget {
+  const ChapterRow({
+    super.key,
+    required this.index,
+    required this.info,
+    required this.current,
+    required this.mapped,
+    required this.selected,
+    required this.selecting,
+    required this.numbersOnly,
+    required this.open,
+    required this.select,
+    required this.transfer,
+  });
+  final int index;
+  final ChapterInfo info;
+  final bool current, mapped, selected, selecting, numbersOnly;
+  final VoidCallback? open, select, transfer;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final number = strings.formatNumber(index + 1);
+    final colors = Theme.of(context).colorScheme;
+    final status = [
+      if (info.bookmarked) strings.bookmarked,
+      if (info.wasRead) strings.read,
+      if (info.available)
+        strings.offline
+      else if (mapped)
+        strings.online
+      else
+        strings.noChapters,
+    ];
+    final label = numbersOnly ? '${strings.chapter} $number' : info.title;
+    return ListTile(
+      contentPadding: const EdgeInsetsDirectional.only(start: Space.sm),
+      shape: const RoundedRectangleBorder(borderRadius: Space.control),
+      selected: selecting ? selected : current,
+      selectedTileColor: selecting ? colors.secondaryContainer : null,
+      selectedColor: selecting ? colors.onSecondaryContainer : colors.primary,
+      title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(status.join(' · ')),
+      leading: selecting
+          ? Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined)
+          : numbersOnly
+          ? null
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 44),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(number)),
+            ),
+      trailing: selecting
+          ? null
+          : mapped
+          ? IconButton(
+              tooltip: info.available
+                  ? strings.deleteContent
+                  : strings.download,
+              icon: Icon(
+                info.available
+                    ? Icons.download_done_rounded
+                    : Icons.download_outlined,
+              ),
+              onPressed: transfer,
+            )
+          : info.bookmarked
+          ? const Icon(Icons.bookmark_rounded)
+          : null,
+      onTap: selecting ? select : open,
+      onLongPress: select,
+    );
+  }
+}

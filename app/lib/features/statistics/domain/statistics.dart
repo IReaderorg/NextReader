@@ -1,3 +1,5 @@
+import '../../../shared/domain/numbers.dart';
+
 /// A session is specific to one chapter, civil day and reading mode.
 /// elapsedMs is cumulative for this session identifier.
 typedef ReadingSession = ({
@@ -102,17 +104,8 @@ enum GoalPeriod implements Exception {
   int parse(String input) {
     final text = input.trim();
     if (text.isEmpty) return 0;
-    var minutes = 0;
-    for (final code in text.codeUnits) {
-      final digit = switch (code) {
-        >= 48 && <= 57 => code - 48,
-        >= 0x0660 && <= 0x0669 => code - 0x0660,
-        >= 0x06F0 && <= 0x06F9 => code - 0x06F0,
-        _ => throw this,
-      };
-      minutes = minutes * 10 + digit;
-      if (minutes > maximum) throw this;
-    }
+    final minutes = positiveInteger(text, allowZero: true);
+    if (minutes == null || minutes > maximum) throw this;
     return minutes;
   }
 }

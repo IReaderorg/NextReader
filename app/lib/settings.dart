@@ -38,6 +38,7 @@ class ReadingPreferences extends ChangeNotifier {
   double get verticalMargin => (size * .8).roundToDouble().clamp(8, 24);
   double get paragraphSpace => (size / 2).floorToDouble().clamp(4, 24);
   late String languageTag = _store?.getString('languageTag') ?? '';
+  late String shelfView = _store?.getString('shelfView.v1') ?? '';
   late bool trackReading = _store?.getBool('trackReading') ?? true;
   late bool showPageNumber = _store?.getBool('showPageNumber') ?? true;
   late bool showCurrentTime = _store?.getBool('showCurrentTime') ?? false;
@@ -56,6 +57,7 @@ class ReadingPreferences extends ChangeNotifier {
   Future<void> update({
     Palette? palette,
     String? languageTag,
+    String? shelfView,
     double? size,
     double? leading,
     bool? serif,
@@ -70,6 +72,10 @@ class ReadingPreferences extends ChangeNotifier {
   }) async {
     final store = _store;
     final writes = <Future<bool>>[];
+    if (shelfView != null) {
+      this.shelfView = shelfView;
+      if (store != null) writes.add(store.setString('shelfView.v1', shelfView));
+    }
     if (languageTag != null) {
       this.languageTag = languageTag;
       if (store != null) {
