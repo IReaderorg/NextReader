@@ -1,0 +1,143 @@
+part of 'reading_hub.dart';
+
+class _Activity extends StatefulWidget {
+  const _Activity({super.key, required this.days});
+  final List<ReadingDay> days;
+  @override
+  State<_Activity> createState() => _ActivityState();
+}
+
+/// Render only the visible days, with a full touch target per column. Moving
+/// between groups uses the existing yearly snapshot without new store calls.
+class _ActivityState extends State<_Activity> {
+  int _offset = 0;
+  int? _selection;
+
+  void _move(int offset) => setState(() {
+    _offset = offset;
+    _selection = null;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final locale = MaterialLocalizations.of(context);
+    return _Section(
+      title: context.l10n.readingActivity,
+      child: LayoutBuilder(
+        builder: (context, size) {
+          final columns = (size.maxWidth / Space.target).floor().clamp(1, 7);
+          final days = widget.days;
+          final end = (days.length - _offset).clamp(1, days.length);
+          final start = (end - columns).clamp(0, end);
+          final selection = (_selection ?? (end - 1)).clamp(start, end - 1);
+          final selected = days[selection];
+          var peak = 1;
+          for (var i = start; i < end; i++) {
+            if (days[i].seconds > peak) peak = days[i].seconds;
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Earlier days',
+                    onPressed: start == 0
+                        ? null
+                        : () => _move(days.length - start),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Expanded(
+                    child: Text(
+                      _date(context, selected.day),
+                      style: theme.textTheme.titleMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Later days',
+                    onPressed: end == days.length
+                        ? null
+                        : () => _move(
+                            (_offset - columns).clamp(0, days.length - 1),
+                          ),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.sm),
+              Row(
+                children: [
+                  for (var i = start; i < end; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == selection,
+                        label:
+                            '${_date(context, days[i].day)}, ${_time(days[i].seconds)}',
+                        child: InkWell(
+                          borderRadius: Space.control,
+                          onTap: () => setState(() => _selection = i),
+                          child: ExcludeSemantics(
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: 86,
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: Container(
+                                      width: Space.lg,
+                                      height:
+                                          Space.xs +
+                                          78 * (days[i].seconds / peak),
+                                      decoration: BoxDecoration(
+                                        borderRadius: Space.pill,
+                                        color: days[i].seconds == 0
+                                            ? theme.colorScheme.outlineVariant
+                                            : i == selection
+                                            ? theme.colorScheme.primary
+                                            : theme
+                                                  .colorScheme
+                                                  .secondaryContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: Space.sm),
+                                Text(
+                                  locale.narrowWeekdays[civilDate(days[i].day)
+                                          .weekday %
+                                      7],
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: i == selection
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: Space.lg),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  selected.seconds == 0
+                      ? 'No activity'
+                      : '${_time(selected.seconds)} total · ${_time(selected.listeningSeconds)} listening · ${selected.chapters} ${context.l10n.chapters}',
+                  style: theme.textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

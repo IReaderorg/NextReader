@@ -79,7 +79,7 @@ class _TrackingPageState extends State<TrackingPage> {
     final last = link.last;
     final detail = last == null
         ? 'Linked locally'
-        : '${last.status.display} · ${last.chapter}';
+        : '${last.status.label(context)} · ${last.chapter}';
     return '${link.title.title}\n$detail${link.automatic ? ' · Auto' : ''}';
   }
 
@@ -88,7 +88,7 @@ class _TrackingPageState extends State<TrackingPage> {
     final book = widget.book;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Tracking')),
+      appBar: AppBar(title: Text(context.l10n.tracking)),
       body: SafeArea(
         child: FutureBuilder<Map<Tracker, TrackerInfo>>(
           future: _accounts,

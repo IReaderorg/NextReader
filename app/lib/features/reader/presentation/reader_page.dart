@@ -10,7 +10,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
-import '../../../design/chapter_body.dart';
+import 'notebook/notebook.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
@@ -24,6 +24,7 @@ Future<void> openChapter(
   required ReadingPreferences settings,
   required int index,
   List<ChapterInfo>? chapters,
+  NotebookTarget? focus,
 }) async {
   try {
     final rows = chapters ?? await library.contents(book.id);
@@ -50,6 +51,7 @@ Future<void> openChapter(
           library: library,
           chapters: rows,
           start: index,
+          focus: focus,
           settings: settings,
         ),
       ),
@@ -66,12 +68,14 @@ class ReaderPage extends StatefulWidget {
     required this.library,
     required this.chapters,
     required this.start,
+    this.focus,
     required this.settings,
   });
   final Book book;
   final LibraryRepository library;
   final List<ChapterInfo> chapters;
   final int start;
+  final NotebookTarget? focus;
   final ReadingPreferences settings;
 
   @override
@@ -87,6 +91,7 @@ class _ReaderPageState extends State<ReaderPage> {
   Chapter? original;
   String? translated;
   bool showOriginal = false;
+  NotebookTarget? _focus;
   int _rulesVersion = 0;
   Chapter? get displayed {
     final raw = original;
@@ -116,6 +121,18 @@ class _ReaderPageState extends State<ReaderPage> {
     final raw = original;
     if (raw == null) return;
     switch (choice) {
+      case 'search':
+      case 'notes':
+        final result = await showNotebook(
+          context,
+          notebook: widget.library,
+          bookId: widget.book.id,
+          index: index,
+          search: choice == 'search',
+        );
+        if (mounted && result != null && result.bookId == widget.book.id) {
+          await _open(result.index, focus: result);
+        }
       case 'original':
         setState(() => showOriginal = !showOriginal);
       case 'rules':
@@ -198,10 +215,14 @@ class _ReaderPageState extends State<ReaderPage> {
         unawaited(_save());
       },
     );
-    unawaited(_open(index, initial: true));
+    unawaited(_open(index, initial: true, focus: widget.focus));
   }
 
-  Future<void> _open(int target, {bool initial = false}) async {
+  Future<void> _open(
+    int target, {
+    bool initial = false,
+    NotebookTarget? focus,
+  }) async {
     if (target < 0 || target >= marks.length || closing) return;
     if (!initial && chapter != null) unawaited(_save());
     final revision = ++generation;
@@ -211,7 +232,8 @@ class _ReaderPageState extends State<ReaderPage> {
       chapter = null;
       original = null;
       translated = null;
-      showOriginal = false;
+      _focus = focus;
+      showOriginal = focus != null;
       error = null;
     });
     try {
@@ -248,8 +270,10 @@ class _ReaderPageState extends State<ReaderPage> {
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || revision != generation || !scroll.hasClients) return;
-        scroll.jumpTo(fraction * scroll.position.maxScrollExtent);
-        unawaited(_save());
+        if (focus == null) {
+          scroll.jumpTo(fraction * scroll.position.maxScrollExtent);
+          unawaited(_save());
+        }
       });
     } catch (e) {
       if (mounted && revision == generation) setState(() => error = e);
@@ -380,6 +404,14 @@ class _ReaderPageState extends State<ReaderPage> {
                         enabled: part != null,
                         onSelected: _readerAction,
                         itemBuilder: (_) => [
+                          const PopupMenuItem(
+                            value: 'search',
+                            child: Text('Search in chapter'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'notes',
+                            child: Text('Notes'),
+                          ),
                           if (translated != null ||
                               original?.text != chapter?.text)
                             PopupMenuItem(
@@ -455,7 +487,14 @@ class _ReaderPageState extends State<ReaderPage> {
                                   style: theme.textTheme.headlineMedium,
                                 ),
                                 const SizedBox(height: Space.section),
-                                ChapterBody(text: part.text),
+                                NotebookBody(
+                                  notebook: widget.library,
+                                  bookId: widget.book.id,
+                                  index: index,
+                                  text: part.text,
+                                  original: original!.text,
+                                  target: _focus,
+                                ),
                                 const SizedBox(height: Space.section),
                                 FilledButton.tonal(
                                   onPressed: () async {

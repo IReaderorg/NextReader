@@ -51,4 +51,23 @@ void main() {
       expect((await AppStrings.load(const Locale('fa'))).library, 'کتابخانه');
     },
   );
+  test('uses upstream workflow labels with exact English fallback and localized speed units', () async {
+    final english = await AppStrings.load(const Locale('en'));
+    final spanish = await AppStrings.load(const Locale('es'));
+    expect(english.selectMigrationSource, 'Select a source to migrate to');
+    expect(english.readingRate(120), '120 WPM');
+    expect(english.bookTitle, 'Book title');
+    expect(english.resetStatistics, 'Reset statistics');
+    expect(spanish.readingHub, 'Centro de lectura');
+    expect(spanish.migrate, 'Migrar');
+    expect(spanish.tracking, 'Seguimiento');
+    expect(spanish.noMatchesFound, 'No se encontraron coincidencias');
+    expect(spanish.readingRate(120), '120 PPM');
+    expect(spanish.readingGoals, english.readingGoals);
+    for (final locale in AppStrings.supportedLocales) {
+      final text = await AppStrings.load(locale);
+      expect(text.readingRate(120), isNotEmpty);
+      expect(text.formatNumber(120), isNotEmpty);
+    }
+  });
 }

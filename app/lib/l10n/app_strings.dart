@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show Intl;
+import 'package:intl/intl.dart' show Intl, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../design/controls.dart';
@@ -97,6 +97,20 @@ final class AppStrings with _Messages {
 
   String languageName(String tag) =>
       _names[localeFor(tag)?.toLanguageTag()] ?? system;
+
+  static final _decimalFormats = <String, NumberFormat>{};
+
+  String formatNumber(int value) {
+    final tag = locale.toString();
+    final format = _decimalFormats.putIfAbsent(
+      tag,
+      () => NumberFormat.decimalPattern(tag),
+    );
+    return format.format(value);
+  }
+
+  String readingRate(int wordsPerMinute) =>
+      '${formatNumber(wordsPerMinute)} $readingSpeedUnit';
 
   static bool _registered = false;
   static Future<AppStrings> load(Locale requested) async {

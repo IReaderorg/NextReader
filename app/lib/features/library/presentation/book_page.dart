@@ -8,6 +8,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../reader/presentation/reader_page.dart';
+import '../../reader/presentation/notebook/notebook.dart';
 import '../../tracking/tracking.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../migration/domain/migration.dart';
@@ -96,7 +97,11 @@ class _BookPageState extends State<BookPage> {
   String query = '';
   bool busy = false;
 
-  Future<void> _open(List<ChapterInfo> parts, int start) async {
+  Future<void> _open(
+    List<ChapterInfo> parts,
+    int start, {
+    NotebookTarget? focus,
+  }) async {
     await openChapter(
       context,
       book: book,
@@ -104,6 +109,7 @@ class _BookPageState extends State<BookPage> {
       settings: widget.settings,
       index: start,
       chapters: parts,
+      focus: focus,
     );
     if (mounted) await _refresh();
   }
@@ -166,6 +172,18 @@ class _BookPageState extends State<BookPage> {
     setState(() => busy = true);
     try {
       switch (action) {
+        case 'search':
+        case 'notes':
+          final focus = await showNotebook(
+            context,
+            notebook: widget.library,
+            bookId: book.id,
+            search: action == 'search',
+          );
+          if (mounted && focus != null && focus.bookId == book.id) {
+            final snapshot = await data;
+            if (mounted) await _open(snapshot.rows, focus.index, focus: focus);
+          }
         case 'migrate':
           final current = await data;
           if (!mounted || current.origin == null) return;
@@ -276,9 +294,12 @@ class _BookPageState extends State<BookPage> {
             ),
           ),
           PopupMenuButton<String>(
+            tooltip: 'Book actions',
             enabled: !busy,
             onSelected: _action,
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'search', child: Text('Search in book')),
+              PopupMenuItem(value: 'notes', child: Text('Notes')),
               if (!kIsWeb)
                 PopupMenuItem(value: 'export', child: Text('Export EPUB')),
               PopupMenuItem(

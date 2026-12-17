@@ -19,10 +19,12 @@ Use `context.l10n.library`, `context.l10n.bookAdded(title)` and `context.l10n.ru
 
 ## Coverage and fallback
 
-The initial selection covers 185 keys for navigation, books, chapter actions, settings, downloads, reading, speech, translation and common controls. The JSON files total about 176 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
+The catalog covers 223 keys for navigation, books, chapter actions, settings, downloads, reading, speech, translation, source migration, tracking, the Reading Hub and common controls. The JSON files total about 215 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
 
-Missing or malformed translations fall back per message to IReader’s English wording. Coverage is partial. Uzbek currently has 133 selected messages, Malay 159, most other non-English packs 169, and Simplified Chinese 171. Screens still containing hard-coded English need to adopt the typed getters.
+Missing or malformed translations fall back per message to IReader’s English wording. Coverage is partial. Uzbek currently has 162 selected messages, Malay 182, most other non-English packs 200, and Simplified Chinese 202. Screens still containing hard-coded English need to adopt the typed getters.
 
+- Reading Hub counters use the selected locale’s decimal digits and separators. Reading speed uses the corresponding IReader unit where available.
+- Some newer IReader controls such as Reading goals and Connect have English source strings only. Explanations specific to NextReader retain their original English until a verified translation is available.
 - Android’s legacy `in` maps to Indonesian `id`.
 - IReader’s `values-my` file mixes Malay and Burmese. The selected navigation and workflow entries are primarily Malay. The importer maps them to `ms` and excludes Myanmar-script entries. Burmese is unavailable as a distinct interface language.
 - Chinese uses `zh-CN` and `zh-TW`. Traditional-script requests and Hong Kong or Macao locales select Traditional Chinese unless Simplified is explicitly requested.
@@ -43,4 +45,4 @@ flutter test --no-pub test/l10n
 dart analyze lib/l10n test/l10n
 ```
 
-Add messages to `tool/l10n/catalog.json` using the exact upstream XML identifiers. For formatted text, include the ordered argument names. The importer derives their types from English. It checks the Apache license, writes changed files through a staging file and reports obsolete catalogs. When deliberately changing the upstream revision, update its reference in the importer and review the resulting resource diff and attribution. Keep generated catalogs and `catalog.g.dart` together in the same milestone.
+Add messages to `tool/l10n/catalog.json` using the exact upstream XML identifiers. For formatted text, include the ordered argument names. An optional `english` field on a plain label may adjust capitalization or a trailing period or colon to fit the host screen. The importer rejects other wording changes and preserves the original translations. The importer derives their types from English. It checks the Apache license, writes changed files through a staging file and reports obsolete catalogs. When deliberately changing the upstream revision, update its reference in the importer and review the resulting resource diff and attribution. Keep generated catalogs and `catalog.g.dart` together in the same milestone.

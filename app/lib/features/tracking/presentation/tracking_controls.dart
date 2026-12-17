@@ -12,9 +12,9 @@ extension _TrackerText on Tracker {
 }
 
 extension _StatusText on ReadingStatus {
-  String get display => switch (this) {
-    ReadingStatus.reading => 'Reading',
-    ReadingStatus.complete => 'Completed',
+  String label(BuildContext context) => switch (this) {
+    ReadingStatus.reading => context.l10n.reading,
+    ReadingStatus.complete => context.l10n.completed,
     ReadingStatus.hold => 'On hold',
     ReadingStatus.dropped => 'Dropped',
     ReadingStatus.planned => 'Plan to read',

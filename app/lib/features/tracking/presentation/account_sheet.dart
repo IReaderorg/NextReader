@@ -66,7 +66,7 @@ class _ConnectState extends _TrackerSheet<_Connect> {
     final api = tracker.apiHost;
     final tokenLabel = switch (tracker) {
       Tracker.mangaUpdates => 'Session token',
-      Tracker.myNovelList => 'API token',
+      Tracker.myNovelList => context.l10n.apiToken,
       _ => 'Access token',
     };
     return panel('Connect ${tracker.display}', [
@@ -142,7 +142,7 @@ class _ConnectState extends _TrackerSheet<_Connect> {
       ),
       FilledButton(
         onPressed: busy ? null : _connect,
-        child: const Text('Connect'),
+        child: Text(context.l10n.connect),
       ),
     ]);
   }
@@ -165,7 +165,7 @@ class _ManageAccountState extends _TrackerSheet<_ManageAccount> {
       widget.info.unreadable
           ? 'This removes the entire local record for this provider, including its token and any book links. Your online list stays intact.'
           : 'This removes the token and all ${widget.info.count} book links on this device. Your online list stays intact. Revoke access on the service to invalidate the token.',
-      'Disconnect',
+      context.l10n.disconnect,
     );
     if (approved) {
       await run(() => widget.manage.disconnect(widget.tracker), close: true);
@@ -186,7 +186,7 @@ class _ManageAccountState extends _TrackerSheet<_ManageAccount> {
       ),
     OutlinedButton(
       onPressed: busy ? null : _disconnect,
-      child: const Text('Disconnect'),
+      child: Text(context.l10n.disconnect),
     ),
   ]);
 }

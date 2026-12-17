@@ -85,8 +85,20 @@ def source_values(entry, source):
     if isinstance(entry, str):
         return source.get(entry), []
     if "key" in entry:
-        return source.get(entry["key"]), entry["args"]
+        return source.get(entry["key"]), entry.get("args", [])
     return {k: source.get(v) for k,v in entry.items() if k in QUANTITIES}, entry["args"]
+
+
+def english_label(value, spec):
+    """Preserve the host screen's casing without rewriting translated labels."""
+    if not isinstance(spec, dict) or "english" not in spec:
+        return value
+    label = spec["english"]
+    if not isinstance(value, str) or not isinstance(label, str) or not label.strip():
+        raise ValueError("Expected a plain English label")
+    if spec.get("args") or value.rstrip(".:").casefold() != label.rstrip(".:").casefold():
+        raise ValueError("Only label casing and trailing punctuation may differ")
+    return label
 
 
 def signature(value):
@@ -153,7 +165,7 @@ def generate(source):
         if not re.fullmatch("[a-z][a-zA-Z0-9]*", name) or len(args) != len(types):
             raise ValueError(f"Invalid catalog definition for {name}")
         signatures[name] = args, types
-        english[name] = translated(value, types)
+        english[name] = english_label(translated(value, types), entry)
         if english[name] is None:
             raise ValueError(f"Invalid English message for {name}")
 

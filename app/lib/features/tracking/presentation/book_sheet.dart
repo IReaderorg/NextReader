@@ -50,7 +50,7 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
       controller: _query,
       enabled: !busy,
       maxLength: 200,
-      decoration: const InputDecoration(labelText: 'Book title'),
+      decoration: InputDecoration(labelText: context.l10n.bookTitle),
       textInputAction: TextInputAction.search,
       onChanged: (_) {
         if (_results != null) setState(() => _results = null);
@@ -124,7 +124,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     final approved = await _confirm(
       context,
       lower ? 'Move progress back?' : 'Send this update?',
-      '${widget.info.host ?? widget.tracker.display} · ${widget.info.name}\n${_link.title.title}\n${_status.display} · ${context.l10n.chapter} $value${_rating == 0 ? '' : ' · $_rating/10'}',
+      '${widget.info.host ?? widget.tracker.display} · ${widget.info.name}\n${_link.title.title}\n${_status.label(context)} · ${context.l10n.chapter} $value${_rating == 0 ? '' : ' · $_rating/10'}',
       'Send',
     );
     if (approved) {
@@ -141,7 +141,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
           context,
           'Send progress automatically?',
           'After each completed chapter, check ${widget.info.host ?? widget.tracker.display} and advance this book while its status is Reading or Rereading. Incognito reading is excluded.',
-          'Enable',
+          context.l10n.enable,
         )) {
       return;
     }
@@ -174,7 +174,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
       Text(
         saved == null
             ? 'No entry yet on ${tracker.display}. Sending will create it.'
-            : '${tracker.display} · ${saved.status.display} · ${context.l10n.chapter} ${saved.chapter}${saved.score == null ? '' : ' · ${saved.score}/10'}',
+            : '${tracker.display} · ${saved.status.label(context)} · ${context.l10n.chapter} ${saved.chapter}${saved.score == null ? '' : ' · ${saved.score}/10'}',
       ),
       TextField(
         controller: _chapter,
@@ -196,7 +196,10 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             if (tracker.rereading || state != ReadingStatus.repeating)
               DropdownMenuItem(
                 value: state,
-                child: Text(state.display, overflow: TextOverflow.ellipsis),
+                child: Text(
+                  state.label(context),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
         ],
         onChanged: busy

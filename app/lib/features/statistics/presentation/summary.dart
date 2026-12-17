@@ -1,0 +1,221 @@
+part of 'reading_hub.dart';
+
+typedef _Metric = ({String label, String value, IconData icon});
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.value});
+  final ReadingStatistics value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: Space.card,
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [
+                colors.primaryContainer,
+                colors.secondaryContainer,
+                colors.tertiaryContainer,
+              ],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(Space.xl),
+            child: Column(
+              children: [
+                const SizedBox(
+                  height: 116,
+                  child: FittedBox(child: OpenBookIllustration()),
+                ),
+                const SizedBox(height: Space.md),
+                Material(
+                  color: colors.surface,
+                  borderRadius: Space.control,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Space.xl,
+                      vertical: Space.md,
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          context.l10n.today,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        Text(
+                          value.sessions == 0
+                              ? 'No sessions yet'
+                              : _time(value.todaySeconds),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: Space.lg),
+        _Metrics(
+          items: [
+            (
+              label: context.l10n.chapters,
+              value: context.l10n.formatNumber(value.chapters),
+              icon: Icons.menu_book_rounded,
+            ),
+            (
+              label: context.l10n.books,
+              value: context.l10n.formatNumber(value.books),
+              icon: Icons.check_circle_outline_rounded,
+            ),
+            (
+              label: context.l10n.time,
+              value: _time(value.totalSeconds),
+              icon: Icons.schedule_rounded,
+            ),
+          ],
+          columns: 3,
+        ),
+        const SizedBox(height: Space.lg),
+        _Metrics(
+          items: [
+            (
+              label: context.l10n.dayStreak,
+              value: context.l10n.formatNumber(value.currentStreak),
+              icon: Icons.local_fire_department_rounded,
+            ),
+            (
+              label: 'Active days',
+              value: context.l10n.formatNumber(value.activeDays),
+              icon: Icons.calendar_today_rounded,
+            ),
+          ],
+          columns: 2,
+        ),
+      ],
+    );
+  }
+}
+
+class _Metrics extends StatelessWidget {
+  const _Metrics({required this.items, required this.columns});
+  final List<_Metric> items;
+  final int columns;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accents = [scheme.primary, scheme.secondary, scheme.tertiary];
+    return LayoutBuilder(
+      builder: (context, size) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final count = ((size.maxWidth + Space.md) / (82 * scale + Space.md))
+            .floor()
+            .clamp(1, columns);
+        final width = (size.maxWidth - Space.md * (count - 1)) / count;
+        return Wrap(
+          spacing: Space.md,
+          runSpacing: Space.md,
+          children: [
+            for (final (i, item) in items.indexed)
+              SizedBox(
+                width: width,
+                child: Material(
+                  color: Color.alphaBlend(
+                    accents[i].withValues(alpha: .10),
+                    scheme.surface,
+                  ),
+                  borderRadius: Space.card,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Space.sm,
+                      vertical: Space.lg,
+                    ),
+                    child: MergeSemantics(
+                      child: Column(
+                        children: [
+                          Icon(item.icon, color: accents[i]),
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            item.value,
+                            style: theme.textTheme.titleLarge,
+                            textAlign: TextAlign.center,
+                          ),
+                          Text(
+                            item.label,
+                            style: theme.textTheme.bodySmall,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Details extends StatelessWidget {
+  const _Details({required this.value});
+  final ReadingStatistics value;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final material = MaterialLocalizations.of(context);
+    final rows = [
+      (context.l10n.reading, _time(value.visualReadingSeconds)),
+      ('Listening', _time(value.listeningSeconds)),
+      ('Sessions', material.formatDecimal(value.sessions)),
+      (context.l10n.words, material.formatDecimal(value.words)),
+      (
+        context.l10n.readingSpeed,
+        context.l10n.readingRate(value.wordsPerMinute),
+      ),
+      ('Per session', _time(value.averageSessionSeconds)),
+      ('Per active day', _time(value.averageDailySeconds)),
+      (
+        context.l10n.longestStreak,
+        '${material.formatDecimal(value.longestStreak)} days',
+      ),
+      (
+        context.l10n.lastRead,
+        value.lastDay == null ? '—' : _date(context, value.lastDay!),
+      ),
+    ];
+    return _Section(
+      title: context.l10n.statistics,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (label, amount)) in rows.indexed) ...[
+            if (i > 0) const Divider(height: Space.xl),
+            MergeSemantics(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Space.md,
+                children: [
+                  Text(label, style: theme.textTheme.bodyMedium),
+                  Text(amount, style: theme.textTheme.titleMedium),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

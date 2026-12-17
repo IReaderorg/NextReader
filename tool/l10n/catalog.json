@@ -215,5 +215,100 @@
     "args": [
       "count"
     ]
-  }
+  },
+  "nextPage": "opds_next_page",
+  "addedToLibrary": "opds_imported",
+  "inLibrary": {
+    "key": "in_library_1",
+    "english": "In library"
+  },
+  "selectChapters": {
+    "key": "select_chapters",
+    "english": "Select chapters"
+  },
+  "tryAgain": {
+    "key": "try_again",
+    "english": "Try again"
+  },
+  "bookTitle": {
+    "key": "book_title",
+    "english": "Book title"
+  },
+  "bookmarked": "bookmarked",
+  "migrate": "migrate",
+  "selectMigrationSource": {
+    "key": "select_a_source_to_migrate_to",
+    "english": "Select a source to migrate to"
+  },
+  "undo": "notification_undo",
+  "exportEpub": {
+    "key": "export_epub",
+    "english": "Export EPUB"
+  },
+  "noNewChapters": "no_new_update_available",
+  "apiToken": {
+    "key": "api_token",
+    "english": "API token"
+  },
+  "connect": "connect",
+  "disconnect": "disconnect",
+  "tracking": "tracking",
+  "tracked": "book_tracked",
+  "notTracked": "book_not_tracked",
+  "noMatchesFound": {
+    "key": "no_matches_found",
+    "english": "No matches found."
+  },
+  "showOriginal": {
+    "key": "show_original",
+    "english": "Show original"
+  },
+  "showTranslation": {
+    "key": "show_translation",
+    "english": "Show translation"
+  },
+  "daily": "daily",
+  "dayStreak": {
+    "key": "day_streak",
+    "english": "Day streak"
+  },
+  "goalReached": {
+    "key": "goal_reached",
+    "english": "Goal reached"
+  },
+  "longestStreak": {
+    "key": "longest_streak",
+    "english": "Longest streak"
+  },
+  "monthly": "monthly",
+  "readingHub": "reading_hub",
+  "readingActivity": {
+    "key": "reading_activity",
+    "english": "Reading activity"
+  },
+  "readingGoals": {
+    "key": "reading_goals",
+    "english": "Reading goals"
+  },
+  "readingSpeed": {
+    "key": "reading_speed",
+    "english": "Reading speed"
+  },
+  "resetStatistics": {
+    "key": "reset_statistics_1",
+    "english": "Reset statistics"
+  },
+  "resetStatisticsPrompt": {
+    "key": "reset_statistics",
+    "english": "Reset statistics?"
+  },
+  "tapToSetGoal": "tap_to_set_a_goal",
+  "time": "time",
+  "weekly": "weekly",
+  "words": {
+    "key": "tts_words",
+    "english": "Words"
+  },
+  "readingSpeedUnit": "reading_speed_wpm",
+  "notesOptional": "notes_optional"
 }

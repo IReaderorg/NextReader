@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from import_catalog import convert, extract
+from import_catalog import convert, extract, english_label
 
 class CatalogTests(unittest.TestCase):
     def test_literal_escapes_and_indexed_arguments(self):
@@ -15,10 +15,20 @@ class CatalogTests(unittest.TestCase):
         xml = """<resources><plurals name="count"><item quantity="one">%1$d book</item><item quantity="other">%1$d books</item></plurals></resources>"""
         self.assertEqual(extract(xml)["count"], {"one":"%1$d book", "other":"%1$d books"})
 
+    def test_only_english_label_case_and_punctuation_may_change(self):
+        self.assertEqual(english_label("Book Title", {"english":"Book title"}), "Book title")
+        self.assertEqual(english_label("No match", {"english":"No match."}), "No match.")
+        self.assertEqual(english_label("Reset", "reset"), "Reset")
+        for override in ["Delete account", "Reset now", ""]:
+            with self.assertRaises(ValueError):
+                english_label("Reset", {"english":override})
+
     def test_english_contract(self):
         path = Path(__file__).resolve().parents[2] / "app/assets/l10n/en.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(data["sources"],"Sources")
+        self.assertEqual(data["readingGoals"],"Reading goals")
+        self.assertEqual(data["exportEpub"],"Export EPUB")
         self.assertEqual(data["ruleCount"]["other"],"{0} rules")
 
 if __name__ == "__main__":
