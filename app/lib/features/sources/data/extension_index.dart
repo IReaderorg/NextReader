@@ -76,6 +76,8 @@ ExtensionListing? _extension(Json entry) {
       version: version,
       language: _optional(entry['lang']) ?? 'und',
       files: [url],
+      websiteHint: websiteHint(entry['site']),
+      adult: entry['nsfw'] == true || entry['isNsfw'] == true,
     );
   }
   final package = _required(entry['pkg']);

@@ -87,6 +87,24 @@ class _ReviewPageState extends State<_ReviewPage> {
     }
   }
 
+  void _addWebsite(String origin) {
+    final sites = _sites.text
+        .split('\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (sites.contains(origin)) return;
+    final edited = [...sites, origin].join('\n');
+    if (edited.length > 8192 || sites.length >= ScriptIdentity.maxOrigins) {
+      return;
+    }
+    setState(() {
+      _sites.text = edited;
+      accepted = false;
+      error = null;
+    });
+  }
+
   Future<void> _install() async {
     if (!accepted || busy || review == null) return;
     FocusScope.of(context).unfocus();
@@ -188,6 +206,28 @@ class _ReviewPageState extends State<_ReviewPage> {
                       'Enter the book website first, then one additional HTTPS site per line if needed. The extension can send searches and reading requests to these sites.',
                     ),
                     const SizedBox(height: Space.md),
+                    if (file.suggestions.isNotEmpty) ...[
+                      const Text(
+                        'Suggested by this publisher. Check each address before adding it.',
+                      ),
+                      const SizedBox(height: Space.sm),
+                      for (final origin in file.suggestions)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed:
+                                busy || _sites.text.split('\n').contains(origin)
+                                ? null
+                                : () => _addWebsite(origin),
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text(
+                              origin,
+                              textDirection: TextDirection.ltr,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: Space.sm),
+                    ],
                     TextField(
                       key: const Key('approved-sites'),
                       enabled: !busy,

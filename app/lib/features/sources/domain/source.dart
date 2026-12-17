@@ -208,6 +208,7 @@ class ExtensionListing {
     required this.files,
     this.code,
     this.adult = false,
+    this.websiteHint,
     this.initializer,
   });
 
@@ -223,6 +224,7 @@ class ExtensionListing {
   final String language;
   final int? code;
   final bool adult;
+  final String? websiteHint;
   final String? initializer;
 
   /// Paths relative to the index for IReader, absolute URLs for LNReader.

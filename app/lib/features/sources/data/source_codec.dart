@@ -4,6 +4,7 @@ import 'package:html/dom.dart';
 
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
+import 'script_files/site_hints.dart';
 
 part 'extension_index.dart';
 

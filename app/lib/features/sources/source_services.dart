@@ -8,6 +8,7 @@ import 'data/html_catalog.dart';
 import 'data/js_worker/js_worker.dart';
 import 'data/js_catalog/js_catalog.dart';
 import 'data/script_files/script_files.dart';
+import 'data/script_files/site_hints.dart';
 import 'domain/install_script.dart';
 import 'domain/source_catalog.dart';
 import 'data/source_codec.dart';
@@ -30,6 +31,7 @@ final scriptInstaller = InstallScript(
   sourceRegistry,
   _scriptFiles,
   digest: scriptDigest,
+  inspectSites: (bytes) => _worker(() => scriptSites(bytes)),
   available: _jsWorker.available,
 );
 final sourceCovers = SourceCovers(

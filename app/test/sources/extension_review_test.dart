@@ -1,9 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/sources/presentation/add_source_page.dart';
+import 'package:nextreader/features/sources/data/script_files/script_files.dart';
+import 'package:nextreader/features/sources/domain/install_script.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
 
 import 'extension_fixtures.dart';
 import 'fixtures.dart';
+import 'install_script_test.dart' show Cache;
+import 'registry.dart' show MemoryStore;
+
+AddSourcePage _previewPage() => AddSourcePage(
+  scriptInstaller: InstallScript(
+    SourceRegistry(MemoryStore()),
+    Cache(),
+    digest: scriptDigest,
+    available: () async => false,
+  ),
+);
 
 void main() {
   testWidgets(
@@ -23,7 +37,7 @@ void main() {
               child: child!,
             ),
           ),
-          home: const AddSourcePage(),
+          home: _previewPage(),
         ),
       );
       await tester.enterText(
@@ -61,7 +75,7 @@ void main() {
   testWidgets('mixed review exposes only the supported install action', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: AddSourcePage()));
+    await tester.pumpWidget(MaterialApp(home: _previewPage()));
     await tester.enterText(
       find.byType(TextField),
       '[$sourceJson,$nativeIndexEntry]',

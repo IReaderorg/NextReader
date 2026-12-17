@@ -19,8 +19,10 @@ final class ScriptReview {
     this.url,
     this.sha256,
     this.previous,
-    this._bytes,
-  );
+    this._bytes, [
+    this.suggestions = const [],
+  ]);
+  final List<String> suggestions;
   final ExtensionListing listing;
   final Uri? repository;
   final Uri url;
@@ -36,11 +38,13 @@ class InstallScript {
     this.files, {
     required this.digest,
     required this.available,
+    this.inspectSites,
   });
   final SourceRegistry registry;
   final ScriptRepository files;
   final Future<String> Function(Uint8List) digest;
   final Future<bool> Function() available;
+  final Future<List<String>> Function(Uint8List)? inspectSites;
   bool _writing = false;
 
   void _checkRating(ExtensionListing listing) {
@@ -83,7 +87,20 @@ class InstallScript {
     }
     final hash = await digest(bytes);
     _checkRating(listing);
-    return ScriptReview._(listing, repository, url, hash, old, bytes);
+    final hints = <String>{
+      ?listing.websiteHint,
+      ...?await inspectSites?.call(bytes),
+    };
+    _checkRating(listing);
+    return ScriptReview._(
+      listing,
+      repository,
+      url,
+      hash,
+      old,
+      bytes,
+      List.unmodifiable(hints.take(4)),
+    );
   }
 
   Future<ScriptReview> permissions(String id) async {

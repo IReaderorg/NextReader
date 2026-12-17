@@ -107,6 +107,7 @@ class PreferenceStore implements SourceRepository, SourceVisibilityStore {
               'name': listing.name,
               'lang': listing.language,
               'url': script.url.toString(),
+              'nsfw': listing.adult,
               'version': listing.version,
             },
     };
