@@ -3,6 +3,7 @@ import 'speech.dart';
 abstract interface class SpeechRepository {
   Stream<SpeechState> get changes;
   Future<void> play(Narration chapter);
+  Future<void> enqueue(String afterId, Narration? chapter);
   Future<void> command(SpeechAction action);
   Future<void> configure({
     double? rate,
@@ -16,8 +17,12 @@ class ToggleNarration {
   const ToggleNarration(this.repository);
   final SpeechRepository repository;
 
-  Future<void> call(Narration chapter, SpeechState state) async {
-    final action = state.actionFor(chapter);
+  Future<void> call(
+    Narration chapter,
+    SpeechState state, {
+    bool continued = false,
+  }) async {
+    final action = state.actionFor(chapter, continued: continued);
     if (action == SpeechAction.start) {
       if (chapter.text.trim().isEmpty) throw ArgumentError('Empty chapter');
       return repository.play(chapter);

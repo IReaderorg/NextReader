@@ -12,9 +12,17 @@ namespace nextreader {
 // utterance ahead so that changing voice, seeking or stopping stays responsive.
 class SpeechSession {
  public:
-  explicit SpeechSession(std::wstring text) : text_(std::move(text)) {
+  explicit SpeechSession(std::wstring text, size_t position = 0) : text_(std::move(text)) {
+    if (position < text_.size()) offset_ = position;
+    if (offset_ && text_[offset_] >= 0xdc00 && text_[offset_] <= 0xdfff) --offset_;
     FindStart();
+    if (position && Finished()) {
+      offset_ = 0;
+      FindStart();
+    }
   }
+
+  int Offset() const { return static_cast<int>(offset_); }
 
   bool Finished() const { return offset_ == text_.size(); }
   bool HasPrevious() const { return previous_ != std::wstring::npos; }
@@ -33,7 +41,7 @@ class SpeechSession {
       if (std::iswspace(text_[i])) end = i;
     }
     if (limit == text_.size()) end = limit;
-    if (end > offset_ && text_[end - 1] >= 0xd800 && text_[end - 1] <= 0xdbff) {
+    if (end < text_.size() && end > offset_ && text_[end - 1] >= 0xd800 && text_[end - 1] <= 0xdbff) {
       --end;
     }
     return std::wstring_view(text_).substr(offset_, end - offset_);
@@ -56,8 +64,10 @@ class SpeechSession {
  private:
   void FindStart() {
     offset_ = std::min(text_.size(), text_.find_first_not_of(L" \t\n\r\v\f", offset_));
-    const auto before = text_.find_last_not_of(L" \t\n\r\v\f", offset_ == 0 ? 0 : offset_ - 1);
-    previous_ = before == std::wstring::npos || offset_ == 0
+    const auto line = offset_ == 0 ? 0 : text_.find_last_of(L"\r\n", offset_ - 1) + 1;
+    const auto before = line == 0 ? std::wstring::npos
+                                  : text_.find_last_not_of(L" \t\n\r\v\f", line - 1);
+    previous_ = before == std::wstring::npos
                     ? std::wstring::npos
                     : text_.find_last_of(L"\r\n", before) + 1;
     const auto newline = text_.find_first_of(L"\n\r", offset_);

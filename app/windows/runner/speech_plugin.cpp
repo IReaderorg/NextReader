@@ -1,5 +1,7 @@
 #include "speech_plugin.h"
 
+#include "speech_store.h"
+
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/standard_method_codec.h>
 
@@ -33,12 +35,13 @@ const std::string& Required(const Map& options, const char* key) {
 }
 }  // namespace
 
-SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger)
+SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist)
     : commands_(messenger, "dev.nextreader.app/speech",
                 &flutter::StandardMethodCodec::GetInstance()),
       events_(messenger, "dev.nextreader.app/speech/state",
               &flutter::StandardMethodCodec::GetInstance()),
-      engine_(window, [this](const SpeechState& state) { Publish(state); }) {
+      engine_(window, [this](const SpeechState& state) { Publish(state); },
+              false, persist ? SpeechStore::LocalFile().wstring() : std::wstring{}) {
   commands_.SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
@@ -50,6 +53,8 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger)
           }
         } catch (const std::invalid_argument& error) {
           result->Error("invalid_argument", error.what());
+        } catch (const std::runtime_error& error) {
+          result->Error("speech_storage", error.what());
         } catch (...) {
           engine_.Control(SpeechCommand::stop);
           result->Error("speech_unavailable",
@@ -80,12 +85,25 @@ bool SpeechPlugin::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) noe
 
 bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
   const auto& name = call.method_name();
-  if (name == "start" || name == "configure") {
+  if (name == "clearResume") {
+    engine_.ClearResume();
+    return true;
+  }
+  if (name == "start" || name == "enqueue" || name == "configure") {
     const auto* options = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
     if (!options) throw std::invalid_argument("Expected speech arguments.");
     if (name == "start") {
       engine_.Start(Required(*options, "id"), Required(*options, "title"),
                     Required(*options, "text"));
+    } else if (name == "enqueue") {
+      const auto& after = Required(*options, "afterId");
+      const auto* id = Find<std::string>(*options, "id");
+      if (id) {
+        engine_.Enqueue(after, SpeechChapter{*id, Required(*options, "title"),
+                                             Required(*options, "text")});
+      } else {
+        engine_.Enqueue(after, std::nullopt);
+      }
     } else {
       engine_.Configure(Option<double>(*options, "rate"), Option<double>(*options, "pitch"),
                         Option<std::string>(*options, "voice"), Option<int>(*options, "minutes"));
@@ -116,6 +134,7 @@ void SpeechPlugin::Publish(const SpeechState& state) {
       {Value("rate"), Value(state.rate)},
       {Value("pitch"), Value(state.pitch)},
       {Value("progress"), Value(state.progress)},
+      {Value("hasPosition"), Value(state.has_position)},
       {Value("canPrevious"), Value(state.can_previous)},
       {Value("canNext"), Value(state.can_next)},
       {Value("minutes"), Value(state.minutes)}};

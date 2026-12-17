@@ -7,9 +7,17 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     private val key = "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}"
     private val queue = SpeechQueue(chapter.text, resume?.takeIf { it.key == key }?.offset ?: 0)
+    var canSavePosition = true
+        private set
+
+    fun forgetPosition() {
+        canSavePosition = false
+    }
+
     val bookmark get() = Bookmark(key, queue.offset)
     val canPrevious get() = queue.canPrevious
     val canNext get() = queue.canNext
+    private var queued: Chapter? = null
     private var currentId: String? = null
     var ready: Boolean = false
     var playWhenReady = true
@@ -22,6 +30,15 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
             else -> "speaking"
         }
     val progress: Double get() = queue.offset.toDouble() / chapter.text.length
+
+    fun enqueue(afterId: String, next: Chapter?) {
+        if (chapter.id == afterId && next?.id != chapter.id) queued = next
+    }
+
+    fun takeNextChapter(): Chapter? {
+        if (!queue.finished) return null
+        return queued.also { queued = null }
+    }
 
     fun pause() {
         playWhenReady = false

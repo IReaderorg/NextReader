@@ -64,4 +64,37 @@ class PlaybackSessionTest {
         recovered.resume()
         assertEquals("Next line.", recovered.next()?.text)
     }
+
+    @Test
+    fun clearingResumeDoesNotStopPlaybackOrSaveAgainOnPause() {
+        val session = PlaybackSession(chapter).apply { ready = true }
+        val first = requireNotNull(session.next())
+        session.mark(first.id, 4)
+        assertTrue(session.canSavePosition)
+        session.forgetPosition()
+        assertFalse(session.canSavePosition)
+        assertTrue(session.complete(first.id))
+        session.pause()
+        assertFalse(session.canSavePosition)
+        assertTrue(PlaybackSession(chapter).canSavePosition)
+    }
+
+    @Test
+    fun queueConsumesOneMatchingChapterOnlyAfterNaturalCompletion() {
+        val current = PlaybackSession(chapter).apply { ready = true }
+        val following = Chapter("b", "Afternoon", "More prose.")
+        current.enqueue("stale", following)
+        assertNull(current.takeNextChapter())
+        current.enqueue(chapter.id, following)
+        assertNull(current.takeNextChapter())
+        current.enqueue(chapter.id, null)
+        current.enqueue(chapter.id, following)
+        current.enqueue("stale", null)
+        while (true) {
+            val part = current.next() ?: break
+            assertTrue(current.complete(part.id))
+        }
+        assertEquals(following, current.takeNextChapter())
+        assertNull(current.takeNextChapter())
+    }
 }

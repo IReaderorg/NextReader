@@ -21,11 +21,11 @@ add_executable(${BINARY_NAME} WIN32
 apply_standard_settings(${BINARY_NAME})
 
 # Keep WinRT and C++20 exception handling local to the speech adapter.
-add_library(nextreader_speech STATIC "speech_engine.cpp" "speech_plugin.cpp")
+add_library(nextreader_speech STATIC "speech_engine.cpp" "speech_plugin.cpp" "speech_store.cpp")
 target_compile_features(nextreader_speech PRIVATE cxx_std_20)
 target_compile_options(nextreader_speech PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
 target_compile_definitions(nextreader_speech PRIVATE NOMINMAX)
-target_link_libraries(nextreader_speech PRIVATE flutter flutter_wrapper_app windowsapp.lib)
+target_link_libraries(nextreader_speech PRIVATE flutter flutter_wrapper_app windowsapp.lib bcrypt.lib shell32.lib ole32.lib)
 target_link_libraries(${BINARY_NAME} PRIVATE nextreader_speech)
 
 # Add preprocessor definitions for the build version.

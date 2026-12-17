@@ -11,12 +11,22 @@ final class PlatformSpeech implements SpeechRepository {
   @override
   Stream<SpeechState> get changes => _changes;
 
-  @override
-  Future<void> play(Narration chapter) => _channel.invokeMethod<void>('start', {
+  Map<String, String> _chapter(Narration chapter) => {
     'id': chapter.id,
     'title': chapter.title,
     'text': chapter.text,
-  });
+  };
+
+  @override
+  Future<void> play(Narration chapter) =>
+      _channel.invokeMethod<void>('start', _chapter(chapter));
+
+  @override
+  Future<void> enqueue(String afterId, Narration? chapter) =>
+      _channel.invokeMethod<void>('enqueue', {
+        'afterId': afterId,
+        if (chapter != null) ..._chapter(chapter),
+      });
 
   @override
   Future<void> command(SpeechAction action) =>
@@ -59,6 +69,7 @@ final class PlatformSpeech implements SpeechRepository {
       pitch: ((event['pitch'] as num?) ?? 1).clamp(.5, 2).toDouble(),
       canPrevious: event['canPrevious'] == true,
       canNext: event['canNext'] == true,
+      hasPosition: event['hasPosition'] == true,
       rate: ((event['rate'] as num?) ?? 1).clamp(.5, 2).toDouble(),
       voice: event['voice'] as String? ?? '',
       voices: voices,

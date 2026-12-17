@@ -73,11 +73,13 @@ int main() {
   assert(SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED)));
   Messenger host;
   {
-    nextreader::SpeechPlugin plugin(nullptr, &host);
+    nextreader::SpeechPlugin plugin(nullptr, &host, false);
     assert(host.Call(kEvents, "listen") == "ok");
     assert(host.received == 1);
     assert(std::get<std::string>(host.state.at(Value("phase"))) == "idle");
     assert(!host.state.count(Value("id")) && !host.state.count(Value("error")));
+    assert(!std::get<bool>(host.state.at(Value("hasPosition"))));
+    assert(host.Call(kCommands, "clearResume") == "ok");
     const auto& voices = std::get<Map>(host.state.at(Value("voices")));
     assert(!voices.empty());
     assert(host.Call(kCommands, "configure",
@@ -90,6 +92,8 @@ int main() {
                      {{Value("rate"), Value(50.)}}) == "invalid_argument");
     assert(host.Call(kCommands, "start", {{Value("id"), Value("1")}}) ==
            "invalid_argument");
+    assert(host.Call(kCommands, "enqueue", {{Value("afterId"), Value("1")}}) == "ok");
+    assert(host.Call(kCommands, "enqueue") == "invalid_argument");
     assert(host.Call(kCommands, "unknown") == "unknown");
     assert(host.Call(kEvents, "cancel") == "ok");
     const int delivered = host.received;

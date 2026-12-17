@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "speech_session.h"
+#include "speech_store.h"
 
 namespace nextreader {
 namespace {
@@ -33,8 +34,9 @@ bool Valid(double option) {
 
 class SpeechEngine::Impl {
  public:
-  Impl(HWND window, Observer observer, bool muted)
-      : window_(window), observer_(std::move(observer)), muted_(muted) {}
+  Impl(HWND window, Observer observer, bool muted, std::wstring settings_file)
+      : window_(window), observer_(std::move(observer)), muted_(muted),
+        settings_file_(std::move(settings_file)) {}
 
   ~Impl() {
     CancelAudio();
@@ -51,23 +53,28 @@ class SpeechEngine::Impl {
     }
   }
 
-  void Start(std::string id, std::string title, const std::string& text) {
-    const auto content = winrt::to_hstring(text);
-    if (id.empty() || content.size() > 2000000) {
-      throw std::invalid_argument("Choose a chapter under two million characters.");
+  void ClearResume() {
+    chapter_key_.clear();
+    if (store_ && !store_->ClearPosition()) {
+      throw std::runtime_error("Could not clear saved narration progress.");
     }
-    auto chapter = SpeechSession(std::wstring(content));
-    if (chapter.Finished()) throw std::invalid_argument("This chapter is empty.");
+    Publish();
+  }
+
+  void Start(std::string id, std::string title, const std::string& text) {
     EnsureVoice();
-    CancelAudio();
-    session_ = std::move(chapter);
-    state_.chapter_id = std::move(id);
-    state_.title = std::move(title);
-    state_.error.clear();
-    paused_ = false;
-    StartTimer();
-    AttachControls();
-    Synthesize();
+    auto chapter = Prepare(std::move(id), std::move(title), text, true);
+    queued_.reset();
+    Begin(std::move(chapter), false);
+  }
+
+  void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter) {
+    if (!session_ || state_.chapter_id != after_id) return;
+    if (!chapter) {
+      queued_.reset();
+    } else if (chapter->id != after_id) {
+      queued_ = Prepare(std::move(chapter->id), std::move(chapter->title), chapter->text, false);
+    }
   }
 
   void Configure(std::optional<double> rate, std::optional<double> pitch,
@@ -165,7 +172,11 @@ class SpeechEngine::Impl {
       case ended:
         CancelAudio();
         session_->Advance();
-        if (session_->Finished()) {
+        if (session_->Finished() && queued_) {
+          auto chapter = std::move(*queued_);
+          queued_.reset();
+          Begin(std::move(chapter), true);
+        } else if (session_->Finished()) {
           Finish();
         } else if (!paused_) {
           Synthesize();
@@ -203,20 +214,72 @@ class SpeechEngine::Impl {
     state_.chapter_id.clear();
     state_.title.clear();
     state_.error = std::move(error);
+    if (session_ && session_->Finished()) Persist();
     session_.reset();
+    queued_.reset();
     Publish();
   }
 
  private:
+  struct PreparedChapter {
+    std::string id;
+    std::string title;
+    std::string key;
+    SpeechSession session;
+  };
+
+  PreparedChapter Prepare(std::string id, std::string title, const std::string& text, bool resume) {
+    if (id.empty() || id.size() > 128 || text.size() > 6000000 || title.size() > 4096) {
+      throw std::invalid_argument("This chapter exceeds the speech limits.");
+    }
+    const auto content = winrt::to_hstring(text);
+    if (content.size() > 2000000) {
+      throw std::invalid_argument("Choose a chapter under two million characters.");
+    }
+    auto key = settings_file_.empty() ? std::string{} : ChapterKey(title, text);
+    const auto& saved = store_->Current();
+    auto chapter = SpeechSession(std::wstring(content), resume && key == saved.chapter ? saved.offset : 0);
+    if (chapter.Finished()) throw std::invalid_argument("This chapter is empty.");
+    return {std::move(id), std::move(title), std::move(key), std::move(chapter)};
+  }
+
+  void Begin(PreparedChapter chapter, bool continuing) {
+    CancelAudio();
+    chapter_key_ = std::move(chapter.key);
+    session_ = std::move(chapter.session);
+    state_.chapter_id = std::move(chapter.id);
+    state_.title = std::move(chapter.title);
+    state_.error.clear();
+    if (!continuing) {
+      paused_ = false;
+      StartTimer();
+    }
+    AttachControls();
+    if (paused_) {
+      Publish();
+    } else {
+      Synthesize();
+    }
+  }
+
   void EnsureVoice() {
     if (synth_) return;
+    if (!store_) store_ = std::make_unique<SpeechStore>(settings_file_);
+    const auto& saved = store_->Current();
+    state_.rate = saved.rate;
+    state_.pitch = saved.pitch;
     SpeechSynthesizer synth;
     const auto voice = synth.Voice();
     if (!voice) throw winrt::hresult_error(E_FAIL);
     state_.voice = winrt::to_string(voice.Id());
     state_.voices.clear();
     for (const auto& item : SpeechSynthesizer::AllVoices()) {
-      state_.voices.emplace(winrt::to_string(item.Id()),
+      const auto id = winrt::to_string(item.Id());
+      if (saved.voice == id) {
+        synth.Voice(item);
+        state_.voice = id;
+      }
+      state_.voices.emplace(id,
           winrt::to_string(item.DisplayName()) + " (" + winrt::to_string(item.Language()) + ")");
     }
     synth_ = std::move(synth);
@@ -349,7 +412,24 @@ class SpeechEngine::Impl {
     controls_ = nullptr;
   }
 
+  void Persist() {
+    if (!store_) return;
+    auto saved = store_->Current();
+    if (synth_) {
+      saved.rate = state_.rate;
+      saved.pitch = state_.pitch;
+      saved.voice = state_.voice;
+    }
+    if (session_ && !chapter_key_.empty()) {
+      saved.offset = session_->Finished() ? 0 : session_->Offset();
+      saved.chapter = saved.offset ? chapter_key_ : std::string{};
+    }
+    store_->Save(std::move(saved));
+    state_.has_position = !store_->Current().chapter.empty();
+  }
+
   void Publish() {
+    Persist();
     state_.phase = !state_.error.empty() ? "failed" :
                    !session_ ? "idle" : paused_ ? "paused" :
                    pending_ ? "preparing" : "speaking";
@@ -363,10 +443,14 @@ class SpeechEngine::Impl {
   HWND window_;
   Observer observer_;
   bool muted_;
+  std::wstring settings_file_;
+  std::unique_ptr<SpeechStore> store_;
+  std::string chapter_key_;
   bool paused_ = false;
   LPARAM generation_ = 0;
   SpeechState state_;
   std::optional<SpeechSession> session_;
+  std::optional<PreparedChapter> queued_;
   SpeechSynthesizer synth_{nullptr};
   IAsyncOperation<SpeechSynthesisStream> pending_{nullptr};
   MediaPlayer player_{nullptr};
@@ -374,12 +458,16 @@ class SpeechEngine::Impl {
   winrt::event_token buttons_{};
 };
 
-SpeechEngine::SpeechEngine(HWND window, Observer observer, bool muted)
-    : impl_(std::make_unique<Impl>(window, std::move(observer), muted)) {}
+SpeechEngine::SpeechEngine(HWND window, Observer observer, bool muted, std::wstring settings_file)
+    : impl_(std::make_unique<Impl>(window, std::move(observer), muted, std::move(settings_file))) {}
 SpeechEngine::~SpeechEngine() = default;
 void SpeechEngine::Listen() { impl_->Listen(); }
+void SpeechEngine::ClearResume() { impl_->ClearResume(); }
 void SpeechEngine::Start(std::string id, std::string title, const std::string& text) {
   impl_->Start(std::move(id), std::move(title), text);
+}
+void SpeechEngine::Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter) {
+  impl_->Enqueue(after_id, std::move(chapter));
 }
 void SpeechEngine::Control(SpeechCommand command) { impl_->Control(command); }
 void SpeechEngine::Configure(std::optional<double> rate, std::optional<double> pitch,

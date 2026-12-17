@@ -9,6 +9,116 @@ import 'playback_test.dart' show TestSpeech;
 
 void main() {
   testWidgets(
+    'continuous playback follows the new chapter and keeps pause available',
+    (tester) async {
+      const first = Narration(title: 'First', text: 'Once');
+      const second = Narration(title: 'Second', text: 'Then');
+      final events = StreamController<SpeechState>.broadcast(sync: true);
+      addTearDown(events.close);
+      final speech = TestSpeech(stream: events.stream);
+      final loads = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpeechSheet(
+              chapter: first,
+              repository: speech,
+              loadNextChapter: (offset) async {
+                loads.add(offset);
+                return offset == 1 ? second : null;
+              },
+            ),
+          ),
+        ),
+      );
+      events.add(const SpeechState());
+      await tester.pumpAndSettle();
+      final toggle = find.text('Continue to next chapter');
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(loads, isEmpty);
+      await tester.ensureVisible(find.byTooltip('Listen'));
+      await tester.tap(find.byTooltip('Listen'));
+      await tester.pumpAndSettle();
+      expect(speech.queued, [(first.id, second)]);
+      events.add(
+        SpeechState(
+          phase: SpeechPhase.speaking,
+          chapterId: second.id,
+          title: second.title,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(loads, [1, 2]);
+      expect(find.text('Second'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.pumpAndSettle();
+      expect(speech.actions, [SpeechAction.pause]);
+      expect(speech.starts, 1);
+    },
+  );
+
+  testWidgets(
+    'clearing saved narration requires confirmation and keeps playing',
+    (tester) async {
+      const chapter = Narration(title: 'Spring', text: 'Shadows');
+      final speech = TestSpeech(
+        stream: Stream.value(
+          SpeechState(
+            chapterId: chapter.id,
+            phase: SpeechPhase.speaking,
+            hasPosition: true,
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpeechSheet(chapter: chapter, repository: speech),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final clear = find.text('Clear listening position');
+      await tester.ensureVisible(clear);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(speech.actions, isEmpty);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(speech.actions, [SpeechAction.clearResume]);
+    },
+  );
+
+  testWidgets('opening continuous narration leaves the next chapter on disk', (
+    tester,
+  ) async {
+    final loads = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpeechSheet(
+            chapter: const Narration(title: 'First', text: 'A short walk'),
+            repository: TestSpeech(stream: Stream.value(const SpeechState())),
+            loadNextChapter: (offset) async {
+              loads.add(offset);
+              return null;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Continue to next chapter'), findsOneWidget);
+    expect(loads, isEmpty);
+  });
+
+  testWidgets(
     'returning to an active chapter shows pause, including on narrow screens',
     (tester) async {
       tester.view.physicalSize = const Size(320, 650);

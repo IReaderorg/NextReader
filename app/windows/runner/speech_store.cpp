@@ -1,0 +1,151 @@
+#include "speech_store.h"
+
+#include <bcrypt.h>
+#include <shlobj.h>
+
+#include <array>
+#include <cmath>
+#include <fstream>
+#include <sstream>
+#include <utility>
+
+namespace nextreader {
+namespace {
+namespace fs = std::filesystem;
+constexpr size_t kMaxFile = 1024;
+
+bool Valid(const SpeechSettings& settings) {
+  const auto& key = settings.chapter;
+  const auto& voice = settings.voice;
+  return settings.rate >= .5 && settings.rate <= 2. &&
+         settings.pitch >= .5 && settings.pitch <= 2. &&
+         voice.size() <= 512 && voice.find_first_of("\r\n\0", 0, 3) == std::string::npos &&
+         (voice.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, voice.data(),
+                                               static_cast<int>(voice.size()), nullptr, 0) > 0) &&
+         settings.offset >= 0 && settings.offset < 2000000 &&
+         ((key.empty() && !settings.offset) ||
+          (key.size() == 64 && key.find_first_not_of("0123456789abcdef") == std::string::npos));
+}
+
+SpeechSettings Read(const fs::path& file) {
+  if (file.empty()) return {};
+  std::ifstream input(file, std::ios::binary);
+  std::array<char, kMaxFile + 1> buffer{};
+  input.read(buffer.data(), buffer.size());
+  if (!input.eof() || input.gcount() <= 0 || input.gcount() > static_cast<int>(kMaxFile)) return {};
+  std::istringstream data(std::string(buffer.data(), static_cast<size_t>(input.gcount())));
+  SpeechSettings settings;
+  int version, speed, pitch;
+  if (!(data >> version >> speed >> pitch >> settings.offset) || version != 1 ||
+      data.get() != '\n' || !std::getline(data, settings.chapter) ||
+      !std::getline(data, settings.voice) || data.peek() != EOF) return {};
+  settings.rate = speed / 1000.;
+  settings.pitch = pitch / 1000.;
+  return Valid(settings) ? settings : SpeechSettings{};
+}
+
+bool Write(const fs::path& file, const SpeechSettings& settings) {
+  std::error_code error;
+  if (file.has_parent_path()) fs::create_directories(file.parent_path(), error);
+  if (error) return false;
+  const auto bytes = "1 " + std::to_string(std::lround(settings.rate * 1000)) + " " +
+      std::to_string(std::lround(settings.pitch * 1000)) + " " +
+      std::to_string(settings.offset) + "\n" + settings.chapter + "\n" + settings.voice + "\n";
+  auto staging = file;
+  staging += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+  const HANDLE handle = CreateFileW(staging.c_str(), GENERIC_WRITE, 0, nullptr,
+                                    CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) return false;
+  DWORD written = 0;
+  const bool saved = WriteFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()),
+                               &written, nullptr) && written == bytes.size() && FlushFileBuffers(handle);
+  CloseHandle(handle);
+  if (saved && MoveFileExW(staging.c_str(), file.c_str(),
+                           MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+  DeleteFileW(staging.c_str());
+  return false;
+}
+}  // namespace
+
+std::string ChapterKey(const std::string& title, const std::string& text) {
+  std::string input = std::to_string(title.size()) + ":" + title + text;
+  std::array<BYTE, 32> digest{};
+  if (!BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0,
+          reinterpret_cast<PUCHAR>(input.data()), static_cast<ULONG>(input.size()),
+          digest.data(), static_cast<ULONG>(digest.size())))) return {};
+  constexpr char hex[] = "0123456789abcdef";
+  std::string result;
+  for (const auto byte : digest) {
+    result.push_back(hex[byte >> 4]);
+    result.push_back(hex[byte & 15]);
+  }
+  return result;
+}
+
+fs::path SpeechStore::LocalFile() {
+  PWSTR local = nullptr;
+  const auto result = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local);
+  fs::path folder;
+  if (SUCCEEDED(result)) folder = local;
+  CoTaskMemFree(local);
+  if (folder.empty()) return {};
+  return folder / L"dev.nextreader" / L"NextReader" / L"narration.v1";
+}
+
+SpeechStore::SpeechStore(fs::path file) : file_(std::move(file)), current_(Read(file_)) {}
+
+SpeechStore::~SpeechStore() {
+  if (!writer_.joinable()) return;
+  {
+    std::lock_guard lock(mutex_);
+    closing_ = true;
+  }
+  changed_.notify_one();
+  writer_.join();
+}
+
+void SpeechStore::Save(SpeechSettings settings) {
+  if (!Valid(settings) || current_ == settings) return;
+  current_ = std::move(settings);
+  if (file_.empty()) return;
+  std::lock_guard lock(mutex_);
+  if (!writer_.joinable()) writer_ = std::thread(&SpeechStore::WriteLoop, this);
+  pending_ = current_;
+  changed_.notify_one();
+}
+
+bool SpeechStore::ClearPosition() {
+  const auto before = current_;
+  auto next = current_;
+  next.chapter.clear();
+  next.offset = 0;
+  Save(std::move(next));
+  std::unique_lock lock(mutex_);
+  changed_.wait(lock, [&] { return !pending_ && !busy_; });
+  if (!success_) current_ = before;
+  return success_;
+}
+
+void SpeechStore::WriteLoop() {
+  std::unique_lock lock(mutex_);
+  for (;;) {
+    changed_.wait(lock, [&] { return closing_ || pending_; });
+    if (!pending_) return;
+    auto next = std::move(*pending_);
+    pending_.reset();
+    busy_ = true;
+    lock.unlock();
+    bool ok = false;
+    try {
+      ok = Write(file_, next);
+    } catch (const std::exception&) {
+      // Keep the previous atomic file intact when storage is unavailable.
+    }
+    lock.lock();
+    success_ = ok;
+    busy_ = false;
+    changed_.notify_all();
+  }
+}
+
+}  // namespace nextreader

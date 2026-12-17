@@ -28,11 +28,13 @@ int main() {
     nextreader::SpeechState state;
     bool heard = false;
     bool advanced = false;
+    bool continued = false;
     nextreader::SpeechEngine engine(window,
       [&](const nextreader::SpeechState& next) {
         state = next;
         heard |= next.phase == "speaking";
         advanced |= next.can_previous;
+        continued |= next.chapter_id == "following" && next.minutes == 5;
       }, true);  // Muted. Do not route system media keys in a smoke test.
     speech = &engine;
     engine.Listen();
@@ -50,6 +52,8 @@ int main() {
     engine.Control(nextreader::SpeechCommand::previous);
     assert(!state.can_previous && state.can_next);
     advanced = false;  // Verify playback itself advances to the second paragraph.
+    engine.Enqueue("chapter", nextreader::SpeechChapter{"following", "Then", "Done."});
+    engine.Enqueue("stale", std::nullopt);
     engine.Control(nextreader::SpeechCommand::resume);
     const auto deadline = GetTickCount64() + 25000;
     MSG event;
@@ -61,13 +65,49 @@ int main() {
       }
     }
     if (!state.error.empty()) std::cerr << state.error << '\n';
-    assert(heard && advanced && state.phase == "idle");
+    assert(heard && advanced && continued && state.phase == "idle");
     engine.Start("old", "Slow", "An interrupted chapter.");
     engine.Configure(.5, 2., state.voices.rbegin()->first, 0);
     engine.Start("new", "Next", "A replacement chapter.");
     engine.Control(nextreader::SpeechCommand::stop);
     assert(state.phase == "idle" && state.chapter_id.empty());
     speech = nullptr;
+  }
+  nextreader::SpeechState snapshot;
+  auto capture = [&](const auto& state) { snapshot = state; };
+  const auto file = L"private-test/engine.v1";
+  std::string voice;
+  {
+    nextreader::SpeechEngine engine(window, capture, true, file);
+    engine.Listen();
+    engine.ClearResume();
+    voice = snapshot.voices.rbegin()->first;
+    engine.Configure(1.4, 1.1, voice, 30);
+    engine.Start("a", "First", "Opening.\nContinue here.");
+    engine.Control(nextreader::SpeechCommand::pause);
+    engine.Control(nextreader::SpeechCommand::next);
+    assert(snapshot.has_position && snapshot.progress > 0);
+  }
+  {
+    nextreader::SpeechEngine engine(window, capture, true, file);
+    engine.Listen();
+    assert(snapshot.has_position && snapshot.rate == 1.4 && snapshot.pitch == 1.1);
+    assert(snapshot.voice == voice && snapshot.minutes == 0);
+    engine.Start("a-new-isolate", "First", "Opening.\nContinue here.");
+    assert(snapshot.can_previous && snapshot.progress > 0);
+    engine.ClearResume();
+    assert(!snapshot.has_position);
+    engine.Control(nextreader::SpeechCommand::stop);
+  }
+  {
+    nextreader::SpeechEngine engine(window, capture, true, file);
+    engine.Start("another", "First", "Opening.\nContinue here.");
+    assert(!snapshot.has_position && snapshot.progress == 0);
+    engine.Control(nextreader::SpeechCommand::pause);
+    engine.Control(nextreader::SpeechCommand::next);
+    engine.Start("another", "First", "Opening.\nChanged text.");
+    assert(snapshot.progress == 0);
+    engine.ClearResume();
   }
   DestroyWindow(window);
   RoUninitialize();

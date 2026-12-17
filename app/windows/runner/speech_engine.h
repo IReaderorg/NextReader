@@ -12,6 +12,12 @@ namespace nextreader {
 
 enum class SpeechCommand { resume, pause, previous, next, stop };
 
+struct SpeechChapter {
+  std::string id;
+  std::string title;
+  std::string text;
+};
+
 struct SpeechState {
   std::string chapter_id;
   std::string title;
@@ -25,6 +31,7 @@ struct SpeechState {
   int minutes = 0;
   bool can_previous = false;
   bool can_next = false;
+  bool has_position = false;
 };
 
 // All commands and state changes run on the window thread. WinRT does synthesis
@@ -32,11 +39,14 @@ struct SpeechState {
 class SpeechEngine {
  public:
   using Observer = std::function<void(const SpeechState&)>;
-  SpeechEngine(HWND window, Observer observer, bool muted = false);
+  SpeechEngine(HWND window, Observer observer, bool muted = false,
+               std::wstring settings_file = {});
   ~SpeechEngine();
 
   void Listen();
+  void ClearResume();
   void Start(std::string id, std::string title, const std::string& text);
+  void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);
   void Control(SpeechCommand command);
   void Configure(std::optional<double> rate, std::optional<double> pitch,
                  std::optional<std::string> voice, std::optional<int> minutes);

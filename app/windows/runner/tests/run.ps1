@@ -24,12 +24,12 @@ try {
                '/DUNICODE', '/D_UNICODE', '/DNOMINMAX', "/I$runner", "/I$flutter",
                "/I$flutter\cpp_client_wrapper\include")
     # Compile from the working tree so a stale app library can't mask changes.
-    & cl.exe @flags /c "$runner\speech_engine.cpp" "$runner\speech_plugin.cpp"
+    & cl.exe @flags /c "$runner\speech_engine.cpp" "$runner\speech_plugin.cpp" "$runner\speech_store.cpp"
     if ($LASTEXITCODE) { throw 'Failed to compile Windows speech.' }
 
-    foreach ($name in 'speech', 'engine', 'channel') {
+    foreach ($name in 'speech', 'store', 'engine', 'channel') {
         $case = "${name}_test"
-        & cl.exe @flags "$PSScriptRoot\$case.cpp" speech_engine.obj speech_plugin.obj "/Fe:$case.exe" /link $wrapper "$flutter\flutter_windows.dll.lib" windowsapp.lib user32.lib
+        & cl.exe @flags "$PSScriptRoot\$case.cpp" speech_engine.obj speech_plugin.obj speech_store.obj "/Fe:$case.exe" /link $wrapper "$flutter\flutter_windows.dll.lib" windowsapp.lib user32.lib bcrypt.lib shell32.lib ole32.lib
         if ($LASTEXITCODE) { throw "Failed to compile $case." }
         & ".\$case.exe"
         if ($LASTEXITCODE) { throw "$case failed (exit code $LASTEXITCODE)." }

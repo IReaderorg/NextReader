@@ -36,10 +36,20 @@ class SpeechService : MediaSessionService() {
     private val prefs by lazy { getSharedPreferences("narration", Context.MODE_PRIVATE) }
 
     private fun savePosition() {
-        val position = playback?.bookmark ?: return
+        val session = playback?.takeIf { it.canSavePosition } ?: return
+        val position = session.bookmark
+        if (position.offset <= 0 || position.offset >= session.chapter.text.length) {
+            SpeechHost.erasePosition(prefs)
+            return
+        }
+        SpeechHost.hasPosition = true
         prefs.edit().putString("lastChapter", position.key)
             .putInt("lastOffset", position.offset).apply()
         lastSave = SystemClock.elapsedRealtime()
+    }
+
+    internal fun forgetPosition() {
+        playback?.forgetPosition()
     }
 
     private val stalled = Runnable {
@@ -92,7 +102,11 @@ class SpeechService : MediaSessionService() {
             prefs.getString("lastChapter", "") ?: "",
             prefs.getInt("lastOffset", 0),
         )
-        playback = PlaybackSession(chapter, saved).apply { ready = initialized }
+        playback = PlaybackSession(chapter, saved).apply {
+            ready = initialized
+            enqueue(chapter.id, SpeechHost.pendingNext)
+        }
+        SpeechHost.pendingNext = null
         update()
         if (timerEnd == 0L) scheduleTimer()
         if (initialized) {
@@ -160,6 +174,10 @@ class SpeechService : MediaSessionService() {
         if (resume) session.resume()
         update()
         speak()
+    }
+
+    internal fun enqueue(after: String, next: Chapter?) {
+        playback?.enqueue(after, next)
     }
 
     internal fun seek(forward: Boolean) {
@@ -248,12 +266,19 @@ class SpeechService : MediaSessionService() {
                 if (!session.complete(id)) return@post
                 main.removeCallbacks(stalled)
                 if (session.phase == "idle") {
-                    end()
-                } else {
-                    if (SystemClock.elapsedRealtime() - lastSave >= 15_000) savePosition()
-                    update()
-                    speak()
+                    val next = session.takeNextChapter()
+                    if (next == null) {
+                        end()
+                        return@post
+                    }
+                    // Retain the existing engine, media session, focus and sleep deadline.
+                    SpeechHost.erasePosition(prefs)
+                    playback = PlaybackSession(next).apply { ready = initialized }
+                } else if (SystemClock.elapsedRealtime() - lastSave >= 15_000) {
+                    savePosition()
                 }
+                update()
+                speak()
             }
         }
 

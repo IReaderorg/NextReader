@@ -2,6 +2,7 @@ package dev.nextreader.app.speech
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import androidx.media3.common.util.UnstableApi
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.EventChannel
@@ -13,15 +14,23 @@ import io.flutter.plugin.common.MethodChannel
 internal object SpeechHost {
     var service: SpeechService? = null
     var pending: Chapter? = null
+    var pendingNext: Chapter? = null
     var options = SpeechOptions()
+    var hasPosition = false
     var error: String? = null
     var events: EventChannel.EventSink? = null
+
+    fun erasePosition(prefs: SharedPreferences) {
+        hasPosition = false
+        prefs.edit().remove("lastChapter").remove("lastOffset").apply()
+    }
 
     fun publish() {
         if (events == null) return
         val state = service?.snapshot() ?: mapOf("phase" to if (error == null) "idle" else "failed")
         events?.success(state + mapOf(
             "error" to error,
+            "hasPosition" to hasPosition,
             "voice" to options.voice,
             "rate" to options.rate.toDouble(),
             "pitch" to options.pitch.toDouble(),
@@ -55,6 +64,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         if (SpeechHost.service == null) {
+            SpeechHost.hasPosition = prefs.getInt("lastOffset", 0) > 0
             SpeechHost.options = SpeechHost.options.copy(
                 rate = prefs.getFloat("rate", 1f),
                 pitch = prefs.getFloat("pitch", 1f),
@@ -80,15 +90,32 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     val chapter = Chapter.from(args)
                     SpeechHost.error = null
                     SpeechHost.pending = chapter
+                    SpeechHost.pendingNext = null
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
                     checkNotNull(context.startService(Intent(context, SpeechService::class.java)))
+                }
+                "enqueue" -> {
+                    val after = requireNotNull(args["afterId"] as? String)
+                    val next = if ("id" in args) Chapter.from(args) else null
+                    val pending = SpeechHost.pending
+                    if (pending == null) {
+                        service?.enqueue(after, next)
+                    } else if (pending.id == after) {
+                        SpeechHost.pendingNext = next
+                    }
                 }
                 "previous" -> service?.seek(false)
                 "next" -> service?.seek(true)
                 "pause" -> service?.setPlaying(false)
                 "resume" -> service?.setPlaying(true)
+                "clearResume" -> {
+                    service?.forgetPosition()
+                    SpeechHost.erasePosition(prefs)
+                    SpeechHost.publish()
+                }
                 "stop" -> {
                     SpeechHost.pending = null
+                    SpeechHost.pendingNext = null
                     service?.end()
                 }
                 "configure" -> {
@@ -107,6 +134,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
             result.error("invalid_request", error.message, null)
         } catch (_: RuntimeException) {
             SpeechHost.pending = null
+            SpeechHost.pendingNext = null
             result.error("unavailable", "Android could not start narration. Reopen this chapter and try again.", null)
         }
     }

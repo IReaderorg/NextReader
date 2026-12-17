@@ -1,25 +1,32 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../domain/narration_sequence.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../speech_services.dart';
 
+export '../domain/speech.dart' show Narration, NarrationLoader;
 export '../speech_services.dart' show speechSupported;
 
 Future<void> showSpeechSheet(
   BuildContext context, {
   required String title,
   required String text,
+  NarrationLoader? loadNextChapter,
 }) async {
   if (!speechSupported) return;
   await sheet<void>(
     context,
     SpeechSheet(
       chapter: Narration(title: title, text: text),
-      repository: createSpeechRepository(),
+      repository: speechRepository,
+      sequence: speechSequence,
+      loadNextChapter: loadNextChapter,
     ),
   );
 }
@@ -29,9 +36,13 @@ class SpeechSheet extends StatefulWidget {
     super.key,
     required this.chapter,
     required this.repository,
+    this.loadNextChapter,
+    this.sequence,
   });
   final Narration chapter;
   final SpeechRepository repository;
+  final NarrationLoader? loadNextChapter;
+  final NarrationSequence? sequence;
 
   @override
   State<SpeechSheet> createState() => _SpeechSheetState();
@@ -40,6 +51,53 @@ class SpeechSheet extends StatefulWidget {
 class _SpeechSheetState extends State<SpeechSheet> {
   String? _failure;
   bool _busy = false;
+  bool? _continue;
+  late final _sequence =
+      widget.sequence ?? NarrationSequence(widget.repository);
+  late final StreamSubscription<void> _updates;
+
+  @override
+  void initState() {
+    super.initState();
+    _updates = _sequence.updates.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_updates.cancel());
+    super.dispose();
+  }
+
+  Future<void> _toggle(SpeechState state, bool continued) async {
+    final chapter = widget.chapter;
+    final loader = widget.loadNextChapter;
+    final toggle = ToggleNarration(widget.repository);
+    final starting =
+        state.actionFor(chapter, continued: continued) == SpeechAction.start;
+    if (starting) await _sequence.disable();
+    await toggle(chapter, state, continued: continued);
+    if (starting && _continue == true && loader != null) {
+      unawaited(_sequence.enable(chapter.id, loader));
+    }
+  }
+
+  void _setContinuous(bool value, SpeechState state, bool same) {
+    setState(() => _continue = value);
+    if (!same) return;
+    if (value) {
+      unawaited(
+        _sequence.enable(
+          state.chapterId!,
+          widget.loadNextChapter!,
+          current: state,
+        ),
+      );
+    } else {
+      unawaited(_run(_sequence.disable));
+    }
+  }
 
   Future<void> _run(Future<void> Function() command) async {
     if (_busy) return;
@@ -65,11 +123,13 @@ class _SpeechSheetState extends State<SpeechSheet> {
     top: false,
     child: StreamBuilder<SpeechState>(
       stream: widget.repository.changes,
+      initialData: _sequence.latest,
       builder: (context, event) {
         final theme = Theme.of(context);
         final state = event.data ?? const SpeechState();
-        final action = state.actionFor(widget.chapter);
-        final same = state.chapterId == widget.chapter.id;
+        final continued = _sequence.owns(widget.chapter.id, state.chapterId);
+        final action = state.actionFor(widget.chapter, continued: continued);
+        final same = continued || state.chapterId == widget.chapter.id;
         final playing = action == SpeechAction.pause;
         final awaiting = !event.hasData || _busy;
 
@@ -90,7 +150,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.chapter.title,
+                continued && state.title.isNotEmpty
+                    ? state.title
+                    : widget.chapter.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
@@ -145,12 +207,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
                     ),
                     onPressed: awaiting
                         ? null
-                        : () => _run(
-                            () => ToggleNarration(widget.repository)(
-                              widget.chapter,
-                              state,
-                            ),
-                          ),
+                        : () => _run(() => _toggle(state, continued)),
                   ),
                   if (same)
                     _step(
@@ -216,6 +273,26 @@ class _SpeechSheetState extends State<SpeechSheet> {
                         }
                       },
               ),
+              if (state.hasPosition)
+                ActionTile(
+                  icon: Icons.history_rounded,
+                  title: 'Clear listening position',
+                  subtitle: 'Forget the last saved spot on this device',
+                  onTap: awaiting ? null : _clearResume,
+                ),
+              if (widget.loadNextChapter != null)
+                SwitchListTile(
+                  title: const Text('Continue to next chapter'),
+                  value: _continue ?? continued,
+                  subtitle: continued && _sequence.loadFailed
+                      ? const Text('The next chapter could not be loaded.')
+                      : continued && _sequence.lastChapter
+                      ? const Text('This is the last chapter.')
+                      : null,
+                  onChanged: awaiting
+                      ? null
+                      : (value) => _setContinuous(value, state, same),
+                ),
               ActionTile(
                 icon: Icons.bedtime_outlined,
                 title: 'Sleep timer',
@@ -241,6 +318,31 @@ class _SpeechSheetState extends State<SpeechSheet> {
       },
     ),
   );
+
+  Future<void> _clearResume() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear listening position?'),
+        content: const Text(
+          'The last saved spot will be removed. Your voice settings and reading progress will stay the same.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) {
+      await _run(() => widget.repository.command(SpeechAction.clearResume));
+    }
+  }
 
   Widget _step(
     String label,

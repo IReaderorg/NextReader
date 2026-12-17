@@ -1,6 +1,9 @@
 enum SpeechPhase { idle, preparing, speaking, paused, failed }
 
-enum SpeechAction { start, pause, resume, stop, previous, next }
+enum SpeechAction { start, pause, resume, stop, previous, next, clearResume }
+
+/// One-based chapter offset relative to the chapter selected by the reader.
+typedef NarrationLoader = Future<Narration?> Function(int offset);
 
 class Narration {
   const Narration({required this.title, required this.text});
@@ -22,6 +25,7 @@ class SpeechState {
     this.rate = 1,
     this.pitch = 1,
     this.canNext = false,
+    this.hasPosition = false,
     this.canPrevious = false,
     this.minutes = 0,
     this.error,
@@ -37,12 +41,13 @@ class SpeechState {
   final double rate;
   final double pitch;
   final bool canNext;
+  final bool hasPosition;
   final bool canPrevious;
   final int minutes;
   final String? error;
 
-  SpeechAction actionFor(Narration chapter) {
-    if (chapterId != chapter.id) return SpeechAction.start;
+  SpeechAction actionFor(Narration chapter, {bool continued = false}) {
+    if (!continued && chapterId != chapter.id) return SpeechAction.start;
     return switch (phase) {
       SpeechPhase.speaking || SpeechPhase.preparing => SpeechAction.pause,
       SpeechPhase.paused => SpeechAction.resume,

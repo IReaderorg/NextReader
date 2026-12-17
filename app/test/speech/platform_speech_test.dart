@@ -31,6 +31,16 @@ void main() {
       });
       expect(calls[1].arguments, isNull);
       expect(calls[2].arguments, {'rate': 1.25, 'pitch': .9, 'minutes': 15});
+      await service.enqueue('before', chapter);
+      await service.enqueue(chapter.id, null);
+      expect(calls[3].method, 'enqueue');
+      expect(calls[3].arguments, {
+        'afterId': 'before',
+        'id': chapter.id,
+        'title': chapter.title,
+        'text': chapter.text,
+      });
+      expect(calls[4].arguments, {'afterId': chapter.id});
     },
   );
 
@@ -38,6 +48,7 @@ void main() {
     final state = PlatformSpeech.decode({
       'phase': 'speaking',
       'id': '1',
+      'hasPosition': true,
       'progress': 1.2,
       'rate': 1.25,
       'pitch': .9,
@@ -46,6 +57,7 @@ void main() {
       'voice': 'custom.en',
     });
     expect(state.phase, SpeechPhase.speaking);
+    expect(state.hasPosition, isTrue);
     expect(state.progress, 1);
     expect(state.rate, 1.25);
     expect(state.pitch, .9);

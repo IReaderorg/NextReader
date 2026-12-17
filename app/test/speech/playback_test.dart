@@ -6,6 +6,13 @@ class TestSpeech implements SpeechRepository {
   TestSpeech({this.stream = const Stream.empty()});
   final Stream<SpeechState> stream;
   int starts = 0;
+  final queued = <(String, Narration?)>[];
+
+  @override
+  Future<void> enqueue(String afterId, Narration? chapter) async {
+    queued.add((afterId, chapter));
+  }
+
   final List<SpeechAction> actions = [];
 
   @override
