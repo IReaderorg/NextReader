@@ -545,5 +545,6 @@
   "deleteFont": "delete_font",
   "importFont": "import_font",
   "fontImportedSuccessfully": "font_imported_successfully",
-  "fontDeletedSuccessfully": "font_deleted_successfully"
+  "fontDeletedSuccessfully": "font_deleted_successfully",
+  "endOfAllLoadedChapters": "end_of_all_loaded_chapters"
 }

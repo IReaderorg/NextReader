@@ -440,5 +440,6 @@ mixin _Messages {
   String get importFont => _text('importFont', 'Import Font');
   String get fontImportedSuccessfully => _text('fontImportedSuccessfully', 'Font imported successfully');
   String get fontDeletedSuccessfully => _text('fontDeletedSuccessfully', 'Font deleted successfully');
+  String get endOfAllLoadedChapters => _text('endOfAllLoadedChapters', 'End of all loaded chapters');
 }
 // dart format on
