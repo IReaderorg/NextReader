@@ -1,0 +1,4 @@
+interface:
+  display_name: "NextReader Engine"
+  short_description: "Build and test the offline Rust reading engine"
+  default_prompt: "Use $nextreader-engine to implement and verify this NextReader change."

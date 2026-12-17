@@ -1,0 +1,32 @@
+# Boundaries
+
+The UI depends on a small Dart contract. Native adapters translate generated messages and load the Rust engine. The browser adapter supplies preview data. A screen never branches on a platform to decide which records to show. Keep the web preview useful without a Rust or Android toolchain.
+
+## One owner per change
+
+| Concern | Owner | Verification |
+| --- | --- | --- |
+| Typography, controls, adaptive shell | Flutter design system | Widget tests, phone and desktop screenshots |
+| Selection, navigation, transient form state | Flutter feature | Test interaction and back navigation |
+| File chooser, audio session, notification lifecycle | Platform adapter | Device integration test |
+| Cross-language data shapes | engine/src/api.rs and app/lib/bridge | Regenerate bindings and run Windows test |
+| Import, source policy, persistence, progress | Rust engine | Offline fixtures, restart and failure tests |
+
+A new feature starts with an observable acceptance case. Add a small Dart service method only when the screen needs it. Pass services through constructors. Keep conversion at the adapter edge. Introduce a separate package or state management library only when it removes measured duplication or a real build bottleneck.
+
+## Data flow
+
+1. Request a summary list and retrieve content on demand. Coalesce progress events. Use stable IDs instead of positions and avoid copying chapter bodies in library snapshots.
+2. Use Dart futures and Rust worker threads. Show meaningful errors with retry. Avoid disposing a widget while a callback still assumes a mounted context.
+3. Persist changes transactionally in the application data directory. Use migrations and keep originals untouched. Test with disposable copies. Isolate network, speech and plugin vendors so they can be replaced behind their existing services.
+4. Privileged operations stay with the host. Route source HTTP, storage and WebView requests through explicit policy. Native code installation is a separate compatibility decision. Never treat user-provided packages as trusted.
+
+## Release boundaries
+
+Generated files are checked in. Pin the same bridge version in Cargo, Flutter, hooks and the code generator. Keep both lockfiles. Validate a clean Android and Windows build after changing SDKs, plugins, FFI or permissions. Debug artifacts are never release packages. Production signing and publication require separate credentials and authorization.
+
+## Layer and reuse contract
+
+Organize features around user actions. The domain owns invariants and ports, the data layer owns adapters, and presentation owns interaction and rendering. The composition root wires concrete providers. Apply the same dependency direction on both sides of the bridge. A cross-feature capability moves to its nearest shared owner once. For example, changing a title style updates the shelf, results and detail sheet through one token. Changing the SQLite driver touches its repository implementation and wiring.
+
+Use cases coordinate validation, deduplication and persistence. Run blocking Rust operations through asynchronous bridge workers. Keep transactions short and commit the whole user operation or nothing. Use a single writer for a progress stream and cancel obsolete results when a reader or search is replaced. Test rollback and two callers of shared behavior.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "NextReader Flutter"
+  short_description: "Design and verify adaptive NextReader screens"
+  default_prompt: "Use $nextreader-flutter to implement and verify this NextReader change."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "NextReader Bridge"
+  short_description: "Generate and verify typed native app bindings"
+  default_prompt: "Use $nextreader-bridge to implement and verify this NextReader change."
