@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../speech/presentation/speech_sheet.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
+import '../../statistics/reading_activity.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,8 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
 import 'notebook/notebook.dart';
+import 'reader_time.dart';
+import '../display.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
@@ -85,6 +88,37 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> {
   late int index = widget.start;
   final scroll = ScrollController();
+  ReadingActivity? activity;
+  bool _visible = false;
+  final _display = DisplayRequest();
+  void _syncDisplay() {
+    _display.update(
+      _visible &&
+          !closing &&
+          chapter != null &&
+          widget.settings.keepScreenOn &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    activity = StatisticsScope.of(context);
+    _visible = ModalRoute.isCurrentOf(context) ?? true;
+    _syncActivity();
+  }
+
+  void _syncActivity() {
+    _syncDisplay();
+    activity?.clock.show(
+      _visible && !closing && chapter != null
+          ? (bookId: widget.book.id, index: index)
+          : null,
+      fraction,
+    );
+  }
+
   Timer? _debounce;
   Future<void> _writing = Future.value();
   Chapter? chapter;
@@ -167,6 +201,8 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _leave() async {
     if (closing) return;
     closing = true;
+    activity?.clock.progress(fraction);
+    _syncActivity();
     _debounce?.cancel();
     await _save();
     if (mounted) Navigator.of(context).pop();
@@ -179,9 +215,15 @@ class _ReaderPageState extends State<ReaderPage> {
     final library = widget.library;
     final plain = showOriginal;
     final single = translated != null && !plain;
+    final sessions = activity;
+    final narration = Narration(
+      title: '${book.title} · ${part.title}',
+      text: part.text,
+    );
+    sessions?.register(narration, (bookId: book.id, index: first));
     showSpeechSheet(
       context,
-      title: '${book.title} · ${part.title}',
+      title: narration.title,
       text: part.text,
       loadNextChapter: (offset) async {
         final next = first + offset;
@@ -192,12 +234,14 @@ class _ReaderPageState extends State<ReaderPage> {
           return null;
         }
         final chapter = await library.read(book.id, next);
-        return Narration(
+        final narration = Narration(
           title: '${book.title} · ${chapter.title}',
           text: plain
               ? chapter.text
               : await applyReadingRules(bookId: book.id, text: chapter.text),
         );
+        sessions?.register(narration, (bookId: book.id, index: next));
+        return narration;
       },
     );
   }
@@ -210,7 +254,9 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     readingRulesChanged.addListener(_rulesChanged);
+    widget.settings.addListener(_syncDisplay);
     lifecycle = AppLifecycleListener(
+      onStateChange: (_) => _syncDisplay(),
       onInactive: () {
         unawaited(_save());
       },
@@ -224,7 +270,10 @@ class _ReaderPageState extends State<ReaderPage> {
     NotebookTarget? focus,
   }) async {
     if (target < 0 || target >= marks.length || closing) return;
-    if (!initial && chapter != null) unawaited(_save());
+    if (!initial && chapter != null) {
+      activity?.clock.progress(fraction);
+      unawaited(_save());
+    }
     final revision = ++generation;
     _debounce?.cancel();
     setState(() {
@@ -236,6 +285,7 @@ class _ReaderPageState extends State<ReaderPage> {
       showOriginal = focus != null;
       error = null;
     });
+    _syncActivity();
     try {
       if (!widget.chapters[target].available) {
         final downloads = DownloadScope.of(context);
@@ -268,6 +318,7 @@ class _ReaderPageState extends State<ReaderPage> {
         original = part;
         chapter = (title: part.title, text: text);
       });
+      _syncActivity();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || revision != generation || !scroll.hasClients) return;
         if (focus == null) {
@@ -318,6 +369,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (metrics.maxScrollExtent <= 0 || chapter == null) return;
     fraction = (metrics.pixels / metrics.maxScrollExtent).clamp(0, 1);
     _debounce?.cancel();
+    activity?.clock.progress(fraction);
     _debounce = Timer(const Duration(milliseconds: 350), _save);
   }
 
@@ -339,7 +391,12 @@ class _ReaderPageState extends State<ReaderPage> {
     _debounce?.cancel();
     readingRulesChanged.removeListener(_rulesChanged);
     lifecycle.dispose();
-    if (!closing) unawaited(_save());
+    widget.settings.removeListener(_syncDisplay);
+    _display.update(false);
+    if (!closing) {
+      activity?.clock.show(null, 0);
+      unawaited(_save());
+    }
     scroll.dispose();
     super.dispose();
   }
@@ -418,10 +475,10 @@ class _ReaderPageState extends State<ReaderPage> {
                               value: 'original',
                               child: Text(
                                 !showOriginal
-                                    ? 'Show original'
+                                    ? context.l10n.showOriginal
                                     : translated == null
                                     ? 'Apply replacements'
-                                    : 'Show translation',
+                                    : context.l10n.showTranslation,
                               ),
                             ),
                           PopupMenuItem(
@@ -475,13 +532,28 @@ class _ReaderPageState extends State<ReaderPage> {
                                 64,
                               ),
                               children: [
-                                Text(
-                                  '${index + 1} / ${marks.length}',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: theme.colorScheme.primary,
+                                if (settings.showPageNumber ||
+                                    settings.showCurrentTime) ...[
+                                  DefaultTextStyle(
+                                    style: theme.textTheme.labelLarge!.copyWith(
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    child: Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      spacing: Space.sm,
+                                      children: [
+                                        if (settings.showPageNumber)
+                                          Text(
+                                            '${index + 1} / ${marks.length}',
+                                            key: const Key('reader-position'),
+                                          ),
+                                        if (settings.showCurrentTime)
+                                          const ReaderTime(),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: Space.sm),
+                                  const SizedBox(height: Space.sm),
+                                ],
                                 Text(
                                   part.title,
                                   style: theme.textTheme.headlineMedium,

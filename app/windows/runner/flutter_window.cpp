@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "speech_plugin.h"
@@ -28,6 +29,27 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   speech_ = std::make_unique<nextreader::SpeechPlugin>(
       GetHandle(), flutter_controller_->engine()->messenger());
+  using Value = flutter::EncodableValue;
+  display_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "dev.nextreader.app/display",
+      &flutter::StandardMethodCodec::GetInstance());
+  display_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<Value>& call,
+             std::unique_ptr<flutter::MethodResult<Value>> result) {
+        if (call.method_name() != "keepScreenOn") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* on = std::get_if<bool>(call.arguments());
+        if (!on) {
+          result->Error("argument", "Expected a boolean.");
+          return;
+        }
+        const auto flags = *on ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED : ES_CONTINUOUS;
+        const bool accepted = SetThreadExecutionState(flags) != 0;
+        if (accepted) display_requested_ = *on;
+        result->Success(Value(accepted));
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -43,6 +65,12 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (display_requested_) {
+    SetThreadExecutionState(ES_CONTINUOUS);
+    display_requested_ = false;
+  }
+  if (display_) display_->SetMethodCallHandler(nullptr);
+  display_.reset();
   speech_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

@@ -85,7 +85,14 @@ def source_values(entry, source):
     if isinstance(entry, str):
         return source.get(entry), []
     if "key" in entry:
-        return source.get(entry["key"]), entry.get("args", [])
+        value = source.get(entry["key"])
+        if entry["key"] == "welcome_to_ireader_1":
+            # Preserve the translated sentence. The app supplies its own name.
+            if not isinstance(value, str) or value.count("IReader") != 1 or "%" in value:
+                value = None
+            else:
+                value = value.replace("IReader", "%1$s")
+        return value, entry.get("args", [])
     return {k: source.get(v) for k,v in entry.items() if k in QUANTITIES}, entry["args"]
 
 

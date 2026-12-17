@@ -17,6 +17,8 @@ import 'features/library/presentation/book_page.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
 import 'features/sources/presentation/sources_page.dart';
+import 'features/statistics/domain/statistics.dart';
+import 'features/statistics/reading_activity.dart';
 import 'settings.dart';
 
 class NextReader extends StatefulWidget {
@@ -25,9 +27,11 @@ class NextReader extends StatefulWidget {
     required this.library,
     this.preferences,
     this.downloads,
+    this.statistics,
   });
   final LinkedLibrary library;
   final SourceLibrary? downloads;
+  final StatisticsRepository? statistics;
   final SharedPreferences? preferences;
   @override
   State<NextReader> createState() => _NextReaderState();
@@ -37,9 +41,19 @@ class _NextReaderState extends State<NextReader> {
   late final downloads =
       widget.downloads ?? createDownloads(widget.library, widget.preferences);
   late final settings = ReadingPreferences(widget.preferences);
+  late final ReadingActivity? activity = _activity();
+
+  ReadingActivity? _activity() {
+    final repo = widget.statistics ?? widget.library;
+    return repo is StatisticsRepository
+        ? ReadingActivity(repo, settings)
+        : null;
+  }
+
   @override
   void dispose() {
     if (widget.downloads == null) downloads.dispose();
+    activity?.dispose();
     settings.dispose();
     super.dispose();
   }
@@ -47,34 +61,37 @@ class _NextReaderState extends State<NextReader> {
   @override
   Widget build(BuildContext context) => DownloadScope(
     downloads: downloads,
-    child: ReadingScope(
-      preferences: settings,
-      child: ListenableBuilder(
-        listenable: settings,
-        builder: (context, _) {
-          final ink = settings.palette == Palette.ink;
-          return MaterialApp(
-            title: 'NextReader',
-            locale: AppStrings.localeFor(settings.languageTag),
-            supportedLocales: AppStrings.supportedLocales,
-            localizationsDelegates: AppStrings.delegates,
-            localeListResolutionCallback: AppStrings.resolve,
-            debugShowCheckedModeBanner: false,
-            theme: ReaderDesign.theme(settings.palette, Brightness.light),
-            darkTheme: ReaderDesign.theme(settings.palette, Brightness.dark),
-            themeAnimationDuration: ink
-                ? Duration.zero
-                : kThemeAnimationDuration,
-            builder: (context, child) => ink
-                ? MediaQuery(
-                    data: MediaQuery.of(context)
-                        .copyWith(disableAnimations: true),
-                    child: child!,
-                  )
-                : child!,
-            home: _Home(library: widget.library, settings: settings),
-          );
-        },
+    child: StatisticsScope(
+      activity: activity,
+      child: ReadingScope(
+        preferences: settings,
+        child: ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) {
+            final ink = settings.palette == Palette.ink;
+            return MaterialApp(
+              title: 'NextReader',
+              locale: AppStrings.localeFor(settings.languageTag),
+              supportedLocales: AppStrings.supportedLocales,
+              localizationsDelegates: AppStrings.delegates,
+              localeListResolutionCallback: AppStrings.resolve,
+              debugShowCheckedModeBanner: false,
+              theme: ReaderDesign.theme(settings.palette, Brightness.light),
+              darkTheme: ReaderDesign.theme(settings.palette, Brightness.dark),
+              themeAnimationDuration: ink
+                  ? Duration.zero
+                  : kThemeAnimationDuration,
+              builder: (context, child) => ink
+                  ? MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(disableAnimations: true),
+                      child: child!,
+                    )
+                  : child!,
+              home: _Home(library: widget.library, settings: settings),
+            );
+          },
+        ),
       ),
     ),
   );

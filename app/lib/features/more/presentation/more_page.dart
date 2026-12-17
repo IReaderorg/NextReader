@@ -9,6 +9,9 @@ import '../../../settings.dart';
 import '../../downloads/presentation/downloads_page.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
+import '../../preferences/settings_page.dart';
+import '../../statistics/reading_activity.dart';
+import '../../statistics/presentation/reading_hub.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
@@ -27,6 +30,7 @@ class MorePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final activity = StatisticsScope.of(context);
     return Column(
       children: [
         HomeToolbar(strings.more),
@@ -54,9 +58,11 @@ class MorePage extends StatelessWidget {
                         icon: Icons.settings_outlined,
                         title: strings.settings,
                         subtitle: strings.configurePreferences,
-                        onTap: () => sheet<void>(
+                        onTap: () => showSettings(
                           context,
-                          PreferencesSheet(settings: settings),
+                          settings: settings,
+                          library: library,
+                          onChanged: onChanged,
                         ),
                       ),
                       ActionTile(
@@ -117,10 +123,20 @@ class MorePage extends StatelessWidget {
                   const SizedBox(height: Space.lg),
                   SettingsGroup(
                     children: [
+                      if (activity != null)
+                        ActionTile(
+                          icon: Icons.insights_outlined,
+                          title: strings.readingHub,
+                          subtitle: strings.readingActivity,
+                          onTap: () => showReadingHub(
+                            context,
+                            repository: activity.clock,
+                          ),
+                        ),
                       if (trackingSupported)
                         ActionTile(
                           icon: Icons.sync_outlined,
-                          title: 'Tracking',
+                          title: strings.tracking,
                           subtitle: 'Manage connected accounts',
                           onTap: () => showTrackingSettings(context),
                         ),

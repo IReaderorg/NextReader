@@ -310,5 +310,66 @@
     "english": "Words"
   },
   "readingSpeedUnit": "reading_speed_wpm",
-  "notesOptional": "notes_optional"
+  "notesOptional": "notes_optional",
+  "appearanceTheme": "appearance_theme",
+  "readingExperience": "reading_experience",
+  "dataBackup": "data_backup",
+  "extensionsSources": "extensions_sources",
+  "securityPrivacy": "security_privacy",
+  "displaySettings": "display_settings",
+  "showPageNumber": "show_page_number",
+  "showCurrentTime": "show_current_time",
+  "keepScreenOn": "keep_screen_on",
+  "readingStatistics": "reading_statistics",
+  "typography": "typography",
+  "compactLayout": "compact_layout",
+  "comfortableLayout": "comfortable_layout",
+  "coverOnlyLayout": "cover_only_layout",
+  "listLayout": "list_layout",
+  "columns": "columns",
+  "auto": "auto",
+  "privacy": "privacy",
+  "welcomeTo": {
+    "key": "welcome_to_ireader_1",
+    "args": [
+      "appName"
+    ]
+  },
+  "welcomeSubtitle": "your_personal_reading_companionnlets_set",
+  "getStarted": "get_started",
+  "storageSetup": "storage_setup",
+  "selectFolder": "grant_storage_permission",
+  "folderSelected": "folder_selected",
+  "cloudCommunity": "cloud_community",
+  "optional": "optional",
+  "cloudSync": "cloud_sync",
+  "shareAiTranslations": "share_ai_translations",
+  "offlineMode": "offline_mode",
+  "completeSetup": "complete_setup",
+  "invertSelection": "invert_selection",
+  "selectBetween": "select_between",
+  "filterAndSort": "filter_and_sort",
+  "chapterFilterDuplicates": "chapter_filter_duplicates",
+  "chapterFilterLocked": "chapter_filter_locked",
+  "chapterFilterOnly": "chapter_filter_only",
+  "chapterFilterShowAll": "chapter_filter_show_all",
+  "hide": "hide",
+  "sourceTitle": "source_title",
+  "findCurrentChapter": "find_current_chapter",
+  "downloadChapterRange": "download_chapter_range",
+  "downloadNextChapters": "download_next_chapters",
+  "startChapter": "start_chapter",
+  "endChapter": "end_chapter",
+  "numberOfChapters": "number_of_chapters",
+  "sortBySourceOrder": "sort_by_source_order",
+  "deleteContent": "delete_content",
+  "chaptersQueuedForDownload": {
+    "key": "chapters_queued_for_download",
+    "args": [
+      "count"
+    ]
+  },
+  "readingProgressSyncAcrossDevices": "reading_progress_sync_across_devices",
+  "helpOthersBySharingYourTranslations": "help_others_by_sharing_your_translations",
+  "useAppStorage": "skip_for_now"
 }

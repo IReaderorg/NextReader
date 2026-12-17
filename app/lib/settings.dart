@@ -3,12 +3,29 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
+import 'features/preferences/presentation/reader_controls.dart';
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
 class ReadingPreferences extends ChangeNotifier {
   ReadingPreferences(this._store);
   final SharedPreferences? _store;
+
+  final _sessionViews = <int, String>{};
+
+  String? chapterView(int bookId) {
+    final stored = _store?.get('chapterView.v1.$bookId');
+    return stored is String ? stored : _sessionViews[bookId];
+  }
+
+  Future<void> saveChapterView(int bookId, String value) async {
+    final store = _store;
+    if (store == null) {
+      _sessionViews[bookId] = value;
+    } else if (!await store.setString('chapterView.v1.$bookId', value)) {
+      throw StateError('Could not save the chapter view.');
+    }
+  }
 
   Palette get palette => Palette.values.firstWhere(
     (p) => p.name == _store?.getString('palette'),
@@ -21,6 +38,10 @@ class ReadingPreferences extends ChangeNotifier {
   double get verticalMargin => (size * .8).roundToDouble().clamp(8, 24);
   double get paragraphSpace => (size / 2).floorToDouble().clamp(4, 24);
   late String languageTag = _store?.getString('languageTag') ?? '';
+  late bool trackReading = _store?.getBool('trackReading') ?? true;
+  late bool showPageNumber = _store?.getBool('showPageNumber') ?? true;
+  late bool showCurrentTime = _store?.getBool('showCurrentTime') ?? false;
+  late bool keepScreenOn = _store?.getBool('keepScreenOn') ?? false;
   late bool incognito = _store?.getBool('incognito') ?? false;
   late bool serif = _store?.getBool('serif') ?? true;
   late ShelfLayout layout = ShelfLayout.values.firstWhere(
@@ -38,6 +59,10 @@ class ReadingPreferences extends ChangeNotifier {
     double? size,
     double? leading,
     bool? serif,
+    bool? trackReading,
+    bool? showPageNumber,
+    bool? showCurrentTime,
+    bool? keepScreenOn,
     bool? incognito,
     bool? grid,
     ShelfLayout? layout,
@@ -62,6 +87,30 @@ class ReadingPreferences extends ChangeNotifier {
     if (leading != null) {
       this.leading = leading;
       if (store != null) writes.add(store.setDouble('leading', leading));
+    }
+    if (trackReading != null) {
+      this.trackReading = trackReading;
+      if (store != null) {
+        writes.add(store.setBool('trackReading', trackReading));
+      }
+    }
+    if (showPageNumber != null) {
+      this.showPageNumber = showPageNumber;
+      if (store != null) {
+        writes.add(store.setBool('showPageNumber', showPageNumber));
+      }
+    }
+    if (showCurrentTime != null) {
+      this.showCurrentTime = showCurrentTime;
+      if (store != null) {
+        writes.add(store.setBool('showCurrentTime', showCurrentTime));
+      }
+    }
+    if (keepScreenOn != null) {
+      this.keepScreenOn = keepScreenOn;
+      if (store != null) {
+        writes.add(store.setBool('keepScreenOn', keepScreenOn));
+      }
     }
     if (incognito != null) {
       this.incognito = incognito;
@@ -102,51 +151,17 @@ class PreferencesSheet extends StatelessWidget {
           const SizedBox(height: Space.xl),
           Text(context.l10n.appearance, style: type.titleMedium),
           const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            children: [
-              for (final choice in Palette.values)
-                ChoiceChip(
-                  label: Text(switch (choice) {
-                    Palette.system => context.l10n.system,
-                    Palette.paper => 'Paper',
-                    Palette.night => context.l10n.dark,
-                    Palette.oled => 'OLED',
-                    Palette.ink => 'E-Ink',
-                  }),
-                  selected: settings.palette == choice,
-                  onSelected: (_) => settings.update(palette: choice),
-                ),
-            ],
+          AppearanceChoices(
+            value: settings.palette,
+            onChanged: (v) => settings.update(palette: v),
           ),
           const SizedBox(height: Space.lg),
-          Text('Type and spacing', style: type.titleMedium),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Serif typeface'),
-            value: settings.serif,
-            onChanged: (v) => settings.update(serif: v),
-          ),
-          Text('Text size  ·  ${settings.size.round()}'),
-          Slider(
-            min: 14,
-            max: 36,
-            divisions: 22,
-            value: settings.size,
-            onChanged: (v) => settings.update(size: v),
-          ),
-          Text('Line height  ·  ${settings.leading.toStringAsFixed(1)}'),
-          Slider(
-            min: 1.2,
-            max: 2.2,
-            divisions: 10,
-            value: settings.leading,
-            onChanged: (v) => settings.update(leading: v),
-          ),
-          const Divider(),
-          Text(
-            'The first light of the morning fell across the open page.',
-            style: settings.prose,
+          ReaderTypeControls(
+            serif: settings.serif,
+            size: settings.size,
+            leading: settings.leading,
+            prose: settings.prose,
+            onChanged: settings.update,
           ),
           const SizedBox(height: Space.lg),
           FilledButton(

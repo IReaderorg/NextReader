@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'statistics.dart';
+
+typedef ReadingPlace = ({int bookId, int index});
+typedef _Activity = ({ReadingPlace place, bool listening});
+
+/// One monotonic stopwatch, shared by reading and narration. A checkpoint
+/// always carries the cumulative duration for one chapter, mode and civil day.
+class ReadingClock implements StatisticsRepository {
+  ReadingClock(
+    this.repository, {
+    int Function()? milliseconds,
+    DateTime Function()? now,
+    this.onError,
+  }) : _now = now ?? DateTime.now {
+    final watch = Stopwatch()..start();
+    _elapsed = milliseconds ?? () => watch.elapsedMilliseconds;
+  }
+  final StatisticsRepository repository;
+  final void Function()? onError;
+  final DateTime Function() _now;
+  late final int Function() _elapsed;
+  final _random = Random.secure();
+  bool _enabled = true, _foreground = true, _closed = false;
+  Future<void> _writes = Future.value();
+  int _generation = 0;
+  Timer? _timer;
+  ReadingPlace? _visible, _narrated;
+  double _read = 0, _heard = 0;
+  _Activity? _active;
+  late int _start, _day;
+  late String _id;
+  double _value = 0;
+
+  void show(ReadingPlace? place, double fraction) {
+    _visible = place;
+    _read = fraction;
+    _select();
+  }
+
+  void progress(double fraction) {
+    _read = fraction;
+    if (_active?.listening == false) _value = fraction;
+  }
+
+  void listen(ReadingPlace? place, double fraction) {
+    _narrated = _enabled ? place : null;
+    _heard = fraction;
+    _select();
+  }
+
+  void configure({required bool enabled, required bool foreground}) {
+    if (!enabled && _enabled) {
+      _generation++;
+      _narrated = null;
+    }
+    _enabled = enabled;
+    _foreground = foreground;
+    _select();
+  }
+
+  void _select() {
+    final place = _narrated ?? _visible;
+    final next = (_closed || !_enabled || !_foreground || place == null)
+        ? null
+        : (place: place, listening: _narrated != null);
+    if (_active != next) {
+      if (_enabled && _active != null) _snapshot();
+      _active = next;
+      _timer?.cancel();
+      _timer = null;
+      if (next != null) {
+        _begin(_elapsed(), readingDay(_now()));
+        _timer = Timer.periodic(const Duration(minutes: 1), (_) => _snapshot());
+      }
+    }
+    _value = _narrated == null ? _read : _heard;
+  }
+
+  void _begin(int start, int day) {
+    _id = List.generate(
+      16,
+      (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    _start = start;
+    _day = day;
+  }
+
+  void _snapshot() {
+    final active = _active;
+    if (active == null || !_enabled) return;
+    final current = _elapsed();
+    final now = _now();
+    final day = readingDay(now);
+    if (day != _day) {
+      final midnight = DateTime(now.year, now.month, now.day);
+      final since = now.difference(midnight).inMilliseconds;
+      // Split only at a real forward crossing. A time-zone change must not
+      // manufacture elapsed time or give an event a negative duration.
+      final boundary =
+          day == _day + 1 && since >= 0 && since <= current - _start
+          ? current - since
+          : current;
+      _enqueue(active, boundary - _start);
+      _begin(boundary, day);
+    }
+    _enqueue(active, current - _start);
+  }
+
+  void _enqueue(_Activity active, int elapsed) {
+    if (elapsed < 5000) return;
+    final epoch = _generation;
+    final session = (
+      sessionId: _id,
+      bookId: active.place.bookId,
+      index: active.place.index,
+      day: _day,
+      elapsedMs: elapsed,
+      progress: _value.clamp(0.0, 1.0),
+      listening: active.listening,
+    );
+    _writes = _writes.then((_) async {
+      if (epoch != _generation || !_enabled) return;
+      try {
+        await repository.recordReading(session);
+      } catch (_) {
+        onError?.call();
+      }
+    });
+  }
+
+  Future<void> checkpoint() {
+    _snapshot();
+    return _writes;
+  }
+
+  Future<void> close() {
+    _closed = true;
+    _select();
+    return _writes;
+  }
+
+  @override
+  Future<ReadingStatistics> readingStatistics(int today) async {
+    await checkpoint();
+    return repository.readingStatistics(today);
+  }
+
+  @override
+  Future<void> clearReadingStatistics() async {
+    _generation++;
+    _begin(_elapsed(), readingDay(_now()));
+    final reset = _writes.then((_) => repository.clearReadingStatistics());
+    _writes = reset.catchError((Object _) {});
+    return reset;
+  }
+
+  @override
+  Future<bool> recordReading(ReadingSession session) async =>
+      _enabled && !_closed && await repository.recordReading(session);
+
+  @override
+  Future<void> setReadingGoals(ReadingGoals goals) =>
+      repository.setReadingGoals(goals);
+}

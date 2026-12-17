@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from import_catalog import convert, extract, english_label
+from import_catalog import convert, extract, english_label, source_values
 
 class CatalogTests(unittest.TestCase):
     def test_literal_escapes_and_indexed_arguments(self):
@@ -23,12 +23,33 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 english_label("Reset", {"english":override})
 
+    def test_welcome_title_uses_the_project_name_only_once(self):
+        key = "welcome_to_ireader_1"
+        spec = {"key":key, "args":["appName"]}
+        title, args = source_values(spec, {key:"Welcome to IReader"})
+        self.assertEqual(args, ["appName"])
+        self.assertEqual(convert(title, ["s"]), "Welcome to {0}")
+        for invalid in ("Welcome", "IReader, IReader", "IReader %1$s"):
+            self.assertIsNone(source_values(spec, {key:invalid})[0])
+        self.assertEqual(source_values("other", {"other":"IReader"})[0], "IReader")
+
     def test_english_contract(self):
         path = Path(__file__).resolve().parents[2] / "app/assets/l10n/en.json"
         data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["useAppStorage"],"Use App Storage Instead")
+        self.assertEqual(data["welcomeTo"],"Welcome to {0}")
+        self.assertEqual(data["completeSetup"],"Complete Setup")
+        self.assertEqual(data["chapterFilterDuplicates"],"Duplicates")
+        self.assertEqual(data["filterAndSort"],"Filter & Sort")
+        self.assertEqual(data["chaptersQueuedForDownload"],"{0} chapters queued for download")
         self.assertEqual(data["sources"],"Sources")
         self.assertEqual(data["readingGoals"],"Reading goals")
         self.assertEqual(data["exportEpub"],"Export EPUB")
+        self.assertEqual(data["appearanceTheme"],"Appearance & Theme")
+        self.assertEqual(data["showPageNumber"],"Show Page Number")
+        self.assertEqual(data["showCurrentTime"],"Show Current Time")
+        self.assertEqual(data["keepScreenOn"],"Keep Screen On")
+        self.assertEqual(data["comfortableLayout"],"Comfortable Grid")
         self.assertEqual(data["ruleCount"]["other"],"{0} rules")
 
 if __name__ == "__main__":

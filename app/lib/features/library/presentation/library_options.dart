@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/theme.dart';
 import '../../../settings.dart';
+import '../../preferences/presentation/library_display.dart';
 import '../domain/library.dart';
 
 typedef LibraryOptions = ({ShelfFilter filter, Order order});
@@ -80,35 +81,13 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
                       Order.progress: 'Progress',
                     }, (value) => order = value),
                   ),
-                  ListView(
-                    children: [
-                      _choices(layout, const {
-                        ShelfLayout.compact: 'Compact Layout',
-                        ShelfLayout.comfortable: 'Comfortable Layout',
-                        ShelfLayout.cover: 'Cover only',
-                        ShelfLayout.list: 'List Layout',
-                      }, (value) => layout = value),
-                      if (layout != ShelfLayout.list)
-                        Padding(
-                          padding: Space.gutter,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Columns · ${columns == 0 ? 'Automatic' : columns}',
-                              ),
-                              Slider(
-                                min: 0,
-                                max: 8,
-                                divisions: 8,
-                                value: columns.toDouble(),
-                                onChanged: (value) =>
-                                    setState(() => columns = value.round()),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+                  SingleChildScrollView(
+                    child: LibraryDisplayControls(
+                      layout: layout,
+                      columns: columns,
+                      onLayoutChanged: (v) => setState(() => layout = v),
+                      onColumnsChanged: (n) => setState(() => columns = n),
+                    ),
                   ),
                 ],
               ),
