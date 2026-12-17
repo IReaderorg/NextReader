@@ -1,0 +1,13 @@
+/engine/target/
+/.local/
+*.log
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pfx
+*.pem
+android/local.properties
