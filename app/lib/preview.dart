@@ -52,7 +52,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
         c.url: c,
       for (final c in details.chapters) c.url: c,
     }.values.toList();
-    _links[id] = (
+    _links[id] = LinkedBook(
       sourceId: sourceId,
       details: (
         book: details.book,
@@ -71,12 +71,54 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
     return _shelf[id]!;
   }
 
-  @override
-  Future<void> storeDownload(int id, Uri url, String text) async {
-    final index = _links[id]!.details.chapters.indexWhere((c) => c.url == url);
+  Future<void> _setChapter(int id, Uri url, String text) async {
+    final index = _links[id]!.byIndex.entries
+        .firstWhere((entry) => entry.value.url == url)
+        .key;
     _text[id]![index] = (title: _text[id]![index].title, text: text);
     _update(id);
   }
+
+  @override
+  Future<void> storeLinked(
+    int id,
+    int revision,
+    int index,
+    Uri url,
+    String text,
+  ) async {
+    final state = _links[id]!;
+    if (state.revision != revision || state.byIndex[index]?.url != url) {
+      throw StateError('Stale download.');
+    }
+    await _setChapter(id, url, text);
+  }
+
+  @override
+  Future<Book> refreshLinked(
+    int id,
+    int revision,
+    String sourceId,
+    BookDetails details,
+  ) async {
+    final state = _links[id]!;
+    if (state.sourceId != sourceId ||
+        state.revision != revision ||
+        state.details.book.url != details.book.url) {
+      throw StateError('Stale link.');
+    }
+    return linkSource(sourceId, details);
+  }
+
+  @override
+  Future<Book> saveCover(int id, int revision, Uri url, Uint8List bytes) async {
+    if (_links[id]!.revision != revision) throw StateError('Stale cover.');
+    _covers[id] = bytes;
+    _update(id);
+    return _shelf[id]!;
+  }
+
+  final _covers = <int, Uint8List>{};
 
   @override
   Future<int> changeChapters(
@@ -97,15 +139,13 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
   }
 
   @override
-  Future<int> evictChapters(int id, List<Uri> urls) async {
+  Future<int> evictLinked(int id, int revision, List<Uri> urls) async {
+    if (_links[id]!.revision != revision) throw StateError('Stale link.');
     for (final url in urls.toSet()) {
-      await evictDownload(id, url);
+      await _setChapter(id, url, '');
     }
     return urls.toSet().length;
   }
-
-  @override
-  Future<void> evictDownload(int id, Uri url) => storeDownload(id, url, '');
 
   final _shelf = <int, Book>{};
   @override
@@ -154,7 +194,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
     List<Chapter> chapters,
   ) async => _insert(title, author, chapters);
   @override
-  Future<Uint8List?> cover(int id) async => null;
+  Future<Uint8List?> cover(int id) async => _covers[id];
   @override
   Future<List<ChapterInfo>> contents(int id) async => [
     for (final (i, ch) in _text[id]!.indexed)
@@ -176,6 +216,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
       title: b.title,
       author: b.author,
       count: count,
+      hasCover: _covers.containsKey(id),
       unread: count - _read.where((e) => e.$1 == id).length,
       downloaded: _text[id]!.where((e) => e.text.isNotEmpty).length,
       chapter: chapter ?? b.chapter,
@@ -244,6 +285,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
   @override
   Future<void> remove(int id) async {
     _notes.removeWhere((_, note) => note.bookId == id);
+    _covers.remove(id);
     _links.remove(id);
     _shelf.remove(id);
     _text.remove(id);

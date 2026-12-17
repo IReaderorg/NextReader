@@ -1,8 +1,12 @@
 import '../../library/domain/library.dart';
+import '../../migration/domain/migration.dart';
 import '../../sources/domain/registry.dart';
+import '../../sources/domain/use_cases.dart';
 import '../../sources/domain/source.dart';
 import 'downloads.dart';
 import 'linked_library.dart';
+
+part 'source_migration.dart';
 
 /// The library stores identities, never trust grants. Every network read uses
 /// the currently enabled installation and discards responses after a change.
@@ -64,18 +68,15 @@ class SourceLibrary {
     List<RemoteChapter> selection,
   ) async {
     await registry.load();
-    final entry = _authorized(source.id, details.book.url);
-    if (!identical(source, entry.source)) {
-      throw const SourceFailure('Reopen this book in the updated source.');
-    }
+    _installation(source, details.book.url);
     final book = await library.linkSource(source.id, details);
     forget(book.id);
     if (selection.isNotEmpty) {
       final stored = await _linked(book.id);
       final urls = selection.map((e) => e.url).toSet();
       await download(book, [
-        for (final (index, chapter) in stored.details.chapters.indexed)
-          if (urls.contains(chapter.url)) index,
+        for (final entry in stored.byIndex.entries)
+          if (urls.contains(entry.value.url)) entry.key,
       ]);
     }
     return book;
@@ -83,9 +84,10 @@ class SourceLibrary {
 
   Future<void> download(Book book, Iterable<int> indices) async {
     final chapters = await library.contents(book.id);
+    final link = await _linked(book.id);
     final missing = [
       for (final i in indices)
-        if (!chapters[i].available) i,
+        if (!chapters[i].available && link.byIndex.containsKey(i)) i,
     ];
     if (missing.isNotEmpty) {
       await queue.add(book.id, book.title, missing);
@@ -95,22 +97,38 @@ class SourceLibrary {
   Future<void> _fetch(int id, int index, bool Function() active) async {
     await registry.load();
     final link = await _linked(id);
-    final chapter = link.details.chapters[index];
+    final chapter = link.byIndex[index];
+    if (chapter == null) {
+      throw const SourceFailure(
+        'This chapter is missing from the selected source.',
+      );
+    }
     if (!active()) return;
     final entry = _authorized(link.sourceId, chapter.url);
     final text = await catalog.read(entry.source, chapter);
     if (!active()) return;
     _recheck(entry, chapter.url);
-    await library.storeDownload(id, chapter.url, text);
+    await library.storeLinked(id, link.revision, index, chapter.url, text);
   }
 
   Future<void> readNow(int id, int index, bool Function() active) =>
       _fetch(id, index, active);
 
-  Future<void> evict(int id, int index) async {
-    await queue.exclude(id, {index});
+  Future<void> evict(int id, int index) => evictMany(id, {index});
+
+  Future<void> evictMany(int id, Set<int> indices) async {
     final link = await _linked(id);
-    await library.evictDownload(id, link.details.chapters[index].url);
+    final urls = [
+      for (final index in indices)
+        if (link.byIndex[index] case final chapter?) chapter.url,
+    ];
+    if (urls.length != indices.length) {
+      throw const SourceFailure(
+        'Only chapters available at the active source can be removed.',
+      );
+    }
+    await queue.exclude(id, indices);
+    await library.evictLinked(id, link.revision, urls);
   }
 
   Future<({int added, int failed, int checked})> refreshAll({
@@ -136,15 +154,21 @@ class SourceLibrary {
     final link = await _linked(id);
     final book = link.details.book;
     final entry = _authorized(link.sourceId, book.url);
+    final previous = (await library.contents(id)).length;
     final latest = await catalog.details(entry.source, book);
     if (cancelled?.call() == true) return 0;
     _recheck(entry, book.url);
     if (book.url != latest.book.url) {
       throw const SourceFailure('The source returned a different book.');
     }
-    final saved = await library.linkSource(link.sourceId, latest);
+    final saved = await library.refreshLinked(
+      id,
+      link.revision,
+      link.sourceId,
+      latest,
+    );
     forget(id);
-    return saved.count - link.details.chapters.length;
+    return saved.count - previous;
   }
 
   void dispose() {

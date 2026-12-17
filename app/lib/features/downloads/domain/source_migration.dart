@@ -1,0 +1,149 @@
+part of 'source_library.dart';
+
+/// A review pins both the chosen installation and the engine's snapshot.
+/// Updates or even a disable/enable cycle invalidate previous approval.
+final class MigrationReview {
+  const MigrationReview._(
+    this.bookId,
+    this._entry,
+    this.details,
+    this.choices,
+    this.plan,
+  );
+  final int bookId;
+  final InstalledSource _entry;
+  Source get source => _entry.source;
+  final BookDetails details;
+  final Map<int, int?> choices;
+  final MigrationPlan plan;
+}
+
+extension SourceMigration on SourceLibrary {
+  MigrationRepository get _moves {
+    final target = library;
+    if (target is! MigrationRepository) {
+      throw const SourceFailure(
+        'Open this book in the Android or Windows app.',
+      );
+    }
+    return target as MigrationRepository;
+  }
+
+  Future<MigrationOrigin?> migrationOrigin(int id) async {
+    if (library is! MigrationRepository) return null;
+    return _moves.migrationOrigin(id);
+  }
+
+  Future<List<Source>> migrationSources() async {
+    await registry.load();
+    return [
+      for (final row in registry.entries)
+        if (row.enabled && row.source.search != null) row.source,
+    ];
+  }
+
+  InstalledSource _installation(Source source, Uri url) {
+    final entry = _authorized(source.id, url);
+    if (!identical(entry.source, source)) {
+      throw const SourceFailure(
+        'The installed source changed. Select it again.',
+      );
+    }
+    return entry;
+  }
+
+  Future<Results> findReplacement(
+    Source source,
+    String term,
+    int page, {
+    bool Function()? cancelled,
+  }) async {
+    await registry.load();
+    final entry = _installation(source, source.base);
+    if (term.trim().isEmpty || source.search == null) {
+      throw const SourceFailure(
+        'Enter a book title and choose a searchable source.',
+      );
+    }
+    final result = await FindBooks(catalog)(
+      [source],
+      term.trim(),
+      page,
+      cancelled: cancelled,
+    );
+    _recheck(entry, source.base);
+    return result;
+  }
+
+  Future<MigrationReview> prepareMigration(int id, BookMatch match) async {
+    await registry.load();
+    final entry = _installation(match.source, match.book.url);
+    final details = await catalog.details(match.source, match.book);
+    _recheck(entry, match.book.url);
+    if (details.book.url != match.book.url ||
+        details.chapters.any((c) => c.url.origin != match.source.base.origin)) {
+      throw const SourceFailure(
+        'The source returned a different book or website.',
+      );
+    }
+    return _review(id, entry, (
+      book: details.book,
+      summary: details.summary,
+      chapters: List<RemoteChapter>.unmodifiable(details.chapters),
+    ), const {});
+  }
+
+  Future<MigrationReview> reviseMigration(
+    MigrationReview previous,
+    Map<int, int?> choices,
+  ) => _review(
+    previous.bookId,
+    previous._entry,
+    previous.details,
+    Map.unmodifiable(choices),
+  );
+
+  Future<MigrationReview> _review(
+    int id,
+    InstalledSource entry,
+    BookDetails details,
+    Map<int, int?> choices,
+  ) async {
+    _recheck(entry, details.book.url);
+    final plan = await _moves.previewMove(
+      id,
+      entry.source.id,
+      details,
+      choices,
+    );
+    _recheck(entry, details.book.url);
+    return MigrationReview._(id, entry, details, choices, plan);
+  }
+
+  Future<Book> migrate(MigrationReview review) async {
+    if (review.plan.matched == 0) {
+      throw const SourceFailure('Match at least one chapter before migrating.');
+    }
+    final id = review.bookId;
+    final url = review.details.book.url;
+    _recheck(review._entry, url);
+    await queue.cancel(id);
+    _recheck(review._entry, url);
+    final book = await _moves.applyMove(
+      id,
+      review.source.id,
+      review.details,
+      review.choices,
+      review.plan.token,
+    );
+    forget(id);
+    return book;
+  }
+
+  Future<Book> undoMigration(int id, int revision) async {
+    await queue.cancel(id);
+    final book = await _moves.undoMove(id, revision);
+    forget(id);
+    return book;
+  }
+}

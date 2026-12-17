@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../downloads/presentation/downloads_page.dart';
 import '../../translation/translation.dart';
+import '../../tracking/tracking.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
@@ -116,6 +117,13 @@ class MorePage extends StatelessWidget {
                   const SizedBox(height: Space.lg),
                   SettingsGroup(
                     children: [
+                      if (trackingSupported)
+                        ActionTile(
+                          icon: Icons.sync_outlined,
+                          title: 'Tracking',
+                          subtitle: 'Manage connected accounts',
+                          onTap: () => showTrackingSettings(context),
+                        ),
                       ActionTile(
                         icon: Icons.translate_rounded,
                         title: 'Text & translation',

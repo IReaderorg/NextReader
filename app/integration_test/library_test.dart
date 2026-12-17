@@ -7,6 +7,72 @@ import 'package:nextreader/bridge/native_library.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
+    'switching source retains a readable unmatched chapter, allows undo, and rejects stale workers',
+    (tester) async {
+      final dir = await Directory.systemTemp.createTemp(
+        'nextreader-source-switch-',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final library = NativeLibrary(database: '${dir.path}/library.sqlite3');
+      final old = Uri.parse('https://old.example.org/light/');
+      final fresh = Uri.parse('https://new.example.org/fresh/');
+      final original = (
+        book: (title: 'Light', author: 'E.', url: old),
+        summary: 'Original',
+        chapters: [
+          for (final title in ['Autumn', 'Rain'])
+            (title: title, url: old.resolve(title)),
+        ],
+      );
+      final target = (
+        book: (title: 'New Light', author: 'E.', url: fresh),
+        summary: 'Updated',
+        chapters: [
+          for (final title in ['Rain', 'Summer'])
+            (title: title, url: fresh.resolve(title)),
+        ],
+      );
+      final book = await library.linkSource('old', original);
+      final id = book.id;
+      final current = (await library.linkedBook(id))!;
+      await library.storeLinked(
+        id,
+        current.revision,
+        0,
+        old.resolve('Autumn'),
+        'Old text.',
+      );
+      await library.bookmark(id, 0, true);
+      final plan = await library.previewMove(id, 'fresh', target, {});
+      expect(plan.matched, 1);
+      expect(plan.unmatched, 1);
+      expect(plan.append, [1]);
+      expect((await library.migrationOrigin(id))!.sourceId, 'old');
+      await library.applyMove(id, 'fresh', target, {}, plan.token);
+      final moved = (await library.linkedBook(id))!;
+      expect(moved.sourceId, 'fresh');
+      expect(moved.revision, greaterThan(current.revision));
+      expect(moved.byIndex.keys, [1, 2]);
+      expect(moved.byIndex[1]!.url, fresh.resolve('Rain'));
+      expect((await library.read(id, 0)).text, 'Old text.');
+      expect((await library.contents(id)).first.bookmarked, isTrue);
+      await expectLater(
+        library.storeLinked(
+          id,
+          current.revision,
+          0,
+          old.resolve('Autumn'),
+          'Delayed',
+        ),
+        throwsA(anything),
+      );
+      expect((await library.migrationOrigin(id))!.canUndo, isTrue);
+      await library.undoMove(id, moved.revision);
+      expect((await library.linkedBook(id))!.sourceId, 'old');
+      expect((await library.read(id, 0)).text, 'Old text.');
+    },
+  );
+  testWidgets(
     'highlights anchor to original UTF-16 ranges and flags change atomically',
     (tester) async {
       final dir = await Directory.systemTemp.createTemp('nextreader-notes-');
@@ -128,7 +194,7 @@ void main() {
       chapters: [first],
     ));
     expect(saved.downloaded, 0);
-    await native.storeDownload(saved.id, first.url, 'Rain and clouds.');
+    await native.storeLinked(saved.id, 0, 0, first.url, 'Rain and clouds.');
     await native.position(saved.id, 0, 0.6);
     await native.bookmark(saved.id, 0, true);
     final reopened = NativeLibrary(database: db);
@@ -153,7 +219,9 @@ void main() {
     final id = (await restored.linkedIds()).single;
     expect((await restored.linkedBook(id))!.details.chapters, [first, second]);
     expect((await restored.read(id, 0)).text, 'Rain and clouds.');
-    await restored.evictDownload(id, first.url);
+    await restored.evictLinked(id, (await restored.linkedBook(id))!.revision, [
+      first.url,
+    ]);
     final evicted = (await restored.contents(id)).first;
     expect(evicted.available, isFalse);
     expect(evicted.bookmarked, isTrue);

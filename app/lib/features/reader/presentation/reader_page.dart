@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../speech/presentation/speech_sheet.dart';
 import '../../translation/translation.dart';
+import '../../tracking/tracking.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +33,9 @@ Future<void> openChapter(
       return;
     }
     if (!rows[index].available &&
-        await DownloadScope.of(context).library.linkedBook(book.id) == null) {
+        (await DownloadScope.of(context).library.linkedBook(book.id))?.byIndex
+                .containsKey(index) !=
+            true) {
       if (context.mounted) {
         notify(context, 'Chapter text is missing from the backup.');
       }
@@ -264,8 +267,23 @@ class _ReaderPageState extends State<ReaderPage> {
     final value = fraction;
     final repo = widget.library;
     final id = widget.book.id;
+    final total = widget.chapters.length;
+    final preferences = widget.settings;
     return _writing = _writing
-        .then((_) => repo.position(id, current, value))
+        .then((_) async {
+          if (preferences.incognito) return;
+          await repo.position(id, current, value);
+          if (value >= 1 && trackingSupported && !preferences.incognito) {
+            unawaited(
+              recordTrackingProgress(
+                bookId: id,
+                chapter: current + 1,
+                chapterCount: total,
+                incognito: preferences.incognito,
+              ),
+            );
+          }
+        })
         .catchError((Object e) {
           if (saved == (current, value)) saved = null;
           if (mounted) notify(context, 'Could not save reading progress.');

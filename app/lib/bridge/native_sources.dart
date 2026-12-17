@@ -1,0 +1,185 @@
+part of 'native_library.dart';
+
+mixin _NativeSources implements MigrationRepository {
+  Future<String> get _db;
+  Book _book(wire.BookSummary row);
+
+  linked.LinkedDetails _details(String sourceId, BookDetails details) =>
+      linked.LinkedDetails(
+        sourceId: sourceId,
+        bookUrl: details.book.url.toString(),
+        title: details.book.title,
+        author: details.book.author,
+        synopsis: details.summary,
+        chapters: [
+          for (final chapter in details.chapters)
+            linked.LinkedChapter(
+              title: chapter.title,
+              url: chapter.url.toString(),
+            ),
+        ],
+      );
+
+  Future<Book> linkSource(String sourceId, BookDetails details) async => _book(
+    await api.linkSourceBook(
+      db: await _db,
+      details: _details(sourceId, details),
+    ),
+  );
+
+  Future<LinkedBook?> linkedBook(int id) async {
+    final state = await api.linkedState(db: await _db, bookId: id);
+    if (state == null) return null;
+    final saved = state.details;
+    return LinkedBook(
+      sourceId: saved.sourceId,
+      revision: state.revision,
+      ordinals: state.ordinals,
+      details: (
+        book: (
+          title: saved.title,
+          author: saved.author,
+          url: Uri.parse(saved.bookUrl),
+        ),
+        summary: saved.synopsis,
+        chapters: List<RemoteChapter>.unmodifiable([
+          for (final chapter in saved.chapters)
+            (title: chapter.title, url: Uri.parse(chapter.url)),
+        ]),
+      ),
+    );
+  }
+
+  Future<List<int>> linkedIds() async => api.linkedIds(db: await _db);
+
+  Future<void> storeLinked(
+    int id,
+    int revision,
+    int index,
+    Uri url,
+    String text,
+  ) async => api.storeLinkedDownload(
+    db: await _db,
+    bookId: id,
+    revision: revision,
+    index: index,
+    url: url.toString(),
+    text: text,
+  );
+
+  Future<int> evictLinked(int id, int revision, List<Uri> urls) async =>
+      api.evictLinkedChapters(
+        db: await _db,
+        bookId: id,
+        revision: revision,
+        urls: [for (final url in urls) url.toString()],
+      );
+
+  Future<Book> refreshLinked(
+    int id,
+    int revision,
+    String sourceId,
+    BookDetails details,
+  ) async => _book(
+    await api.refreshLinkedBook(
+      db: await _db,
+      bookId: id,
+      revision: revision,
+      details: _details(sourceId, details),
+    ),
+  );
+
+  Future<Book> saveCover(
+    int id,
+    int revision,
+    Uri url,
+    Uint8List bytes,
+  ) async => _book(
+    await api.saveLinkedCover(
+      db: await _db,
+      bookId: id,
+      revision: revision,
+      url: url.toString(),
+      bytes: bytes,
+    ),
+  );
+
+  @override
+  Future<MigrationOrigin?> migrationOrigin(int bookId) async {
+    final info = await api.migrationOrigin(db: await _db, bookId: bookId);
+    if (info == null) return null;
+    return (
+      sourceId: info.sourceId,
+      bookUrl: info.bookUrl,
+      legacySourceId: info.legacySourceId,
+      legacyBookKey: info.legacyBookKey,
+      canUndo: info.canUndo,
+    );
+  }
+
+  migration.MigrationDraft _draft(
+    int bookId,
+    String sourceId,
+    BookDetails details,
+    Map<int, int?> choices,
+  ) => migration.MigrationDraft(
+    bookId: bookId,
+    target: _details(sourceId, details),
+    choices: [
+      for (final entry in choices.entries)
+        migration.MigrationChoice(index: entry.key, targetIndex: entry.value),
+    ],
+  );
+
+  @override
+  Future<MigrationPlan> previewMove(
+    int bookId,
+    String sourceId,
+    BookDetails details,
+    Map<int, int?> choices,
+  ) async {
+    final report = await api.previewMigration(
+      db: await _db,
+      draft: _draft(bookId, sourceId, details, choices),
+    );
+    return (
+      token: report.token,
+      matched: report.matched,
+      unmatched: report.unmatched,
+      append: report.append,
+      rows: [
+        for (final row in report.rows)
+          (
+            index: row.index,
+            title: row.title,
+            available: row.available,
+            bookmarked: row.bookmarked,
+            wasRead: row.wasRead,
+            notes: row.notes,
+            targetIndex: row.targetIndex,
+            reason: row.reason,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<Book> applyMove(
+    int bookId,
+    String sourceId,
+    BookDetails details,
+    Map<int, int?> choices,
+    String token,
+  ) async => _book(
+    await api.applyMigration(
+      db: await _db,
+      draft: _draft(bookId, sourceId, details, choices),
+      token: token,
+    ),
+  );
+
+  @override
+  Future<Book> undoMove(int bookId, int revision) async => _book(
+    await api.undoMigration(db: await _db, bookId: bookId, revision: revision),
+  );
+}

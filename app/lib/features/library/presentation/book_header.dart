@@ -20,6 +20,8 @@ class BookHeader extends StatelessWidget {
     required this.title,
     required this.author,
     this.source,
+    this.tracked = false,
+    this.onTrack,
     required this.chapters,
     required this.read,
     required this.cover,
@@ -27,6 +29,8 @@ class BookHeader extends StatelessWidget {
   final String title;
   final String author;
   final String? source;
+  final bool tracked;
+  final VoidCallback? onTrack;
   final int chapters;
   final int read;
   final Widget Function(double width) cover;
@@ -54,21 +58,32 @@ class BookHeader extends StatelessWidget {
     final large = MediaQuery.textScalerOf(context).scale(16) >= 20.8;
     final width = large ? 88.0 : 104.0;
     final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
-    Widget stat(String value, String label, {int flex = 10}) => Expanded(
+    Widget stat(
+      String value,
+      String label, {
+      int flex = 10,
+      VoidCallback? onTap,
+    }) => Expanded(
       flex: flex,
-      child: Semantics(
-        container: true,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(value, textAlign: TextAlign.center, style: type.titleSmall),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: type.labelMedium?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ],
+      child: InkWell(
+        borderRadius: Space.control,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(value, textAlign: TextAlign.center, style: type.titleSmall),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: type.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -204,7 +219,12 @@ class BookHeader extends StatelessWidget {
                   children: [
                     stat('$chapters', 'Chapters'),
                     stat('$read', 'Read'),
-                    stat('Not tracked', 'Tracking', flex: 16),
+                    stat(
+                      tracked ? 'Tracked' : 'Not tracked',
+                      'Tracking',
+                      flex: 16,
+                      onTap: onTrack,
+                    ),
                   ],
                 ),
               ),

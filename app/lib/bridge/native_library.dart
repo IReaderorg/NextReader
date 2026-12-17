@@ -15,11 +15,17 @@ import 'generated/frb_generated.dart';
 import 'generated/domain/annotations.dart' as annotations;
 import '../features/library/domain/notebook.dart';
 
+import '../features/migration/domain/migration.dart';
+import 'generated/domain/migration.dart' as migration;
+
 part 'native_notebook.dart';
+part 'native_sources.dart';
 
 LinkedLibrary createLibrary() => NativeLibrary();
 
-class NativeLibrary with _NativeNotebook implements LinkedLibrary {
+class NativeLibrary
+    with _NativeNotebook, _NativeSources
+    implements LinkedLibrary {
   NativeLibrary({this.database});
   final String? database;
   static Future<void>? _initialized;
@@ -49,6 +55,7 @@ class NativeLibrary with _NativeNotebook implements LinkedLibrary {
     }
   }
 
+  @override
   Book _book(wire.BookSummary value) => Book(
     id: value.id,
     title: value.title,
@@ -62,66 +69,6 @@ class NativeLibrary with _NativeNotebook implements LinkedLibrary {
     favorite: value.favorite,
     lastRead: value.lastRead,
   );
-
-  @override
-  Future<Book> linkSource(String sourceId, BookDetails details) async => _book(
-    await api.linkSourceBook(
-      db: await _db,
-      details: linked.LinkedDetails(
-        sourceId: sourceId,
-        bookUrl: details.book.url.toString(),
-        title: details.book.title,
-        author: details.book.author,
-        synopsis: details.summary,
-        chapters: [
-          for (final chapter in details.chapters)
-            linked.LinkedChapter(
-              title: chapter.title,
-              url: chapter.url.toString(),
-            ),
-        ],
-      ),
-    ),
-  );
-
-  @override
-  Future<LinkedBook?> linkedBook(int id) async {
-    final saved = await api.linkedBook(db: await _db, id: id);
-    if (saved == null) return null;
-    return (
-      sourceId: saved.sourceId,
-      details: (
-        book: (
-          title: saved.title,
-          author: saved.author,
-          url: Uri.parse(saved.bookUrl),
-        ),
-        summary: saved.synopsis,
-        chapters: List<RemoteChapter>.unmodifiable([
-          for (final chapter in saved.chapters)
-            (title: chapter.title, url: Uri.parse(chapter.url)),
-        ]),
-      ),
-    );
-  }
-
-  @override
-  Future<List<int>> linkedIds() async => api.linkedIds(db: await _db);
-
-  @override
-  Future<void> storeDownload(int id, Uri url, String text) async =>
-      api.storeDownload(db: await _db, id: id, url: url.toString(), text: text);
-
-  @override
-  Future<int> evictChapters(int id, List<Uri> urls) async => api.evictChapters(
-    db: await _db,
-    bookId: id,
-    urls: [for (final url in urls) url.toString()],
-  );
-
-  @override
-  Future<void> evictDownload(int id, Uri url) async =>
-      api.evictDownload(db: await _db, id: id, url: url.toString());
 
   @override
   Future<List<ChapterActivity>> activity({

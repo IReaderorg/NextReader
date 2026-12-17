@@ -8,6 +8,10 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../reader/presentation/reader_page.dart';
+import '../../tracking/tracking.dart';
+import '../../downloads/domain/source_library.dart';
+import '../../migration/domain/migration.dart';
+import '../../migration/presentation/migration_dialog.dart';
 import '../domain/library.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
@@ -17,7 +21,11 @@ import 'book_header.dart';
 import 'book_cover.dart';
 import 'collections_sheet.dart';
 
-typedef _BookData = ({List<ChapterInfo> rows, LinkedBook? link});
+typedef _BookData = ({
+  List<ChapterInfo> rows,
+  LinkedBook? link,
+  MigrationOrigin? origin,
+});
 
 class BookPage extends StatefulWidget {
   const BookPage({
@@ -40,18 +48,27 @@ class _BookPageState extends State<BookPage> {
   late Future<_BookData> data = _load();
   late final StreamSubscription<void> _subscription;
   bool downloading = false;
+  late Future<bool> tracked;
+
+  void _checkTracking() {
+    final status = isTracked(book.id);
+    setState(() => tracked = status);
+  }
 
   Future<_BookData> _load() async {
-    final (rows, link) = await (
+    final (rows, link, origin) = await (
       widget.library.contents(book.id),
       widget.library.linkedBook(book.id),
+      service.migrationOrigin(book.id),
     ).wait;
-    return (rows: rows, link: link);
+    return (rows: rows, link: link, origin: origin);
   }
 
   @override
   void initState() {
     super.initState();
+    tracked = isTracked(book.id);
+    trackingChanges.addListener(_checkTracking);
     downloading = service.queue.jobs.any((j) => j.bookId == book.id);
     _subscription = service.queue.changes.listen((_) {
       if (!mounted) return;
@@ -70,6 +87,7 @@ class _BookPageState extends State<BookPage> {
 
   @override
   void dispose() {
+    trackingChanges.removeListener(_checkTracking);
     unawaited(_subscription.cancel());
     super.dispose();
   }
@@ -148,6 +166,20 @@ class _BookPageState extends State<BookPage> {
     setState(() => busy = true);
     try {
       switch (action) {
+        case 'migrate':
+          final current = await data;
+          if (!mounted || current.origin == null) return;
+          final changed = await showMigration(
+            context,
+            book: book,
+            service: service,
+            origin: current.origin!,
+            revision: current.link?.revision,
+          );
+          if (mounted && changed) {
+            await _refresh();
+            if (mounted) notify(context, 'Source links updated.');
+          }
         case 'refresh':
           final added = await service.refresh(book.id);
           await _refresh();
@@ -283,9 +315,18 @@ class _BookPageState extends State<BookPage> {
                 final resume = book.finished ? 0 : book.chapter;
                 final start =
                     resume < parts.length &&
-                        (parts[resume].available || link != null)
+                        (parts[resume].available ||
+                            link?.byIndex.containsKey(resume) == true)
                     ? resume
-                    : parts.indexWhere((p) => p.available);
+                    : parts.indexed
+                              .where(
+                                (r) =>
+                                    r.$2.available ||
+                                    link?.byIndex.containsKey(r.$1) == true,
+                              )
+                              .firstOrNull
+                              ?.$1 ??
+                          -1;
                 final selected = parts.indexed
                     .where(
                       (p) =>
@@ -300,52 +341,81 @@ class _BookPageState extends State<BookPage> {
                     if (i == 0) {
                       return Column(
                         children: [
-                          BookHeader(
-                            title: book.title,
-                            author: book.author,
-                            source: link == null
-                                ? null
-                                : service.registry
-                                          .find(link.sourceId)
-                                          ?.source
-                                          .name ??
-                                      link.details.book.url.host,
-                            chapters: parts.length,
-                            read: parts.where((c) => c.wasRead).length,
-                            cover: (width) => BookCover(
-                              book: book,
-                              library: widget.library,
-                              width: width,
+                          FutureBuilder<bool>(
+                            future: tracked,
+                            builder: (_, status) => BookHeader(
+                              title: book.title,
+                              tracked: status.data ?? false,
+                              onTrack: trackingSupported
+                                  ? () => showBookTracking(
+                                      context,
+                                      bookId: book.id,
+                                      title: book.title,
+                                      chapter:
+                                          parts.lastIndexWhere(
+                                            (row) => row.wasRead,
+                                          ) +
+                                          1,
+                                      chapterCount: parts.length,
+                                    )
+                                  : null,
+                              author: book.author,
+                              source: link == null
+                                  ? null
+                                  : service.registry
+                                            .find(link.sourceId)
+                                            ?.source
+                                            .name ??
+                                        link.details.book.url.host,
+                              chapters: parts.length,
+                              read: parts.where((c) => c.wasRead).length,
+                              cover: (width) => BookCover(
+                                book: book,
+                                library: widget.library,
+                                width: width,
+                              ),
                             ),
                           ),
-                          if (link != null) ...[
+                          if (link != null)
                             BookSynopsis(text: link.details.summary),
+                          if (link != null || snapshot.data?.origin != null)
                             Wrap(
                               alignment: WrapAlignment.center,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                TextButton.icon(
-                                  onPressed: busy
-                                      ? null
-                                      : () => _action('refresh'),
-                                  icon: const Icon(Icons.refresh_rounded),
-                                  label: const Text('Update'),
-                                ),
-                                TextButton.icon(
-                                  onPressed:
-                                      busy ||
-                                          (available == parts.length &&
-                                              !downloading)
-                                      ? null
-                                      : () => _action('download'),
-                                  icon: const Icon(Icons.download_outlined),
-                                  label: Text(
-                                    downloading ? 'Downloads' : 'Download all',
+                                if (snapshot.data?.origin != null)
+                                  TextButton.icon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => _action('migrate'),
+                                    icon: const Icon(Icons.swap_horiz_rounded),
+                                    label: const Text('Migrate'),
                                   ),
-                                ),
+                                if (link != null) ...[
+                                  TextButton.icon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => _action('refresh'),
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: const Text('Update'),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed:
+                                        busy ||
+                                            (available == parts.length &&
+                                                !downloading)
+                                        ? null
+                                        : () => _action('download'),
+                                    icon: const Icon(Icons.download_outlined),
+                                    label: Text(
+                                      downloading
+                                          ? 'Downloads'
+                                          : 'Download all',
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
-                          ],
                           Text(
                             available == book.count
                                 ? '${book.count} ${book.count == 1 ? 'chapter' : 'chapters'} · Offline'
@@ -417,6 +487,7 @@ class _BookPageState extends State<BookPage> {
                       );
                     }
                     final (index, info) = selected[i - 1];
+                    final mapped = link?.byIndex.containsKey(index) == true;
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
@@ -424,17 +495,17 @@ class _BookPageState extends State<BookPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      enabled: info.available || link != null,
+                      enabled: info.available || mapped,
                       subtitle: info.available
                           ? null
                           : Text(
-                              link != null
+                              mapped
                                   ? 'Read online'
                                   : 'Chapter text unavailable',
                             ),
                       selected: index == book.chapter && book.started,
                       leading: Text('${index + 1}'),
-                      trailing: link == null
+                      trailing: !mapped
                           ? Icon(
                               info.bookmarked
                                   ? Icons.bookmark_rounded
@@ -455,7 +526,7 @@ class _BookPageState extends State<BookPage> {
                                   ? null
                                   : () => _offline(index, info.available),
                             ),
-                      onTap: info.available || link != null
+                      onTap: info.available || mapped
                           ? () => _open(parts, index)
                           : null,
                       onLongPress: () async {
