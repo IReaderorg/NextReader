@@ -37,6 +37,8 @@ class CatalogTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[2] / "app/assets/l10n/en.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(data["useAppStorage"],"Use App Storage Instead")
+        self.assertEqual(data["voiceSelection"],"Voice Selection")
+        self.assertEqual(data["popularBook"],"Most Popular")
         self.assertEqual(data["welcomeTo"],"Welcome to {0}")
         self.assertEqual(data["completeSetup"],"Complete Setup")
         self.assertEqual(data["chapterFilterDuplicates"],"Duplicates")

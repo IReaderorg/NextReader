@@ -1,0 +1,91 @@
+package dev.nextreader.app.speech
+
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
+import io.flutter.plugin.common.MethodChannel
+
+internal fun Voice.describe() = DeviceVoice(
+    name, locale.toLanguageTag(), locale.displayName, isNetworkConnectionRequired,
+    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features.orEmpty(),
+)
+
+@Suppress("DEPRECATION")
+internal fun Context.speechEngines(): Map<String, String> {
+    val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+    return packageManager.queryIntentServices(intent, 0)
+        .filter { it.serviceInfo?.exported == true && it.serviceInfo.enabled }
+        .associate { it.serviceInfo.packageName to it.loadLabel(packageManager).toString().take(128) }
+}
+
+/** A silent, short-lived client. Browsing one engine never interrupts a playing one. */
+internal class VoiceCatalog(private val context: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private var client: TextToSpeech? = null
+    private var reply: MethodChannel.Result? = null
+    private val timeout = Runnable { finish(null) }
+
+    private fun installIntent(engine: String) = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+        .setPackage(engine).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun install(engine: String) {
+        require(engine in context.speechEngines())
+        context.startActivity(installIntent(engine))
+    }
+
+    fun close() {
+        main.removeCallbacks(timeout)
+        val previous = client
+        client = null
+        reply = null
+        runCatching { previous?.shutdown() }
+    }
+
+    private fun finish(data: Map<String, Any>?) {
+        val result = reply ?: return
+        close()
+        if (data != null) result.success(data)
+        else result.error("no_voices", "Could not load voices. Check Android speech settings.", null)
+    }
+
+    fun load(requested: String, result: MethodChannel.Result) {
+        if (reply != null) finish(null)
+        val engines = context.speechEngines()
+        val selected = requested.takeIf { it in engines }
+        reply = result
+        if (engines.isEmpty()) {
+            finish(null)
+            return
+        }
+        main.postDelayed(timeout, 12_000)
+        try {
+            client = TextToSpeech(context, { status ->
+                main.post {
+                    if (reply !== result) return@post
+                    val data = runCatching {
+                        val tts = checkNotNull(client)
+                        val engine = selected ?: tts.defaultEngine.orEmpty()
+                        val voices = if (status == TextToSpeech.SUCCESS) tts.voices.orEmpty() else emptySet()
+                        mapOf(
+                            "engines" to engines,
+                            "engine" to engine,
+                            "canInstall" to (engine in engines &&
+                                installIntent(engine).resolveActivity(context.packageManager) != null),
+                            "voices" to voices.asSequence().filter { it.name.length in 1..512 }
+                                .take(4096).map { it.describe() }.map {
+                                    mapOf("id" to it.id, "tag" to it.tag, "language" to it.language,
+                                        "online" to it.online, "installed" to it.installed)
+                                }.toList(),
+                        )
+                    }.getOrNull()
+                    finish(data)
+                }
+            }, selected)
+        } catch (_: RuntimeException) {
+            finish(null)
+        }
+    }
+}

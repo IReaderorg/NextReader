@@ -28,6 +28,7 @@ class SpeechService : MediaSessionService() {
     private var engine: TextToSpeech? = null
     private var playback: PlaybackSession? = null
     private var voices = emptyMap<String, String>()
+    private var generation = 0L
     private var initialized = false
     private var closed = false
     private var timerEnd = 0L
@@ -112,16 +113,59 @@ class SpeechService : MediaSessionService() {
         if (initialized) {
             speak()
         } else if (engine == null) {
-            main.postDelayed(timeout, 15_000)
-            try {
-                engine = TextToSpeech(applicationContext) { status ->
-                    main.post { if (!closed && playback != null) onReady(status) }
-                }
-            } catch (_: RuntimeException) {
-                end("No Android speech engine is available.")
-            }
+            connect()
         }
         return START_NOT_STICKY
+    }
+
+    private fun disconnect() {
+        generation++
+        main.removeCallbacks(timeout)
+        main.removeCallbacks(stalled)
+        initialized = false
+        voices = emptyMap()
+        val previous = engine
+        engine = null
+        runCatching { previous?.stop() }
+        runCatching { previous?.shutdown() }
+    }
+
+    private fun connect() {
+        val token = ++generation
+        main.postDelayed(timeout, 15_000)
+        try {
+            val selected = SpeechHost.options.engine.ifEmpty { null }
+            if (selected != null && selected !in applicationContext.speechEngines()) {
+                end("This speech engine was removed. Select another voice.")
+                return
+            }
+            engine = TextToSpeech(applicationContext, { status ->
+                main.post {
+                    if (!closed && token == generation && playback != null) {
+                        try {
+                            onReady(status)
+                        } catch (_: RuntimeException) {
+                            end("Could not load this engine. Choose another voice.")
+                        }
+                    }
+                }
+            }, selected)
+        } catch (_: RuntimeException) {
+            end("No Android speech engine is available.")
+        }
+    }
+
+    private fun applyVoice(tts: TextToSpeech): Boolean {
+        val available = tts.voices.orEmpty()
+        val options = SpeechHost.options
+        val selected = options.selectVoice(available.map { it.describe() }, tts.voice?.name)
+        val voice = available.firstOrNull { it.name == selected?.id }
+        if (selected == null || voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS) return false
+        val applied = tts.voice ?: return false
+        if (applied.name != voice.name || applied.isNetworkConnectionRequired != selected.online) return false
+        voices = mapOf(selected.id to "${selected.language} · ${selected.id}")
+        SpeechHost.options = options.copy(voice = selected.id)
+        return true
     }
 
     private fun onReady(status: Int) {
@@ -133,17 +177,9 @@ class SpeechService : MediaSessionService() {
         main.removeCallbacks(timeout)
         tts.setAudioAttributes(audio.attributes)
         tts.setOnUtteranceProgressListener(listener)
-        val available = tts.voices.orEmpty().sortedWith(
-            compareBy({ it.locale.displayName }, { it.name }),
-        )
-        voices = available.associate {
-            val network = if (it.isNetworkConnectionRequired) " · Online" else ""
-            it.name to "${it.locale.displayName} · ${it.name}$network"
-        }
-        val selected = available.firstOrNull { it.name == SpeechHost.options.voice } ?: tts.voice
-        if (selected != null) {
-            tts.voice = selected
-            SpeechHost.options = SpeechHost.options.copy(voice = selected.name)
+        if (!applyVoice(tts)) {
+            end("Choose an installed offline voice or confirm an online voice first.")
+            return
         }
         tts.setSpeechRate(SpeechHost.options.rate)
         tts.setPitch(SpeechHost.options.pitch)
@@ -156,18 +192,29 @@ class SpeechService : MediaSessionService() {
     internal fun configure(previous: SpeechOptions, resetTimer: Boolean) {
         val next = SpeechHost.options
         if (resetTimer) scheduleTimer()
-        if (!initialized || previous.copy(minutes = next.minutes) == next) return
+        if (previous.copy(minutes = next.minutes) == next) return
+        if (previous.engine != next.engine) {
+            val session = playback ?: return
+            val resume = session.playWhenReady
+            session.pause()
+            session.ready = false
+            disconnect()
+            audio.abandon()
+            if (resume) session.resume()
+            update()
+            connect()
+            return
+        }
+        if (!initialized) return
         val tts = engine ?: return
         val session = playback ?: return
         val resume = session.playWhenReady
         session.pause()
         tts.stop()
-        if (previous.voice != next.voice) {
-            val voice = tts.voices.orEmpty().firstOrNull { it.name == next.voice }
-            if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS) {
-                end("Unable to use this voice. Choose another in Android settings.")
-                return
-            }
+        main.removeCallbacks(stalled)
+        if ((previous.voice != next.voice || previous.online != next.online) && !applyVoice(tts)) {
+            end("Unable to use this voice. Choose another installed voice.")
+            return
         }
         tts.setSpeechRate(next.rate)
         tts.setPitch(next.pitch)
@@ -310,11 +357,9 @@ class SpeechService : MediaSessionService() {
         SpeechHost.options = SpeechHost.options.copy(minutes = 0)
         savePosition()
         playback = null
-        main.removeCallbacks(stalled)
-        main.removeCallbacks(timeout)
         main.removeCallbacks(timer)
         timerEnd = 0L
-        engine?.stop()
+        disconnect()
         audio.abandon()
         update()
         stopSelf()
@@ -327,9 +372,7 @@ class SpeechService : MediaSessionService() {
         SpeechHost.options = SpeechHost.options.copy(minutes = 0)
         unregisterReceiver(outputChange)
         main.removeCallbacksAndMessages(null)
-        engine?.stop()
-        engine?.shutdown()
-        engine = null
+        disconnect()
         audio.abandon()
         media.release()
         player.release()

@@ -20,7 +20,10 @@ class SpeechState {
     this.chapterId,
     this.phase = SpeechPhase.idle,
     this.progress = 0,
+    this.offset,
     this.voice = '',
+    this.engine = '',
+    this.online = false,
     this.voices = const {},
     this.rate = 1,
     this.pitch = 1,
@@ -35,7 +38,10 @@ class SpeechState {
   final String? chapterId;
   final SpeechPhase phase;
   final double progress;
+  final int? offset;
   final String voice;
+  final String engine;
+  final bool online;
   final String title;
   final Map<String, String> voices;
   final double rate;

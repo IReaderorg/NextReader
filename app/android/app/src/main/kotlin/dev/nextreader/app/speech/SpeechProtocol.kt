@@ -16,21 +16,47 @@ internal data class Chapter(val id: String, val title: String, val text: String)
     }
 }
 
+internal data class DeviceVoice(
+    val id: String,
+    val tag: String,
+    val language: String,
+    val online: Boolean,
+    val installed: Boolean = true,
+)
+
 internal data class SpeechOptions(
     val rate: Float = 1f,
     val voice: String = "",
     val minutes: Int = 0,
     val pitch: Float = 1f,
+    val engine: String = "",
+    val online: Boolean = false,
 ) {
+    /** Never consent implicitly to sending prose through a network voice. */
+    fun selectVoice(choices: List<DeviceVoice>, defaultId: String?): DeviceVoice? {
+        val available = choices.filter { it.installed }
+        if (voice.isNotEmpty()) {
+            return available.firstOrNull { it.id == voice && (!it.online || online && engine.isNotEmpty()) }
+        }
+        val preferred = choices.firstOrNull { it.id == defaultId }
+        return preferred?.takeIf { it.installed && !it.online }
+            ?: available.firstOrNull { !it.online && (preferred == null || it.tag == preferred.tag) }
+    }
+
     fun update(args: Map<*, *>): SpeechOptions {
+        val selected = args["engine"] as? String ?: engine
+        val id = args["voice"] as? String ?: if (engine == selected) voice else ""
         val result = copy(
             rate = (args["rate"] as? Number)?.toFloat() ?: rate,
             pitch = (args["pitch"] as? Number)?.toFloat() ?: pitch,
-            voice = args["voice"] as? String ?: voice,
+            engine = selected,
+            voice = id,
+            online = args["online"] as? Boolean ?: (online && selected == engine && id == voice),
             minutes = args["minutes"] as? Int ?: minutes,
         )
         require(result.rate in 0.5f..2f && result.pitch in 0.5f..2f)
         require(result.minutes in 0..120 && result.voice.length <= 512)
+        require(result.engine.length <= 255 && (!result.online || selected.isNotBlank() && id.isNotBlank()))
         return result
     }
 }

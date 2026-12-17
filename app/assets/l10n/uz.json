@@ -240,5 +240,17 @@
   "pageTransitions": "Sahifa o'tishlari",
   "navigationControls": "Navigatsiya boshqaruvlari",
   "invertTapping": "Tegishni teskari aylantirish",
-  "autoScroll": "Avtomatik o'tkazish"
+  "autoScroll": "Avtomatik o'tkazish",
+  "rating": "Reyting",
+  "voiceSelection": "Ovozni tanlash",
+  "selectEngine": "Dvigatelni tanlang",
+  "availableVoices": "Mavjud ovozlar",
+  "noVoicesAvailable": "Ovozlar mavjud emas",
+  "noVoicesAvailableForThisLanguage": "Bu til uchun ovozlar mavjud emas",
+  "ttsEngineSettings": "TTS dvigatel sozlamalari",
+  "selectVoice": "Ovozni tanlang",
+  "systemTtsSettings": "Tizim TTS sozlamalari",
+  "currentEngine": "Joriy Dvigatel",
+  "autoNext": "Avtomatik keyingi",
+  "openTtsSettings": "TTS sozlamalarini ochish"
 }

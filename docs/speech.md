@@ -1,0 +1,22 @@
+# Listening to a chapter
+
+Open a chapter and select **Listen**. The player can pause, resume, move by paragraph, adjust speed and pitch, set a sleep timer or stop. Closing the controls leaves playback running. Enabling **Continue to next chapter** requests one chapter ahead from the reader. A chapter must be available to that reader for playback to advance. Failed prefetch does not interrupt the current chapter.
+
+## Voices and privacy
+
+On Android, open **Voice** before playing to browse the device’s speech engines. Search by name or language, filter by locale, or limit the list to voices marked offline. Browsing a different engine uses a short-lived silent client and leaves the current selection unchanged. When an engine advertises an installer, **Download** opens its voice-data installer. Refresh the list after returning.
+
+Android reports network requirements and installation status through [Voice](https://developer.android.com/reference/android/speech/tts/Voice). NextReader prefers an installed offline voice in the default locale. Selecting a network voice requires confirmation for that specific engine and voice. The choice applies to subsequent chapters until the voice or engine changes. The app cannot verify what a third-party engine does internally. Only use an engine you trust. Install a local voice if the default engine cannot offer one.
+
+Windows uses the system speech synthesizer and installed Windows voices. The app must remain open. The web preview does not include system speech. No bundled neural models or remote speech service credentials are included.
+
+## State and ownership
+
+- `SpeechRepository` is the playback port. `VoiceRepository` handles voice discovery and selection. The native Android service and Windows runner own audio, media controls, timers and the pending chapter.
+- The saved listening position contains a chapter fingerprint and a UTF-16 offset. The app does not persist the title or prose in the speech settings. **Clear listening position** erases the saved spot and suppresses further position saves for that active chapter.
+- `SpeechFeed` shares a single native event stream. Passive readers receive the current paragraph only when the title and displayed text match the narration identity. Reopening the sheet during playback reuses the current state. Opening a book alone does not start a speech engine.
+- Foreground Android playback uses Media3, audio focus and headset disconnect handling. An engine change invalidates pending callbacks before the replacement client starts. Playback preserves the queued chapter and timer while changing voices.
+
+## Verification
+
+From `app`, run `flutter test --no-pub --concurrency=1 test/speech test/l10n` and `dart analyze lib/features/speech test/speech`. From `app/android`, run `./gradlew --offline :app:testDebugUnitTest`. These tests exercise synthetic text and fake voice catalogs without uploading prose or playing audio. Actual engine availability, voice-data installation, calls, Bluetooth disconnects and lock-screen audio require separate device checks.

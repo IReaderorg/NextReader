@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
+import '../domain/voices.dart';
+import 'voice_picker.dart';
 import '../domain/narration_sequence.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
@@ -12,6 +15,7 @@ import '../speech_services.dart';
 
 export '../domain/speech.dart' show Narration, NarrationLoader;
 export '../speech_services.dart' show speechSupported;
+export 'spoken_paragraph.dart' show spokenParagraphs;
 
 Future<void> showSpeechSheet(
   BuildContext context, {
@@ -26,6 +30,7 @@ Future<void> showSpeechSheet(
       chapter: Narration(title: title, text: text),
       repository: speechRepository,
       sequence: speechSequence,
+      voiceManager: voiceRepository,
       loadNextChapter: loadNextChapter,
     ),
   );
@@ -38,11 +43,13 @@ class SpeechSheet extends StatefulWidget {
     required this.repository,
     this.loadNextChapter,
     this.sequence,
+    this.voiceManager,
   });
   final Narration chapter;
   final SpeechRepository repository;
   final NarrationLoader? loadNextChapter;
   final NarrationSequence? sequence;
+  final VoiceRepository? voiceManager;
 
   @override
   State<SpeechSheet> createState() => _SpeechSheetState();
@@ -126,6 +133,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       initialData: _sequence.latest,
       builder: (context, event) {
         final theme = Theme.of(context);
+        final labels = context.l10n;
         final state = event.data ?? const SpeechState();
         final continued = _sequence.owns(widget.chapter.id, state.chapterId);
         final action = state.actionFor(widget.chapter, continued: continued);
@@ -138,8 +146,8 @@ class _SpeechSheetState extends State<SpeechSheet> {
             state.error ??
             (event.hasError ? 'Speech is unavailable on this device.' : null);
         final label = switch (action) {
-          SpeechAction.pause => 'Pause',
-          SpeechAction.resume => 'Resume',
+          SpeechAction.pause => labels.pause,
+          SpeechAction.resume => labels.resume,
           _ => 'Listen',
         };
 
@@ -220,7 +228,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
                       state.phase != SpeechPhase.idle &&
                       state.phase != SpeechPhase.failed)
                     IconButton.outlined(
-                      tooltip: 'Stop',
+                      tooltip: labels.stop,
                       style: IconButton.styleFrom(
                         minimumSize: const Size.square(Space.target),
                       ),
@@ -236,43 +244,60 @@ class _SpeechSheetState extends State<SpeechSheet> {
               ),
               const SizedBox(height: Space.lg),
               _VoiceSlider(
-                label: 'Reading speed',
+                label: labels.readingSpeed,
                 value: state.rate,
                 onChanged: awaiting
                     ? null
                     : (v) => _run(() => widget.repository.configure(rate: v)),
               ),
               _VoiceSlider(
-                label: 'Pitch',
+                label: labels.pitch,
                 value: state.pitch,
                 onChanged: awaiting
                     ? null
                     : (v) => _run(() => widget.repository.configure(pitch: v)),
               ),
-              ActionTile(
-                icon: Icons.record_voice_over_outlined,
-                title: 'Voice',
-                subtitle:
-                    state.voices[state.voice] ??
-                    (state.voices.isEmpty
-                        ? 'Start listening to load voices'
-                        : 'System default'),
-                onTap: awaiting || state.voices.isEmpty
-                    ? null
-                    : () async {
-                        final value = await _pick(
+              if (widget.voiceManager case final manager?)
+                ActionTile(
+                  icon: Icons.record_voice_over_outlined,
+                  title: labels.voice,
+                  subtitle: state.voice.isEmpty
+                      ? labels.systemDefault
+                      : '${state.voices[state.voice] ?? state.voice} · ${state.online ? labels.online : labels.offline}',
+                  onTap: awaiting
+                      ? null
+                      : () => showVoicePicker(
                           context,
-                          'Voice',
-                          state.voices,
-                          state.voice,
-                        );
-                        if (mounted && value != null) {
-                          await _run(
-                            () => widget.repository.configure(voice: value),
+                          repository: manager,
+                          engine: state.engine,
+                          voice: state.voice,
+                        ),
+                )
+              else
+                ActionTile(
+                  icon: Icons.record_voice_over_outlined,
+                  title: labels.voice,
+                  subtitle:
+                      state.voices[state.voice] ??
+                      (state.voices.isEmpty
+                          ? 'Start listening to load voices'
+                          : 'System default'),
+                  onTap: awaiting || state.voices.isEmpty
+                      ? null
+                      : () async {
+                          final value = await _pick(
+                            context,
+                            labels.voice,
+                            state.voices,
+                            state.voice,
                           );
-                        }
-                      },
-              ),
+                          if (mounted && value != null) {
+                            await _run(
+                              () => widget.repository.configure(voice: value),
+                            );
+                          }
+                        },
+                ),
               if (state.hasPosition)
                 ActionTile(
                   icon: Icons.history_rounded,

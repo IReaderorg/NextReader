@@ -251,5 +251,22 @@
   "pageTransitions": "Peralihan Halaman",
   "navigationControls": "Kawalan Navigasi",
   "invertTapping": "Songsangkan Ketikan",
-  "autoScroll": "Tatal Automatik"
+  "autoScroll": "Tatal Automatik",
+  "popularBook": "Paling Popular",
+  "trendingNow": "Sohor Kini",
+  "rating": "Penilaian",
+  "voiceSelection": "Pemilihan Suara",
+  "selectEngine": "Pilih Enjin",
+  "ttsEngine": "Enjin TTS",
+  "noVoicesAvailable": "Tiada suara tersedia",
+  "ttsEngineSettings": "Tetapan Enjin TTS",
+  "selectVoice": "Pilih Suara",
+  "systemTtsSettings": "Tetapan TTS Sistem",
+  "currentEngine": "Enjin Semasa",
+  "voices": "Suara",
+  "speechRate": "Kadar Pertuturan",
+  "previousParagraph": "Perenggan Sebelumnya",
+  "nextParagraph": "Perenggan Seterusnya",
+  "autoNext": "Auto-Seterusnya",
+  "openTtsSettings": "Buka Tetapan TTS"
 }

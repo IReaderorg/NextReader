@@ -2,14 +2,16 @@ import 'package:flutter/services.dart';
 
 import '../domain/playback.dart';
 import '../domain/speech.dart';
+import '../domain/voices.dart';
+import '../domain/speech_feed.dart';
 
-final class PlatformSpeech implements SpeechRepository {
+final class PlatformSpeech implements SpeechRepository, VoiceRepository {
   static const _channel = MethodChannel('dev.nextreader.app/speech');
   static const _events = EventChannel('dev.nextreader.app/speech/state');
-  static final _changes = _events.receiveBroadcastStream().map(decode);
+  final feed = SpeechFeed(_events.receiveBroadcastStream().map(decode));
 
   @override
-  Stream<SpeechState> get changes => _changes;
+  Stream<SpeechState> get changes => feed.changes;
 
   Map<String, String> _chapter(Narration chapter) => {
     'id': chapter.id,
@@ -45,24 +47,90 @@ final class PlatformSpeech implements SpeechRepository {
     'minutes': ?minutes,
   });
 
+  @override
+  Future<VoiceCatalog> voiceCatalog(String engine) async {
+    final raw = await _channel.invokeMapMethod<Object?, Object?>(
+      'voiceCatalog',
+      {'engine': engine},
+    );
+    if (raw == null) throw const FormatException('Missing voice catalog');
+    final engines = _labels(raw['engines']);
+    final selected = raw['engine'];
+    final data = raw['voices'];
+    final voices = <DeviceVoice>[];
+    if (data is List) {
+      for (final v in data) {
+        if (v
+            case {
+              'id': final String id,
+              'tag': final String tag,
+              'language': final String language,
+              'online': final bool online,
+              'installed': final bool installed,
+            }
+            when id.isNotEmpty && tag.isNotEmpty) {
+          voices.add(
+            DeviceVoice(
+              id: id,
+              language: language,
+              tag: tag,
+              online: online,
+              installed: installed,
+            ),
+          );
+        }
+      }
+    }
+    voices.sort(
+      (a, b) => a.language == b.language
+          ? a.id.compareTo(b.id)
+          : a.language.compareTo(b.language),
+    );
+    return VoiceCatalog(
+      engines: engines,
+      engine: selected is String && engines.containsKey(selected)
+          ? selected
+          : '',
+      voices: voices,
+      canInstall: raw['canInstall'] == true,
+    );
+  }
+
+  @override
+  Future<void> chooseVoice(String engine, DeviceVoice voice) =>
+      _channel.invokeMethod<void>('configure', {
+        'engine': engine,
+        'voice': voice.id,
+        'online': voice.online,
+      });
+
+  @override
+  Future<void> installVoices(String engine) =>
+      _channel.invokeMethod<void>('installVoices', {'engine': engine});
+
+  static Map<String, String> _labels(Object? raw) {
+    final labels = <String, String>{};
+    if (raw is Map<Object?, Object?>) {
+      for (final entry in raw.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is String && value is String) labels[key] = value;
+      }
+    }
+    return labels;
+  }
+
   static SpeechState decode(Object? event) {
     if (event is! Map<Object?, Object?>) {
       return const SpeechState(phase: SpeechPhase.failed);
     }
-    final values = event['voices'];
-    final voices = <String, String>{};
-    if (values is Map<Object?, Object?>) {
-      for (final entry in values.entries) {
-        final key = entry.key;
-        final value = entry.value;
-        if (key is String && value is String) voices[key] = value;
-      }
-    }
+    final voices = _labels(event['voices']);
     return SpeechState(
       phase: SpeechPhase.values.firstWhere(
         (it) => it.name == event['phase'],
         orElse: () => SpeechPhase.failed,
       ),
+      offset: event['offset'] as int?,
       chapterId: event['id'] as String?,
       title: event['title'] as String? ?? '',
       progress: ((event['progress'] as num?) ?? 0).clamp(0, 1).toDouble(),
@@ -71,6 +139,8 @@ final class PlatformSpeech implements SpeechRepository {
       canNext: event['canNext'] == true,
       hasPosition: event['hasPosition'] == true,
       rate: ((event['rate'] as num?) ?? 1).clamp(.5, 2).toDouble(),
+      engine: event['engine'] as String? ?? '',
+      online: event['online'] == true,
       voice: event['voice'] as String? ?? '',
       voices: voices,
       minutes: (event['minutes'] as int?) ?? 0,

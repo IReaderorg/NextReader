@@ -9,6 +9,61 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  test('catalog reads and engine choices never send a chapter', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method != 'voiceCatalog') return null;
+      return {
+        'engines': {'reader': 'Reader', 12: false},
+        'engine': 'reader',
+        'canInstall': true,
+        'voices': [
+          {
+            'id': 'one',
+            'language': 'English',
+            'tag': 'en-US',
+            'online': true,
+            'installed': true,
+          },
+          {
+            'id': 'two',
+            'language': 'Persian',
+            'tag': 'fa-IR',
+            'online': false,
+            'installed': false,
+          },
+          {'id': 'unknown', 'tag': 'xx'},
+        ],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final speech = PlatformSpeech();
+    final catalog = await speech.voiceCatalog('reader');
+    expect(catalog.engine, 'reader');
+    expect(catalog.engines, {'reader': 'Reader'});
+    expect(catalog.canInstall, isTrue);
+    expect(catalog.voices, hasLength(2));
+    expect(catalog.voices[1].installed, isFalse);
+    expect(catalog.filtered(tag: 'fa-IR').single.id, 'two');
+    expect(catalog.filtered(query: 'ENGL').single.id, 'one');
+    expect(catalog.filtered(offlineOnly: true).single.id, 'two');
+    await speech.chooseVoice(catalog.engine, catalog.voices.first);
+    await speech.installVoices(catalog.engine);
+    expect(calls.map((c) => c.method), [
+      'voiceCatalog',
+      'configure',
+      'installVoices',
+    ]);
+    expect(calls.first.arguments, {'engine': 'reader'});
+    expect(calls[1].arguments, {
+      'engine': 'reader',
+      'voice': 'one',
+      'online': true,
+    });
+    expect(calls.last.arguments, {'engine': 'reader'});
+  });
+
   test(
     'adapter sends each chapter once and issues compact follow-up commands',
     () async {

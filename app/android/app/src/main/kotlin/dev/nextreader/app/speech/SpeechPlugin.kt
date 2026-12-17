@@ -32,6 +32,8 @@ internal object SpeechHost {
             "error" to error,
             "hasPosition" to hasPosition,
             "voice" to options.voice,
+            "engine" to options.engine,
+            "online" to options.online,
             "rate" to options.rate.toDouble(),
             "pitch" to options.pitch.toDouble(),
             "minutes" to options.minutes,
@@ -42,6 +44,7 @@ internal object SpeechHost {
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
     private lateinit var context: Context
+    private lateinit var catalog: VoiceCatalog
     private lateinit var commands: MethodChannel
     private lateinit var changes: EventChannel
     private val prefs by lazy { context.getSharedPreferences("narration", Context.MODE_PRIVATE) }
@@ -49,6 +52,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
+        catalog = VoiceCatalog(context)
         val messenger = binding.binaryMessenger
         commands = MethodChannel(messenger, "dev.nextreader.app/speech")
         changes = EventChannel(messenger, "dev.nextreader.app/speech/state")
@@ -57,6 +61,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        catalog.close()
         onCancel(null)
         commands.setMethodCallHandler(null)
         changes.setStreamHandler(null)
@@ -69,6 +74,8 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                 rate = prefs.getFloat("rate", 1f),
                 pitch = prefs.getFloat("pitch", 1f),
                 voice = prefs.getString("voice", "") ?: "",
+                engine = prefs.getString("engine", "") ?: "",
+                online = prefs.getBoolean("online", false),
             )
         }
         sink = events
@@ -86,6 +93,8 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
             val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
             val service = SpeechHost.service
             when (call.method) {
+                "voiceCatalog" -> return catalog.load(args["engine"] as? String ?: "", result)
+                "installVoices" -> catalog.install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
                     SpeechHost.error = null
@@ -121,9 +130,13 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                 "configure" -> {
                     val previous = SpeechHost.options
                     val next = previous.update(args)
+                    if ("engine" in args && next.engine.isNotEmpty()) {
+                        require(next.engine in context.speechEngines())
+                    }
                     SpeechHost.options = next
                     prefs.edit().putFloat("rate", next.rate).putFloat("pitch", next.pitch)
-                        .putString("voice", next.voice).apply()
+                        .putString("voice", next.voice).putString("engine", next.engine)
+                        .putBoolean("online", next.online).apply()
                     service?.configure(previous, "minutes" in args)
                     SpeechHost.publish()
                 }
@@ -133,8 +146,10 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
         } catch (error: IllegalArgumentException) {
             result.error("invalid_request", error.message, null)
         } catch (_: RuntimeException) {
-            SpeechHost.pending = null
-            SpeechHost.pendingNext = null
+            if (call.method == "start") {
+                SpeechHost.pending = null
+                SpeechHost.pendingNext = null
+            }
             result.error("unavailable", "Android could not start narration. Reopen this chapter and try again.", null)
         }
     }

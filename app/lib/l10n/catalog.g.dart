@@ -333,5 +333,24 @@ mixin _Messages {
   String get pageMode => _text('pageMode', 'Page Mode');
   String get invertTapping => _text('invertTapping', 'Invert Tapping');
   String get autoScroll => _text('autoScroll', 'Auto Scroll');
+  String get popularBook => _text('popularBook', 'Most Popular');
+  String get trendingNow => _text('trendingNow', 'Trending Now');
+  String get rating => _text('rating', 'Rating');
+  String get voiceSelection => _text('voiceSelection', 'Voice Selection');
+  String get selectEngine => _text('selectEngine', 'Select Engine');
+  String get ttsEngine => _text('ttsEngine', 'TTS Engine');
+  String get availableVoices => _text('availableVoices', 'Available Voices');
+  String get noVoicesAvailable => _text('noVoicesAvailable', 'No voices available');
+  String get noVoicesAvailableForThisLanguage => _text('noVoicesAvailableForThisLanguage', 'No voices available for this language');
+  String get ttsEngineSettings => _text('ttsEngineSettings', 'TTS Engine Settings');
+  String get selectVoice => _text('selectVoice', 'Select Voice');
+  String get systemTtsSettings => _text('systemTtsSettings', 'System TTS Settings');
+  String get currentEngine => _text('currentEngine', 'Current Engine');
+  String get voices => _text('voices', 'Voices');
+  String get speechRate => _text('speechRate', 'Speech Rate');
+  String get previousParagraph => _text('previousParagraph', 'Previous Paragraph');
+  String get nextParagraph => _text('nextParagraph', 'Next Paragraph');
+  String get autoNext => _text('autoNext', 'Auto-next');
+  String get openTtsSettings => _text('openTtsSettings', 'Open TTS Settings');
 }
 // dart format on
