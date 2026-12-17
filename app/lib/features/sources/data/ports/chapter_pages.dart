@@ -140,6 +140,11 @@ Future<List<RemoteChapter>> _collectChapters(
       return parsed;
     });
     totalPages = page.total;
+    if (archivePage == 1 &&
+        source is ArchiveSource &&
+        source.replacesInitialLinks(page)) {
+      chapters.clear();
+    }
     final previous = chapters.length;
     for (final chapter in page.chapters) {
       if (source is FreeWebNovel && chapters.containsKey(chapter.url)) {

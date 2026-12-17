@@ -63,7 +63,7 @@ final class _Wuxia extends StructuredSource {
     final result = <Uri, RemoteChapter>{};
     for (final row in _rows(toc['items'])) {
       final n = int.tryParse(row['number'].toString());
-      if (n == null || n < 0 || n > 2147483647 || _blocked(row)) continue;
+      if (n == null || n < 0 || n > 2147483647 || unavailableRow(row)) continue;
       final uri = base.resolve('/chapter/$slug-$n');
       result.putIfAbsent(
         uri,
@@ -120,7 +120,7 @@ final class _Wuxia extends StructuredSource {
   String read(String raw, ParseMarkup markup) {
     final chapter = _map(_map(props(raw)['data'])['chapter']);
     final lines = chapter['paragraphs'];
-    if (_blocked(chapter) || lines is! List) {
+    if (unavailableRow(chapter) || lines is! List) {
       throw _invalid;
     }
     return lines

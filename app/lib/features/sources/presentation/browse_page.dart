@@ -354,4 +354,5 @@ String _title(SourceOrder order, AppStrings strings) => switch (order) {
   SourceOrder.weeklyPopular => 'Popular this week',
   SourceOrder.risingStars => 'Rising Stars',
   SourceOrder.writathon => 'Writathon',
+  SourceOrder.all => strings.all,
 };

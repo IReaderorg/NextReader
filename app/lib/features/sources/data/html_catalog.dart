@@ -139,7 +139,7 @@ class HtmlCatalog implements OrderedCatalog {
     }
     final (books, candidates) = await worker(() {
       if (source is StructuredSource) {
-        return source.listing(raw, query.isNotEmpty);
+        return source.listing(raw, query);
       }
       if (source is MtlSource && query.isNotEmpty) {
         return source.searchResults(raw);
@@ -285,12 +285,26 @@ class HtmlCatalog implements OrderedCatalog {
     final raw = await load(source.detailsUrl(url), source: source);
     final info = await worker(() => source.outline(raw, url, _text));
     final entries = {for (final item in info.chapters) item.url: item};
-    for (final page in info.pages) {
+    final pages = info.pages.toList();
+    for (int i = 0; i < pages.length; i++) {
+      if (pages.length > 32) {
+        throw const SourceFailure(
+          'The chapter list exceeds the 32-page limit.',
+        );
+      }
+      final page = pages[i];
       final next = await load(
         sourceUrl(page.toString(), origin: source.base),
         source: source,
       );
-      final more = await worker(() => source.additional(next, url, page));
+      final result = await worker(() => source.nextChapters(next, url, page));
+      if (result.next case final following?) {
+        if (pages.contains(following)) {
+          throw const SourceFailure('Repeated chapter page.');
+        }
+        pages.add(following);
+      }
+      final more = result.chapters;
       if (more.isEmpty || more.any((item) => entries.containsKey(item.url))) {
         throw const SourceFailure(
           'The requested chapter list changed. Try again.',

@@ -73,7 +73,7 @@ final class _Fenrir extends StructuredSource {
     final chapters = <Uri, ({int volume, int number, RemoteChapter item})>{};
     final prefix = RegExp(r'^chapter [0-9]+ . ', caseSensitive: false);
     for (final row in _rows(portArray(raw))) {
-      if (_blocked(row)) continue;
+      if (unavailableRow(row)) continue;
       final number = row['number'];
       if (number is! int || number < 0 || number > 2147483647) {
         continue;

@@ -1,5 +1,6 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/arab_novels.dart';
 import 'ports/kays_translations.dart';
 import 'ports/wuxia_site_co.dart';
 import 'ports/novel_arab.dart';
@@ -76,6 +77,7 @@ Source? reviewedPort(ExtensionListing entry) {
           Sunovels.reviewed(entry) ??
           WebnovelSource.reviewed(entry) ??
           NovelsOnline.reviewed(entry) ??
+          ArabNovels.reviewed(entry) ??
           KaysTranslations.reviewed(entry) ??
           WuxiaSiteCo.reviewed(entry) ??
           NovelArab.reviewed(entry) ??

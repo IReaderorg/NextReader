@@ -9,10 +9,18 @@ part 'bright_novels.dart';
 part 'fenrir.dart';
 part 'kakuyomu.dart';
 part 'light_novels.dart';
+part 'sea_novel.dart';
 part 'wattpad.dart';
 part 'wuxia_click.dart';
 
 const _sites = {
+  'ireader.seanovel.ar': PortSite(
+    '7953088418839296694',
+    'SeaNovel',
+    'ar',
+    3,
+    'seanovel.org',
+  ),
   'ireader.lightnovelsme.en': PortSite(
     '6348192593570527696',
     'LightNovelsMe',
@@ -84,20 +92,6 @@ String _nested(Object? value, String key) =>
 String _fallback(Object? value, String other) =>
     _string(value).isEmpty ? other : _string(value);
 bool _slug(String value) => RegExp(r'^[a-zA-Z0-9_-]{1,256}$').hasMatch(value);
-bool _blocked(PortRow row) =>
-    const ['paid', 'locked', 'isPaid', 'isLocked', 'is_premium', 'mature'].any((
-      key,
-    ) {
-      final marker = row[key];
-      return marker != null &&
-          !const [
-            'false',
-            '0',
-            '',
-          ].contains(marker.toString().trim().toLowerCase());
-    }) ||
-    row['paidModel'] != null && row['paidModel'].toString().trim().isNotEmpty;
-
 PortRow? _nextProps(Document doc) {
   final text = doc.querySelector('script#__NEXT_DATA__')?.text;
   if (text == null) return null;
@@ -134,15 +128,16 @@ sealed class StructuredSource extends OrderedSource {
       'WuxiaClick' => _Wuxia(entry, site),
       'Kakuyomu' => _Kakuyomu(entry, site),
       'LightNovelsMe' => _LightNovels(entry, site),
+      'SeaNovel' => _SeaNovel(entry, site),
       'Fenrir' || 'FenrirRealm' => _Fenrir(entry, site),
       _ => null,
     };
   }
 
-  (List<RemoteBook>, Map<Uri, Uri>) listing(String raw, bool search) {
+  (List<RemoteBook>, Map<Uri, Uri>) listing(String raw, String query) {
     final books = <Uri, RemoteBook>{}, covers = <Uri, Uri>{};
-    for (final row in rows(raw, search).take(250)) {
-      if (_blocked(row)) continue;
+    for (final row in rows(raw, query.isNotEmpty).take(250)) {
+      if (unavailableRow(row) || !matches(row, query)) continue;
       final found = book(row);
       if (found == null || found.title.isEmpty) continue;
       books[found.url] = found;
@@ -165,17 +160,20 @@ sealed class StructuredSource extends OrderedSource {
     if (result == null ||
         result.title.isEmpty ||
         result.url != url ||
-        _blocked(row)) {
+        unavailableRow(row)) {
       throw _invalid;
     }
     return result;
   }
 
+  bool matches(PortRow row, String query) => true;
   Iterable<PortRow> rows(String raw, bool search);
   RemoteBook? book(PortRow row);
   Uri? cover(PortRow row);
   Uri detailsUrl(Uri url);
   PortOutline outline(String raw, Uri bookUrl, ParseMarkup markup);
+  ChapterSlice nextChapters(String raw, Uri book, Uri page) =>
+      (chapters: additional(raw, book, page), next: null, total: null);
   List<RemoteChapter> additional(String raw, Uri book, Uri page) =>
       throw _invalid;
   void sort(List<RemoteChapter> chapters) {}

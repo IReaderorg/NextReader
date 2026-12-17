@@ -48,6 +48,7 @@ abstract base class ArchiveSource extends OrderedSource {
   ChapterSlice? first(Document doc, Uri book) => null;
   ChapterSlice following(Document doc, Uri book, ArchiveCursor cursor) =>
       throw const SourceFailure('Unexpected chapter page.');
+  bool replacesInitialLinks(ChapterSlice directory) => false;
   bool get requireNewChapters => true;
   bool get separateDirectory => true;
   void sortChapters(List<RemoteChapter> entries) {}

@@ -93,6 +93,7 @@ enum SourceOrder {
   weeklyPopular,
   risingStars,
   writathon,
+  all,
 }
 
 class Source {

@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 99 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 61 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 66 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 101 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 63 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 64 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -120,6 +120,8 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.wuxiaworldsite.en` | 2.11 | `2450173456282426491` | `wuxiaworld.site` | WuxiaWorldSite |
 | `ireader.wuxiaworldsiteco.en` | 2.9 | `1109443794350718243` | `wuxiaworldsite.co` | WuxiaWorldSiteco |
 | `ireader.kaystranslations.en` | 2.1 | `6907172317408571137` | `kaystls.site` | KaysTranslations |
+| `ireader.seanovel.ar` | 2.3 | `7953088418839296694` | `seanovel.org` | SeaNovel |
+| `ireader.arabnovels.ar` | 2.2 | `7557029473695664746` | `arabnovels.com` | ArabNovels |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -174,11 +176,15 @@ The installed rules ship with NextReader. A catalog entry must match the package
 
 - **KaysTranslations** offers popular and recently updated public titles. Each additional listing request uses a fresh value from the public browse page. The title form sends at least two characters. Book details contain an inert JSON chapter list. The adapter orders rows by time and ID before excluding the locked tail. Invalid lock counts stop the import.
 
+- **SeaNovel** filters the Arabic and original titles locally on each 50-book page. It retrieves up to 32 numbered offsets of 100 chapters, validating the reported continuation and rejecting repeated IDs. Its reader accepts visible text inside the public reader or chapter container. Pages requiring browser rendering or sign-in remain unavailable.
+
+- **ArabNovels** filters the public catalog locally. It reads the publisher's public chapter index and chapter-body text records from the server-rendered page without executing scripts. A returned index replaces fallback links, including any entries marked locked. UTF-8 byte lengths are checked before rendering the text.
+
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
 ## Listing choices
 
-69 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
+70 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
 
 | Rules | Default | Other lists |
 | --- | --- | --- |
@@ -208,6 +214,7 @@ All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS 
 | WuxiaWorldSite | Latest | Popular |
 | WuxiaWorldSiteco | Latest | Popular |
 | KaysTranslations | Popular | Latest free chapters |
+| ArabNovels | All novels | Popular |
 
 The upstream Madara template maps New back to Latest and spells its rating value `raing`. Both choices are withheld until the upstream behavior can be verified.
 
@@ -235,7 +242,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.gutenberg.en` | 2.4 | `8923715634821007` | Books | Preview |
 | `ireader.internetarchive.en` | 2.1 | `6705451448575376165` | Books | Preview |
 | `ireader.standardebooks.en` | 2.1 | `3721845692038715349` | Books | Preview |
-| `ireader.arabnovels.ar` | 2.2 | `7557029473695664746` | Individual | Preview |
+| `ireader.arabnovels.ar` | 2.2 | `7557029473695664746` | Individual | Reviewed |
 | `ireader.azorafly.ar` | 2.2 | `3640178312467147131` | Individual | Preview |
 | `ireader.fenrir.en` | 2.11 | `1971001510155696709` | Individual | Reviewed |
 | `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | Individual | Reviewed |
@@ -275,7 +282,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.rewayatclub.ar` | 2.4 | `4602960474598733624` | Individual | Preview |
 | `ireader.riwyat.ar` | 2.14 | `3911602848528027929` | Individual | Preview |
 | `ireader.riwyatarab.ar` | 2.2 | `1682990838750578678` | Individual | Preview |
-| `ireader.seanovel.ar` | 2.3 | `7953088418839296694` | Individual | Preview |
+| `ireader.seanovel.ar` | 2.3 | `7953088418839296694` | Individual | Reviewed |
 | `ireader.shu69.zh` | 2.1 | `3737326052029995756` | Individual | Reviewed |
 | `ireader.storyseedling.en` | 2.3 | `1923878708529299131` | Individual | Preview |
 | `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | Individual | Reviewed |

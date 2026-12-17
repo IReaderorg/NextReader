@@ -97,7 +97,7 @@ final class _LightNovels extends StructuredSource {
     final entries = <Uri, RemoteChapter>{};
     for (final value in rows) {
       final row = _map(value);
-      if (_blocked(row)) continue;
+      if (unavailableRow(row)) continue;
       final path = _string(row['slug']);
       final key = image(path);
       final title = _string(row['chapter_name']);
@@ -128,7 +128,7 @@ final class _LightNovels extends StructuredSource {
   String read(String raw, ParseMarkup markup) {
     final data = _nextProps(html.parse(raw)) ?? (throw _invalid);
     final chapter = _map(data['cachedChapterInfo']);
-    if (_blocked(chapter)) {
+    if (unavailableRow(chapter)) {
       throw _invalid;
     }
     final heading = _string(chapter['chapter_name']);

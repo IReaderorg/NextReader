@@ -76,13 +76,13 @@ final class _Wattpad extends StructuredSource {
     final info = book(row);
     if (info == null ||
         info.title.isEmpty ||
-        _blocked(row) ||
+        unavailableRow(row) ||
         row['id'].toString() != _id(bookUrl, _story)) {
       throw _invalid;
     }
     final chapters = <Uri, RemoteChapter>{};
     for (final (i, item) in _rows(row['parts']).indexed) {
-      if (_blocked(item)) continue;
+      if (unavailableRow(item)) continue;
       final uri = link(item, _part);
       if (uri == null) continue;
       chapters.putIfAbsent(

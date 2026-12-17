@@ -68,7 +68,7 @@ final class _Bright extends StructuredSource {
     final result = <Uri, RemoteChapter>{};
     for (final row in _rows(portJson(raw)['chapters'])) {
       final slug = _string(row['slug']);
-      if (!_slug(slug) || _blocked(row)) continue;
+      if (!_slug(slug) || unavailableRow(row)) continue;
       final url = book.replace(path: '${book.path}/$slug');
       final title = _fallback(
         row['name'],
@@ -90,7 +90,7 @@ final class _Bright extends StructuredSource {
     final row = _map(page['chapter']);
     if (page.containsKey('isUnlocked') &&
             !const ['true', '1'].contains(page['isUnlocked'].toString()) ||
-        _blocked(row)) {
+        unavailableRow(row)) {
       throw _invalid;
     }
     final body = html.parse(_string(row['content']));

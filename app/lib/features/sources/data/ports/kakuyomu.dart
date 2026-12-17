@@ -105,13 +105,15 @@ final class _Kakuyomu extends StructuredSource {
     final visited = <PortRow>{};
     for (final ref in _rows(work['tableOfContentsV2'])) {
       final group = _resolve(state, ref);
-      if (group == null || !visited.add(group) || _blocked(group)) {
+      if (group == null || !visited.add(group) || unavailableRow(group)) {
         continue;
       }
       final heading = _nested(_resolve(state, group['chapter']), 'title');
       for (final key in _rows(group['episodeUnions'] ?? [])) {
         final row = _resolve(state, key);
-        if (row == null || row['__typename'] != 'Episode' || _blocked(row)) {
+        if (row == null ||
+            row['__typename'] != 'Episode' ||
+            unavailableRow(row)) {
           continue;
         }
         final id = _string(row['id']), title = _string(row['title']);

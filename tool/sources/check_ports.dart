@@ -9,6 +9,14 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/ar/arabnovels/build.gradle.kts':
+      '60bd5d2b1378be669f21a3294a1910f889b58e58',
+  'sources/ar/arabnovels/main/src/ireader/arabnovels/ArabNovels.kt':
+      'e52a972ca7106ced5a264889ab21d2291a4ebdd3',
+  'sources/ar/seanovel/build.gradle.kts':
+      '524623e24934d2a6b0985364fa7bc9b3a19da1e7',
+  'sources/ar/seanovel/main/src/ireader/seanovel/SeaNovel.kt':
+      'd8a3d859c3a14c40d7c992d631fb9e71394cdc59',
   'sources/en/kaystls/build.gradle.kts':
       '6a34ed449afe36c98c6bb50e19bedc3c43ac5905',
   'sources/en/kaystls/main/src/ireader/kaystls/KaysTranslations.kt':
@@ -376,6 +384,8 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.arabnovels.ar': 0,
+  'ireader.seanovel.ar': 0,
   'ireader.kaystranslations.en': 0,
   'ireader.wuxiaworldsiteco.en': 0,
   'ireader.wuxiaworldsite.en': 0,
@@ -581,7 +591,7 @@ Future<void> main(List<String> arguments) async {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 69 ||
+  if (ordered.length != 70 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {
@@ -592,6 +602,7 @@ Future<void> main(List<String> arguments) async {
     load: transport.get,
     postChapters: transport.postChapters,
     postSearch: transport.postSearch,
+    postListing: transport.postListing,
   );
   for (final source in review.sources) {
     final item = source.edition!;
