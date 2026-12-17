@@ -47,11 +47,13 @@ This example uses a reserved example host. Replace the host, paths and selectors
 - `summary` is optional. If chapters are on a separate page, use `toc` to select its link on the book page. Otherwise chapters are read directly from the book page. Use `reverse` for newest-first lists.
 - `content` selects chapter text. Use basic CSS tags, classes, IDs, attributes, descendant or child selectors. Avoid matching an element and its children simultaneously. Scripts, styles, iframes and templates are excluded.
 
-## Review an extension repository
+## Install a supported IReader edition
 
-Paste an [IReader index](https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json) or the [LNReader index used by IReader](https://raw.githubusercontent.com/kazemcodes/lnreader-plugins-unminified/refs/heads/repo/plugins/plugins.min.json) and choose **Review**. A local copy works too. Search by name, language, package or ID, then expand a row to see its details.
+Choose **Sources → Add source → IReader**. This fills the [IReader repository address](https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json). Choose **Review** to fetch the index, select **MyDramaNovel 2.3** or **NovelDeGlace 2.2**, then choose **Install**. Open **Discover** to browse the installed source. Both search their catalog locally.
 
-IReader APK/JAR, IReader Kotlin/JS and LNReader JavaScript entries appear as **Preview only**. Reviewing a repository reads metadata without fetching icons or executable files. The inventory is discarded when you leave. A mixed index still lets you select supported declarative sources for installation. See [extension compatibility](extension-compatibility.md) for the runtime requirements and verification plan.
+These two editions use built-in text reading rules matched to the exact published package and version. No APK or JAR is downloaded. A newer version appears as preview only until its behavior is reviewed. The [LNReader preset](https://raw.githubusercontent.com/kazemcodes/lnreader-plugins-unminified/refs/heads/repo/plugins/plugins.min.json) also fills the address without making a request.
+
+The preview list includes other IReader entries, Kotlin/JS bundles and LNReader plugins. Search by name, language, package or ID, then expand a row for details. No scripts are downloaded or run. Closing the review discards the unselected inventory. See [extension compatibility](extension-compatibility.md) for source attribution, limits and verification steps.
 
 ## Compatibility and limits
 
@@ -59,7 +61,7 @@ The CSS-only Legado adapter supports `bookSourceName`, `bookSourceUrl`, `searchU
 
 HTTPS GET requests use the standard port. Catalog paths, redirects and result links must remain on the approved origin. This adapter sends no app credentials or arbitrary user-defined headers. Sites and repository hosts can see requested URLs. Avoid putting tokens or private data in repository URLs because source configuration is stored locally. Browser previews are subject to browser network restrictions.
 
-Limits include 500 entries per index, 1 MiB per index and installed declarations, 2 MiB per HTML page, 250 results per catalog page, three redirects, 18 seconds per request and 12 MiB of chapter text per offline save. This client checks hostnames and origins. It does not verify publisher signatures or pin DNS addresses.
+Limits include 500 entries per index, 1 MiB per index and installed declarations, 2 MiB per HTML page, 250 results per catalog page (1,000 for MyDramaNovel’s single index), 32 pages and 10,000 entries per chapter list, three redirects, 18 seconds per request and 12 MiB of chapter text per offline save. This client checks hostnames and origins. It does not verify publisher signatures or pin DNS addresses.
 
 ## Verification
 

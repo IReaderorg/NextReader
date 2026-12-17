@@ -1,0 +1,125 @@
+import '../domain/source.dart';
+
+/// Independent, fixed rules verified against the IReader-extensions contracts.
+/// See docs/extension-compatibility.md and tool/sources/check_ports.dart.
+/// The repository supplies identity only. No executable URLs, headers or
+/// selectors from a repository entry become part of a reviewed port.
+Source? reviewedPort(ExtensionListing entry) {
+  if (entry.format != ExtensionFormat.ireader || entry.adult) return null;
+  final identity = (
+    entry.packageName,
+    entry.id,
+    entry.code,
+    entry.version,
+    entry.language,
+    entry.name,
+    entry.files.first.path,
+  );
+  return switch (identity) {
+    (
+      'ireader.mydramanovel.en',
+      '6394637986413384415',
+      3,
+      '2.3',
+      'en',
+      'MyDramaNovel',
+      'apk/ireader-en-mydramanovel-v2.3.apk',
+    ) =>
+      _drama(entry),
+    (
+      'ireader.noveldeglace.fr',
+      '4140598854940859954',
+      2,
+      '2.2',
+      'fr',
+      'NovelDeGlace',
+      'apk/ireader-fr-noveldeglace-v2.2.apk',
+    ) =>
+      _glace(entry),
+    _ => null,
+  };
+}
+
+Source _drama(ExtensionListing entry) {
+  const index = CatalogRules(
+    '/novels/',
+    '.td-ct-wrap a.td-ct-item[href]',
+    '.td-ct-item-name',
+    'self',
+    null,
+    localSearch: true,
+    resultLimit: 1000,
+  );
+  return Source(
+    id: entry.id,
+    name: entry.name,
+    base: Uri.https('mydramanovel.com', '/'),
+    version: entry.code!,
+    language: entry.language,
+    edition: entry,
+    browse: index,
+    search: index,
+    details: const DetailRules('.tdb-title-text', byline: 'Author:'),
+    summary: '.tdb_category_description p',
+    toc: null,
+    chapters: const ChapterRules(
+      '.td-big-grid-flex .entry-title a[href], .tdb_loop_2 .entry-title a[href]',
+      'self',
+      'self',
+      false,
+      nextWithinBook: '.page-nav a[aria-label=next-page]',
+    ),
+    content: '.tdb_single_content p, .td-post-content p',
+  );
+}
+
+Source _glace(ExtensionListing entry) {
+  // The upstream search path redirects. Filter the same one-page series
+  // catalog locally so search terms never leave the device.
+  const index = CatalogRules(
+    '/roman/',
+    'article',
+    'h2',
+    'h2 > a',
+    null,
+    localSearch: true,
+  );
+  return Source(
+    id: entry.id,
+    name: entry.name,
+    base: Uri.https('noveldeglace.com', '/'),
+    version: entry.code!,
+    language: entry.language,
+    edition: entry,
+    browse: index,
+    search: index,
+    details: const DetailRules(
+      'div.entry-content > div > strong',
+      author: 'div.romans > div.project-large > div.su-row > div.su-column.su-column-size-3-4 > div > div:nth-child(3) > strong',
+    ),
+    summary: 'div[data-title=Synopsis]',
+    toc: null,
+    // A chapter section can hold multiple separately linked parts.
+    chapters: const ChapterRules('.chpt a[href]', 'self', 'self', false),
+    content: '.chapter-content p',
+  );
+}
+
+Map<String, String> requestHeaders(Source? source) {
+  final entry = source?.edition;
+  if (entry == null ||
+      reviewedPort(entry)?.base.origin != source!.base.origin) {
+    return const {};
+  }
+  // SourceFactory.requestBuilder defaults, with NovelDeGlace's override.
+  const mobile =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.71 Mobile Safari/537.36';
+  const desktop =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36';
+  return {
+    'User-Agent': entry.packageName == 'ireader.noveldeglace.fr'
+        ? desktop
+        : mobile,
+    'Cache-Control': 'max-age=0',
+  };
+}

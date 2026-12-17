@@ -6,7 +6,7 @@ import 'fixtures.dart';
 Future<void> main() async {
   final source = decodeSources(sourceJson).sources.single;
   final catalog = HtmlCatalog(
-    load: (uri) async => switch (uri.path) {
+    load: (uri, {source}) async => switch (uri.path) {
       '/popular/1' => '<article><a href="/book"><h2>Glass</h2></a><p class="author">A. Poet</p></article><article><a href="https://other.org"><h2>Unsafe</h2></a></article>',
       '/book' => '<h1 id="summary">Story</h1><li class="chapter"><a href="/read/1">First</a></li>',
       '/read/1' => '<div id="prose"><p>The &amp; moon</p><script>danger()</script><p>At night.</p></div>',

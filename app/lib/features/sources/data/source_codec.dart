@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:html/dom.dart';
 
 import '../domain/source.dart';
+import 'reviewed_ports.dart';
 
 part 'extension_index.dart';
 
@@ -43,7 +44,13 @@ SourceBatch decodeSources(String raw) {
         }
         packages.add(package);
         ids.add(id);
-        extensions.add(listing);
+        final port = reviewedPort(listing);
+        if (port == null) {
+          extensions.add(listing);
+        } else {
+          // Prefer the reviewed identity over a conflicting raw declaration.
+          sources[port.id] = port;
+        }
         continue;
       }
       final source = _parse(
@@ -149,24 +156,37 @@ Json _catalog(CatalogRules c) => {
 
 String encodeSources(Iterable<Source> sources) => jsonEncode([
   for (final s in sources)
-    {
-      'id': s.id,
-      'name': s.name,
-      'version': s.version,
-      'language': s.language,
-      'baseUrl': s.base.toString(),
-      if (s.browse case final rule?) 'browse': _catalog(rule),
-      if (s.search case final rule?) 'search': _catalog(rule),
-      if (s.summary != null) 'summary': s.summary,
-      if (s.toc != null) 'toc': s.toc,
-      'chapters': {
-        'items': s.chapters.items,
-        'title': s.chapters.title,
-        'link': s.chapters.link,
-        'reverse': s.chapters.reverse,
+    if (s.edition case final entry?)
+      {
+        'id': entry.id,
+        'pkg': entry.packageName,
+        'lang': entry.language,
+        'apk': entry.files.first.pathSegments.last,
+        'code': entry.code,
+        'version': entry.version,
+        'nsfw': entry.adult,
+        'description': '',
+        'name': entry.name,
+      }
+    else
+      {
+        'id': s.id,
+        'name': s.name,
+        'version': s.version,
+        'language': s.language,
+        'baseUrl': s.base.toString(),
+        if (s.browse case final rule?) 'browse': _catalog(rule),
+        if (s.search case final rule?) 'search': _catalog(rule),
+        if (s.summary != null) 'summary': s.summary,
+        if (s.toc != null) 'toc': s.toc,
+        'chapters': {
+          'items': s.chapters.items,
+          'title': s.chapters.title,
+          'link': s.chapters.link,
+          'reverse': s.chapters.reverse,
+        },
+        'content': s.content,
       },
-      'content': s.content,
-    },
 ]);
 
 Json _legado(Json map) {

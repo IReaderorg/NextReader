@@ -5,19 +5,27 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../domain/source.dart';
+import 'reviewed_ports.dart';
 
 /// One client per request permits closing timed-out and cancelled streams.
 class SourceHttp {
   SourceHttp({this.createClient = http.Client.new});
   final http.Client Function() createClient;
 
-  Future<String> get(Uri uri, {int limit = 2 * 1024 * 1024}) async {
+  Future<String> get(
+    Uri uri, {
+    int limit = 2 * 1024 * 1024,
+    Source? source,
+  }) async {
     final client = createClient();
     try {
       return await _get(
         client,
-        sourceUrl(uri.toString()),
+        sourceUrl(uri.toString(), origin: source?.base),
         limit,
+        const bool.fromEnvironment('dart.library.io')
+            ? requestHeaders(source)
+            : const {},
       ).timeout(const Duration(seconds: 18));
     } on TimeoutException {
       throw const SourceFailure('The source took too long to respond.');
@@ -32,10 +40,17 @@ class SourceHttp {
     }
   }
 
-  Future<String> _get(http.Client client, Uri initial, int limit) async {
+  Future<String> _get(
+    http.Client client,
+    Uri initial,
+    int limit,
+    Map<String, String> headers,
+  ) async {
     var current = initial;
     for (var i = 0; i < 4; i++) {
-      final request = http.Request('GET', current)..followRedirects = false;
+      final request = http.Request('GET', current)
+        ..followRedirects = false
+        ..headers.addAll(headers);
       final response = await client.send(request);
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         await response.stream.listen(null).cancel();

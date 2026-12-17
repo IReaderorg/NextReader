@@ -29,12 +29,12 @@ class _DetailsPageState extends State<DetailsPage> {
     if (!_selected.remove(uri)) _selected.add(uri);
   });
 
-  Future<void> _save(List<RemoteChapter> chapters) async {
+  Future<void> _save(RemoteBook book, List<RemoteChapter> chapters) async {
     _cancelled = false;
     setState(() => _completed = 0);
     try {
       await SaveOffline(catalog, widget.onSave)(
-        widget.match,
+        (source: widget.match.source, book: book),
         chapters,
         progress: (value) => setState(() => _completed = value),
         cancelled: () => !mounted || _cancelled,
@@ -62,7 +62,9 @@ class _DetailsPageState extends State<DetailsPage> {
               children: [
                 SourceMessage(
                   message(snapshot.error),
-                  retry: () => setState(() => _detail = _fetch()),
+                  retry: () => setState(() {
+                    _detail = _fetch();
+                  }),
                 ),
               ],
             );
@@ -77,7 +79,7 @@ class _DetailsPageState extends State<DetailsPage> {
   );
 
   Widget _body(BookDetails detail) {
-    final book = widget.match.book;
+    final book = detail.book;
     final theme = Theme.of(context);
     final chapters = detail.chapters;
     final batch = _selecting
@@ -193,7 +195,7 @@ class _DetailsPageState extends State<DetailsPage> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     icon: const Icon(Icons.download_outlined),
-                    onPressed: batch.isEmpty ? null : () => _save(batch),
+                    onPressed: batch.isEmpty ? null : () => _save(book, batch),
                     label: Text(
                       _selecting
                           ? 'Save ${batch.length} offline'

@@ -30,12 +30,16 @@ void main() {
         find.byType(TextField),
         '[$nativeIndexEntry,$bundleIndexEntry,$lnReaderIndexEntry]',
       );
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Review'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Review'));
       await tester.pumpAndSettle();
       expect(find.text('Install'), findsNothing);
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(find.text('3 extensions · Preview only'), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -280));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'anf.net');
       await tester.pumpAndSettle();
       expect(find.text('NovelDex'), findsNothing);

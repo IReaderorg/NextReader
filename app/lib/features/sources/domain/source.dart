@@ -19,6 +19,8 @@ class Source {
     required this.toc,
     required this.chapters,
     required this.content,
+    this.edition,
+    this.details,
   });
 
   final String id;
@@ -32,15 +34,29 @@ class Source {
   final String? toc;
   final ChapterRules chapters;
   final String content;
+  final ExtensionListing? edition;
+  final DetailRules? details;
+
+  String get versionLabel => edition?.version ?? version.toString();
 }
 
 class CatalogRules {
-  const CatalogRules(this.url, this.items, this.title, this.link, this.author);
+  const CatalogRules(
+    this.url,
+    this.items,
+    this.title,
+    this.link,
+    this.author, {
+    this.localSearch = false,
+    this.resultLimit = 250,
+  });
   final String url;
   final String items;
   final String title;
   final String link;
   final String? author;
+  final bool localSearch;
+  final int resultLimit;
 
   bool get paginated => url.contains('{page}');
 
@@ -49,17 +65,31 @@ class CatalogRules {
       .replaceAll('{query}', Uri.encodeComponent(query));
 }
 
+class DetailRules {
+  const DetailRules(this.title, {this.author, this.byline});
+  final String title;
+  final String? author;
+  final String? byline;
+}
+
 class ChapterRules {
-  const ChapterRules(this.items, this.title, this.link, this.reverse);
+  const ChapterRules(
+    this.items,
+    this.title,
+    this.link,
+    this.reverse, {
+    this.nextWithinBook,
+  });
   final String items;
   final String title;
   final String link;
   final bool reverse;
+  final String? nextWithinBook;
 }
 
 enum ExtensionFormat { ireader, lnreader, ireaderJs }
 
-/// Repository metadata only. An extension cannot enter the installable registry.
+/// Metadata identifies an edition. Only locally reviewed rules may run.
 class ExtensionListing {
   const ExtensionListing({
     required this.format,
@@ -125,7 +155,11 @@ Uri sourceUrl(String raw, {Uri? base, Uri? origin}) {
 
 typedef RemoteBook = ({String title, String author, Uri url});
 typedef RemoteChapter = ({String title, Uri url});
-typedef BookDetails = ({String summary, List<RemoteChapter> chapters});
+typedef BookDetails = ({
+  RemoteBook book,
+  String summary,
+  List<RemoteChapter> chapters,
+});
 typedef SavedChapter = ({String title, String text});
 typedef SaveBook = Future<void> Function(
   String title,

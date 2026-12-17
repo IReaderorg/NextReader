@@ -86,6 +86,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
       ),
       body: SourceBody(
         child: CustomScrollView(
+          key: ValueKey(preview != null),
           slivers: [
             SliverPadding(
               padding: Space.sheet,
@@ -93,8 +94,24 @@ class _AddSourcePageState extends State<AddSourcePage> {
                 children: [
                   if (preview == null) ...[
                     Text(
-                      'Use a repository link or paste JSON rules.',
+                      'Choose a repository or paste a link or JSON.',
                       style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Wrap(
+                      spacing: Space.sm,
+                      children: [
+                        for (final repo in repositoryPresets.entries)
+                          ActionChip(
+                            label: Text(repo.key),
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    _input.text = repo.value;
+                                    setState(() => _error = null);
+                                  },
+                          ),
+                      ],
                     ),
                     const SizedBox(height: Space.lg),
                     TextField(
@@ -122,7 +139,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
                     ),
                     const SizedBox(height: Space.page),
                     Text(
-                      'Install NextReader rules or CSS-based Legado sources. You can also preview IReader and LNReader extension indexes.',
+                      'Review fetches the selected index. You can install supported IReader sources, NextReader rules and CSS-based Legado sources. LNReader is preview only.',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -133,7 +150,11 @@ class _AddSourcePageState extends State<AddSourcePage> {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: Space.sm),
-                    if (preview.batch.sources.isNotEmpty)
+                    if (preview.batch.sources.any((s) => s.edition != null))
+                      const Text(
+                        'Supported IReader sources use built-in reading rules. No APK or JAR is downloaded. Sites receive requests when you browse.',
+                      ),
+                    if (preview.batch.sources.any((s) => s.edition == null))
                       const Text(
                         'Only install trusted sources. Sites receive your requests and search terms when you use them.',
                       ),
@@ -195,7 +216,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
       value: _selection.contains(source.id),
       title: Text(source.name),
       subtitle: Text(
-        '${source.base.host} · ${source.language} · v${source.version}$action',
+        '${source.base.host} · ${source.language} · v${source.versionLabel}$action',
       ),
       onChanged: _busy
           ? null

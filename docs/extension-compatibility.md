@@ -1,10 +1,36 @@
-# Running existing IReader extensions
+# Existing IReader sources
 
 ## What works today
 
-Use **Sources → Add source → Review** to inspect an index from HTTPS, a JSON file or pasted text. You can filter by name, package, language, source ID or runtime. Expand a row to check its identity and filenames or plugin host. Only the [declarative sources](source-format.md) can be installed. A legacy index review never downloads icons, APKs, JARs or scripts. Closing it discards the inventory.
+In **Sources → Add source**, choose **IReader**, then **Review**. The preset fills the address without making a request. Review reads only the public JSON index. Select a supported edition and choose **Install**. Open **Discover** to browse, search, read or save chapters. A JSON file with the same metadata works offline for installation. Reading requires an accessible site until a book is saved.
 
-The decoder lives in `app/lib/features/sources/data/extension_index.dart`. Its `ExtensionListing` stays separate from the installable `Source` type. The registry and preference store only accept declarative rules. These checks establish which entries can be identified. A source still needs a working runtime and an accessible site before it can supply books.
+NextReader uses its own fixed [reading rules](source-format.md) for two reviewed editions. Other package versions, Kotlin/JS bundles and LNReader plugins remain under **Preview only**. Filter these by name, package, language, source ID or runtime. Expand a row to check its identity and filenames or plugin host. No APK, JAR, icon or script is fetched. Closing the review discards the unselected inventory.
+
+## Reviewed editions
+
+| Published entry | Source ID | Site | Behavior |
+| --- | --- | --- | --- |
+| [MyDramaNovel 2.3](https://github.com/IReaderorg/IReader-extensions/blob/758284b5800ddfc1e03d328786596d6c969a7171/sources/en/mydramanovel/main/src/ireader/mydramanovel/MyDamaNovel.kt) · `ireader.mydramanovel.en` · code 3 | `6394637986413384415` | `mydramanovel.com` | Search the single series index locally. Combine the lead chapter and normal entries. Follow only the book's own page links and stop on repeats. Keep the first occurrence of each chapter. |
+| [NovelDeGlace 2.2](https://github.com/IReaderorg/IReader-extensions/blob/758284b5800ddfc1e03d328786596d6c969a7171/sources/fr/noveldeglace/main/src/ireader/noveldeglace/NovelDeGlace.kt) · `ireader.noveldeglace.fr` · code 2 | `4140598854940859954` | `noveldeglace.com` | Browse the single catalog at `/roman/`. Search it locally because the upstream search URL redirects. Read every linked chapter part in document order, including multiple links inside one group. |
+
+The ports cover text reading. Cover artwork, genre metadata, web login and extension-specific commands remain outside this adapter. The catalog and detail pages may supply different titles. Updated title and author information flows through to offline saves. Source-specific network behavior comes from IReader's `SourceFactory.requestBuilder` and `DEFAULT_USER_AGENT.kt`, with NovelDeGlace's desktop agent override. Native requests use `Cache-Control: max-age=0` and the pinned agent. Browsers control their own headers.
+
+The decoder in `app/lib/features/sources/data/extension_index.dart` validates metadata. `data/reviewed_ports.dart` matches the exact format, package, ID, code, version, language, display name, APK filename and adult flag. Only the built-in port supplies URLs, selectors and headers. The preference store remembers the edition and rechecks this mapping on reload. A raw declaration cannot replace an installed port under the same ID. Keep older mappings available when adding new versions so existing installations remain readable.
+
+### Attribution and verification
+
+The extension contracts and public metadata come from [IReader-extensions](https://github.com/IReaderorg/IReader-extensions/tree/758284b5800ddfc1e03d328786596d6c969a7171), copyright © 2022 The IReader Open Source Project, [Mozilla Public License 2.0](https://github.com/IReaderorg/IReader-extensions/blob/758284b5800ddfc1e03d328786596d6c969a7171/LICENSE). The Dart ports were written independently against the observed URLs, selectors and behavior. The repository includes synthetic test documents and public index metadata. It does not include upstream executable files, real chapter text or credentials.
+
+Run these checks from `app`. The first command needs only the project. The second also requires a sibling `IReader-extensions` checkout with the published snapshot available in Git. It compares upstream Kotlin and Gradle blob IDs and verifies the supported entries against the frozen 165-entry index.
+
+```sh
+flutter test --no-pub test/sources
+dart --packages=.dart_tool/package_config.json ../tool/sources/check_ports.dart
+```
+
+Append `--live` to the second command for an optional anonymous catalog, detail and chapter check on each pinned site. Only counts are printed. A login prompt, connection error or changed HTML requires review. Anonymous access can vary by location and over time.
+
+For a new port, start with a failing test using the original public index fields and synthetic HTML. Compare request paths and headers, page bounds, chapter ordering, missing fields, redirects, duplicates, paid sections and content extraction. Confirm the edition's IDs against the publisher's index. Record the reviewed blob IDs in `tool/sources/check_ports.dart`. Keep any edition with unresolved behavior in preview.
 
 ## Evidence and reproducible samples
 
@@ -75,7 +101,7 @@ Use a separate adapter for the single bundle entry. IReader-extensions `js-sourc
 
 ## Delivery sequence and release checks
 
-1. **Inventory and identity.** Keep metadata inspection available offline. Run `flutter test --no-pub test/sources` and `dart analyze lib/features/sources test/sources` from `app`. The extension tests cover large signed IDs, escaped keys, duplicate entries, hash collisions, invalid URLs, path traversal, a mixed manifest and a narrow RTL review with enlarged text. Verify the full catalogs separately when changing the decoder. For the snapshots above, the Dart VM and the same decoder compiled to JavaScript under Node each accepted 165 native, 394 LNReader and one Kotlin/JS entry, with zero installable declarations.
+1. **Inventory and identity.** Keep metadata inspection available offline. Run `flutter test --no-pub test/sources` and `dart analyze lib/features/sources test/sources` from `app`. The extension tests cover large signed IDs, escaped keys, duplicate entries, hash collisions, invalid URLs, path traversal, a mixed manifest and a narrow RTL review with enlarged text. Verify the full catalogs separately when changing the decoder. For the snapshots above, the Dart VM and the same decoder compiled to JavaScript under Node each accepted 165 native, 394 LNReader and one Kotlin/JS entry, during the metadata checks. The two exact port matches are now installable. The other 163 native entries stay in preview.
 2. **Introduce an engine contract.** Give each adapter a descriptor and explicit capabilities. Replace the assumption that every source carries CSS selectors and every book key is a URL. Preserve the existing CSS adapter behind a common catalog port. Store source bindings independently of offline text. Use a versioned request envelope containing request ID, runtime, package, source ID, operation, deadline and typed payload. Return ordered data, pagination and structured errors. Run the same fake adapter through search, details, a chapter and offline save before enabling executable hosts.
 3. **Prove JavaScript compatibility offline.** Test a bundled local module with the four calls above, frozen HTTP responses, promise rejection, timeout, memory limits, worker termination and cancellation. Repeat with a reviewed, pinned plugin and a second plugin from another family. Compare results with IReader for the same fixture. Bring up Kotlin/JS separately after confirming its browser APIs and initialization work in the chosen engine.
 4. **Prove native compatibility offline.** Build one reviewed artifact pair from IReader-extensions. Use `tools/ireader.py info` and `tools/ireader.py test` with the registered module name. Compare against `tools/android-check/src/main/kotlin/org/ireader/tools/sourcecheck/Smoke.kt` and `sources/en/noveldex/src/test/kotlin/ireader/noveldex/NovelDexTest.kt`. Feed the same `Command.Content.Fetch(html=...)` to the JAR and APK. Expect “First line.” and “Second.” in order, with no unrelated chapter text. Also check paid and challenge fixtures, missing classes, unsupported majors, stale pairs, wrong IDs and a second source using a different parser family. Verify Windows and Android release builds independently.

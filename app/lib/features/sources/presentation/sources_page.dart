@@ -56,7 +56,7 @@ class _SourcesPageState extends State<SourcesPage> {
               ListTile(
                 title: Text(source.name),
                 subtitle: Text(
-                  '${source.base.host} · ${source.language} · v${source.version}',
+                  '${source.base.host} · ${source.language} · v${source.versionLabel}',
                 ),
               ),
               if (item.enabled)
@@ -116,7 +116,9 @@ class _SourcesPageState extends State<SourcesPage> {
         if (snapshot.hasError) {
           return SourceMessage(
             message(snapshot.error),
-            retry: () => setState(() => _loading = sourceRegistry.load()),
+            retry: () => setState(() {
+              _loading = sourceRegistry.load();
+            }),
           );
         }
         if (snapshot.connectionState != ConnectionState.done) {
@@ -153,7 +155,7 @@ class _SourcesPageState extends State<SourcesPage> {
             : discover
             ? 'Find your next book'
             : 'Add your first source',
-        message: disabled ? 'Enable a source in Sources to browse its books.' : 'Install a JSON source to browse its catalog and save chapters offline.',
+        message: disabled ? 'Enable a source in Sources to browse its books.' : 'Choose a repository or add JSON rules to browse online and save chapters offline.',
         action: add,
         icon: discover ? Icons.explore_outlined : Icons.extension_outlined,
       );
@@ -188,7 +190,7 @@ class _SourcesPageState extends State<SourcesPage> {
           contentPadding: EdgeInsets.zero,
           title: Text(source.name),
           subtitle: Text(
-            '${source.base.host} · ${source.language} · v${source.version}',
+            '${source.base.host} · ${source.language} · v${source.versionLabel}',
           ),
           leading: Icon(
             discover ? Icons.public_rounded : Icons.extension_outlined,

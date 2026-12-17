@@ -20,7 +20,7 @@ void main() {
         .sources
         .single;
     final catalog = HtmlCatalog(
-      load: (_) async =>
+      load: (_, {source}) async =>
           '<section class="prose"><p class="prose">Text once.</p></section>',
     );
     final result = await catalog.read(manifest, (
@@ -32,7 +32,7 @@ void main() {
   test('exclude scripts, convert paragraphs, preserve inline spacing and wrap source addresses', () async {
     final manifest = decodeSources(sourceJson).sources.single;
     final catalog = HtmlCatalog(
-      load: (_) async =>
+      load: (_, {source}) async =>
           '<section id="prose">Quiet <em>night</em><br>Silver sky.</section>',
     );
     final result = await catalog.read(manifest, (

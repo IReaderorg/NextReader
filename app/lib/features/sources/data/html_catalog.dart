@@ -3,7 +3,7 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 
-typedef FetchText = Future<String> Function(Uri uri);
+typedef FetchText = Future<String> Function(Uri uri, {Source? source});
 typedef Worker = Future<T> Function<T>(T Function() task);
 
 Future<T> direct<T>(T Function() task) async => task();
@@ -22,13 +22,18 @@ class HtmlCatalog implements Catalog {
       base: source.base,
       origin: source.base,
     );
-    final raw = await load(base);
+    final raw = await load(base, source: source);
     return worker(() {
       final doc = html.parse(raw);
       final results = <Uri, RemoteBook>{};
-      for (final item in doc.querySelectorAll(rules.items).take(250)) {
+      final filter = rules.localSearch ? query.trim().toLowerCase() : '';
+      for (final item
+          in doc.querySelectorAll(rules.items).take(rules.resultLimit)) {
         final url = _link(item, rules.link, base);
         final title = _label(item, rules.title);
+        if (filter.isNotEmpty && !title.toLowerCase().contains(filter)) {
+          continue;
+        }
         if (url != null && title.isNotEmpty) {
           results[url] = (
             url: url,
@@ -43,31 +48,56 @@ class HtmlCatalog implements Catalog {
 
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async {
-    final raw = await load(sourceUrl(book.url.toString(), origin: source.base));
-    final (summary, toc, chapters) = await worker(() {
+    final url = sourceUrl(book.url.toString(), origin: source.base);
+    final raw = await load(url, source: source);
+    final (metadata, summary, initial) = await worker(() {
       final doc = html.parse(raw);
-      final summary = source.summary == null
-          ? ''
-          : doc.querySelector(source.summary!)?.text.trim() ?? '';
-      final toc = source.toc == null
-          ? null
-          : _href(doc.querySelector(source.toc!), book.url);
-      if (source.toc != null && toc == null) {
-        throw const SourceFailure('Cannot open this table of contents.');
+      final summary = source.summary == null ? '' : _text(doc, source.summary!);
+      final metadata = _metadata(doc, book, source.details, summary);
+      if (source.toc case final selector?) {
+        final link = _href(doc.querySelector(selector), url);
+        if (link == null) {
+          throw const SourceFailure('Cannot open this table of contents.');
+        }
+        return (metadata, summary, (chapters: <RemoteChapter>[], next: link));
       }
-      return (
-        summary,
-        toc,
-        toc == null ? _chapters(doc, source.chapters, book.url) : null,
-      );
+      return (metadata, summary, _chapterPage(doc, source.chapters, url, url));
     });
-    if (chapters != null) return (summary: summary, chapters: chapters);
-    final chapterList = await load(toc!);
+
+    final chapters = <Uri, RemoteChapter>{
+      for (final chapter in initial.chapters) chapter.url: chapter,
+    };
+    final visited = {url};
+    var next = initial.next;
+    while (next != null && visited.add(next)) {
+      if (visited.length > 32) {
+        throw const SourceFailure(
+          'The chapter list exceeds the 32-page limit.',
+        );
+      }
+      final pageUrl = next;
+      final htmlPage = await load(pageUrl, source: source);
+      final page = await worker(
+        () => _chapterPage(html.parse(htmlPage), source.chapters, pageUrl, url),
+      );
+      for (final chapter in page.chapters) {
+        chapters.putIfAbsent(chapter.url, () => chapter);
+      }
+      if (chapters.length > 10000) {
+        throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+      }
+      next = page.next;
+    }
+    if (chapters.isEmpty) {
+      throw const SourceFailure(
+        'No readable chapters found. Check the source rules.',
+      );
+    }
+    final ordered = chapters.values.toList();
     return (
+      book: metadata,
       summary: summary,
-      chapters: await worker(
-        () => _chapters(html.parse(chapterList), source.chapters, toc),
-      ),
+      chapters: source.chapters.reverse ? ordered.reversed.toList() : ordered,
     );
   }
 
@@ -75,52 +105,11 @@ class HtmlCatalog implements Catalog {
   Future<String> read(Source source, RemoteChapter chapter) async {
     final raw = await load(
       sourceUrl(chapter.url.toString(), origin: source.base),
+      source: source,
     );
     return worker(() {
       final doc = html.parse(raw);
-      for (final node in doc.querySelectorAll(
-        'script,style,noscript,iframe,template',
-      )) {
-        node.remove();
-      }
-      final content = doc.querySelectorAll(source.content);
-      final pending = content.toSet();
-      final result = StringBuffer();
-      void append(Node node, int depth) {
-        if (depth > 160) {
-          throw const SourceFailure('The chapter markup is too deeply nested.');
-        }
-        pending.remove(node);
-        if (node is Text) {
-          result.write(node.data);
-          return;
-        }
-        for (final child in node.nodes) {
-          append(child, depth + 1);
-        }
-        if (node is Element &&
-            const {
-              'p',
-              'br',
-              'div',
-              'li',
-              'blockquote',
-            }.contains(node.localName)) {
-          result.writeln();
-        }
-      }
-
-      for (final node in content) {
-        if (!pending.contains(node)) continue;
-        append(node, 0);
-        result.writeln();
-      }
-      final text = result
-          .toString()
-          .split('\n')
-          .map((s) => s.trim())
-          .where((s) => s.isNotEmpty)
-          .join('\n\n');
+      final text = _text(doc, source.content);
       if (text.isEmpty) {
         throw const SourceFailure(
           'No chapter text found. Check the source rules.',
@@ -131,20 +120,103 @@ class HtmlCatalog implements Catalog {
   }
 }
 
-List<RemoteChapter> _chapters(Document doc, ChapterRules rules, Uri base) {
-  final result = <Uri, RemoteChapter>{};
+RemoteBook _metadata(
+  Document doc,
+  RemoteBook book,
+  DetailRules? rules,
+  String summary,
+) {
+  if (rules == null) return book;
+  final title = doc.querySelector(rules.title)?.text.trim() ?? '';
+  var author = rules.author == null
+      ? ''
+      : doc.querySelector(rules.author!)?.text.trim() ?? '';
+  if (rules.byline case final prefix?) {
+    for (final line in summary.split('\n')) {
+      if (line.toLowerCase().startsWith(prefix.toLowerCase())) {
+        author = line.substring(prefix.length).trim();
+        break;
+      }
+    }
+  }
+  return (
+    url: book.url,
+    title: title.isEmpty ? book.title : title,
+    author: author.isEmpty ? book.author : author,
+  );
+}
+
+String _text(Document doc, String selector) {
+  for (final node in doc.querySelectorAll(
+    'script,style,noscript,iframe,template',
+  )) {
+    node.remove();
+  }
+  final content = doc.querySelectorAll(selector);
+  final pending = content.toSet();
+  final result = StringBuffer();
+  void append(Node node, int depth) {
+    if (depth > 160) {
+      throw const SourceFailure('The page markup is too deeply nested.');
+    }
+    pending.remove(node);
+    if (node is Text) {
+      result.write(node.data);
+      return;
+    }
+    for (final child in node.nodes) {
+      append(child, depth + 1);
+    }
+    if (node is Element &&
+        const {'p', 'br', 'div', 'li', 'blockquote'}.contains(node.localName)) {
+      result.writeln();
+    }
+  }
+
+  for (final node in content) {
+    if (!pending.contains(node)) continue;
+    append(node, 0);
+    result.writeln();
+  }
+  return result
+      .toString()
+      .split('\n')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .join('\n\n');
+}
+
+({List<RemoteChapter> chapters, Uri? next}) _chapterPage(
+  Document doc,
+  ChapterRules rules,
+  Uri base,
+  Uri book,
+) {
+  final items = <Uri, RemoteChapter>{};
+  final root = book.path.endsWith('/') ? book.path : '${book.path}/';
   for (final item in doc.querySelectorAll(rules.items)) {
     final url = _link(item, rules.link, base);
+    if (url == null) continue;
+    if (rules.nextWithinBook != null &&
+        (!url.path.startsWith(root) || url.path == root)) {
+      continue;
+    }
     final title = _label(item, rules.title);
-    if (url != null && title.isNotEmpty) result[url] = (title: title, url: url);
+    if (title.isNotEmpty) {
+      items.putIfAbsent(url, () => (title: title, url: url));
+    }
+    if (items.length > 10000) {
+      throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+    }
   }
-  if (result.isEmpty) {
-    throw const SourceFailure(
-      'No readable chapters found. Check the source rules.',
-    );
-  }
-  final chapters = result.values.toList();
-  return rules.reverse ? chapters.reversed.toList() : chapters;
+  final selector = rules.nextWithinBook;
+  final next = selector == null
+      ? null
+      : _href(doc.querySelector(selector), base);
+  return (
+    chapters: items.values.toList(),
+    next: next != null && next.path.startsWith('${root}page/') ? next : null,
+  );
 }
 
 Element? _field(Element item, String selector) =>

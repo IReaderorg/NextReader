@@ -11,7 +11,7 @@ Future<void> main() async {
     sourceJson.replaceAll('novels.example.org', 'unavailable.example.org'),
   ).sources.single;
   final catalog = HtmlCatalog(
-    load: (uri) async {
+    load: (uri, {source}) async {
       if (uri.host == broken.base.host) throw const SourceFailure('offline');
       if (uri.path == '/search') {
         return '<article><a href="/book"><h2>Glass</h2></a></article>';

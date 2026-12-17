@@ -46,7 +46,7 @@ class _ExtensionInventoryState extends State<ExtensionInventory> {
               ),
               const SizedBox(height: Space.sm),
               const Text(
-                'These extensions need a runtime NextReader doesn’t have yet. Only the index is shown. No extension files are downloaded or run.',
+                'No compatible reading rules for these editions. No extension files are fetched.',
               ),
               if (count > 1) ...[
                 const SizedBox(height: Space.md),

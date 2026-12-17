@@ -20,6 +20,11 @@ final sourceRegistry = SourceRegistry(PreferenceStore());
 final _http = SourceHttp();
 final Catalog catalog = HtmlCatalog(load: _http.get, worker: _worker);
 
+const repositoryPresets = {
+  'IReader': 'https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json',
+  'LNReader': 'https://raw.githubusercontent.com/kazemcodes/lnreader-plugins-unminified/refs/heads/repo/plugins/plugins.min.json',
+};
+
 Future<String?> pickSource() async {
   final file = await FilePicker.pickFile(
     dialogTitle: 'Open source JSON',
