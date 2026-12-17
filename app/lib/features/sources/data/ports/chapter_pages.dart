@@ -231,3 +231,38 @@ ChapterSlice _chapterPage(
     next: next != null && next.path.startsWith('${root}page/') ? next : null,
   );
 }
+
+Future<List<RemoteChapter>> _publicArchive(
+  TurkishSource source,
+  ArchiveForm first,
+  Worker worker,
+  ArchivePost? submit,
+) async {
+  if (submit == null) {
+    throw const SourceFailure('Public archive forms are unavailable.');
+  }
+  final chapters = <Uri, RemoteChapter>{};
+  ArchiveForm? next = first;
+  int? total;
+  while (next != null) {
+    final form = next;
+    final raw = await submit(source, form);
+    final page = await worker(() => source.chaptersPage(raw, form.page));
+    if (total != null && total != page.total) {
+      throw const SourceFailure('The chapter list changed. Try again.');
+    }
+    total = page.total;
+    final previous = chapters.length;
+    for (final chapter in page.entries) {
+      chapters.putIfAbsent(chapter.url, () => chapter);
+      if (chapters.length > 10000) {
+        throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+      }
+    }
+    if (chapters.length == previous) {
+      throw const SourceFailure('No new public chapters on the expected page.');
+    }
+    next = form.after(total);
+  }
+  return chapters.values.toList().reversed.toList();
+}

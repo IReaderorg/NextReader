@@ -8,6 +8,7 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'ports/madara.dart';
+import 'ports/turkish_archive.dart';
 import 'ports/chinese.dart';
 import 'ports/public.dart';
 import 'ports/site.dart';
@@ -44,6 +45,19 @@ class SourceHttp {
       throw const SourceFailure('Use a JPEG or PNG cover.');
     }
     return data;
+  }
+
+  /// Only a reviewed source can construct a public form. It cannot
+  /// supply a destination, custom headers, cookies or redirect policy.
+  Future<String> postArchive(TurkishSource source, ArchiveForm request) async {
+    final fields = source.fields(request);
+    return _request(
+      source.base.resolve('/wp-admin/admin-ajax.php'),
+      source,
+      2 * 1024 * 1024,
+      _text,
+      form: (fields: fields, headers: const {}, allowSearchRedirect: false),
+    );
   }
 
   /// A reviewed site may submit one title. Only its read-only result can redirect.

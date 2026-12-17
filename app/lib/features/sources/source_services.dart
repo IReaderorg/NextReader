@@ -44,6 +44,7 @@ final Catalog catalog = SourceCatalog(
     onCover: sourceCovers.remember,
     postChapters: _http.postChapters,
     postSearch: _http.postSearch,
+    postArchive: _http.postArchive,
     worker: _worker,
   ),
   scripts: JsCatalog(

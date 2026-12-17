@@ -1,5 +1,6 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/turkish_archive.dart';
 import 'ports/sunovels.dart';
 import 'ports/chinese.dart';
 import 'ports/opt_in.dart';
@@ -22,7 +23,7 @@ Source? reviewedPort(ExtensionListing entry) {
     return null;
   }
   if (entry.adult) {
-    return OptInSource.reviewed(entry);
+    return OptInSource.reviewed(entry) ?? TurkishSource.reviewed(entry);
   }
   final identity = (
     entry.packageName,

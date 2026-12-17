@@ -3,6 +3,7 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/turkish_archive.dart';
 import 'ports/chinese.dart';
 import 'ports/archive.dart';
 import 'ports/structured.dart';
@@ -40,7 +41,9 @@ class HtmlCatalog implements OrderedCatalog {
     this.postChapters,
     this.onCover,
     this.postSearch,
+    this.postArchive,
   });
+  final ArchivePost? postArchive;
   final SearchPost? postSearch;
   final CoverCandidate? onCover;
   final ChapterPost? postChapters;
@@ -79,7 +82,17 @@ class HtmlCatalog implements OrderedCatalog {
       origin: source.base,
     );
     final String raw;
-    if ((source is ReadWnSource || source is Shu69Source) && query.isNotEmpty) {
+    if (source is TurkishSource && source.requiresForm(query, page)) {
+      final submit = postArchive;
+      if (submit == null) {
+        throw const SourceFailure('Public archive forms are unavailable.');
+      }
+      final home = await load(base, source: source);
+      final form = await worker(() => source.listingForm(home, query, page));
+      final response = await submit(source, form);
+      raw = await worker(() => source.results(response, page));
+    } else if ((source is ReadWnSource || source is Shu69Source) &&
+        query.isNotEmpty) {
       final submit = postSearch;
       if (submit == null) {
         throw const SourceFailure('Title search is unavailable.');
@@ -156,7 +169,14 @@ class HtmlCatalog implements OrderedCatalog {
     }
     if (source is StructuredSource) return _structuredDetails(source, url);
     final raw = await load(url, source: source);
-    final (metadata, summary, initial, chapterId, cover) = await worker(() {
+    final (
+      metadata,
+      summary,
+      initial,
+      chapterId,
+      cover,
+      form,
+    ) = await worker(() {
       final doc = html.parse(raw);
       // Read the inert numeric field before sanitizing away input elements.
       final chapterId = switch (source) {
@@ -172,6 +192,9 @@ class HtmlCatalog implements OrderedCatalog {
           extra.remove();
         }
       }
+      final form = source is TurkishSource
+          ? source.chapterForm(doc, raw)
+          : null;
       final start = source is ArchiveSource ? source.first(doc, url) : null;
       var summary = source.summary == null ? '' : _text(doc, source.summary!);
       if (source is RegionalSource) summary = source.description(doc, summary);
@@ -197,18 +220,21 @@ class HtmlCatalog implements OrderedCatalog {
         start ?? _firstChapterPage(doc, source, url),
         chapterId,
         cover,
+        form,
       );
     });
 
-    final chapters = await _collectChapters(
-      source,
-      url,
-      initial,
-      chapterId,
-      worker: worker,
-      load: load,
-      post: postChapters,
-    );
+    final chapters = source is TurkishSource && form != null
+        ? await _publicArchive(source, form, worker, postArchive)
+        : await _collectChapters(
+            source,
+            url,
+            initial,
+            chapterId,
+            worker: worker,
+            load: load,
+            post: postChapters,
+          );
     if (cover != null) onCover?.call(source, url, cover);
     return (book: metadata, summary: summary, chapters: chapters);
   }

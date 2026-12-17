@@ -9,6 +9,14 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/tu/fenrirscans/build.gradle.kts':
+      '4a794e11ba6717b29a8a9378b9bbc07d9c3cd747',
+  'sources/tu/fenrirscans/main/src/ireader/fenrirscans/FenrirScans.kt':
+      'f114bc106b5cefc3818ed41d0ee118aa6a3ce9fa',
+  'sources/tu/novelokur/build.gradle.kts':
+      'cb8a57331e1d02c8ff33ecbeb20cc9b57ddce6aa',
+  'sources/tu/novelokur/main/src/ireader/novelokur/NovelOkur.kt':
+      '9f7fc06a6d069de755ce0019e13ba2c69b564cd3',
   'sources/en/fenrir/build.gradle.kts':
       'f6bf7d3400f46257dd2c4b719483a3c95e709348',
   'sources/en/fenrir/main/src/ireader/fenrir/Fenrir.kt':
@@ -292,6 +300,8 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.fenrirscans.tu': 0,
+  'ireader.novelokur.tu': 0,
   'ireader.fenrir.en': 0,
   'ireader.fenrirrealm.en': 0,
   'ireader.sunovels.ar': 0,
@@ -481,7 +491,7 @@ Future<void> main(List<String> arguments) async {
     );
   }
   _checkInventory(review);
-  if (review.sources.where((source) => source.edition!.adult).length != 4) {
+  if (review.sources.where((source) => source.edition!.adult).length != 6) {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);

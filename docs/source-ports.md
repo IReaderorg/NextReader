@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 87 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 49 use the [additional text rules](#additional-text-editions) below. Four reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 78 entries, including eight flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 89 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 51 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 76 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -108,6 +108,8 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | `sunovels.com` | Sunovels |
 | `ireader.fenrir.en` | 2.11 | `1971001510155696709` | `fenrirealm.com` | Fenrir |
 | `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | `fenrirealm.com` | FenrirRealm |
+| `ireader.fenrirscans.tu` | 2.1 | `3038477531460102180` | `fenrirscans.com` | FenrirScans |
+| `ireader.novelokur.tu` | 2.1 | `7538357009551148185` | `novelokur.com.tr` | NovelOkur |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -143,6 +145,8 @@ The installed rules ship with NextReader. A catalog entry must match the package
 - **Sunovels** supports Arabic title lookup, the default library and completed or new lists. It fetches at most 32 public chapter pages. It uses the site's visible text and metadata fields. Script-derived cover fallbacks are unavailable.
 
 - **Fenrir** and **FenrirRealm** share a public host. Their identities and search parameters stay distinct. Both exclude chapters marked locked, retain the volume path and sort by numeric volume and chapter. This corrects the older edition's alphabetical ordering of numbered chapters.
+
+- **FenrirScans** and **NovelOkur** require the mature-source preference. Their public archive forms are confined to the reviewed WordPress endpoint. The parser reads a short-lived form value on each request, never evaluates scripts and never persists that value. It stops on login pages, missing fields, mismatched page numbers or repeated chapter pages. The form client refuses redirects, credentials and cookies.
 
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
@@ -273,11 +277,11 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.toonily.en` | 2.1 | `5190569675461947007` | Media | Preview |
 | `ireader.zinmanga.en` | 2.1 | `5990114708086767078` | Media | Preview |
 | `ireader.archiveofourown.en` | 2.8 | `4202601623907093252` | Opt-in | Preview |
-| `ireader.fenrirscans.tu` | 2.1 | `3038477531460102180` | Opt-in | Preview |
+| `ireader.fenrirscans.tu` | 2.1 | `3038477531460102180` | Opt-in | Reviewed |
 | `ireader.libgen.en` | 2.6 | `8146321774592308271` | Opt-in | Preview |
 | `ireader.lnmakineceviri.tu` | 2.1 | `3506103318696633667` | Opt-in | Preview |
 | `ireader.novelbin.en` | 2.4 | `1876355330276701201` | Opt-in | Reviewed |
-| `ireader.novelokur.tu` | 2.1 | `7538357009551148185` | Opt-in | Preview |
+| `ireader.novelokur.tu` | 2.1 | `7538357009551148185` | Opt-in | Reviewed |
 | `ireader.novelshub.en` | 2.3 | `7287878848577420054` | Opt-in | Preview |
 | `ireader.readnovelfull.en` | 2.4 | `2528364313208007455` | Opt-in | Reviewed |
 | `ireader.tsundoku.pt` | 2.1 | `4543668598314739675` | Opt-in | Reviewed |
