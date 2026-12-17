@@ -1,9 +1,6 @@
 part of '../html_catalog.dart';
 
 ChapterSlice _firstChapterPage(Document doc, Source source, Uri book) {
-  if (source is PagedSource) {
-    return source.page(doc, book, 0);
-  }
   if (source is ReadWnSource) {
     return (chapters: source.numbered(doc, book), next: null, total: null);
   }
@@ -87,7 +84,9 @@ Future<List<RemoteChapter>> _collectChapters(
   var totalPages = initial.total;
   while (next != null && visited.add(next)) {
     if (visited.length >
-        (source is FreeWebNovel || source is OptInSource || totalPages != null
+        (source is FreeWebNovel ||
+                source is ArchiveSource && source.separateDirectory ||
+                totalPages != null
             ? 33
             : 32)) {
       throw const SourceFailure('The chapter list exceeds the 32-page limit.');
@@ -119,11 +118,12 @@ Future<List<RemoteChapter>> _collectChapters(
         );
       }
       final doc = html.parse(htmlPage);
-      if (source is PagedSource) {
-        return source.page(doc, url, archivePage);
-      }
-      if (source is OptInSource) {
-        return source.following(doc, url, archivePage);
+      if (source is ArchiveSource) {
+        return source.following(doc, url, (
+          url: pageUrl,
+          index: archivePage,
+          total: totalPages,
+        ));
       }
       final parsed = _chapterPage(doc, source.chapters, pageUrl, url);
       if (source is FullSource) {
@@ -152,8 +152,8 @@ Future<List<RemoteChapter>> _collectChapters(
     if (chapters.length > 10000) {
       throw const SourceFailure('The chapter list exceeds 10,000 entries.');
     }
-    if ((source is OptInSource ||
-            source is PagedSource && source.requireNewChapters) &&
+    if (source is ArchiveSource &&
+        source.requireNewChapters &&
         previous == chapters.length) {
       throw const SourceFailure('No new entries on the expected chapter page.');
     }
@@ -172,6 +172,9 @@ Future<List<RemoteChapter>> _collectChapters(
   }
 
   final ordered = chapters.values.toList();
+  if (source is ArchiveSource) {
+    source.sortChapters(ordered);
+  }
   return source.chapters.reverse ? ordered.reversed.toList() : ordered;
 }
 

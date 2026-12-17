@@ -3,8 +3,8 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
-import 'ports/opt_in.dart';
-import 'ports/paged.dart';
+import 'ports/chinese.dart';
+import 'ports/archive.dart';
 import 'ports/structured.dart';
 import 'ports/full.dart';
 import 'ports/regional.dart';
@@ -79,7 +79,7 @@ class HtmlCatalog implements OrderedCatalog {
       origin: source.base,
     );
     final String raw;
-    if (source is ReadWnSource && query.isNotEmpty) {
+    if ((source is ReadWnSource || source is Shu69Source) && query.isNotEmpty) {
       final submit = postSearch;
       if (submit == null) {
         throw const SourceFailure('Title search is unavailable.');
@@ -104,14 +104,14 @@ class HtmlCatalog implements OrderedCatalog {
         final resolved =
             _link(item, rules.link, base) ??
             (source is RegionalSource ? source.mediaLink(item) : null);
-        final url = source is PagedSource
-            ? source.bookLink(resolved)
-            : resolved;
-        var title = _label(
+        final label = _label(
           item,
           rules.title,
           rules is AttributeCatalog ? rules.attribute : null,
         );
+        var (url, title) = source is ArchiveSource
+            ? source.card(item, base, resolved, label)
+            : (resolved, label);
         if (title.isEmpty &&
             source is RegionalSource &&
             source.name == 'Rewayahfans' &&
@@ -120,9 +120,6 @@ class HtmlCatalog implements OrderedCatalog {
           if (pieces.isNotEmpty) title = pieces.last.replaceAll('-', ' ');
         }
         if (filter.isNotEmpty && !title.toLowerCase().contains(filter)) {
-          continue;
-        }
-        if (source is OptInSource && url != null && !source.accepts(url)) {
           continue;
         }
         if (source is MadaraSource &&
@@ -154,10 +151,7 @@ class HtmlCatalog implements OrderedCatalog {
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async {
     final url = sourceUrl(book.url.toString(), origin: source.base);
-    if (source is OptInSource && !source.accepts(url)) {
-      throw const SourceFailure('Invalid book address.');
-    }
-    if (source is PagedSource && source.bookLink(url) != url) {
+    if (source is ArchiveSource && source.bookLink(url) != url) {
       throw const SourceFailure('Invalid book address.');
     }
     if (source is StructuredSource) return _structuredDetails(source, url);
@@ -178,19 +172,25 @@ class HtmlCatalog implements OrderedCatalog {
           extra.remove();
         }
       }
-      final start = source is OptInSource ? source.first(doc, url) : null;
+      final start = source is ArchiveSource ? source.first(doc, url) : null;
       var summary = source.summary == null ? '' : _text(doc, source.summary!);
       if (source is RegionalSource) summary = source.description(doc, summary);
-      if (source is PagedSource) summary = source.description(doc, summary);
+      if (source is ArchiveSource) summary = source.description(doc, summary);
       final cover = detailCover(source, doc, url);
       final info = _metadata(doc, book, source.details, summary);
       final author = switch (source) {
         MadaraSource() => source.author(doc, info.author),
         RegionalSource() => source.author(doc, info.author),
-        OptInSource() => source.author(doc, info.author),
+        ArchiveSource() => source.author(doc, info.author),
         _ => info.author,
       };
-      final metadata = (title: info.title, author: author, url: info.url);
+      final metadata = (
+        title: source is ArchiveSource
+            ? source.title(doc, info.title)
+            : info.title,
+        author: author,
+        url: info.url,
+      );
       return (
         metadata,
         summary,
@@ -271,16 +271,19 @@ class HtmlCatalog implements OrderedCatalog {
           ad.remove();
         }
       }
+      if (source is ArchiveSource) source.prepareChapter(doc);
       var text = _text(doc, source.content);
       if (source is MadaraSource) {
         text = source.chapterText(doc, text);
       }
-      if (source is PagedSource) {
+      if (source is ArchiveSource) {
         text = source.chapterText(text);
+        if (text.isEmpty && source.fallbackContent != null) {
+          text = source.chapterText(_text(doc, source.fallbackContent!));
+        }
       }
       final heading = switch (source) {
-        PagedSource() => source.heading,
-        OptInSource() => source.heading,
+        ArchiveSource() => source.heading,
         PublicSource() => source.heading,
         ReadWnSource() => '.titles h2',
         MtlSource() => 'h1.main-title',
@@ -370,13 +373,15 @@ String _text(Document doc, String selector) {
       result.write(node.data);
       return;
     }
+    final block =
+        node is Element &&
+        const {'p', 'div', 'li', 'blockquote'}.contains(node.localName);
+    // Some hosts place unwrapped text immediately before a paragraph.
+    if (block && result.isNotEmpty) result.writeln();
     for (final child in node.nodes) {
       append(child, depth + 1);
     }
-    if (node is Element &&
-        const {'p', 'br', 'div', 'li', 'blockquote'}.contains(node.localName)) {
-      result.writeln();
-    }
+    if (block || node is Element && node.localName == 'br') result.writeln();
   }
 
   for (final node in content) {

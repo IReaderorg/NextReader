@@ -2,9 +2,12 @@ import 'dart:convert';
 
 import '../../domain/source.dart';
 
+Map<String, dynamic> portJson(String raw) => _decode<Map<String, dynamic>>(raw);
+List<dynamic> portArray(String raw) => _decode<List<dynamic>>(raw);
+
 /// The HTTP client bounds streamed bytes. Also bound nesting and collection
 /// sizes before jsonDecode allocates a tree for an untrusted response.
-Map<String, dynamic> portJson(String raw) {
+T _decode<T>(String raw) {
   const invalid = SourceFailure('Invalid or oversized source response.');
   if (raw.length > 2 * 1024 * 1024) throw invalid;
   var depth = 0, values = 0, quoted = false;
@@ -31,7 +34,7 @@ Map<String, dynamic> portJson(String raw) {
   }
   try {
     final Object? decoded = jsonDecode(raw);
-    if (decoded is Map<String, dynamic>) return decoded;
+    if (decoded is T) return decoded;
   } on FormatException {
     throw invalid;
   }

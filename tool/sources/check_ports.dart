@@ -9,6 +9,30 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/en/fenrir/build.gradle.kts':
+      'f6bf7d3400f46257dd2c4b719483a3c95e709348',
+  'sources/en/fenrir/main/src/ireader/fenrir/Fenrir.kt':
+      '355300bbcc61aaadffa9f347acc4b1e1e38bbccb',
+  'sources/en/fenrirrealm/build.gradle.kts':
+      '975ee5dbd0b32b48ba591a84776a7baeb05b5bcb',
+  'sources/en/fenrirrealm/main/src/ireader/fenrirrealm/FenrirRealm.kt':
+      '03c7e7ff17b6bd8556f67e1fde5de7c47aee696c',
+  'sources/ar/sunovels/build.gradle.kts':
+      'e3833a9e35489feec2e5ac2ffdaeed6147bf12cf',
+  'sources/ar/sunovels/main/src/ireader/sunovels/Sunovels.kt':
+      '574a92149c5a397baed7d22e6b7d0adf75f1b375',
+  'sources/zh/novel543/build.gradle.kts':
+      '45c8eda12ead26573004ad98b51d07668a4c17a5',
+  'sources/zh/novel543/main/src/ireader/novel543/Novel543.kt':
+      '4ad6f1703beb3bd9fed60f8a565d2615bd6da4ac',
+  'sources/zh/quanben/build.gradle.kts':
+      '7ed5c20f14451e6c0df6f81c667483f10969879c',
+  'sources/zh/quanben/main/src/ireader/quanben/Quanben.kt':
+      '871e4a8d0f1512770c6e7e8b686dc340daa2d5fd',
+  'sources/zh/shu69/build.gradle.kts':
+      '7803821930346a2b23265302eb2cf1102a7f833a',
+  'sources/zh/shu69/main/src/ireader/shu69/Shu69.kt':
+      'bfbbd324019e796984960a4eeb1b0ebbafa30b65',
   'sources/en/novelbin/build.gradle.kts':
       '30e32c311966d6d6678b468022581fdf9318d55d',
   'sources/en/novelbin/main/src/ireader/novelbin/NovelBin.kt':
@@ -268,6 +292,12 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.fenrir.en': 0,
+  'ireader.fenrirrealm.en': 0,
+  'ireader.sunovels.ar': 0,
+  'ireader.novel543.zh': 0,
+  'ireader.quanben.zh': 0,
+  'ireader.shu69.zh': 0,
   'ireader.novelbin.en': 0,
   'ireader.readnovelfull.en': 0,
   'ireader.tsundoku.pt': 0,
@@ -455,7 +485,7 @@ Future<void> main(List<String> arguments) async {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 57 ||
+  if (ordered.length != 61 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {

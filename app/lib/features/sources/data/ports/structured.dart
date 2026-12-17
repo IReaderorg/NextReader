@@ -6,11 +6,26 @@ import 'site.dart';
 import 'json.dart';
 
 part 'bright_novels.dart';
+part 'fenrir.dart';
 part 'kakuyomu.dart';
 part 'wattpad.dart';
 part 'wuxia_click.dart';
 
 const _sites = {
+  'ireader.fenrir.en': PortSite(
+    '1971001510155696709',
+    'Fenrir',
+    'en',
+    11,
+    'fenrirealm.com',
+  ),
+  'ireader.fenrirrealm.en': PortSite(
+    '5570959485715163161',
+    'FenrirRealm',
+    'en',
+    1,
+    'fenrirealm.com',
+  ),
   'ireader.kakuyomu.jp': PortSite(
     '1867775413125979803',
     'Kakuyomu',
@@ -110,6 +125,7 @@ sealed class StructuredSource extends OrderedSource {
       'Wattpad' => _Wattpad(entry, site),
       'WuxiaClick' => _Wuxia(entry, site),
       'Kakuyomu' => _Kakuyomu(entry, site),
+      'Fenrir' || 'FenrirRealm' => _Fenrir(entry, site),
       _ => null,
     };
   }

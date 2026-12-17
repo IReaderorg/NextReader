@@ -1,5 +1,7 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/sunovels.dart';
+import 'ports/chinese.dart';
 import 'ports/opt_in.dart';
 import 'ports/paged.dart';
 import 'ports/structured.dart';
@@ -63,6 +65,8 @@ Source? reviewedPort(ExtensionListing entry) {
           FullSource.reviewed(entry) ??
           StructuredSource.reviewed(entry) ??
           PagedSource.reviewed(entry) ??
+          ChineseSource.reviewed(entry) ??
+          Sunovels.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
   };
 }
@@ -152,7 +156,8 @@ Map<String, String> requestHeaders(Source? source) {
       'Cache-Control': 'no-cache',
     };
   }
-  if (approved is PagedSource && approved.name == 'NovelGecesi') {
+  if (approved is Sunovels ||
+      approved is PagedSource && approved.name == 'NovelGecesi') {
     return const {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Cache-Control': 'max-age=0',

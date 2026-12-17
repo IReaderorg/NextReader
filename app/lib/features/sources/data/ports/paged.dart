@@ -2,6 +2,7 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 import 'site.dart';
+import 'archive.dart';
 
 const _sites = {
   'ireader.novebo.tu': PortSite(
@@ -29,31 +30,20 @@ const _sites = {
 
 /// Chapter pages are always derived from the validated book. A supplied
 /// cursor may advance one step, never change books or choose a new host.
-sealed class PagedSource extends OrderedSource {
+sealed class PagedSource extends ArchiveSource {
   PagedSource(
-    ExtensionListing entry,
-    PortSite site, {
+    super.entry,
+    super.site, {
     required super.listings,
     required super.search,
     required super.details,
     required super.summary,
     required super.chapters,
     required super.content,
-    required this.listImage,
-    required this.detailImage,
-    this.heading,
-  }) : super(
-         id: site.id,
-         name: site.name,
-         language: site.language,
-         version: site.code,
-         base: Uri.https(site.host, '/'),
-         edition: entry,
-         toc: null,
-       );
-  final String listImage, detailImage;
-  final String? heading;
-
+    required super.listImage,
+    required super.detailImage,
+    super.heading,
+  });
   static PagedSource? reviewed(ExtensionListing entry) {
     final site = _sites[entry.packageName];
     if (site == null || !site.matches(entry)) return null;
@@ -65,6 +55,7 @@ sealed class PagedSource extends OrderedSource {
     };
   }
 
+  @override
   Uri? bookLink(Uri? url) {
     if (url == null || url.pathSegments.isEmpty) return null;
     final path = url.path.replaceFirst(RegExp(r'/+$'), '');
@@ -73,19 +64,18 @@ sealed class PagedSource extends OrderedSource {
   }
 
   bool accepts(String path);
+  @override
   bool get requireNewChapters => false;
-  String description(Document doc, String fallback) => fallback;
-  String chapterText(String text) => text;
+  @override
+  bool get separateDirectory => false;
+  @override
+  ChapterSlice first(Document doc, Uri book) => page(doc, book, 0);
+  @override
+  ChapterSlice following(Document doc, Uri book, ArchiveCursor cursor) =>
+      page(doc, book, cursor.index);
   ChapterSlice page(Document doc, Uri book, int index);
-  Uri? _link(Element? node, Uri book) {
-    final path = node?.attributes['href']?.trim();
-    if (path == null || path.isEmpty || path.startsWith('#')) return null;
-    try {
-      return sourceUrl(path, base: book, origin: base);
-    } on FormatException {
-      return null;
-    }
-  }
+  @override
+  List<String> get imageFields => const ['src', 'content'];
 }
 
 final class _OffsetList extends AttributeCatalog {
@@ -145,7 +135,7 @@ final class _Novebo extends PagedSource {
         continue;
       }
       final link = row.querySelector(chapters.link);
-      final url = _link(link, book);
+      final url = this.link(link, book);
       if (url == null || !url.path.startsWith(prefix) || url.path == prefix) {
         continue;
       }
@@ -162,7 +152,7 @@ final class _Novebo extends PagedSource {
     final cursor = doc.querySelector('.book-chapters a[rel=next]');
     Uri? next;
     if (cursor != null) {
-      final destination = _link(cursor, book);
+      final destination = link(cursor, book);
       final expected = '0,${index + 1}';
       if (destination == null ||
           destination.path != book.path ||
@@ -225,12 +215,12 @@ final class _Gecesi extends PagedSource {
         .querySelectorAll('a[href*=chaptersPage]')
         .any(
           (a) =>
-              _link(a, book)?.queryParameters['chaptersPage'] == '${index + 1}',
+              link(a, book)?.queryParameters['chaptersPage'] == '${index + 1}',
         );
     if (index > 0 || !next) {
       final numbered = RegExp(r'^Bölüm\s+[0-9]+', caseSensitive: false);
       for (final a in doc.querySelectorAll(chapters.items)) {
-        final url = _link(a, book);
+        final url = link(a, book);
         if (url == null) {
           continue;
         }
@@ -314,7 +304,7 @@ final class _Realm extends PagedSource {
     final items = <Uri, RemoteChapter>{};
     final prefix = '${book.path}/chapter/';
     for (final row in doc.querySelectorAll(chapters.items)) {
-      final url = _link(row, book);
+      final url = link(row, book);
       if (url == null || !url.path.startsWith(prefix)) {
         continue;
       }

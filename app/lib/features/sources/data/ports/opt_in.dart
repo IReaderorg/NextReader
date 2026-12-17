@@ -2,6 +2,7 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 import 'site.dart';
+import 'archive.dart';
 
 const _sites = {
   'ireader.novelbin.en': PortSite(
@@ -36,31 +37,20 @@ const _sites = {
 
 /// Only the publisher's exact flagged editions enter this lookup. The
 /// application checks the reader's opt-in before making them available.
-sealed class OptInSource extends OrderedSource {
+sealed class OptInSource extends ArchiveSource {
   OptInSource(
-    ExtensionListing entry,
-    PortSite site, {
+    super.entry,
+    super.site, {
     required super.listings,
     required super.search,
     required super.details,
     required super.summary,
     required super.chapters,
     required super.content,
-    required this.listImage,
-    required this.detailImage,
-    this.heading,
-  }) : super(
-         id: site.id,
-         name: site.name,
-         language: site.language,
-         version: site.code,
-         base: Uri.https(site.host, '/'),
-         edition: entry,
-         toc: null,
-       );
-
-  final String listImage, detailImage;
-  final String? heading;
+    required super.listImage,
+    required super.detailImage,
+    super.heading,
+  });
   static OptInSource? reviewed(ExtensionListing entry) {
     final site = _sites[entry.packageName];
     if (site == null || !site.matches(entry, adult: true)) return null;
@@ -74,19 +64,8 @@ sealed class OptInSource extends OrderedSource {
   }
 
   bool accepts(Uri book);
-  String author(Document doc, String fallback) => fallback;
-  ChapterSlice? first(Document doc, Uri book) => null;
-  ChapterSlice following(Document doc, Uri book, int page) =>
-      throw const SourceFailure('Unexpected chapter page.');
-  Uri? _url(Element node, Uri book) {
-    final link = node.attributes['href']?.trim();
-    if (link == null || link.isEmpty || link.startsWith('#')) return null;
-    try {
-      return sourceUrl(link, base: book, origin: base);
-    } on FormatException {
-      return null;
-    }
-  }
+  @override
+  Uri? bookLink(Uri? url) => url != null && accepts(url) ? url : null;
 }
 
 /// Both English indexes publish numbered chapter links, sometimes via a
@@ -143,6 +122,9 @@ final class _Numbered extends OptInSource {
         content: '#chr-content p, .chr-c p, .chapter-content p',
       );
   final bool full;
+  @override
+  Element? thumbnail(Element item) =>
+      super.thumbnail(full ? item.parent ?? item : item);
 
   static CatalogRules _list(String path, bool full) {
     final link = full ? '.novel-title a' : 'h3.novel-title a';
@@ -182,18 +164,18 @@ final class _Numbered extends OptInSource {
         );
       }
     }
-    return following(doc, book, 0);
+    return following(doc, book, (url: book, index: 0, total: null));
   }
 
   @override
-  ChapterSlice following(Document doc, Uri book, int page) {
+  ChapterSlice following(Document doc, Uri book, ArchiveCursor cursor) {
     final root = full
         ? book.path.substring(0, book.path.length - 5)
         : book.path;
     final pattern = RegExp(r'^/chapter-([0-9]{1,9})-[^/]*$');
     final items = <Uri, ({int number, RemoteChapter item})>{};
     for (final link in doc.querySelectorAll(chapters.items)) {
-      final url = _url(link, book);
+      final url = this.link(link, book);
       if (url == null || !url.path.startsWith('$root/')) {
         continue;
       }
@@ -322,11 +304,12 @@ final class _TuNovela extends OptInSource {
   }
 
   @override
-  ChapterSlice following(Document doc, Uri book, int page) {
+  ChapterSlice following(Document doc, Uri book, ArchiveCursor current) {
+    final page = current.index;
     final entries = <Uri, RemoteChapter>{};
     final root = _page(book, page).path;
     for (final link in doc.querySelectorAll(chapters.items)) {
-      final url = _url(link, book);
+      final url = this.link(link, book);
       final name = link.text.trim();
       if (url == null ||
           url.path.startsWith(root) ||
@@ -339,7 +322,7 @@ final class _TuNovela extends OptInSource {
     final cursor = doc.querySelector('a.lcp_nextlink[href]');
     final next = cursor == null ? null : _page(book, page + 1);
     if (cursor != null &&
-        _url(cursor, _page(book, page))?.queryParameters['lcp_page0'] !=
+        link(cursor, _page(book, page))?.queryParameters['lcp_page0'] !=
             '${page + 1}') {
       throw const SourceFailure('Unexpected chapter page.');
     }

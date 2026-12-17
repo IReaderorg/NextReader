@@ -2,8 +2,7 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 import 'madara.dart';
-import 'opt_in.dart';
-import 'paged.dart';
+import 'archive.dart';
 import 'full.dart';
 import 'regional.dart';
 import 'public.dart';
@@ -14,17 +13,8 @@ import 'readwn.dart';
 
 /// Extract an inert candidate only from a reviewed site's designated field.
 Uri? listingCover(Source source, Element item, Uri page) {
-  if (source is OptInSource) {
-    final card = source.name == 'ReadNovelFull' ? item.parent ?? item : item;
-    return _image(source, page, card.querySelector(source.listImage), const [
-      'data-src',
-      'src',
-    ]);
-  }
-  if (source is PagedSource) {
-    return _image(source, page, item.querySelector(source.listImage), const [
-      'src',
-    ]);
+  if (source is ArchiveSource) {
+    return _image(source, page, source.thumbnail(item), source.imageFields);
   }
   if (source is FullSource) {
     return _image(source, page, item.querySelector(source.listImage), const [
@@ -73,18 +63,13 @@ Uri? listingCover(Source source, Element item, Uri page) {
 }
 
 Uri? detailCover(Source source, Document doc, Uri page) {
-  if (source is OptInSource) {
-    return _image(source, page, doc.querySelector(source.detailImage), const [
-      'data-src',
-      'src',
-      'content',
-    ]);
-  }
-  if (source is PagedSource) {
-    return _image(source, page, doc.querySelector(source.detailImage), const [
-      'src',
-      'content',
-    ]);
+  if (source is ArchiveSource) {
+    return _image(
+      source,
+      page,
+      doc.querySelector(source.detailImage),
+      source.imageFields,
+    );
   }
   if (source is FullSource) {
     return _image(source, page, doc.querySelector(source.detailImage), const [

@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 81 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 43 use the [additional text rules](#additional-text-editions) below. Four reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 84 entries, including eight flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 87 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 49 use the [additional text rules](#additional-text-editions) below. Four reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 78 entries, including eight flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -102,6 +102,12 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.readnovelfull.en` | 2.4 | `2528364313208007455` | `readnovelfull.com` | ReadNovelFull |
 | `ireader.tsundoku.pt` | 2.1 | `4543668598314739675` | `tsundoku.com.br` | Tsundoku |
 | `ireader.tunovelaligera.es` | 2.1 | `948400227371517555` | `tunovelaligera.com` | TuNovelaLigera |
+| `ireader.novel543.zh` | 2.1 | `4061570483653548699` | `www.novel543.com` | Novel543 |
+| `ireader.quanben.zh` | 2.1 | `4712328156844803272` | `www.quanben.io` | Quanben |
+| `ireader.shu69.zh` | 2.1 | `3737326052029995756` | `www.69shu.xyz` | Shu69 |
+| `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | `sunovels.com` | Sunovels |
+| `ireader.fenrir.en` | 2.11 | `1971001510155696709` | `fenrirealm.com` | Fenrir |
+| `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | `fenrirealm.com` | FenrirRealm |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -131,11 +137,18 @@ The installed rules ship with NextReader. A catalog entry must match the package
 - **Tsundoku** restricts search to novels. **TuNovelaLigera** reads numbered archive pages in sequence. Both retain the site's chapter order and require the same preference.
 - The decoder checks the publisher flag against separate allowlists for regular and opt-in editions. Changing or omitting the flag on a reviewed opt-in entry cannot activate it through the regular rules. The optional live verifier skips flagged editions entirely.
 
+- **Novel543** supports title or numeric work lookup and honors the directory's chapter sort. **Quanben** normalizes AMP links and sorts numeric chapter files within the selected work. Both remove navigation and advertising text before reading.
+- **Shu69** sends a single title field to its public search form. It refuses redirects from that form and follows same-origin chapter indexes only.
+
+- **Sunovels** supports Arabic title lookup, the default library and completed or new lists. It fetches at most 32 public chapter pages. It uses the site's visible text and metadata fields. Script-derived cover fallbacks are unavailable.
+
+- **Fenrir** and **FenrirRealm** share a public host. Their identities and search parameters stay distinct. Both exclude chapters marked locked, retain the volume path and sort by numeric volume and chapter. This corrects the older edition's alphabetical ordering of numbered chapters.
+
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
 ## Listing choices
 
-57 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
+61 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
 
 | Rules | Default | Other lists |
 | --- | --- | --- |
@@ -154,6 +167,9 @@ All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS 
 | NovelBin | Latest | Popular, rating, alphabetical |
 | ReadNovelFull | Latest | Trending, completed, popular |
 | Tsundoku | Latest | Alphabetical, popular |
+| Shu69 | Popular | Weekly popular, new, latest |
+| Sunovels | Latest | Completed, new |
+| Fenrir and FenrirRealm | Popular | Latest |
 
 The upstream Madara template maps New back to Latest and spells its rating value `raing`. Both choices are withheld until the upstream behavior can be verified.
 
@@ -183,8 +199,8 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.standardebooks.en` | 2.1 | `3721845692038715349` | Books | Preview |
 | `ireader.arabnovels.ar` | 2.2 | `7557029473695664746` | Individual | Preview |
 | `ireader.azorafly.ar` | 2.2 | `3640178312467147131` | Individual | Preview |
-| `ireader.fenrir.en` | 2.11 | `1971001510155696709` | Individual | Preview |
-| `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | Individual | Preview |
+| `ireader.fenrir.en` | 2.11 | `1971001510155696709` | Individual | Reviewed |
+| `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | Individual | Reviewed |
 | `ireader.fictionzone.en` | 2.3 | `6938628683888032691` | Individual | Preview |
 | `ireader.galaxynovels.ar` | 2.11 | `764266148474396018` | Individual | Preview |
 | `ireader.genesisstudio.en` | 2.2 | `8503963922947879196` | Individual | Preview |
@@ -203,7 +219,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.mvlempyr.en` | 2.1 | `1545118809145757900` | Individual | Preview |
 | `ireader.neobook.ru` | 2.1 | `6785142598411740077` | Individual | Preview |
 | `ireader.novebo.tu` | 2.2 | `33619062789468770` | Individual | Reviewed |
-| `ireader.novel543.zh` | 2.1 | `4061570483653548699` | Individual | Preview |
+| `ireader.novel543.zh` | 2.1 | `4061570483653548699` | Individual | Reviewed |
 | `ireader.novelarab.ar` | 2.3 | `3940288497625517554` | Individual | Preview |
 | `ireader.novelfire.en` | 2.23 | `7165539527173321330` | Individual | Preview |
 | `ireader.novelgecesi.tu` | 2.2 | `525740147206608797` | Individual | Reviewed |
@@ -214,7 +230,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.noveltime.ar` | 2.3 | `5671794839356442001` | Individual | Preview |
 | `ireader.novelupdates.en` | 2.5 | `1332093254752367666` | Individual | Preview |
 | `ireader.procomicpro.ar` | 2.1 | `4864989315006513282` | Individual | Preview |
-| `ireader.quanben.zh` | 2.1 | `4712328156844803272` | Individual | Preview |
+| `ireader.quanben.zh` | 2.1 | `4712328156844803272` | Individual | Reviewed |
 | `ireader.ranobes.en` | 2.12 | `7992304614005451099` | Individual | Preview |
 | `ireader.ranobes.ru` | 2.3 | `2142278276308964093` | Individual | Preview |
 | `ireader.realmnovel.ar` | 2.6 | `9155405429017944360` | Individual | Reviewed |
@@ -222,9 +238,9 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.riwyat.ar` | 2.14 | `3911602848528027929` | Individual | Preview |
 | `ireader.riwyatarab.ar` | 2.2 | `1682990838750578678` | Individual | Preview |
 | `ireader.seanovel.ar` | 2.3 | `7953088418839296694` | Individual | Preview |
-| `ireader.shu69.zh` | 2.1 | `3737326052029995756` | Individual | Preview |
+| `ireader.shu69.zh` | 2.1 | `3737326052029995756` | Individual | Reviewed |
 | `ireader.storyseedling.en` | 2.3 | `1923878708529299131` | Individual | Preview |
-| `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | Individual | Preview |
+| `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | Individual | Reviewed |
 | `ireader.syosetu.jp` | 2.3 | `1623191477460641191` | Individual | Preview |
 | `ireader.uaranobeclub.uk` | 2.1 | `5998737044107821420` | Individual | Preview |
 | `ireader.webnovel.en` | 2.2 | `2969574715769350777` | Individual | Preview |

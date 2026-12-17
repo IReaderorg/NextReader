@@ -8,6 +8,7 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'ports/madara.dart';
+import 'ports/chinese.dart';
 import 'ports/public.dart';
 import 'ports/site.dart';
 import 'ports/readwn.dart';
@@ -47,11 +48,26 @@ class SourceHttp {
 
   /// A reviewed site may submit one title. Only its read-only result can redirect.
   Future<String> postSearch(Source source, String query) async {
-    if (source is! ReadWnSource ||
-        query.trim().isEmpty ||
+    if (query.trim().isEmpty ||
         query.length > 512 ||
         RegExp(r'[\x00-\x1f\x7f]').hasMatch(query)) {
       throw const SourceFailure('Invalid title search.');
+    }
+    if (source is Shu69Source) {
+      return _request(
+        source.base.resolve('/search'),
+        source,
+        2 * 1024 * 1024,
+        _text,
+        form: (
+          fields: {'searchkey': query},
+          headers: const {},
+          allowSearchRedirect: false,
+        ),
+      );
+    }
+    if (source is! ReadWnSource) {
+      throw const SourceFailure('Unsupported search form.');
     }
     return _request(
       source.base.resolve(source.search!.url),
