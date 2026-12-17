@@ -215,7 +215,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   }
 
   List<Widget> _results(RepositoryReport report) {
-    final batch = report.batch;
+    final batch = widget.registry.visible(report.batch);
     final updates = const FindRepositoryUpdates()(
       report.pin.url,
       batch,
@@ -248,7 +248,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
         ),
       const SizedBox(height: Space.md),
       OutlinedButton(
-        onPressed: () => _open(report.pin, batch),
+        onPressed: () => _open(report.pin, report.batch),
         child: const Text('Review all sources'),
       ),
       const SizedBox(height: Space.md),

@@ -14,6 +14,11 @@ abstract interface class SourceRepository {
   Future<void> save(List<InstalledSource> entries);
 }
 
+abstract interface class SourceVisibilityStore {
+  Future<bool> loadShowAdult();
+  Future<void> saveShowAdult(bool value);
+}
+
 /// Share one snapshot between discovery and management. Publish a mutation
 /// only after storage confirms the complete replacement was saved.
 class SourceRegistry {
@@ -21,8 +26,60 @@ class SourceRegistry {
   final SourceRepository repository;
   final _changes = StreamController<void>.broadcast();
   Stream<void> get changes => _changes.stream;
-  List<InstalledSource> _entries = [];
+  List<InstalledSource> _all = const [];
+  List<InstalledSource> _entries = const [];
   List<InstalledSource> get entries => _entries;
+  bool _showAdult = false;
+  bool get showAdult => _showAdult;
+  Set<String> get scriptDigests => {
+    for (final entry in _all)
+      if (entry.source.script case final script?) script.sha256,
+  };
+
+  bool allows(ExtensionListing? entry) => showAdult || entry?.adult != true;
+
+  SourceBatch visible(SourceBatch batch) => showAdult
+      ? batch
+      : (
+          sources: batch.sources
+              .where((s) => allows(s.edition))
+              .toList(growable: false),
+          extensions: batch.extensions.where(allows).toList(growable: false),
+          rejected: batch.rejected,
+        );
+
+  void _publish(List<InstalledSource> entries) {
+    _all = List.unmodifiable(entries);
+    // Keep a stable identity between real mutations. The worker uses this
+    // snapshot to invalidate grants while a script is running.
+    _entries = List.unmodifiable(_all.where((e) => allows(e.source.edition)));
+  }
+
+  Future<void> setShowAdult(bool value) async {
+    await load();
+    if (_writing) {
+      throw const SourceFailure('Another source update is still in progress.');
+    }
+    if (value == showAdult) return;
+    _writing = true;
+    try {
+      if (repository case final SourceVisibilityStore prefs) {
+        await prefs.saveShowAdult(value);
+      }
+      _showAdult = value;
+      _publish([
+        for (final entry in _all)
+          if (entry.source.edition?.adult == true)
+            InstalledSource(entry.source, entry.repository, entry.enabled)
+          else
+            entry,
+      ]);
+      _changes.add(null);
+    } finally {
+      _writing = false;
+    }
+  }
+
   Future<void>? _loading;
   bool _writing = false;
 
@@ -30,7 +87,10 @@ class SourceRegistry {
 
   Future<void> _load() async {
     try {
-      _entries = List.unmodifiable(await repository.load());
+      if (repository case final SourceVisibilityStore prefs) {
+        _showAdult = await prefs.loadShowAdult();
+      }
+      _publish(await repository.load());
     } catch (_) {
       _loading = null;
       rethrow;
@@ -42,9 +102,19 @@ class SourceRegistry {
 
   Future<void> install(List<Source> sources, Uri? origin) async {
     await load();
-    final merged = {for (final entry in entries) entry.source.id: entry};
+    final merged = {for (final entry in _all) entry.source.id: entry};
     for (final source in sources) {
       final old = merged[source.id];
+      if (!allows(source.edition) || !allows(old?.source.edition)) {
+        throw const SourceFailure(
+          'This source is hidden in Security & privacy.',
+        );
+      }
+      if (old != null && old.source.edition?.adult != source.edition?.adult) {
+        throw const SourceFailure(
+          'Remove the previous edition before changing the content rating.',
+        );
+      }
       if (old != null) {
         if (old.source.edition?.packageName != source.edition?.packageName ||
             old.source.edition?.format != source.edition?.format) {
@@ -73,8 +143,8 @@ class SourceRegistry {
   Future<void> enable(String id, bool enabled) async {
     await load();
     await _write([
-      for (final e in entries)
-        if (e.source.id == id)
+      for (final e in _all)
+        if (e.source.id == id && allows(e.source.edition))
           InstalledSource(e.source, e.repository, enabled)
         else
           e,
@@ -83,7 +153,11 @@ class SourceRegistry {
 
   Future<void> remove(String id) async {
     await load();
-    await _write(entries.where((e) => e.source.id != id).toList());
+    await _write(
+      _all
+          .where((e) => e.source.id != id || !allows(e.source.edition))
+          .toList(),
+    );
   }
 
   Future<void> _write(List<InstalledSource> next) async {
@@ -93,7 +167,7 @@ class SourceRegistry {
     _writing = true;
     try {
       await repository.save(next);
-      _entries = List.unmodifiable(next);
+      _publish(next);
       _changes.add(null);
     } finally {
       _writing = false;

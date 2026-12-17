@@ -11,6 +11,13 @@ String message(Object? error) => switch (error) {
   _ => 'Couldn’t finish this action. Try again or check the source rules.',
 };
 
+String sourceSubtitle(Source source) => [
+  source.base.host,
+  source.language,
+  'v${source.versionLabel}',
+  if (source.edition?.adult == true) '18+',
+].join(' · ');
+
 class SourceMessage extends StatelessWidget {
   const SourceMessage(
     this.text, {

@@ -36,6 +36,7 @@ final sourceCovers = SourceCovers(
   (source, uri) => _http.getImage(uri, source: source),
 );
 final Catalog catalog = SourceCatalog(
+  registry: sourceRegistry,
   html: HtmlCatalog(
     load: _http.get,
     onCover: sourceCovers.remember,

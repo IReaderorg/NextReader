@@ -223,9 +223,7 @@ class _SourcesPageState extends State<SourcesPage> {
         return ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(source.name),
-          subtitle: Text(
-            '${source.base.host} · ${source.language} · v${source.versionLabel}',
-          ),
+          subtitle: Text(sourceSubtitle(source)),
           leading: Icon(
             discover ? Icons.public_rounded : Icons.extension_outlined,
             color: theme.colorScheme.primary,

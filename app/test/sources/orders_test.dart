@@ -7,7 +7,10 @@ import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/source_catalog.dart';
 import 'package:nextreader/features/sources/domain/use_cases.dart';
 
+import 'package:nextreader/features/sources/domain/registry.dart';
+
 import 'fixtures.dart';
+import 'registry.dart' show MemoryStore;
 
 Source edition() {
   final s = decodeSources(sourceJson).sources.single;
@@ -65,11 +68,37 @@ class OrderedShelf implements OrderedCatalog {
 }
 
 void main() {
+  test('a pending page cannot return content after revocation or start a second request', () async {
+    final source = edition();
+    final registry = SourceRegistry(MemoryStore());
+    await registry.install([source], null);
+    final html = OrderedShelf()..hold = Completer<void>();
+    final catalog = SourceCatalog(
+      html: html,
+      scripts: OrderedShelf(),
+      registry: registry,
+    );
+    final pending = catalog.browseOrdered(source, SourceOrder.popular, 1);
+    await Future<void>.delayed(Duration.zero);
+    expect(html.calls, ['popular 1']);
+    await registry.enable(source.id, false);
+    html.hold!.complete();
+    await expectLater(pending, throwsA(isA<SourceFailure>()));
+    await expectLater(
+      catalog.browse(source, 'query', 1),
+      throwsA(isA<SourceFailure>()),
+    );
+    expect(html.calls, ['popular 1']);
+  });
   test('only verified listings reach the selected adapter, and orders never leak into search', () async {
     final source = edition();
     final html = OrderedShelf();
     final scripts = OrderedShelf();
-    final find = FindBooks(SourceCatalog(html: html, scripts: scripts));
+    final registry = SourceRegistry(MemoryStore());
+    await registry.install([source], null);
+    final find = FindBooks(
+      SourceCatalog(html: html, scripts: scripts, registry: registry),
+    );
     expect(
       (await find(
         [source],

@@ -29,6 +29,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     (Object _) => false,
   );
   Preview? _preview;
+  bool _hidden = false;
   final _selection = <String>{};
   bool _busy = false;
   String? _error;
@@ -46,10 +47,14 @@ class _AddSourcePageState extends State<AddSourcePage> {
   }
 
   void _select(Preview result) {
-    _preview = result;
+    final visible = installer.registry.visible(result.batch);
+    _preview = (batch: visible, origin: result.origin);
+    _hidden =
+        visible.sources.length < result.batch.sources.length ||
+        visible.extensions.length < result.batch.extensions.length;
     _selection.clear();
-    if (result.batch.sources.length == 1) {
-      _selection.add(result.batch.sources.first.id);
+    if (visible.sources.length == 1) {
+      _selection.add(visible.sources.single.id);
     }
   }
 
@@ -68,6 +73,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     try {
       final text = file ? await pickSource() : _input.text;
       if (text == null || !mounted) return;
+      await installer.registry.load();
       final result = await previewSource(text);
       if (!mounted) return;
       _select(result);
@@ -97,7 +103,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
       final selection = preview.batch.sources
           .where((s) => _selection.contains(s.id))
           .toList();
-      await sourceRegistry.install(selection, preview.origin);
+      await installer.registry.install(selection, preview.origin);
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
@@ -172,7 +178,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
                     ),
                     const SizedBox(height: Space.page),
                     Text(
-                      'Review fetches the selected index. You can install supported IReader sources, NextReader rules and CSS-based Legado sources. LNReader is preview only.',
+                      'Review the index before installing. Supported IReader editions and JSON rules are ready to use. JavaScript extensions require a separate review on Android or Windows.',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -183,6 +189,10 @@ class _AddSourcePageState extends State<AddSourcePage> {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: Space.sm),
+                    if (_hidden)
+                      const Text(
+                        '18+ sources are hidden. You can change this in Security & Privacy.',
+                      ),
                     if (preview.batch.sources.any((s) => s.edition != null))
                       const Text(
                         'Supported IReader sources use built-in reading rules. No APK or JAR is downloaded. Sites receive requests when you browse.',
@@ -245,7 +255,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
   }
 
   Widget _choice(Source source) {
-    final old = sourceRegistry.find(source.id);
+    final old = installer.registry.find(source.id);
     final action = old == null
         ? ''
         : old.source.version < source.version
@@ -255,9 +265,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
       contentPadding: EdgeInsets.zero,
       value: _selection.contains(source.id),
       title: Text(source.name),
-      subtitle: Text(
-        '${source.base.host} · ${source.language} · v${source.versionLabel}$action',
-      ),
+      subtitle: Text('${sourceSubtitle(source)}$action'),
       onChanged: _busy
           ? null
           : (value) => setState(() {

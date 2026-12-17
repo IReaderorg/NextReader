@@ -125,7 +125,11 @@ void extensionTests() {
           readScript: files.readScript,
         );
         addTearDown(scripts.dispose);
-        final catalog = SourceCatalog(html: _NeverHtml(), scripts: scripts);
+        final catalog = SourceCatalog(
+          html: _NeverHtml(),
+          scripts: scripts,
+          registry: registry,
+        );
         final found = await FindBooks(catalog)([source], 'Waves', 1);
         expect(found.errors, isEmpty);
         expect(calls.single.toString(), 'https://catalog.example.org/lookup');

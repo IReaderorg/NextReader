@@ -43,6 +43,12 @@ class InstallScript {
   final Future<bool> Function() available;
   bool _writing = false;
 
+  void _checkRating(ExtensionListing listing) {
+    if (!registry.allows(listing)) {
+      throw const SourceFailure('This source is hidden in Security & privacy.');
+    }
+  }
+
   Future<ScriptReview> review(ExtensionListing listing, Uri? repository) async {
     final Uri url;
     try {
@@ -53,6 +59,7 @@ class InstallScript {
       );
     }
     await registry.load();
+    _checkRating(listing);
     final old = registry.find(listing.id);
     if (old != null &&
         (old.repository != repository ||
@@ -68,12 +75,14 @@ class InstallScript {
         'The isolated extension worker is unavailable on this device.',
       );
     }
+    _checkRating(listing);
     final bytes = Uint8List.fromList(await files.fetch(url))
         .asUnmodifiableView();
     if (bytes.isEmpty || bytes.length > ScriptIdentity.maxBytes) {
       throw const SourceFailure('Invalid extension file size.');
     }
     final hash = await digest(bytes);
+    _checkRating(listing);
     return ScriptReview._(listing, repository, url, hash, old, bytes);
   }
 
@@ -95,6 +104,7 @@ class InstallScript {
   }
 
   void _recheck(ScriptReview review) {
+    _checkRating(review.listing);
     if (!identical(registry.find(review.listing.id), review.previous)) {
       throw const SourceFailure('The source changed. Review it again.');
     }
@@ -161,10 +171,7 @@ class InstallScript {
 
   Future<void> _collect() async {
     try {
-      await files.collect({
-        for (final item in registry.entries)
-          if (item.source.script case final script?) script.sha256,
-      });
+      await files.collect(registry.scriptDigests);
     } catch (_) {
       // A failure to remove an unreferenced cache entry cannot undo a
       // completed registry change. Retry on the next installation or removal.

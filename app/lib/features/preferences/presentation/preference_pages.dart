@@ -8,6 +8,8 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/domain/library.dart';
+import '../../downloads/download_services.dart';
+import '../../sources/presentation/source_visibility_tile.dart';
 import '../../library/presentation/collections_sheet.dart';
 import 'library_display.dart';
 import 'reader_controls.dart';
@@ -229,6 +231,12 @@ Future<void> showPrivacyPreferences(
             onChanged: (v) =>
                 savePreference(context, () => settings.update(trackReading: v)),
           ),
+          if (context
+                  .getInheritedWidgetOfExactType<DownloadScope>()
+                  ?.downloads
+                  .registry
+              case final registry?)
+            SourceVisibilityTile(registry: registry),
         ],
       ),
     ];
