@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
 
+enum ShelfLayout { compact, comfortable, cover, list }
+
 class ReadingPreferences extends ChangeNotifier {
   ReadingPreferences(this._store);
   final SharedPreferences? _store;
@@ -13,16 +15,30 @@ class ReadingPreferences extends ChangeNotifier {
   );
   Palette _palette = Palette.system;
   late double size = _store?.getDouble('size') ?? 20;
-  late double leading = _store?.getDouble('leading') ?? 1.7;
+  late double leading = _store?.getDouble('leading') ?? 1.55;
+  double get sideMargin => size.clamp(12, 32);
+  double get verticalMargin => (size * .8).roundToDouble().clamp(8, 24);
+  double get paragraphSpace => (size / 2).floorToDouble().clamp(4, 24);
+  late bool incognito = _store?.getBool('incognito') ?? false;
   late bool serif = _store?.getBool('serif') ?? true;
-  late bool grid = _store?.getBool('grid') ?? true;
+  late ShelfLayout layout = ShelfLayout.values.firstWhere(
+    (v) => v.name == _store?.getString('layout'),
+    orElse: () => _store?.getBool('grid') == false
+        ? ShelfLayout.list
+        : ShelfLayout.compact,
+  );
+  bool get grid => layout != ShelfLayout.list;
+  late int columns = (_store?.getInt('columns') ?? 0).clamp(0, 8);
 
   Future<void> update({
     Palette? palette,
     double? size,
     double? leading,
     bool? serif,
+    bool? incognito,
     bool? grid,
+    ShelfLayout? layout,
+    int? columns,
   }) async {
     final store = _store;
     final writes = <Future<bool>>[];
@@ -38,13 +54,22 @@ class ReadingPreferences extends ChangeNotifier {
       this.leading = leading;
       if (store != null) writes.add(store.setDouble('leading', leading));
     }
+    if (incognito != null) {
+      this.incognito = incognito;
+      if (store != null) writes.add(store.setBool('incognito', incognito));
+    }
     if (serif != null) {
       this.serif = serif;
       if (store != null) writes.add(store.setBool('serif', serif));
     }
-    if (grid != null) {
-      this.grid = grid;
-      if (store != null) writes.add(store.setBool('grid', grid));
+    if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;
+    if (layout != null) {
+      this.layout = layout;
+      if (store != null) writes.add(store.setString('layout', layout.name));
+    }
+    if (columns != null) {
+      this.columns = columns.clamp(0, 8);
+      if (store != null) writes.add(store.setInt('columns', this.columns));
     }
     notifyListeners();
     await Future.wait(writes);
@@ -129,6 +154,8 @@ extension ReaderTypography on ReadingPreferences {
   TextStyle get prose => TextStyle(
     fontFamily: serif ? 'Lora' : null,
     fontSize: size,
-    height: leading,
+    height: (size * leading).round() / size,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0,
   );
 }

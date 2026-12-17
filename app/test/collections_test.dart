@@ -1,0 +1,41 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/app.dart';
+import 'package:nextreader/preview.dart';
+
+void main() {
+  testWidgets(
+    'create a collection from a book, filter, and remove the collection safely',
+    (tester) async {
+      final library = PreviewLibrary();
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wild Orchard').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Organize book'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Travel');
+      await tester.tap(find.byTooltip('Create category'));
+      await tester.pumpAndSettle();
+      expect(find.text('Travel'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Categories'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Travel').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Wild Orchard'), findsWidgets);
+      expect(find.text('The Night Ferry'), findsNothing);
+      await tester.tap(find.byTooltip('Categories'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete category'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect((await library.collections()), isEmpty);
+      expect((await library.books()).length, 3);
+    },
+  );
+}

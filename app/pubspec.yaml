@@ -30,8 +30,18 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    - assets/fonts/roboto_license.txt
+    - assets/licenses/iris/NOTICE.txt
+    - assets/licenses/iris/LICENSE.txt
     - assets/mark.png
   fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/roboto-regular.ttf
+        - asset: assets/fonts/roboto-medium.ttf
+          weight: 500
+        - asset: assets/fonts/roboto-bold.ttf
+          weight: 700
     - family: Lora
       fonts:
         - asset: assets/fonts/Lora.ttf

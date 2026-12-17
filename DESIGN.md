@@ -1,15 +1,18 @@
-# A reading room built around the current book
+# IReader interface parity
 
-Use a warm paper canvas (#F8F5EE), ink (#202522) and pine accent (#17624E). Use dark charcoal (#151917) and warm white (#F3EEE3) at night. Reserve cover-derived color for artwork backgrounds. Pair an expressive serif for titles with a restrained sans for controls and user-selected reading fonts. Check contrast after scaling and theming.
+Match the active IReader screens and preference defaults at the revision in [BASELINE](BASELINE). Retain the approved folded N and the NextReader name. A shared Flutter control owns each repeated behavior. Use native keyboard, accessibility and touch handling. Do not ship an inactive destination to imitate a screenshot.
 
-## First prototype
+| Reference in IReader | NextReader owner | Intended match |
+| --- | --- | --- |
+| AppThemeViewModel, FontManager, AppTypography, Tachiyomi | app/lib/design/theme.dart | Default Roboto controls, Material type weights and line heights, blue #0057CE on #FDFBFF, light blue #AEC6FF on #1B1B1E, OLED and E-Ink |
+| MainStarterScreen, ModernBottomNavigation, HomeTitle | app/lib/design/navigation.dart | Library, Updates, History, Sources, More, 24 dp icons, 56 dp targets and a compact tablet rail |
+| ReadingEmptyState | app/lib/design/open_book.dart and controls.dart | Reusable 200 × 144 open book, optional section badge, title and actions |
+| LibraryScreenTopBar, LibraryPager, BookImage, LibraryBadges | app/lib/features/library/presentation | Search, filters, category pages, compact grid, comfortable grid, covers, list, unread and downloaded counts |
+| LayoutComposables and LibraryPreferences | app/lib/design/theme.dart and settings.dart | Two columns on phones, adaptive 152 dp wide grid, 14 dp side gutters, 12 dp column gap and 14 dp row gap |
+| ReaderTextDefaults | app/lib/settings.dart | Lora 20, 31 dp line height, regular weight, 20 dp horizontal and 16 dp vertical margins |
 
-- **Library.** Open on the last book, with its cover beside a chapter excerpt and a single Resume action. A thin progress rule separates it from a dense, resizable shelf. Let readers switch to compact rows and sort or filter without losing scroll position. Empty shelves offer Import book and Add source.
-- **Discover.** Give Sources a permanent destination. Show repository origin, permissions, version and update status before installation. Keep source failures local to that source. Offer retry, alternate source and offline copies.
-- **Book.** Use a cover-led title spread, readable synopsis and searchable chapter index. Display download state inline. Preserve chapter selection through sorting and bulk actions.
-- **Read.** Let text fill the screen within an adjustable measure. Tap to reveal progress, typography and Listen. Keep the spoken paragraph visible without stealing manual scrolling. Provide an explicit return to narration. Anchor by chapter and text position across resize and font changes.
-- **Listen.** Collapse playback to a dock that follows navigation. Expand to a transcript, voice, speed, queue and sleep timer. Reflect the native session immediately on return.
+The browser fixture is a rapid visual check. Review the same flow in an empty real library and a populated one. Check 320 and 390 dp phones, landscape and tablet widths, text scaling, keyboard focus, dark, OLED, E-Ink, animations disabled and RTL. Preserve category selection, scroll position, open chapter and player state. Verify new parity work against the original source and a rendered build before marking it complete.
 
-Phones use Library, Discover, Sources and Activity tabs with settings in the profile menu. Wide windows use a rail, keyboard search, focus-visible shortcuts and a resizable detail pane. Collapse panes by available width. Preserve selection across layout changes. Mirror navigation for RTL while respecting book language.
+## Changes still under review
 
-Prototype compact phone, landscape, tablet and desktop with light, dark, OLED, E-Ink, 200% text and RTL fixtures. Test TalkBack, keyboard navigation and reduced motion. Use short cover transitions only when enabled. E-Ink removes gradients and motion and offers explicit page turns. Include loading, empty, offline, broken-source and permission-denied states in screenshot tests.
+Use [PARITY](PARITY.md) for remaining behaviors. Chapter menus, settings groups, repository management, reading gestures and account screens still need review against their active IReader routes. Only mark a screen complete after its content, errors, accessibility and actions have been tested.

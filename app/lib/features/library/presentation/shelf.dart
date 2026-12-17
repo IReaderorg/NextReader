@@ -1,322 +1,392 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../domain/library.dart';
-import 'book_cover.dart';
+import 'activity_page.dart';
+import 'collections_sheet.dart';
+import 'library_options.dart';
+import 'shelf_tile.dart';
+
+typedef _Group = ({Collection category, Set<int>? members});
+
+enum _Action { importFile, random, refresh, categories }
 
 class LibraryShelf extends StatefulWidget {
   const LibraryShelf({
     super.key,
     required this.library,
     required this.books,
-    required this.history,
     required this.settings,
     required this.open,
     required this.onImport,
+    required this.onRefresh,
     required this.onSources,
   });
   final LibraryRepository library;
   final List<Book> books;
-  final bool history;
   final ReadingPreferences settings;
-  final ValueChanged<Book> open;
-  final VoidCallback onImport;
-  final VoidCallback onSources;
+  final OpenChapter open;
+  final VoidCallback onImport, onRefresh, onSources;
   @override
   State<LibraryShelf> createState() => _LibraryShelfState();
 }
 
 class _LibraryShelfState extends State<LibraryShelf> {
+  bool searching = false;
   String query = '';
-  ShelfFilter filter = ShelfFilter.all;
-  Order order = Order.recent;
-  static const select = SelectBooks();
+  LibraryOptions options = (filter: ShelfFilter.all, order: Order.recent);
+  int categoryId = 0;
+  late Future<List<_Group>> groups = _loadGroups();
+
+  @override
+  void didUpdateWidget(LibraryShelf old) {
+    super.didUpdateWidget(old);
+    if (widget.books != old.books || widget.library != old.library) {
+      groups = _loadGroups();
+    }
+  }
+
+  Future<List<_Group>> _loadGroups() async {
+    final repo = widget.library;
+    final rows = await repo.collections();
+    return [
+      (category: Collection.all, members: null),
+      for (final row in rows)
+        (category: row, members: await repo.members(row.id)),
+    ];
+  }
+
+  Future<void> _categories({int? bookId}) async {
+    final selected = await sheet<Collection>(
+      context,
+      CollectionsSheet(library: widget.library, bookId: bookId),
+    );
+    if (!mounted) return;
+    setState(() {
+      if (selected != null) categoryId = selected.id;
+      groups = _loadGroups();
+    });
+  }
+
+  Future<void> _filter() async {
+    final result = await sheet<LibraryOptions>(
+      context,
+      LibraryOptionsSheet(options: options, settings: widget.settings),
+    );
+    if (result != null && mounted) setState(() => options = result);
+  }
+
+  void _action(_Action action) {
+    switch (action) {
+      case _Action.importFile:
+        widget.onImport();
+      case _Action.categories:
+        _categories();
+      case _Action.refresh:
+        widget.onRefresh();
+      case _Action.random:
+        if (widget.books.isNotEmpty) {
+          widget.open(
+            widget.books[math.Random().nextInt(widget.books.length)],
+            null,
+          );
+        }
+    }
+  }
+
+  void _closeSearch() => setState(() {
+    query = '';
+    searching = false;
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final history = widget.history;
-    final all = history ? widget.books.where((b) => b.started) : widget.books;
-    if (all.isEmpty) {
-      return history
-          ? const EmptyPanel(
-              title: 'No history yet',
-              message: 'The books you open will appear here.',
-              icon: Icons.history_rounded,
-            )
-          : EmptyPanel(
-              title: 'Your library',
-              message: 'Bring your own EPUB or text files, or find a story through a source.',
-              action: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FilledButton.icon(
-                    onPressed: widget.onImport,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Import book'),
+    final items = const SelectBooks()(
+      widget.books,
+      query: query,
+      filter: options.filter,
+      order: options.order,
+    );
+    return PopScope(
+      canPop: !searching,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _closeSearch();
+      },
+      child: Column(
+        children: [
+          HomeToolbar(
+            'Library',
+            hint: 'Search library',
+            onSearch: (v) => setState(() => query = v),
+            onClose: searching ? _closeSearch : null,
+            actions: [
+              if (widget.settings.incognito)
+                const Tooltip(
+                  message: 'Incognito mode',
+                  child: Icon(Icons.visibility_off_outlined, size: 18),
+                ),
+              IconButton(
+                tooltip: 'Filter',
+                onPressed: _filter,
+                icon: Icon(
+                  Icons.tune_rounded,
+                  color: options.filter == ShelfFilter.all
+                      ? null
+                      : theme.colorScheme.primary,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Search library',
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => setState(() => searching = true),
+              ),
+              PopupMenuButton<_Action>(
+                tooltip: 'More options',
+                onSelected: _action,
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: _Action.importFile,
+                    child: Text('Import a file'),
                   ),
-                  const SizedBox(height: Space.sm),
-                  TextButton(
-                    onPressed: widget.onSources,
-                    child: const Text('Explore sources'),
+                  const PopupMenuItem(
+                    value: _Action.categories,
+                    child: Text('Categories'),
+                  ),
+                  if (widget.books.isNotEmpty)
+                    const PopupMenuItem(
+                      value: _Action.random,
+                      child: Text('Open random book'),
+                    ),
+                  const PopupMenuItem(
+                    value: _Action.refresh,
+                    child: Text('Refresh'),
                   ),
                 ],
               ),
-            );
-    }
-    final visible = select(all, query: query, filter: filter, order: order);
-    final resume = select(all, filter: ShelfFilter.reading).firstOrNull;
-    final grid =
-        !history &&
-        widget.settings.grid &&
-        MediaQuery.textScalerOf(context).scale(16) < 23;
-    return CustomScrollView(
-      key: PageStorageKey(history ? 'history' : 'library'),
-      slivers: [
-        if (!history &&
-            resume != null &&
-            query.isEmpty &&
-            filter == ShelfFilter.all)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.page,
-                Space.sm,
-                Space.page,
-                Space.xl,
-              ),
-              child: Material(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: Space.card,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => widget.open(resume),
-                  child: Padding(
-                    padding: const EdgeInsets.all(Space.lg),
-                    child: Row(
-                      children: [
-                        BookCover(
-                          book: resume,
-                          library: widget.library,
-                          width: 78,
-                        ),
-                        const SizedBox(width: Space.lg),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Continue reading',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                              const SizedBox(height: Space.sm),
-                              Text(
-                                resume.title,
-                                style: theme.textTheme.titleLarge,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: Space.md),
-                              LinearProgressIndicator(
-                                value: resume.fraction,
-                                borderRadius: Space.control,
-                              ),
-                              const SizedBox(height: Space.xs),
-                              Text(
-                                'Chapter ${resume.chapter + 1} of ${resume.count}  ·  ${(resume.fraction * 100).round()}%',
-                                style: theme.textTheme.labelMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            ],
           ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: Space.gutter,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search_rounded),
-                          hintText: 'Title or author',
-                          isDense: true,
-                        ),
-                        onChanged: (v) => setState(() => query = v),
-                      ),
-                    ),
-                    if (!history) ...[
-                      PopupMenuButton<Order>(
-                        tooltip: 'Sort library',
-                        icon: const Icon(Icons.sort_rounded),
-                        initialValue: order,
-                        onSelected: (v) => setState(() => order = v),
-                        itemBuilder: (_) => [
-                          for (final option in Order.values)
-                            PopupMenuItem(
-                              value: option,
-                              child: Text(switch (option) {
-                                Order.title => 'Title',
-                                Order.recent => 'Recently read',
-                                Order.author => 'Author',
-                                Order.progress => 'Progress',
-                              }),
-                            ),
-                        ],
-                      ),
-                      IconButton(
-                        tooltip: grid ? 'List view' : 'Grid view',
-                        icon: Icon(
-                          grid
-                              ? Icons.view_list_outlined
-                              : Icons.grid_view_outlined,
-                        ),
-                        onPressed: () =>
-                            widget.settings.update(grid: !widget.settings.grid),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: Space.md),
-                if (!history)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final choice in ShelfFilter.values)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              end: Space.sm,
-                            ),
-                            child: ChoiceChip(
-                              showCheckmark: false,
-                              label: Text(switch (choice) {
-                                ShelfFilter.all => 'All  ${all.length}',
-                                ShelfFilter.favorites => 'Favorites',
-                                ShelfFilter.reading => 'Reading',
-                                ShelfFilter.unread => 'Unread',
-                                ShelfFilter.finished => 'Finished',
-                              }),
-                              selected: choice == filter,
-                              onSelected: (_) =>
-                                  setState(() => filter = choice),
-                            ),
+          Expanded(
+            child: searching
+                ? _books(items, 0)
+                : FutureBuilder<List<_Group>>(
+                    future: groups,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return EmptyPanel(
+                          title: 'Categories unavailable',
+                          message: 'Could not load your categories.',
+                          action: TextButton(
+                            onPressed: () => setState(() {
+                              groups = _loadGroups();
+                            }),
+                            child: const Text('Retry'),
                           ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: Space.lg),
-              ],
-            ),
-          ),
-        ),
-        if (visible.isEmpty)
-          const SliverToBoxAdapter(
-            child: Center(child: Text('No matching books')),
-          )
-        else if (grid)
-          SliverPadding(
-            padding: Space.gutter,
-            sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 180,
-                mainAxisSpacing: Space.lg,
-                crossAxisSpacing: Space.md,
-                childAspectRatio: .53,
-              ),
-              itemCount: visible.length,
-              itemBuilder: (context, i) {
-                final b = visible[i];
-                return LayoutBuilder(
-                  builder: (context, box) => InkWell(
-                    borderRadius: Space.control,
-                    onTap: () => widget.open(b),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        BookCover(
-                          book: b,
-                          library: widget.library,
-                          width: box.maxWidth,
-                        ),
-                        const SizedBox(height: Space.sm),
-                        Expanded(
-                          child: Text(
-                            b.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          )
-        else
-          SliverList.builder(
-            itemCount: visible.length,
-            itemBuilder: (context, i) {
-              final b = visible[i];
-              return InkWell(
-                onTap: () => widget.open(b),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Space.page,
-                    vertical: Space.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      BookCover(book: b, library: widget.library, width: 60),
-                      const SizedBox(width: Space.lg),
-                      Expanded(
+                        );
+                      }
+                      final rows = snapshot.data;
+                      if (rows == null) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final initial = math.max(
+                        0,
+                        rows.indexWhere((row) => row.category.id == categoryId),
+                      );
+                      final pages = [
+                        for (final group in rows)
+                          group.members == null
+                              ? items
+                              : items
+                                    .where((b) => group.members!.contains(b.id))
+                                    .toList(),
+                      ];
+                      return DefaultTabController(
+                        key: ValueKey((rows.length, initial)),
+                        length: rows.length,
+                        initialIndex: initial,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              b.title,
-                              style: theme.textTheme.titleMedium,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TabBar(
+                                    isScrollable: true,
+                                    tabAlignment: TabAlignment.start,
+                                    dividerColor: Colors.transparent,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    labelPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    labelStyle: theme.textTheme.labelLarge
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                    unselectedLabelStyle:
+                                        theme.textTheme.labelLarge,
+                                    indicatorSize: TabBarIndicatorSize.label,
+                                    indicatorWeight: 3,
+                                    onTap: (i) =>
+                                        categoryId = rows[i].category.id,
+                                    tabs: [
+                                      for (final (i, row) in rows.indexed)
+                                        Tab(
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 205,
+                                                    ),
+                                                child: Text(
+                                                  row.category.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              CountBadge(pages[i].length),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Categories',
+                                  onPressed: () => _categories(),
+                                  icon: const Icon(
+                                    Icons.category_outlined,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
                             ),
-                            if (b.author.isNotEmpty)
-                              Text(b.author, style: theme.textTheme.bodyMedium),
-                            Text(
-                              '${(b.fraction * 100).round()}% · Chapter ${b.chapter + 1} of ${b.count}',
-                              style: theme.textTheme.bodySmall,
+                            Expanded(
+                              child: TabBarView(
+                                children: [
+                                  for (final (i, list) in pages.indexed)
+                                    _books(list, rows[i].category.id),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      if (b.favorite)
-                        Icon(
-                          Icons.favorite_rounded,
-                          color: theme.colorScheme.primary,
-                          size: 18,
-                        ),
-                      const Icon(Icons.chevron_right_rounded),
-                    ],
+                      );
+                    },
                   ),
-                ),
-              );
-            },
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 96)),
-      ],
+        ],
+      ),
+    );
+  }
+
+  Widget _books(List<Book> books, int page) {
+    if (books.isEmpty) {
+      final filtered = options.filter != ShelfFilter.all || searching;
+      return EmptyPanel(
+        icon: filtered ? Icons.search_off_rounded : null,
+        title: filtered
+            ? 'No matches found'
+            : page == 0
+            ? 'Your library is empty'
+            : 'This category is empty',
+        message: filtered ? 'Try another search or change your filters.' : 'Browse sources to find a book, or import an EPUB or PDF from your device.',
+        action: filtered
+            ? FilledButton.icon(
+                onPressed: searching ? _closeSearch : _filter,
+                icon: const Icon(Icons.filter_list_rounded),
+                label: Text(searching ? 'Close search' : 'Filter'),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton.icon(
+                    onPressed: widget.onSources,
+                    icon: const Icon(Icons.explore_rounded, size: 20),
+                    label: const Text('Browse sources'),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    onPressed: widget.onImport,
+                    icon: const Icon(Icons.folder_open_rounded, size: 20),
+                    label: const Text('Import a file'),
+                  ),
+                ],
+              ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final layout = scaler.scale(14) > 20
+            ? ShelfLayout.list
+            : widget.settings.layout;
+        final spacing = Space.shelfGap;
+        final area = box.maxWidth - 2 * Space.shelfMargin;
+        final auto = box.maxWidth < 600
+            ? 2
+            : ((area + spacing) / (152 + spacing)).floor();
+        final desired = widget.settings.columns;
+        final columns = (desired == 0 ? auto : desired).clamp(
+          1,
+          math.max(1, ((area + spacing) / (112 + spacing)).floor()),
+        );
+        final width = (area - (columns - 1) * spacing) / columns;
+        final caption = layout == ShelfLayout.comfortable
+            ? 10 + scaler.scale(56)
+            : 0;
+        Widget tile(BuildContext context, int i) {
+          final b = books[i];
+          return ShelfTile(
+            key: ValueKey(b.id),
+            book: b,
+            library: widget.library,
+            layout: layout,
+            open: () => widget.open(b, null),
+            resume: () => widget.open(b, b.chapter),
+            onLongPress: () => _categories(bookId: b.id),
+          );
+        }
+
+        final storage = PageStorageKey(('library', page, layout, searching));
+        return RefreshIndicator(
+          onRefresh: () async {
+            widget.onRefresh();
+          },
+          child: layout == ShelfLayout.list
+              ? ListView.builder(
+                  key: storage,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  itemCount: books.length,
+                  itemBuilder: tile,
+                )
+              : GridView.builder(
+                  key: storage,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.shelfMargin,
+                    10,
+                    Space.shelfMargin,
+                    12,
+                  ),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns.toInt(),
+                    mainAxisSpacing: Space.shelfRow,
+                    crossAxisSpacing: spacing,
+                    mainAxisExtent: width * Space.coverRatio + caption,
+                  ),
+                  itemCount: books.length,
+                  itemBuilder: tile,
+                ),
+        );
+      },
     );
   }
 }

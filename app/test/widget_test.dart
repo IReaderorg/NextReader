@@ -14,7 +14,7 @@ void main() {
       await tester.pumpWidget(NextReader(library: library));
       await tester.pumpAndSettle();
       expect(find.text('The Night Ferry'), findsNothing);
-      await tester.tap(find.text('Import book'));
+      await tester.tap(find.text('Import a file'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('The Night Ferry').first);
       await tester.pumpAndSettle();

@@ -4,6 +4,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'design/chapter_body.dart';
 import 'design/controls.dart';
 import 'design/theme.dart';
+import 'design/navigation.dart';
+import 'features/library/presentation/activity_page.dart';
+import 'features/reader/presentation/reader_page.dart';
+import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
 import 'features/library/presentation/book_page.dart';
 import 'features/library/presentation/shelf.dart';
@@ -53,18 +57,6 @@ class _NextReaderState extends State<NextReader> {
   );
 }
 
-enum _Tab {
-  library('Library', Icons.local_library_outlined, Icons.local_library_rounded),
-  discover('Discover', Icons.explore_outlined, Icons.explore_rounded),
-  sources('Sources', Icons.extension_outlined, Icons.extension_rounded),
-  history('History', Icons.history_rounded, Icons.history_rounded);
-
-  const _Tab(this.title, this.icon, this.active);
-  final String title;
-  final IconData icon;
-  final IconData active;
-}
-
 class _Home extends StatefulWidget {
   const _Home({required this.library, required this.settings});
   final LibraryRepository library;
@@ -74,12 +66,18 @@ class _Home extends StatefulWidget {
 }
 
 class _HomeState extends State<_Home> {
-  _Tab tab = _Tab.library;
+  ReaderTab tab = ReaderTab.library;
   late Future<List<Book>> shelf = widget.library.books();
   bool importing = false;
 
-  void _select(int index) => setState(() => tab = _Tab.values[index]);
-  void _refresh() => setState(() => shelf = widget.library.books());
+  void _select(ReaderTab item) => setState(() => tab = item);
+  void _refresh() {
+    if (!mounted) return;
+    final reading = widget.library.books();
+    setState(() {
+      shelf = reading;
+    });
+  }
 
   Future<void> _import() async {
     if (importing) return;
@@ -90,11 +88,11 @@ class _HomeState extends State<_Home> {
         _refresh();
         notify(context, '“${book.title}” is in your library.');
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         notify(
           context,
-          error is String ? error : 'Couldn’t import this file. Choose a readable EPUB or UTF-8 text file.',
+          'Couldn’t import this file. Choose a readable EPUB, UTF-8 text file, or a text-based PDF up to 32 MiB.',
         );
       }
     } finally {
@@ -111,23 +109,63 @@ class _HomeState extends State<_Home> {
     if (mounted) _refresh();
   }
 
-  Future<void> _open(Book book) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BookPage(
-          book: book,
-          library: widget.library,
-          settings: widget.settings,
+  Future<void> _open(Book book, [int? chapter]) async {
+    if (chapter == null) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => BookPage(
+            book: book,
+            library: widget.library,
+            settings: widget.settings,
+          ),
         ),
-      ),
-    );
+      );
+    } else {
+      await openChapter(
+        context,
+        book: book,
+        library: widget.library,
+        settings: widget.settings,
+        index: chapter,
+      );
+    }
     if (mounted) _refresh();
   }
 
   Widget _body() {
-    if (tab == _Tab.discover || tab == _Tab.sources) {
-      return SourcesPage(discover: tab == _Tab.discover, onSave: _save);
+    if (tab == ReaderTab.more) {
+      return MorePage(
+        library: widget.library,
+        settings: widget.settings,
+        onChanged: () {
+          if (mounted) _refresh();
+        },
+      );
+    }
+    if (tab == ReaderTab.sources) {
+      return DefaultTabController(
+        length: 2,
+        child: Column(
+          children: [
+            const HomeToolbar('Sources'),
+            const TabBar(
+              tabs: [
+                Tab(text: 'Sources'),
+                Tab(text: 'Extensions'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  SourcesPage(discover: true, onSave: _save),
+                  SourcesPage(discover: false, onSave: _save),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     }
     return FutureBuilder<List<Book>>(
       future: shelf,
@@ -146,15 +184,24 @@ class _HomeState extends State<_Home> {
         if (books == null) {
           return const Center(child: CircularProgressIndicator());
         }
+        if (tab != ReaderTab.library) {
+          return ActivityPage(
+            key: ValueKey(tab),
+            library: widget.library,
+            books: books,
+            history: tab == ReaderTab.history,
+            open: _open,
+            onChanged: _refresh,
+          );
+        }
         return LibraryShelf(
-          key: ValueKey(tab),
           library: widget.library,
           books: books,
-          history: tab == _Tab.history,
           settings: widget.settings,
           open: _open,
           onImport: _import,
-          onSources: () => _select(_Tab.sources.index),
+          onRefresh: _refresh,
+          onSources: () => _select(ReaderTab.sources),
         );
       },
     );
@@ -162,74 +209,23 @@ class _HomeState extends State<_Home> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= Space.rail;
-    final theme = Theme.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final wide =
+        size.width >= Space.rail || (size.width >= 540 && size.height < 460);
     return Scaffold(
       body: SafeArea(
         child: Row(
           children: [
-            if (wide)
-              NavigationRail(
-                backgroundColor: theme.colorScheme.surface,
-                labelType: NavigationRailLabelType.all,
-                leading: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: Space.lg),
-                  child: BrandMark(size: 44),
-                ),
-                selectedIndex: tab.index,
-                onDestinationSelected: _select,
-                destinations: [
-                  for (final item in _Tab.values)
-                    NavigationRailDestination(
-                      icon: Icon(item.icon),
-                      selectedIcon: Icon(item.active),
-                      label: Text(item.title),
-                    ),
-                ],
-              ),
-            if (wide) const VerticalDivider(width: 1),
+            if (wide) ...[
+              ReaderNavigation(selected: tab, onSelect: _select, rail: true),
+              const VerticalDivider(width: 1),
+            ],
             Expanded(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: Space.maxWidth),
                   child: Column(
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.page,
-                          Space.md,
-                          Space.sm,
-                          Space.md,
-                        ),
-                        child: Row(
-                          children: [
-                            if (!wide) ...[
-                              const BrandMark(),
-                              const SizedBox(width: Space.sm),
-                            ],
-                            Expanded(
-                              child: Text(
-                                tab.title,
-                                style: theme.textTheme.headlineMedium,
-                              ),
-                            ),
-                            if (tab == _Tab.library)
-                              IconButton(
-                                tooltip: 'Import file',
-                                onPressed: importing ? null : _import,
-                                icon: const Icon(Icons.add_rounded),
-                              ),
-                            IconButton(
-                              tooltip: 'Settings',
-                              icon: const Icon(Icons.tune_rounded),
-                              onPressed: () => sheet<void>(
-                                context,
-                                PreferencesSheet(settings: widget.settings),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                       if (importing) const LinearProgressIndicator(),
                       Expanded(child: _body()),
                     ],
@@ -242,18 +238,7 @@ class _HomeState extends State<_Home> {
       ),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: tab.index,
-              onDestinationSelected: _select,
-              destinations: [
-                for (final item in _Tab.values)
-                  NavigationDestination(
-                    icon: Icon(item.icon),
-                    selectedIcon: Icon(item.active),
-                    label: item.title,
-                  ),
-              ],
-            ),
+          : ReaderNavigation(selected: tab, onSelect: _select),
     );
   }
 }

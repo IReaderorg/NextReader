@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -6,6 +7,7 @@ import '../../../settings.dart';
 import '../../reader/presentation/reader_page.dart';
 import '../domain/library.dart';
 import 'book_cover.dart';
+import 'collections_sheet.dart';
 
 class BookPage extends StatefulWidget {
   const BookPage({
@@ -30,16 +32,13 @@ class _BookPageState extends State<BookPage> {
   bool busy = false;
 
   Future<void> _open(List<ChapterInfo> parts, int start) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => ReaderPage(
-          book: book,
-          library: widget.library,
-          chapters: parts,
-          start: start,
-          settings: widget.settings,
-        ),
-      ),
+    await openChapter(
+      context,
+      book: book,
+      library: widget.library,
+      settings: widget.settings,
+      index: start,
+      chapters: parts,
     );
     if (mounted) await _refresh();
   }
@@ -69,6 +68,15 @@ class _BookPageState extends State<BookPage> {
           await widget.library.favorite(book.id, !book.favorite);
           await _refresh();
         case 'export':
+          if (book.downloaded != null && book.downloaded! < book.count) {
+            if (mounted) {
+              notify(
+                context,
+                'Download the missing chapters before exporting this book.',
+              );
+            }
+            return;
+          }
           final saved = await widget.library.export(book);
           if (mounted && saved) notify(context, 'EPUB exported.');
         case 'remove':
@@ -109,6 +117,14 @@ class _BookPageState extends State<BookPage> {
       appBar: AppBar(
         actions: [
           IconButton(
+            tooltip: 'Organize book',
+            icon: const Icon(Icons.category_outlined),
+            onPressed: () => sheet<void>(
+              context,
+              CollectionsSheet(library: widget.library, bookId: book.id),
+            ),
+          ),
+          IconButton(
             tooltip: book.favorite ? 'Remove favorite' : 'Add to favorites',
             onPressed: busy ? null : () => _action('favorite'),
             icon: Icon(
@@ -121,7 +137,8 @@ class _BookPageState extends State<BookPage> {
             enabled: !busy,
             onSelected: _action,
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'export', child: Text('Export EPUB')),
+              if (!kIsWeb)
+                PopupMenuItem(value: 'export', child: Text('Export EPUB')),
               PopupMenuItem(
                 value: 'remove',
                 child: Text('Remove from library'),
@@ -151,6 +168,11 @@ class _BookPageState extends State<BookPage> {
                 if (parts == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
+                final available = parts.where((p) => p.available).length;
+                final resume = book.finished ? 0 : book.chapter;
+                final start = resume < parts.length && parts[resume].available
+                    ? resume
+                    : parts.indexWhere((p) => p.available);
                 final selected = parts.indexed
                     .where(
                       (p) =>
@@ -180,7 +202,9 @@ class _BookPageState extends State<BookPage> {
                             Text(book.author, style: type.bodyLarge),
                           const SizedBox(height: Space.xs),
                           Text(
-                            '${book.count} ${book.count == 1 ? 'chapter' : 'chapters'} · Offline',
+                            available == book.count
+                                ? '${book.count} ${book.count == 1 ? 'chapter' : 'chapters'} · Offline'
+                                : '$available of ${book.count} chapters available offline',
                             style: type.bodyMedium,
                           ),
                           const SizedBox(height: Space.xl),
@@ -188,12 +212,13 @@ class _BookPageState extends State<BookPage> {
                             width: double.infinity,
                             child: FilledButton.icon(
                               icon: const Icon(Icons.menu_book_rounded),
-                              onPressed: () => _open(
-                                parts,
-                                book.finished ? 0 : book.chapter,
-                              ),
+                              onPressed: start < 0
+                                  ? null
+                                  : () => _open(parts, start),
                               label: Text(
-                                book.finished
+                                start < 0
+                                    ? 'No offline chapters'
+                                    : book.finished
                                     ? 'Read again'
                                     : book.started
                                     ? 'Continue reading'
@@ -251,16 +276,34 @@ class _BookPageState extends State<BookPage> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      enabled: info.available,
+                      subtitle: info.available
+                          ? null
+                          : const Text('Chapter text unavailable'),
                       selected: index == book.chapter && book.started,
                       leading: Text('${index + 1}'),
                       trailing: Icon(
                         info.bookmarked
                             ? Icons.bookmark_rounded
-                            : index < book.chapter || book.finished
+                            : info.wasRead
                             ? Icons.check_rounded
                             : Icons.chevron_right_rounded,
                       ),
-                      onTap: () => _open(parts, index),
+                      onTap: info.available ? () => _open(parts, index) : null,
+                      onLongPress: () async {
+                        try {
+                          await widget.library.markRead(
+                            book.id,
+                            index,
+                            !info.wasRead,
+                          );
+                          if (mounted) await _refresh();
+                        } catch (_) {
+                          if (context.mounted) {
+                            notify(context, 'Could not update this chapter.');
+                          }
+                        }
+                      },
                     );
                   },
                 );

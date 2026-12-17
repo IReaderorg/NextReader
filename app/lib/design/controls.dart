@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
+import 'open_book.dart';
 
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 32});
@@ -37,21 +38,25 @@ class EmptyPanel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon == null)
-                const BrandMark(size: 92)
-              else
-                Icon(icon, color: theme.colorScheme.primary, size: 56),
-              const SizedBox(height: Space.lg),
+              OpenBookIllustration(badge: icon),
+              const SizedBox(height: Space.page),
               Text(
                 title,
-                style: theme.textTheme.headlineMedium,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: Space.sm),
-              Text(
-                message,
-                style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
-                textAlign: TextAlign.center,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 288),
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
               if (action != null) ...[
                 const SizedBox(height: Space.xl),
@@ -116,4 +121,26 @@ class ActionTile extends StatelessWidget {
     shape: const RoundedRectangleBorder(borderRadius: Space.control),
     trailing: const Icon(Icons.chevron_right_rounded),
   );
+}
+
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: Space.card,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const Divider(height: 1, indent: 56, endIndent: 16),
+            child,
+          ],
+        ],
+      ),
+    );
+  }
 }

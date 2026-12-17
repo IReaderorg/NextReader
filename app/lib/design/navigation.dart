@@ -1,0 +1,267 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'theme.dart';
+
+enum ReaderTab {
+  library('Library', Icons.auto_stories_rounded),
+  updates('Updates', Icons.notifications_rounded),
+  history('History', Icons.history_rounded),
+  sources('Sources', Icons.explore_rounded),
+  more('More', Icons.more_horiz_rounded);
+
+  const ReaderTab(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// The original five IReader destinations, shared by the tablet rail and phone bar.
+/// Adapted from IrisBottomNavPill. See assets/licenses/iris.
+class ReaderNavigation extends StatelessWidget {
+  const ReaderNavigation({
+    super.key,
+    required this.selected,
+    required this.onSelect,
+    this.rail = false,
+  });
+  final ReaderTab selected;
+  final ValueChanged<ReaderTab> onSelect;
+  final bool rail;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    if (rail) {
+      return SizedBox(
+        width: 96,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(Space.sm),
+          child: Column(
+            children: [
+              for (final item in ReaderTab.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _destination(context, item),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Material(
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: .58),
+              ),
+            ),
+            color: colors.surface,
+            shadowColor: colors.shadow.withValues(alpha: .25),
+            elevation: MediaQuery.disableAnimationsOf(context) ? 0 : 5,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Row(
+                children: [
+                  for (final item in ReaderTab.values)
+                    Expanded(child: _destination(context, item)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _destination(BuildContext context, ReaderTab item) {
+    final active = selected == item;
+    final palette = Theme.of(context).colorScheme;
+    final color = active
+        ? palette.onPrimaryContainer
+        : palette.onSurfaceVariant;
+    final label = Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: color,
+      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+    );
+    return Semantics(
+      selected: active,
+      button: true,
+      label: item.label,
+      child: Tooltip(
+        message: item.label,
+        excludeFromSemantics: true,
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            borderRadius: Space.pill,
+            color: active ? palette.primaryContainer : Colors.transparent,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: Space.pill,
+              onTap: () => onSelect(item),
+              child: ExcludeSemantics(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(item.icon, color: color, size: 24),
+                        const SizedBox(height: 2),
+                        if (MediaQuery.textScalerOf(context).scale(12) <= 18)
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: label,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class HomeToolbar extends StatelessWidget {
+  const HomeToolbar(
+    this.title, {
+    super.key,
+    this.actions = const [],
+    this.onSearch,
+    this.onClose,
+    this.hint = 'Search',
+  });
+  final String title, hint;
+  final List<Widget> actions;
+  final ValueChanged<String>? onSearch;
+  final VoidCallback? onClose;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final searching = onClose != null;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(start: searching ? 4 : 16, end: 4),
+        child: Row(
+          children: [
+            if (searching) ...[
+              IconButton(
+                tooltip: 'Close search',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: onClose,
+              ),
+              Expanded(
+                child: TextField(
+                  autofocus: true,
+                  onChanged: onSearch,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    isDense: true,
+                    border: const OutlineInputBorder(
+                      borderRadius: Space.pill,
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.md),
+            ] else ...[
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              ...actions,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.count});
+  final String title;
+  final int? count;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(child: Divider()),
+            if (count != null) ...[
+              const SizedBox(width: 10),
+              CountBadge(count!),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key, this.color});
+  final int count;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final foreground = color ?? theme.colorScheme.primary;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: foreground.withValues(alpha: .1),
+        borderRadius: Space.pill,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Text(
+          '$count',
+          style: theme.textTheme.labelMedium?.copyWith(color: foreground),
+        ),
+      ),
+    );
+  }
+}

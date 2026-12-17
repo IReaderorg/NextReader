@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/theme.dart';
 import '../domain/library.dart';
 
 /// Shared by library, resume, history, and book details.
@@ -11,10 +12,12 @@ class BookCover extends StatefulWidget {
     required this.book,
     required this.library,
     required this.width,
+    this.missingLabel,
   });
   final Book book;
   final LibraryRepository library;
   final double width;
+  final Widget? missingLabel;
 
   @override
   State<BookCover> createState() => _BookCoverState();
@@ -46,15 +49,16 @@ class _BookCoverState extends State<BookCover> {
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    final fallback = _ClothCover(book: widget.book);
+    final fallback = _MissingCover(
+      seed: widget.book.id,
+      label: widget.missingLabel,
+    );
     return ExcludeSemantics(
       child: Container(
         width: w,
-        height: w * 1.44,
+        height: w * Space.coverRatio,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular((w * .06).clamp(4, 12)),
-        ),
+        decoration: BoxDecoration(borderRadius: Space.book),
         child: _bytes == null
             ? fallback
             : FutureBuilder<Uint8List?>(
@@ -80,81 +84,87 @@ class _BookCoverState extends State<BookCover> {
   }
 }
 
-/// A typographic jacket when the file does not contain cover art.
-class _ClothCover extends StatelessWidget {
-  const _ClothCover({required this.book});
-  final Book book;
-
-  static const inks = [
-    0xff234c43,
-    0xff783e38,
-    0xff3b4d68,
-    0xff67445a,
-    0xff5c5035,
-    0xff3e3959,
-  ];
-
+/// Port of IReader's MissingBookCover. The same book keeps its artwork across screens.
+class _MissingCover extends StatelessWidget {
+  const _MissingCover({required this.seed, this.label});
+  final int seed;
+  final Widget? label;
   @override
   Widget build(BuildContext context) {
-    final key = book.title.codeUnits.fold(0, (sum, unit) => sum + unit);
-    const paper = Color(0xfffff1ce);
-    return ColoredBox(
-      color: Color(inks[key % inks.length]),
-      child: FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: 160,
-          height: 230,
-          child: Stack(
-            children: [
-              const PositionedDirectional(
-                start: 9,
-                top: 0,
-                bottom: 0,
-                child: VerticalDivider(width: 1, color: Color(0x44fff1ce)),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 22, 14, 14),
-                child: Column(
-                  children: [
-                    const SizedBox(
-                      width: 26,
-                      child: Divider(color: paper, thickness: 2),
-                    ),
-                    const Spacer(),
-                    Text(
-                      book.title,
-                      textScaler: TextScaler.noScaling,
-                      textAlign: TextAlign.center,
-                      maxLines: 5,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Lora',
-                        fontSize: 21,
-                        height: 1.16,
-                        color: paper,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      book.author,
-                      textScaler: TextScaler.noScaling,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        letterSpacing: .65,
-                        color: paper,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final colors = Theme.of(context).colorScheme;
+    final sky = switch (seed % 5) {
+      0 => colors.primaryContainer,
+      1 => colors.tertiaryContainer,
+      2 => colors.secondaryContainer,
+      3 => Color.lerp(colors.primary, colors.tertiaryContainer, .55)!,
+      _ => Color.lerp(colors.secondary, colors.primaryContainer, .65)!,
+    };
+    return CustomPaint(
+      painter: _Horizon(sky, seed, MediaQuery.disableAnimationsOf(context)),
+      child: label == null
+          ? null
+          : Align(alignment: AlignmentDirectional.bottomStart, child: label),
     );
   }
+}
+
+class _Horizon extends CustomPainter {
+  const _Horizon(this.sky, this.seed, this.simple);
+  final Color sky;
+  final int seed;
+  final bool simple;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final variant = (seed % 7) / 6;
+    final area = Offset.zero & size;
+    canvas.drawRect(area, Paint()..color = sky);
+    if (!simple) {
+      canvas.drawRect(
+        area,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00ffffff), Color(0x57ffffff)],
+          ).createShader(area),
+      );
+    }
+    canvas.drawCircle(
+      Offset(w * (.24 + .52 * variant), h * (.34 + .1 * (seed % 2))),
+      size.shortestSide * .13,
+      Paint()..color = const Color(0xccffffff),
+    );
+    final distance = Path()
+      ..moveTo(0, h * .52)
+      ..cubicTo(w * .33, h * (.54 - .4 * variant), w * .64, h * .68, w, h * .4)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(
+      distance,
+      Paint()..color = Color.lerp(sky, Colors.black, .17)!,
+    );
+    final ridge = Path()
+      ..moveTo(0, h * (.41 + .22 * variant))
+      ..cubicTo(
+        w * .26,
+        h * .62,
+        w * .54,
+        h * .44,
+        w,
+        h * (.72 - .24 * variant),
+      )
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(
+      ridge,
+      Paint()..color = Color.lerp(sky, Colors.black, .52)!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Horizon old) =>
+      old.seed != seed || old.sky != sky || old.simple != simple;
 }
