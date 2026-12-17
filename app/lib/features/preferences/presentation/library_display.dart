@@ -4,6 +4,15 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 
+extension ShelfLayoutText on ShelfLayout {
+  String title(AppStrings strings) => switch (this) {
+    ShelfLayout.compact => strings.compactLayout,
+    ShelfLayout.comfortable => strings.comfortableLayout,
+    ShelfLayout.cover => strings.coverOnlyLayout,
+    ShelfLayout.list => strings.listLayout,
+  };
+}
+
 /// The library sheet stages changes until Apply. The full settings page
 /// persists the same events directly. A slider drag emits one change.
 class LibraryDisplayControls extends StatefulWidget {
@@ -29,12 +38,6 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final columns = _preview ?? widget.columns;
-    String name(ShelfLayout layout) => switch (layout) {
-      ShelfLayout.compact => strings.compactLayout,
-      ShelfLayout.comfortable => strings.comfortableLayout,
-      ShelfLayout.cover => strings.coverOnlyLayout,
-      ShelfLayout.list => strings.listLayout,
-    };
     String count(int n) => n == 0 ? strings.auto : strings.formatNumber(n);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,7 +53,7 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
             children: [
               for (final layout in ShelfLayout.values)
                 RadioListTile<ShelfLayout>(
-                  title: Text(name(layout)),
+                  title: Text(layout.title(strings)),
                   value: layout,
                   selected: layout == widget.layout,
                 ),

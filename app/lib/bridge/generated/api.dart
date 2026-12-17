@@ -71,6 +71,9 @@ Future<void> bookmark({
   value: value,
 );
 
+Future<Uint8List> coverThumbnail({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiCoverThumbnail(bytes: bytes);
+
 Future<Uint8List?> cover({required String db, required int id}) =>
     RustLib.instance.api.crateApiCover(db: db, id: id);
 

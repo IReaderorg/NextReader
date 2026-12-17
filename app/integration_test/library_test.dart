@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -15,6 +16,25 @@ import 'statistics_cases.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   statisticsTests();
+  testWidgets(
+    'the native cover renderer rejects markup and produces PNG thumbnails',
+    (tester) async {
+      final dir = await Directory.systemTemp.createTemp('nextreader-images-');
+      addTearDown(() => dir.delete(recursive: true));
+      final library = NativeLibrary(database: '${dir.path}/library.db');
+      final pixels = await library.thumbnail(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ),
+      );
+      expect(pixels.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      await expectLater(
+        library.thumbnail(utf8.encode('<html>')),
+        throwsA(anything),
+      );
+    },
+  );
+
   extensionTests();
   testWidgets(
     'a published backup opens in a new database and never overwrites an existing file',

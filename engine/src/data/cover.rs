@@ -31,7 +31,7 @@ pub(super) fn cover_media(bytes: &[u8]) -> Option<(&'static str, &'static str)> 
     }
 }
 
-fn decode(mut decoder: impl ImageDecoder, mut limits: Limits) -> Result<(), String> {
+fn decode(mut decoder: impl ImageDecoder, mut limits: Limits) -> Result<DynamicImage, String> {
     let (width, height) = decoder.dimensions();
     limits.check_dimensions(width, height).map_err(|_| LIMIT)?;
     let pixels = u64::from(width) * u64::from(height);
@@ -41,11 +41,34 @@ fn decode(mut decoder: impl ImageDecoder, mut limits: Limits) -> Result<(), Stri
     }
     limits.reserve(decoder.total_bytes()).map_err(|_| LIMIT)?;
     decoder.set_limits(limits).map_err(|_| LIMIT)?;
-    DynamicImage::from_decoder(decoder).map_err(|_| INVALID)?;
-    Ok(())
+    DynamicImage::from_decoder(decoder).map_err(|_| INVALID.into())
 }
 
 pub(super) fn validate_remote(bytes: &[u8]) -> Result<(), String> {
+    with_image(bytes, |_| Ok(()))
+}
+
+/// Re-encode only a bounded thumbnail before showing remote data in a list.
+/// No source metadata, animation or full-size pixels cross back to the UI.
+pub(crate) fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    with_image(bytes, |image| {
+        let reduced = if image.width() > 360 || image.height() > 540 {
+            image.thumbnail(360, 540)
+        } else {
+            image
+        };
+        let mut encoded = Cursor::new(Vec::new());
+        let rgba = DynamicImage::ImageRgba8(reduced.into_rgba8());
+        rgba.write_to(&mut encoded, image::ImageFormat::Png)
+            .map_err(|_| INVALID)?;
+        Ok(encoded.into_inner())
+    })
+}
+
+fn with_image<T>(
+    bytes: &[u8],
+    consume: impl FnOnce(DynamicImage) -> Result<T, String>,
+) -> Result<T, String> {
     if bytes.is_empty() || bytes.len() > 4 * MIB {
         return Err("Choose a cover up to 4 MiB.".into());
     }
@@ -57,7 +80,7 @@ pub(super) fn validate_remote(bytes: &[u8]) -> Result<(), String> {
     limits.max_image_height = Some(4096);
     limits.max_alloc = Some(MAX_DECODED * 2);
     let input = Cursor::new(bytes);
-    match cover_media(bytes) {
+    let image = match cover_media(bytes) {
         Some(("jpg", _)) if bytes.ends_with(&[0xff, 0xd9]) => {
             decode(JpegDecoder::new(input).map_err(|_| INVALID)?, limits)
         }
@@ -69,7 +92,8 @@ pub(super) fn validate_remote(bytes: &[u8]) -> Result<(), String> {
             decode(decoder, limits)
         }
         _ => Err(INVALID.into()),
-    }
+    }?;
+    consume(image)
 }
 
 fn reserve_space(conn: &Connection, id: u32, len: usize) -> Result<(), String> {

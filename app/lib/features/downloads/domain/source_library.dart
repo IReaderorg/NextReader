@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../library/domain/library.dart';
 import '../../migration/domain/migration.dart';
 import '../../sources/domain/registry.dart';
@@ -90,6 +92,26 @@ class SourceLibrary {
     return _cover(book, entry, details.book.url);
   }
 
+  Future<Uint8List?> previewCover(Source source, Uri book) async {
+    final renderer = library;
+    if (covers == null || renderer is! CoverRenderer || _disposed) return null;
+    try {
+      await registry.load();
+      final entry = _installation(source, book);
+      bool current() =>
+          !_disposed && identical(registry.find(source.id), entry);
+      final bytes = await covers!.preview(
+        entry,
+        book,
+        renderer as CoverRenderer,
+        current,
+      );
+      return current() ? bytes : null;
+    } on SourceFailure {
+      return null;
+    }
+  }
+
   Future<Book> _cover(
     Book book,
     InstalledSource entry,
@@ -104,7 +126,7 @@ class SourceLibrary {
       return book;
     }
     final source = entry.source;
-    final image = cache.take(source, url);
+    final image = cache.imageFor(source, url);
     if (image == null) return book;
     try {
       final record = await _linked(book.id);

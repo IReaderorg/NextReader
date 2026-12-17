@@ -154,12 +154,18 @@ class HomeToolbar extends StatelessWidget {
     this.actions = const [],
     this.onSearch,
     this.onClose,
+    this.leading,
+    this.controller,
+    this.onSubmit,
+    this.onClear,
     this.hint = 'Search',
   });
   final String title, hint;
   final List<Widget> actions;
-  final ValueChanged<String>? onSearch;
-  final VoidCallback? onClose;
+  final Widget? leading;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onSearch, onSubmit;
+  final VoidCallback? onClose, onClear;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -167,7 +173,10 @@ class HomeToolbar extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 64),
       child: Padding(
-        padding: EdgeInsetsDirectional.only(start: searching ? 4 : 16, end: 4),
+        padding: EdgeInsetsDirectional.only(
+          start: searching || leading != null ? 4 : 16,
+          end: 4,
+        ),
         child: Row(
           children: [
             if (searching) ...[
@@ -179,10 +188,21 @@ class HomeToolbar extends StatelessWidget {
               Expanded(
                 child: TextField(
                   autofocus: true,
+                  controller: controller,
                   onChanged: onSearch,
+                  onSubmitted: onSubmit,
+                  maxLength: onSubmit == null ? null : 200,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     hintText: hint,
+                    counterText: '',
+                    suffixIcon: onClear == null
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear_rounded),
+                            tooltip: context.l10n.clear,
+                            onPressed: onClear,
+                          ),
                     isDense: true,
                     border: const OutlineInputBorder(
                       borderRadius: Space.pill,
@@ -193,6 +213,7 @@ class HomeToolbar extends StatelessWidget {
               ),
               const SizedBox(width: Space.md),
             ] else ...[
+              ?leading,
               Expanded(
                 child: Semantics(
                   header: true,

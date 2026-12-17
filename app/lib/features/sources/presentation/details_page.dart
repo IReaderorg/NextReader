@@ -3,11 +3,12 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
 import '../../downloads/download_services.dart';
-import '../../library/presentation/book_cover.dart';
+
 import '../../library/presentation/book_header.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
 import '../source_services.dart';
+import 'catalog_cover.dart';
 import 'shared.dart';
 
 class DetailsPage extends StatefulWidget {
@@ -109,7 +110,10 @@ class _DetailsPageState extends State<DetailsPage> {
                       cover: (width) => SizedBox(
                         width: width,
                         height: width * 1.5,
-                        child: MissingBookCover(seed: book.url.hashCode),
+                        child: CatalogCover(
+                          source: widget.match.source,
+                          book: book.url,
+                        ),
                       ),
                     ),
                     SizedBox(

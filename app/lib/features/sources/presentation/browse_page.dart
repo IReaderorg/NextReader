@@ -1,10 +1,23 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
+import 'dart:async';
 
+import 'package:material_ui/material_ui.dart';
+
+import '../../../design/chapter_body.dart';
+import '../../../design/navigation.dart';
+import '../../../design/reader_tabs.dart';
+import '../../../l10n/app_strings.dart';
+import '../../../settings.dart';
+import '../../downloads/domain/source_library.dart';
+import '../../downloads/download_services.dart';
+
+import '../../library/presentation/book_tile.dart';
+import '../../library/presentation/book_viewport.dart';
+import '../../preferences/presentation/library_display.dart';
+import '../domain/browse_feed.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
-import '../source_services.dart';
 import 'details_page.dart';
+import 'catalog_cover.dart';
 import 'shared.dart';
 
 class BrowsePage extends StatefulWidget {
@@ -17,181 +30,324 @@ class BrowsePage extends StatefulWidget {
 
 class _BrowsePageState extends State<BrowsePage> {
   final _input = TextEditingController();
+  final _scroll = ScrollController();
+  final _saving = <(String, Uri)>{};
+  final _saved = <(String, Uri)>{};
+  late final SourceLibrary _downloads;
+  late final BrowseFeed _feed;
+  late final StreamSubscription<void> _changes;
+  late bool _searching;
+  bool _expired = false;
+  ShelfLayout? _localLayout;
   bool get _multi => widget.sources.length > 1;
-  bool get _search => _multi || widget.sources.first.canSearch;
-  bool get _browse => !_multi && widget.sources.first.canBrowse;
-
-  Future<Results>? _results;
-  String _query = '';
-  int _page = 1;
-  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    if (_browse) _request(1);
-  }
-
-  void _request(int page) {
-    _page = page;
-    final generation = ++_generation;
-    if (_query.isEmpty && !_browse) {
-      _results = null;
-      return;
-    }
-    _results = FindBooks(catalog)(
+    _downloads = DownloadScope.of(context);
+    _feed = BrowseFeed(
       widget.sources,
-      _query,
-      page,
-      cancelled: () => !mounted || generation != _generation,
+      FindBooks(_downloads.catalog),
+      authorized: _allowed,
     );
+    _searching = !_feed.canBrowse;
+    _scroll.addListener(_more);
+    _changes = _downloads.registry.changes.listen((_) {
+      if (mounted && !widget.sources.every(_allowed)) {
+        _feed.close();
+        setState(() => _expired = true);
+      }
+    });
+    _load(initial: true);
   }
 
-  void _submit() {
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _query = _input.text.trim();
-      _request(1);
-    });
+  bool _allowed(Source source) {
+    final item = _downloads.registry.find(source.id);
+    return item != null && item.enabled && identical(item.source, source);
   }
 
   @override
   void dispose() {
+    _changes.cancel();
+    _feed.close();
     _input.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void _more() {
+    if (!mounted ||
+        _expired ||
+        !_scroll.hasClients ||
+        _feed.loading ||
+        !_feed.more ||
+        _feed.errors.isNotEmpty ||
+        _feed.waitingForQuery) {
+      return;
+    }
+    if (_scroll.position.extentAfter < 180) _load();
+  }
+
+  Future<void> _load({
+    bool initial = false,
+    String? query,
+    SourceOrder? order,
+  }) async {
+    final replacing = query != null || order != null;
+    final task = replacing
+        ? _feed.restart(query: query ?? '', order: order)
+        : _feed.load();
+    if (replacing && _scroll.hasClients) _scroll.jumpTo(0);
+    if (!initial) setState(() {});
+    await task;
+    if (!mounted || _expired) return;
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _scroll.hasClients &&
+          _scroll.position.maxScrollExtent == 0) {
+        _more();
+      }
+    });
+  }
+
+  void _close() {
+    if (!_feed.canBrowse) {
+      Navigator.maybePop(context);
+      return;
+    }
+    _searching = false;
+    _input.clear();
+    _load(query: '');
+  }
+
+  Future<void> _add(BookMatch match) async {
+    final key = (match.source.id, match.book.url);
+    if (_saved.contains(key) ||
+        _saving.contains(key) ||
+        !_allowed(match.source)) {
+      return;
+    }
+    setState(() => _saving.add(key));
+    try {
+      final details = await _downloads.catalog.details(
+        match.source,
+        match.book,
+      );
+      if (!mounted || !_allowed(match.source) || _expired) return;
+      if (details.book.url != match.book.url || details.chapters.isEmpty) {
+        throw const SourceFailure('No matching chapters found.');
+      }
+      await widget.onSave(match.source, details, const []);
+      _saved.add(key);
+      if (mounted) notify(context, context.l10n.addedToLibrary);
+    } catch (e) {
+      if (mounted) notify(context, message(e));
+    } finally {
+      if (mounted) setState(() => _saving.remove(key));
+    }
+  }
+
+  Future<void> _layout(ShelfLayout next) async {
+    final settings = ReadingScope.maybeOf(context);
+    if (settings == null) {
+      setState(() => _localLayout = next);
+      return;
+    }
+    try {
+      await settings.saveBrowseLayout(next);
+    } catch (_) {
+      if (mounted) notify(context, 'Could not save the layout.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final settings = ReadingScope.maybeOf(context);
+    final layout =
+        settings?.browseLayout ?? _localLayout ?? ShelfLayout.compact;
+    final orders = _multi
+        ? const <SourceOrder>[]
+        : widget.sources.single.orders;
     final title = _multi ? 'Search all sources' : widget.sources.single.name;
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: SourceBody(
-        child: Column(
-          children: [
-            if (_search)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Space.page,
-                  Space.xs,
-                  Space.page,
-                  Space.md,
-                ),
-                child: TextField(
-                  controller: _input,
-                  autofocus: !_browse,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    hintText: 'Search books',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      tooltip: 'Search',
-                      icon: const Icon(Icons.search),
-                      onPressed: _submit,
-                    ),
+    return PopScope(
+      canPop: !_searching || !_feed.canBrowse || _expired,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && mounted) _close();
+      },
+      child: Scaffold(
+        body: SourceBody(
+          child: Column(
+            children: [
+              HomeToolbar(
+                title,
+                leading: const BackButton(),
+                hint: strings.search,
+                controller: _input,
+                onClose: _searching && !_expired ? _close : null,
+                onSubmit: (query) {
+                  FocusScope.of(context).unfocus();
+                  _load(query: query);
+                },
+                onClear: () {
+                  _input.clear();
+                  _load(query: '');
+                },
+                actions: _expired
+                    ? const []
+                    : [
+                        if (_multi || widget.sources.single.canSearch)
+                          IconButton(
+                            tooltip: strings.search,
+                            icon: const Icon(Icons.search_rounded),
+                            onPressed: () => setState(() => _searching = true),
+                          ),
+                        PopupMenuButton<ShelfLayout>(
+                          tooltip: strings.layout,
+                          icon: Icon(
+                            layout == ShelfLayout.list
+                                ? Icons.view_list_rounded
+                                : Icons.grid_view_rounded,
+                          ),
+                          initialValue: layout,
+                          onSelected: _layout,
+                          itemBuilder: (_) => [
+                            for (final style in ShelfLayout.values)
+                              CheckedPopupMenuItem(
+                                value: style,
+                                checked: style == layout,
+                                child: Text(style.title(strings)),
+                              ),
+                          ],
+                        ),
+                      ],
+              ),
+              if (!_expired && !_searching && orders.length > 1)
+                DefaultTabController(
+                  length: orders.length,
+                  initialIndex: orders.indexOf(_feed.order!),
+                  child: ReaderTabs(
+                    tabs: [
+                      for (final order in orders)
+                        Tab(text: _title(order, strings)),
+                    ],
+                    onTap: (index) {
+                      if (_feed.order != orders[index]) {
+                        _load(order: orders[index]);
+                      }
+                    },
                   ),
                 ),
+              Expanded(
+                child: _expired
+                    ? const Center(
+                        child: SourceMessage(
+                          'The source changed. Open it again.',
+                        ),
+                      )
+                    : _content(layout, settings?.columns ?? 0),
               ),
-            Expanded(
-              child: _results == null
-                  ? const SourceMessage(
-                      'Enter a book title to search.',
-                      icon: Icons.search,
-                    )
-                  : FutureBuilder<Results>(
-                      future: _results,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-                        if (snapshot.hasError) {
-                          return SourceMessage(
-                            message(snapshot.error),
-                            retry: () => setState(() => _request(_page)),
-                          );
-                        }
-                        return _list(snapshot.requireData);
-                      },
-                    ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _list(Results result) {
-    return ListView.builder(
-      key: ValueKey((_query, _page)),
-      padding: const EdgeInsets.fromLTRB(
-        Space.page,
-        0,
-        Space.page,
-        Space.section,
+  Widget _content(ShelfLayout layout, int columns) {
+    if (_feed.waitingForQuery) {
+      return const Center(
+        child: SourceMessage(
+          'Enter a book title to search.',
+          icon: Icons.search,
+        ),
+      );
+    }
+    final entries = _feed.matches;
+    if (entries.isEmpty && _feed.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final Widget? footer;
+    if (_feed.errors.isNotEmpty) {
+      footer = SourceMessage(
+        _feed.errors.take(3).join('\n'),
+        retry: () => _load(query: _feed.query),
+      );
+    } else if (entries.isEmpty) {
+      footer = SourceMessage(
+        context.l10n.noResultsFound,
+        icon: Icons.search_off_rounded,
+      );
+    } else if (_feed.loading) {
+      footer = const LinearProgressIndicator();
+    } else {
+      footer = null;
+    }
+    return RefreshIndicator(
+      onRefresh: () => _load(query: _feed.query),
+      child: BookViewport(
+        key: ValueKey((_feed.query, _feed.order, layout)),
+        controller: _scroll,
+        layout: layout,
+        columns: columns,
+        itemCount: entries.length,
+        footer: footer,
+        itemBuilder: (context, i, effective) => _tile(entries[i], effective),
       ),
-      itemCount: result.matches.length + 1,
-      itemBuilder: (context, index) {
-        if (index == result.matches.length) {
-          return Column(
-            children: [
-              if (result.matches.isEmpty && result.errors.isEmpty)
-                const SourceMessage(
-                  'No books found.',
-                  icon: Icons.search_off_rounded,
-                ),
-              if (result.errors.isNotEmpty)
-                SourceMessage(
-                  result.errors.take(3).join('\n'),
-                  retry: () => setState(() => _request(_page)),
-                ),
-              if (_page > 1 || result.hasNext)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Previous page',
-                      onPressed: _page > 1
-                          ? () => setState(() => _request(_page - 1))
-                          : null,
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    Text('Page $_page'),
-                    IconButton(
-                      tooltip: 'Next page',
-                      onPressed: result.hasNext
-                          ? () => setState(() => _request(_page + 1))
-                          : null,
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ],
-                ),
-            ],
-          );
-        }
-        final match = result.matches[index];
-        final author = [
-          if (match.book.author.isNotEmpty) match.book.author,
-          if (_multi) match.source.name,
-        ].join(' · ');
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.menu_book_rounded),
-          title: Text(match.book.title),
-          subtitle: author.isEmpty ? null : Text(author),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => DetailsPage(match: match, onSave: widget.onSave),
-            ),
-          ),
-        );
-      },
+    );
+  }
+
+  Widget _tile(BookMatch match, ShelfLayout layout) {
+    final book = match.book;
+    final key = (match.source.id, book.url);
+    final author = [
+      if (book.author.isNotEmpty) book.author,
+      if (_multi) match.source.name,
+    ].join(' · ');
+    return BookTile(
+      key: ValueKey(key),
+      title: book.title,
+      author: author,
+      layout: layout,
+      cover: CatalogCover(
+        source: match.source,
+        book: book.url,
+        missingLabel: layout == ShelfLayout.cover
+            ? BookCaption(title: book.title, author: author, overlay: true)
+            : null,
+      ),
+      trailing: _saving.contains(key)
+          ? const SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : _saved.contains(key)
+          ? Icon(
+              Icons.library_add_check_rounded,
+              semanticLabel: context.l10n.inLibrary,
+            )
+          : null,
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => DetailsPage(match: match, onSave: widget.onSave),
+        ),
+      ),
+      onLongPress: () => _add(match),
     );
   }
 }
+
+String _title(SourceOrder order, AppStrings strings) => switch (order) {
+  SourceOrder.latest => strings.latest,
+  SourceOrder.popular => strings.popularBook,
+  SourceOrder.trending => strings.trendingNow,
+  SourceOrder.newest => 'Newest',
+  SourceOrder.views => 'Most viewed',
+  SourceOrder.rating => strings.rating,
+  SourceOrder.alphabetical => 'A–Z',
+  SourceOrder.completed => strings.completed,
+  SourceOrder.weeklyPopular => 'Popular this week',
+  SourceOrder.risingStars => 'Rising Stars',
+  SourceOrder.writathon => 'Writathon',
+};

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../features/downloads/domain/linked_library.dart';
+import '../features/downloads/domain/source_covers.dart';
 import '../features/library/domain/library.dart';
 import '../features/library/domain/shelf/shelf_mutations.dart';
 import '../features/storage/domain/destination.dart';
@@ -32,7 +33,7 @@ LinkedLibrary createLibrary() => NativeLibrary();
 
 class NativeLibrary
     with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
-    implements LinkedLibrary, BackupArchive {
+    implements LinkedLibrary, BackupArchive, CoverRenderer {
   NativeLibrary({this.database});
   final String? database;
   static Future<void>? _initialized;
@@ -286,6 +287,12 @@ class NativeLibrary
     final plan = await run(false);
     if (!await approve(plan)) return null;
     return run(true);
+  }
+
+  @override
+  Future<Uint8List> thumbnail(Uint8List bytes) async {
+    await _db;
+    return api.coverThumbnail(bytes: bytes);
   }
 
   @override

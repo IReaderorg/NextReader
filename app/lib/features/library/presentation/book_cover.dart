@@ -6,7 +6,7 @@ import '../../../design/theme.dart';
 import '../domain/library.dart';
 
 /// Shared by library, resume, history, and book details.
-class BookCover extends StatefulWidget {
+class BookCover extends StatelessWidget {
   const BookCover({
     super.key,
     required this.book,
@@ -20,37 +20,50 @@ class BookCover extends StatefulWidget {
   final Widget? missingLabel;
 
   @override
-  State<BookCover> createState() => _BookCoverState();
+  Widget build(BuildContext context) => BookArtwork(
+    identity: (library, book.id, book.hasCover),
+    seed: book.id,
+    width: width,
+    missingLabel: missingLabel,
+    load: book.hasCover ? () => library.cover(book.id) : null,
+  );
 }
 
-class _BookCoverState extends State<BookCover> {
-  Future<Uint8List?>? _bytes;
+/// Keep the last load through unrelated layout changes. A different book,
+/// installation or image URL gets a new request and a fresh fallback.
+class BookArtwork extends StatefulWidget {
+  const BookArtwork({
+    super.key,
+    required this.identity,
+    required this.seed,
+    required this.width,
+    this.missingLabel,
+    this.load,
+  });
+  final Object identity;
+  final int seed;
+  final double width;
+  final Widget? missingLabel;
+  final Future<Uint8List?> Function()? load;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  State<BookArtwork> createState() => _BookArtworkState();
+}
+
+class _BookArtworkState extends State<BookArtwork> {
+  late Future<Uint8List?>? _bytes = widget.load?.call();
 
   @override
-  void didUpdateWidget(BookCover old) {
+  void didUpdateWidget(BookArtwork old) {
     super.didUpdateWidget(old);
-    if (old.book.id != widget.book.id ||
-        old.book.hasCover != widget.book.hasCover ||
-        old.library != widget.library) {
-      _load();
-    }
-  }
-
-  void _load() {
-    _bytes = widget.book.hasCover ? widget.library.cover(widget.book.id) : null;
+    if (old.identity != widget.identity) _bytes = widget.load?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
     final fallback = MissingBookCover(
-      seed: widget.book.id,
+      seed: widget.seed,
       label: widget.missingLabel,
     );
     return ExcludeSemantics(

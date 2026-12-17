@@ -2,7 +2,7 @@ mod activity;
 pub mod annotations;
 pub mod backup;
 mod categories;
-mod cover;
+pub(crate) mod cover;
 pub mod epub;
 pub mod legacy;
 pub mod linked;

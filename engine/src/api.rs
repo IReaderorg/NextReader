@@ -49,6 +49,10 @@ pub fn bookmark(db: String, id: u32, index: u32, value: bool) -> Result<(), Stri
     SqliteLibrary::open(&db)?.bookmark(id, index, value)
 }
 
+pub fn cover_thumbnail(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    crate::data::cover::thumbnail(&bytes)
+}
+
 pub fn cover(db: String, id: u32) -> Result<Option<Vec<u8>>, String> {
     SqliteLibrary::open(&db)?.cover(id)
 }
