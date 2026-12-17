@@ -20,8 +20,16 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
   };
 
   @override
-  Future<void> play(Narration chapter) =>
-      _channel.invokeMethod<void>('start', _chapter(chapter));
+  Future<void> play(Narration chapter, {int? offset}) => _channel
+      .invokeMethod<void>('start', {..._chapter(chapter), 'offset': ?offset});
+
+  @override
+  Future<bool> seekTo(String id, int offset) async =>
+      await _channel.invokeMethod<bool>('seekTo', {
+        'id': id,
+        'offset': offset,
+      }) ??
+      false;
 
   @override
   Future<void> enqueue(String afterId, Narration? chapter) =>

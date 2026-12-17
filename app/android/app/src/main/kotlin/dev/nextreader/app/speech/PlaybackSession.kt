@@ -6,7 +6,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     data class Bookmark(val key: String, val offset: Int)
 
     private val key = "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}"
-    private val queue = SpeechQueue(chapter.text, resume?.takeIf { it.key == key }?.offset ?: 0)
+    private val queue = SpeechQueue(chapter.text, chapter.offset ?: resume?.takeIf { it.key == key }?.offset ?: 0)
     var canSavePosition = true
         private set
 
@@ -66,6 +66,12 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun complete(id: String): Boolean {
         if (!queue.complete(id)) return false
+        currentId = null
+        return true
+    }
+
+    fun seekTo(id: String, offset: Int): Boolean {
+        if (chapter.id != id || !queue.seekTo(offset)) return false
         currentId = null
         return true
     }

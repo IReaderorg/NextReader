@@ -70,4 +70,14 @@ class SpeechQueueTest {
         assertEquals(3, queue.offset)
         assertEquals("abc", SpeechQueue("abc", 31).begin().text)
     }
+
+    @Test
+    fun unicodeParagraphSeparatorsUseTheSameCursorAsReaderTaps() {
+        val queue = SpeechQueue("One.\u2028\u2029 Two.\nThird")
+        assertEquals("One.", queue.begin().text)
+        assertTrue(queue.seek(true))
+        assertEquals("Two.", queue.begin().text)
+        assertTrue(queue.seek(false))
+        assertEquals("One.", queue.begin().text)
+    }
 }

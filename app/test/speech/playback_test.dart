@@ -6,6 +6,15 @@ class TestSpeech implements SpeechRepository {
   TestSpeech({this.stream = const Stream.empty()});
   final Stream<SpeechState> stream;
   int starts = 0;
+  int? lastOffset;
+  final seeks = <(String, int)>[];
+
+  @override
+  Future<bool> seekTo(String id, int offset) async {
+    seeks.add((id, offset));
+    return true;
+  }
+
   bool acceptSwitch = true;
   final switches = <(String, Narration)>[];
 
@@ -28,7 +37,8 @@ class TestSpeech implements SpeechRepository {
   Stream<SpeechState> get changes => stream;
 
   @override
-  Future<void> play(Narration chapter) async {
+  Future<void> play(Narration chapter, {int? offset}) async {
+    lastOffset = offset;
     starts++;
   }
 

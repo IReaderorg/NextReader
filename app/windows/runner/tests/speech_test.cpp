@@ -33,6 +33,19 @@ int main() {
     long_line.Advance();
   }
   assert(reconstructed == text);
+  SpeechSession picked(L"First\r\n🌲 second\nLast.  ");
+  assert(picked.SeekTo(7));
+  assert(picked.Current() == L"🌲 second");
+  for (const auto bad : {-1, 8, 23, 100}) {
+    assert(!picked.SeekTo(bad));
+    assert(picked.Offset() == 7);
+  }
+  assert(picked.SeekTo(0) && !picked.HasPrevious());
+  assert(picked.SeekTo(17) && picked.HasPrevious() && !picked.HasNext());
   assert(SpeechSession(L"\r\n \t").Finished());
+  SpeechSession paragraphs(L"One.\u2028\u2029 Two.\nThird");
+  assert(paragraphs.Current() == L"One.");
+  assert(paragraphs.Seek(true) && paragraphs.Current() == L"Two.");
+  assert(paragraphs.Seek(false) && paragraphs.Current() == L"One.");
   std::cout << "Windows speech queue tests passed\n";
 }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cwctype>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -35,10 +34,10 @@ class SpeechSession {
     const auto limit = std::min(text_.size(), offset_ + 320);
     auto end = limit;
     for (auto i = offset_; i < limit; ++i) {
-      if (text_[i] == L'\r' || text_[i] == L'\n') {
+      if (kEnds.find(text_[i]) != std::wstring_view::npos) {
         return std::wstring_view(text_).substr(offset_, i - offset_);
       }
-      if (std::iswspace(text_[i])) end = i;
+      if (Space(text_[i])) end = i;
     }
     if (limit == text_.size()) end = limit;
     if (end < text_.size() && end > offset_ && text_[end - 1] >= 0xd800 && text_[end - 1] <= 0xdbff) {
@@ -49,8 +48,17 @@ class SpeechSession {
 
   void Advance() {
     offset_ += Current().size();
-    while (!Finished() && std::iswspace(text_[offset_])) ++offset_;
+    while (!Finished() && Space(text_[offset_])) ++offset_;
     if (offset_ >= next_) FindStart();
+  }
+
+  bool SeekTo(int target) {
+    if (target < 0 || static_cast<size_t>(target) >= text_.size()) return false;
+    const auto point = text_[static_cast<size_t>(target)];
+    if (Space(point) || (point >= 0xdc00 && point <= 0xdfff)) return false;
+    offset_ = static_cast<size_t>(target);
+    FindStart();
+    return true;
   }
 
   bool Seek(bool forward) {
@@ -62,16 +70,20 @@ class SpeechSession {
   }
 
  private:
+  static constexpr std::wstring_view kEnds = L"\r\n\u2028\u2029";
+  static constexpr std::wstring_view kWhitespace = L" \t\n\r\v\f\u2028\u2029";
+  static bool Space(wchar_t ch) { return kWhitespace.find(ch) != std::wstring_view::npos; }
+
   void FindStart() {
-    offset_ = std::min(text_.size(), text_.find_first_not_of(L" \t\n\r\v\f", offset_));
-    const auto line = offset_ == 0 ? 0 : text_.find_last_of(L"\r\n", offset_ - 1) + 1;
+    offset_ = std::min(text_.size(), text_.find_first_not_of(kWhitespace, offset_));
+    const auto line = offset_ == 0 ? 0 : text_.find_last_of(kEnds, offset_ - 1) + 1;
     const auto before = line == 0 ? std::wstring::npos
-                                  : text_.find_last_not_of(L" \t\n\r\v\f", line - 1);
+                                  : text_.find_last_not_of(kWhitespace, line - 1);
     previous_ = before == std::wstring::npos
                     ? std::wstring::npos
-                    : text_.find_last_of(L"\r\n", before) + 1;
-    const auto newline = text_.find_first_of(L"\n\r", offset_);
-    next_ = text_.find_first_not_of(L" \t\n\r\v\f", newline);
+                    : text_.find_last_of(kEnds, before) + 1;
+    const auto newline = text_.find_first_of(kEnds, offset_);
+    next_ = text_.find_first_not_of(kWhitespace, newline);
   }
 
   std::wstring text_;

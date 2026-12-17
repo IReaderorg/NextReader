@@ -240,7 +240,16 @@ class SpeechService : MediaSessionService() {
 
     internal fun seek(forward: Boolean) {
         val session = playback ?: return
-        if (!session.seek(forward)) return
+        if (session.seek(forward)) afterSeek()
+    }
+
+    internal fun seekTo(id: String, offset: Int): Boolean {
+        if (playback?.seekTo(id, offset) != true) return false
+        afterSeek()
+        return true
+    }
+
+    private fun afterSeek() {
         main.removeCallbacks(stalled)
         engine?.stop()
         savePosition()

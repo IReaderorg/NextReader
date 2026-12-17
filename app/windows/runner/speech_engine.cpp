@@ -79,11 +79,26 @@ class SpeechEngine::Impl {
     Publish();
   }
 
-  void Start(std::string id, std::string title, const std::string& text) {
+  void Start(std::string id, std::string title, const std::string& text, std::optional<int> offset) {
     EnsureVoice();
-    auto chapter = Prepare(std::move(id), std::move(title), text, true);
+    auto chapter = Prepare(std::move(id), std::move(title), text, !offset);
+    if (offset && !chapter.session.SeekTo(*offset)) {
+      throw std::invalid_argument("Invalid listening position.");
+    }
     queued_.reset();
     Begin(std::move(chapter), false);
+  }
+
+  bool SeekTo(const std::string& id, int offset) {
+    if (!session_ || state_.chapter_id != id || !session_->SeekTo(offset)) return false;
+    AfterSeek();
+    return true;
+  }
+
+  void AfterSeek() {
+    CancelAudio();
+    if (paused_) Publish();
+    else Synthesize();
   }
 
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter) {
@@ -164,12 +179,8 @@ class SpeechEngine::Impl {
       case SpeechCommand::previous:
       case SpeechCommand::next:
         if (!session_->Seek(command == SpeechCommand::next)) return;
-        CancelAudio();
-        if (!paused_) {
-          Synthesize();
-          return;
-        }
-        break;
+        AfterSeek();
+        return;
       case SpeechCommand::stop:
         break;
     }
@@ -499,8 +510,12 @@ SpeechEngine::SpeechEngine(HWND window, Observer observer, bool muted, std::wstr
 SpeechEngine::~SpeechEngine() = default;
 void SpeechEngine::Listen() { impl_->Listen(); }
 void SpeechEngine::ClearResume() { impl_->ClearResume(); }
-void SpeechEngine::Start(std::string id, std::string title, const std::string& text) {
-  impl_->Start(std::move(id), std::move(title), text);
+void SpeechEngine::Start(std::string id, std::string title, const std::string& text,
+                         std::optional<int> offset) {
+  impl_->Start(std::move(id), std::move(title), text, offset);
+}
+bool SpeechEngine::SeekTo(const std::string& id, int offset) {
+  return impl_->SeekTo(id, offset);
 }
 bool SpeechEngine::SwitchChapter(const std::string& after_id, SpeechChapter chapter) {
   return impl_->SwitchChapter(after_id, std::move(chapter));

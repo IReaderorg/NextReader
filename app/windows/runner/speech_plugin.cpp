@@ -60,6 +60,11 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
                 {Value("engines"), Value(Map{{Value("windows"), Value("Windows")}})},
                 {Value("engine"), Value("windows")},
                 {Value("voices"), Value(std::move(voices))}}));
+          } else if (call.method_name() == "seekTo") {
+            const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+            const auto* offset = args ? Find<int>(*args, "offset") : nullptr;
+            if (!offset) throw std::invalid_argument("Expected speech position.");
+            result->Success(Value(engine_.SeekTo(Required(*args, "id"), *offset)));
           } else if (call.method_name() == "switchChapter") {
             const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
             if (!args) throw std::invalid_argument("Expected speech arguments.");
@@ -113,7 +118,7 @@ bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
     if (!options) throw std::invalid_argument("Expected speech arguments.");
     if (name == "start") {
       engine_.Start(Required(*options, "id"), Required(*options, "title"),
-                    Required(*options, "text"));
+                    Required(*options, "text"), Option<int>(*options, "offset"));
     } else if (name == "enqueue") {
       const auto& after = Required(*options, "afterId");
       const auto* id = Find<std::string>(*options, "id");

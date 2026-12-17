@@ -47,6 +47,11 @@ int main() {
     engine.Start("chapter", "NextReader", "Welcome.\nSecond paragraph.");
     engine.Control(nextreader::SpeechCommand::pause);
     assert(state.phase == "paused");
+    assert(!engine.SeekTo("stale", 9));
+    assert(!engine.SeekTo("chapter", -1));
+    assert(engine.SeekTo("chapter", 9));
+    assert(state.phase == "paused" && state.offset == 9);
+    assert(engine.SeekTo("chapter", 0));
     engine.Control(nextreader::SpeechCommand::next);
     assert(state.can_previous && !state.can_next);
     assert(state.offset == 9 && state.remaining_ms > 0 && state.remaining_ms <= 300000);
@@ -74,7 +79,8 @@ int main() {
     }
     if (!state.error.empty()) std::cerr << state.error << '\n';
     assert(heard && advanced && continued && state.phase == "idle");
-    engine.Start("old", "Slow", "An interrupted chapter.");
+    engine.Start("old", "Slow", "An interrupted chapter.", 3);
+    assert(state.offset == 3);
     engine.Configure(.5, 2., state.voices.rbegin()->first, 0);
     engine.Start("new", "Next", "A replacement chapter.");
     engine.Control(nextreader::SpeechCommand::stop);

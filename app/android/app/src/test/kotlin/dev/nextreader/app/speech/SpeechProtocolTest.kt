@@ -49,4 +49,13 @@ class SpeechProtocolTest {
             SpeechOptions().update(mapOf("online" to true, "voice" to "cloud"))
         }
     }
+
+    @Test
+    fun initialOffsetIsOptionalAndMustPointToAReadablePosition() {
+        val args = mapOf("id" to "chapter", "title" to "One", "text" to "🌸 First.\nSecond. ")
+        assertEquals(10, Chapter.from(args + ("offset" to 10)).offset)
+        for (offset in listOf(-1, 1, 17, 99, "5", 0.5, true)) {
+            assertThrows(IllegalArgumentException::class.java) { Chapter.from(args + ("offset" to offset)) }
+        }
+    }
 }

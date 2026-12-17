@@ -26,11 +26,13 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
         locateParagraph()
     }
 
+    private fun Char.endsParagraph() = this == '\r' || this == '\n' || this == '\u2028' || this == '\u2029'
+
     // Cache neighbors per paragraph. Word callbacks must never rescan an entire chapter.
     private fun locateParagraph() {
         fun startOfParagraph(at: Int): Int {
             var start = at
-            while (start > 0 && text[start - 1] != '\r' && text[start - 1] != '\n') start--
+            while (start > 0 && !text[start - 1].endsParagraph()) start--
             while (start < text.length && text[start].isWhitespace()) start++
             return start
         }
@@ -38,13 +40,17 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
         while (before >= 0 && text[before].isWhitespace()) before--
         previous = if (before < 0) -1 else startOfParagraph(before)
         next = offset
-        while (next < text.length && text[next] != '\r' && text[next] != '\n') next++
+        while (next < text.length && !text[next].endsParagraph()) next++
         while (next < text.length && text[next].isWhitespace()) next++
     }
 
     fun seek(forward: Boolean): Boolean {
         val target = if (forward) next else previous
-        if (target !in text.indices) return false
+        return seekTo(target)
+    }
+
+    fun seekTo(target: Int): Boolean {
+        if (!validOffset(text, target)) return false
         interrupt()
         offset = target
         locateParagraph()
@@ -63,7 +69,7 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
         val end = minOf(text.length, offset + 320)
         var boundary = end
         for (i in offset until end) {
-            if (text[i] == '\n' || text[i] == '\r') return i
+            if (text[i].endsParagraph()) return i
             if (text[i].isWhitespace()) boundary = i
         }
         if (end == text.length) return end
@@ -97,7 +103,9 @@ internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
         while (!finished && text[offset].isWhitespace()) offset++
     }
 
-    private companion object {
-        val ids = AtomicLong()
+    companion object {
+        private val ids = AtomicLong()
+        fun validOffset(text: String, target: Int): Boolean =
+            target in text.indices && !text[target].isLowSurrogate() && !text[target].isWhitespace()
     }
 }

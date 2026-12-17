@@ -130,4 +130,27 @@ class PlaybackSessionTest {
         assertTrue(replacement.complete(text.id))
         assertNull(replacement.takeNextChapter())
     }
+
+    @Test
+    fun tapSeekRequiresExactChapterAndValidUtf16AndKeepsPause() {
+        val tapped = Chapter("tap", "Testing", "First\n🪶 paragraph.\nLast.  ", offset = 6)
+        val session = PlaybackSession(tapped).apply { ready = true }
+        val first = requireNotNull(session.next())
+        assertEquals("🪶 paragraph.", first.text)
+        assertFalse(session.seekTo("stale", 0))
+        assertFalse(session.seekTo("tap", 7)) // Inside the surrogate pair.
+        assertFalse(session.seekTo("tap", -1))
+        assertFalse(session.seekTo("tap", tapped.text.length))
+        assertFalse(session.seekTo("tap", tapped.text.lastIndex))
+        assertTrue(session.active(first.id))
+        assertTrue(session.seekTo("tap", 0))
+        assertFalse(session.complete(first.id))
+        assertEquals("First", session.next()?.text)
+        session.pause()
+        assertTrue(session.seekTo("tap", tapped.text.indexOf("Last")))
+        assertEquals("paused", session.phase)
+        assertNull(session.next())
+        session.resume()
+        assertEquals("Last.  ", session.next()?.text)
+    }
 }

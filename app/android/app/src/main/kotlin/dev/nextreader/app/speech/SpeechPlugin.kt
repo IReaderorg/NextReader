@@ -118,6 +118,11 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                         SpeechHost.pendingNext = next
                     }
                 }
+                "seekTo" -> {
+                    val current = requireNotNull(args["id"] as? String)
+                    val offset = requireNotNull(args["offset"] as? Int)
+                    return result.success(SpeechHost.pending == null && service?.seekTo(current, offset) == true)
+                }
                 "previous" -> service?.seek(false)
                 "next" -> service?.seek(true)
                 "pause" -> service?.setPlaying(false)

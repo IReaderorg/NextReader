@@ -56,7 +56,9 @@ class SpeechEngine {
   static std::vector<SpeechVoice> Voices();
   void Listen();
   void ClearResume();
-  void Start(std::string id, std::string title, const std::string& text);
+  void Start(std::string id, std::string title, const std::string& text,
+             std::optional<int> offset = std::nullopt);
+  bool SeekTo(const std::string& id, int offset);
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);
   void Control(SpeechCommand command);

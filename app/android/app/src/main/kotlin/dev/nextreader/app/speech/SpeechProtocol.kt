@@ -1,6 +1,6 @@
 package dev.nextreader.app.speech
 
-internal data class Chapter(val id: String, val title: String, val text: String) {
+internal data class Chapter(val id: String, val title: String, val text: String, val offset: Int? = null) {
     companion object {
         fun from(args: Map<*, *>): Chapter {
             val id = args["id"] as? String
@@ -11,7 +11,9 @@ internal data class Chapter(val id: String, val title: String, val text: String)
             require(text != null && text.length <= 2_000_000 && text.isNotBlank()) {
                 "Choose a non-empty chapter under two million characters."
             }
-            return Chapter(id, title.take(256), text)
+            val offset = if ("offset" in args) requireNotNull(args["offset"] as? Int) else null
+            require(offset == null || SpeechQueue.validOffset(text, offset))
+            return Chapter(id, title.take(256), text, offset)
         }
     }
 }

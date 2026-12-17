@@ -111,6 +111,9 @@ int main() {
            "invalid_argument");
     assert(host.Call(kCommands, "enqueue", {{Value("afterId"), Value("1")}}) == "ok");
     assert(host.Call(kCommands, "enqueue") == "invalid_argument");
+    assert(host.Call(kCommands, "seekTo") == "invalid_argument");
+    assert(host.Call(kCommands, "seekTo", {{Value("id"),Value("missing")},
+                                           {Value("offset"),Value(12)}}) == "ok");
     assert(host.Call(kCommands, "switchChapter") == "invalid_argument");
     assert(host.Call(kCommands, "switchChapter", {
       {Value("afterId"), Value("wrong")}, {Value("id"), Value("other")},

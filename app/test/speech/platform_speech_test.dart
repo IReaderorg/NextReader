@@ -101,6 +101,16 @@ void main() {
       expect(await service.switchChapter('before', chapter), isFalse);
       expect(calls[5].method, 'switchChapter');
       expect(calls[5].arguments, calls[3].arguments);
+      await service.play(chapter, offset: 5);
+      expect(calls[6].arguments, {
+        'id': chapter.id,
+        'title': chapter.title,
+        'text': chapter.text,
+        'offset': 5,
+      });
+      expect(await service.seekTo(chapter.id, 8), isFalse);
+      expect(calls[7].method, 'seekTo');
+      expect(calls[7].arguments, {'id': chapter.id, 'offset': 8});
     },
   );
 
