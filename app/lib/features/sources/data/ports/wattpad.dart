@@ -102,5 +102,6 @@ final class _Wattpad extends StructuredSource {
   @override
   bool isChapter(Uri url) => _id(url, _part) != null;
   @override
-  String read(String raw, ParseMarkup markup) => markup(raw, selector: content);
+  String read(String raw, ParseMarkup markup) =>
+      markup(html.parse(raw), content);
 }

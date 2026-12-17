@@ -56,7 +56,7 @@ final class _Bright extends StructuredSource {
     final row = _map(props(raw)['series']);
     return (
       book: verified(row, bookUrl),
-      summary: markup(_string(row['description'])),
+      summary: markup(html.parse(_string(row['description'])), 'body'),
       cover: cover(row),
       chapters: const [],
       pages: [bookUrl.replace(path: '${bookUrl.path}/chapters/free')],
@@ -93,8 +93,8 @@ final class _Bright extends StructuredSource {
         _blocked(row)) {
       throw _invalid;
     }
-    final body = _string(row['content']);
-    final text = markup(body, selector: content);
-    return text.isEmpty ? markup(body) : text;
+    final body = html.parse(_string(row['content']));
+    final text = markup(body, content);
+    return text.isEmpty ? markup(body, 'body') : text;
   }
 }

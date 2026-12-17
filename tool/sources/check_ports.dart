@@ -9,6 +9,36 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/en/novelbin/build.gradle.kts':
+      '30e32c311966d6d6678b468022581fdf9318d55d',
+  'sources/en/novelbin/main/src/ireader/novelbin/NovelBin.kt':
+      '10d2f7846f1a4e9797def30a638e457b009b2c79',
+  'sources/en/readnovelfull/build.gradle.kts':
+      '9f35e14d4a95178ac5558249726988bf5a200e2e',
+  'sources/en/readnovelfull/main/src/ireader/readnovelfull/ReadNovelFull.kt':
+      '6030760e014f2ffea2c5a51639b2c57e02824e2c',
+  'sources/multisrc/madara/tunovelaligera/src/ireader/tunovelaligera/TuNovelaLigera.kt':
+      '70b5c7b5eb676878f0ac99b66fc981440261f1f8',
+  'sources/pt/tsundoku/build.gradle.kts':
+      'a369c9136143806f9c9b1c074d79795f3d4b33de',
+  'sources/pt/tsundoku/main/src/ireader/tsundoku/Tsundoku.kt':
+      '61c75701333a62e1ef0b9b994eaf9dfd9481394d',
+  'sources/jp/kakuyomu/build.gradle.kts':
+      '7394b2ae389ff970b38f4dc478f6ef93ce2b9c49',
+  'sources/jp/kakuyomu/main/src/ireader/kakuyomu/Kakuyomu.kt':
+      'ac677a97c09d2436af31c02f8e938aa639f838f3',
+  'sources/ar/realmnovel/build.gradle.kts':
+      'ae7bfb4460f1b7d41b14257757fcebc8567bebc4',
+  'sources/ar/realmnovel/main/src/ireader/realmnovel/Realmnovel.kt':
+      'c36073dcc074ce745de3406296e1735a201f5492',
+  'sources/tu/novebo/build.gradle.kts':
+      'faece3ec914d453e295b5ddc8cc49d0b7f6d77e7',
+  'sources/tu/novebo/main/src/ireader/novebo/Novebo.kt':
+      '37e4e9148814f817d599437f841cc3e0cece8781',
+  'sources/tu/novelgecesi/build.gradle.kts':
+      'a7d6b401413e222b1b3315144c62d0246c6faae4',
+  'sources/tu/novelgecesi/main/src/ireader/novelgecesi/NovelGecesi.kt':
+      'cfabcc4a0b27987b0b5d6806d079a6121602b99b',
   'sources/en/brightnovels/build.gradle.kts':
       'b5730636b858d99fb90cd2185057ad30e4d7ca47',
   'sources/en/brightnovels/main/src/ireader/brightnovels/BrightNovels.kt':
@@ -238,6 +268,14 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.novelbin.en': 0,
+  'ireader.readnovelfull.en': 0,
+  'ireader.tsundoku.pt': 0,
+  'ireader.tunovelaligera.es': 0,
+  'ireader.kakuyomu.jp': 0,
+  'ireader.novebo.tu': 0,
+  'ireader.novelgecesi.tu': 0,
+  'ireader.realmnovel.ar': 0,
   'ireader.brightnovels.en': 0,
   'ireader.wattpad.en': 0,
   'ireader.wuxiaclick.en': 0,
@@ -413,8 +451,11 @@ Future<void> main(List<String> arguments) async {
     );
   }
   _checkInventory(review);
+  if (review.sources.where((source) => source.edition!.adult).length != 4) {
+    throw StateError('Recheck the reviewed opt-in editions.');
+  }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 53 ||
+  if (ordered.length != 57 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {
@@ -434,7 +475,8 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln(
       '${item.packageName} ${item.version} ${item.id} ${source.base.host}',
     );
-    if (arguments.isEmpty) continue;
+    // The optional network smoke test never requests flagged sites.
+    if (arguments.isEmpty || item.adult) continue;
     try {
       final books = await catalog.browse(source, '', 1);
       if (books.length <= sample)

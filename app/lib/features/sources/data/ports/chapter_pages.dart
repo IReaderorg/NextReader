@@ -1,8 +1,9 @@
 part of '../html_catalog.dart';
 
-typedef _ChapterPage = ({List<RemoteChapter> chapters, Uri? next, int? total});
-
-_ChapterPage _firstChapterPage(Document doc, Source source, Uri book) {
+ChapterSlice _firstChapterPage(Document doc, Source source, Uri book) {
+  if (source is PagedSource) {
+    return source.page(doc, book, 0);
+  }
   if (source is ReadWnSource) {
     return (chapters: source.numbered(doc, book), next: null, total: null);
   }
@@ -46,7 +47,7 @@ _ChapterPage _firstChapterPage(Document doc, Source source, Uri book) {
 Future<List<RemoteChapter>> _collectChapters(
   Source source,
   Uri url,
-  _ChapterPage initial,
+  ChapterSlice initial,
   String? chapterId, {
   required Worker worker,
   required FetchText load,
@@ -86,11 +87,14 @@ Future<List<RemoteChapter>> _collectChapters(
   var totalPages = initial.total;
   while (next != null && visited.add(next)) {
     if (visited.length >
-        (source is FreeWebNovel || totalPages != null ? 33 : 32)) {
+        (source is FreeWebNovel || source is OptInSource || totalPages != null
+            ? 33
+            : 32)) {
       throw const SourceFailure('The chapter list exceeds the 32-page limit.');
     }
     final pageUrl = next;
     final htmlPage = await load(pageUrl, source: source);
+    final archivePage = visited.length - 1;
     final page = await worker(() {
       if (source is FreeWebNovel) {
         final data = source.pageData(htmlPage);
@@ -115,6 +119,12 @@ Future<List<RemoteChapter>> _collectChapters(
         );
       }
       final doc = html.parse(htmlPage);
+      if (source is PagedSource) {
+        return source.page(doc, url, archivePage);
+      }
+      if (source is OptInSource) {
+        return source.following(doc, url, archivePage);
+      }
       final parsed = _chapterPage(doc, source.chapters, pageUrl, url);
       if (source is FullSource) {
         final n = int.parse(pageUrl.queryParameters['page']!);
@@ -142,6 +152,11 @@ Future<List<RemoteChapter>> _collectChapters(
     if (chapters.length > 10000) {
       throw const SourceFailure('The chapter list exceeds 10,000 entries.');
     }
+    if ((source is OptInSource ||
+            source is PagedSource && source.requireNewChapters) &&
+        previous == chapters.length) {
+      throw const SourceFailure('No new entries on the expected chapter page.');
+    }
     if (source is FullSource && previous == chapters.length) {
       if (source.counted) {
         throw const SourceFailure('Repeated chapter page.');
@@ -160,7 +175,7 @@ Future<List<RemoteChapter>> _collectChapters(
   return source.chapters.reverse ? ordered.reversed.toList() : ordered;
 }
 
-_ChapterPage _chapterPage(
+ChapterSlice _chapterPage(
   Document doc,
   ChapterRules rules,
   Uri base,

@@ -1,5 +1,7 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/opt_in.dart';
+import 'ports/paged.dart';
 import 'ports/structured.dart';
 import 'ports/full.dart';
 import 'ports/regional.dart';
@@ -14,10 +16,11 @@ import 'ports/readwn.dart';
 /// The repository supplies identity only. No executable URLs, headers or
 /// selectors from a repository entry become part of a reviewed port.
 Source? reviewedPort(ExtensionListing entry) {
-  if (entry.format != ExtensionFormat.ireader ||
-      entry.adult ||
-      entry.files.isEmpty) {
+  if (entry.format != ExtensionFormat.ireader || entry.files.isEmpty) {
     return null;
+  }
+  if (entry.adult) {
+    return OptInSource.reviewed(entry);
   }
   final identity = (
     entry.packageName,
@@ -59,6 +62,7 @@ Source? reviewedPort(ExtensionListing entry) {
           RegionalSource.reviewed(entry) ??
           FullSource.reviewed(entry) ??
           StructuredSource.reviewed(entry) ??
+          PagedSource.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
   };
 }
@@ -138,6 +142,22 @@ Map<String, String> requestHeaders(Source? source) {
     return const {};
   }
   if (approved is MadaraSource) return approved.headers;
+  if (approved is PagedSource && approved.name == 'Realmnovel') {
+    return {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Referer': approved.base.origin,
+      'Accept':
+          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'ar-SA,ar;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+    };
+  }
+  if (approved is PagedSource && approved.name == 'NovelGecesi') {
+    return const {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Cache-Control': 'max-age=0',
+    };
+  }
   if (approved is MtlSource || approved is FullSource && approved.counted) {
     return pixelHeaders(approved.base);
   }

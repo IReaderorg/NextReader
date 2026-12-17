@@ -13,10 +13,10 @@ final class PortSite {
   final String id, name, language, host, archive;
   final int code;
 
-  bool matches(ExtensionListing entry) {
+  bool matches(ExtensionListing entry, {bool adult = false}) {
     final version = '2.$code';
     final file = 'ireader-$language-${name.toLowerCase()}-v$version';
-    return !entry.adult &&
+    return entry.adult == adult &&
         entry.format == ExtensionFormat.ireader &&
         entry.id == id &&
         entry.name == name &&
@@ -94,3 +94,5 @@ abstract base class OrderedSource extends Source {
 }
 
 bool validBookId(String value) => RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value);
+
+typedef ChapterSlice = ({List<RemoteChapter> chapters, Uri? next, int? total});

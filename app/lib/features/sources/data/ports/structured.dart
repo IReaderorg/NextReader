@@ -1,3 +1,4 @@
+import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
 import '../../domain/source.dart';
@@ -5,10 +6,18 @@ import 'site.dart';
 import 'json.dart';
 
 part 'bright_novels.dart';
+part 'kakuyomu.dart';
 part 'wattpad.dart';
 part 'wuxia_click.dart';
 
 const _sites = {
+  'ireader.kakuyomu.jp': PortSite(
+    '1867775413125979803',
+    'Kakuyomu',
+    'jp',
+    2,
+    'kakuyomu.jp',
+  ),
   'ireader.brightnovels.en': PortSite(
     '5063535590230494450',
     'BrightNovels',
@@ -33,7 +42,7 @@ const _sites = {
 };
 
 typedef PortRow = Map<String, dynamic>;
-typedef ParseMarkup = String Function(String raw, {String selector});
+typedef ParseMarkup = String Function(Document doc, String selector);
 typedef PortOutline = ({
   RemoteBook book,
   String summary,
@@ -66,6 +75,12 @@ bool _blocked(PortRow row) =>
     }) ||
     row['paidModel'] != null && row['paidModel'].toString().trim().isNotEmpty;
 
+PortRow? _nextProps(Document doc) {
+  final text = doc.querySelector('script#__NEXT_DATA__')?.text;
+  if (text == null) return null;
+  return _map(_map(portJson(text)['props'])['pageProps']);
+}
+
 /// A fixed JSON route and parser per edition. Page-provided URLs never
 /// control pagination or choose the request host.
 sealed class StructuredSource extends OrderedSource {
@@ -94,6 +109,7 @@ sealed class StructuredSource extends OrderedSource {
       'BrightNovels' => _Bright(entry, site),
       'Wattpad' => _Wattpad(entry, site),
       'WuxiaClick' => _Wuxia(entry, site),
+      'Kakuyomu' => _Kakuyomu(entry, site),
       _ => null,
     };
   }

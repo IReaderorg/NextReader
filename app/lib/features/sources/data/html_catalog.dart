@@ -3,6 +3,8 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/opt_in.dart';
+import 'ports/paged.dart';
 import 'ports/structured.dart';
 import 'ports/full.dart';
 import 'ports/regional.dart';
@@ -99,9 +101,12 @@ class HtmlCatalog implements OrderedCatalog {
       final filter = rules.localSearch ? query.trim().toLowerCase() : '';
       for (final item
           in doc.querySelectorAll(rules.items).take(rules.resultLimit)) {
-        final url =
+        final resolved =
             _link(item, rules.link, base) ??
             (source is RegionalSource ? source.mediaLink(item) : null);
+        final url = source is PagedSource
+            ? source.bookLink(resolved)
+            : resolved;
         var title = _label(
           item,
           rules.title,
@@ -115,6 +120,9 @@ class HtmlCatalog implements OrderedCatalog {
           if (pieces.isNotEmpty) title = pieces.last.replaceAll('-', ' ');
         }
         if (filter.isNotEmpty && !title.toLowerCase().contains(filter)) {
+          continue;
+        }
+        if (source is OptInSource && url != null && !source.accepts(url)) {
           continue;
         }
         if (source is MadaraSource &&
@@ -146,6 +154,12 @@ class HtmlCatalog implements OrderedCatalog {
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async {
     final url = sourceUrl(book.url.toString(), origin: source.base);
+    if (source is OptInSource && !source.accepts(url)) {
+      throw const SourceFailure('Invalid book address.');
+    }
+    if (source is PagedSource && source.bookLink(url) != url) {
+      throw const SourceFailure('Invalid book address.');
+    }
     if (source is StructuredSource) return _structuredDetails(source, url);
     final raw = await load(url, source: source);
     final (metadata, summary, initial, chapterId, cover) = await worker(() {
@@ -164,20 +178,23 @@ class HtmlCatalog implements OrderedCatalog {
           extra.remove();
         }
       }
+      final start = source is OptInSource ? source.first(doc, url) : null;
       var summary = source.summary == null ? '' : _text(doc, source.summary!);
       if (source is RegionalSource) summary = source.description(doc, summary);
+      if (source is PagedSource) summary = source.description(doc, summary);
       final cover = detailCover(source, doc, url);
       final info = _metadata(doc, book, source.details, summary);
       final author = switch (source) {
         MadaraSource() => source.author(doc, info.author),
         RegionalSource() => source.author(doc, info.author),
+        OptInSource() => source.author(doc, info.author),
         _ => info.author,
       };
       final metadata = (title: info.title, author: author, url: info.url);
       return (
         metadata,
         summary,
-        _firstChapterPage(doc, source, url),
+        start ?? _firstChapterPage(doc, source, url),
         chapterId,
         cover,
       );
@@ -201,7 +218,7 @@ class HtmlCatalog implements OrderedCatalog {
     Uri url,
   ) async {
     final raw = await load(source.detailsUrl(url), source: source);
-    final info = await worker(() => source.outline(raw, url, sourceHtmlText));
+    final info = await worker(() => source.outline(raw, url, _text));
     final entries = {for (final item in info.chapters) item.url: item};
     for (final page in info.pages) {
       final next = await load(
@@ -237,7 +254,7 @@ class HtmlCatalog implements OrderedCatalog {
     final raw = await load(url, source: source);
     return worker(() {
       if (source is StructuredSource) {
-        final text = source.read(raw, sourceHtmlText);
+        final text = source.read(raw, _text);
         if (text.isEmpty) {
           throw const SourceFailure('No public chapter text found.');
         }
@@ -258,7 +275,12 @@ class HtmlCatalog implements OrderedCatalog {
       if (source is MadaraSource) {
         text = source.chapterText(doc, text);
       }
+      if (source is PagedSource) {
+        text = source.chapterText(text);
+      }
       final heading = switch (source) {
+        PagedSource() => source.heading,
+        OptInSource() => source.heading,
         PublicSource() => source.heading,
         ReadWnSource() => '.titles h2',
         MtlSource() => 'h1.main-title',

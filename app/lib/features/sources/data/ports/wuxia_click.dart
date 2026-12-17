@@ -21,14 +21,7 @@ final class _Wuxia extends StructuredSource {
         chapters: const ChapterRules('items', 'title', 'number', false),
         content: 'paragraphs',
       );
-  PortRow props(String raw) {
-    final text = html.parse(raw).querySelector('script#__NEXT_DATA__')?.text;
-    if (text == null) {
-      throw _invalid;
-    }
-    return _map(_map(portJson(text)['props'])['pageProps']);
-  }
-
+  PortRow props(String raw) => _nextProps(html.parse(raw)) ?? (throw _invalid);
   @override
   Iterable<PortRow> rows(String raw, bool search) =>
       _rows(_map(props(raw)[search ? 'result' : 'listing'])['items']);
