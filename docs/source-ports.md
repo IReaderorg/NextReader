@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 70 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 32 use the [additional text rules](#additional-text-editions) below. The other 95 entries, including all 12 flagged adult editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 73 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 35 use the [additional text rules](#additional-text-editions) below. The other 92 entries, including all 12 flagged adult editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -91,6 +91,9 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.rewayahfans.ar` | 2.5 | `3980836936578107254` | `rewayahfans.net` | Rewayahfans |
 | `ireader.rewayatfans.ar` | 2.3 | `3083109954792853783` | `rewayatfans.com` | Rewayatfans |
 | `ireader.translatinotaku.en` | 2.1 | `7147657071576330951` | `translatinotaku.net` | TranslatinOtaku |
+| `ireader.brightnovels.en` | 2.1 | `5063535590230494450` | `brightnovels.com` | BrightNovels |
+| `ireader.wattpad.en` | 2.1 | `4553407678232489809` | `www.wattpad.com` | Wattpad |
+| `ireader.wuxiaclick.en` | 2.2 | `8205328871368913707` | `wuxia.click` | WuxiaClick |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -106,11 +109,15 @@ The installed rules ship with NextReader. A catalog entry must match the package
 - **AllNovelFull** follows the next link only when it points to the same book's next page. **NovelFull** reads the site's zero-based final page number. Both stop after 32 chapter pages.
 - **ArNovel** and **TranslatinOtaku** load the book's own chapter endpoint. Their POST path accepts only reviewed route names and a single book slug. The parser skips rows marked as locked or premium. TranslatinOtaku also requires each chapter link to be inside the book's URL.
 
+- **BrightNovels** reads the page's inert JSON data and requests the free chapter list. It skips premium rows and refuses a locked chapter response.
+- **Wattpad** uses the public story API. Story links and part IDs must match. Its own rules exclude paid, mature and locked entries. Chapter reads use visible story paragraphs.
+- **WuxiaClick** parses the JSON data block without executing scripts. It checks the requested novel and page against each response, accepts up to 32 pages and sorts by chapter number. Covers on another host remain unavailable.
+
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
 ## Listing choices
 
-52 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
+53 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
 
 | Rules | Default | Other lists |
 | --- | --- | --- |
@@ -124,6 +131,7 @@ All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS 
 | NovelFull | Latest | Popular |
 | Jaomix | Weekly popular | Alphabetical, latest, new, most viewed |
 | Rewayatfans and Rewayahfans | Latest | Completed |
+| WuxiaClick | Popular | Latest, rating |
 
 The upstream Madara template maps New back to Latest and spells its rating value `raing`. Both choices are withheld until the upstream behavior can be verified.
 
@@ -201,7 +209,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.webnovelcom.en` | 2.9 | `1917247548522700447` | Individual | Preview |
 | `ireader.wnmtl.en` | 2.6 | `4763782515108004706` | Individual | Preview |
 | `ireader.wtrlab.en` | 2.3 | `7279785898999559336` | Individual | Preview |
-| `ireader.wuxiaclick.en` | 2.2 | `8205328871368913707` | Individual | Preview |
+| `ireader.wuxiaclick.en` | 2.2 | `8205328871368913707` | Individual | Reviewed |
 | `ireader.wuxiaworld.en` | 2.4 | `6540843430852844328` | Individual | Preview |
 | `ireader.wuxiaworldsite.en` | 2.11 | `2450173456282426491` | Individual | Preview |
 | `ireader.wuxiaworldsiteco.en` | 2.9 | `1109443794350718243` | Individual | Preview |
@@ -243,7 +251,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.noveldex.en` | 2.15 | `7550046916586684998` | Protected | Preview |
 | `ireader.allnovelfull.en` | 2.4 | `3273374795580060030` | Text | Reviewed |
 | `ireader.arnovel.ar` | 2.6 | `3293873882157672578` | Text | Reviewed |
-| `ireader.brightnovels.en` | 2.1 | `5063535590230494450` | Text | Preview |
+| `ireader.brightnovels.en` | 2.1 | `5063535590230494450` | Text | Reviewed |
 | `ireader.jaomix.ru` | 2.1 | `6614572977670855607` | Text | Reviewed |
 | `ireader.leafstudio.en` | 2.1 | `1363176977577976580` | Text | Reviewed |
 | `ireader.novelfull.en` | 2.9 | `1811616907726599068` | Text | Reviewed |
@@ -251,5 +259,5 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.rewayahfans.ar` | 2.5 | `3980836936578107254` | Text | Reviewed |
 | `ireader.rewayatfans.ar` | 2.3 | `3083109954792853783` | Text | Reviewed |
 | `ireader.translatinotaku.en` | 2.1 | `7147657071576330951` | Text | Reviewed |
-| `ireader.wattpad.en` | 2.1 | `4553407678232489809` | Text | Preview |
+| `ireader.wattpad.en` | 2.1 | `4553407678232489809` | Text | Reviewed |
 <!-- end-native-inventory -->

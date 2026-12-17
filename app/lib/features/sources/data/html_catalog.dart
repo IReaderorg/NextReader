@@ -3,6 +3,7 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/structured.dart';
 import 'ports/full.dart';
 import 'ports/regional.dart';
 import 'ports/public.dart';
@@ -86,6 +87,9 @@ class HtmlCatalog implements OrderedCatalog {
       raw = await load(base, source: source);
     }
     final (books, candidates) = await worker(() {
+      if (source is StructuredSource) {
+        return source.listing(raw, query.isNotEmpty);
+      }
       if (source is MtlSource && query.isNotEmpty) {
         return source.searchResults(raw);
       }
@@ -142,6 +146,7 @@ class HtmlCatalog implements OrderedCatalog {
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async {
     final url = sourceUrl(book.url.toString(), origin: source.base);
+    if (source is StructuredSource) return _structuredDetails(source, url);
     final raw = await load(url, source: source);
     final (metadata, summary, initial, chapterId, cover) = await worker(() {
       final doc = html.parse(raw);
@@ -191,13 +196,53 @@ class HtmlCatalog implements OrderedCatalog {
     return (book: metadata, summary: summary, chapters: chapters);
   }
 
+  Future<BookDetails> _structuredDetails(
+    StructuredSource source,
+    Uri url,
+  ) async {
+    final raw = await load(source.detailsUrl(url), source: source);
+    final info = await worker(() => source.outline(raw, url, sourceHtmlText));
+    final entries = {for (final item in info.chapters) item.url: item};
+    for (final page in info.pages) {
+      final next = await load(
+        sourceUrl(page.toString(), origin: source.base),
+        source: source,
+      );
+      final more = await worker(() => source.additional(next, url, page));
+      if (more.isEmpty || more.any((item) => entries.containsKey(item.url))) {
+        throw const SourceFailure(
+          'The requested chapter list changed. Try again.',
+        );
+      }
+      entries.addEntries(more.map((item) => MapEntry(item.url, item)));
+      if (entries.length > 10000) {
+        throw const SourceFailure('The chapter list exceeds 10,000 entries.');
+      }
+    }
+    if (entries.isEmpty) {
+      throw const SourceFailure('No public chapters found.');
+    }
+    final chapters = entries.values.toList();
+    source.sort(chapters);
+    if (info.cover case final image?) onCover?.call(source, url, image);
+    return (book: info.book, summary: info.summary, chapters: chapters);
+  }
+
   @override
   Future<String> read(Source source, RemoteChapter chapter) async {
-    final raw = await load(
-      sourceUrl(chapter.url.toString(), origin: source.base),
-      source: source,
-    );
+    final url = sourceUrl(chapter.url.toString(), origin: source.base);
+    if (source is StructuredSource && !source.isChapter(url)) {
+      throw const SourceFailure('Invalid public chapter address.');
+    }
+    final raw = await load(url, source: source);
     return worker(() {
+      if (source is StructuredSource) {
+        final text = source.read(raw, sourceHtmlText);
+        if (text.isEmpty) {
+          throw const SourceFailure('No public chapter text found.');
+        }
+        return text;
+      }
       final doc = html.parse(raw);
       if (source is RegionalSource && source.name == 'Jaomix') {
         for (final ad in doc.querySelectorAll('div.adblock-service')) {

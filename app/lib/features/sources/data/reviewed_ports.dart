@@ -1,5 +1,6 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/structured.dart';
 import 'ports/full.dart';
 import 'ports/regional.dart';
 import 'ports/public.dart';
@@ -57,6 +58,7 @@ Source? reviewedPort(ExtensionListing entry) {
           PublicSource.reviewed(entry) ??
           RegionalSource.reviewed(entry) ??
           FullSource.reviewed(entry) ??
+          StructuredSource.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
   };
 }

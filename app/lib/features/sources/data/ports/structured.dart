@@ -1,0 +1,148 @@
+import 'package:html/parser.dart' as html;
+
+import '../../domain/source.dart';
+import 'site.dart';
+import 'json.dart';
+
+part 'bright_novels.dart';
+part 'wattpad.dart';
+part 'wuxia_click.dart';
+
+const _sites = {
+  'ireader.brightnovels.en': PortSite(
+    '5063535590230494450',
+    'BrightNovels',
+    'en',
+    1,
+    'brightnovels.com',
+  ),
+  'ireader.wattpad.en': PortSite(
+    '4553407678232489809',
+    'Wattpad',
+    'en',
+    1,
+    'www.wattpad.com',
+  ),
+  'ireader.wuxiaclick.en': PortSite(
+    '8205328871368913707',
+    'WuxiaClick',
+    'en',
+    2,
+    'wuxia.click',
+  ),
+};
+
+typedef PortRow = Map<String, dynamic>;
+typedef ParseMarkup = String Function(String raw, {String selector});
+typedef PortOutline = ({
+  RemoteBook book,
+  String summary,
+  Uri? cover,
+  List<RemoteChapter> chapters,
+  List<Uri> pages,
+});
+
+const _invalid = SourceFailure('Invalid or restricted public reading page.');
+PortRow _map(Object? value) => value is PortRow ? value : throw _invalid;
+Iterable<PortRow> _rows(Object? value) =>
+    value is List ? value.whereType<PortRow>() : throw _invalid;
+String _string(Object? value) => value is String ? value.trim() : '';
+String _nested(Object? value, String key) =>
+    value is PortRow ? _string(value[key]) : '';
+String _fallback(Object? value, String other) =>
+    _string(value).isEmpty ? other : _string(value);
+bool _slug(String value) => RegExp(r'^[a-zA-Z0-9_-]{1,256}$').hasMatch(value);
+bool _blocked(PortRow row) =>
+    const ['paid', 'locked', 'isPaid', 'isLocked', 'is_premium', 'mature'].any((
+      key,
+    ) {
+      final marker = row[key];
+      return marker != null &&
+          !const [
+            'false',
+            '0',
+            '',
+          ].contains(marker.toString().trim().toLowerCase());
+    }) ||
+    row['paidModel'] != null && row['paidModel'].toString().trim().isNotEmpty;
+
+/// A fixed JSON route and parser per edition. Page-provided URLs never
+/// control pagination or choose the request host.
+sealed class StructuredSource extends OrderedSource {
+  StructuredSource(
+    ExtensionListing entry,
+    PortSite site, {
+    required super.listings,
+    required super.search,
+    required super.chapters,
+    required super.content,
+  }) : super(
+         id: entry.id,
+         name: entry.name,
+         language: entry.language,
+         version: site.code,
+         base: Uri.https(site.host, '/'),
+         edition: entry,
+         details: null,
+         summary: null,
+         toc: null,
+       );
+  static StructuredSource? reviewed(ExtensionListing entry) {
+    final site = _sites[entry.packageName];
+    if (site == null || !site.matches(entry)) return null;
+    return switch (site.name) {
+      'BrightNovels' => _Bright(entry, site),
+      'Wattpad' => _Wattpad(entry, site),
+      'WuxiaClick' => _Wuxia(entry, site),
+      _ => null,
+    };
+  }
+
+  (List<RemoteBook>, Map<Uri, Uri>) listing(String raw, bool search) {
+    final books = <Uri, RemoteBook>{}, covers = <Uri, Uri>{};
+    for (final row in rows(raw, search).take(250)) {
+      if (_blocked(row)) continue;
+      final found = book(row);
+      if (found == null || found.title.isEmpty) continue;
+      books[found.url] = found;
+      if (cover(row) case final image?) covers[found.url] = image;
+    }
+    return (books.values.toList(), covers);
+  }
+
+  Uri? image(String path) {
+    if (path.isEmpty) return null;
+    try {
+      return sourceUrl(path, base: base, origin: base);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  RemoteBook verified(PortRow row, Uri url) {
+    final result = book(row);
+    if (result == null ||
+        result.title.isEmpty ||
+        result.url != url ||
+        _blocked(row)) {
+      throw _invalid;
+    }
+    return result;
+  }
+
+  Iterable<PortRow> rows(String raw, bool search);
+  RemoteBook? book(PortRow row);
+  Uri? cover(PortRow row);
+  Uri detailsUrl(Uri url);
+  PortOutline outline(String raw, Uri bookUrl, ParseMarkup markup);
+  List<RemoteChapter> additional(String raw, Uri book, Uri page) =>
+      throw _invalid;
+  void sort(List<RemoteChapter> chapters) {}
+  bool isChapter(Uri url);
+  String read(String raw, ParseMarkup markup);
+}
+
+final class _Listing extends CatalogRules {
+  const _Listing(String url, String items)
+    : super(url, items, 'title', 'slug', null);
+}

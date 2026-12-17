@@ -9,6 +9,18 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/en/brightnovels/build.gradle.kts':
+      'b5730636b858d99fb90cd2185057ad30e4d7ca47',
+  'sources/en/brightnovels/main/src/ireader/brightnovels/BrightNovels.kt':
+      '88a782281acaf87fef2d99292e3e6d2a65dad47c',
+  'sources/en/wattpad/build.gradle.kts':
+      'e72ebe5260096d68e4a2070c12a182879c58222c',
+  'sources/en/wattpad/main/src/ireader/wattpad/Wattpad.kt':
+      'efcf5a604d42308cb1db6f12b1b0db92ba90ea16',
+  'sources/en/wuxiaclick/build.gradle.kts':
+      '94a4c0876485f69ff3f979121309f3e697e799c3',
+  'sources/en/wuxiaclick/main/src/ireader/wuxiaclick/WuxiaClick.kt':
+      '5366e7363c2937865dc0ad817f80f09d1fca9c87',
   'sources/multisrc/madara/arnovel/src/ireader/arnovel/ArNovel.kt':
       '63770738bf78a74cb56dd09920bd1ad44b096463',
   'sources/multisrc/madara/main/src/ireader/madara/MadaraNovelArchive.kt':
@@ -226,6 +238,9 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.brightnovels.en': 0,
+  'ireader.wattpad.en': 0,
+  'ireader.wuxiaclick.en': 0,
   'ireader.arnovel.ar': 0,
   'ireader.translatinotaku.en': 0,
   'ireader.allnovelfull.en': 0,
@@ -399,7 +414,7 @@ Future<void> main(List<String> arguments) async {
   }
   _checkInventory(review);
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 52 ||
+  if (ordered.length != 53 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {
