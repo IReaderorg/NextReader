@@ -9,6 +9,7 @@ class NotebookBody extends StatefulWidget {
     required this.text,
     required this.original,
     this.target,
+    this.spoken,
     this.compose,
   });
   final Notebook notebook;
@@ -17,6 +18,7 @@ class NotebookBody extends StatefulWidget {
   final String text;
   final String original;
   final NotebookTarget? target;
+  final Stream<TextRange?>? spoken;
   final Widget Function(ChapterBody content)? compose;
 
   @override
@@ -28,7 +30,7 @@ class _NotebookBodyState extends State<NotebookBody> {
   List<Note> _marks = const [];
   List<TextSpan>? _spans;
   ColorScheme? _colors;
-  TextRange? _focus;
+  TextRange? _focus, _spanFocus;
   bool _failed = false;
 
   @override
@@ -153,19 +155,36 @@ class _NotebookBodyState extends State<NotebookBody> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder<TextRange?>(
+    stream: widget.spoken,
+    builder: (context, snapshot) {
+      // A new stream can retain the last snapshot until its first event.
+      // Never reuse a spoken range across chapters, translations or stops.
+      final range = snapshot.connectionState == ConnectionState.active
+          ? snapshot.data
+          : null;
+      final focus =
+          range != null && validRange(widget.text, range.start, range.end)
+          ? range
+          : _focus;
+      return _body(context, focus);
+    },
+  );
+
+  Widget _body(BuildContext context, TextRange? focus) {
     final colors = Theme.of(context).colorScheme;
-    if (_colors != colors) {
+    if (_colors != colors || _spanFocus != focus) {
+      _spanFocus = focus;
       _colors = colors;
       _spans = null;
     }
-    if (_marks.isNotEmpty || _focus != null) {
-      _spans ??= highlightedSpans(widget.text, _marks, _focus, colors);
+    if (_marks.isNotEmpty || focus != null) {
+      _spans ??= highlightedSpans(widget.text, _marks, focus, colors);
     }
     final content = ChapterBody(
       text: widget.text,
       spans: _spans,
-      focus: _focus,
+      focus: focus,
       onAnnotate: _annotate,
     );
     final body = widget.compose?.call(content) ?? content;

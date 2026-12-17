@@ -236,6 +236,20 @@ class _ReaderPageState extends State<ReaderPage> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  static Narration _narration(Book book, Chapter part) =>
+      Narration(title: '${book.title} · ${part.title}', text: part.text);
+
+  (Chapter, Stream<TextRange?>)? _spoken;
+
+  Stream<TextRange?>? _paragraphs(Chapter part) {
+    if (!speechSupported) return null;
+    // Keep the passive subscription stable through toolbar and style changes.
+    if (_spoken?.$1 != part) {
+      _spoken = (part, spokenParagraphs(_narration(widget.book, part)));
+    }
+    return _spoken?.$2;
+  }
+
   void _listen(Chapter part) {
     final first = index;
     final book = widget.book;
@@ -244,10 +258,7 @@ class _ReaderPageState extends State<ReaderPage> {
     final plain = showOriginal;
     final single = translated != null && !plain;
     final sessions = activity;
-    final narration = Narration(
-      title: '${book.title} · ${part.title}',
-      text: part.text,
-    );
+    final narration = _narration(book, part);
     sessions?.register(narration, (bookId: book.id, index: first));
     showSpeechSheet(
       context,
@@ -262,12 +273,12 @@ class _ReaderPageState extends State<ReaderPage> {
           return null;
         }
         final chapter = await library.read(book.id, next);
-        final narration = Narration(
-          title: '${book.title} · ${chapter.title}',
+        final narration = _narration(book, (
+          title: chapter.title,
           text: plain
               ? chapter.text
               : await applyReadingRules(bookId: book.id, text: chapter.text),
-        );
+        ));
         sessions?.register(narration, (bookId: book.id, index: next));
         return narration;
       },
@@ -306,6 +317,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _debounce?.cancel();
     setState(() {
       index = target;
+      _spoken = null;
       chapter = null;
       original = null;
       translated = null;
@@ -660,6 +672,7 @@ class _ReaderPageState extends State<ReaderPage> {
       text: part.text,
       original: original!.text,
       target: _focus,
+      spoken: _paragraphs(part),
       compose: !_paged
           ? null
           : (content) => PagedChapter(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,8 @@ import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/reader/presentation/paged_chapter.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:nextreader/features/speech/speech_services.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
@@ -169,5 +173,72 @@ void main() {
       expect((await state.library.books()).single.progress, before.progress);
       expect(tester.takeException(), isNull);
     },
+  );
+
+  testWidgets(
+    'the reader observes an active narration without starting it and ignores other chapters',
+    (tester) async {
+      const channel = EventChannel('dev.nextreader.app/speech/state');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      late MockStreamHandlerEventSink events;
+      messenger.setMockStreamHandler(
+        channel,
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            calls.add('listen');
+            events = sink;
+          },
+          onCancel: (_) => calls.add('cancel'),
+        ),
+      );
+      final session = await open(tester, paged: false);
+      expect(calls, isEmpty);
+      final listener = speechRepository.changes.listen((_) {});
+      addTearDown(() => unawaited(listener.cancel()));
+      await tester.pumpAndSettle();
+      expect(calls, ['listen']);
+      ChapterBody body() =>
+          tester.widget<ChapterBody>(find.byType(ChapterBody));
+      final text = body().text;
+      final narration = Narration(title: 'Test book · Dawn', text: text);
+      final offset = text.indexOf('Last sentence.');
+      Future<void> emit(String id, String phase, int start) async {
+        events.success({'id': id, 'phase': phase, 'offset': start});
+        await tester.pumpAndSettle();
+      }
+
+      await emit('another chapter', 'speaking', offset);
+      expect(body().focus, isNull);
+      await emit(narration.id, 'speaking', offset);
+      final focus = TextRange(start: offset, end: text.length);
+      expect(body().focus, focus);
+      expect(
+        tester.widget<Slider>(find.byKey(const Key('reader-progress'))).value,
+        greaterThan(0),
+      );
+      await session.settings.saveReaderOptions(
+        session.settings.readerOptions.copyWith(mode: ReadingMode.paged),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Last sentence.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next chapter'));
+      await tester.pumpAndSettle();
+      ChapterBody content() =>
+          tester.widget<PagedChapter>(find.byType(PagedChapter)).content;
+      expect(content().text, 'A short chapter.');
+      expect(content().focus, isNull);
+      await emit(narration.id, 'speaking', 1);
+      expect(content().focus, isNull);
+      await emit(narration.id, 'idle', 0);
+      unawaited(listener.cancel());
+      await tester.pumpAndSettle();
+      expect(calls, ['listen', 'cancel']);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+    timeout: const Timeout(Duration(seconds: 20)),
   );
 }

@@ -49,6 +49,27 @@ class PagedChapterState extends State<PagedChapter> {
   int _revision = 0;
 
   @override
+  void didUpdateWidget(PagedChapter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final focus = widget.content.focus;
+    if (focus == null ||
+        focus == oldWidget.content.focus ||
+        oldWidget.content.text != widget.content.text) {
+      return;
+    }
+    // A new spoken passage changes the target, not the measured typography.
+    _offset = focus.start;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.content.focus != focus) return;
+      final page = _pages?.pageAt(focus.start);
+      if (page != null && page != _page && _controller?.hasClients == true) {
+        _controller!.jumpToPage(page);
+        _offset = focus.start;
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _revision++;
     _controller?.dispose();
@@ -131,7 +152,7 @@ class PagedChapterState extends State<PagedChapter> {
         ).then((pages) {
           if (mounted && revision == _revision) {
             _pages = pages;
-            _page = pages.pageAt(anchor);
+            _page = pages.pageAt(_offset ?? anchor);
             _controller = PageController(initialPage: _page, keepPage: false);
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && revision == _revision) {

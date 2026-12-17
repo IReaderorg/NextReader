@@ -26,6 +26,12 @@ Use the slider to seek within a chapter. The chapter button opens the searchable
 - `pagination.dart` measures bounded runs of text with Flutter's text engine using the actual locale, alignment, style, system scale and viewport. Layout yields between chunks. Changing the text, type or available space invalidates previous results. `PagedChapter` keeps the current character anchor across repeated reflows and builds pages lazily.
 - `NotebookBody` owns annotation loading and validation. `ChapterBody.window` clips spans to each page and converts selections back to the original chapter's UTF-16 offsets. Search jumps open the corresponding passage in the original text. Transformed text remains protected from writing mismatched annotations.
 
+### Following spoken text
+
+The reader observes the active speech session without starting a native connection. `ReaderPage` passes the same narration identity and displayed text to playback and to `spokenParagraphs`. New paragraphs use half-open UTF-16 ranges. The original IReader `TTSTextHighlight.kt` accepts inclusive ranges, so any platform adapter must convert these before handing them to Flutter.
+
+A current spoken paragraph takes priority over the search focus while the existing note colors remain underneath. Stopping playback restores the search target. Switching chapters or translations invalidates the previous range. In continuous mode the existing caret-based reveal scrolls to the passage. In page mode an updated range selects the page containing its first character without measuring the entire chapter again. The reader follows one paragraph at a time. It stays on the chapter the user opened when the audio queue advances.
+
 The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `ReaderText.kt`, `ReaderScreen.kt` and `VolumeKeyNavigation.kt`. Continuous mode currently loads one chapter at a time. A seamless multi-chapter feed is separate work.
 
 ## Verification
@@ -33,7 +39,7 @@ The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `Reader
 Run from `app/` with the Flutter SDK on PATH.
 
 ```sh
-flutter test --no-pub test/reader test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
+flutter test --no-pub test/reader test/speech/speech_feed_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
 ```
 
 The widget tests use synthetic books and a simulated Android method channel. Confirm physical key behavior separately on an Android device, including the system volume overlay when the setting is off or the reader is covered.
