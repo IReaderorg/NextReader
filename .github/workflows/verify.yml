@@ -1,0 +1,39 @@
+name: NextReader
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "nextreader-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Verify engine, boundaries, widget tests and formatting
+        run: ./tool/dev.ps1 check
+      - name: Test native library on Windows
+        run: ./tool/dev.ps1 native
+      - name: Build web preview
+        working-directory: app
+        run: flutter build web --debug --no-pub --no-wasm-dry-run
+      - name: Build Android ARM64
+        run: ./tool/dev.ps1 apk
+      - name: Android playback tests
+        working-directory: app/android
+        run: ./gradlew.bat :app:testDebugUnitTest --no-daemon
