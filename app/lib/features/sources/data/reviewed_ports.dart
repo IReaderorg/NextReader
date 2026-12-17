@@ -1,5 +1,7 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/kays_translations.dart';
+import 'ports/wuxia_site_co.dart';
 import 'ports/novel_arab.dart';
 import 'ports/ranobes.dart';
 import 'ports/novels_online.dart';
@@ -74,6 +76,8 @@ Source? reviewedPort(ExtensionListing entry) {
           Sunovels.reviewed(entry) ??
           WebnovelSource.reviewed(entry) ??
           NovelsOnline.reviewed(entry) ??
+          KaysTranslations.reviewed(entry) ??
+          WuxiaSiteCo.reviewed(entry) ??
           NovelArab.reviewed(entry) ??
           Ranobes.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
@@ -179,7 +183,8 @@ Map<String, String> requestHeaders(Source? source) {
       'Cache-Control': 'max-age=0',
     };
   }
-  if (approved is MtlSource ||
+  if (approved is WuxiaSiteCo ||
+      approved is MtlSource ||
       approved is StructuredSource && approved.name == 'LightNovelsMe' ||
       approved is FullSource && approved.counted) {
     return pixelHeaders(approved.base);

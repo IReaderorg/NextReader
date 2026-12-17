@@ -62,7 +62,7 @@ Future<List<RemoteChapter>> _collectChapters(
   if (chapterId != null &&
       post != null &&
       (source is MadaraSource || source is PublicSource)) {
-    final attempts = source is MadaraSource && !source.pathForm
+    final attempts = source is MadaraSource && source.hasAlternate
         ? const [false, true]
         : const [false];
     for (final alternate in attempts) {

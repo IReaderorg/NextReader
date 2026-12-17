@@ -8,6 +8,8 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'ports/madara.dart';
+import 'ports/kays_translations.dart';
+import 'ports/wuxia_site_co.dart';
 import 'ports/novels_online.dart';
 import 'ports/turkish_archive.dart';
 import 'ports/chinese.dart';
@@ -48,6 +50,26 @@ class SourceHttp {
     return data;
   }
 
+  /// Only a reviewed listing may choose a field, page and endpoint.
+  Future<String> postListing(
+    Source source,
+    CatalogRules listing,
+    int page,
+  ) async {
+    final fields = switch (source) {
+      WuxiaSiteCo() => source.form(listing, page),
+      KaysTranslations() => source.form(listing, page),
+      _ => throw const SourceFailure('Unsupported listing form.'),
+    };
+    return _request(
+      source.base.resolve(listing.url),
+      source,
+      2 * 1024 * 1024,
+      _text,
+      form: (fields: fields, headers: const {}, allowSearchRedirect: false),
+    );
+  }
+
   /// Only a reviewed source can construct a public form. It cannot
   /// supply a destination, custom headers, cookies or redirect policy.
   Future<String> postArchive(TurkishSource source, ArchiveForm request) async {
@@ -68,10 +90,13 @@ class SourceHttp {
         RegExp(r'[\x00-\x1f\x7f]').hasMatch(query)) {
       throw const SourceFailure('Invalid title search.');
     }
-    if (source is Shu69Source || source is NovelsOnline) {
-      final fields = source is NovelsOnline
-          ? {'keyword': query.trim(), 'search': '1'}
-          : {'searchkey': query};
+    final fields = switch (source) {
+      NovelsOnline() => {'keyword': query.trim(), 'search': '1'},
+      Shu69Source() => {'searchkey': query},
+      KaysTranslations() => {'action': 'kay_series_search', 'q': query.trim()},
+      _ => null,
+    };
+    if (fields != null) {
       return _request(
         source.base.resolve(source.search!.url),
         source,
@@ -121,9 +146,9 @@ class SourceHttp {
         ),
       );
     }
-    if (source is MadaraSource && source.pathForm && !alternate) {
+    if (source is MadaraSource && source.pathForm) {
       return _request(
-        source.formEndpoint(bookId),
+        source.formEndpoint(bookId, alternate: alternate),
         source,
         2 * 1024 * 1024,
         _text,

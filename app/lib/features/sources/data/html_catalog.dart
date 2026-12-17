@@ -3,6 +3,8 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/kays_translations.dart';
+import 'ports/wuxia_site_co.dart';
 import 'ports/novels_online.dart';
 import 'ports/turkish_archive.dart';
 import 'ports/chinese.dart';
@@ -19,6 +21,12 @@ import 'ports/readwn.dart';
 import 'ports/cover.dart';
 
 part 'ports/chapter_pages.dart';
+
+typedef ListingPost = Future<String> Function(
+  Source source,
+  CatalogRules listing,
+  int page,
+);
 
 typedef SearchPost = Future<String> Function(Source source, String query);
 
@@ -43,7 +51,9 @@ class HtmlCatalog implements OrderedCatalog {
     this.onCover,
     this.postSearch,
     this.postArchive,
+    this.postListing,
   });
+  final ListingPost? postListing;
   final ArchivePost? postArchive;
   final SearchPost? postSearch;
   final CoverCandidate? onCover;
@@ -83,7 +93,29 @@ class HtmlCatalog implements OrderedCatalog {
       origin: source.base,
     );
     final String raw;
-    if (source is TurkishSource && source.requiresForm(query, page)) {
+    if (source is KaysTranslations &&
+        query.isNotEmpty &&
+        (query.trim().length < 2 || page != 1)) {
+      return [];
+    }
+    if (query.isEmpty &&
+        (source is WuxiaSiteCo ||
+            source is KaysTranslations && source.needsForm(rules, page))) {
+      final submit = postListing;
+      if (submit == null) {
+        throw const SourceFailure('Public listings are unavailable.');
+      }
+      if (source is KaysTranslations) {
+        final home = await load(base, source: source);
+        final listing = await worker(
+          () => source.prepare(html.parse(home), rules),
+        );
+        final reply = await submit(source, listing, page);
+        raw = await worker(() => source.grid(reply));
+      } else {
+        raw = await submit(source, rules, page);
+      }
+    } else if (source is TurkishSource && source.requiresForm(query, page)) {
       final submit = postArchive;
       if (submit == null) {
         throw const SourceFailure('Public archive forms are unavailable.');
@@ -94,7 +126,8 @@ class HtmlCatalog implements OrderedCatalog {
       raw = await worker(() => source.results(response, page));
     } else if ((source is ReadWnSource ||
             source is Shu69Source ||
-            source is NovelsOnline) &&
+            source is NovelsOnline ||
+            source is KaysTranslations) &&
         query.isNotEmpty) {
       final submit = postSearch;
       if (submit == null) {
@@ -109,6 +142,9 @@ class HtmlCatalog implements OrderedCatalog {
         return source.listing(raw, query.isNotEmpty);
       }
       if (source is MtlSource && query.isNotEmpty) {
+        return source.searchResults(raw);
+      }
+      if (source is KaysTranslations && query.isNotEmpty) {
         return source.searchResults(raw);
       }
       final doc = html.parse(raw);

@@ -45,6 +45,7 @@ final Catalog catalog = SourceCatalog(
     postChapters: _http.postChapters,
     postSearch: _http.postSearch,
     postArchive: _http.postArchive,
+    postListing: _http.postListing,
     worker: _worker,
   ),
   scripts: JsCatalog(

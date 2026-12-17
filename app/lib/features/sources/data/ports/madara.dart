@@ -7,6 +7,13 @@ import 'site.dart';
 // IReader-extensions repov2, 13c305b1. Use published IDs even where the
 // implementation's internal ID or display capitalization differs.
 const _sites = {
+  'ireader.wuxiaworldsite.en': PortSite(
+    '2450173456282426491',
+    'WuxiaWorldSite',
+    'en',
+    11,
+    'wuxiaworld.site',
+  ),
   'ireader.arnovel.ar': PortSite(
     '3293873882157672578',
     'ArNovel',
@@ -307,7 +314,22 @@ final class MadaraSource extends OrderedSource {
         edition: entry,
         // The upstream rating key is misspelled and New routes back to latest.
         // Keep only distinct, unambiguous publisher query keys.
-        listings: site.name == 'TranslatinOtaku'
+        listings: site.name == 'WuxiaWorldSite'
+            ? const {
+                SourceOrder.latest: AttributeCatalog(
+                  '/novels-list/page/{page}/',
+                  'div.page-item-detail',
+                  'h3.h5 a',
+                  attribute: null,
+                ),
+                SourceOrder.popular: AttributeCatalog(
+                  '/novels-list/page/{page}/?m_orderby=views',
+                  'div.page-item-detail',
+                  'h3.h5 a',
+                  attribute: null,
+                ),
+              }
+            : site.name == 'TranslatinOtaku'
             ? const {
                 SourceOrder.latest: AttributeCatalog(
                   '/novel/page/{page}/',
@@ -323,7 +345,7 @@ final class MadaraSource extends OrderedSource {
                 SourceOrder.trending: _Archive(site.archive, 'trending'),
                 SourceOrder.views: _Archive(site.archive, 'views'),
               },
-        search: _usesPath(site.name)
+        search: _pagedSearch(site.name)
             ? const AttributeCatalog(
                 '/page/{page}/?s={query}&post_type=wp-manga',
                 'div.c-tabs-item__content, .page-item-detail',
@@ -345,7 +367,9 @@ final class MadaraSource extends OrderedSource {
         summary: 'div.description-summary div.summary__content',
         toc: null,
         chapters: MadaraChapters(scoped: site.name == 'TranslatinOtaku'),
-        content: site.name == 'TranslatinOtaku'
+        content: site.name == 'WuxiaWorldSite'
+            ? 'div.read-container .reading-content p'
+            : site.name == 'TranslatinOtaku'
             ? '.reading-content > .text-left > p, .reading-content > p'
             : '.text-left p, .text-right p',
       );
@@ -357,14 +381,17 @@ final class MadaraSource extends OrderedSource {
         : null;
   }
 
-  static bool _usesPath(String name) =>
+  static bool _pagedSearch(String name) =>
       name == 'ArNovel' || name == 'TranslatinOtaku';
-  bool get pathForm => _usesPath(name);
+  bool get bookFallback => name == 'WuxiaWorldSite';
+  bool get pathForm => _pagedSearch(name) || bookFallback;
+  bool get hasAlternate => !pathForm || bookFallback;
   bool get scoped => name == 'TranslatinOtaku';
 
-  Uri formEndpoint(String path) {
+  Uri formEndpoint(String path, {bool alternate = false}) {
     final parsed = Uri.tryParse(path);
     if (!pathForm ||
+        alternate && !bookFallback ||
         parsed == null ||
         parsed.hasScheme ||
         parsed.hasAuthority ||
@@ -377,7 +404,7 @@ final class MadaraSource extends OrderedSource {
       throw const SourceFailure('Invalid book path.');
     }
     final parts = parsed.pathSegments;
-    final allowed = scoped
+    final allowed = scoped || bookFallback
         ? const {'novel'}
         : const {'novel', 'series', 'book', 'رواية'};
     if (parts.length != 3 ||
@@ -389,7 +416,11 @@ final class MadaraSource extends OrderedSource {
         ).hasMatch(parts[1])) {
       throw const SourceFailure('Invalid novel path.');
     }
-    return sourceUrl('${path}ajax/chapters/', base: base, origin: base);
+    return sourceUrl(
+      alternate ? path : '${path}ajax/chapters/',
+      base: base,
+      origin: base,
+    );
   }
 
   String? chapterId(Document doc, Uri book) {
@@ -414,7 +445,14 @@ final class MadaraSource extends OrderedSource {
   }
 
   String chapterText(Document doc, String body) {
-    if (scoped) return body;
+    if (scoped || body.isEmpty) return body;
+    if (bookFallback) {
+      final headings = doc
+          .querySelectorAll('div.read-container .reading-content h3')
+          .map((node) => node.text.trim())
+          .where((s) => s.isNotEmpty);
+      return [...headings, body].join('\n\n');
+    }
     final text = body
         .split('\n\n')
         .map((line) => line.replaceAll('Read latest Chapters at', '').trim())
@@ -429,7 +467,9 @@ final class MadaraSource extends OrderedSource {
   }
 
   Map<String, String> get headers => {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36',
+    'User-Agent': bookFallback
+        ? 'Mozilla/5.0 (Linux; Android 12; Pixel 6 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.85 Mobile Safari/537.36 OPR/66.2.3445.62346'
+        : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36',
     'Cache-Control': 'max-age=0',
     'Referer': base.origin,
   };

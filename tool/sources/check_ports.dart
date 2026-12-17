@@ -9,6 +9,18 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/en/kaystls/build.gradle.kts':
+      '6a34ed449afe36c98c6bb50e19bedc3c43ac5905',
+  'sources/en/kaystls/main/src/ireader/kaystls/KaysTranslations.kt':
+      '9cff876dbeac06342d8f64aa5fcd1825388d6355',
+  'sources/en/wuxiaworldsiteco/build.gradle.kts':
+      '8ca0baf47f2cdda615ea5dec022a58a9f0c4376a',
+  'sources/en/wuxiaworldsiteco/main/src/ireader/wuxiaworldsiteco/WuxiaWorld.kt':
+      'e0816ab5abe33a4d68c8109c2ec24212d1a69813',
+  'sources/en/wuxiaworldsite/build.gradle.kts':
+      '84f3aeb4dfe3ba9da7a4e57a355e63ff5e03883c',
+  'sources/en/wuxiaworldsite/main/src/ireader/wuxiaworldsite/WuxiaWorld.kt':
+      '5a9c7205a8bbbecf3d06b80b54244ccc3afa7b2b',
   'sources/ar/novelarab/build.gradle.kts':
       'e3ec87a3500c40df6d7fffa2cc0cbe1ea86b190a',
   'sources/ar/novelarab/main/src/ireader/novelarab/NovelArab.kt':
@@ -364,6 +376,9 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.kaystranslations.en': 0,
+  'ireader.wuxiaworldsiteco.en': 0,
+  'ireader.wuxiaworldsite.en': 0,
   'ireader.novelarab.ar': 0,
   'ireader.ranobes.en': 0,
   'ireader.ranobes.ru': 0,
@@ -566,7 +581,7 @@ Future<void> main(List<String> arguments) async {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 66 ||
+  if (ordered.length != 69 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {
