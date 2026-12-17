@@ -1,36 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show compute;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../platform/domain/secure_vault.dart';
 import '../domain/tracking.dart';
 import 'decode.dart';
-
-abstract interface class TrackingVault {
-  Future<String?> read(String key);
-  Future<void> replace(String key, String? value);
-}
-
-final class NativeTrackingVault implements TrackingVault {
-  static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(
-      storageNamespace: 'nextreader_tracking',
-      resetOnError: false,
-    ),
-  );
-  @override
-  Future<String?> read(String key) => _storage.read(key: key);
-  @override
-  Future<void> replace(String key, String? value) => value == null
-      ? _storage.delete(key: key)
-      : _storage.write(key: key, value: value);
-}
 
 /// The Windows implementation shares one encrypted map. Serialize all access
 /// and replace the account and its book bindings together under one key.
 final class TrackingStore implements TrackingRepository {
   TrackingStore(this._vault);
-  final TrackingVault _vault;
+  final SecureVault _vault;
   Future<void> _tail = Future.value();
   static const _maxLength = 1024 * 1024;
   static const _maxLinks = 2000;

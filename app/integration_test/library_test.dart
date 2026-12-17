@@ -8,6 +8,9 @@ import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
 
 import 'package:nextreader/features/reader/display.dart';
+import 'package:nextreader/platform/display.dart';
+import 'package:nextreader/features/security/data/device_auth.dart';
+import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
 import 'extension_cases.dart';
@@ -16,6 +19,13 @@ import 'statistics_cases.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   statisticsTests();
+  testWidgets(
+    'local authentication availability can be checked without a system prompt',
+    (tester) async {
+      final supported = await const DeviceAuth().supported();
+      expect(supported, isA<bool>());
+    },
+  );
   testWidgets(
     'the native cover renderer rejects markup and produces PNG thumbnails',
     (tester) async {
@@ -36,6 +46,15 @@ void main() {
   );
 
   extensionTests();
+  testWidgets(
+    'native PIN hashing and verification work without saving a device credential',
+    (tester) async {
+      const hasher = RustLocalVerifier();
+      final record = await hasher.create('4609');
+      expect(await hasher.check('1234', record), isFalse);
+      expect(await hasher.check('4609', record), isTrue);
+    },
+  );
   testWidgets(
     'a published backup opens in a new database and never overwrites an existing file',
     (tester) async {
@@ -102,7 +121,9 @@ void main() {
   ) async {
     try {
       expect(await DisplayRequest.keepScreenOn(true), isTrue);
+      expect(await DeviceDisplay.secureScreen(true), isTrue);
     } finally {
+      expect(await DeviceDisplay.secureScreen(false), isTrue);
       expect(await DisplayRequest.keepScreenOn(false), isTrue);
     }
   });

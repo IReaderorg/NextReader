@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/theme.dart';
+import '../../security/presentation/covered_art.dart';
 import '../domain/library.dart';
 
 /// Shared by library, resume, history, and book details.
@@ -66,33 +67,34 @@ class _BookArtworkState extends State<BookArtwork> {
       seed: widget.seed,
       label: widget.missingLabel,
     );
-    return ExcludeSemantics(
-      child: Container(
-        width: w,
-        height: w * Space.coverRatio,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(borderRadius: Space.book),
-        child: _bytes == null
-            ? fallback
-            : FutureBuilder<Uint8List?>(
-                future: _bytes,
-                builder: (context, snapshot) {
-                  final bytes = snapshot.data;
-                  if (bytes == null ||
-                      snapshot.connectionState != ConnectionState.done) {
-                    return fallback;
-                  }
-                  return Image.memory(
+    return Container(
+      width: w,
+      height: w * Space.coverRatio,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(borderRadius: Space.book),
+      child: _bytes == null
+          ? fallback
+          : FutureBuilder<Uint8List?>(
+              future: _bytes,
+              builder: (context, snapshot) {
+                final bytes = snapshot.data;
+                if (bytes == null ||
+                    snapshot.connectionState != ConnectionState.done) {
+                  return fallback;
+                }
+                return CoveredArt(
+                  key: ValueKey(widget.identity),
+                  child: Image.memory(
                     bytes,
                     fit: BoxFit.cover,
                     cacheWidth: (w * MediaQuery.devicePixelRatioOf(context))
                         .ceil()
                         .clamp(1, 720),
                     errorBuilder: (_, _, _) => fallback,
-                  );
-                },
-              ),
-      ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

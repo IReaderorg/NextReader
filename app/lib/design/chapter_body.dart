@@ -5,6 +5,47 @@ import 'package:material_ui/material_ui.dart';
 import '../features/reader/domain/reader_options.dart';
 import '../settings.dart';
 
+class ReaderPaper extends StatelessWidget {
+  const ReaderPaper({super.key, required this.settings, required this.child});
+  final ReadingPreferences settings;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final options = settings.readerOptions;
+    if (options.paper == null && options.ink == null) return child;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final paper = options.paper == null
+        ? colors.surface
+        : Color(options.paper!);
+    final requested = options.ink == null
+        ? colors.onSurface
+        : Color(options.ink!);
+    final light = paper.computeLuminance();
+    final dark = requested.computeLuminance();
+    final ratio = light > dark
+        ? (light + .05) / (dark + .05)
+        : (dark + .05) / (light + .05);
+    final ink = ratio >= 1.5
+        ? requested
+        : light > .18
+        ? Colors.black
+        : Colors.white;
+    return ColoredBox(
+      color: paper,
+      child: Theme(
+        data: theme.copyWith(
+          textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
+        ),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: ink),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 class ReadingScope extends InheritedNotifier<ReadingPreferences> {
   const ReadingScope({
     super.key,

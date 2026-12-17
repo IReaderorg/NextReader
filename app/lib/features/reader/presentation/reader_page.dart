@@ -21,6 +21,7 @@ import 'volume_keys.dart';
 import '../domain/reader_options.dart';
 import '../display.dart';
 import '../../../design/controls.dart';
+import '../../../design/chapter_body.dart';
 import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
 import '../../../settings.dart';
@@ -670,7 +671,12 @@ class _ReaderPageState extends State<ReaderPage> {
                               child: Text(context.l10n.retry),
                             ),
                           )
-                  : _content(part, last),
+                  : ReaderPaper(
+                      settings: settings,
+                      child: Builder(
+                        builder: (context) => _content(context, part, last),
+                      ),
+                    ),
             ),
             bottomNavigationBar: chrome
                 ? ReaderNavigationBar(
@@ -690,7 +696,7 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Widget _content(Chapter part, bool last) {
+  Widget _content(BuildContext context, Chapter part, bool last) {
     final theme = Theme.of(context);
     final settings = widget.settings;
     final options = settings.readerOptions;

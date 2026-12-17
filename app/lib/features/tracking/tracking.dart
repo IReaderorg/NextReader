@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
+import '../../platform/secure_vault.dart';
 import 'data/anilist.dart';
 import 'data/authorization.dart';
 import 'data/kitsu.dart';
@@ -17,7 +18,7 @@ import 'presentation/tracking_page.dart';
 final _revision = ValueNotifier<int>(0);
 const _http = TrackerHttp();
 final _tracking = ManageTracking(
-  TrackingStore(NativeTrackingVault()),
+  TrackingStore(PlatformVault('nextreader_tracking')),
   (tracker, origin) => switch (tracker) {
     Tracker.aniList => const AniList(_http),
     Tracker.myAnimeList => const MyAnimeList(_http),

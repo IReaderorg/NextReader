@@ -20,16 +20,15 @@ class BackupRulesTest {
             .map { rules.item(it) as Element }
             .filter { it.getAttribute("domain") == "sharedpref" }
             .map { it.getAttribute("path") }
-        for (file in listOf(
-            "nextreader_tracking.xml",
-            "FlutterSecureKeyStorage:nextreader_tracking.xml",
-            "FlutterSecureStorageConfiguration:nextreader_tracking.xml",
-        )) {
-            assertTrue("$file must stay local in $tagName", file in exclusions)
+        for (namespace in listOf("nextreader_tracking","nextreader_lock")) {
+            for (prefix in listOf("", "FlutterSecureKeyStorage:", "FlutterSecureStorageConfiguration:")) {
+                val file = "$prefix$namespace.xml"
+                assertTrue("$file must stay local in $tagName", file in exclusions)
+            }
         }
     }
 
-    @Test fun trackerCredentialsStayOffCloudAndDeviceTransfers() {
+    @Test fun localCredentialsStayOffCloudAndDeviceTransfers() {
         val app = xml("AndroidManifest.xml").getElementsByTagName("application").item(0) as Element
         assertEquals("@xml/backup_rules", app.getAttribute("android:fullBackupContent"))
         assertEquals("@xml/data_extraction_rules", app.getAttribute("android:dataExtractionRules"))

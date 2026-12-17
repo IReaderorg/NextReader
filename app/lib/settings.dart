@@ -80,7 +80,7 @@ class ReadingPreferences extends ChangeNotifier {
     }
   }
 
-  double get paragraphSpace => (size / 2).floorToDouble().clamp(4, 24);
+  double get paragraphSpace => readerOptions.spacing(size);
   late String languageTag = _store?.getString('languageTag') ?? '';
   late String shelfView = _store?.getString('shelfView.v1') ?? '';
   late bool trackReading = _store?.getBool('trackReading') ?? true;
@@ -207,13 +207,7 @@ class PreferencesSheet extends StatelessWidget {
             onChanged: (v) => settings.update(palette: v),
           ),
           const SizedBox(height: Space.lg),
-          ReaderTypeControls(
-            serif: settings.serif,
-            size: settings.size,
-            leading: settings.leading,
-            prose: settings.prose,
-            onChanged: settings.update,
-          ),
+          settings.typeControls,
           if (navigation != null) ...[
             const SizedBox(height: Space.lg),
             navigation!(context),
@@ -230,11 +224,21 @@ class PreferencesSheet extends StatelessWidget {
 }
 
 extension ReaderTypography on ReadingPreferences {
+  ReaderTypeControls get typeControls => ReaderTypeControls(
+    serif: serif,
+    size: size,
+    leading: leading,
+    prose: prose,
+    onChanged: update,
+    options: readerOptions,
+    saveOptions: saveReaderOptions,
+  );
+
   TextStyle get prose => TextStyle(
     fontFamily: serif ? 'Lora' : null,
     fontSize: size,
     height: (size * leading).round() / size,
-    fontWeight: FontWeight.w400,
+    fontWeight: FontWeight(readerOptions.weight),
     letterSpacing: 0,
   );
 }

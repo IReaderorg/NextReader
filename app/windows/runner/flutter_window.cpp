@@ -36,13 +36,20 @@ bool FlutterWindow::OnCreate() {
   display_->SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
-        if (call.method_name() != "keepScreenOn") {
+        if (call.method_name() != "keepScreenOn" &&
+            call.method_name() != "secureScreen") {
           result->NotImplemented();
           return;
         }
         const auto* on = std::get_if<bool>(call.arguments());
         if (!on) {
           result->Error("argument", "Expected a boolean.");
+          return;
+        }
+        if (call.method_name() == "secureScreen") {
+          const DWORD privacy = *on ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE;
+          const bool applied = SetWindowDisplayAffinity(GetHandle(), privacy) != FALSE;
+          result->Success(Value(applied));
           return;
         }
         const auto flags = *on ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED : ES_CONTINUOUS;

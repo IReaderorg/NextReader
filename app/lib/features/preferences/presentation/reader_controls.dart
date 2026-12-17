@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../reader/domain/reader_options.dart';
 
 String paletteLabel(BuildContext context, Palette choice) => switch (choice) {
   Palette.system => context.l10n.system,
@@ -61,7 +62,11 @@ class ReaderTypeControls extends StatefulWidget {
     required this.leading,
     required this.prose,
     required this.onChanged,
+    this.options,
+    this.saveOptions,
   });
+  final ReaderOptions? options;
+  final Future<void> Function(ReaderOptions)? saveOptions;
   final bool serif;
   final double size;
   final double leading;
@@ -74,7 +79,51 @@ class ReaderTypeControls extends StatefulWidget {
 
 class _ReaderTypeControlsState extends State<ReaderTypeControls> {
   double? _size;
-  double? _height;
+  double? _height, _gap, _weight;
+
+  Widget _adjustment(ReaderOptions options, bool weight, double size) {
+    final labels = context.l10n;
+    final name = weight ? labels.fontWeight : labels.paragraphSpacing;
+    final value = weight
+        ? _weight ?? options.weight.toDouble()
+        : _gap ?? options.spacing(size);
+    void preview(double? n) => setState(() {
+      if (weight) {
+        _weight = n;
+      } else {
+        _gap = n;
+      }
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('$name · ${labels.formatNumber(value.round())}'),
+        Slider(
+          key: Key(weight ? 'reader-font-weight' : 'reader-paragraph-space'),
+          min: weight ? 1 : 0,
+          max: weight ? 900 : 24,
+          divisions: weight ? 899 : 24,
+          value: value,
+          semanticFormatterCallback: (n) =>
+              '$name ${labels.formatNumber(n.round())}',
+          onChanged: preview,
+          onChangeEnd: (n) {
+            preview(null);
+            savePreference(
+              context,
+              () => widget.saveOptions!(
+                options.copyWith(
+                  weight: weight ? n.round() : null,
+                  paragraphGap: weight ? null : n.round(),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -121,12 +170,35 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             savePreference(context, () => widget.onChanged(leading: n));
           },
         ),
+        if (widget.options case final options?
+            when widget.saveOptions != null) ...[
+          _adjustment(options, true, size),
+          _adjustment(options, false, size),
+          if (options.weight != 400 || options.paragraphGap != null)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                key: const Key('reader-type-reset'),
+                onPressed: () => savePreference(
+                  context,
+                  () => widget.saveOptions!(options.copyWith(resetType: true)),
+                ),
+                child: Text(label.reset),
+              ),
+            ),
+        ],
         const Divider(),
         Text(
           'The first light of the morning fell across the open page.',
-          style: _size == null && _height == null
+          style: _size == null && _height == null && _weight == null
               ? widget.prose
-              : widget.prose.copyWith(fontSize: size, height: height),
+              : widget.prose.copyWith(
+                  fontSize: size,
+                  height: height,
+                  fontWeight: _weight == null
+                      ? null
+                      : FontWeight(_weight!.round()),
+                ),
         ),
       ],
     );

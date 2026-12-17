@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../../platform/display.dart';
+
 /// Only an opted-in, foreground reader may consume volume key presses.
 final class ReaderVolumeKeys {
   ReaderVolumeKeys(this.onKey);
   final ValueChanged<bool> onKey;
-  static const _channel = MethodChannel('dev.nextreader.app/display');
+  static const _channel = DeviceDisplay.channel;
   static ReaderVolumeKeys? _owner;
   bool _requested = false;
   bool _ready = false;
@@ -30,16 +32,7 @@ final class ReaderVolumeKeys {
     } else {
       return;
     }
-    var approved = false;
-    try {
-      approved =
-          await _channel.invokeMethod<bool>('volumeNavigation', enabled) ==
-          true;
-    } on PlatformException {
-      approved = false;
-    } on MissingPluginException {
-      approved = false;
-    }
+    final approved = await DeviceDisplay.volumeNavigation(enabled);
     if (_closed ||
         revision != _revision ||
         !enabled ||

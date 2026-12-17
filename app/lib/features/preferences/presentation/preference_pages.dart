@@ -10,6 +10,7 @@ import '../../../settings.dart';
 import '../../library/domain/library.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/presentation/source_visibility_tile.dart';
+import '../../security/presentation/security_controls.dart';
 import '../../library/presentation/collections_sheet.dart';
 import 'library_display.dart';
 import 'reader_controls.dart';
@@ -108,13 +109,7 @@ Future<void> showReaderPreferences(
     return [
       Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: ReaderTypeControls(
-          serif: settings.serif,
-          size: settings.size,
-          leading: settings.leading,
-          prose: settings.prose,
-          onChanged: settings.update,
-        ),
+        child: settings.typeControls,
       ),
       const SizedBox(height: Space.sm),
       SectionHeader(strings.displaySettings),
@@ -213,6 +208,7 @@ Future<void> showPrivacyPreferences(
   content: (context) {
     final strings = context.l10n;
     return [
+      const SecurityControls(),
       SettingsGroup(
         children: [
           SwitchListTile.adaptive(

@@ -57,6 +57,16 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# local_auth_windows 2.0.2 uses /await with legacy coroutine returns.
+# Keep the MSVC 14.51 compatibility switch private to that dependency.
+if(MSVC AND TARGET local_auth_windows_plugin)
+  get_target_property(auth_options local_auth_windows_plugin COMPILE_OPTIONS)
+  if("/await" IN_LIST auth_options)
+    target_compile_definitions(local_auth_windows_plugin PRIVATE
+      _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+  endif()
+endif()
+
 # Only the trusted supervisor is installed. Its build pins the sandbox worker.
 set(SOURCE_HOST "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/js_windows_host")
 set(SOURCE_BIN "${SOURCE_HOST}/target/release/nextreader-js-supervisor.exe")

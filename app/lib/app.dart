@@ -23,6 +23,8 @@ import 'features/sources/presentation/sources_page.dart';
 import 'features/statistics/domain/statistics.dart';
 import 'features/statistics/reading_activity.dart';
 import 'settings.dart';
+import 'features/security/security_controller.dart';
+import 'features/security/presentation/privacy_gate.dart';
 
 class NextReader extends StatefulWidget {
   const NextReader({
@@ -32,8 +34,10 @@ class NextReader extends StatefulWidget {
     this.downloads,
     this.statistics,
     this.storage,
+    this.security,
   });
   final LinkedLibrary library;
+  final SecurityController? security;
   final BackupDestination? storage;
   final SourceLibrary? downloads;
   final StatisticsRepository? statistics;
@@ -92,13 +96,19 @@ class _NextReaderState extends State<NextReader> {
                 themeAnimationDuration: ink
                     ? Duration.zero
                     : kThemeAnimationDuration,
-                builder: (context, child) => ink
-                    ? MediaQuery(
-                        data: MediaQuery.of(context)
-                            .copyWith(disableAnimations: true),
-                        child: child!,
-                      )
-                    : child!,
+                builder: (context, child) {
+                  final screen = ink
+                      ? MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(disableAnimations: true),
+                          child: child!,
+                        )
+                      : child!;
+                  final security = widget.security;
+                  return security == null
+                      ? screen
+                      : PrivacyGate(controller: security, child: screen);
+                },
                 home: _started
                     ? _Home(library: widget.library, settings: settings)
                     : OnboardingScreen(

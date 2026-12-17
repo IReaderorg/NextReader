@@ -1,0 +1,277 @@
+import 'dart:convert';
+
+enum SecretKind {
+  pin,
+  password;
+
+  bool accepts(String value) => switch (this) {
+    SecretKind.pin => RegExp(r'^[0-9]{4,6}$').hasMatch(value),
+    SecretKind.password =>
+      value.runes.length >= 4 &&
+          value.trim().isNotEmpty &&
+          utf8.encode(value).length <= 1024,
+  };
+}
+
+enum LockDelay {
+  immediate(Duration.zero),
+  minute(Duration(minutes: 1)),
+  five(Duration(minutes: 5)),
+  fifteen(Duration(minutes: 15)),
+  hour(Duration(hours: 1)),
+  never(null);
+
+  const LockDelay(this.time);
+  final Duration? time;
+}
+
+class LockFailure implements Exception {
+  const LockFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+typedef LocalCredential = ({SecretKind kind, String verifier});
+
+final class PrivacyProfile {
+  const PrivacyProfile({
+    this.credential,
+    this.delay = LockDelay.immediate,
+    this.deviceUnlock = false,
+    this.hideCovers = false,
+    this.secureScreen = false,
+  });
+  final LocalCredential? credential;
+  final LockDelay delay;
+  final bool deviceUnlock;
+  final bool hideCovers;
+  final bool secureScreen;
+  bool get protected => credential != null;
+  PrivacyProfile withCredential(LocalCredential? next) => PrivacyProfile(
+    credential: next,
+    delay: delay,
+    hideCovers: hideCovers,
+    secureScreen: secureScreen,
+  );
+}
+
+abstract interface class PrivacyRepository {
+  Future<PrivacyProfile> load();
+  Future<void> save(PrivacyProfile profile);
+}
+
+abstract interface class LocalVerifier {
+  Future<String> create(String secret);
+  Future<bool> check(String secret, String verifier);
+}
+
+/// Require a fresh unlock when storage is unavailable or a new process opens.
+/// An authentication started before leaving the app cannot unlock the return.
+final class AppLock {
+  AppLock(this._repository, this._verifier, {Duration Function()? clock})
+    : _clock = clock ?? _elapsed();
+  static Duration Function() _elapsed() {
+    final time = Stopwatch()..start();
+    return () => time.elapsed;
+  }
+
+  final Duration Function() _clock;
+  final PrivacyRepository _repository;
+  final LocalVerifier _verifier;
+  PrivacyProfile? _profile;
+  bool get ready => _profile != null;
+  PrivacyProfile get profile => _profile!;
+  bool _locked = true;
+  bool get locked => _locked;
+  int _revision = 0;
+  bool _busy = false;
+  int _attempts = 0;
+  Duration? _retry;
+  Duration? _left;
+  Duration get retryIn {
+    final value = _retry;
+    if (value == null) return Duration.zero;
+    final remaining = value - _clock();
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  Future<T> _exclusive<T>(Future<T> Function() action) async {
+    if (_busy) {
+      throw const LockFailure('Please wait for the current request to finish.');
+    }
+    _busy = true;
+    try {
+      return await action();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> open() => _exclusive(() async {
+    if (ready) return;
+    final value = await _repository.load();
+    _profile = value;
+    _locked = value.protected;
+  });
+
+  void background() {
+    if (_left != null) return;
+    _left = _clock();
+    _revision++;
+    if (ready && profile.protected && profile.delay == LockDelay.immediate) {
+      _locked = true;
+    }
+  }
+
+  void resume() {
+    final left = _left;
+    _left = null;
+    if (!ready || left == null || !profile.protected) return;
+    final delay = profile.delay.time;
+    if (delay != null && _clock() - left >= delay) _locked = true;
+  }
+
+  void lockNow() {
+    if (ready && profile.protected) {
+      _locked = true;
+      _revision++;
+    }
+  }
+
+  Future<bool> _matches(String? secret) async {
+    final credential = _profile?.credential;
+    if (credential == null ||
+        secret == null ||
+        _left != null ||
+        retryIn > Duration.zero) {
+      return false;
+    }
+    final revision = _revision;
+    final ok =
+        credential.kind.accepts(secret) &&
+        await _verifier.check(secret, credential.verifier);
+    if (_revision != revision || _left != null) return false;
+    if (ok) {
+      _attempts = 0;
+      _retry = null;
+    } else {
+      _attempts++;
+      if (_attempts >= 5) {
+        _retry = _clock() + Duration(seconds: 5 << (_attempts - 5).clamp(0, 5));
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> unlock(String secret) => _exclusive(() async {
+    if (!await _matches(secret)) return false;
+    _locked = false;
+    return true;
+  });
+
+  Future<bool> unlockDevice(Future<bool> Function() prompt) =>
+      _exclusive(() async {
+        if (!ready ||
+            !profile.protected ||
+            !profile.deviceUnlock ||
+            _left != null) {
+          return false;
+        }
+        final revision = _revision;
+        if (!await prompt() || _revision != revision || _left != null) {
+          return false;
+        }
+        _locked = false;
+        _retry = null;
+        _attempts = 0;
+        return true;
+      });
+
+  Future<void> setDeviceUnlock(
+    bool enabled,
+    String current,
+    Future<bool> Function() prompt,
+  ) => _exclusive(() async {
+    final revision = _revision;
+    await _confirm(current);
+    if (!profile.protected) {
+      throw const LockFailure('Set a PIN or password first.');
+    }
+    if (enabled && !await prompt()) {
+      throw const LockFailure('Device authentication did not finish.');
+    }
+    final p = profile;
+    await _commit(
+      PrivacyProfile(
+        credential: p.credential,
+        deviceUnlock: enabled,
+        delay: p.delay,
+        hideCovers: p.hideCovers,
+        secureScreen: p.secureScreen,
+      ),
+      revision,
+    );
+  });
+
+  void _requireOpen() {
+    if (!ready || locked || _left != null) {
+      throw const LockFailure('Unlock the app first.');
+    }
+  }
+
+  Future<void> _confirm(String? current) async {
+    _requireOpen();
+    if (profile.protected && !await _matches(current)) {
+      throw const LockFailure('Check your current PIN or password.');
+    }
+  }
+
+  Future<void> _commit(PrivacyProfile next, int revision) async {
+    _requireOpen();
+    if (_revision != revision) throw const LockFailure('Please try again.');
+    await _repository.save(next);
+    _profile = next;
+    if (revision != _revision && next.protected) _locked = true;
+    if (!next.protected) _locked = false;
+  }
+
+  Future<void> setSecret(SecretKind kind, String secret, {String? current}) =>
+      _exclusive(() async {
+        final revision = _revision;
+        if (!kind.accepts(secret)) {
+          throw const LockFailure('Check the length of your PIN or password.');
+        }
+        await _confirm(current);
+        final verifier = await _verifier.create(secret);
+        await _commit(
+          profile.withCredential((kind: kind, verifier: verifier)),
+          revision,
+        );
+      });
+
+  Future<void> disable(String current) => _exclusive(() async {
+    final revision = _revision;
+    await _confirm(current);
+    await _commit(profile.withCredential(null), revision);
+  });
+
+  Future<void> changePrivacy({
+    bool? hideCovers,
+    bool? secureScreen,
+    LockDelay? delay,
+  }) => _exclusive(() async {
+    _requireOpen();
+    final p = profile;
+    await _commit(
+      PrivacyProfile(
+        credential: p.credential,
+        deviceUnlock: p.deviceUnlock,
+        delay: delay ?? p.delay,
+        hideCovers: hideCovers ?? p.hideCovers,
+        secureScreen: secureScreen ?? p.secureScreen,
+      ),
+      _revision,
+    );
+  });
+}

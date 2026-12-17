@@ -6,11 +6,11 @@ import android.view.WindowManager
 import dev.nextreader.app.storage.BackupFolders
 import dev.nextreader.app.extensions.SourceWorkerChannel
 import dev.nextreader.app.speech.SpeechPlugin
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var display: MethodChannel? = null
     private var folders: BackupFolders? = null
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
@@ -30,10 +30,14 @@ class MainActivity : FlutterActivity() {
                         readerKeys.enabled = on
                         result.success(true)
                     }
-                    call.method != "keepScreenOn" && call.method != "volumeNavigation" -> result.notImplemented()
+                    call.method !in setOf("keepScreenOn","volumeNavigation","secureScreen") -> result.notImplemented()
                     on == null -> result.error("argument", "Expected a boolean.", null)
                     else -> {
-                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        val flag = if (call.method == "secureScreen") {
+                            WindowManager.LayoutParams.FLAG_SECURE
+                        } else {
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        }
                         if (on) window.addFlags(flag) else window.clearFlags(flag)
                         result.success((window.attributes.flags and flag != 0) == on)
                     }

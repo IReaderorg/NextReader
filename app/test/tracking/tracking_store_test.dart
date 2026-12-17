@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/tracking/data/tracking_store.dart';
 import 'package:nextreader/features/tracking/domain/tracking.dart';
 
-class MemoryVault implements TrackingVault {
+import 'package:nextreader/platform/domain/secure_vault.dart';
+
+class MemoryVault implements SecureVault {
   final secrets = <String, String>{};
   bool fail = false;
   int writes = 0;

@@ -18,9 +18,16 @@ final class ReaderOptions {
     this.invertVolume = false,
     this.transitions = true,
     this.scrollSpeed = 1,
+    this.weight = 400,
+    this.paragraphGap,
+    this.ink,
+    this.paper,
   });
 
-  final int scrollSpeed;
+  final int scrollSpeed, weight;
+  final int? paragraphGap, ink, paper;
+  double spacing(double size) =>
+      paragraphGap?.toDouble() ?? (size / 2).floorToDouble().clamp(4, 24);
   final ReadingMode mode;
   final ProseAlignment alignment;
   final int? margin, verticalMargin;
@@ -38,7 +45,20 @@ final class ReaderOptions {
     bool? invertVolume,
     bool? transitions,
     int? scrollSpeed,
+    int? weight,
+    int? paragraphGap,
+    int? ink,
+    int? paper,
+    bool resetType = false,
+    bool resetInk = false,
+    bool resetPaper = false,
   }) => ReaderOptions(
+    weight: resetType ? 400 : (weight ?? this.weight).clamp(1, 900),
+    paragraphGap: resetType
+        ? null
+        : paragraphGap?.clamp(0, 24) ?? this.paragraphGap,
+    ink: resetInk ? null : ink ?? this.ink,
+    paper: resetPaper ? null : paper ?? this.paper,
     mode: mode ?? this.mode,
     alignment: alignment ?? this.alignment,
     margin: automaticMargins ? null : margin ?? this.margin,
@@ -74,6 +94,10 @@ final class ReaderOptions {
   }
 
   String encode() => jsonEncode({
+    'weight': weight,
+    'paragraphGap': paragraphGap,
+    'paper': paper,
+    'ink': ink,
     'mode': mode.name,
     'alignment': alignment.name,
     'margin': margin,
@@ -98,8 +122,17 @@ final class ReaderOptions {
         return size;
       }
 
+      int? bounded(String key, int min, int max) {
+        final value = data[key];
+        return value is int && value >= min && value <= max ? value : null;
+      }
+
       final speed = data['scrollSpeed'];
       return ReaderOptions(
+        weight: bounded('weight', 1, 900) ?? 400,
+        paragraphGap: bounded('paragraphGap', 0, 24),
+        ink: bounded('ink', 0xff000000, 0xffffffff),
+        paper: bounded('paper', 0xff000000, 0xffffffff),
         scrollSpeed: speed is int && speed >= 1 && speed <= 8 ? speed : 1,
         mode: ReadingMode.values.byName(data['mode'] as String),
         alignment: ProseAlignment.values.byName(data['alignment'] as String),

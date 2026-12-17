@@ -1,0 +1,138 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/app.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:nextreader/features/security/security_controller.dart';
+import 'package:nextreader/features/security/presentation/privacy_gate.dart';
+import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
+import 'package:nextreader/settings.dart';
+
+import 'session_case.dart' show TestVerifier, TestVault;
+
+final class _Library extends PreviewLibrary {
+  int reads = 0;
+  @override
+  Future<List<Book>> books() async {
+    reads++;
+    return super.books();
+  }
+}
+
+SecurityController _controller(TestVault store, List<bool> requests) =>
+    SecurityController(
+      AppLock(store, TestVerifier()),
+      protect: (on) async {
+        requests.add(on);
+        return true;
+      },
+      authenticate: (_) async => true,
+      supportsDevice: () async => true,
+    );
+
+void main() {
+  testWidgets(
+    'cold start is sealed, failed verification stays sealed, returning from background preserves the current route',
+    (tester) async {
+      final store = TestVault();
+      final setup = AppLock(store, TestVerifier());
+      await setup.open();
+      await setup.setSecret(SecretKind.pin, '7489');
+      await setup.changePrivacy(secureScreen: true);
+      final requests = <bool>[];
+      final library = _Library();
+      final controller = _controller(store, requests);
+      addTearDown(controller.dispose);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        NextReader(library: library, security: controller),
+      );
+      await tester.pumpAndSettle();
+      expect(requests, [true]);
+      expect(library.reads, 0);
+      expect(find.text('Unlock'), findsOneWidget);
+      Future<void> enter(String secret) async {
+        await tester.enterText(find.byType(TextField), secret);
+        await tester.tap(find.text('Unlock'));
+        await tester.pumpAndSettle();
+      }
+
+      await enter('1111');
+      expect(library.reads, 0);
+      await enter('7489');
+      expect(library.reads, greaterThan(0));
+      await tester.tap(find.byTooltip('Open last chapter').first);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Reader actions'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Reader actions'), findsNothing);
+      await enter('7489');
+      expect(find.byTooltip('Reader actions'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'first-time PIN setup, screen privacy and authenticated removal use the shared preference page',
+    (tester) async {
+      tester.view.physicalSize = const Size(340, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = TestVault();
+      final requests = <bool>[];
+      final controller = _controller(store, requests);
+      final settings = ReadingPreferences(null);
+      addTearDown(controller.dispose);
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) =>
+              PrivacyGate(controller: controller, child: child!),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showPrivacyPreferences(context, settings),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> select(String text) async {
+        final entry = find.text(text).last;
+        await tester.ensureVisible(entry);
+        await tester.pumpAndSettle();
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+      }
+
+      await select('Open');
+      await select('Enable App Lock');
+      await select('Use PIN');
+      await tester.enterText(find.byType(TextField).first, '5643');
+      await tester.enterText(find.byType(TextField).last, '5643');
+      await tester.pumpAndSettle();
+      await select('Save');
+      expect(store.saved.protected, isTrue);
+      await select('Secure Screen');
+      expect(requests.last, isTrue);
+      await select('Hide Content');
+      expect(store.saved.hideCovers, isTrue);
+      await select('Enable App Lock');
+      await tester.enterText(find.byType(TextField), '5643');
+      await tester.pumpAndSettle();
+      await select('Disable');
+      expect(store.saved.protected, isFalse);
+      expect(store.saved.secureScreen, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

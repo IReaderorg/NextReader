@@ -6,6 +6,7 @@ import 'package:nextreader/settings.dart';
 
 import '../../preferences/presentation/reader_controls.dart';
 import '../domain/reader_options.dart';
+import 'reader_appearance_controls.dart';
 
 /// Shared between the quick reading sheet and full preferences page.
 class ReaderNavigationControls extends StatefulWidget {
@@ -78,24 +79,6 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
     final options = widget.settings.readerOptions;
     final heading = Theme.of(context).textTheme.titleMedium;
     final paged = options.mode == ReadingMode.paged;
-    final alignments = {
-      ProseAlignment.left: (
-        Icons.format_align_left_rounded,
-        strings.textAlignLeft,
-      ),
-      ProseAlignment.center: (
-        Icons.format_align_center_rounded,
-        strings.textAlignCenter,
-      ),
-      ProseAlignment.right: (
-        Icons.format_align_right_rounded,
-        strings.textAlignRight,
-      ),
-      ProseAlignment.justify: (
-        Icons.format_align_justify_rounded,
-        strings.textAlignJustify,
-      ),
-    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -119,19 +102,7 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
           ],
         ),
         const SizedBox(height: Space.lg),
-        Text(strings.textAlignment, style: heading),
-        Wrap(
-          spacing: Space.sm,
-          children: [
-            for (final item in alignments.entries)
-              IconButton.filledTonal(
-                tooltip: item.value.$2,
-                icon: Icon(item.value.$1),
-                isSelected: options.alignment == item.key,
-                onPressed: () => _save(options.copyWith(alignment: item.key)),
-              ),
-          ],
-        ),
+        ReaderAppearanceControls(settings: widget.settings),
         const SizedBox(height: Space.lg),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
