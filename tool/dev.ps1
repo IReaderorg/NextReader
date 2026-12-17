@@ -1,0 +1,80 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('preview','windows','android','test','check','generate','native','apk','doctor')]
+    [string] $Task = 'preview',
+    [string] $Device,
+    [string] $TestPath = 'test'
+)
+$ErrorActionPreference = 'Stop'
+$previousRegistry = $env:PUB_HOSTED_URL
+$previousPath = $env:PATH
+$previousClang = $env:LIBCLANG_PATH
+$root = Split-Path $PSScriptRoot -Parent
+$localFlutter = Join-Path $HOME 'develop/flutter/bin'
+if (!(Get-Command flutter -ErrorAction SilentlyContinue) -and (Test-Path $localFlutter)) {
+    $env:PATH = $localFlutter + [IO.Path]::PathSeparator + $env:PATH
+}
+
+function Invoke-ReaderTool {
+    param([string] $Executable, [string[]] $Arguments)
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Executable $Arguments exited with $LASTEXITCODE" }
+}
+
+Push-Location (Join-Path $root app)
+try {
+    $env:PUB_HOSTED_URL = 'https://pub.dev'
+    if ($Task -notin @('doctor','check')) {
+        Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
+    }
+    switch ($Task) {
+        preview { Invoke-ReaderTool flutter @('run','--no-pub','-d','chrome') }
+        windows { Invoke-ReaderTool flutter @('run','--no-pub','-d','windows') }
+        android {
+            if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
+            Invoke-ReaderTool flutter @('run','--no-pub','-d',$Device)
+        }
+        test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
+        native {
+            if (!$Device) { $Device='windows' }
+            Invoke-ReaderTool flutter @('test','--no-pub','integration_test/library_test.dart','--reporter','expanded','-d',$Device)
+        }
+        apk { Invoke-ReaderTool flutter @('build','apk','--no-pub','--debug','--target-platform','android-arm64') }
+        doctor { Invoke-ReaderTool flutter @('doctor','-v') }
+        generate {
+            if (!$env:LIBCLANG_PATH -and $env:ANDROID_HOME) {
+                $ndk = Join-Path $env:ANDROID_HOME 'ndk'
+                if (Test-Path -LiteralPath $ndk) {
+                    $clang = Get-ChildItem -LiteralPath $ndk -Directory |
+                        Sort-Object Name -Descending |
+                        ForEach-Object { Join-Path $_.FullName 'toolchains/llvm/prebuilt/windows-x86_64/bin' } |
+                        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'libclang.dll') } |
+                        Select-Object -First 1
+                    if ($clang) {
+                        $env:LIBCLANG_PATH = $clang
+                        $env:PATH = $clang + [IO.Path]::PathSeparator + $env:PATH
+                    }
+                }
+            }
+            Invoke-ReaderTool flutter_rust_bridge_codegen @('generate')
+            Set-Location (Join-Path $root engine)
+            Invoke-ReaderTool cargo @('fmt')
+        }
+        check {
+            Set-Location (Join-Path $root engine)
+            Invoke-ReaderTool cargo @('fmt','--check')
+            Invoke-ReaderTool cargo @('test','--locked','--jobs','3')
+            Invoke-ReaderTool cargo @('clippy','--locked','--jobs','3','--all-targets','--','-D','warnings')
+            Set-Location (Join-Path $root app)
+            Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
+            Invoke-ReaderTool dart @('format','--output=none','--set-exit-if-changed','lib','hook','test','integration_test')
+            Invoke-ReaderTool flutter @('analyze','--no-pub')
+            Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded')
+        }
+    }
+} finally {
+    Pop-Location
+    $env:PUB_HOSTED_URL = $previousRegistry
+    $env:PATH = $previousPath
+    $env:LIBCLANG_PATH = $previousClang
+}

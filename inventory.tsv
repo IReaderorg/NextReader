@@ -647,3 +647,4 @@ review	source-api/src/commonTest/kotlin/ireader/core/http/ratelimit/RateLimiterT
 review	source-api/src/commonTest/kotlin/ireader/core/source/SourceHelpersTest.kt
 review	source-api/src/desktopMain/kotlin/eu/kanade/tachiyomi/source/PreferenceScreen.kt
 review	source-api/src/desktopTest/kotlin/ireader/core/http/HttpClientsRedirectTest.kt
+review	core-ui/src/commonMain/kotlin/ireader/presentation/ui/component/components/ReaderButtonSurface.kt

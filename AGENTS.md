@@ -2,6 +2,11 @@
 
 This is the independent Flutter + Rust project. Use README.md for launch commands, ARCHITECTURE.md for ownership, DESIGN.md for product intent and PARITY.md for migration coverage. The sibling IReader project is a read-only reference. Keep its working tree, app IDs, data and signing keys separate.
 
+## Reference and parity
+
+- Preserve the original IReader UI, fonts, screen structure, workflows and behavior unless a user requests a change. Keep NextReader branding and package identity. Trace the active screen and its actual default preferences first. Record differences in PARITY.md. Never mark a feature complete merely because a route, setting or index entry exists.
+- Use the checked-in dependency locks and official Pub registry. Run tool/dev.ps1 for consistent SDK setup. Keep user-specific mirrors and machine paths outside the repository.
+
 ## Development loop
 
 - Check git status and preserve unrelated changes. Choose one observable workflow. Write a failing behavior test, implement the smallest complete change, then verify it. Record user-visible limitations.

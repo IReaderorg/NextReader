@@ -1,0 +1,8 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "NextReader · UI preview", "type": "dart", "request": "launch", "cwd": "app", "program": "lib/main.dart", "deviceId": "chrome" },
+    { "name": "NextReader · Windows", "type": "dart", "request": "launch", "cwd": "app", "program": "lib/main.dart", "deviceId": "windows" },
+    { "name": "NextReader · Selected device", "type": "dart", "request": "launch", "cwd": "app", "program": "lib/main.dart" }
+  ]
+}

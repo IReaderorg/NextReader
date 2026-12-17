@@ -1,6 +1,18 @@
 # Feature migration checklist
 
-All items start unverified. Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
+The following workflows have implementation and test evidence. Rows below remain open until every listed behavior is checked on each target platform.
+
+| Workflow | Verified coverage | Remaining checks |
+| --- | --- | --- |
+| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages and clearing history | Bulk operations, linked-source updates, advanced filtering, long-library performance |
+| IReader backup | Bounded legacy decode, dry-run, category and identity mapping, rollback and concurrent merge | Consented real backup compatibility, partial or unavailable chapters and source remapping |
+| NextReader backup | Native .nrb round trip with progress, chapters and collections, duplicate merge, read-state preservation | User-selected Android document providers and very large libraries |
+| EPUB, TXT, Markdown and PDF | Offline engine tests for import, EPUB export and text PDF extraction | Real fixtures on devices, OCR and visual PDF layout |
+| Sources | Reviewed JSON, supported Legado subset, IReader index review and two exact version ports in [compatibility](docs/extension-compatibility.md) | General APK, JAR, Kotlin JS and LNReader execution, login, challenges and provider updates |
+| Speech | Android foreground service and Windows synthesis, pause, paragraph navigation, restoration, timer and chapter queue | Audible and hardware controls on devices, remaining engines and UI |
+| Interface | Flutter tests for shelf, navigation, search, incognito, categories, history and preview-before-restore | Complete screen-by-screen comparison, locale coverage and device accessibility |
+
+Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
 
 ## Sources and discovery
 - [ ] Add, edit and remove repositories, refresh indexes, install external files, manage installed and remote versions, clean stale packages and recover broken installations.
