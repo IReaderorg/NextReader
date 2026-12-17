@@ -1,0 +1,49 @@
+import 'dart:convert';
+import 'dart:isolate';
+
+import 'package:file_picker/file_picker.dart';
+
+import 'data/html_catalog.dart';
+import 'data/source_codec.dart';
+import 'data/source_http.dart';
+import 'data/source_store.dart';
+import 'domain/registry.dart';
+import 'domain/source.dart';
+
+Future<T> _worker<T>(T Function() task) =>
+    const bool.fromEnvironment('dart.library.io')
+    ? Isolate.run(task)
+    : Future.sync(task);
+
+/// Shared by both tabs so install, disable and removal propagate immediately.
+final sourceRegistry = SourceRegistry(PreferenceStore());
+final _http = SourceHttp();
+final Catalog catalog = HtmlCatalog(load: _http.get, worker: _worker);
+
+Future<String?> pickSource() async {
+  final file = await FilePicker.pickFile(
+    dialogTitle: 'Open source JSON',
+    type: FileType.custom,
+    allowedExtensions: const ['json'],
+  );
+  if (file == null) return null;
+  return utf8.decode(
+    await readBounded(file.readAsByteStream(), maxManifestBytes),
+  );
+}
+
+typedef Preview = ({SourceBatch batch, Uri? origin});
+
+Future<Preview> previewSource(String input) async {
+  final raw = input.trim();
+  final origin = raw.startsWith('[') || raw.startsWith('{')
+      ? null
+      : sourceUrl(raw);
+  final json = origin == null
+      ? raw
+      : await _http.get(origin, limit: maxManifestBytes);
+  final decoded = json.length < 8192
+      ? decodeSources(json)
+      : await _worker(() => decodeSources(json));
+  return (batch: decoded, origin: origin);
+}

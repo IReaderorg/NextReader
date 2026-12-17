@@ -8,10 +8,21 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+flate2 = "1"
 flutter_rust_bridge = "=2.13.0"
+prost = "0.14"
+roxmltree = "0.21"
+rusqlite = { version = "0.44", features = ["bundled"] }
+scraper = "0.29"
+serde_json = "1"
+sha2 = "0.11"
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -1,0 +1,198 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/theme.dart';
+
+import '../domain/source.dart';
+import '../source_services.dart';
+import 'shared.dart';
+
+class AddSourcePage extends StatefulWidget {
+  const AddSourcePage({super.key, this.repository});
+  final Uri? repository;
+  @override
+  State<AddSourcePage> createState() => _AddSourcePageState();
+}
+
+class _AddSourcePageState extends State<AddSourcePage> {
+  final _input = TextEditingController();
+  Preview? _preview;
+  final _selection = <String>{};
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.text = widget.repository?.toString() ?? '';
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _review({bool file = false}) async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final text = file ? await pickSource() : _input.text;
+      if (text == null || !mounted) return;
+      final result = await previewSource(text);
+      if (!mounted) return;
+      _preview = result;
+      _selection.clear();
+      if (result.batch.sources.length == 1) {
+        _selection.add(result.batch.sources.first.id);
+      }
+    } catch (error) {
+      _error = message(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _install(Preview preview) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final selection = preview.batch.sources
+          .where((s) => _selection.contains(s.id))
+          .toList();
+      await sourceRegistry.install(selection, preview.origin);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = message(error);
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = _preview;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(preview == null ? 'Add source' : 'Review sources'),
+      ),
+      body: SourceBody(
+        child: ListView(
+          padding: Space.sheet,
+          children: [
+            if (preview == null) ...[
+              Text(
+                'Use a repository link or paste JSON rules.',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: Space.lg),
+              TextField(
+                controller: _input,
+                minLines: 2,
+                maxLines: 5,
+                autocorrect: false,
+                enableSuggestions: false,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: 'HTTPS address or JSON',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: _busy ? null : () => _review(),
+                child: const Text('Review'),
+              ),
+              const SizedBox(height: Space.sm),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _review(file: true),
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text('Open JSON file'),
+              ),
+              const SizedBox(height: Space.page),
+              Text(
+                'Supports NextReader rules and CSS-based Legado sources. Scripts, APKs and JARs are not supported.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ] else ...[
+              Text(
+                preview.origin?.host ?? 'Local JSON',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: Space.sm),
+              const Text(
+                'Only install trusted sources. Sites receive your requests and search terms when you use them.',
+              ),
+              if (preview.batch.rejected > 0)
+                Text(
+                  '${preview.batch.rejected} unsupported or duplicate entries skipped.',
+                ),
+              const SizedBox(height: Space.md),
+              for (final source in preview.batch.sources) _choice(source),
+              const SizedBox(height: Space.lg),
+              FilledButton(
+                onPressed: _selection.isEmpty || _busy
+                    ? null
+                    : () => _install(preview),
+                child: const Text('Install'),
+              ),
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                        _preview = null;
+                        _error = null;
+                      }),
+                child: const Text('Change source'),
+              ),
+            ],
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _choice(Source source) {
+    final old = sourceRegistry.find(source.id);
+    final action = old == null
+        ? ''
+        : old.source.version < source.version
+        ? ' · Update'
+        : ' · Reinstall';
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      value: _selection.contains(source.id),
+      title: Text(source.name),
+      subtitle: Text(
+        '${source.base.host} · ${source.language} · v${source.version}$action',
+      ),
+      onChanged: _busy
+          ? null
+          : (value) => setState(() {
+              if (value == true) {
+                _selection.add(source.id);
+              } else {
+                _selection.remove(source.id);
+              }
+            }),
+    );
+  }
+}

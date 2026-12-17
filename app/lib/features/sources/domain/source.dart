@@ -1,0 +1,101 @@
+class SourceFailure implements Exception {
+  const SourceFailure(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class Source {
+  const Source({
+    required this.id,
+    required this.name,
+    required this.base,
+    required this.language,
+    required this.version,
+    required this.browse,
+    required this.search,
+    required this.summary,
+    required this.toc,
+    required this.chapters,
+    required this.content,
+  });
+
+  final String id;
+  final String name;
+  final Uri base;
+  final String language;
+  final int version;
+  final CatalogRules? browse;
+  final CatalogRules? search;
+  final String? summary;
+  final String? toc;
+  final ChapterRules chapters;
+  final String content;
+}
+
+class CatalogRules {
+  const CatalogRules(this.url, this.items, this.title, this.link, this.author);
+  final String url;
+  final String items;
+  final String title;
+  final String link;
+  final String? author;
+
+  bool get paginated => url.contains('{page}');
+
+  String request(String query, int page) => url
+      .replaceAll('{page}', page.toString())
+      .replaceAll('{query}', Uri.encodeComponent(query));
+}
+
+class ChapterRules {
+  const ChapterRules(this.items, this.title, this.link, this.reverse);
+  final String items;
+  final String title;
+  final String link;
+  final bool reverse;
+}
+
+typedef SourceBatch = ({List<Source> sources, int rejected});
+
+/// Only public HTTPS hostnames on the default port. Links must stay on
+/// the source origin approved at install time, including redirects.
+Uri sourceUrl(String raw, {Uri? base, Uri? origin}) {
+  if (raw.isEmpty || raw.length > 4096 || raw.contains('\\')) {
+    throw const FormatException('Invalid link.');
+  }
+  final uri = (base?.resolve(raw) ?? Uri.parse(raw)).removeFragment();
+  final host = uri.host;
+  if (uri.scheme != 'https' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443 ||
+      !RegExp(r'^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$').hasMatch(host) ||
+      const [
+        '.local',
+        '.internal',
+        '.localhost',
+        '.lan',
+        '.home',
+      ].any(host.endsWith) ||
+      (origin != null && uri.origin != origin.origin)) {
+    throw const FormatException('Use the approved HTTPS origin.');
+  }
+  return uri;
+}
+
+typedef RemoteBook = ({String title, String author, Uri url});
+typedef RemoteChapter = ({String title, Uri url});
+typedef BookDetails = ({String summary, List<RemoteChapter> chapters});
+typedef SavedChapter = ({String title, String text});
+typedef SaveBook = Future<void> Function(
+  String title,
+  String author,
+  List<SavedChapter> chapters,
+);
+
+abstract interface class Catalog {
+  Future<List<RemoteBook>> browse(Source source, String query, int page);
+  Future<BookDetails> details(Source source, RemoteBook book);
+  Future<String> read(Source source, RemoteChapter chapter);
+}

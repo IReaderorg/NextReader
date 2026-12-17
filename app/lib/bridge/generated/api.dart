@@ -3,32 +3,73 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'domain.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-/// A lightweight shelf. Fetch prose only when opening a book.
-Future<List<Book>> library_() => RustLib.instance.api.crateApiLibrary();
+Future<BookSummary> importFile({required String db, required String path}) =>
+    RustLib.instance.api.crateApiImportFile(db: db, path: path);
 
-Future<String?> chapter({required String id}) =>
-    RustLib.instance.api.crateApiChapter(id: id);
+Future<List<BookSummary>> listBooks({required String db}) =>
+    RustLib.instance.api.crateApiListBooks(db: db);
 
-class Book {
-  final String id;
-  final String title;
-  final String author;
+Future<Chapter> readChapter({
+  required String db,
+  required int id,
+  required int index,
+}) => RustLib.instance.api.crateApiReadChapter(db: db, id: id, index: index);
 
-  const Book({required this.id, required this.title, required this.author});
+Future<void> setPosition({
+  required String db,
+  required int id,
+  required int index,
+  required double progress,
+}) => RustLib.instance.api.crateApiSetPosition(
+  db: db,
+  id: id,
+  index: index,
+  progress: progress,
+);
 
-  @override
-  int get hashCode => id.hashCode ^ title.hashCode ^ author.hashCode;
+Future<BookSummary> saveBook({
+  required String db,
+  required String title,
+  required String author,
+  required List<Chapter> chapters,
+}) => RustLib.instance.api.crateApiSaveBook(
+  db: db,
+  title: title,
+  author: author,
+  chapters: chapters,
+);
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is Book &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          title == other.title &&
-          author == other.author;
-}
+Future<List<ChapterInfo>> contents({required String db, required int id}) =>
+    RustLib.instance.api.crateApiContents(db: db, id: id);
+
+Future<void> setFavorite({
+  required String db,
+  required int id,
+  required bool value,
+}) => RustLib.instance.api.crateApiSetFavorite(db: db, id: id, value: value);
+
+Future<void> bookmark({
+  required String db,
+  required int id,
+  required int index,
+  required bool value,
+}) => RustLib.instance.api.crateApiBookmark(
+  db: db,
+  id: id,
+  index: index,
+  value: value,
+);
+
+Future<Uint8List?> cover({required String db, required int id}) =>
+    RustLib.instance.api.crateApiCover(db: db, id: id);
+
+Future<void> removeBook({required String db, required int id}) =>
+    RustLib.instance.api.crateApiRemoveBook(db: db, id: id);
+
+Future<Uint8List> exportBook({required String db, required int id}) =>
+    RustLib.instance.api.crateApiExportBook(db: db, id: id);

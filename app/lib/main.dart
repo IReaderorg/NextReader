@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'preview.dart' if (dart.library.io) 'bridge/native_library.dart';
 
-void main() {
-  runApp(NextReader(library: createLibrary()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final preferences = await SharedPreferences.getInstance();
+  runApp(NextReader(library: createLibrary(), preferences: preferences));
 }
