@@ -7,6 +7,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/voices.dart';
+import '../domain/listening_preferences.dart';
 import 'voice_picker.dart';
 import 'sleep_timer.dart';
 import '../domain/narration_sequence.dart';
@@ -15,7 +16,7 @@ import '../domain/speech.dart';
 import '../speech_services.dart';
 
 export '../domain/speech.dart' show Narration, NarrationLoader;
-export '../speech_services.dart' show speechSupported;
+export '../speech_services.dart' show speechSupported, leavingSpeechReader;
 export 'spoken_paragraph.dart' show spokenParagraphs;
 
 Future<void> showSpeechSheet(
@@ -25,6 +26,8 @@ Future<void> showSpeechSheet(
   NarrationLoader? loadNextChapter,
 }) async {
   if (!speechSupported) return;
+  await listeningPreferences.load();
+  if (!context.mounted) return;
   await sheet<void>(
     context,
     SpeechSheet(
@@ -32,6 +35,7 @@ Future<void> showSpeechSheet(
       repository: speechRepository,
       sequence: speechSequence,
       voiceManager: voiceRepository,
+      preferences: listeningPreferences,
       loadNextChapter: loadNextChapter,
     ),
   );
@@ -45,12 +49,14 @@ class SpeechSheet extends StatefulWidget {
     this.loadNextChapter,
     this.sequence,
     this.voiceManager,
+    this.preferences,
   });
   final Narration chapter;
   final SpeechRepository repository;
   final NarrationLoader? loadNextChapter;
   final NarrationSequence? sequence;
   final VoiceRepository? voiceManager;
+  final ListeningPreferences? preferences;
 
   @override
   State<SpeechSheet> createState() => _SpeechSheetState();
@@ -67,6 +73,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
   @override
   void initState() {
     super.initState();
+    _continue = widget.preferences?.value.autoNext;
     _updates = _sequence.updates.listen((_) {
       if (mounted) setState(() {});
     });
@@ -91,8 +98,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
     }
   }
 
-  void _setContinuous(bool value, SpeechState state, bool same) {
-    setState(() => _continue = value);
+  Future<void> _setContinuous(bool value, SpeechState state, bool same) async {
+    await widget.preferences?.update(autoNext: value);
+    _continue = value;
     if (!same) return;
     if (value) {
       unawaited(
@@ -103,7 +111,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
         ),
       );
     } else {
-      unawaited(_run(_sequence.disable));
+      await _sequence.disable();
     }
   }
 
@@ -115,6 +123,8 @@ class _SpeechSheetState extends State<SpeechSheet> {
     });
     try {
       await command();
+    } on ListeningSaveFailure {
+      _failure = 'Could not save this listening preference.';
     } on PlatformException catch (error) {
       _failure = error.message ?? 'Couldn’t reach the speech engine.';
     } on ArgumentError {
@@ -135,6 +145,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       builder: (context, event) {
         final theme = Theme.of(context);
         final labels = context.l10n;
+        final prefs = widget.preferences;
         final state = event.data ?? const SpeechState();
         final continued = _sequence.owns(widget.chapter.id, state.chapterId);
         final action = state.actionFor(widget.chapter, continued: continued);
@@ -292,8 +303,34 @@ class _SpeechSheetState extends State<SpeechSheet> {
                       : null,
                   onChanged: awaiting
                       ? null
-                      : (value) => _setContinuous(value, state, same),
+                      : (value) =>
+                            _run(() => _setContinuous(value, state, same)),
                 ),
+              if (prefs != null) ...[
+                SwitchListTile(
+                  title: Text(labels.ttsPauseOnExit),
+                  subtitle: Text(labels.ttsPauseOnExitSummary),
+                  value: prefs.value.pauseOnExit,
+                  onChanged: awaiting
+                      ? null
+                      : (v) => _run(() => prefs.update(pauseOnExit: v)),
+                ),
+                SwitchListTile(
+                  title: Text(labels.currentParagraphHighlight),
+                  value: prefs.value.highlight,
+                  onChanged: awaiting
+                      ? null
+                      : (v) => _run(() => prefs.update(highlight: v)),
+                ),
+                if (prefs.value.highlight)
+                  SwitchListTile(
+                    title: Text(labels.sentenceHighlighting),
+                    value: prefs.value.sentences,
+                    onChanged: awaiting
+                        ? null
+                        : (v) => _run(() => prefs.update(sentences: v)),
+                  ),
+              ],
               SleepTimerTile(
                 minutes: state.minutes,
                 deadline: state.sleepDeadline,

@@ -10,6 +10,7 @@ class SpeechFeed {
   final _updates = StreamController<SpeechState>.broadcast(sync: true);
   StreamSubscription<SpeechState>? _subscription;
   SpeechState? _last;
+  SpeechState? get latest => _last;
   int _users = 0;
 
   late final Stream<SpeechState> passive = _watch(false);

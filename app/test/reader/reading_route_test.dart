@@ -13,6 +13,7 @@ import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/speech_services.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   Future<({PreviewLibrary library, ReadingPreferences settings})> open(
@@ -178,21 +179,8 @@ void main() {
   testWidgets(
     'the reader observes an active narration without starting it and ignores other chapters',
     (tester) async {
-      const channel = EventChannel('dev.nextreader.app/speech/state');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final calls = <String>[];
-      late MockStreamHandlerEventSink events;
-      messenger.setMockStreamHandler(
-        channel,
-        MockStreamHandler.inline(
-          onListen: (_, sink) {
-            calls.add('listen');
-            events = sink;
-          },
-          onCancel: (_) => calls.add('cancel'),
-        ),
-      );
+      final platform = _SpeechPlatform();
+      final calls = platform.calls;
       final session = await open(tester, paged: false);
       expect(calls, isEmpty);
       final listener = speechRepository.changes.listen((_) {});
@@ -204,14 +192,9 @@ void main() {
       final text = body().text;
       final narration = Narration(title: 'Test book · Dawn', text: text);
       final offset = text.indexOf('Last sentence.');
-      Future<void> emit(String id, String phase, int start) async {
-        events.success({'id': id, 'phase': phase, 'offset': start});
-        await tester.pumpAndSettle();
-      }
-
-      await emit('another chapter', 'speaking', offset);
+      await platform.emit(tester, 'another chapter', 'speaking', offset);
       expect(body().focus, isNull);
-      await emit(narration.id, 'speaking', offset);
+      await platform.emit(tester, narration.id, 'speaking', offset);
       final focus = TextRange(start: offset, end: text.length);
       expect(body().focus, focus);
       expect(
@@ -229,9 +212,9 @@ void main() {
           tester.widget<PagedChapter>(find.byType(PagedChapter)).content;
       expect(content().text, 'A short chapter.');
       expect(content().focus, isNull);
-      await emit(narration.id, 'speaking', 1);
+      await platform.emit(tester, narration.id, 'speaking', 1);
       expect(content().focus, isNull);
-      await emit(narration.id, 'idle', 0);
+      await platform.emit(tester, narration.id, 'idle', 0);
       unawaited(listener.cancel());
       await tester.pumpAndSettle();
       expect(calls, ['listen', 'cancel']);
@@ -241,4 +224,94 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 20)),
   );
+
+  testWidgets(
+    'a matching narration pauses on leaving the book, never on closing the speech sheet',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final library = PreviewLibrary(empty: true);
+      const part = (title: 'Dawn', text: 'A synthetic spoken paragraph.');
+      final book = await library.saveBook('Test book', 'Author', [part]);
+      final settings = ReadingPreferences(null);
+      final platform = _SpeechPlatform();
+      final narration = Narration(title: 'Test book · Dawn', text: part.text);
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => FilledButton(
+                  onPressed: () => openChapter(
+                    context,
+                    book: book,
+                    library: library,
+                    settings: settings,
+                    index: 0,
+                  ),
+                  child: const Text('Open reader'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open reader'));
+      await tester.pumpAndSettle();
+      expect(platform.calls, isEmpty);
+      await tester.tap(find.byTooltip('Listen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await platform.emit(tester, narration.id, 'speaking', 1);
+      expect(platform.calls, contains('listen'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderPage), findsOneWidget);
+      expect(platform.calls, isNot(contains('pause')));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderPage), findsNothing);
+      expect(platform.calls.where((value) => value == 'pause'), hasLength(1));
+      await platform.emit(tester, narration.id, 'idle', 0);
+      expect(tester.takeException(), isNull);
+    },
+    timeout: const Timeout(Duration(seconds: 20)),
+  );
+}
+
+class _SpeechPlatform {
+  _SpeechPlatform() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockStreamHandler(
+      const EventChannel('dev.nextreader.app/speech/state'),
+      MockStreamHandler.inline(
+        onListen: (_, sink) {
+          calls.add('listen');
+          _events = sink;
+        },
+        onCancel: (_) => calls.add('cancel'),
+      ),
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('dev.nextreader.app/speech'),
+      (request) async {
+        calls.add(request.method);
+        return null;
+      },
+    );
+  }
+
+  late MockStreamHandlerEventSink _events;
+  final calls = <String>[];
+
+  Future<void> emit(
+    WidgetTester tester,
+    String id,
+    String phase,
+    int start,
+  ) async {
+    _events.success({'id': id, 'phase': phase, 'offset': start});
+    await tester.pumpAndSettle();
+  }
 }

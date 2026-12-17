@@ -1,0 +1,74 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/speech/data/listening_store.dart';
+import 'package:nextreader/features/speech/domain/listening_preferences.dart';
+import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'playback_test.dart' show TestSpeech;
+
+void main() {
+  for (final enabled in [true, false]) {
+    testWidgets(
+      'Home and closing controls leave active speech playing when pause-on-exit is $enabled',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final preferences = ListeningPreferences(LocalListeningStore());
+        await preferences.load();
+        await preferences.update(pauseOnExit: enabled, autoNext: true);
+        const chapter = Narration(title: 'First', text: 'A.');
+        const next = Narration(title: 'Second', text: 'B.');
+        final native = StreamController<SpeechState>.broadcast(sync: true);
+        addTearDown(native.close);
+        final speech = TestSpeech(stream: native.stream);
+        final active = SpeechState(
+          chapterId: chapter.id,
+          phase: SpeechPhase.speaking,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SpeechSheet(
+                chapter: chapter,
+                repository: speech,
+                preferences: preferences,
+                loadNextChapter: (offset) async => offset == 1 ? next : null,
+              ),
+            ),
+          ),
+        );
+        native.add(const SpeechState());
+        await tester.pumpAndSettle();
+        expect(speech.queued, isEmpty);
+        await tester.tap(find.byTooltip('Listen'));
+        await tester.pumpAndSettle();
+        native.add(active);
+        await tester.pumpAndSettle();
+        expect(speech.queued, [(chapter.id, next)]);
+        final toggle = find.text('Continue to next chapter');
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(preferences.value.autoNext, isFalse);
+        expect(speech.queued.last, (chapter.id, null));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(speech.actions, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        expect(speech.actions, isEmpty);
+        await preferences.leave(speech, active, matches: true);
+        expect(speech.actions, enabled ? [SpeechAction.pause] : isEmpty);
+      },
+    );
+  }
+}

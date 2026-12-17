@@ -229,6 +229,10 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _leave() async {
     if (closing) return;
     closing = true;
+    final part = displayed;
+    if (speechSupported && part != null) {
+      unawaited(leavingSpeechReader(_narration(widget.book, part)));
+    }
     activity?.clock.progress(fraction);
     _syncActivity();
     _debounce?.cancel();
