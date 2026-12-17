@@ -1,0 +1,31 @@
+# Importing PDF books
+
+Select a local `.pdf` file with a readable text layer. NextReader reads the file offline and saves the extracted text for the reader and text-to-speech. The original PDF stays untouched. Importing the same content again keeps the existing book and its reading position.
+
+## What to expect
+
+- The title and author come from the PDF information dictionary. Missing titles use the filename. A missing author stays blank.
+- Reading order follows the PDF page tree. Chapter labels refer to the original one-based page numbers. Blank pages and image-only pages contribute no text. Entirely empty page ranges stay out of the table of contents.
+- Text follows the document’s stored text operations. Multi-column pages, unusual font mappings, complex scripts and positioned text can produce missing spaces, unreadable characters or incorrect line order. Page layout, illustrations, forms, links, attachments and annotations do not transfer. No image cover is generated.
+- Scans need OCR before import. If the document has no readable text, import stops before saving a book. Encrypted documents require a separate unencrypted copy. The importer never asks for a password.
+- A malformed page, failed text extraction or exceeded limit aborts the import. The library receives the book and all its chapters together only after parsing succeeds.
+
+### Chapter boundaries
+
+The chapter sizes follow the desktop implementation in IReader’s `domain/src/desktopMain/kotlin/ireader/domain/usecases/pdf/ImportPdf.kt`. Both NextReader platforms use the same Rust text adapter.
+
+| Document length | Pages per chapter |
+| --- | ---: |
+| Up to 10 pages | Entire document |
+| 11–50 pages | 5 |
+| 51–100 pages | 10 |
+| 101–500 pages | 20 |
+| 501–2,048 pages | 50 |
+
+## Implementation and limits
+
+`engine/src/data/pdf.rs` uses [lopdf’s load options](https://docs.rs/lopdf/0.48.0/lopdf/struct.LoadOptions.html) and [bounded text extraction](https://docs.rs/lopdf/0.48.0/lopdf/struct.Document.html#method.extract_text_with_limit). The parser receives bytes only. It does not open links, launch external programs, run document actions or install fonts. The adapter runs on one dedicated worker thread at a time within the native engine. It needs no separate PDF binary.
+
+The adapter accepts files up to 32 MiB and 2,048 pages. It applies a 4 MiB decompression limit when loading individual object and cross-reference streams and extracting page content and font mappings. It checks the parsed document for at most 100,000 objects and budgets 32 MiB for extracted text including page separators. It checks a 30-second deadline between pages and after extraction. A single parser call can run longer. These bounds do not impose a fixed process memory ceiling or provide OS-level isolation.
+
+From `engine/` after dependency setup, run `cargo test --offline --locked --test pdf --jobs 2` on Windows. With the Android NDK configured, run `cargo ndk -t arm64-v8a --platform 24 check --offline --locked --jobs 2` for the Rust arm64 cross-check. Tests generate temporary synthetic PDFs, including compressed Unicode text, out-of-order page objects, protection, scans and malformed input.

@@ -91,7 +91,7 @@ class NativeLibrary implements LibraryRepository {
   Future<Book?> importBook() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: const ['txt', 'md', 'epub'],
+      allowedExtensions: const ['txt', 'md', 'epub', 'pdf'],
     );
     if (file == null) return null;
     return _withFile(file, importPath);

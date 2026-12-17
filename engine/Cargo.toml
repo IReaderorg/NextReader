@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 flate2 = "1"
 flutter_rust_bridge = "=2.13.0"
+lopdf = { version = "0.48", default-features = false }
 prost = "0.14"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }

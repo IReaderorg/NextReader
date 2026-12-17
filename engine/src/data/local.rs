@@ -8,26 +8,23 @@ pub fn load(path: &Path) -> Result<Manuscript, String> {
         .and_then(|s| s.to_str())
         .unwrap_or_default()
         .to_lowercase();
-    let limit = match extension.as_str() {
-        "epub" => 128 * 1024 * 1024,
-        "txt" | "md" => 32 * 1024 * 1024,
-        _ => return Err("Choose an EPUB, TXT or Markdown file.".into()),
-    };
-    let mut bytes = Vec::new();
-    file.take(limit + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "Could not read the book.")?;
-    if bytes.len() as u64 > limit {
-        return Err("Book exceeds the import limit.".into());
-    }
-    if extension == "epub" {
-        return super::epub::parse(&bytes);
-    }
     let title = path
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Untitled")
         .to_string();
+    if extension == "pdf" {
+        return super::pdf::load(file, title);
+    }
+    let limit = match extension.as_str() {
+        "epub" => 128 * 1024 * 1024,
+        "txt" | "md" => 32 * 1024 * 1024,
+        _ => return Err("Choose an EPUB, PDF, TXT or Markdown file.".into()),
+    };
+    let bytes = read_book(file, limit)?;
+    if extension == "epub" {
+        return super::epub::parse(&bytes);
+    }
     let text = String::from_utf8(bytes).map_err(|_| "Please use a UTF-8 text file.")?;
     if text.contains('\0') {
         return Err("Cannot read binary files as text.".into());
@@ -76,4 +73,19 @@ pub fn load(path: &Path) -> Result<Manuscript, String> {
         chapters,
         cover: None,
     })
+}
+
+pub(super) fn read_book(file: File, limit: u64) -> Result<Vec<u8>, String> {
+    let info = file.metadata().map_err(|_| "Could not inspect the book.")?;
+    if !info.is_file() || info.len() > limit {
+        return Err("Book exceeds the import limit.".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Could not read the book.")?;
+    if bytes.len() as u64 > limit {
+        return Err("Book exceeds the import limit.".into());
+    }
+    Ok(bytes)
 }
