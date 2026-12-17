@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
 
 final class PaginationCancelled implements Exception {
   const PaginationCancelled();
@@ -37,6 +38,7 @@ Future<ChapterPages> paginateChapter({
   required TextScaler scaler,
   required TextAlign alignment,
   Locale? locale,
+  double paragraphSpace = 0,
   bool Function()? cancelled,
 }) async {
   final edges = <int>[0];
@@ -52,8 +54,13 @@ Future<ChapterPages> paginateChapter({
       end--;
     }
     final chunk = text.substring(start, end);
+    final spans = ChapterBody.layoutSpans(chunk, style, scaler, paragraphSpace);
     final painter = TextPainter(
-      text: TextSpan(text: chunk, style: style),
+      text: TextSpan(
+        text: spans == null ? chunk : null,
+        children: spans,
+        style: style,
+      ),
       textDirection: direction,
       textScaler: scaler,
       textAlign: alignment,

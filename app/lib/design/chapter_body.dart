@@ -25,11 +25,13 @@ class ChapterBody extends StatefulWidget {
     this.spans,
     this.focus,
     this.onAnnotate,
+    this.onTapOffset,
   });
   final String text;
   final List<TextSpan>? spans;
   final TextRange? focus;
   final ValueChanged<TextRange>? onAnnotate;
+  final ValueChanged<int>? onTapOffset;
 
   /// A page uses chapter-relative UTF-16 offsets, including for note creation.
   /// The terminal line break belongs to this page but must not add an extra
@@ -64,6 +66,7 @@ class ChapterBody extends StatefulWidget {
     }
     final target = focus;
     final annotate = onAnnotate;
+    final tap = onTapOffset;
     return ChapterBody(
       text: text.substring(start, end),
       spans: spans == null ? null : pieces,
@@ -73,6 +76,7 @@ class ChapterBody extends StatefulWidget {
               end: target.end.clamp(start, end) - start,
             )
           : null,
+      onTapOffset: tap == null ? null : (offset) => tap(offset + start),
       onAnnotate: annotate == null
           ? null
           : (selection) {
@@ -88,6 +92,59 @@ class ChapterBody extends StatefulWidget {
               }
             },
     );
+  }
+
+  static double spacingOf(BuildContext context) =>
+      ReadingScope.maybeOf(context)?.paragraphSpace ?? 0;
+
+  /// Space existing paragraphs without inserting selectable padding characters.
+  /// Pagination and the editable renderer must shape identical spans.
+  static List<TextSpan>? layoutSpans(
+    String text,
+    TextStyle style,
+    TextScaler scaler,
+    double spacing, {
+    List<TextSpan>? marks,
+  }) {
+    if (spacing <= 0 || !text.contains('\n')) return marks;
+    final height =
+        (style.height ?? 1) + spacing / scaler.scale(style.fontSize ?? 14);
+    final pieces = <TextSpan>[];
+    var offset = 0;
+    for (final span in marks ?? [TextSpan(text: text)]) {
+      final value = span.text ?? '';
+      var from = 0;
+      while (from < value.length) {
+        final at = offset + from;
+        if (at > 0 &&
+            text.codeUnitAt(at - 1) == 10 &&
+            text.codeUnitAt(at) != 10 &&
+            text.codeUnitAt(at) != 13) {
+          // A newline itself has no font metrics. Use the first complete
+          // grapheme on the next line to reserve its extra leading.
+          final grapheme = CharacterRange.at(value, from, from + 1);
+          final end = value.length - grapheme.stringAfterLength;
+          pieces.add(
+            TextSpan(
+              text: value.substring(from, end),
+              style: (span.style ?? const TextStyle()).copyWith(height: height),
+            ),
+          );
+          from = end;
+        }
+        final newline = value.indexOf('\n', from);
+        final end = newline < 0 ? value.length : newline + 1;
+        if (end > from) {
+          pieces.add(
+            TextSpan(text: value.substring(from, end), style: span.style),
+          );
+        }
+        from = end;
+        if (pieces.length > 16384) return marks;
+      }
+      offset += value.length;
+    }
+    return pieces;
   }
 
   static TextStyle styleOf(BuildContext context) {
@@ -125,6 +182,33 @@ class _ChapterBodyState extends State<ChapterBody> {
     }
   }
 
+  Offset? _down;
+  RenderEditable? _editable(RenderObject root) {
+    RenderEditable? editable;
+    void visit(RenderObject child) {
+      if (child is RenderEditable) {
+        editable = child;
+      } else if (editable == null) {
+        child.visitChildren(visit);
+      }
+    }
+
+    root.visitChildren(visit);
+
+    return editable;
+  }
+
+  void _tap() {
+    final point = _down;
+    _down = null;
+    final root = context.findRenderObject();
+    if (root == null || point == null) return;
+    final field = _editable(root);
+    if (field == null || !field.hasSize) return;
+    final offset = field.getPositionForPoint(point).offset;
+    widget.onTapOffset?.call(offset.clamp(0, widget.text.length));
+  }
+
   void _reveal() {
     final focus = widget.focus;
     if (focus == null ||
@@ -147,17 +231,7 @@ class _ChapterBodyState extends State<ChapterBody> {
       if (viewport == null) return;
       // SelectableText owns the RenderEditable. Its caret geometry accounts
       // for font fallback, soft wrapping, text scaling and bidirectional text.
-      RenderEditable? editable;
-      void visit(RenderObject child) {
-        if (child is RenderEditable) {
-          editable = child;
-        } else if (editable == null) {
-          child.visitChildren(visit);
-        }
-      }
-
-      root.visitChildren(visit);
-      final render = editable;
+      final render = _editable(root);
       if (render == null || !render.hasSize) return;
       final rect = render.getLocalRectForCaret(
         TextPosition(offset: focus.start),
@@ -200,8 +274,14 @@ class _ChapterBodyState extends State<ChapterBody> {
   Widget build(BuildContext context) {
     final style = ChapterBody.styleOf(context);
     final alignment = ChapterBody.alignmentOf(context);
-    final spans = widget.spans;
-    return Align(
+    final spans = ChapterBody.layoutSpans(
+      widget.text,
+      style,
+      MediaQuery.textScalerOf(context),
+      ChapterBody.spacingOf(context),
+      marks: widget.spans,
+    );
+    final child = Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680),
@@ -210,15 +290,23 @@ class _ChapterBodyState extends State<ChapterBody> {
                 widget.text,
                 style: style,
                 textAlign: alignment,
+                onTap: widget.onTapOffset == null ? null : _tap,
                 contextMenuBuilder: _menu,
               )
             : SelectableText.rich(
                 TextSpan(children: spans),
                 style: style,
                 textAlign: alignment,
+                onTap: widget.onTapOffset == null ? null : _tap,
                 contextMenuBuilder: _menu,
               ),
       ),
     );
+    return widget.onTapOffset == null
+        ? child
+        : Listener(
+            onPointerDown: (event) => _down = event.position,
+            child: child,
+          );
   }
 }

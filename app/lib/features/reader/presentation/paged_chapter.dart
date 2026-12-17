@@ -11,6 +11,7 @@ typedef PageProgress = ({int page, int count, double fraction});
 typedef _Measure = ({
   String text,
   TextStyle style,
+  double spacing,
   TextAlign align,
   Size size,
   TextDirection direction,
@@ -143,6 +144,7 @@ class PagedChapterState extends State<PagedChapter> {
         paginateChapter(
           text: measure.text,
           style: measure.style,
+          paragraphSpace: measure.spacing,
           viewport: measure.size,
           direction: measure.direction,
           scaler: measure.scaler,
@@ -233,6 +235,7 @@ class PagedChapterState extends State<PagedChapter> {
       _arrange((
         text: widget.content.text,
         style: ChapterBody.styleOf(context),
+        spacing: ChapterBody.spacingOf(context),
         align: ChapterBody.alignmentOf(context),
         size: size,
         direction: Directionality.of(context),
