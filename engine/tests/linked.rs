@@ -67,7 +67,7 @@ fn saves_metadata_and_unique_chapter_urls_without_inventing_downloads() {
     assert_eq!(
         conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .expect("schema"),
-        4
+        5
     );
 }
 
@@ -357,13 +357,13 @@ fn late_failure_rolls_back_refresh_and_retains_prior_metadata() {
         .expect("release");
     assert_eq!(
         link_book(&mut repo, incoming).expect("retry").chapter_count,
-        4
+        5
     );
     assert_eq!(
         api::library_activity(db, false, 0, 100)
             .expect("activity")
             .len(),
-        4
+        5
     );
 }
 
@@ -438,7 +438,7 @@ fn upgrading_v3_leaves_existing_books_unlinked_and_keeps_history_intact() {
     assert_eq!(
         old.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .expect("upgraded"),
-        4
+        5
     );
 }
 

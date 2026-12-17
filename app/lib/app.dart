@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'features/downloads/domain/linked_library.dart';
+import 'features/downloads/domain/source_library.dart';
+import 'features/downloads/download_services.dart';
 import 'design/chapter_body.dart';
 import 'design/controls.dart';
 import 'design/theme.dart';
@@ -15,44 +18,58 @@ import 'features/sources/presentation/sources_page.dart';
 import 'settings.dart';
 
 class NextReader extends StatefulWidget {
-  const NextReader({super.key, required this.library, this.preferences});
-  final LibraryRepository library;
+  const NextReader({
+    super.key,
+    required this.library,
+    this.preferences,
+    this.downloads,
+  });
+  final LinkedLibrary library;
+  final SourceLibrary? downloads;
   final SharedPreferences? preferences;
   @override
   State<NextReader> createState() => _NextReaderState();
 }
 
 class _NextReaderState extends State<NextReader> {
+  late final downloads =
+      widget.downloads ?? createDownloads(widget.library, widget.preferences);
   late final settings = ReadingPreferences(widget.preferences);
   @override
   void dispose() {
+    if (widget.downloads == null) downloads.dispose();
     settings.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ReadingScope(
-    preferences: settings,
-    child: ListenableBuilder(
-      listenable: settings,
-      builder: (context, _) {
-        final ink = settings.palette == Palette.ink;
-        return MaterialApp(
-          title: 'NextReader',
-          debugShowCheckedModeBanner: false,
-          theme: ReaderDesign.theme(settings.palette, Brightness.light),
-          darkTheme: ReaderDesign.theme(settings.palette, Brightness.dark),
-          themeAnimationDuration: ink ? Duration.zero : kThemeAnimationDuration,
-          builder: (context, child) => ink
-              ? MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(disableAnimations: true),
-                  child: child!,
-                )
-              : child!,
-          home: _Home(library: widget.library, settings: settings),
-        );
-      },
+  Widget build(BuildContext context) => DownloadScope(
+    downloads: downloads,
+    child: ReadingScope(
+      preferences: settings,
+      child: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) {
+          final ink = settings.palette == Palette.ink;
+          return MaterialApp(
+            title: 'NextReader',
+            debugShowCheckedModeBanner: false,
+            theme: ReaderDesign.theme(settings.palette, Brightness.light),
+            darkTheme: ReaderDesign.theme(settings.palette, Brightness.dark),
+            themeAnimationDuration: ink
+                ? Duration.zero
+                : kThemeAnimationDuration,
+            builder: (context, child) => ink
+                ? MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(disableAnimations: true),
+                    child: child!,
+                  )
+                : child!,
+            home: _Home(library: widget.library, settings: settings),
+          );
+        },
+      ),
     ),
   );
 }

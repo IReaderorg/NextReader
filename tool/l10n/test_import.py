@@ -1,0 +1,25 @@
+import json
+from pathlib import Path
+import unittest
+
+from import_catalog import convert, extract
+
+class CatalogTests(unittest.TestCase):
+    def test_literal_escapes_and_indexed_arguments(self):
+        self.assertEqual(convert(r"Book \'%1$s\' %2$d%%", ["s","d"]), "Book '{0}' {1}%")
+        self.assertEqual(convert("%2$d %1$s", ["s","d"]), "{1} {0}")
+        for bad in ("%1$s", "%1$d %2$d", "%1$ %2$d", "%2$d %3$s", "%1$s %s"):
+            self.assertIsNone(convert(bad, ["s","d"]))
+
+    def test_plural_categories_are_preserved_and_validated(self):
+        xml = """<resources><plurals name="count"><item quantity="one">%1$d book</item><item quantity="other">%1$d books</item></plurals></resources>"""
+        self.assertEqual(extract(xml)["count"], {"one":"%1$d book", "other":"%1$d books"})
+
+    def test_english_contract(self):
+        path = Path(__file__).resolve().parents[2] / "app/assets/l10n/en.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["sources"],"Sources")
+        self.assertEqual(data["ruleCount"]["other"],"{0} rules")
+
+if __name__ == "__main__":
+    unittest.main()

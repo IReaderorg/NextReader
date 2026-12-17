@@ -13,9 +13,9 @@ import 'generated/api.dart' as api;
 import 'generated/domain.dart' as wire;
 import 'generated/frb_generated.dart';
 
-LibraryRepository createLibrary() => NativeLibrary();
+LinkedLibrary createLibrary() => NativeLibrary();
 
-class NativeLibrary implements LibraryRepository, LinkedLibrary {
+class NativeLibrary implements LinkedLibrary {
   NativeLibrary({this.database});
   final String? database;
   static Future<void>? _initialized;

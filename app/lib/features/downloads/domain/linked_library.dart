@@ -3,7 +3,7 @@ import '../../sources/domain/source.dart';
 
 typedef LinkedBook = ({String sourceId, BookDetails details});
 
-abstract interface class LinkedLibrary {
+abstract interface class LinkedLibrary implements LibraryRepository {
   Future<Book> linkSource(String sourceId, BookDetails details);
   Future<LinkedBook?> linkedBook(int id);
   Future<List<int>> linkedIds();

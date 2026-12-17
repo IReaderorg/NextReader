@@ -5,6 +5,7 @@ import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
+import '../../downloads/presentation/downloads_page.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
@@ -69,6 +70,15 @@ class MorePage extends StatelessWidget {
                             context,
                             CollectionsSheet(library: library),
                           );
+                          if (context.mounted) onChanged();
+                        },
+                      ),
+                      ActionTile(
+                        icon: Icons.download_outlined,
+                        title: 'Downloads',
+                        subtitle: 'Manage your download queue',
+                        onTap: () async {
+                          await showDownloads(context);
                           if (context.mounted) onChanged();
                         },
                       ),

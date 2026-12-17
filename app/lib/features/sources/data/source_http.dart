@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 
@@ -73,13 +74,9 @@ class SourceHttp {
   }
 }
 
-Future<Uint8List> readBounded(Stream<List<int>> stream, int limit) async {
-  final data = BytesBuilder(copy: false);
-  await for (final chunk in stream) {
-    if (data.length + chunk.length > limit) {
-      throw const SourceFailure('File exceeds the size limit.');
-    }
-    data.add(chunk);
-  }
-  return data.takeBytes();
-}
+Future<Uint8List> readBounded(Stream<List<int>> stream, int limit) =>
+    readBoundedBytes(
+      stream,
+      maxBytes: limit,
+      overflow: const SourceFailure('File exceeds the size limit.'),
+    );

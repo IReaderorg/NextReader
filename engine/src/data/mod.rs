@@ -1,4 +1,5 @@
 mod activity;
+pub mod annotations;
 pub mod backup;
 mod categories;
 pub mod epub;

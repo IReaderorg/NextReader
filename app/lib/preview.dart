@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 
+import 'features/downloads/domain/linked_library.dart';
+import 'features/sources/domain/source.dart';
 import 'features/library/domain/library.dart';
 
-LibraryRepository createLibrary() => PreviewLibrary();
+LinkedLibrary createLibrary() => PreviewLibrary();
 
 /// Only reachable through the browser preview and tests.
-class PreviewLibrary implements LibraryRepository {
+class PreviewLibrary implements LinkedLibrary {
   PreviewLibrary({bool empty = false}) {
     if (!empty) {
       _add(
@@ -21,6 +23,61 @@ class PreviewLibrary implements LibraryRepository {
       _sample();
     }
   }
+  final _links = <int, LinkedBook>{};
+
+  @override
+  Future<List<int>> linkedIds() async => _links.keys.toList();
+
+  @override
+  Future<LinkedBook?> linkedBook(int id) async => _links[id];
+
+  @override
+  Future<Book> linkSource(String sourceId, BookDetails details) async {
+    final existing = _links.entries
+        .where(
+          (e) =>
+              e.value.sourceId == sourceId &&
+              e.value.details.book.url == details.book.url,
+        )
+        .firstOrNull;
+    final id =
+        existing?.key ??
+        _insert(details.book.title, details.book.author, []).id;
+    final chapters = <Uri, RemoteChapter>{
+      for (final c
+          in existing?.value.details.chapters ?? const <RemoteChapter>[])
+        c.url: c,
+      for (final c in details.chapters) c.url: c,
+    }.values.toList();
+    _links[id] = (
+      sourceId: sourceId,
+      details: (
+        book: details.book,
+        summary: details.summary,
+        chapters: chapters,
+      ),
+    );
+    _text[id] = [
+      for (final (index, chapter) in chapters.indexed)
+        (
+          title: chapter.title,
+          text: index < _text[id]!.length ? _text[id]![index].text : '',
+        ),
+    ];
+    _update(id);
+    return _shelf[id]!;
+  }
+
+  @override
+  Future<void> storeDownload(int id, Uri url, String text) async {
+    final index = _links[id]!.details.chapters.indexWhere((c) => c.url == url);
+    _text[id]![index] = (title: _text[id]![index].title, text: text);
+    _update(id);
+  }
+
+  @override
+  Future<void> evictDownload(int id, Uri url) => storeDownload(id, url, '');
+
   final _shelf = <int, Book>{};
   final _text = <int, List<Chapter>>{};
   final _added = <int, double>{};
@@ -74,7 +131,7 @@ class PreviewLibrary implements LibraryRepository {
       (
         title: ch.title,
         bookmarked: _marks.contains((id, i)),
-        available: true,
+        available: ch.text.isNotEmpty,
         wasRead: _read.contains((id, i)),
       ),
   ];
@@ -83,13 +140,14 @@ class PreviewLibrary implements LibraryRepository {
 
   void _update(int id, {int? chapter, double? progress, bool? favorite}) {
     final b = _shelf[id]!;
+    final count = _text[id]!.length;
     _shelf[id] = Book(
       id: id,
       title: b.title,
       author: b.author,
-      count: b.count,
-      unread: b.count - _read.where((e) => e.$1 == id).length,
-      downloaded: b.count,
+      count: count,
+      unread: count - _read.where((e) => e.$1 == id).length,
+      downloaded: _text[id]!.where((e) => e.text.isNotEmpty).length,
       chapter: chapter ?? b.chapter,
       progress: progress ?? b.progress,
       lastRead: chapter == null
@@ -121,7 +179,7 @@ class PreviewLibrary implements LibraryRepository {
               index: i,
               title: ch.title,
               time: history ? _history[(item.key, i)]! : _added[item.key]!,
-              available: true,
+              available: ch.text.isNotEmpty,
               wasRead: _read.contains((item.key, i)),
             ),
     ]..sort((a, b) => b.time.compareTo(a.time));
@@ -155,6 +213,7 @@ class PreviewLibrary implements LibraryRepository {
       _update(id, favorite: value);
   @override
   Future<void> remove(int id) async {
+    _links.remove(id);
     _shelf.remove(id);
     _text.remove(id);
     _added.remove(id);
