@@ -18,7 +18,9 @@ void main() {
     final folder = NativeFolders.desktop(pickDirectory: () async => root.uri);
     final grant = (await folder.pick())!;
     expect(grant.label, path.basename(root.path));
-    expect(grant.id, root.path);
+    // Windows' temporary directory may use an 8.3 alias such as RUNNER~1.
+    expect(await FileSystemEntity.identical(grant.id, root.path), isTrue);
+    expect(path.equals(grant.id, await root.resolveSymbolicLinks()), isTrue);
     final bytes = Uint8List.fromList([10, 42]);
     await folder.write(grant.id, name, bytes);
     await expectLater(
