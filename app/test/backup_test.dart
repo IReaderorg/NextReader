@@ -33,7 +33,7 @@ void main() {
       Future<void> review() async {
         await tester.tap(find.text('Backup and restore'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Restore backup'));
+        await tester.tap(find.text('Restore Backup'));
         await tester.pumpAndSettle();
         expect(find.text('One source is missing.'), findsOneWidget);
         expect(find.textContaining('3 chapters'), findsWidgets);

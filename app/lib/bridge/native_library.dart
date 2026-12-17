@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../features/downloads/domain/linked_library.dart';
 import '../features/library/domain/library.dart';
+import '../features/library/domain/shelf/shelf_mutations.dart';
+import '../features/storage/domain/destination.dart';
 import '../features/sources/domain/source.dart';
 import 'generated/domain/linked.dart' as linked;
 import 'generated/api.dart' as api;
@@ -24,12 +26,13 @@ import 'generated/domain/statistics.dart' as statistics;
 part 'native_statistics.dart';
 part 'native_notebook.dart';
 part 'native_sources.dart';
+part 'native_shelf.dart';
 
 LinkedLibrary createLibrary() => NativeLibrary();
 
 class NativeLibrary
-    with _NativeNotebook, _NativeSources, _NativeStatistics
-    implements LinkedLibrary {
+    with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
+    implements LinkedLibrary, BackupArchive {
   NativeLibrary({this.database});
   final String? database;
   static Future<void>? _initialized;
@@ -285,6 +288,7 @@ class NativeLibrary
     return run(true);
   }
 
+  @override
   Future<Uint8List> backupBytes() async => api.backupLibrary(db: await _db);
   @override
   Future<bool> backup() async {

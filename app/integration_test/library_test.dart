@@ -1,11 +1,14 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
 
 import 'package:nextreader/features/reader/display.dart';
 
+import '../test/support/shelf_case.dart';
 import 'extension_cases.dart';
 import 'statistics_cases.dart';
 
@@ -13,6 +16,67 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   statisticsTests();
   extensionTests();
+  testWidgets(
+    'a published backup opens in a new database and never overwrites an existing file',
+    (tester) async {
+      final dir = await Directory.systemTemp.createTemp('nextreader-backup-');
+      addTearDown(() => dir.delete(recursive: true));
+      final source = NativeLibrary(database: '${dir.path}/local.db');
+      final file = File('${dir.path}/Morning.txt');
+      await file.writeAsString('Morning\n\nLight across the river.');
+      final book = await source.importPath(file.path);
+      await source.bookmark(book.id, 0, true);
+      final folders = NativeFolders.desktop(pickDirectory: () async => dir.uri);
+      final grant = (await folders.pick())!;
+      const name = 'NextReader-2026-12-18T000000000000.nrb';
+      final bytes = await source.backupBytes();
+      await folders.write(grant.id, name, bytes);
+      await expectLater(folders.write(grant.id, name, bytes), throwsStateError);
+      final reopened = NativeLibrary(database: '${dir.path}/restored.db');
+      await reopened.restorePath(
+        '${dir.path}/$name',
+        (plan) async => plan.added == 1,
+      );
+      final restored = (await reopened.books()).single;
+      expect((await reopened.contents(restored.id)).first.bookmarked, isTrue);
+      expect(
+        (await reopened.read(restored.id, 0)).text,
+        contains('Light across'),
+      );
+      if (Platform.isAndroid) {
+        final mobile = NativeFolders.android(temporary: () async => dir);
+        await expectLater(
+          mobile.release('file:///unsupported'),
+          throwsA(
+            isA<PlatformException>().having((e) => e.code, 'type', 'folder'),
+          ),
+        );
+        const display = MethodChannel('dev.nextreader.app/display');
+        try {
+          expect(
+            await display.invokeMethod<bool>('volumeNavigation', true),
+            isTrue,
+          );
+        } finally {
+          await display.invokeMethod<bool>('volumeNavigation', false);
+        }
+      }
+    },
+  );
+  testWidgets(
+    'bulk shelf changes keep separate memberships and undo only once',
+    (tester) async {
+      final dir = await Directory.systemTemp.createTemp('nextreader-bulk-');
+      addTearDown(() => dir.delete(recursive: true));
+      final library = NativeLibrary(database: '${dir.path}/shelf.sqlite3');
+      for (final title in ['Seasons', 'Ocean']) {
+        final file = File('${dir.path}/$title.txt');
+        await file.writeAsString('$title\n\nFirst chapter of $title.');
+        await library.importPath(file.path);
+      }
+      await verifyShelf(library, library);
+    },
+  );
   testWidgets('the platform accepts and releases display requests', (
     tester,
   ) async {

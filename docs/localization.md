@@ -19,9 +19,9 @@ Use `context.l10n.library`, `context.l10n.bookAdded(title)` and `context.l10n.ru
 
 ## Coverage and fallback
 
-The catalog covers 274 keys for onboarding, navigation, books, chapter actions, settings, downloads, reading, speech, translation, source migration, tracking, the Reading Hub and common controls. The JSON files total about 278 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
+The catalog covers 327 keys for onboarding, navigation, books, chapter actions, settings, downloads, reading, speech, translation, source migration, tracking, the Reading Hub and common controls. The JSON files total about 351 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
 
-Missing or malformed translations fall back per message to IReader’s English wording. Coverage is partial. Uzbek currently has 201 selected messages, Malay 209, most other non-English packs 240, and Simplified Chinese 242. Screens still containing hard-coded English need to adopt the typed getters.
+Missing or malformed translations fall back per message to IReader’s English wording. Coverage is partial. Uzbek currently has 239 selected messages, Malay 253, most other non-English packs 288, and Simplified Chinese 290. Screens still containing hard-coded English need to adopt the typed getters.
 
 - Reading Hub counters use the selected locale’s decimal digits and separators. Reading speed uses the corresponding IReader unit where available.
 - Some newer IReader controls such as Reading goals and Connect have English source strings only. Explanations specific to NextReader retain their original English until a verified translation is available.

@@ -5,12 +5,17 @@ import 'features/sources/domain/source.dart';
 import 'features/library/domain/library.dart';
 import 'features/library/domain/notebook.dart';
 
+import 'features/library/domain/shelf/shelf_mutations.dart';
+
 part 'preview_notebook.dart';
+part 'preview_shelf.dart';
 
 LinkedLibrary createLibrary() => PreviewLibrary();
 
 /// Only reachable through the browser preview and tests.
-class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
+class PreviewLibrary
+    with _PreviewNotebook, _PreviewShelf
+    implements LinkedLibrary {
   PreviewLibrary({bool empty = false}) {
     if (!empty) {
       _add(
@@ -152,7 +157,6 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
   final _text = <int, List<Chapter>>{};
   final _added = <int, double>{};
   final _history = <(int, int), double>{};
-  final _read = <(int, int)>{};
   final _marks = <(int, int)>{};
   int _next = 0;
 
@@ -208,6 +212,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
   @override
   Future<Chapter> read(int id, int chapter) async => _text[id]![chapter];
 
+  @override
   void _update(int id, {int? chapter, double? progress, bool? favorite}) {
     final b = _shelf[id]!;
     final count = _text[id]!.length;
@@ -230,7 +235,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
 
   @override
   Future<void> position(int id, int chapter, double progress) async {
-    if (progress >= 1) _read.add((id, chapter));
+    if (progress >= 1) _readFlag((id, chapter), true);
     _history[(id, chapter)] = DateTime.now().millisecondsSinceEpoch / 1000;
     _update(id, chapter: chapter, progress: progress);
   }
@@ -262,11 +267,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
       _history.removeWhere((pair, _) => id == null || pair.$1 == id);
   @override
   Future<void> markRead(int id, int index, bool value) async {
-    if (value) {
-      _read.add((id, index));
-    } else {
-      _read.remove((id, index));
-    }
+    _readFlag((id, index), value);
     _update(id);
   }
 
@@ -287,6 +288,7 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
     _notes.removeWhere((_, note) => note.bookId == id);
     _covers.remove(id);
     _links.remove(id);
+    if (_delta.any((key) => key.$1 == id)) _delta = {};
     _shelf.remove(id);
     _text.remove(id);
     _added.remove(id);
@@ -301,8 +303,6 @@ class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
   @override
   Future<bool> export(Book book) async =>
       throw UnsupportedError('Export requires the native app.');
-  final _collections = <int, Collection>{};
-  final _members = <int, Set<int>>{};
   int _last = 0;
   @override
   Future<List<Collection>> collections() async => _collections.values.toList();

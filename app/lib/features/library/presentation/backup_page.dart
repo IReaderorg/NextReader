@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../domain/library.dart';
+import '../../../l10n/app_strings.dart';
+import '../../storage/domain/destination.dart';
+import '../../storage/storage_scope.dart';
 
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key, required this.library, required this.onChanged});
@@ -65,8 +68,53 @@ class _BackupPageState extends State<BackupPage> {
     }
   }
 
-  Future<void> _run({required bool restore}) async {
+  Future<void> _folder(BackupDestination storage) async {
     if (busy) return;
+    final strings = context.l10n;
+    final choose = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ActionTile(
+              icon: Icons.folder_open_outlined,
+              title: strings.selectFolder,
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ActionTile(
+              icon: Icons.lock_outline,
+              title: strings.useAppStorage,
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choose == null) return;
+    setState(() => busy = true);
+    try {
+      if (choose) {
+        await storage.chooseFolder();
+      } else {
+        await storage.useAppStorage();
+      }
+    } catch (_) {
+      if (mounted) {
+        notify(
+          context,
+          'Could not change the backup folder. Try a writable folder.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _run({required bool restore, bool saveAs = false}) async {
+    if (busy) return;
+    final storage = StorageScope.of(context);
     setState(() => busy = true);
     try {
       if (restore) {
@@ -81,7 +129,17 @@ class _BackupPageState extends State<BackupPage> {
           }
         }
       } else {
-        final saved = await widget.library.backup();
+        final archive = widget.library;
+        bool saved;
+        if (!saveAs &&
+            storage != null &&
+            storage.label != null &&
+            archive is BackupArchive) {
+          await storage.write(await (archive as BackupArchive).backupBytes());
+          saved = true;
+        } else {
+          saved = await widget.library.backup();
+        }
         if (saved && mounted) notify(context, 'Backup saved.');
       }
     } catch (_) {
@@ -99,40 +157,62 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Backup and restore')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: Space.sheet,
-            children: [
-              if (busy && !reviewing) const LinearProgressIndicator(),
-              ActionTile(
-                icon: Icons.backup_outlined,
-                title: 'Create backup',
-                subtitle: 'Save this library, offline chapters, progress, bookmarks and categories in a NextReader file.',
-                onTap: busy ? null : () => _run(restore: false),
-              ),
-              ActionTile(
-                icon: Icons.restore_rounded,
-                title: 'Restore backup',
-                subtitle: 'Choose an IReader backup or a NextReader .nrb file to review.',
-                onTap: busy ? null : () => _run(restore: true),
-              ),
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.all(Space.lg),
-                child: Text(
-                  'The backup contains readable, unencrypted books and reading history. Keep it in a private location. Source packages and account credentials are excluded.',
-                  style: Theme.of(context).textTheme.bodyMedium,
+  Widget build(BuildContext context) {
+    final storage = StorageScope.of(context);
+    final folders =
+        storage != null &&
+        storage.canChooseFolder &&
+        widget.library is BackupArchive;
+    return Scaffold(
+      appBar: AppBar(title: Text(context.l10n.backupAndRestore)),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: Space.sheet,
+              children: [
+                if (busy && !reviewing) const LinearProgressIndicator(),
+                if (folders)
+                  ActionTile(
+                    icon: Icons.folder_outlined,
+                    title: 'Backup folder',
+                    subtitle: storage.label ?? 'Ask where to save each backup',
+                    onTap: busy ? null : () => _folder(storage),
+                  ),
+                ActionTile(
+                  icon: Icons.backup_outlined,
+                  title: context.l10n.createBackup,
+                  subtitle: 'Save this library, offline chapters, progress, bookmarks and categories in a NextReader file.',
+                  onTap: busy ? null : () => _run(restore: false),
                 ),
-              ),
-            ],
+                if (folders && storage.label != null)
+                  ActionTile(
+                    icon: Icons.save_as_outlined,
+                    title: 'Save backup as…',
+                    onTap: busy
+                        ? null
+                        : () => _run(restore: false, saveAs: true),
+                  ),
+                ActionTile(
+                  icon: Icons.restore_rounded,
+                  title: context.l10n.restoreBackup,
+                  subtitle: 'Choose an IReader backup or a NextReader .nrb file to review.',
+                  onTap: busy ? null : () => _run(restore: true),
+                ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.all(Space.lg),
+                  child: Text(
+                    'The backup contains readable, unencrypted books and reading history. Keep it in a private location. Source packages and account credentials are excluded.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
