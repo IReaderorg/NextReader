@@ -2,10 +2,29 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 import 'madara.dart';
+import 'standalone.dart';
+import 'mtl.dart';
+import 'freewebnovel.dart';
+import 'readwn.dart';
 
 /// Extract an inert candidate only from a reviewed site's designated field.
 Uri? listingCover(Source source, Element item, Uri page) {
-  if (source is MadaraSource) {
+  if (source is MtlSource) {
+    return _image(source, page, item.querySelector('amp-img.list-img'), const [
+      'src',
+    ]);
+  }
+  if (source is FreeWebNovel) {
+    return _image(source, page, item.querySelector('div.pic img'), const [
+      'src',
+    ]);
+  }
+  if (source is WbNovelSource) {
+    return _image(source, page, item.querySelector('a img'), const ['src']);
+  }
+  if (source is MadaraSource ||
+      source is ReadWnSource ||
+      source is AllNovelSource) {
     return _image(source, page, item.querySelector('img'), const [
       'data-src',
       'src',
@@ -18,6 +37,40 @@ Uri? listingCover(Source source, Element item, Uri page) {
 }
 
 Uri? detailCover(Source source, Document doc, Uri page) {
+  if (source is MtlSource) {
+    return _image(source, page, doc.querySelector('div.nov-head img'), const [
+      'src',
+    ]);
+  }
+  if (source is FreeWebNovel) {
+    return _image(
+      source,
+      page,
+      doc.querySelector('div.m-book1 div.pic img'),
+      const ['src'],
+    );
+  }
+  if (source is ReadWnSource) {
+    return _image(source, page, doc.querySelector('figure.cover > img'), const [
+      'data-src',
+    ]);
+  }
+  if (source is WbNovelSource) {
+    return _image(
+      source,
+      page,
+      doc.querySelector('.summary_image a img'),
+      const ['src'],
+    );
+  }
+  if (source is AllNovelSource) {
+    return _image(
+      source,
+      page,
+      doc.querySelector('.books .book img, .book img, .book-info img'),
+      const ['data-src', 'src'],
+    );
+  }
   if (source is MadaraSource) {
     return _image(
       source,

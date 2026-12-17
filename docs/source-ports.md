@@ -1,10 +1,10 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 38 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. The 36 text sources below share a Madara adapter. The other 127 entries, including all 12 flagged adult editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 53 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 15 use the [additional text rules](#additional-text-editions) below. The other 112 entries, including all 12 flagged adult editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
-## Shared behavior
+## Madara behavior
 
 - Browse the latest titles in the archive below. The first request uses the archive directory. Later requests append `page/<number>/`.
 - Search the site with an encoded title and the upstream WordPress filters. Read the title, author's display name and synopsis on the details page.
@@ -54,6 +54,34 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.webnovelover.en` | 2.3 | `1868935542606851810` | `www.webnovelover.com` | `/novel/` |
 | `ireader.zetrotranslation.en` | 2.1 | `2826105369931651814` | `zetrotranslation.com` | `/novel/` |
 | `ireader.zinnovel.en` | 2.2 | `6099353536715341961` | `zinnovel.com` | `/manga/` |
+
+## Additional text editions
+
+| Package | Version | Published ID | HTTPS host | Rules |
+| --- | --- | --- | --- | --- |
+| `ireader.freewebnovel.en` | 2.21 | `3970612267773145070` | `freewebnovel.com` | FreeWebNovel |
+| `ireader.mtlnovelen.en` | 2.2 | `8534701682490653111` | `www.mtlnovel.com` | MTL |
+| `ireader.mtlnoveles.es` | 2.2 | `1239644387367325472` | `es.mtlnovel.com` | MTL |
+| `ireader.mtlnovelfr.fr` | 2.2 | `8224812544459805883` | `fr.mtlnovel.com` | MTL |
+| `ireader.mtlnovelin.in` | 2.2 | `1158147437730880777` | `id.mtlnovel.com` | MTL |
+| `ireader.allnovel.en` | 2.1 | `4368737766418014452` | `allnovel.org` | AllNovel |
+| `ireader.fanmtl.en` | 2.3 | `8296136693518469991` | `www.fanmtl.com` | ReadWN |
+| `ireader.ltnovel.en` | 2.3 | `9215118415900410639` | `www.ltnovel.com` | ReadWN |
+| `ireader.novelmt.en` | 2.3 | `8917153280498398435` | `www.novelmt.com` | ReadWN |
+| `ireader.readwn.en` | 2.3 | `360679230228192343` | `www.readwn.com` | ReadWN |
+| `ireader.wuxiabox.en` | 2.2 | `476516676913011994` | `www.wuxiabox.com` | ReadWN |
+| `ireader.wuxiafox.en` | 2.2 | `9058184096799034760` | `www.wuxiafox.com` | ReadWN |
+| `ireader.wuxiaspot.en` | 2.2 | `2105100932086724288` | `www.wuxiaspot.com` | ReadWN |
+| `ireader.wuxiav.en` | 2.2 | `496739870442277884` | `www.wuxiav.com` | ReadWN |
+| `ireader.wbnovel.in` | 2.2 | `6480076862656966258` | `wbnovel.com` | WbNovel |
+
+- **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
+- **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
+- **MTL** uses the selected language host for the latest listing, title suggestions and the separate chapter directory. Search reads the first results group, capped at 250 rows. The site supplies chapter listings newest first, so the reader reverses them.
+- **AllNovel** uses a numeric book ID to retrieve chapter options. When the ID is missing or a successful response has no options, it uses the inline list. A failed network request surfaces a source error.
+- **WbNovel** reads the latest archive and title search, then displays public text chapters in page order.
+
+All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Extra upstream sort, category and region choices remain unavailable.
 
 ## Verification
 

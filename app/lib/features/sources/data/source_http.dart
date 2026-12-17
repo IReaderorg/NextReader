@@ -8,6 +8,13 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'ports/madara.dart';
+import 'ports/readwn.dart';
+
+typedef _Form = ({
+  Map<String, String> fields,
+  Map<String, String> headers,
+  bool allowSearchRedirect,
+});
 
 /// One client per request permits closing timed-out and cancelled streams.
 class SourceHttp {
@@ -36,6 +43,32 @@ class SourceHttp {
     return data;
   }
 
+  /// A reviewed site may submit one title. Only its read-only result can redirect.
+  Future<String> postSearch(Source source, String query) async {
+    if (source is! ReadWnSource ||
+        query.trim().isEmpty ||
+        query.length > 512 ||
+        RegExp(r'[\x00-\x1f\x7f]').hasMatch(query)) {
+      throw const SourceFailure('Invalid title search.');
+    }
+    return _request(
+      source.base.resolve(source.search!.url),
+      source,
+      2 * 1024 * 1024,
+      _text,
+      form: (
+        fields: {
+          'show': 'title',
+          'tempid': '1',
+          'tbname': 'news',
+          'keyboard': query,
+        },
+        headers: source.searchHeaders,
+        allowSearchRedirect: true,
+      ),
+    );
+  }
+
   /// Fixed read-only WordPress form. A page can supply only a decimal ID.
   Future<String> postChapters(
     Source source,
@@ -51,7 +84,11 @@ class SourceHttp {
       source,
       2 * 1024 * 1024,
       _text,
-      form: {'action': 'manga_get_chapters', 'manga': bookId},
+      form: (
+        fields: {'action': 'manga_get_chapters', 'manga': bookId},
+        headers: const {},
+        allowSearchRedirect: false,
+      ),
     );
   }
 
@@ -60,7 +97,7 @@ class SourceHttp {
     Source? source,
     int limit,
     T Function(Uint8List, String?) decode, {
-    Map<String, String>? form,
+    _Form? form,
   }) async {
     final client = createClient();
     try {
@@ -92,19 +129,28 @@ class SourceHttp {
     Uri initial,
     int limit,
     Map<String, String> headers,
-    Map<String, String>? form,
+    _Form? form,
   ) async {
     var current = initial;
     for (var i = 0; i < 4; i++) {
       final request = http.Request(form == null ? 'GET' : 'POST', current)
         ..followRedirects = false
         ..headers.addAll(headers);
-      if (form != null) request.bodyFields = form;
+      if (form != null) {
+        request.bodyFields = form.fields;
+        if (const bool.fromEnvironment('dart.library.io')) {
+          request.headers.addAll(form.headers);
+        }
+      }
       final response = await client.send(request);
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         await response.stream.listen(null).cancel();
         if (form != null) {
-          throw const SourceFailure('The chapter form redirected.');
+          if (!form.allowSearchRedirect ||
+              !const {302, 303}.contains(response.statusCode)) {
+            throw const SourceFailure('The source form redirected.');
+          }
+          form = null;
         }
         current = sourceUrl(
           response.headers['location'] ?? '',

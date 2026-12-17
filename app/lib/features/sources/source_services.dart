@@ -35,6 +35,7 @@ final Catalog catalog = SourceCatalog(
   html: HtmlCatalog(
     load: _http.get,
     postChapters: _http.postChapters,
+    postSearch: _http.postSearch,
     worker: _worker,
   ),
   scripts: JsCatalog(

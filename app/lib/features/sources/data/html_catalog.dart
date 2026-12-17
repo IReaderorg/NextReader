@@ -3,7 +3,14 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/standalone.dart';
+import 'ports/mtl.dart';
+import 'ports/site.dart';
+import 'ports/freewebnovel.dart';
+import 'ports/readwn.dart';
 import 'ports/cover.dart';
+
+typedef SearchPost = Future<String> Function(Source source, String query);
 
 typedef CoverCandidate = void Function(Source source, Uri book, Uri image);
 
@@ -24,7 +31,9 @@ class HtmlCatalog implements Catalog {
     this.worker = direct,
     this.postChapters,
     this.onCover,
+    this.postSearch,
   });
+  final SearchPost? postSearch;
   final CoverCandidate? onCover;
   final ChapterPost? postChapters;
   final FetchText load;
@@ -39,8 +48,20 @@ class HtmlCatalog implements Catalog {
       base: source.base,
       origin: source.base,
     );
-    final raw = await load(base, source: source);
+    final String raw;
+    if (source is ReadWnSource && query.isNotEmpty) {
+      final submit = postSearch;
+      if (submit == null) {
+        throw const SourceFailure('Title search is unavailable.');
+      }
+      raw = await submit(source, query);
+    } else {
+      raw = await load(base, source: source);
+    }
     final (books, candidates) = await worker(() {
+      if (source is MtlSource && query.isNotEmpty) {
+        return source.searchResults(raw);
+      }
       final doc = html.parse(raw);
       final candidates = <Uri, Uri>{};
       final results = <Uri, RemoteBook>{};
@@ -48,7 +69,11 @@ class HtmlCatalog implements Catalog {
       for (final item
           in doc.querySelectorAll(rules.items).take(rules.resultLimit)) {
         final url = _link(item, rules.link, base);
-        final title = _label(item, rules.title);
+        final title = _label(
+          item,
+          rules.title,
+          rules is AttributeCatalog ? rules.attribute : null,
+        );
         if (filter.isNotEmpty && !title.toLowerCase().contains(filter)) {
           continue;
         }
@@ -79,7 +104,11 @@ class HtmlCatalog implements Catalog {
     final (metadata, summary, initial, chapterId, cover) = await worker(() {
       final doc = html.parse(raw);
       // Read the inert numeric field before sanitizing away input elements.
-      final chapterId = source is MadaraSource ? source.chapterId(doc) : null;
+      final chapterId = switch (source) {
+        MadaraSource() => source.chapterId(doc),
+        AllNovelSource() => source.novelId(doc, url),
+        _ => null,
+      };
       final summary = source.summary == null ? '' : _text(doc, source.summary!);
       final cover = detailCover(source, doc, url);
       final info = _metadata(doc, book, source.details, summary);
@@ -90,6 +119,33 @@ class HtmlCatalog implements Catalog {
               url: info.url,
             )
           : info;
+      if (source is MtlSource) {
+        return (
+          metadata,
+          summary,
+          (chapters: <RemoteChapter>[], next: source.chapterList(url)),
+          chapterId,
+          cover,
+        );
+      }
+      if (source is FreeWebNovel) {
+        return (
+          metadata,
+          summary,
+          (chapters: <RemoteChapter>[], next: source.pageUrl(url, 1)),
+          chapterId,
+          cover,
+        );
+      }
+      if (source is ReadWnSource) {
+        return (
+          metadata,
+          summary,
+          (chapters: source.numbered(doc, url), next: null),
+          chapterId,
+          cover,
+        );
+      }
       if (source.toc case final selector?) {
         final link = _href(doc.querySelector(selector), url);
         if (link == null) {
@@ -114,7 +170,14 @@ class HtmlCatalog implements Catalog {
 
     var selected = initial.chapters;
     final post = postChapters;
-    if (chapterId != null && post != null) {
+    if (chapterId != null && source is AllNovelSource) {
+      final rawArchive = await load(source.archive(chapterId), source: source);
+      final options = await worker(
+        () => source.options(html.parse(rawArchive)),
+      );
+      if (options.isNotEmpty) selected = options;
+    }
+    if (chapterId != null && source is MadaraSource && post != null) {
       for (final alternate in const [false, true]) {
         final fragment = await post(source, chapterId, alternate: alternate);
         final result = await worker(
@@ -131,18 +194,53 @@ class HtmlCatalog implements Catalog {
     };
     final visited = {url};
     var next = initial.next;
+    int? totalPages;
     while (next != null && visited.add(next)) {
-      if (visited.length > 32) {
+      if (visited.length > (source is FreeWebNovel ? 33 : 32)) {
         throw const SourceFailure(
           'The chapter list exceeds the 32-page limit.',
         );
       }
       final pageUrl = next;
       final htmlPage = await load(pageUrl, source: source);
-      final page = await worker(
-        () => _chapterPage(html.parse(htmlPage), source.chapters, pageUrl, url),
-      );
+      final page = await worker(() {
+        if (source is FreeWebNovel) {
+          final data = source.pageData(htmlPage);
+          final number = int.parse(pageUrl.queryParameters['page']!);
+          if (number > data.total ||
+              totalPages != null && data.total != totalPages) {
+            throw const SourceFailure('The chapter list changed. Try again.');
+          }
+          final parsed = _chapterPage(
+            html.parse(data.html),
+            source.chapters,
+            source.base,
+            url,
+          );
+          if (parsed.chapters.isEmpty || parsed.chapters.length > 200) {
+            throw const SourceFailure('Invalid FreeWebNovel chapter list.');
+          }
+          return (
+            chapters: parsed.chapters,
+            next: number < data.total ? source.pageUrl(url, number + 1) : null,
+            total: data.total,
+          );
+        }
+        final parsed = _chapterPage(
+          html.parse(htmlPage),
+          source.chapters,
+          pageUrl,
+          url,
+        );
+        return (chapters: parsed.chapters, next: parsed.next, total: null);
+      });
+      totalPages = page.total;
       for (final chapter in page.chapters) {
+        if (source is FreeWebNovel && chapters.containsKey(chapter.url)) {
+          throw const SourceFailure(
+            'Repeated chapter in the archive. Try again.',
+          );
+        }
         chapters.putIfAbsent(chapter.url, () => chapter);
       }
       if (chapters.length > 10000) {
@@ -172,10 +270,30 @@ class HtmlCatalog implements Catalog {
     );
     return worker(() {
       final doc = html.parse(raw);
-      final content = _text(doc, source.content);
-      final text = source is MadaraSource
-          ? source.chapterText(doc, content)
-          : content;
+      var text = _text(doc, source.content);
+      if (source is MadaraSource) {
+        text = source.chapterText(doc, text);
+      }
+      final heading = switch (source) {
+        ReadWnSource() => '.titles h2',
+        MtlSource() => 'h1.main-title',
+        WbNovelSource() => '.cha-tit',
+        AllNovelSource() => '.chr-title, .chapter-title, h2',
+        _ => null,
+      };
+      if (source is ReadWnSource && text.isEmpty) {
+        text = _text(doc, '.chapter-content');
+      }
+      if (source is AllNovelSource && text.isEmpty) {
+        text = _text(
+          doc,
+          '#chr-content, #chapter-content, .chapter-content, .txt',
+        );
+      }
+      if (heading != null && text.isNotEmpty) {
+        final title = doc.querySelector(heading)?.text.trim() ?? '';
+        if (title.isNotEmpty) text = '$title\n\n$text';
+      }
       if (text.isEmpty) {
         throw const SourceFailure(
           'No chapter text found. Check the source rules.',
@@ -197,6 +315,10 @@ RemoteBook _metadata(
   var author = rules.author == null
       ? ''
       : doc.querySelector(rules.author!)?.text.trim() ?? '';
+  if (rules is AttributeAuthor) {
+    final label = doc.querySelector(rules.author!)?.attributes['title']?.trim();
+    if (label != null && label.isNotEmpty) author = label;
+  }
   if (rules.byline case final prefix?) {
     for (final line in summary.split('\n')) {
       if (line.toLowerCase().startsWith(prefix.toLowerCase())) {
@@ -272,8 +394,24 @@ String _text(Document doc, String selector) {
         (!url.path.startsWith(root) || url.path == root)) {
       continue;
     }
-    final title = _label(item, rules.title);
+    final nested = rules is AttributeChapters
+        ? _label(item, rules.nestedTitle)
+        : '';
+    final title = nested.isNotEmpty
+        ? nested
+        : _label(
+            item,
+            rules.title,
+            rules is AttributeChapters ? 'title' : null,
+          );
     if (title.isNotEmpty) {
+      if (rules is AttributeChapters &&
+          rules.unique &&
+          items.containsKey(url)) {
+        throw const SourceFailure(
+          'Repeated chapter in the archive. Try again.',
+        );
+      }
       items.putIfAbsent(url, () => (title: title, url: url));
     }
     if (items.length > 10000) {
@@ -292,8 +430,13 @@ String _text(Document doc, String selector) {
 
 Element? _field(Element item, String selector) =>
     selector == 'self' ? item : item.querySelector(selector);
-String _label(Element item, String? selector) =>
-    selector == null ? '' : _field(item, selector)?.text.trim() ?? '';
+String _label(Element item, String? selector, [String? attribute]) {
+  if (selector == null) return '';
+  final node = _field(item, selector);
+  final label = attribute == null ? null : node?.attributes[attribute]?.trim();
+  return label == null || label.isEmpty ? node?.text.trim() ?? '' : label;
+}
+
 Uri? _link(Element item, String selector, Uri base) =>
     _href(_field(item, selector), base);
 Uri? _href(Element? link, Uri base) {

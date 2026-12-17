@@ -9,6 +9,64 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/multisrc/skynovel/build.gradle.kts':
+      '903cf099f2995f5f58bdf7c7dfae764a43459110',
+  'sources/multisrc/skynovel/main/src/ireader/skynovelmodel/SkyNovelModel.kt':
+      'b3f8164f298dcc5ef2b1ad7df89d1a4517f6d53a',
+  'sources/multisrc/skynovel/main/src/ireader/wbnovel/WbNovel.kt':
+      'c8fb03d30bb55dd2b0a47c12641fd226285fd603',
+  'sources/multisrc/readnovelfull/allnovel/src/ireader/allnovel/AllNovel.kt':
+      '49754a859f61451590ad0b3d529abafe4c6bc9da',
+  'sources/multisrc/readnovelfull/build.gradle.kts':
+      '47ecf9db3d931a7a099fca6cb9819881d4cdadea',
+  'sources/multisrc/readnovelfull/main/src/ireader/readnovelfull/ReadNovelFullScraper.kt':
+      '5e840ef837089f94818d9eb63eafeaa17f5e0109',
+  'sources/multisrc/mtlnovel/build.gradle.kts':
+      'b50f5701c80b1bf039990800a21dcd3bc811226b',
+  'sources/multisrc/mtlnovel/main/src/ireader/mtlnovelmodel/Item.kt':
+      '425cea16cdfe497aece013a4d8d2236f2dd8d675',
+  'sources/multisrc/mtlnovel/main/src/ireader/mtlnovelmodel/MtlNovel.kt':
+      'a868b4d4d227f31e648020cb94fb45805a3c06d4',
+  'sources/multisrc/mtlnovel/main/src/ireader/mtlnovelmodel/Result.kt':
+      '7807bd3f96576dd84646b2e1520154566a205742',
+  'sources/multisrc/mtlnovel/main/src/ireader/mtlnovelmodel/mtlSearchItem.kt':
+      '04368c1df71487d96bd511e013c1b14a88fd3780',
+  'sources/multisrc/mtlnovel/mtlnovelen/src/ireader/mtlnovelen/MtlNovelEn.kt':
+      '2460f1b3748821392d6700c295385da9ed482a34',
+  'sources/multisrc/mtlnovel/mtlnoveles/src/ireader/mtlnoveles/MtlNovelEs.kt':
+      '77c8407c47b159fb71314dfb5f498cf41df0d3a3',
+  'sources/multisrc/mtlnovel/mtlnovelfr/src/ireader/mtlnovelfr/MtlNovelFr.kt':
+      'ac959884e539c272db82fcb2fb7dbeaf95231bba',
+  'sources/multisrc/mtlnovel/mtlnovelin/src/ireader/mtlnovelin/MtlNovelIn.kt':
+      '5a4b6bca965d66d3c77075f750fc379322138df0',
+  'sources/en/freewebnovel/build.gradle.kts':
+      '2d87920009d2f964cc22a0f8d6658866da4f2564',
+  'sources/en/freewebnovel/main/src/ireader/freewebnovel/FreeWebNovel.kt':
+      '0be96714787be6f30aaa6744bd9e507925a84b4a',
+  'sources/en/freewebnovel/main/src/ireader/freewebnovel/KsoupHelpers.kt':
+      '139f3ff756e0a20d2223a3817aed8bcef0fb658f',
+  'docs/source-api/src/commonMain/kotlin/ireader/core/source/SourceFactory.kt':
+      '9ee430946deb43fe4bd6a91b5bd5771d2b62611e',
+  'sources/multisrc/readwn/build.gradle.kts':
+      '5b8a0a95c2968237223e0ac24ba5c165ed4dcb52',
+  'sources/multisrc/readwn/fanmtl/src/ireader/fanmtl/FanMTL.kt':
+      '4da1bdf239f1f14755cd16389e7f787c049ea87f',
+  'sources/multisrc/readwn/ltnovel/src/ireader/ltnovel/Ltnovel.kt':
+      '9ded2012496757d21b0da9948874a2f44844d1a9',
+  'sources/multisrc/readwn/main/src/ireader/readwn/ReaderWnScraper.kt':
+      'ae615f244fb409b36019d17cacad7180886c67df',
+  'sources/multisrc/readwn/novelmt/src/ireader/novelmt/Readwn.kt':
+      '2ee6c8a23a6cac02e4a20bc51128d48e1c57ce24',
+  'sources/multisrc/readwn/readwn/src/ireader/readwn/Readwn.kt':
+      'e557a13067548fd776f3bab3ca7e3c50cf8ed639',
+  'sources/multisrc/readwn/wuxiabox/src/ireader/wuxiabox/Wuxiabox.kt':
+      '466b5c1931f0e87559c82db4f56f44abc235d1e5',
+  'sources/multisrc/readwn/wuxiafox/src/ireader/wuxiafox/Wuxiafox.kt':
+      '19bd77f4a9e424307b48e53be8e9d4dcdef6fff0',
+  'sources/multisrc/readwn/wuxiaspot/src/ireader/wuxiaspot/WuxiaSpot.kt':
+      '407b21111aff94ae725fe7e86f7e31b7738e1311',
+  'sources/multisrc/readwn/wuxiav/src/ireader/wuxiav/WuxiaV.kt':
+      'fa7c64d9bf7882c04c88fa577a2d42c8ebad2139',
   'annotations/src/commonMain/kotlin/tachiyomix/annotations/MadaraSource.kt':
       '9eddc6bf6087cca3484512d612ccda2df05627f6',
   'compiler/src/main/kotlin/ThemeSourceProcessor.kt':
@@ -102,6 +160,21 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.wbnovel.in': 0,
+  'ireader.allnovel.en': 0,
+  'ireader.mtlnovelen.en': 0,
+  'ireader.mtlnoveles.es': 0,
+  'ireader.mtlnovelfr.fr': 0,
+  'ireader.mtlnovelin.in': 0,
+  'ireader.freewebnovel.en': 0,
+  'ireader.fanmtl.en': 0,
+  'ireader.ltnovel.en': 0,
+  'ireader.novelmt.en': 0,
+  'ireader.readwn.en': 0,
+  'ireader.wuxiabox.en': 0,
+  'ireader.wuxiafox.en': 0,
+  'ireader.wuxiaspot.en': 0,
+  'ireader.wuxiav.en': 0,
   'ireader.mydramanovel.en': 3,
   'ireader.noveldeglace.fr': 1,
   'ireader.armtl.ar': 0,
@@ -187,6 +260,7 @@ Future<void> main(List<String> arguments) async {
   final catalog = HtmlCatalog(
     load: transport.get,
     postChapters: transport.postChapters,
+    postSearch: transport.postSearch,
   );
   for (final source in review.sources) {
     final item = source.edition!;

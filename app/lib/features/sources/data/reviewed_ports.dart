@@ -1,5 +1,9 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/standalone.dart';
+import 'ports/mtl.dart';
+import 'ports/freewebnovel.dart';
+import 'ports/readwn.dart';
 
 /// Independent, fixed rules verified against the IReader-extensions contracts.
 /// See docs/extension-compatibility.md and tool/sources/check_ports.dart.
@@ -41,7 +45,13 @@ Source? reviewedPort(ExtensionListing entry) {
       'apk/ireader-fr-noveldeglace-v2.2.apk',
     ) =>
       _glace(entry),
-    _ => MadaraSource.reviewed(entry),
+    _ =>
+      MadaraSource.reviewed(entry) ??
+          ReadWnSource.reviewed(entry) ??
+          MtlSource.reviewed(entry) ??
+          AllNovelSource.reviewed(entry) ??
+          WbNovelSource.reviewed(entry) ??
+          FreeWebNovel.reviewed(entry),
   };
 }
 
@@ -120,6 +130,7 @@ Map<String, String> requestHeaders(Source? source) {
     return const {};
   }
   if (approved is MadaraSource) return approved.headers;
+  if (approved is MtlSource) return approved.headers;
   // SourceFactory.requestBuilder defaults, with NovelDeGlace's override.
   const mobile =
       'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.71 Mobile Safari/537.36';

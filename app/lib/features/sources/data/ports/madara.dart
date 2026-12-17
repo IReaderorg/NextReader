@@ -2,114 +2,89 @@ import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
 
-/// Only constants pinned against the publisher snapshot can construct this recipe.
-final class _Site {
-  const _Site(
-    this.id,
-    this.name,
-    this.language,
-    this.code,
-    this.host, [
-    this.archive = 'novel',
-  ]);
-  final String id, name, language, host, archive;
-  final int code;
-
-  bool matches(ExtensionListing entry) {
-    final version = '2.$code';
-    final file = 'ireader-$language-${name.toLowerCase()}-v$version';
-    return entry.id == id &&
-        entry.name == name &&
-        entry.language == language &&
-        entry.code == code &&
-        entry.version == version &&
-        entry.files.length == 2 &&
-        entry.files.first.toString() == 'apk/$file.apk' &&
-        entry.files.last.toString() == 'jar/$file.jar';
-  }
-}
+import 'site.dart';
 
 // IReader-extensions repov2, 13c305b1. Use published IDs even where the
 // implementation's internal ID or display capitalization differs.
 const _sites = {
-  'ireader.armtl.ar': _Site(
+  'ireader.armtl.ar': PortSite(
     '2849828800266938903',
     'Armtl',
     'ar',
     2,
     'ar-mtl.club',
   ),
-  'ireader.bonnovel.en': _Site(
+  'ireader.bonnovel.en': PortSite(
     '2333798197559718091',
     'BonNovel',
     'en',
     1,
     'bonnovel.com',
   ),
-  'ireader.boxnovel.en': _Site(
+  'ireader.boxnovel.en': PortSite(
     '7944537582591806060',
     'BoxNovel',
     'en',
     2,
     'boxnovel.com',
   ),
-  'ireader.clicknovel.en': _Site(
+  'ireader.clicknovel.en': PortSite(
     '54364737947706668',
     'ClickNovel',
     'en',
     3,
     'clicknovel.net',
   ),
-  'ireader.cratenovel.en': _Site(
+  'ireader.cratenovel.en': PortSite(
     '7189516452515805356',
     'CrateNovel',
     'en',
     3,
     'cratenovel.com',
   ),
-  'ireader.fantasyworldonline.en': _Site(
+  'ireader.fantasyworldonline.en': PortSite(
     '8647163629065721427',
     'FantasyWorldOnline',
     'en',
     1,
     'www.f-w-o.com',
   ),
-  'ireader.fenrirtranslations.en': _Site(
+  'ireader.fenrirtranslations.en': PortSite(
     '1327181612556208781',
     'FenrirTranslations',
     'en',
     1,
     'fenrirtranslations.com',
   ),
-  'ireader.firstkissnovel.en': _Site(
+  'ireader.firstkissnovel.en': PortSite(
     '9156701735617666710',
     'FirstKissNovel',
     'en',
     2,
     '1stkissnovel.love',
   ),
-  'ireader.foxaholic.multi': _Site(
+  'ireader.foxaholic.multi': PortSite(
     '6724672701508730673',
     'Foxaholic',
     'multi',
     1,
     'foxaholic.com',
   ),
-  'ireader.freefullnovel.en': _Site(
+  'ireader.freefullnovel.en': PortSite(
     '527839248443933967',
     'FreeFullNovel',
     'en',
     1,
     'freefullnovel.com',
   ),
-  'ireader.freenovel.en': _Site(
+  'ireader.freenovel.en': PortSite(
     '2254821738872597124',
     'Freenovel',
     'en',
     2,
     'freenovel.me',
   ),
-  'ireader.lightnovelheaven.en': _Site(
+  'ireader.lightnovelheaven.en': PortSite(
     '325496543424009435',
     'LightNovelHeaven',
     'en',
@@ -117,14 +92,14 @@ const _sites = {
     'lightnovelheaven.com',
     'series',
   ),
-  'ireader.lnmtlfr.fr': _Site(
+  'ireader.lnmtlfr.fr': PortSite(
     '1123819821847037987',
     'Lnmtlfr',
     'fr',
     1,
     'lnmtlfr.com',
   ),
-  'ireader.lunarletters.en': _Site(
+  'ireader.lunarletters.en': PortSite(
     '456874262407358433',
     'LunarLetters',
     'en',
@@ -132,112 +107,112 @@ const _sites = {
     'www.lunarletters.com',
     'series',
   ),
-  'ireader.massnovel.fr': _Site(
+  'ireader.massnovel.fr': PortSite(
     '8287940850852350427',
     'MassNovel',
     'fr',
     1,
     'massnovel.fr',
   ),
-  'ireader.meionovel.in': _Site(
+  'ireader.meionovel.in': PortSite(
     '8515552738858372359',
     'MeioNovel',
     'in',
     3,
     'meionovel.id',
   ),
-  'ireader.mixednovelnet.en': _Site(
+  'ireader.mixednovelnet.en': PortSite(
     '869193328628467512',
     'MixedNovelNet',
     'en',
     1,
     'mixednovel.net',
   ),
-  'ireader.morenovel.in': _Site(
+  'ireader.morenovel.in': PortSite(
     '1593827716174730771',
     'MoreNovel',
     'in',
     3,
     'morenovel.net',
   ),
-  'ireader.mtlnovelclub.en': _Site(
+  'ireader.mtlnovelclub.en': PortSite(
     '1237722447688444845',
     'MTLNovelClub',
     'en',
     3,
     'mtlnovel.club',
   ),
-  'ireader.myboxnovel.en': _Site(
+  'ireader.myboxnovel.en': PortSite(
     '5790249646776885579',
     'MyBoxNovel',
     'en',
     1,
     'myboxnovel.com',
   ),
-  'ireader.mysticalseries.en': _Site(
+  'ireader.mysticalseries.en': PortSite(
     '107236148391477817',
     'MysticalSeries',
     'en',
     3,
     'mysticalseries.com',
   ),
-  'ireader.neosekaitranslations.en': _Site(
+  'ireader.neosekaitranslations.en': PortSite(
     '3148538527760704097',
     'Neosekaitranslations',
     'en',
     2,
     'www.neosekaitranslations.com',
   ),
-  'ireader.newnovelorg.en': _Site(
+  'ireader.newnovelorg.en': PortSite(
     '6248476999710063148',
     'NewNovelOrg',
     'en',
     1,
     'newnovel.org',
   ),
-  'ireader.novel4up.ar': _Site(
+  'ireader.novel4up.ar': PortSite(
     '2811323081963026244',
     'Novel4Up',
     'ar',
     3,
     'novel4up.com',
   ),
-  'ireader.novelmultiverse.en': _Site(
+  'ireader.novelmultiverse.en': PortSite(
     '7362702157956218287',
     'NovelMultiverse',
     'en',
     2,
     'www.novelmultiverse.com',
   ),
-  'ireader.noveltranslate.en': _Site(
+  'ireader.noveltranslate.en': PortSite(
     '7757870478899123755',
     'NovelTranslate',
     'en',
     2,
     'noveltranslate.com',
   ),
-  'ireader.onekissnovel.en': _Site(
+  'ireader.onekissnovel.en': PortSite(
     '3356054362536333166',
     'OneKissNovel',
     'en',
     1,
     '1stkissnovel.org',
   ),
-  'ireader.randomnovel.en': _Site(
+  'ireader.randomnovel.en': PortSite(
     '8863216505293688826',
     'RandomNovel',
     'en',
     1,
     'randomnovel.com',
   ),
-  'ireader.readwebnovels.en': _Site(
+  'ireader.readwebnovels.en': PortSite(
     '9174866830202346832',
     'ReadWebNovels',
     'en',
     3,
     'readwebnovels.net',
   ),
-  'ireader.sleepytranslations.en': _Site(
+  'ireader.sleepytranslations.en': PortSite(
     '4241748576174736976',
     'SleepyTranslations',
     'en',
@@ -245,14 +220,14 @@ const _sites = {
     'sleepytranslations.com',
     'series',
   ),
-  'ireader.sonicmtl.en': _Site(
+  'ireader.sonicmtl.en': PortSite(
     '6617238382094245814',
     'SonicMTL',
     'en',
     3,
     'www.sonicmtl.com',
   ),
-  'ireader.turkcelightnovels.tu': _Site(
+  'ireader.turkcelightnovels.tu': PortSite(
     '6268824866070402479',
     'TurkceLightNovels',
     'tu',
@@ -260,28 +235,28 @@ const _sites = {
     'turkcelightnovels.com',
     'light-novel',
   ),
-  'ireader.usefulnovel.en': _Site(
+  'ireader.usefulnovel.en': PortSite(
     '1660609925621122556',
     'UsefulNovel',
     'en',
     1,
     'usefulnovel.com',
   ),
-  'ireader.webnovelover.en': _Site(
+  'ireader.webnovelover.en': PortSite(
     '1868935542606851810',
     'WebNovelLover',
     'en',
     3,
     'www.webnovelover.com',
   ),
-  'ireader.zetrotranslation.en': _Site(
+  'ireader.zetrotranslation.en': PortSite(
     '2826105369931651814',
     'ZetroTranslation',
     'en',
     1,
     'zetrotranslation.com',
   ),
-  'ireader.zinnovel.en': _Site(
+  'ireader.zinnovel.en': PortSite(
     '6099353536715341961',
     'Zinnovel',
     'en',
@@ -308,7 +283,7 @@ final class _Archive extends CatalogRules {
 }
 
 final class MadaraSource extends Source {
-  MadaraSource._(ExtensionListing entry, _Site site)
+  MadaraSource._(ExtensionListing entry, PortSite site)
     : super(
         id: site.id,
         name: site.name,
@@ -336,10 +311,7 @@ final class MadaraSource extends Source {
 
   static MadaraSource? reviewed(ExtensionListing entry) {
     final site = _sites[entry.packageName];
-    return site != null &&
-            site.matches(entry) &&
-            !entry.adult &&
-            entry.format == ExtensionFormat.ireader
+    return site != null && site.matches(entry)
         ? MadaraSource._(entry, site)
         : null;
   }
