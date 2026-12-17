@@ -147,3 +147,99 @@ fn stdio_harness_runs_one_synthetic_module_over_binary_pipes() {
     assert_eq!(next(&mut out)["output"]["Books"][0]["name"], "雪fall");
     assert_eq!(out.position(), out.get_ref().len() as u64);
 }
+
+#[test]
+fn explicit_ireader_initializer_uses_the_same_bounded_fetch_and_result_events() {
+    let script = r#"
+        globalThis.initSea=()=>({id:'7700123456789012345',name:'Sea',lang:'en',registered:true});
+        globalThis.SourceBridge={async search(id,query,page){
+            const reply=await fetch('https://catalog.example.org/search/'+page);
+            return JSON.stringify({mangas:[{key:id,title:query+await reply.text()}],hasNextPage:false});
+        }};
+    "#;
+    let run = |init: &str| {
+        frame(json!({
+            "v":1,"type":"run","id":"7700123456789012345","initFunction":init,"script":script,
+            "origins":["https://catalog.example.org"],"operation":{"kind":"search","term":"雨","page":2}
+        }))
+    };
+    let mut input = run("initSea");
+    input.extend(frame(
+        json!({"v":1,"type":"response","serial":1,"status":200,"headers":{},"body":"fall"}),
+    ));
+    let mut output = Vec::new();
+    serve(input.as_slice(), &mut output).expect("serve IReader");
+    let mut events = Cursor::new(output);
+    let fetch = next(&mut events);
+    assert_eq!(fetch["type"], "fetch");
+    assert_eq!(
+        fetch["request"]["url"],
+        "https://catalog.example.org/search/2"
+    );
+    let result = next(&mut events);
+    assert_eq!(result["output"]["Books"][0]["name"], "雨fall");
+    assert_eq!(result["output"]["Books"][0]["path"], "7700123456789012345");
+    assert_eq!(events.position(), events.get_ref().len() as u64);
+    let mut rejected = Vec::new();
+    serve(run("initSea()").as_slice(), &mut rejected).expect("rejection");
+    assert_eq!(next(&mut Cursor::new(rejected))["error"], "InvalidInput");
+}
+
+#[test]
+fn a_partial_ireader_field_cannot_downgrade_a_module_to_lnreader() {
+    for value in [json!(null), json!(7), json!(["initSea"])] {
+        let data = frame(json!({
+            "v":1,"type":"run","id":"fixture","initFunction":value,"script":MODULE,"origins":[],
+            "operation":{"kind":"search","term":"x","page":1}
+        }));
+        let mut out = Vec::new();
+        assert!(serve(data.as_slice(), &mut out).is_err());
+        assert!(out.is_empty());
+    }
+}
+
+#[test]
+fn novel_details_and_chapters_share_a_single_sandbox_and_explicit_broker_grant() {
+    let script = r#"
+        globalThis.initSea=()=>({id:'7700123456789012345',registered:true});
+        globalThis.SourceBridge={
+            async getBookDetails(id,book){
+                const detail=await fetch(JSON.parse(book).key);
+                this.selected=await detail.json();
+                return JSON.stringify(this.selected);
+            },
+            async getChapters(id,book){
+                if(this.selected.key!==JSON.parse(book).key) throw Error();
+                return (await fetch(this.selected.key+'/chapters')).text();
+            }
+        };
+    "#;
+    let mut data = frame(json!({
+        "v":1,"type":"run","id":"7700123456789012345","initFunction":"initSea","script":script,
+        "origins":["https://catalog.example.org"],"operation":{"kind":"novel","path":"https://catalog.example.org/sea"}
+    }));
+    for (serial, body) in [
+        (
+            1,
+            json!({"key":"https://catalog.example.org/sea","title":"Sea","author":"Writer"}),
+        ),
+        (2, json!([{"key":"page-1","name":"First","number":1}])),
+    ] {
+        data.extend(frame(json!({"v":1,"type":"response","serial":serial,"status":200,"headers":{},"body":body.to_string()})));
+    }
+    let mut output = Vec::new();
+    serve(data.as_slice(), &mut output).expect("serve");
+    let mut events = Cursor::new(output);
+    let first = next(&mut events);
+    let second = next(&mut events);
+    assert_eq!(first["serial"], 1);
+    assert_eq!(second["serial"], 2);
+    assert_eq!(
+        second["request"]["url"],
+        "https://catalog.example.org/sea/chapters"
+    );
+    let result = next(&mut events);
+    assert_eq!(result["output"]["Novel"]["name"], "Sea");
+    assert_eq!(result["output"]["Novel"]["chapters"][0]["path"], "page-1");
+    assert_eq!(events.position(), events.get_ref().len() as u64);
+}

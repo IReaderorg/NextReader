@@ -2,6 +2,16 @@ import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
+import 'ports/madara.dart';
+import 'ports/cover.dart';
+
+typedef CoverCandidate = void Function(Source source, Uri book, Uri image);
+
+typedef ChapterPost = Future<String> Function(
+  Source source,
+  String bookId, {
+  required bool alternate,
+});
 
 typedef FetchText = Future<String> Function(Uri uri, {Source? source});
 typedef Worker = Future<T> Function<T>(T Function() task);
@@ -9,7 +19,14 @@ typedef Worker = Future<T> Function<T>(T Function() task);
 Future<T> direct<T>(T Function() task) async => task();
 
 class HtmlCatalog implements Catalog {
-  HtmlCatalog({required this.load, this.worker = direct});
+  HtmlCatalog({
+    required this.load,
+    this.worker = direct,
+    this.postChapters,
+    this.onCover,
+  });
+  final CoverCandidate? onCover;
+  final ChapterPost? postChapters;
   final FetchText load;
   final Worker worker;
 
@@ -23,8 +40,9 @@ class HtmlCatalog implements Catalog {
       origin: source.base,
     );
     final raw = await load(base, source: source);
-    return worker(() {
+    final (books, candidates) = await worker(() {
       final doc = html.parse(raw);
+      final candidates = <Uri, Uri>{};
       final results = <Uri, RemoteBook>{};
       final filter = rules.localSearch ? query.trim().toLowerCase() : '';
       for (final item
@@ -35,6 +53,9 @@ class HtmlCatalog implements Catalog {
           continue;
         }
         if (url != null && title.isNotEmpty) {
+          if (listingCover(source, item, base) case final image?) {
+            candidates[url] = image;
+          }
           results[url] = (
             url: url,
             title: title,
@@ -42,30 +63,71 @@ class HtmlCatalog implements Catalog {
           );
         }
       }
-      return results.values.toList();
+      return (results.values.toList(), candidates);
     });
+    final callback = onCover;
+    if (callback != null) {
+      candidates.forEach((book, image) => callback(source, book, image));
+    }
+    return books;
   }
 
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async {
     final url = sourceUrl(book.url.toString(), origin: source.base);
     final raw = await load(url, source: source);
-    final (metadata, summary, initial) = await worker(() {
+    final (metadata, summary, initial, chapterId, cover) = await worker(() {
       final doc = html.parse(raw);
+      // Read the inert numeric field before sanitizing away input elements.
+      final chapterId = source is MadaraSource ? source.chapterId(doc) : null;
       final summary = source.summary == null ? '' : _text(doc, source.summary!);
-      final metadata = _metadata(doc, book, source.details, summary);
+      final cover = detailCover(source, doc, url);
+      final info = _metadata(doc, book, source.details, summary);
+      final metadata = source is MadaraSource
+          ? (
+              title: info.title,
+              author: source.author(doc, info.author),
+              url: info.url,
+            )
+          : info;
       if (source.toc case final selector?) {
         final link = _href(doc.querySelector(selector), url);
         if (link == null) {
           throw const SourceFailure('Cannot open this table of contents.');
         }
-        return (metadata, summary, (chapters: <RemoteChapter>[], next: link));
+        return (
+          metadata,
+          summary,
+          (chapters: <RemoteChapter>[], next: link),
+          chapterId,
+          cover,
+        );
       }
-      return (metadata, summary, _chapterPage(doc, source.chapters, url, url));
+      return (
+        metadata,
+        summary,
+        _chapterPage(doc, source.chapters, url, url),
+        chapterId,
+        cover,
+      );
     });
 
+    var selected = initial.chapters;
+    final post = postChapters;
+    if (chapterId != null && post != null) {
+      for (final alternate in const [false, true]) {
+        final fragment = await post(source, chapterId, alternate: alternate);
+        final result = await worker(
+          () => _chapterPage(html.parse(fragment), source.chapters, url, url),
+        );
+        if (result.chapters.isNotEmpty) {
+          selected = result.chapters;
+          break;
+        }
+      }
+    }
     final chapters = <Uri, RemoteChapter>{
-      for (final chapter in initial.chapters) chapter.url: chapter,
+      for (final chapter in selected) chapter.url: chapter,
     };
     final visited = {url};
     var next = initial.next;
@@ -93,6 +155,7 @@ class HtmlCatalog implements Catalog {
         'No readable chapters found. Check the source rules.',
       );
     }
+    if (cover != null) onCover?.call(source, url, cover);
     final ordered = chapters.values.toList();
     return (
       book: metadata,
@@ -109,7 +172,10 @@ class HtmlCatalog implements Catalog {
     );
     return worker(() {
       final doc = html.parse(raw);
-      final text = _text(doc, source.content);
+      final content = _text(doc, source.content);
+      final text = source is MadaraSource
+          ? source.chapterText(doc, content)
+          : content;
       if (text.isEmpty) {
         throw const SourceFailure(
           'No chapter text found. Check the source rules.',
@@ -146,9 +212,14 @@ RemoteBook _metadata(
   );
 }
 
+/// Parse inert markup once and expose only paragraph text to the reader.
+String sourceHtmlText(String raw, {String selector = 'body'}) =>
+    _text(html.parse(raw), selector);
+
 String _text(Document doc, String selector) {
   for (final node in doc.querySelectorAll(
-    'script,style,noscript,iframe,template',
+    'script,style,noscript,iframe,template,object,embed,svg,math,'
+    'audio,video,canvas,button,input,select,textarea,[hidden],[aria-hidden="true"]',
   )) {
     node.remove();
   }

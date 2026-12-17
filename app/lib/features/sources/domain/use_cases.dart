@@ -27,10 +27,13 @@ class FindBooks {
       while (cancelled?.call() != true && queue.moveNext()) {
         final source = queue.current;
         final rules = query.isEmpty ? source.browse : source.search;
-        if (rules == null || (page > 1 && !rules.paginated)) continue;
+        final pages = source.script != null || (rules?.paginated ?? false);
+        if (rules == null && source.script == null || page > 1 && !pages) {
+          continue;
+        }
         try {
           final books = await catalog.browse(source, query, page);
-          next = next || (books.isNotEmpty && rules.paginated);
+          next = next || (books.isNotEmpty && pages);
           matches.addAll(books.map((book) => (source: source, book: book)));
         } catch (error) {
           final reason = error is SourceFailure

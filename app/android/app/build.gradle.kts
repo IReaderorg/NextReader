@@ -17,6 +17,7 @@ android {
     defaultConfig {
 
         applicationId = "dev.nextreader.app"
+        manifestPlaceholders["readerLabel"] = "NextReader"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,7 +30,16 @@ android {
         versionName = flutter.versionName
     }
 
+    val integration = providers.gradleProperty("target").orNull
+        ?.replace('\\', '/')?.contains("integration_test/") == true
     buildTypes {
+        debug {
+            // A test runner must never replace the user's library or its grants.
+            if (integration) {
+                applicationIdSuffix = ".probe"
+                manifestPlaceholders["readerLabel"] = "NextReader tests"
+            }
+        }
         release {
             // Distribute only after a separate release signing step.
             signingConfig = null

@@ -2,12 +2,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 
 import '../domain/source.dart';
+import '../domain/install_script.dart';
+import 'script_review.dart';
 import '../source_services.dart';
 import 'extension_inventory.dart';
 import 'shared.dart';
 
 class AddSourcePage extends StatefulWidget {
-  const AddSourcePage({super.key, this.repository});
+  const AddSourcePage({
+    super.key,
+    this.repository,
+    this.initialPreview,
+    this.scriptInstaller,
+  });
+  final InstallScript? scriptInstaller;
+  final Preview? initialPreview;
   final Uri? repository;
   @override
   State<AddSourcePage> createState() => _AddSourcePageState();
@@ -15,6 +24,10 @@ class AddSourcePage extends StatefulWidget {
 
 class _AddSourcePageState extends State<AddSourcePage> {
   final _input = TextEditingController();
+  late final installer = widget.scriptInstaller ?? scriptInstaller;
+  late final Future<bool> scriptSupport = installer.available().catchError(
+    (Object _) => false,
+  );
   Preview? _preview;
   final _selection = <String>{};
   bool _busy = false;
@@ -24,6 +37,20 @@ class _AddSourcePageState extends State<AddSourcePage> {
   void initState() {
     super.initState();
     _input.text = widget.repository?.toString() ?? '';
+    final initial = widget.initialPreview;
+    if (initial != null &&
+        widget.repository != null &&
+        initial.origin == widget.repository) {
+      _select(initial);
+    }
+  }
+
+  void _select(Preview result) {
+    _preview = result;
+    _selection.clear();
+    if (result.batch.sources.length == 1) {
+      _selection.add(result.batch.sources.first.id);
+    }
   }
 
   @override
@@ -43,16 +70,22 @@ class _AddSourcePageState extends State<AddSourcePage> {
       if (text == null || !mounted) return;
       final result = await previewSource(text);
       if (!mounted) return;
-      _preview = result;
-      _selection.clear();
-      if (result.batch.sources.length == 1) {
-        _selection.add(result.batch.sources.first.id);
-      }
+      _select(result);
     } catch (error) {
       _error = message(error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _script(ExtensionListing entry) async {
+    final ok = await reviewExtension(
+      context,
+      listing: entry,
+      repository: _preview?.origin,
+      installer: installer,
+    );
+    if (mounted && ok) Navigator.pop(context, true);
   }
 
   Future<void> _install(Preview preview) async {
@@ -197,7 +230,14 @@ class _AddSourcePageState extends State<AddSourcePage> {
               ),
             ),
             if (preview != null && preview.batch.extensions.isNotEmpty)
-              ExtensionInventory(entries: preview.batch.extensions),
+              FutureBuilder<bool>(
+                future: scriptSupport,
+                builder: (_, snapshot) => ExtensionInventory(
+                  entries: preview.batch.extensions,
+                  repository: preview.origin,
+                  review: snapshot.data == true ? _script : null,
+                ),
+              ),
           ],
         ),
       ),

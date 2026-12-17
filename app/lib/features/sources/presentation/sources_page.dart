@@ -3,6 +3,8 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/controls.dart' hide notify;
 
 import '../domain/registry.dart';
+import '../repositories.dart';
+import 'script_review.dart';
 import '../domain/source.dart';
 import '../source_services.dart';
 import 'add_source_page.dart';
@@ -65,6 +67,13 @@ class _SourcesPageState extends State<SourcesPage> {
                   title: 'Browse',
                   onTap: () => Navigator.pop(dialog, 'browse'),
                 ),
+              if (source.script != null)
+                ActionTile(
+                  icon: Icons.lock_outline_rounded,
+                  title: 'Website access',
+                  subtitle: source.script!.origins.join('\n'),
+                  onTap: () => Navigator.pop(dialog, 'access'),
+                ),
               if (item.repository != null)
                 ActionTile(
                   icon: Icons.sync_rounded,
@@ -84,6 +93,17 @@ class _SourcesPageState extends State<SourcesPage> {
       ),
     );
     if (!mounted) return;
+    if (action == 'access') {
+      final ok = await reviewExtension(
+        context,
+        listing: source.edition!,
+        repository: item.repository,
+        installer: scriptInstaller,
+        permissionsOnly: true,
+      );
+      if (mounted && ok) notify(context, 'Website access updated.');
+      return;
+    }
     if (action == 'browse') _open([source]);
     if (action == 'refresh') return _install(item.repository);
     if (action == 'remove') {
@@ -104,7 +124,7 @@ class _SourcesPageState extends State<SourcesPage> {
           ],
         ),
       );
-      if (accepted == true) await _apply(sourceRegistry.remove(source.id));
+      if (accepted == true) await _apply(scriptInstaller.uninstall(source.id));
     }
   }
 
@@ -140,12 +160,26 @@ class _SourcesPageState extends State<SourcesPage> {
         .toList();
     final searchable = [
       for (final e in entries)
-        if (e.source.search != null) e.source,
+        if (e.source.canSearch) e.source,
     ];
-    final add = FilledButton.icon(
+    final addSource = FilledButton.icon(
       onPressed: () => _install(),
       icon: const Icon(Icons.add_rounded),
       label: const Text('Add source'),
+    );
+    final add = Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      alignment: WrapAlignment.center,
+      children: [
+        addSource,
+        if (!discover)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.dns_outlined),
+            label: const Text('Repositories'),
+            onPressed: () => showRepositories(context),
+          ),
+      ],
     );
     if (entries.isEmpty) {
       final disabled = discover && sourceRegistry.entries.isNotEmpty;

@@ -38,7 +38,7 @@ extension SourceMigration on SourceLibrary {
     await registry.load();
     return [
       for (final row in registry.entries)
-        if (row.enabled && row.source.search != null) row.source,
+        if (row.enabled && row.source.canSearch) row.source,
     ];
   }
 
@@ -60,7 +60,7 @@ extension SourceMigration on SourceLibrary {
   }) async {
     await registry.load();
     final entry = _installation(source, source.base);
-    if (term.trim().isEmpty || source.search == null) {
+    if (term.trim().isEmpty || !source.canSearch) {
       throw const SourceFailure(
         'Enter a book title and choose a searchable source.',
       );

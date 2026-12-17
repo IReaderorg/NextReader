@@ -1,0 +1,257 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart' hide notify;
+import 'package:nextreader/design/theme.dart';
+
+import '../../domain/registry.dart';
+import '../../domain/repositories/directory.dart';
+import '../../domain/repositories/updates.dart';
+import '../../domain/source.dart';
+import '../shared.dart';
+import 'actions.dart';
+import 'editor.dart';
+
+typedef ReviewRepository = Future<bool?> Function(
+  BuildContext,
+  Uri,
+  SourceBatch?,
+);
+
+class RepositoriesPage extends StatefulWidget {
+  const RepositoriesPage({
+    super.key,
+    required this.directory,
+    required this.registry,
+    required this.presets,
+    required this.review,
+  });
+
+  final RepositoryDirectory directory;
+  final SourceRegistry registry;
+  final Map<String, String> presets;
+  final ReviewRepository review;
+
+  @override
+  State<RepositoriesPage> createState() => _RepositoriesPageState();
+}
+
+class _RepositoriesPageState extends State<RepositoriesPage> {
+  RepositoryDirectory get directory => widget.directory;
+  late Future<void> _ready = _load();
+  RepositoryPin? _checking;
+  RepositoryReport? _report;
+  ({RepositoryPin pin, String message})? _failure;
+
+  Future<void> _load() async {
+    await directory.load();
+    await widget.registry.load();
+  }
+
+  Future<void> _edit([RepositoryPin? pin]) async {
+    await editRepository(context, directory, widget.presets, previous: pin);
+    if (mounted) setState(_forgetRemoved);
+  }
+
+  void _forgetRemoved() {
+    if (_report != null && !directory.active(_report!.pin)) _report = null;
+    if (_failure != null && !directory.active(_failure!.pin)) _failure = null;
+  }
+
+  Future<void> _refresh(RepositoryPin pin) async {
+    if (_checking != null) return;
+    setState(() {
+      _checking = pin;
+      _report = null;
+      _failure = null;
+    });
+    try {
+      final report = await directory.refresh(pin);
+      if (mounted && directory.active(report.pin)) _report = report;
+    } catch (error) {
+      if (mounted && directory.active(pin)) {
+        _failure = (pin: pin, message: message(error));
+      }
+    } finally {
+      if (mounted) setState(() => _checking = null);
+    }
+  }
+
+  Future<void> _open(RepositoryPin pin, [SourceBatch? batch]) async {
+    if (!directory.active(pin)) return;
+    final result = await widget.review(context, pin.url, batch);
+    if (result == true && mounted) notify(context, 'Sources installed');
+  }
+
+  Future<void> _options(RepositoryPin pin) async {
+    final action = await repositoryActions(context, pin, directory.pins);
+    if (!mounted || action == null || !directory.pins.contains(pin)) return;
+    try {
+      switch (action) {
+        case RepositoryAction.open:
+          await _open(pin, _report?.pin == pin ? _report?.batch : null);
+        case RepositoryAction.edit:
+          await _edit(pin);
+        case RepositoryAction.toggle:
+          await directory.setEnabled(pin, !pin.enabled);
+        case RepositoryAction.earlier:
+        case RepositoryAction.later:
+          final delta = action == RepositoryAction.earlier ? -1 : 1;
+          await directory.move(pin, directory.pins.indexOf(pin) + delta);
+        case RepositoryAction.remove:
+          if (await confirmRepositoryRemoval(context, pin) != true ||
+              !mounted) {
+            return;
+          }
+          await directory.remove(pin);
+      }
+      if (mounted) setState(_forgetRemoved);
+    } catch (error) {
+      if (mounted) notify(context, message(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+    future: _ready,
+    builder: (context, snapshot) {
+      final ready =
+          snapshot.connectionState == ConnectionState.done &&
+          !snapshot.hasError;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Repositories'),
+          actions: [
+            IconButton(
+              tooltip: 'Add repository',
+              icon: const Icon(Icons.add_rounded),
+              onPressed: ready ? () => _edit() : null,
+            ),
+          ],
+        ),
+        body: SourceBody(
+          child: snapshot.hasError
+              ? SourceMessage(
+                  message(snapshot.error),
+                  retry: () => setState(() => _ready = _load()),
+                )
+              : !ready
+              ? const Center(child: CircularProgressIndicator())
+              : directory.pins.isEmpty
+              ? EmptyPanel(
+                  icon: Icons.extension_outlined,
+                  title: 'No repositories',
+                  message: 'Save a repository to browse its sources and check for updates.',
+                  action: FilledButton.icon(
+                    onPressed: () => _edit(),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Add repository'),
+                  ),
+                )
+              : StreamBuilder<void>(
+                  stream: widget.registry.changes,
+                  builder: (context, _) => _list(),
+                ),
+        ),
+      );
+    },
+  );
+
+  Widget _list() {
+    final theme = Theme.of(context);
+    final report = _report;
+    return ListView(
+      padding: Space.sheet,
+      children: [
+        Text(
+          'Refresh a repository to check for updates. You choose which sources to install.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        for (final pin in directory.pins) ...[
+          if (pin != directory.pins.first) const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(pin.name),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pin.url.host,
+                  textDirection: TextDirection.ltr,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(_status(pin), style: theme.textTheme.bodySmall),
+              ],
+            ),
+            trailing: pin.enabled
+                ? IconButton(
+                    tooltip: 'Refresh ${pin.name}',
+                    icon: const Icon(Icons.sync_rounded),
+                    onPressed: _checking == null ? () => _refresh(pin) : null,
+                  )
+                : const Icon(Icons.pause_circle_outline),
+            onTap: () => _options(pin),
+          ),
+          if (_checking == pin) const LinearProgressIndicator(),
+          if (_failure?.pin == pin)
+            Text(
+              _failure!.message,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          if (report != null && report.pin == pin) ..._results(report),
+        ],
+      ],
+    );
+  }
+
+  String _status(RepositoryPin pin) {
+    if (!pin.enabled) return 'Disabled';
+    final checked = pin.checkedAt?.toLocal();
+    if (checked == null) return 'Never checked';
+    final date = MaterialLocalizations.of(context).formatShortDate(checked);
+    final time = TimeOfDay.fromDateTime(checked).format(context);
+    return '${pin.count} ${pin.count == 1 ? 'entry' : 'entries'} · $date $time';
+  }
+
+  List<Widget> _results(RepositoryReport report) {
+    final batch = report.batch;
+    final updates = const FindRepositoryUpdates()(
+      report.pin.url,
+      batch,
+      widget.registry.entries,
+    );
+    return [
+      const SizedBox(height: Space.sm),
+      Text(
+        updates.isEmpty
+            ? 'No matching updates'
+            : 'Review updates (${updates.length})',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      if (batch.rejected > 0)
+        Text('${batch.rejected} unsupported or duplicate entries skipped.'),
+      for (final update in updates)
+        ActionTile(
+          icon: Icons.upgrade_rounded,
+          title: update.installed.source.name,
+          subtitle:
+              'v${update.installed.source.versionLabel} → v${update.version}',
+          onTap: () {
+            final current = widget.registry.find(update.installed.source.id);
+            if (identical(current, update.installed)) {
+              _open(report.pin, update.selection);
+            } else {
+              notify(context, 'This source changed. Check the update again.');
+            }
+          },
+        ),
+      const SizedBox(height: Space.md),
+      OutlinedButton(
+        onPressed: () => _open(report.pin, batch),
+        child: const Text('Review all sources'),
+      ),
+      const SizedBox(height: Space.md),
+    ];
+  }
+}

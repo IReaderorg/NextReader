@@ -22,6 +22,13 @@ pub struct Start {
     pub kind: String,
     pub id: String,
     pub script: String,
+    /// Absence selects LNReader. Reject explicit null instead of downgrading.
+    #[serde(
+        default,
+        rename = "initFunction",
+        deserialize_with = "read_initializer"
+    )]
+    pub init_function: Option<String>,
     #[serde(deserialize_with = "read_origins")]
     pub origins: Vec<String>,
     pub operation: Call,
@@ -34,6 +41,12 @@ pub enum Call {
     Popular { page: u32, latest: bool },
     Novel { path: String },
     Chapter { path: String },
+}
+
+fn read_initializer<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(input).map(Some)
 }
 
 fn read_origins<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<String>, D::Error> {

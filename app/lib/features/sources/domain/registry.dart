@@ -46,12 +46,14 @@ class SourceRegistry {
     for (final source in sources) {
       final old = merged[source.id];
       if (old != null) {
-        if (old.source.edition?.packageName != source.edition?.packageName) {
+        if (old.source.edition?.packageName != source.edition?.packageName ||
+            old.source.edition?.format != source.edition?.format) {
           throw SourceFailure(
             'Remove ${old.source.name} before changing its format.',
           );
         }
         if (old.source.base.origin != source.base.origin ||
+            old.source.script?.url.origin != source.script?.url.origin ||
             old.repository != origin) {
           throw SourceFailure(
             'Remove ${old.source.name} before switching its origin.',

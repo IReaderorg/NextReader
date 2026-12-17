@@ -4,6 +4,11 @@ import 'dart:isolate';
 import 'package:file_picker/file_picker.dart';
 
 import 'data/html_catalog.dart';
+import 'data/js_worker/js_worker.dart';
+import 'data/js_catalog/js_catalog.dart';
+import 'data/script_files/script_files.dart';
+import 'domain/install_script.dart';
+import 'domain/source_catalog.dart';
 import 'data/source_codec.dart';
 import 'data/source_http.dart';
 import 'data/source_store.dart';
@@ -18,10 +23,30 @@ Future<T> _worker<T>(T Function() task) =>
 /// Shared by both tabs so install, disable and removal propagate immediately.
 final sourceRegistry = SourceRegistry(PreferenceStore());
 final _http = SourceHttp();
-final Catalog catalog = HtmlCatalog(load: _http.get, worker: _worker);
+final _jsWorker = JsWorker();
+final _scriptFiles = ScriptFiles();
+final scriptInstaller = InstallScript(
+  sourceRegistry,
+  _scriptFiles,
+  digest: scriptDigest,
+  available: _jsWorker.available,
+);
+final Catalog catalog = SourceCatalog(
+  html: HtmlCatalog(
+    load: _http.get,
+    postChapters: _http.postChapters,
+    worker: _worker,
+  ),
+  scripts: JsCatalog(
+    registry: sourceRegistry,
+    worker: _jsWorker,
+    readScript: _scriptFiles.readScript,
+  ),
+);
 
 const repositoryPresets = {
   'IReader': 'https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json',
+  'IReader JS': 'https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/js/js-index.min.json',
   'LNReader': 'https://raw.githubusercontent.com/kazemcodes/lnreader-plugins-unminified/refs/heads/repo/plugins/plugins.min.json',
 };
 

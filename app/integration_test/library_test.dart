@@ -4,11 +4,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
 
+import 'package:nextreader/features/reader/display.dart';
+
+import 'extension_cases.dart';
 import 'statistics_cases.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   statisticsTests();
+  extensionTests();
+  testWidgets('the platform accepts and releases display requests', (
+    tester,
+  ) async {
+    try {
+      expect(await DisplayRequest.keepScreenOn(true), isTrue);
+    } finally {
+      expect(await DisplayRequest.keepScreenOn(false), isTrue);
+    }
+  });
   testWidgets(
     'switching source retains a readable unmatched chapter, allows undo, and rejects stale workers',
     (tester) async {

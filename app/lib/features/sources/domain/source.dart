@@ -6,6 +6,56 @@ class SourceFailure implements Exception {
   String toString() => message;
 }
 
+Uri scriptEndpoint(String raw, {bool grant = false}) {
+  if (raw.length > 4096 ||
+      !raw.startsWith('https://') ||
+      RegExp(r'[\s\\#\x00-\x1f\x7f]').hasMatch(raw)) {
+    throw const FormatException('Unapproved script endpoint.');
+  }
+  final uri = sourceUrl(raw);
+  final authority = raw.substring(8).split(RegExp(r'[/?]')).first;
+  if (authority != uri.host ||
+      uri.host.length > 253 ||
+      uri.host
+          .split('.')
+          .any((label) => label.length > 63 || label.endsWith('-')) ||
+      uri.host.endsWith('.onion') ||
+      uri.host.endsWith('.home.arpa') ||
+      grant && uri.origin != raw) {
+    throw const FormatException('Unapproved script endpoint.');
+  }
+  return uri;
+}
+
+/// Immutable authority for one reviewed script. Never parsed from repository JSON.
+final class ScriptIdentity {
+  ScriptIdentity({
+    required this.sha256,
+    required this.size,
+    required this.url,
+    required List<String> origins,
+  }) : origins = List.unmodifiable(origins) {
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256) ||
+        size < 1 ||
+        size > maxBytes ||
+        scriptEndpoint(url.toString()) != url ||
+        origins.isEmpty ||
+        origins.length > maxOrigins ||
+        origins.toSet().length != origins.length ||
+        origins.any(
+          (origin) => scriptEndpoint(origin, grant: true).origin != origin,
+        )) {
+      throw const FormatException('Invalid extension identity or sites.');
+    }
+  }
+  static const maxBytes = 3 * 1024 * 1024;
+  static const maxOrigins = 32;
+  final String sha256;
+  final int size;
+  final Uri url;
+  final List<String> origins;
+}
+
 class Source {
   const Source({
     required this.id,
@@ -20,8 +70,39 @@ class Source {
     required this.chapters,
     required this.content,
     this.edition,
+    this.script,
     this.details,
   });
+
+  factory Source.scripted(
+    ExtensionListing listing,
+    ScriptIdentity identity, {
+    Uri? repository,
+  }) {
+    if (listing.scriptUrl(repository) != identity.url) {
+      throw const FormatException(
+        'The downloaded file does not match the selected edition.',
+      );
+    }
+    return Source(
+      id: listing.id,
+      name: listing.name,
+      language: listing.language,
+      version: listing.code ?? 1,
+      base: Uri.parse(identity.origins.first),
+      edition: listing,
+      script: identity,
+      browse: null,
+      search: null,
+      summary: null,
+      toc: null,
+      chapters: const ChapterRules('chapters', 'name', 'path', false),
+      content: 'parseChapter',
+    );
+  }
+
+  bool get canSearch => script != null || search != null;
+  bool get canBrowse => script != null || browse != null;
 
   final String id;
   final String name;
@@ -35,6 +116,7 @@ class Source {
   final ChapterRules chapters;
   final String content;
   final ExtensionListing? edition;
+  final ScriptIdentity? script;
   final DetailRules? details;
 
   String get versionLabel => edition?.version ?? version.toString();
@@ -89,7 +171,13 @@ class ChapterRules {
 
 enum ExtensionFormat { ireader, lnreader, ireaderJs }
 
-/// Metadata identifies an edition. Only locally reviewed rules may run.
+/// The IReader Kotlin bridge is registered by a named, exported initializer.
+bool isIReaderJsEntry(String id, String? initializer) =>
+    initializer != null &&
+    RegExp(r'^init[A-Za-z_][A-Za-z0-9_]{0,123}$').hasMatch(initializer) &&
+    RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(id) &&
+    BigInt.parse(id).bitLength <= 63;
+
 class ExtensionListing {
   const ExtensionListing({
     required this.format,
@@ -120,6 +208,30 @@ class ExtensionListing {
 
   /// Paths relative to the index for IReader, absolute URLs for LNReader.
   final List<Uri> files;
+
+  /// Relative bundle names are resolved beside the index that supplied them.
+  Uri scriptUrl(Uri? repository) {
+    if (files.length == 1) {
+      final file = files.single;
+      if (format == ExtensionFormat.lnreader &&
+          file.isAbsolute &&
+          file.path.endsWith('.js')) {
+        return sourceUrl(file.toString());
+      }
+      if (format == ExtensionFormat.ireaderJs &&
+          isIReaderJsEntry(id, initializer) &&
+          repository != null &&
+          !file.isAbsolute &&
+          !file.hasAuthority &&
+          file.pathSegments.length == 1 &&
+          file.path.endsWith('.js')) {
+        return sourceUrl(file.toString(), base: repository, origin: repository);
+      }
+    }
+    throw const FormatException(
+      'Open the original HTTPS repository to select this script.',
+    );
+  }
 }
 
 typedef SourceBatch = ({

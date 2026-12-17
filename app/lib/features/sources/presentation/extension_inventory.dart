@@ -4,7 +4,14 @@ import 'package:nextreader/design/theme.dart';
 import '../domain/source.dart';
 
 class ExtensionInventory extends StatefulWidget {
-  const ExtensionInventory({super.key, required this.entries});
+  const ExtensionInventory({
+    super.key,
+    required this.entries,
+    this.review,
+    this.repository,
+  });
+  final ValueChanged<ExtensionListing>? review;
+  final Uri? repository;
   final List<ExtensionListing> entries;
   @override
   State<ExtensionInventory> createState() => _ExtensionInventoryState();
@@ -13,8 +20,19 @@ class ExtensionInventory extends StatefulWidget {
 class _ExtensionInventoryState extends State<ExtensionInventory> {
   String _query = '';
 
+  bool _supported(ExtensionListing listing) {
+    if (widget.review == null) return false;
+    try {
+      listing.scriptUrl(widget.repository);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scripts = widget.entries.any(_supported);
     final count = widget.entries.length;
     final results = _query.isEmpty
         ? widget.entries
@@ -41,12 +59,14 @@ class _ExtensionInventoryState extends State<ExtensionInventory> {
           SliverList.list(
             children: [
               Text(
-                '$count ${count == 1 ? 'extension' : 'extensions'} · Preview only',
+                '$count ${count == 1 ? 'extension' : 'extensions'}${scripts ? '' : ' · Preview only'}',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: Space.sm),
-              const Text(
-                'No compatible reading rules for these editions. No extension files are fetched.',
+              Text(
+                scripts
+                    ? 'Expand a JavaScript extension to review its publisher and website access. Other formats are listed for reference.'
+                    : 'No compatible reading rules for these editions. No extension files are fetched.',
               ),
               if (count > 1) ...[
                 const SizedBox(height: Space.md),
@@ -67,7 +87,10 @@ class _ExtensionInventoryState extends State<ExtensionInventory> {
           ),
           SliverList.builder(
             itemCount: results.length,
-            itemBuilder: (context, i) => _ExtensionRow(results[i]),
+            itemBuilder: (context, i) => _ExtensionRow(
+              results[i],
+              _supported(results[i]) ? widget.review : null,
+            ),
           ),
         ],
       ),
@@ -82,7 +105,8 @@ String _format(ExtensionFormat format) => switch (format) {
 };
 
 class _ExtensionRow extends StatelessWidget {
-  const _ExtensionRow(this.item);
+  const _ExtensionRow(this.item, this.review);
+  final ValueChanged<ExtensionListing>? review;
   final ExtensionListing item;
 
   @override
@@ -111,6 +135,12 @@ class _ExtensionRow extends StatelessWidget {
         style: Theme.of(context).textTheme.bodySmall,
         textDirection: TextDirection.ltr,
       ),
+      if (review != null)
+        TextButton.icon(
+          icon: const Icon(Icons.extension_outlined),
+          label: const Text('Review extension'),
+          onPressed: () => review!(item),
+        ),
     ],
   );
 }

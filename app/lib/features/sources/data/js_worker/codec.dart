@@ -10,24 +10,11 @@ bool withinBytes(String value, int max) =>
     value.length <= max && utf8.encode(value).length <= max;
 
 Uri publicEndpoint(String raw, {bool grant = false}) {
-  if (raw.length > 4096 ||
-      !raw.startsWith('https://') ||
-      RegExp(r'[\s\\#\x00-\x1f\x7f]').hasMatch(raw)) {
+  try {
+    return scriptEndpoint(raw, grant: grant);
+  } on FormatException {
     invalid();
   }
-  final uri = sourceUrl(raw);
-  final authority = raw.substring(8).split(RegExp(r'[/?]')).first;
-  if (authority != uri.host ||
-      uri.host.length > 253 ||
-      uri.host
-          .split('.')
-          .any((label) => label.length > 63 || label.endsWith('-')) ||
-      uri.host.endsWith('.onion') ||
-      uri.host.endsWith('.home.arpa') ||
-      grant && uri.origin != raw) {
-    invalid();
-  }
-  return uri;
 }
 
 bool _key(Object? key) =>
@@ -38,10 +25,17 @@ bool _key(Object? key) =>
 
 Uint8List encodeRequest(JsRequest request) {
   final op = request.operation;
+  final bundle = request.format == ExtensionFormat.ireaderJs;
+  if (bundle
+      ? !isIReaderJsEntry(request.id, request.initFunction)
+      : request.format != ExtensionFormat.lnreader ||
+            request.initFunction != null) {
+    invalid();
+  }
   if (!withinBytes(request.id, 180) ||
       request.id.trim().isEmpty ||
       request.id.contains('\x00') ||
-      request.approvedOrigins.length > 32 ||
+      request.approvedOrigins.length > ScriptIdentity.maxOrigins ||
       !withinBytes(request.script, maxScriptBytes) ||
       request.script.isEmpty ||
       request.script.contains('\x00') ||
@@ -60,6 +54,7 @@ Uint8List encodeRequest(JsRequest request) {
       'v': 1,
       'type': 'run',
       'id': request.id,
+      if (bundle) 'initFunction': request.initFunction,
       'script': request.script,
       'origins': request.approvedOrigins.toList(),
       'operation': {

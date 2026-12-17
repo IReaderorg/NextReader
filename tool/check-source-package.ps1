@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory=$true)]
     [ValidateSet('windows','android')]
-    [string] $Platform
+    [string] $Platform,
+    [switch] $Probe
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -23,6 +24,9 @@ if ($Platform -eq 'windows') {
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'aapt.exe') } |
         Select-Object -First 1
     $aapt = Join-Path $tools.FullName 'aapt.exe'
+    $expected = if ($Probe) { 'dev.nextreader.app.probe' } else { 'dev.nextreader.app' }
+    $identity = & $aapt dump badging $apk | Select-String -SimpleMatch "package: name='$expected'"
+    if ($LASTEXITCODE -or !$identity) { throw "The APK must be built for $expected." }
     $files = & $aapt list $apk
     if ($LASTEXITCODE -or 'lib/arm64-v8a/libnextreader_js_host.so' -notin $files) {
         throw 'Missing Android ARM64 source worker.'

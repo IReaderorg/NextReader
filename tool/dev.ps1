@@ -56,7 +56,10 @@ try {
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {
             if (!$Device) { $Device='windows' }
-            if ($Device -ne 'windows') { throw 'The native suite uses a disposable Windows library. Run device checks with a separate test package.' }
+            if ($Device -ne 'windows') {
+                & "$PSScriptRoot/android-probe.ps1" -Device $Device
+                break
+            }
             Invoke-ReaderTool flutter @('test','--no-pub','integration_test/library_test.dart','--reporter','expanded','-d',$Device)
         }
         apk { Invoke-ReaderTool flutter @('build','apk','--no-pub','--debug','--target-platform','android-arm64') }

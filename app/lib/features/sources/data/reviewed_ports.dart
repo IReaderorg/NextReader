@@ -1,11 +1,16 @@
 import '../domain/source.dart';
+import 'ports/madara.dart';
 
 /// Independent, fixed rules verified against the IReader-extensions contracts.
 /// See docs/extension-compatibility.md and tool/sources/check_ports.dart.
 /// The repository supplies identity only. No executable URLs, headers or
 /// selectors from a repository entry become part of a reviewed port.
 Source? reviewedPort(ExtensionListing entry) {
-  if (entry.format != ExtensionFormat.ireader || entry.adult) return null;
+  if (entry.format != ExtensionFormat.ireader ||
+      entry.adult ||
+      entry.files.isEmpty) {
+    return null;
+  }
   final identity = (
     entry.packageName,
     entry.id,
@@ -36,7 +41,7 @@ Source? reviewedPort(ExtensionListing entry) {
       'apk/ireader-fr-noveldeglace-v2.2.apk',
     ) =>
       _glace(entry),
-    _ => null,
+    _ => MadaraSource.reviewed(entry),
   };
 }
 
@@ -107,10 +112,14 @@ Source _glace(ExtensionListing entry) {
 
 Map<String, String> requestHeaders(Source? source) {
   final entry = source?.edition;
-  if (entry == null ||
-      reviewedPort(entry)?.base.origin != source!.base.origin) {
+  if (entry == null) return const {};
+  final approved = reviewedPort(entry);
+  if (approved == null ||
+      approved.base.origin != source!.base.origin ||
+      approved.id != source.id) {
     return const {};
   }
+  if (approved is MadaraSource) return approved.headers;
   // SourceFactory.requestBuilder defaults, with NovelDeGlace's override.
   const mobile =
       'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.6478.71 Mobile Safari/537.36';

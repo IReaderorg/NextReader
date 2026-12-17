@@ -1,7 +1,7 @@
 //! One private, framed stream per disposable worker. Never share a VM or connection.
 use nextreader_js_runtime::{
     Broker, BrokerError, Cancellation, FetchPolicy, Limits, Operation, Output, Plugin, Request,
-    Response, RuntimeError, execute,
+    Response, RuntimeError, execute, execute_ireader,
 };
 pub use nextreader_js_wire::MAX_FRAME;
 use nextreader_js_wire::{Call, MAX_INBOUND, Reply, Start, VERSION, invalid, receive, send};
@@ -106,13 +106,20 @@ pub fn serve(input: impl Read, output: impl Write) -> io::Result<()> {
         script: &start.script,
         approved_origins: &origins,
     };
-    let result = execute(
-        &plugin,
-        operation(&start.operation),
-        &Limits::default(),
-        &Cancellation::default(),
-        &mut channel,
-    );
+    let operation = operation(&start.operation);
+    let limits = Limits::default();
+    let cancellation = Cancellation::default();
+    let result = match start.init_function.as_deref() {
+        Some(name) => execute_ireader(
+            &plugin,
+            name,
+            operation,
+            &limits,
+            &cancellation,
+            &mut channel,
+        ),
+        None => execute(&plugin, operation, &limits, &cancellation, &mut channel),
+    };
     let event = match result {
         Ok(output) => Event::Result { v: VERSION, output },
         Err(error) => Event::Error { v: VERSION, error },

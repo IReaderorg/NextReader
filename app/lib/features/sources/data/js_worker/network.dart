@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../../../shared/data/bounded_bytes.dart';
+import 'codec.dart' show publicEndpoint;
 import 'contract.dart';
 
 /// Mixed public/private answers are denied as a unit. No fallback DNS lookup.
@@ -62,10 +63,10 @@ bool _public(InternetAddress address) {
 
 Future<JsReply?> fetch(JsFetch request, JsCancellation cancel) async {
   cancel.check();
-  final operation = _BrokerRequest(request);
+  final operation = _PinnedConnection(request.url, request.remaining);
   final unsubscribe = cancel.onCancel(operation.close);
   try {
-    return await operation.send().timeout(request.remaining);
+    return await operation.send(request).timeout(request.remaining);
   } on IOException {
     return null;
   } on FormatException {
@@ -78,14 +79,30 @@ Future<JsReply?> fetch(JsFetch request, JsCancellation cancel) async {
   }
 }
 
+/// Trusted downloaders may inspect one direct HTTPS GET. No automatic redirect
+/// or cookie handling. The reader must finish consuming the response in scope.
+Future<T> readPinnedDocument<T>(
+  Uri uri,
+  Duration timeout,
+  Future<T> Function(HttpClientResponse response) read,
+) async {
+  final operation = _PinnedConnection(publicEndpoint(uri.toString()), timeout);
+  try {
+    return await operation.open().then(read).timeout(timeout);
+  } finally {
+    operation.close();
+  }
+}
+
 /// Fresh state per fetch. Do not inherit proxy settings, cookies, client keys,
 /// credentials or a previous connection's DNS and TLS decisions.
-final class _BrokerRequest {
-  _BrokerRequest(this.request);
-  final JsFetch request;
+final class _PinnedConnection {
+  _PinnedConnection(this.url, this.timeout);
+  final Uri url;
+  final Duration timeout;
   final _tls = SecurityContext(withTrustedRoots: true);
   late final _client = HttpClient(context: _tls)
-    ..connectionTimeout = request.remaining
+    ..connectionTimeout = timeout
     ..autoUncompress = false
     ..connectionFactory = _connect
     ..findProxy = (_) => 'DIRECT';
@@ -100,7 +117,7 @@ final class _BrokerRequest {
   ) async {
     if (proxy != null ||
         port != null ||
-        uri.origin != request.url.origin ||
+        uri.origin != url.origin ||
         uri.scheme != 'https' ||
         uri.port != 443 ||
         uri.userInfo.isNotEmpty) {
@@ -139,19 +156,31 @@ final class _BrokerRequest {
     return socket;
   }
 
-  Future<JsReply> send() async {
-    final outgoing = await _client.openUrl(request.method, request.url);
+  Future<HttpClientResponse> open({
+    String method = 'GET',
+    Map<String, String> headers = const {},
+    String? body,
+  }) async {
+    final outgoing = await _client.openUrl(method, url);
     outgoing.followRedirects = false;
     outgoing.persistentConnection = false;
-    request.headers.forEach(outgoing.headers.set);
+    headers.forEach(outgoing.headers.set);
     // Avoid expanding an unbounded compressed body inside the app process.
     outgoing.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-    if (request.body case final String text) {
+    if (body case final String text) {
       final bytes = utf8.encode(text);
       outgoing.contentLength = bytes.length;
       outgoing.add(bytes);
     }
-    final response = await outgoing.close();
+    return outgoing.close();
+  }
+
+  Future<JsReply> send(JsFetch request) async {
+    final response = await open(
+      method: request.method,
+      headers: request.headers,
+      body: request.body,
+    );
     final status = response.statusCode;
     final encoding = response.headers.value(HttpHeaders.contentEncodingHeader);
     if (status < 200 ||

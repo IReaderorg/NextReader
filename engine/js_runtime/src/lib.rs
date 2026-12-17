@@ -1,4 +1,4 @@
-//! Synchronous, transport-independent LNReader worker core.
+//! Synchronous, transport-independent LNReader and IReader worker core.
 //! Run only inside an externally supervised, isolated helper for third-party code.
 
 mod contract;
@@ -17,6 +17,51 @@ type Result<T> = std::result::Result<T, Error>;
 /// Run one operation in a fresh VM. The caller owns the worker lifecycle.
 pub fn execute(
     plugin: &Plugin<'_>,
+    operation: Operation<'_>,
+    limits: &Limits,
+    cancellation: &Cancellation,
+    broker: &mut impl Broker,
+) -> Result<Output> {
+    run(plugin, None, operation, limits, cancellation, broker)
+}
+
+/// Select exactly one reviewed initializer from an IReader Kotlin/JS bundle.
+/// Keep 64-bit source identifiers as canonical decimal strings across the VM boundary.
+pub fn execute_ireader(
+    plugin: &Plugin<'_>,
+    init_function: &str,
+    operation: Operation<'_>,
+    limits: &Limits,
+    cancellation: &Cancellation,
+    broker: &mut impl Broker,
+) -> Result<Output> {
+    let Some(name) = init_function.strip_prefix("init") else {
+        return Err(Error::InvalidInput);
+    };
+    if name.is_empty()
+        || name.len() > 124
+        || name.as_bytes()[0].is_ascii_digit()
+        || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        || plugin.id.len() > 19
+        || plugin.id.starts_with('0')
+        || !plugin.id.bytes().all(|c| c.is_ascii_digit())
+        || plugin.id.parse::<i64>().is_err()
+    {
+        return Err(Error::InvalidInput);
+    }
+    run(
+        plugin,
+        Some(init_function),
+        operation,
+        limits,
+        cancellation,
+        broker,
+    )
+}
+
+fn run(
+    plugin: &Plugin<'_>,
+    initializer: Option<&str>,
     operation: Operation<'_>,
     limits: &Limits,
     cancellation: &Cancellation,
@@ -64,14 +109,29 @@ pub fn execute(
             .map_err(|_| Error::Script)?;
         let url = Function::new(ctx.clone(), resolve_url).map_err(|_| Error::Script)?;
         let host: Object = initialize.call((url,)).map_err(|_| Error::Script)?;
-        let invoke: Function = host.get("invoke").map_err(|_| Error::Script)?;
+        let (invoke, timers): (Function, Option<Function>) = if let Some(name) = initializer {
+            ctx.eval::<(), _>(include_str!("ktor.js"))
+                .map_err(|_| Error::Script)?;
+            let timer = ctx
+                .eval(include_str!("timers.js"))
+                .map_err(|_| Error::Script)?;
+            let install: Function = ctx
+                .eval(include_str!("ireader.js"))
+                .map_err(|_| Error::Script)?;
+            (
+                install.call((name,)).map_err(|_| Error::Script)?,
+                Some(timer),
+            )
+        } else {
+            (host.get("invoke").map_err(|_| Error::Script)?, None)
+        };
         ctx.eval::<(), _>(plugin.script)
             .map_err(|_| Error::Script)?;
         let args = ctx.json_parse(args).map_err(|_| Error::InvalidInput)?;
         let promise: Promise = invoke
             .call((plugin.id, method, args, limits.output_bytes))
             .map_err(|_| Error::Script)?;
-        drive(&ctx, promise, host, &mut network)
+        drive(&ctx, promise, host, timers, &mut network)
     });
     check(deadline, cancellation)?;
     let output = operation.parse(&execution?)?;
@@ -121,6 +181,7 @@ fn drive<'js>(
     ctx: &Ctx<'js>,
     promise: Promise<'js>,
     host: Object<'js>,
+    timers: Option<Function<'js>>,
     network: &mut Network<'_, impl Broker>,
 ) -> Result<String> {
     let poll: Function = host.get("poll").map_err(|_| Error::Script)?;
@@ -155,12 +216,22 @@ fn drive<'js>(
                 .map_err(|_| Error::Script)?;
             continue;
         }
-        jobs = jobs.checked_sub(1).ok_or(Error::JobLimit)?;
-        if !ctx.execute_pending_job() {
-            return Err(Error::Stalled);
+        if jobs == 0 {
+            return Err(Error::JobLimit);
         }
-        if ctx.has_exception() {
-            return Err(Error::Script);
+        if ctx.execute_pending_job() {
+            jobs -= 1;
+            if ctx.has_exception() {
+                return Err(Error::Script);
+            }
+            continue;
+        }
+        let timer = timers.as_ref().ok_or(Error::Stalled)?;
+        match timer.call::<_, i32>(()).map_err(|_| Error::Script)? {
+            delay if delay < 0 => return Err(Error::Stalled),
+            0 => jobs -= 1,
+            // Wake frequently so cancellation and the monotonic deadline win.
+            delay => std::thread::sleep(Duration::from_millis(delay.min(5) as u64)),
         }
     }
 }

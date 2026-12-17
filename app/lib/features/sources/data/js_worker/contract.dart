@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../../domain/source.dart' show ExtensionFormat;
+
 const maxFrameBytes = 4 << 20;
 const maxScriptBytes = 3 << 20;
 const maxBodyBytes = 2 << 20;
@@ -38,12 +40,16 @@ final class JsRequest {
     required this.script,
     required Set<String> approvedOrigins,
     required this.operation,
+    this.format = ExtensionFormat.lnreader,
+    this.initFunction,
   }) : approvedOrigins = Set.unmodifiable(approvedOrigins);
 
   final String id;
   final String script;
   final Set<String> approvedOrigins;
   final JsOperation operation;
+  final ExtensionFormat format;
+  final String? initFunction;
 }
 
 final class JsFetch {

@@ -7,27 +7,73 @@ import 'package:http/http.dart' as http;
 import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
+import 'ports/madara.dart';
 
 /// One client per request permits closing timed-out and cancelled streams.
 class SourceHttp {
   SourceHttp({this.createClient = http.Client.new});
   final http.Client Function() createClient;
 
-  Future<String> get(
-    Uri uri, {
-    int limit = 2 * 1024 * 1024,
+  Future<String> get(Uri uri, {int limit = 2 * 1024 * 1024, Source? source}) =>
+      _request(uri, source, limit, _text);
+
+  Future<Uint8List> getImage(Uri uri, {required Source source}) =>
+      _request(uri, source, 4 * 1024 * 1024, _cover);
+
+  static String _text(Uint8List data, String? type) => utf8.decode(data);
+
+  static Uint8List _cover(Uint8List data, String? type) {
+    final magic = switch (type?.split(';').first.trim().toLowerCase()) {
+      'image/jpeg' => const [255, 216, 255],
+      'image/png' => const [137, 80, 78, 71, 13, 10, 26, 10],
+      _ => const <int>[],
+    };
+    if (magic.isEmpty ||
+        data.length < magic.length ||
+        magic.indexed.any((e) => data[e.$1] != e.$2)) {
+      throw const SourceFailure('Use a JPEG or PNG cover.');
+    }
+    return data;
+  }
+
+  /// Fixed read-only WordPress form. A page can supply only a decimal ID.
+  Future<String> postChapters(
+    Source source,
+    String bookId, {
+    required bool alternate,
+  }) async {
+    if (source is! MadaraSource || !MadaraSource.validId(bookId)) {
+      throw const SourceFailure('Invalid chapter form.');
+    }
+    final path = alternate ? '/ajax/chapters/' : '/wp-admin/admin-ajax.php';
+    return _request(
+      source.base.resolve(path),
+      source,
+      2 * 1024 * 1024,
+      _text,
+      form: {'action': 'manga_get_chapters', 'manga': bookId},
+    );
+  }
+
+  Future<T> _request<T>(
+    Uri uri,
     Source? source,
+    int limit,
+    T Function(Uint8List, String?) decode, {
+    Map<String, String>? form,
   }) async {
     final client = createClient();
     try {
-      return await _get(
+      final (data, type) = await _send(
         client,
         sourceUrl(uri.toString(), origin: source?.base),
         limit,
         const bool.fromEnvironment('dart.library.io')
             ? requestHeaders(source)
             : const {},
+        form,
       ).timeout(const Duration(seconds: 18));
+      return decode(data, type);
     } on TimeoutException {
       throw const SourceFailure('The source took too long to respond.');
     } on FormatException {
@@ -41,20 +87,25 @@ class SourceHttp {
     }
   }
 
-  Future<String> _get(
+  Future<(Uint8List, String?)> _send(
     http.Client client,
     Uri initial,
     int limit,
     Map<String, String> headers,
+    Map<String, String>? form,
   ) async {
     var current = initial;
     for (var i = 0; i < 4; i++) {
-      final request = http.Request('GET', current)
+      final request = http.Request(form == null ? 'GET' : 'POST', current)
         ..followRedirects = false
         ..headers.addAll(headers);
+      if (form != null) request.bodyFields = form;
       final response = await client.send(request);
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         await response.stream.listen(null).cancel();
+        if (form != null) {
+          throw const SourceFailure('The chapter form redirected.');
+        }
         current = sourceUrl(
           response.headers['location'] ?? '',
           base: current,
@@ -68,7 +119,10 @@ class SourceHttp {
       if ((response.contentLength ?? 0) > limit) {
         throw const SourceFailure('Response exceeds the size limit.');
       }
-      return utf8.decode(await readBounded(response.stream, limit));
+      return (
+        await readBounded(response.stream, limit),
+        response.headers['content-type'],
+      );
     }
     throw const SourceFailure('Too many redirects.');
   }

@@ -18,8 +18,8 @@ class BrowsePage extends StatefulWidget {
 class _BrowsePageState extends State<BrowsePage> {
   final _input = TextEditingController();
   bool get _multi => widget.sources.length > 1;
-  bool get _search => _multi || widget.sources.first.search != null;
-  bool get _browse => !_multi && widget.sources.first.browse != null;
+  bool get _search => _multi || widget.sources.first.canSearch;
+  bool get _browse => !_multi && widget.sources.first.canBrowse;
 
   Future<Results>? _results;
   String _query = '';
