@@ -3,16 +3,52 @@ package dev.nextreader.app.speech
 import java.util.concurrent.atomic.AtomicLong
 
 /** Main-thread cursor. A callback may arrive after stop(), even for a different chapter. */
-internal class SpeechQueue(private val text: String) {
+internal class SpeechQueue(private val text: String, resumeAt: Int = 0) {
     data class Utterance(val id: String, val text: String, val start: Int)
 
     private var active: Utterance? = null
-    var offset = 0
+    var offset = resumeAt.takeIf { it in text.indices } ?: 0
         private set
     val finished: Boolean get() = offset >= text.length
 
+    private var previous = -1
+    private var next = text.length
+    val canNext: Boolean get() = next < text.length
+    val canPrevious: Boolean get() = previous >= 0
+
     init {
+        if (offset > 0 && text[offset].isLowSurrogate()) offset--
         skipSpace()
+        if (finished && resumeAt != 0) {
+            offset = 0
+            skipSpace()
+        }
+        locateParagraph()
+    }
+
+    // Cache neighbors per paragraph. Word callbacks must never rescan an entire chapter.
+    private fun locateParagraph() {
+        fun startOfParagraph(at: Int): Int {
+            var start = at
+            while (start > 0 && text[start - 1] != '\r' && text[start - 1] != '\n') start--
+            while (start < text.length && text[start].isWhitespace()) start++
+            return start
+        }
+        var before = startOfParagraph(offset) - 1
+        while (before >= 0 && text[before].isWhitespace()) before--
+        previous = if (before < 0) -1 else startOfParagraph(before)
+        next = offset
+        while (next < text.length && text[next] != '\r' && text[next] != '\n') next++
+        while (next < text.length && text[next].isWhitespace()) next++
+    }
+
+    fun seek(forward: Boolean): Boolean {
+        val target = if (forward) next else previous
+        if (target !in text.indices) return false
+        interrupt()
+        offset = target
+        locateParagraph()
+        return true
     }
 
     fun begin(): Utterance {
@@ -38,6 +74,7 @@ internal class SpeechQueue(private val text: String) {
     fun markRange(id: String, start: Int): Boolean {
         val part = active ?: return false
         if (id != part.id || start !in part.text.indices) return false
+        if (part.start + start < offset || part.text[start].isLowSurrogate()) return false
         offset = part.start + start
         return true
     }
@@ -52,6 +89,7 @@ internal class SpeechQueue(private val text: String) {
         offset = part.start + part.text.length
         active = null
         skipSpace()
+        if (offset >= next && !finished) locateParagraph()
         return true
     }
 

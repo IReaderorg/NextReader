@@ -13,9 +13,10 @@ import com.google.common.util.concurrent.ListenableFuture
 @UnstableApi
 internal class SpeechPlayer(
     private val setPlaying: (Boolean) -> Unit,
+    private val seek: (Boolean) -> Unit,
     private val stopPlayback: () -> Unit,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
-    private val commands = Player.Commands.Builder().addAll(
+    private val defaults = Player.Commands.Builder().addAll(
         Player.COMMAND_PLAY_PAUSE,
         Player.COMMAND_STOP,
         Player.COMMAND_RELEASE,
@@ -23,6 +24,7 @@ internal class SpeechPlayer(
         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
         Player.COMMAND_GET_TIMELINE,
     ).build()
+    private var commands = defaults
     private var item: MediaItemData? = null
     private var status: String = "idle"
 
@@ -45,6 +47,10 @@ internal class SpeechPlayer(
                 .setMediaMetadata(metadata)
                 .build()
         }
+        commands = defaults.buildUpon().apply {
+            if (playback?.canPrevious == true) add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            if (playback?.canNext == true) add(Player.COMMAND_SEEK_TO_NEXT)
+        }.build()
         status = playback?.phase ?: "idle"
         invalidateState()
     }
@@ -67,6 +73,18 @@ internal class SpeechPlayer(
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         setPlaying(playWhenReady)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSeek(
+        mediaItemIndex: Int,
+        positionMs: Long,
+        seekCommand: Int,
+    ): ListenableFuture<*> {
+        when (seekCommand) {
+            Player.COMMAND_SEEK_TO_PREVIOUS -> seek(false)
+            Player.COMMAND_SEEK_TO_NEXT -> seek(true)
+        }
         return Futures.immediateVoidFuture()
     }
 

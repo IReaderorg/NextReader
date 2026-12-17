@@ -22,7 +22,12 @@ class TestSpeech implements SpeechRepository {
   }
 
   @override
-  Future<void> configure({double? rate, String? voice, int? minutes}) async {}
+  Future<void> configure({
+    double? rate,
+    double? pitch,
+    String? voice,
+    int? minutes,
+  }) async {}
 }
 
 void main() {

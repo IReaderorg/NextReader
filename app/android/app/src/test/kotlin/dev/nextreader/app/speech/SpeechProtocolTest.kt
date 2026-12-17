@@ -23,4 +23,11 @@ class SpeechProtocolTest {
         assertThrows(IllegalArgumentException::class.java) { settings.update(mapOf("rate" to Double.NaN)) }
         assertThrows(IllegalArgumentException::class.java) { settings.update(mapOf("minutes" to -1)) }
     }
+
+    @Test
+    fun pitchIsPreservedAcrossSpeedChanges() {
+        val options = SpeechOptions().update(mapOf("pitch" to 0.9))
+        assertEquals(0.9f, options.update(mapOf("rate" to 1.3)).pitch)
+        assertThrows(IllegalArgumentException::class.java) { options.update(mapOf("pitch" to 9)) }
+    }
 }

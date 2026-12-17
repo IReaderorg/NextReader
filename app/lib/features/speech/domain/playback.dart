@@ -4,7 +4,12 @@ abstract interface class SpeechRepository {
   Stream<SpeechState> get changes;
   Future<void> play(Narration chapter);
   Future<void> command(SpeechAction action);
-  Future<void> configure({double? rate, String? voice, int? minutes});
+  Future<void> configure({
+    double? rate,
+    double? pitch,
+    String? voice,
+    int? minutes,
+  });
 }
 
 class ToggleNarration {

@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
 
-final class AndroidSpeech implements SpeechRepository {
+final class PlatformSpeech implements SpeechRepository {
   static const _channel = MethodChannel('dev.nextreader.app/speech');
   static const _events = EventChannel('dev.nextreader.app/speech/state');
   static final _changes = _events.receiveBroadcastStream().map(decode);
@@ -23,12 +23,17 @@ final class AndroidSpeech implements SpeechRepository {
       _channel.invokeMethod<void>(action.name);
 
   @override
-  Future<void> configure({double? rate, String? voice, int? minutes}) =>
-      _channel.invokeMethod<void>('configure', {
-        'rate': ?rate,
-        'voice': ?voice,
-        'minutes': ?minutes,
-      });
+  Future<void> configure({
+    double? rate,
+    double? pitch,
+    String? voice,
+    int? minutes,
+  }) => _channel.invokeMethod<void>('configure', {
+    'rate': ?rate,
+    'pitch': ?pitch,
+    'voice': ?voice,
+    'minutes': ?minutes,
+  });
 
   static SpeechState decode(Object? event) {
     if (event is! Map<Object?, Object?>) {
@@ -51,6 +56,9 @@ final class AndroidSpeech implements SpeechRepository {
       chapterId: event['id'] as String?,
       title: event['title'] as String? ?? '',
       progress: ((event['progress'] as num?) ?? 0).clamp(0, 1).toDouble(),
+      pitch: ((event['pitch'] as num?) ?? 1).clamp(.5, 2).toDouble(),
+      canPrevious: event['canPrevious'] == true,
+      canNext: event['canNext'] == true,
       rate: ((event['rate'] as num?) ?? 1).clamp(.5, 2).toDouble(),
       voice: event['voice'] as String? ?? '',
       voices: voices,

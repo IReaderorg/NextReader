@@ -43,4 +43,25 @@ class PlaybackSessionTest {
         assertEquals("idle",playback.phase)
         assertEquals(1.0,playback.progress,0.001)
     }
+
+    @Test
+    fun onlyMatchingChapterMayResumeAndSeekWhilePaused() {
+        val original = PlaybackSession(chapter)
+        original.ready = true
+        val first = requireNotNull(original.next())
+        original.mark(first.id, 4)
+        original.pause()
+        val recovered = PlaybackSession(chapter, original.bookmark)
+        assertEquals(4, recovered.bookmark.offset)
+        assertEquals(0, PlaybackSession(chapter.copy(text = "Different text"), original.bookmark).bookmark.offset)
+        recovered.ready = true
+        assertEquals("sentence.", recovered.next()?.text)
+        recovered.pause()
+        assertTrue(recovered.seek(forward = true))
+        assertEquals("paused", recovered.phase)
+        assertNull(recovered.next())
+        assertEquals(true, recovered.snapshot()["canPrevious"])
+        recovered.resume()
+        assertEquals("Next line.", recovered.next()?.text)
+    }
 }

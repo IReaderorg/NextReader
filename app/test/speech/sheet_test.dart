@@ -33,10 +33,17 @@ void main() {
           phase: SpeechPhase.speaking,
           chapterId: book.id,
           progress: .4,
+          canNext: true,
+          canPrevious: false,
         ),
       );
       await tester.pump();
       expect(find.byTooltip('Pause'), findsOneWidget);
+      expect(find.text('Pitch'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next paragraph'));
+      await tester.pump();
+      expect(speech.actions, [SpeechAction.next]);
+      speech.actions.clear();
       await tester.ensureVisible(find.byTooltip('Pause'));
       await tester.tap(find.byTooltip('Pause'));
       await tester.pump();

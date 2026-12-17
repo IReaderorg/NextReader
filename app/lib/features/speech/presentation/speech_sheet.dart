@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/controls.dart';
+import '../../../design/theme.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../speech_services.dart';
@@ -13,13 +15,9 @@ Future<void> showSpeechSheet(
   required String text,
 }) async {
   if (!speechSupported) return;
-  await showModalBottomSheet<void>(
-    context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (_) => SpeechSheet(
+  await sheet<void>(
+    context,
+    SpeechSheet(
       chapter: Narration(title: title, text: text),
       repository: createSpeechRepository(),
     ),
@@ -40,7 +38,6 @@ class SpeechSheet extends StatefulWidget {
 }
 
 class _SpeechSheetState extends State<SpeechSheet> {
-  double? _dragRate;
   String? _failure;
   bool _busy = false;
 
@@ -75,7 +72,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
         final same = state.chapterId == widget.chapter.id;
         final playing = action == SpeechAction.pause;
         final awaiting = !event.hasData || _busy;
-        final rate = _dragRate ?? state.rate;
+
         final error =
             _failure ??
             state.error ??
@@ -87,7 +84,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
         };
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: Space.sheet,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,7 +96,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleLarge,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Space.md),
               if (!same &&
                   state.title.isNotEmpty &&
                   state.phase != SpeechPhase.idle)
@@ -118,18 +115,25 @@ class _SpeechSheetState extends State<SpeechSheet> {
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Space.md),
               LinearProgressIndicator(
                 value: same ? state.progress : 0,
                 semanticsLabel: 'Chapter narration',
                 borderRadius: BorderRadius.circular(4),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: Space.lg),
               Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 16,
+                spacing: Space.sm,
                 children: [
+                  if (same)
+                    _step(
+                      'Previous paragraph',
+                      Icons.skip_previous_rounded,
+                      SpeechAction.previous,
+                      state.canPrevious && !awaiting,
+                    ),
                   IconButton.filled(
                     tooltip: label,
                     iconSize: 34,
@@ -148,13 +152,20 @@ class _SpeechSheetState extends State<SpeechSheet> {
                             ),
                           ),
                   ),
+                  if (same)
+                    _step(
+                      'Next paragraph',
+                      Icons.skip_next_rounded,
+                      SpeechAction.next,
+                      state.canNext && !awaiting,
+                    ),
                   if (state.chapterId != null &&
                       state.phase != SpeechPhase.idle &&
                       state.phase != SpeechPhase.failed)
                     IconButton.outlined(
                       tooltip: 'Stop',
                       style: IconButton.styleFrom(
-                        minimumSize: const Size.square(48),
+                        minimumSize: const Size.square(Space.target),
                       ),
                       icon: const Icon(Icons.stop_rounded),
                       onPressed: awaiting
@@ -166,84 +177,83 @@ class _SpeechSheetState extends State<SpeechSheet> {
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  Text('Reading speed', style: theme.textTheme.titleMedium),
-                  Text(
-                    '${rate.toStringAsFixed(2)}×',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                ],
-              ),
-              Slider(
-                min: .5,
-                max: 2,
-                divisions: 15,
-                value: rate,
-                semanticFormatterCallback: (v) =>
-                    '${v.toStringAsFixed(1)} times',
+              const SizedBox(height: Space.lg),
+              _VoiceSlider(
+                label: 'Reading speed',
+                value: state.rate,
                 onChanged: awaiting
                     ? null
-                    : (v) => setState(() => _dragRate = v),
-                onChangeEnd: (v) async {
-                  await _run(() => widget.repository.configure(rate: v));
-                  if (mounted) setState(() => _dragRate = null);
-                },
+                    : (v) => _run(() => widget.repository.configure(rate: v)),
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.record_voice_over_outlined),
-                title: const Text('Voice'),
-                subtitle: Text(
-                  state.voices[state.voice] ??
-                      (state.voices.isEmpty
-                          ? 'Start listening to load voices'
-                          : 'System default'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                enabled: !awaiting && state.voices.isNotEmpty,
-                onTap: () async {
-                  final value = await _pick(
-                    context,
-                    'Voice',
-                    state.voices,
-                    state.voice,
-                  );
-                  if (mounted && value != null) {
-                    await _run(() => widget.repository.configure(voice: value));
-                  }
-                },
+              _VoiceSlider(
+                label: 'Pitch',
+                value: state.pitch,
+                onChanged: awaiting
+                    ? null
+                    : (v) => _run(() => widget.repository.configure(pitch: v)),
               ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.bedtime_outlined),
-                title: const Text('Sleep timer'),
-                subtitle: Text(
-                  state.minutes == 0 ? 'Off' : '${state.minutes} min',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                enabled: !awaiting,
-                onTap: () async {
-                  final value = await _pick(context, 'Sleep timer', {
-                    0: 'Off',
-                    for (final n in [5, 10, 15, 30, 45, 60, 90]) n: '$n min',
-                  }, state.minutes);
-                  if (mounted && value != null) {
-                    await _run(
-                      () => widget.repository.configure(minutes: value),
-                    );
-                  }
-                },
+              ActionTile(
+                icon: Icons.record_voice_over_outlined,
+                title: 'Voice',
+                subtitle:
+                    state.voices[state.voice] ??
+                    (state.voices.isEmpty
+                        ? 'Start listening to load voices'
+                        : 'System default'),
+                onTap: awaiting || state.voices.isEmpty
+                    ? null
+                    : () async {
+                        final value = await _pick(
+                          context,
+                          'Voice',
+                          state.voices,
+                          state.voice,
+                        );
+                        if (mounted && value != null) {
+                          await _run(
+                            () => widget.repository.configure(voice: value),
+                          );
+                        }
+                      },
+              ),
+              ActionTile(
+                icon: Icons.bedtime_outlined,
+                title: 'Sleep timer',
+                subtitle: state.minutes == 0 ? 'Off' : '${state.minutes} min',
+                onTap: awaiting
+                    ? null
+                    : () async {
+                        final value = await _pick(context, 'Sleep timer', {
+                          0: 'Off',
+                          for (final n in [5, 10, 15, 30, 45, 60, 90])
+                            n: '$n min',
+                        }, state.minutes);
+                        if (mounted && value != null) {
+                          await _run(
+                            () => widget.repository.configure(minutes: value),
+                          );
+                        }
+                      },
               ),
             ],
           ),
         );
       },
     ),
+  );
+
+  Widget _step(
+    String label,
+    IconData icon,
+    SpeechAction action,
+    bool enabled,
+  ) => IconButton(
+    tooltip: label,
+    icon: Icon(icon),
+    style: IconButton.styleFrom(minimumSize: const Size.square(Space.target)),
+    onPressed: enabled
+        ? () => _run(() => widget.repository.command(action))
+        : null,
   );
 
   Future<T?> _pick<T>(
@@ -253,31 +263,77 @@ class _SpeechSheetState extends State<SpeechSheet> {
     T current,
   ) {
     final keys = choices.keys.toList();
-    return showModalBottomSheet<T>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView.builder(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          shrinkWrap: true,
-          itemCount: keys.length + 1,
-          itemBuilder: (context, i) {
-            if (i == 0) {
-              return Text(title, style: Theme.of(context).textTheme.titleLarge);
-            }
-            final value = keys[i - 1];
-            return ListTile(
-              title: Text(choices[value]!),
-              selected: value == current,
-              trailing: value == current
-                  ? const Icon(Icons.check_rounded)
-                  : null,
-              onTap: () => Navigator.pop(context, value),
-            );
-          },
-        ),
+    return sheet<T>(
+      context,
+      ListView.builder(
+        padding: Space.sheet,
+        shrinkWrap: true,
+        itemCount: keys.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return Text(title, style: Theme.of(context).textTheme.titleLarge);
+          }
+          final value = keys[i - 1];
+          return ListTile(
+            title: Text(choices[value]!),
+            selected: value == current,
+            trailing: value == current ? const Icon(Icons.check_rounded) : null,
+            onTap: () => Navigator.pop(context, value),
+          );
+        },
       ),
+    );
+  }
+}
+
+class _VoiceSlider extends StatefulWidget {
+  const _VoiceSlider({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+  final String label;
+  final double value;
+  final Future<void> Function(double)? onChanged;
+
+  @override
+  State<_VoiceSlider> createState() => _VoiceSliderState();
+}
+
+class _VoiceSliderState extends State<_VoiceSlider> {
+  double? _drag;
+  @override
+  Widget build(BuildContext context) {
+    final value = _drag ?? widget.value;
+    final type = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Text(widget.label, style: type.titleMedium),
+            Text('${value.toStringAsFixed(1)}×', style: type.labelLarge),
+          ],
+        ),
+        Semantics(
+          label: widget.label,
+          child: Slider(
+            min: .5,
+            max: 2,
+            divisions: 15,
+            value: value,
+            semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} times',
+            onChanged: widget.onChanged == null
+                ? null
+                : (v) => setState(() => _drag = v),
+            onChangeEnd: (v) async {
+              await widget.onChanged?.call(v);
+              if (mounted) setState(() => _drag = null);
+            },
+          ),
+        ),
+      ],
     );
   }
 }

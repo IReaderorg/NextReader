@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/speech/data/android_speech.dart';
+import 'package:nextreader/features/speech/data/platform_speech.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 
 void main() {
@@ -19,10 +19,10 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       const chapter = Narration(title: 'River', text: 'A gentle current');
-      final service = AndroidSpeech();
+      final service = PlatformSpeech();
       await service.play(chapter);
       await service.command(SpeechAction.pause);
-      await service.configure(rate: 1.25, minutes: 15);
+      await service.configure(rate: 1.25, pitch: .9, minutes: 15);
       expect(calls.map((call) => call.method), ['start', 'pause', 'configure']);
       expect(calls[0].arguments, {
         'id': chapter.id,
@@ -30,16 +30,17 @@ void main() {
         'text': chapter.text,
       });
       expect(calls[1].arguments, isNull);
-      expect(calls[2].arguments, {'rate': 1.25, 'minutes': 15});
+      expect(calls[2].arguments, {'rate': 1.25, 'pitch': .9, 'minutes': 15});
     },
   );
 
   test('native events preserve progress and reject unknown status values', () {
-    final state = AndroidSpeech.decode({
+    final state = PlatformSpeech.decode({
       'phase': 'speaking',
       'id': '1',
       'progress': 1.2,
       'rate': 1.25,
+      'pitch': .9,
       'minutes': 15,
       'voices': {'custom.en': 'English'},
       'voice': 'custom.en',
@@ -47,11 +48,12 @@ void main() {
     expect(state.phase, SpeechPhase.speaking);
     expect(state.progress, 1);
     expect(state.rate, 1.25);
+    expect(state.pitch, .9);
     expect(state.minutes, 15);
     expect(state.voices['custom.en'], 'English');
     expect(state.voice, 'custom.en');
     expect(
-      AndroidSpeech.decode({'phase': 'unknown'}).phase,
+      PlatformSpeech.decode({'phase': 'unknown'}).phase,
       SpeechPhase.failed,
     );
   });

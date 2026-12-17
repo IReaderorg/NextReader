@@ -1,8 +1,15 @@
 package dev.nextreader.app.speech
 
 /** Single-owner session. All mutation happens on the service main looper. */
-internal class PlaybackSession(val chapter: Chapter) {
-    private val queue = SpeechQueue(chapter.text)
+internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
+    // The stored position never includes prose, a title, or a Dart-isolate-specific ID.
+    data class Bookmark(val key: String, val offset: Int)
+
+    private val key = "${chapter.title.hashCode()}:${chapter.text.length}:${chapter.text.hashCode()}"
+    private val queue = SpeechQueue(chapter.text, resume?.takeIf { it.key == key }?.offset ?: 0)
+    val bookmark get() = Bookmark(key, queue.offset)
+    val canPrevious get() = queue.canPrevious
+    val canNext get() = queue.canNext
     private var currentId: String? = null
     var ready: Boolean = false
     var playWhenReady = true
@@ -37,6 +44,12 @@ internal class PlaybackSession(val chapter: Chapter) {
         return true
     }
 
+    fun seek(forward: Boolean): Boolean {
+        if (!queue.seek(forward)) return false
+        currentId = null
+        return true
+    }
+
     fun active(id: String): Boolean = id == currentId
 
     fun mark(id: String, offset: Int): Boolean = queue.markRange(id, offset)
@@ -46,5 +59,7 @@ internal class PlaybackSession(val chapter: Chapter) {
         "id" to chapter.id,
         "title" to chapter.title,
         "progress" to progress,
+        "canPrevious" to canPrevious,
+        "canNext" to canNext,
     )
 }

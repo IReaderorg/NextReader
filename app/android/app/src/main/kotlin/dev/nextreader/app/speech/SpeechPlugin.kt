@@ -18,11 +18,13 @@ internal object SpeechHost {
     var events: EventChannel.EventSink? = null
 
     fun publish() {
+        if (events == null) return
         val state = service?.snapshot() ?: mapOf("phase" to if (error == null) "idle" else "failed")
         events?.success(state + mapOf(
             "error" to error,
             "voice" to options.voice,
             "rate" to options.rate.toDouble(),
+            "pitch" to options.pitch.toDouble(),
             "minutes" to options.minutes,
         ))
     }
@@ -55,6 +57,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
         if (SpeechHost.service == null) {
             SpeechHost.options = SpeechHost.options.copy(
                 rate = prefs.getFloat("rate", 1f),
+                pitch = prefs.getFloat("pitch", 1f),
                 voice = prefs.getString("voice", "") ?: "",
             )
         }
@@ -78,8 +81,10 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     SpeechHost.error = null
                     SpeechHost.pending = chapter
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
-                    context.startService(Intent(context, SpeechService::class.java))
+                    checkNotNull(context.startService(Intent(context, SpeechService::class.java)))
                 }
+                "previous" -> service?.seek(false)
+                "next" -> service?.seek(true)
                 "pause" -> service?.setPlaying(false)
                 "resume" -> service?.setPlaying(true)
                 "stop" -> {
@@ -90,7 +95,8 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     val previous = SpeechHost.options
                     val next = previous.update(args)
                     SpeechHost.options = next
-                    prefs.edit().putFloat("rate", next.rate).putString("voice", next.voice).apply()
+                    prefs.edit().putFloat("rate", next.rate).putFloat("pitch", next.pitch)
+                        .putString("voice", next.voice).apply()
                     service?.configure(previous, "minutes" in args)
                     SpeechHost.publish()
                 }

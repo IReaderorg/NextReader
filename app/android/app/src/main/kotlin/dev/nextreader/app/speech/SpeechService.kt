@@ -32,6 +32,19 @@ class SpeechService : MediaSessionService() {
     private var closed = false
     private var timerEnd = 0L
     private var lastRangeUpdate = 0L
+    private var lastSave = 0L
+    private val prefs by lazy { getSharedPreferences("narration", Context.MODE_PRIVATE) }
+
+    private fun savePosition() {
+        val position = playback?.bookmark ?: return
+        prefs.edit().putString("lastChapter", position.key)
+            .putInt("lastOffset", position.offset).apply()
+        lastSave = SystemClock.elapsedRealtime()
+    }
+
+    private val stalled = Runnable {
+        end("The speech engine stopped responding. Try a different voice.")
+    }
 
     private val timeout = Runnable { end("Android could not load a speech engine. Check your voice settings.") }
     private val timer = Runnable {
@@ -50,7 +63,7 @@ class SpeechService : MediaSessionService() {
         audio = SpeechAudio(this, ::interrupt) {
             if (focus.resumeOnGain()) setPlaying(true)
         }
-        player = SpeechPlayer(::setPlaying) { end() }
+        player = SpeechPlayer(::setPlaying, ::seek) { end() }
         val activity = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -71,9 +84,15 @@ class SpeechService : MediaSessionService() {
         val chapter = SpeechHost.pending ?: return super.onStartCommand(intent, flags, startId)
         SpeechHost.pending = null
         focus.userPaused()
+        savePosition()
         playback?.pause()
+        main.removeCallbacks(stalled)
         engine?.stop()
-        playback = PlaybackSession(chapter).apply { ready = initialized }
+        val saved = PlaybackSession.Bookmark(
+            prefs.getString("lastChapter", "") ?: "",
+            prefs.getInt("lastOffset", 0),
+        )
+        playback = PlaybackSession(chapter, saved).apply { ready = initialized }
         update()
         if (timerEnd == 0L) scheduleTimer()
         if (initialized) {
@@ -113,6 +132,7 @@ class SpeechService : MediaSessionService() {
             SpeechHost.options = SpeechHost.options.copy(voice = selected.name)
         }
         tts.setSpeechRate(SpeechHost.options.rate)
+        tts.setPitch(SpeechHost.options.pitch)
         initialized = true
         playback?.ready = true
         update()
@@ -122,7 +142,7 @@ class SpeechService : MediaSessionService() {
     internal fun configure(previous: SpeechOptions, resetTimer: Boolean) {
         val next = SpeechHost.options
         if (resetTimer) scheduleTimer()
-        if (!initialized || (previous.rate == next.rate && previous.voice == next.voice)) return
+        if (!initialized || previous.copy(minutes = next.minutes) == next) return
         val tts = engine ?: return
         val session = playback ?: return
         val resume = session.playWhenReady
@@ -136,7 +156,18 @@ class SpeechService : MediaSessionService() {
             }
         }
         tts.setSpeechRate(next.rate)
+        tts.setPitch(next.pitch)
         if (resume) session.resume()
+        update()
+        speak()
+    }
+
+    internal fun seek(forward: Boolean) {
+        val session = playback ?: return
+        if (!session.seek(forward)) return
+        main.removeCallbacks(stalled)
+        engine?.stop()
+        savePosition()
         update()
         speak()
     }
@@ -152,6 +183,8 @@ class SpeechService : MediaSessionService() {
         val session = playback ?: return
         focus.interrupt(transient, session.playWhenReady)
         session.pause()
+        main.removeCallbacks(stalled)
+        savePosition()
         engine?.stop()
         if (!transient) audio.abandon()
         update()
@@ -166,6 +199,8 @@ class SpeechService : MediaSessionService() {
             speak()
         } else {
             session.pause()
+            main.removeCallbacks(stalled)
+            savePosition()
             engine?.stop()
             audio.abandon()
             update()
@@ -184,6 +219,8 @@ class SpeechService : MediaSessionService() {
             end("Another app has audio focus. Try again when it finishes.")
             return
         }
+        main.removeCallbacks(stalled)
+        main.postDelayed(stalled, 180_000)
         if (tts.speak(part.text, TextToSpeech.QUEUE_FLUSH, null, part.id) != TextToSpeech.SUCCESS) {
             end("Android could not speak this text. Check the selected voice.")
         }
@@ -198,6 +235,7 @@ class SpeechService : MediaSessionService() {
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastRangeUpdate >= 500) {
                         lastRangeUpdate = now
+                        if (now - lastSave >= 15_000) savePosition()
                         SpeechHost.publish()
                     }
                 }
@@ -208,10 +246,12 @@ class SpeechService : MediaSessionService() {
             main.post {
                 val session = playback ?: return@post
                 if (!session.complete(id)) return@post
+                main.removeCallbacks(stalled)
                 if (session.phase == "idle") {
                     end()
                 } else {
-                    SpeechHost.publish()
+                    if (SystemClock.elapsedRealtime() - lastSave >= 15_000) savePosition()
+                    update()
                     speak()
                 }
             }
@@ -243,7 +283,9 @@ class SpeechService : MediaSessionService() {
     internal fun end(error: String? = null) {
         SpeechHost.error = error
         SpeechHost.options = SpeechHost.options.copy(minutes = 0)
+        savePosition()
         playback = null
+        main.removeCallbacks(stalled)
         main.removeCallbacks(timeout)
         main.removeCallbacks(timer)
         timerEnd = 0L
@@ -255,7 +297,9 @@ class SpeechService : MediaSessionService() {
 
     override fun onDestroy() {
         closed = true
+        savePosition()
         playback = null
+        SpeechHost.options = SpeechHost.options.copy(minutes = 0)
         unregisterReceiver(outputChange)
         main.removeCallbacksAndMessages(null)
         engine?.stop()

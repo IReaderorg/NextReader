@@ -20,14 +20,17 @@ internal data class SpeechOptions(
     val rate: Float = 1f,
     val voice: String = "",
     val minutes: Int = 0,
+    val pitch: Float = 1f,
 ) {
     fun update(args: Map<*, *>): SpeechOptions {
         val result = copy(
             rate = (args["rate"] as? Number)?.toFloat() ?: rate,
+            pitch = (args["pitch"] as? Number)?.toFloat() ?: pitch,
             voice = args["voice"] as? String ?: voice,
             minutes = args["minutes"] as? Int ?: minutes,
         )
-        require(result.rate in 0.5f..2f && result.minutes in 0..120 && result.voice.length <= 512)
+        require(result.rate in 0.5f..2f && result.pitch in 0.5f..2f)
+        require(result.minutes in 0..120 && result.voice.length <= 512)
         return result
     }
 }

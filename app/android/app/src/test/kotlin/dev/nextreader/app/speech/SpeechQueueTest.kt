@@ -40,4 +40,34 @@ class SpeechQueueTest {
         }
         assertEquals(text, spoken.toString())
     }
+
+    @Test
+    fun paragraphNavigationInvalidatesCallbacksAndSkipsBlankLines() {
+        val queue = SpeechQueue("First.\r\n\r\n   Second.\n Next.")
+        val first = queue.begin()
+        assertTrue(queue.canNext)
+        assertFalse(queue.canPrevious)
+        assertTrue(queue.seek(forward = true))
+        assertFalse(queue.complete(first.id))
+        assertEquals("Second.", queue.begin().text)
+        assertTrue(queue.canPrevious)
+        assertTrue(queue.seek(forward = true))
+        assertFalse(queue.canNext)
+        assertFalse(queue.seek(forward = true))
+        assertEquals("Next.", queue.begin().text)
+        assertTrue(queue.seek(forward = false))
+        assertEquals("Second.", queue.begin().text)
+    }
+
+    @Test
+    fun restoringBadOffsetsAndLateRangeCallbacksIsSafe() {
+        val queue = SpeechQueue("A🌲BC", 2)
+        val part = queue.begin()
+        assertEquals("🌲BC", part.text)
+        assertTrue(queue.markRange(part.id, 2))
+        assertFalse(queue.markRange(part.id, 0))
+        assertFalse(queue.markRange(part.id, 1))
+        assertEquals(3, queue.offset)
+        assertEquals("abc", SpeechQueue("abc", 31).begin().text)
+    }
 }
