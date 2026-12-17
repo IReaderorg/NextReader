@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/controls.dart' hide notify;
 
+import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
 import '../repositories.dart';
 import 'script_review.dart';
@@ -50,8 +51,10 @@ class _SourcesPageState extends State<SourcesPage> {
     final source = item.source;
     final action = await sheet<String>(
       context,
-      Builder(
-        builder: (dialog) => SingleChildScrollView(
+      sourceAccess(
+        sourceRegistry,
+        source.edition,
+        (dialog) => SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -173,6 +176,7 @@ class _SourcesPageState extends State<SourcesPage> {
       alignment: WrapAlignment.center,
       children: [
         addSource,
+        if (sourceRegistry.showAdult) const AdultAccessButton(),
         if (!discover)
           OutlinedButton.icon(
             icon: const Icon(Icons.dns_outlined),
@@ -202,16 +206,22 @@ class _SourcesPageState extends State<SourcesPage> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: discover
-                ? searchable.length > 1
-                      ? OutlinedButton.icon(
-                          onPressed: () => _open(searchable),
-                          icon: const Icon(Icons.search),
-                          label: const Text('Search all sources'),
-                        )
-                      : Text(
-                          'Browse by source',
-                          style: theme.textTheme.titleMedium,
-                        )
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (sourceRegistry.showAdult) const AdultAccessButton(),
+                      searchable.length > 1
+                          ? OutlinedButton.icon(
+                              onPressed: () => _open(searchable),
+                              icon: const Icon(Icons.search),
+                              label: const Text('Search all sources'),
+                            )
+                          : Text(
+                              'Browse by source',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                    ],
+                  )
                 : Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: add,

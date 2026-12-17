@@ -1,6 +1,7 @@
 import '../../bridge/local_verifier.dart';
 import '../../platform/display.dart';
 import '../../platform/secure_vault.dart';
+import '../sources/source_services.dart' show sourceRegistry;
 import 'data/device_auth.dart';
 import 'data/privacy_store.dart';
 import 'domain/app_lock.dart';
@@ -16,5 +17,6 @@ SecurityController createSecurity() {
     protect: DeviceDisplay.secureScreen,
     authenticate: device.authenticate,
     supportsDevice: device.supported,
+    restrictAdult: sourceRegistry.restrictAdult,
   );
 }

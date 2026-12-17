@@ -51,11 +51,16 @@ class SecurityControls extends StatelessWidget {
     SecurityController controller, {
     SecretKind? kind,
     bool? device,
+    _AdultAction? adult,
   }) => showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) =>
-        _CredentialDialog(owner: controller, kind: kind, device: device),
+    builder: (_) => _CredentialDialog(
+      owner: controller,
+      kind: kind,
+      device: device,
+      adult: adult,
+    ),
   );
 
   String _delay(BuildContext context, LockDelay value) {
@@ -188,6 +193,22 @@ class SecurityControls extends StatelessWidget {
                   ? null
                   : (value) => _save(context, controller.setScreen(value)),
             ),
+            if (profile.protected)
+              SwitchListTile.adaptive(
+                secondary: const Icon(Icons.eighteen_up_rating_outlined),
+                title: Text(l.adultContentLock),
+                subtitle: Text(l.requireAuthenticationForAdultSources),
+                value: profile.adultLock,
+                onChanged: saving
+                    ? null
+                    : (value) => _change(
+                        context,
+                        controller,
+                        adult: value
+                            ? _AdultAction.enable
+                            : _AdultAction.disable,
+                      ),
+              ),
             SwitchListTile.adaptive(
               secondary: const Icon(Icons.blur_on_outlined),
               title: Text(l.hideContent),
@@ -210,15 +231,47 @@ class SecurityControls extends StatelessWidget {
   }
 }
 
+enum _AdultAction { enable, disable, unlock }
+
+class AdultAccessButton extends StatelessWidget {
+  const AdultAccessButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = SecurityScope.maybeOf(context);
+    if (owner == null || !owner.ready || !owner.profile.adultLock) {
+      return const SizedBox.shrink();
+    }
+    final locked = owner.session.adultLocked;
+    final l = context.l10n;
+    return OutlinedButton.icon(
+      icon: Icon(locked ? Icons.lock_open_outlined : Icons.lock_outline),
+      label: Text(locked ? '${l.unlockApp} · 18+' : l.adultContentLock),
+      onPressed: owner.busy
+          ? null
+          : locked
+          ? () => showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) =>
+                  _CredentialDialog(owner: owner, adult: _AdultAction.unlock),
+            )
+          : owner.lockAdult,
+    );
+  }
+}
+
 class _CredentialDialog extends StatefulWidget {
   const _CredentialDialog({
     required this.owner,
-    required this.kind,
-    required this.device,
+    this.kind,
+    this.device,
+    this.adult,
   });
   final SecurityController owner;
   final SecretKind? kind;
   final bool? device;
+  final _AdultAction? adult;
   @override
   State<_CredentialDialog> createState() => _CredentialDialogState();
 }
@@ -230,7 +283,8 @@ class _CredentialDialogState extends State<_CredentialDialog> {
   bool saving = false;
   String? error;
   int? generation;
-  bool get disable => widget.kind == null && widget.device == null;
+  bool get disable =>
+      widget.kind == null && widget.device == null && widget.adult == null;
 
   @override
   void didChangeDependencies() {
@@ -286,6 +340,12 @@ class _CredentialDialogState extends State<_CredentialDialog> {
       await owner.run(() async {
         if (kind != null) {
           await lock.setSecret(kind, change, current: code);
+        } else if (widget.adult case final adult?) {
+          if (adult == _AdultAction.unlock) {
+            await lock.unlockAdult(code);
+          } else {
+            await lock.setAdultLock(adult == _AdultAction.enable, code);
+          }
         } else if (widget.device case final enabled?) {
           await lock.setDeviceUnlock(
             enabled,
@@ -318,7 +378,9 @@ class _CredentialDialogState extends State<_CredentialDialog> {
       child: AlertDialog(
         scrollable: true,
         title: Text(
-          kind == null
+          widget.adult != null
+              ? l.adultContentLock
+              : kind == null
               ? l.authenticateToConfirmChange
               : kind == SecretKind.pin
               ? l.usePin
@@ -370,7 +432,13 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           ),
           FilledButton(
             onPressed: saving ? null : _submit,
-            child: Text(disable ? l.disable : l.save),
+            child: Text(
+              widget.adult == _AdultAction.unlock
+                  ? l.unlockApp
+                  : disable
+                  ? l.disable
+                  : l.save,
+            ),
           ),
         ],
       ),

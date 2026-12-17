@@ -17,12 +17,14 @@ final class PrivacyStore implements PrivacyRepository {
     if (value is! Map<String, dynamic> || value['version'] != 1) throw invalid;
     final device = value['device'];
     final covers = value['covers'];
+    final adult = value.containsKey('adultLock') ? value['adultLock'] : false;
     final secure = value['secure'];
     final timeout = LockDelay.values
         .where((d) => d.name == value['timeout'])
         .firstOrNull;
     if (device is! bool ||
         covers is! bool ||
+        adult is! bool ||
         secure is! bool ||
         timeout == null) {
       throw invalid;
@@ -31,7 +33,7 @@ final class PrivacyStore implements PrivacyRepository {
     final hash = value['verifier'];
     LocalCredential? credential;
     if (kind == 'off') {
-      if (hash != null || device) throw invalid;
+      if (hash != null || device || adult) throw invalid;
     } else {
       final type = SecretKind.values.where((t) => t.name == kind).firstOrNull;
       if (type == null ||
@@ -45,6 +47,7 @@ final class PrivacyStore implements PrivacyRepository {
     return PrivacyProfile(
       credential: credential,
       deviceUnlock: device,
+      adultLock: adult,
       hideCovers: covers,
       secureScreen: secure,
       delay: timeout,
@@ -60,6 +63,7 @@ final class PrivacyStore implements PrivacyRepository {
       'verifier': profile.credential?.verifier,
       'timeout': profile.delay.name,
       'device': profile.deviceUnlock,
+      'adultLock': profile.adultLock,
       'covers': profile.hideCovers,
       'secure': profile.secureScreen,
     }),

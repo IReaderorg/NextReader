@@ -41,18 +41,36 @@ final class PrivacyProfile {
     this.deviceUnlock = false,
     this.hideCovers = false,
     this.secureScreen = false,
+    this.adultLock = false,
   });
   final LocalCredential? credential;
   final LockDelay delay;
   final bool deviceUnlock;
   final bool hideCovers;
   final bool secureScreen;
+  final bool adultLock;
   bool get protected => credential != null;
   PrivacyProfile withCredential(LocalCredential? next) => PrivacyProfile(
     credential: next,
     delay: delay,
     hideCovers: hideCovers,
     secureScreen: secureScreen,
+    adultLock: next != null && adultLock,
+  );
+
+  PrivacyProfile _changed({
+    LockDelay? delay,
+    bool? deviceUnlock,
+    bool? hideCovers,
+    bool? secureScreen,
+    bool? adultLock,
+  }) => PrivacyProfile(
+    credential: credential,
+    deviceUnlock: deviceUnlock ?? this.deviceUnlock,
+    delay: delay ?? this.delay,
+    hideCovers: hideCovers ?? this.hideCovers,
+    secureScreen: secureScreen ?? this.secureScreen,
+    adultLock: adultLock ?? this.adultLock,
   );
 }
 
@@ -86,6 +104,8 @@ final class AppLock {
   bool get locked => _locked;
   int _revision = 0;
   bool _busy = false;
+  bool _adultOpen = false;
+  bool get adultLocked => ready && profile.adultLock && !_adultOpen;
   int _attempts = 0;
   Duration? _retry;
   Duration? _left;
@@ -118,6 +138,7 @@ final class AppLock {
   void background() {
     if (_left != null) return;
     _left = _clock();
+    _adultOpen = false;
     _revision++;
     if (ready && profile.protected && profile.delay == LockDelay.immediate) {
       _locked = true;
@@ -135,6 +156,7 @@ final class AppLock {
   void lockNow() {
     if (ready && profile.protected) {
       _locked = true;
+      _adultOpen = false;
       _revision++;
     }
   }
@@ -201,18 +223,30 @@ final class AppLock {
     if (enabled && !await prompt()) {
       throw const LockFailure('Device authentication did not finish.');
     }
-    final p = profile;
-    await _commit(
-      PrivacyProfile(
-        credential: p.credential,
-        deviceUnlock: enabled,
-        delay: p.delay,
-        hideCovers: p.hideCovers,
-        secureScreen: p.secureScreen,
-      ),
-      revision,
-    );
+    await _commit(profile._changed(deviceUnlock: enabled), revision);
   });
+
+  Future<void> setAdultLock(bool enabled, String current) =>
+      _exclusive(() async {
+        final revision = _revision;
+        await _confirm(current);
+        if (!profile.protected) {
+          throw const LockFailure('Set a PIN or password first.');
+        }
+        await _commit(profile._changed(adultLock: enabled), revision);
+      });
+
+  Future<void> unlockAdult(String current) => _exclusive(() async {
+    final revision = _revision;
+    await _confirm(current);
+    _requireOpen();
+    if (_revision != revision || !profile.adultLock) {
+      throw const LockFailure('Please try again.');
+    }
+    _adultOpen = true;
+  });
+
+  void lockAdult() => _adultOpen = false;
 
   void _requireOpen() {
     if (!ready || locked || _left != null) {
@@ -231,6 +265,10 @@ final class AppLock {
     _requireOpen();
     if (_revision != revision) throw const LockFailure('Please try again.');
     await _repository.save(next);
+    if (next.credential != profile.credential ||
+        next.adultLock != profile.adultLock) {
+      _adultOpen = false;
+    }
     _profile = next;
     if (revision != _revision && next.protected) _locked = true;
     if (!next.protected) _locked = false;
@@ -262,14 +300,11 @@ final class AppLock {
     LockDelay? delay,
   }) => _exclusive(() async {
     _requireOpen();
-    final p = profile;
     await _commit(
-      PrivacyProfile(
-        credential: p.credential,
-        deviceUnlock: p.deviceUnlock,
-        delay: delay ?? p.delay,
-        hideCovers: hideCovers ?? p.hideCovers,
-        secureScreen: secureScreen ?? p.secureScreen,
+      profile._changed(
+        delay: delay,
+        hideCovers: hideCovers,
+        secureScreen: secureScreen,
       ),
       _revision,
     );

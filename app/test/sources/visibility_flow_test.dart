@@ -15,9 +15,73 @@ import 'package:nextreader/settings.dart';
 import 'install_script_test.dart' show Cache;
 import 'orders_test.dart' show OrderedShelf;
 import 'registry.dart' show MemoryStore;
-import 'visibility_case.dart' show flagged, repository;
+
+import 'package:nextreader/features/sources/presentation/details_page.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+
+import 'visibility_case.dart' show flagged, repository, marked;
+
+class _Online extends OrderedShelf {
+  @override
+  Future<BookDetails> details(Source source, RemoteBook book) async => (
+    book: book,
+    summary: 'Details',
+    chapters: [(title: 'Chapter one', url: source.base.resolve('ch1'))],
+  );
+  @override
+  Future<String> read(Source source, RemoteChapter chapter) async =>
+      'Chapter contents';
+}
 
 void main() {
+  testWidgets(
+    'a live chapter and the book beneath it are hidden when access ends',
+    (tester) async {
+      final registry = SourceRegistry(MemoryStore());
+      await registry.setShowAdult(true);
+      await registry.install([marked], repository);
+      final service = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        _Online(),
+        QueuePreferences(null),
+      );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: service,
+          child: MaterialApp(
+            home: DetailsPage(
+              match: (
+                source: marked,
+                book: (
+                  title: 'Marked title',
+                  author: 'Author',
+                  url: marked.base.resolve('one'),
+                ),
+              ),
+              onSave: (_, _, _) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Marked title'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chapter one'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chapter one'), findsOneWidget);
+      expect(find.byTooltip('Next chapter'), findsOneWidget);
+      registry.restrictAdult(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Chapter one'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Marked title'), findsNothing);
+      expect(find.text('Adult Content Lock'), findsOneWidget);
+    },
+  );
   testWidgets(
     'the privacy control filters repository results without fetching hidden extensions',
     (tester) async {
@@ -101,6 +165,19 @@ void main() {
       await select('Index');
       expect(find.text(flagged.name), findsOneWidget);
       expect(find.textContaining('18+'), findsOneWidget);
+      registry.restrictAdult(true);
+      await tester.pumpAndSettle();
+      expect(find.text(flagged.name), findsNothing);
+      expect(find.textContaining('18+'), findsOneWidget);
+      registry.restrictAdult(false);
+      await tester.pumpAndSettle();
+      expect(find.text(flagged.name), findsOneWidget);
+      await select(flagged.name);
+      await select('Review extension');
+      expect(find.text(flagged.name), findsOneWidget);
+      registry.restrictAdult(true);
+      await tester.pumpAndSettle();
+      expect(find.text(flagged.name), findsNothing);
       expect(cache.requests, 0);
     },
   );

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 
+import '../../security/presentation/security_controls.dart';
 import '../domain/source.dart';
 import '../domain/install_script.dart';
 import 'script_review.dart';
@@ -29,7 +30,6 @@ class _AddSourcePageState extends State<AddSourcePage> {
     (Object _) => false,
   );
   Preview? _preview;
-  bool _hidden = false;
   final _selection = <String>{};
   bool _busy = false;
   String? _error;
@@ -48,10 +48,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
 
   void _select(Preview result) {
     final visible = installer.registry.visible(result.batch);
-    _preview = (batch: visible, origin: result.origin);
-    _hidden =
-        visible.sources.length < result.batch.sources.length ||
-        visible.extensions.length < result.batch.extensions.length;
+    _preview = result;
     _selection.clear();
     if (visible.sources.length == 1) {
       _selection.add(visible.sources.single.id);
@@ -116,8 +113,26 @@ class _AddSourcePageState extends State<AddSourcePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final preview = _preview;
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: installer.registry.changes,
+    builder: _content,
+  );
+
+  Widget _content(BuildContext context, AsyncSnapshot<void> _) {
+    final input = _preview;
+    final Preview? preview = input == null
+        ? null
+        : (
+            batch: installer.registry.visible(input.batch),
+            origin: input.origin,
+          );
+    final hidden =
+        input != null &&
+        preview != null &&
+        (preview.batch.sources.length < input.batch.sources.length ||
+            preview.batch.extensions.length < input.batch.extensions.length);
+    final canInstall =
+        preview?.batch.sources.any((s) => _selection.contains(s.id)) ?? false;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -189,7 +204,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: Space.sm),
-                    if (_hidden)
+                    if (hidden && installer.registry.showAdult)
+                      const AdultAccessButton(),
+                    if (hidden)
                       const Text(
                         '18+ sources are hidden. You can change this in Security & Privacy.',
                       ),
@@ -211,7 +228,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
                         _choice(source),
                       const SizedBox(height: Space.lg),
                       FilledButton(
-                        onPressed: _selection.isEmpty || _busy
+                        onPressed: !canInstall || _busy
                             ? null
                             : () => _install(preview),
                         child: const Text('Install'),

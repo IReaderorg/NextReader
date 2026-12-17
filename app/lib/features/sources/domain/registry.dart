@@ -31,14 +31,34 @@ class SourceRegistry {
   List<InstalledSource> get entries => _entries;
   bool _showAdult = false;
   bool get showAdult => _showAdult;
+  bool _restricted = false;
+  bool get _visible => showAdult && !_restricted;
+
+  void restrictAdult(bool restricted) {
+    if (_restricted == restricted) return;
+    _restricted = restricted;
+    _republish();
+  }
+
+  void _republish() {
+    _publish([
+      for (final entry in _all)
+        if (entry.source.edition?.adult == true)
+          InstalledSource(entry.source, entry.repository, entry.enabled)
+        else
+          entry,
+    ]);
+    _changes.add(null);
+  }
+
   Set<String> get scriptDigests => {
     for (final entry in _all)
       if (entry.source.script case final script?) script.sha256,
   };
 
-  bool allows(ExtensionListing? entry) => showAdult || entry?.adult != true;
+  bool allows(ExtensionListing? entry) => _visible || entry?.adult != true;
 
-  SourceBatch visible(SourceBatch batch) => showAdult
+  SourceBatch visible(SourceBatch batch) => _visible
       ? batch
       : (
           sources: batch.sources
@@ -67,14 +87,7 @@ class SourceRegistry {
         await prefs.saveShowAdult(value);
       }
       _showAdult = value;
-      _publish([
-        for (final entry in _all)
-          if (entry.source.edition?.adult == true)
-            InstalledSource(entry.source, entry.repository, entry.enabled)
-          else
-            entry,
-      ]);
-      _changes.add(null);
+      _republish();
     } finally {
       _writing = false;
     }

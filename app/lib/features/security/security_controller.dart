@@ -8,8 +8,10 @@ class SecurityController extends ChangeNotifier {
     required this.protect,
     required this.authenticate,
     required this.supportsDevice,
+    this.restrictAdult,
   });
   final AppLock session;
+  final void Function(bool)? restrictAdult;
   final Future<bool> Function(bool) protect;
   final Future<bool> Function(String) authenticate;
   final Future<bool> Function() supportsDevice;
@@ -33,7 +35,9 @@ class SecurityController extends ChangeNotifier {
   }
 
   void _emit() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    restrictAdult?.call(!ready || session.adultLocked);
+    notifyListeners();
   }
 
   Future<void> load({bool acceptMissingProtection = false}) async {
@@ -63,6 +67,11 @@ class SecurityController extends ChangeNotifier {
   void resume() {
     session.resume();
     obscured = false;
+    _emit();
+  }
+
+  void lockAdult() {
+    session.lockAdult();
     _emit();
   }
 

@@ -9,6 +9,8 @@ import 'package:nextreader/features/security/presentation/privacy_gate.dart';
 import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
 import 'package:nextreader/settings.dart';
 
+import 'package:nextreader/features/security/presentation/security_controls.dart';
+
 import 'session_case.dart' show TestVerifier, TestVault;
 
 final class _Library extends PreviewLibrary {
@@ -20,16 +22,20 @@ final class _Library extends PreviewLibrary {
   }
 }
 
-SecurityController _controller(TestVault store, List<bool> requests) =>
-    SecurityController(
-      AppLock(store, TestVerifier()),
-      protect: (on) async {
-        requests.add(on);
-        return true;
-      },
-      authenticate: (_) async => true,
-      supportsDevice: () async => true,
-    );
+SecurityController _controller(
+  TestVault store,
+  List<bool> requests, {
+  void Function(bool)? restrictAdult,
+}) => SecurityController(
+  AppLock(store, TestVerifier()),
+  restrictAdult: restrictAdult,
+  protect: (on) async {
+    requests.add(on);
+    return true;
+  },
+  authenticate: (_) async => true,
+  supportsDevice: () async => true,
+);
 
 void main() {
   testWidgets(
@@ -87,7 +93,12 @@ void main() {
       addTearDown(tester.view.reset);
       final store = TestVault();
       final requests = <bool>[];
-      final controller = _controller(store, requests);
+      final restricted = <bool>[];
+      final controller = _controller(
+        store,
+        requests,
+        restrictAdult: restricted.add,
+      );
       final settings = ReadingPreferences(null);
       addTearDown(controller.dispose);
       addTearDown(settings.dispose);
@@ -97,9 +108,14 @@ void main() {
               PrivacyGate(controller: controller, child: child!),
           home: Builder(
             builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => showPrivacyPreferences(context, settings),
-                child: const Text('Open'),
+              body: Column(
+                children: [
+                  const AdultAccessButton(),
+                  TextButton(
+                    onPressed: () => showPrivacyPreferences(context, settings),
+                    child: const Text('Open'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -122,6 +138,23 @@ void main() {
       await tester.pumpAndSettle();
       await select('Save');
       expect(store.saved.protected, isTrue);
+      await select('Adult Content Lock');
+      await tester.enterText(find.byType(TextField), '5643');
+      await select('Save');
+      expect(store.saved.adultLock, isTrue);
+      expect(restricted.last, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await select('Unlock · 18+');
+      await tester.enterText(find.byType(TextField), '0000');
+      await select('Unlock');
+      expect(restricted.last, isTrue);
+      await tester.enterText(find.byType(TextField), '5643');
+      await select('Unlock');
+      expect(restricted.last, isFalse);
+      await select('Adult Content Lock');
+      expect(restricted.last, isTrue);
+      await select('Open');
       await select('Secure Screen');
       expect(requests.last, isTrue);
       await select('Hide Content');
@@ -131,6 +164,7 @@ void main() {
       await tester.pumpAndSettle();
       await select('Disable');
       expect(store.saved.protected, isFalse);
+      expect(restricted.last, isFalse);
       expect(store.saved.secureScreen, isTrue);
       expect(tester.takeException(), isNull);
     },

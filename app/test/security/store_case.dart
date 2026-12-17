@@ -25,6 +25,7 @@ Future<void> main() async {
     const PrivacyProfile(
       credential: pin,
       deviceUnlock: true,
+      adultLock: true,
       hideCovers: true,
       secureScreen: true,
       delay: LockDelay.five,
@@ -34,13 +35,19 @@ Future<void> main() async {
   check(
     read.credential == pin &&
         read.deviceUnlock &&
+        read.adultLock &&
         read.hideCovers &&
         read.secureScreen &&
         read.delay == LockDelay.five,
     'restore all fields',
   );
   final saved = jsonDecode(box.raw!) as Map<String, dynamic>;
+  final legacy = {...saved}..remove('adultLock');
+  box.raw = jsonEncode(legacy);
+  check(!(await store.load()).adultLock, 'compatible with pre-lock profiles');
   for (final corrupted in [
+    jsonEncode({...saved, 'adultLock': 'false'}),
+    jsonEncode({...saved, 'adultLock': null}),
     '{',
     '{}',
     'null',

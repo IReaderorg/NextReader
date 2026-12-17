@@ -7,7 +7,6 @@ import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
-import '../source_services.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
 
@@ -56,7 +55,13 @@ class _DetailsPageState extends State<DetailsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => sourceAccess(
+    DownloadScope.of(context).registry,
+    widget.match.source.edition,
+    _content,
+  );
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.match.source.name)),
     body: SourceBody(
       child: FutureBuilder<BookDetails>(
@@ -228,14 +233,21 @@ class _LiveChapterState extends State<_LiveChapter> {
   late int _index = widget.start;
   late Future<String> _text = _read();
   Future<String> _read() =>
-      catalog.read(widget.source, widget.chapters[_index]);
+      DownloadScope.of(context).catalog
+          .read(widget.source, widget.chapters[_index]);
   void _jump(int index) => setState(() {
     _index = index;
     _text = _read();
   });
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => sourceAccess(
+    DownloadScope.of(context).registry,
+    widget.source.edition,
+    _content,
+  );
+
+  Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.chapters[_index].title)),
     body: SafeArea(
       child: FutureBuilder<String>(

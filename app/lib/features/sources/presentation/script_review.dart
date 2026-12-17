@@ -16,11 +16,15 @@ Future<bool> reviewExtension(
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => _ReviewPage(
-          listing: listing,
-          repository: repository,
-          installer: installer,
-          permissionsOnly: permissionsOnly,
+        builder: (_) => sourceAccess(
+          installer.registry,
+          listing,
+          (_) => _ReviewPage(
+            listing: listing,
+            repository: repository,
+            installer: installer,
+            permissionsOnly: permissionsOnly,
+          ),
         ),
       ),
     ) ??

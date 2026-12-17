@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 
+import '../../../l10n/app_strings.dart';
+import '../../security/presentation/security_controls.dart';
+import '../domain/registry.dart';
 import '../domain/source.dart';
 
 export 'package:nextreader/design/controls.dart' show notify;
@@ -17,6 +20,42 @@ String sourceSubtitle(Source source) => [
   'v${source.versionLabel}',
   if (source.edition?.adult == true) '18+',
 ].join(' · ');
+
+/// A page may outlive the authorization that populated it. Check again when
+/// privacy changes, including while a second route covers this one.
+Widget sourceAccess(
+  SourceRegistry registry,
+  ExtensionListing? edition,
+  WidgetBuilder build,
+) {
+  if (edition?.adult != true) return Builder(builder: build);
+  return StreamBuilder<void>(
+    stream: registry.changes,
+    builder: (context, _) =>
+        registry.allows(edition) ? build(context) : const ClosedSource(),
+  );
+}
+
+class ClosedSource extends StatelessWidget {
+  const ClosedSource({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(context.l10n.adultContentLock)),
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SourceMessage(
+            context.l10n.requireAuthenticationForAdultSources,
+            icon: Icons.lock_outline,
+          ),
+          const AdultAccessButton(),
+        ],
+      ),
+    ),
+  );
+}
 
 class SourceMessage extends StatelessWidget {
   const SourceMessage(

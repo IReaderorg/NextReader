@@ -58,12 +58,25 @@ Future<void> main() async {
   );
   await lock.setSecret(SecretKind.pin, '4567');
   check(!lock.locked && lock.profile.protected, 'setup keeps session');
+  await lock.setAdultLock(true, '4567');
+  check(lock.adultLocked, 'lock restricted sources immediately');
+  await lock.unlockAdult('4567');
+  check(!lock.adultLocked, 'open for this session only');
   final next = create();
   await next.open();
   check(next.locked, 'lock on fresh launch');
   check(!await next.unlock('0000') && next.locked, 'reject wrong PIN');
   check(await next.unlock('4567') && !next.locked, 'unlock with PIN');
+  check(next.adultLocked, 'app authentication is separate');
   bool denied = false;
+  try {
+    await next.setAdultLock(false, '1234');
+  } on LockFailure {
+    denied = true;
+  }
+  check(denied && next.adultLocked, 'current PIN required to disable');
+  await next.unlockAdult('4567');
+  denied = false;
   try {
     await next.setSecret(SecretKind.password, 'changed');
   } on LockFailure {
@@ -71,6 +84,7 @@ Future<void> main() async {
   }
   check(denied, 'changing a credential requires reauthentication');
   await next.setSecret(SecretKind.password, 'changed', current: '4567');
+  check(next.adultLocked, 'changed credential invalidates grants');
   next.background();
   next.resume();
   check(next.locked, 'immediate relock');
@@ -83,10 +97,29 @@ Future<void> main() async {
   verifier.reply = null;
   check(await next.unlock('changed'), 'password accepted');
   await next.changePrivacy(hideCovers: true, delay: LockDelay.minute);
+  await next.unlockAdult('changed');
   next.background();
   elapsed += const Duration(seconds: 50);
   next.resume();
-  check(!next.locked, 'short return');
+  check(
+    !next.locked && next.adultLocked,
+    'short return requires reauthorization of adult sources',
+  );
+  verifier.reply = Completer<bool>();
+  final stale = next.unlockAdult('changed');
+  next.background();
+  next.resume();
+  verifier.reply!.complete(true);
+  denied = false;
+  try {
+    await stale;
+  } on LockFailure {
+    denied = true;
+  }
+  verifier.reply = null;
+  check(denied && next.adultLocked, 'stale verification');
+  await next.setDeviceUnlock(true, 'changed', () async => true);
+  check(next.profile.adultLock, 'unrelated preferences preserve policy');
   next.background();
   elapsed += const Duration(minutes: 1);
   next.resume();
@@ -115,7 +148,10 @@ Future<void> main() async {
   final off = create();
   await off.open();
   check(
-    !off.locked && off.profile.hideCovers && !off.profile.protected,
+    !off.locked &&
+        off.profile.hideCovers &&
+        !off.profile.protected &&
+        !off.profile.adultLock,
     'disable leaves unrelated settings intact',
   );
 }

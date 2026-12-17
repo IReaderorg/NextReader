@@ -49,7 +49,30 @@ Future<void> main() async {
     'enabled preview',
   );
   await registry.install([marked], repository);
-  final entry = registry.find(marked.id)!;
+  var entry = registry.find(marked.id)!;
+  registry.restrictAdult(true);
+  check(
+    registry.showAdult &&
+        registry.entries.isEmpty &&
+        registry.visible(batch).extensions.isEmpty,
+    'locked without changing preferences',
+  );
+  denied = false;
+  try {
+    await registry.install([marked], repository);
+  } on SourceFailure {
+    denied = true;
+  }
+  check(
+    denied && registry.scriptDigests.contains(marked.script!.sha256),
+    'locked blocks activation and preserves file',
+  );
+  registry.restrictAdult(false);
+  check(
+    !identical(entry, registry.find(marked.id)),
+    'new grant invalidates in-flight work',
+  );
+  entry = registry.find(marked.id)!;
   await registry.setShowAdult(false);
   check(
     registry.entries.isEmpty && registry.find(marked.id) == null,

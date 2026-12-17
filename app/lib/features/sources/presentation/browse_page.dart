@@ -163,6 +163,10 @@ class _BrowsePageState extends State<BrowsePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_expired &&
+        widget.sources.any((s) => !_downloads.registry.allows(s.edition))) {
+      return const ClosedSource();
+    }
     final strings = context.l10n;
     final settings = ReadingScope.maybeOf(context);
     final layout =
