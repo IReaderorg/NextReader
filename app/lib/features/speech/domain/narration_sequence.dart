@@ -18,6 +18,9 @@ class NarrationSequence {
   String? _origin;
   String? _current;
   String? _queued;
+  String? _switching;
+  bool _automatic = false;
+  bool get automatic => _automatic;
   int _offset = 0;
   int _generation = 0;
 
@@ -33,22 +36,100 @@ class NarrationSequence {
       (selected == _origin || selected == _current || selected == playing) &&
       (playing == _current || playing == _queued);
 
+  /// The cursor advances only on a confirmed native transition, never on a
+  /// speculative load. A new reader anchored to the playing chapter starts at 0.
+  int offsetFor(String selected, String? playing) {
+    if (selected == playing ||
+        selected != _origin ||
+        !owns(selected, playing)) {
+      return 0;
+    }
+    return _offset + (playing == _queued ? 1 : 0);
+  }
+
   Future<void> enable(
     String id,
     NarrationLoader load, {
     SpeechState? current,
+    String? origin,
+    int offset = 0,
+    bool automatic = true,
   }) async {
     if (_subscription != null) await disable();
-    _origin = _current = id;
-    _latest = current;
-    _load = load;
+    _bind(origin ?? id, id, offset, load, automatic, current);
+    if (automatic) await _prepare();
+  }
+
+  void _bind(
+    String origin,
+    String current,
+    int offset,
+    NarrationLoader load,
+    bool automatic,
+    SpeechState? state,
+  ) {
+    _origin = origin;
+    _current = current;
+    _offset = offset;
+    _automatic = automatic;
+    _load = automatic ? load : null;
+    _latest = state;
     _subscription = _transitions.listen(
       _onPlayback,
       onDone: _reset,
       onError: (Object _) => _reset(),
     );
-    await _prepare();
   }
+
+  /// Fetch on demand without disturbing active audio, then let the platform
+  /// compare the original ID and switch without resetting pause or sleep.
+  Future<bool> jump({
+    required String origin,
+    required String after,
+    required int direction,
+    required NarrationLoader load,
+    required bool Function(int) available,
+    required bool automatic,
+    required bool Function() active,
+  }) async {
+    if (direction.abs() != 1 || _switching != null || !active()) return false;
+    final offset = offsetFor(origin, after) + direction;
+    if (!available(offset)) return false;
+    final request = _generation;
+    Narration? target;
+    try {
+      target = await load(offset);
+    } catch (_) {
+      return false;
+    }
+    if (!active() ||
+        request != _generation ||
+        _switching != null ||
+        !available(offset) ||
+        target == null ||
+        !_valid(target, after)) {
+      return false;
+    }
+    _switching = target.id;
+    try {
+      if (!await _repository.switchChapter(after, target) ||
+          _switching != target.id) {
+        return false;
+      }
+      final received = _latest?.chapterId == target.id ? _latest : null;
+      _reset();
+      _bind(origin, target.id, offset, load, automatic, received);
+      if (automatic) unawaited(_prepare());
+      return true;
+    } finally {
+      _switching = null;
+    }
+  }
+
+  bool _valid(Narration chapter, String after) =>
+      chapter.text.length <= 2000000 &&
+      chapter.text.trim().isNotEmpty &&
+      chapter.id != after;
 
   Future<void> disable() async {
     final id = _current;
@@ -66,12 +147,13 @@ class NarrationSequence {
       return;
     }
     _latest = state;
-    if (id == _current) return;
+    if (id == _current || id == _switching) return;
     if (id != _queued) {
       _reset();
       return;
     }
     _current = id;
+    _offset++;
     _queued = null;
     unawaited(_prepare());
   }
@@ -80,16 +162,14 @@ class NarrationSequence {
     final generation = ++_generation;
     final id = _current!;
     try {
-      final chapter = await _load!(++_offset);
+      final chapter = await _load!(_offset + 1);
       if (generation != _generation) return;
       if (chapter == null) {
         _lastChapter = true;
         _load = null;
         return;
       }
-      if (chapter.text.length > 2000000 ||
-          chapter.text.trim().isEmpty ||
-          chapter.id == id) {
+      if (!_valid(chapter, id)) {
         throw const FormatException('Invalid next chapter');
       }
       _queued = chapter.id;
@@ -108,7 +188,8 @@ class NarrationSequence {
     _generation++;
     unawaited(_subscription?.cancel());
     _subscription = null;
-    _current = _queued = _origin = null;
+    _current = _queued = _origin = _switching = null;
+    _automatic = false;
     _latest = null;
     _load = null;
     _offset = 0;

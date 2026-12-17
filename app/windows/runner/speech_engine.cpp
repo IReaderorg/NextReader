@@ -86,6 +86,14 @@ class SpeechEngine::Impl {
     Begin(std::move(chapter), false);
   }
 
+  bool SwitchChapter(const std::string& after_id, SpeechChapter chapter) {
+    if (!session_ || state_.chapter_id != after_id || chapter.id == after_id) return false;
+    auto prepared = Prepare(std::move(chapter.id), std::move(chapter.title), chapter.text, false);
+    queued_.reset();
+    Begin(std::move(prepared), true);
+    return true;
+  }
+
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter) {
     if (!session_ || state_.chapter_id != after_id) return;
     if (!chapter) {
@@ -493,6 +501,9 @@ void SpeechEngine::Listen() { impl_->Listen(); }
 void SpeechEngine::ClearResume() { impl_->ClearResume(); }
 void SpeechEngine::Start(std::string id, std::string title, const std::string& text) {
   impl_->Start(std::move(id), std::move(title), text);
+}
+bool SpeechEngine::SwitchChapter(const std::string& after_id, SpeechChapter chapter) {
+  return impl_->SwitchChapter(after_id, std::move(chapter));
 }
 void SpeechEngine::Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter) {
   impl_->Enqueue(after_id, std::move(chapter));

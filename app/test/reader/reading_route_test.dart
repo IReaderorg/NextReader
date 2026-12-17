@@ -10,6 +10,8 @@ import 'package:nextreader/features/reader/presentation/paged_chapter.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
+import 'package:nextreader/features/speech/presentation/speech_sheet.dart'
+    show SpeechSheet;
 import 'package:nextreader/features/speech/speech_services.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
@@ -329,7 +331,10 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final library = PreviewLibrary(empty: true);
       const part = (title: 'Dawn', text: 'A synthetic spoken paragraph.');
-      final book = await library.saveBook('Test book', 'Author', [part]);
+      final book = await library.saveBook('Test book', 'Author', [
+        (title: 'Prior', text: 'Earlier.'),
+        part,
+      ]);
       final settings = ReadingPreferences(null);
       final platform = _SpeechPlatform();
       final narration = Narration(title: 'Test book · Dawn', text: part.text);
@@ -345,7 +350,7 @@ void main() {
                     book: book,
                     library: library,
                     settings: settings,
-                    index: 0,
+                    index: 1,
                   ),
                   child: const Text('Open reader'),
                 ),
@@ -362,6 +367,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await platform.emit(tester, narration.id, 'speaking', 1);
       expect(platform.calls, contains('listen'));
+      final sheet = tester.widget<SpeechSheet>(find.byType(SpeechSheet));
+      final available = sheet.chapterAvailable!;
+      expect(available(-2), isFalse);
+      expect(available(-1), isTrue);
+      expect(available(0), isTrue);
+      expect(available(1), isFalse);
+      final load = sheet.loadNextChapter!;
+      expect((await load(-1))?.title, 'Test book · Prior');
+      expect((await load(0))?.text, part.text);
+      expect(await load(-2), isNull);
+      expect(await load(1), isNull);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(ReaderPage), findsOneWidget);

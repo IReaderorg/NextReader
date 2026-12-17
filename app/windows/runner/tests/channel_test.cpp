@@ -111,6 +111,10 @@ int main() {
            "invalid_argument");
     assert(host.Call(kCommands, "enqueue", {{Value("afterId"), Value("1")}}) == "ok");
     assert(host.Call(kCommands, "enqueue") == "invalid_argument");
+    assert(host.Call(kCommands, "switchChapter") == "invalid_argument");
+    assert(host.Call(kCommands, "switchChapter", {
+      {Value("afterId"), Value("wrong")}, {Value("id"), Value("other")},
+      {Value("title"), Value("Other")}, {Value("text"), Value("Example")}}) == "ok");
     assert(host.Call(kCommands, "unknown") == "unknown");
     assert(host.Call(kEvents, "cancel") == "ok");
     const int delivered = host.received;

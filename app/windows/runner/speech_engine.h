@@ -57,6 +57,7 @@ class SpeechEngine {
   void Listen();
   void ClearResume();
   void Start(std::string id, std::string title, const std::string& text);
+  bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);
   void Control(SpeechCommand command);
   void Configure(std::optional<double> rate, std::optional<double> pitch,

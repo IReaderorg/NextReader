@@ -2,7 +2,7 @@ enum SpeechPhase { idle, preparing, speaking, paused, failed }
 
 enum SpeechAction { start, pause, resume, stop, previous, next, clearResume }
 
-/// One-based chapter offset relative to the chapter selected by the reader.
+/// Signed chapter offset from the opened reader. Zero is the displayed chapter.
 typedef NarrationLoader = Future<Narration?> Function(int offset);
 
 class Narration {

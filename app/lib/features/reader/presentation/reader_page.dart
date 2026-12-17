@@ -277,28 +277,32 @@ class _ReaderPageState extends State<ReaderPage> {
     final sessions = activity;
     final narration = _narration(book, part);
     sessions?.register(narration, (bookId: book.id, index: first));
+    bool available(int offset) {
+      final next = first + offset;
+      return !single && next >= 0 && next < rows.length && rows[next].available;
+    }
+
+    Future<Narration?> load(int offset) async {
+      if (!available(offset)) return null;
+      final next = first + offset;
+      final chapter = await library.read(book.id, next);
+      final narration = _narration(book, (
+        title: chapter.title,
+        text: plain
+            ? chapter.text
+            : await applyReadingRules(bookId: book.id, text: chapter.text),
+      ));
+      sessions?.register(narration, (bookId: book.id, index: next));
+      return narration;
+    }
+
+    final adjacent = available(-1) || available(1);
     showSpeechSheet(
       context,
       title: narration.title,
       text: part.text,
-      loadNextChapter: (offset) async {
-        final next = first + offset;
-        if (single ||
-            next < 0 ||
-            next >= rows.length ||
-            !rows[next].available) {
-          return null;
-        }
-        final chapter = await library.read(book.id, next);
-        final narration = _narration(book, (
-          title: chapter.title,
-          text: plain
-              ? chapter.text
-              : await applyReadingRules(bookId: book.id, text: chapter.text),
-        ));
-        sessions?.register(narration, (bookId: book.id, index: next));
-        return narration;
-      },
+      loadNextChapter: adjacent ? load : null,
+      chapterAvailable: adjacent ? available : null,
     );
   }
 

@@ -98,6 +98,9 @@ void main() {
         'text': chapter.text,
       });
       expect(calls[4].arguments, {'afterId': chapter.id});
+      expect(await service.switchChapter('before', chapter), isFalse);
+      expect(calls[5].method, 'switchChapter');
+      expect(calls[5].arguments, calls[3].arguments);
     },
   );
 

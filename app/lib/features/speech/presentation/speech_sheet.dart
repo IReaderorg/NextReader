@@ -24,6 +24,7 @@ Future<void> showSpeechSheet(
   required String title,
   required String text,
   NarrationLoader? loadNextChapter,
+  bool Function(int offset)? chapterAvailable,
 }) async {
   if (!speechSupported) return;
   await listeningPreferences.load();
@@ -37,6 +38,7 @@ Future<void> showSpeechSheet(
       voiceManager: voiceRepository,
       preferences: listeningPreferences,
       loadNextChapter: loadNextChapter,
+      chapterAvailable: chapterAvailable,
     ),
   );
 }
@@ -47,6 +49,7 @@ class SpeechSheet extends StatefulWidget {
     required this.chapter,
     required this.repository,
     this.loadNextChapter,
+    this.chapterAvailable,
     this.sequence,
     this.voiceManager,
     this.preferences,
@@ -54,6 +57,7 @@ class SpeechSheet extends StatefulWidget {
   final Narration chapter;
   final SpeechRepository repository;
   final NarrationLoader? loadNextChapter;
+  final bool Function(int offset)? chapterAvailable;
   final NarrationSequence? sequence;
   final VoiceRepository? voiceManager;
   final ListeningPreferences? preferences;
@@ -102,16 +106,33 @@ class _SpeechSheetState extends State<SpeechSheet> {
     await widget.preferences?.update(autoNext: value);
     _continue = value;
     if (!same) return;
-    if (value) {
-      unawaited(
-        _sequence.enable(
-          state.chapterId!,
-          widget.loadNextChapter!,
-          current: state,
-        ),
+    final offset = _sequence.offsetFor(widget.chapter.id, state.chapterId);
+    if (value || offset != 0) {
+      await _sequence.enable(
+        state.chapterId!,
+        widget.loadNextChapter!,
+        current: state,
+        origin: widget.chapter.id,
+        offset: offset,
+        automatic: value,
       );
     } else {
       await _sequence.disable();
+    }
+  }
+
+  Future<void> _jump(SpeechState state, int direction) async {
+    final moved = await _sequence.jump(
+      origin: widget.chapter.id,
+      after: state.chapterId!,
+      direction: direction,
+      load: widget.loadNextChapter!,
+      available: widget.chapterAvailable!,
+      automatic: _continue ?? _sequence.automatic,
+      active: () => mounted,
+    );
+    if (!moved && mounted) {
+      _failure = 'This chapter is no longer available for playback.';
     }
   }
 
@@ -152,6 +173,12 @@ class _SpeechSheetState extends State<SpeechSheet> {
         final same = continued || state.chapterId == widget.chapter.id;
         final playing = action == SpeechAction.pause;
         final awaiting = !event.hasData || _busy;
+        final offset = _sequence.offsetFor(widget.chapter.id, state.chapterId);
+        bool canJump(int direction) =>
+            same &&
+            state.chapterId != null &&
+            widget.loadNextChapter != null &&
+            widget.chapterAvailable?.call(offset + direction) == true;
 
         final error =
             _failure ??
@@ -169,14 +196,36 @@ class _SpeechSheetState extends State<SpeechSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                continued && state.title.isNotEmpty
-                    ? state.title
-                    : widget.chapter.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      continued && state.title.isNotEmpty
+                          ? state.title
+                          : widget.chapter.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                  if (state.chapterId != null &&
+                      state.phase != SpeechPhase.idle &&
+                      state.phase != SpeechPhase.failed)
+                    IconButton.outlined(
+                      tooltip: labels.stop,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(Space.target),
+                      ),
+                      icon: const Icon(Icons.stop_rounded),
+                      onPressed: awaiting
+                          ? null
+                          : () => _run(
+                              () =>
+                                  widget.repository.command(SpeechAction.stop),
+                            ),
+                    ),
+                ],
               ),
               const SizedBox(height: Space.md),
               if (!same &&
@@ -207,13 +256,20 @@ class _SpeechSheetState extends State<SpeechSheet> {
               Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: Space.sm,
+                spacing: Space.xs,
                 children: [
+                  if (canJump(-1))
+                    _step(
+                      labels.previousChapter,
+                      Icons.skip_previous_rounded,
+                      () => _jump(state, -1),
+                      !awaiting,
+                    ),
                   if (same)
                     _step(
-                      'Previous paragraph',
-                      Icons.skip_previous_rounded,
-                      SpeechAction.previous,
+                      labels.previousParagraph,
+                      Icons.fast_rewind_rounded,
+                      () => widget.repository.command(SpeechAction.previous),
                       state.canPrevious && !awaiting,
                     ),
                   IconButton.filled(
@@ -231,26 +287,17 @@ class _SpeechSheetState extends State<SpeechSheet> {
                   ),
                   if (same)
                     _step(
-                      'Next paragraph',
-                      Icons.skip_next_rounded,
-                      SpeechAction.next,
+                      labels.nextParagraph,
+                      Icons.fast_forward_rounded,
+                      () => widget.repository.command(SpeechAction.next),
                       state.canNext && !awaiting,
                     ),
-                  if (state.chapterId != null &&
-                      state.phase != SpeechPhase.idle &&
-                      state.phase != SpeechPhase.failed)
-                    IconButton.outlined(
-                      tooltip: labels.stop,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(Space.target),
-                      ),
-                      icon: const Icon(Icons.stop_rounded),
-                      onPressed: awaiting
-                          ? null
-                          : () => _run(
-                              () =>
-                                  widget.repository.command(SpeechAction.stop),
-                            ),
+                  if (canJump(1))
+                    _step(
+                      labels.nextChapter,
+                      Icons.skip_next_rounded,
+                      () => _jump(state, 1),
+                      !awaiting,
                     ),
                 ],
               ),
@@ -295,7 +342,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
               if (widget.loadNextChapter != null)
                 SwitchListTile(
                   title: const Text('Continue to next chapter'),
-                  value: _continue ?? continued,
+                  value: _continue ?? (continued && _sequence.automatic),
                   subtitle: continued && _sequence.loadFailed
                       ? const Text('The next chapter could not be loaded.')
                       : continued && _sequence.lastChapter
@@ -375,15 +422,13 @@ class _SpeechSheetState extends State<SpeechSheet> {
   Widget _step(
     String label,
     IconData icon,
-    SpeechAction action,
+    Future<void> Function() action,
     bool enabled,
   ) => IconButton(
     tooltip: label,
     icon: Icon(icon),
     style: IconButton.styleFrom(minimumSize: const Size.square(Space.target)),
-    onPressed: enabled
-        ? () => _run(() => widget.repository.command(action))
-        : null,
+    onPressed: enabled ? () => _run(action) : null,
   );
 }
 

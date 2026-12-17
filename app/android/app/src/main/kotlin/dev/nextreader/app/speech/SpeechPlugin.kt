@@ -103,6 +103,11 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
                     checkNotNull(context.startService(Intent(context, SpeechService::class.java)))
                 }
+                "switchChapter" -> {
+                    val after = requireNotNull(args["afterId"] as? String)
+                    val next = Chapter.from(args)
+                    return result.success(SpeechHost.pending == null && service?.switchChapter(after, next) == true)
+                }
                 "enqueue" -> {
                     val after = requireNotNull(args["afterId"] as? String)
                     val next = if ("id" in args) Chapter.from(args) else null

@@ -31,6 +31,14 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
       });
 
   @override
+  Future<bool> switchChapter(String afterId, Narration chapter) async =>
+      await _channel.invokeMethod<bool>('switchChapter', {
+        'afterId': afterId,
+        ..._chapter(chapter),
+      }) ??
+      false;
+
+  @override
   Future<void> command(SpeechAction action) =>
       _channel.invokeMethod<void>(action.name);
 

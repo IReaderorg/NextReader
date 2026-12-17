@@ -4,6 +4,14 @@ Open a chapter and select **Listen**. The player can pause, resume, move by para
 
 Choose **Sleep Timer** to select a preset, enter 1–120 minutes, or switch it off. The countdown starts with playback. The operating system owns the timer, so closing the controls or advancing to a queued chapter keeps the original deadline. Reopening the player displays the remaining time. When it expires, narration pauses.
 
+## Following the text
+
+The reader highlights the current paragraph by default. **Sentence Highlighting** uses punctuation near the latest native speech position, including Persian and CJK sentence endings. Accuracy depends on the voice. Android engines can report positions within an utterance. The Windows player reports the start of each short passage. Turning off the current paragraph highlight disables speech focus without changing saved notes.
+
+Adjacent chapter buttons appear only for chapters available on this device. A manual jump requests the target on demand, checks the expected playback identity again on the native thread, and keeps pause state and the sleep deadline. A delayed request cannot restart stopped playback. Automatic playback, initially off, still queues only one chapter. The signed offset passed to the reader loader is relative to the displayed chapter when the controls opened.
+
+Going Home, changing apps and dismissing the controls leave playback running. Leaving the book pauses the matching session by default. Disable **Pause when leaving the player** to listen outside the reader. These choices, automatic playback and the two highlighting options are stored locally in a single versioned preference.
+
 ## Voices and privacy
 
 On Android, open **Voice** before playing to browse the device’s speech engines. Search by name or language, filter by locale, or limit the list to voices marked offline. Browsing a different engine uses a short-lived silent client and leaves the current selection unchanged. When an engine advertises an installer, **Download** opens its voice-data installer. Refresh the list after returning.

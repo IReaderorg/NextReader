@@ -38,6 +38,8 @@ The reader observes the active speech session without starting a native connecti
 
 A current spoken paragraph takes priority over the search focus while the existing note colors remain underneath. Stopping playback restores the search target. Switching chapters or translations invalidates the previous range. In continuous mode the existing caret-based reveal scrolls to the passage. In page mode an updated range selects the page containing its first character without measuring the entire chapter again. Paragraph following is the default. Speech settings can switch to sentence ranges or turn highlighting off. It stays on the chapter the user opened when the audio queue advances.
 
+Speech chapter jumps use signed offsets relative to the chapter where playback started. The availability check and loader both reject entries outside the book or without local text. When neither neighbor can play, the controls stay hidden. A one-off translated chapter plays on its own. No speech navigation action requests a download.
+
 Closing the book can pause the matching session, including a queued continuation. IReader's default for this option is on. Closing the speech sheet, changing chapters or sending the app to the background leaves audio controls with the platform player. A failed pause request never blocks closing the reader.
 
 The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `ReaderText.kt`, `ReaderScreen.kt` and `VolumeKeyNavigation.kt`. Continuous mode currently loads one chapter at a time. A seamless multi-chapter feed is separate work.
@@ -47,7 +49,7 @@ The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `Reader
 Run from `app/` with the Flutter SDK on PATH.
 
 ```sh
-flutter test --no-pub test/reader test/speech/speech_feed_test.dart test/speech/listening_preferences_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
+flutter test --no-pub test/reader test/speech/speech_feed_test.dart test/speech/listening_preferences_test.dart test/speech/chapter_navigation_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
 ```
 
 The widget tests use synthetic books and a simulated Android method channel. Confirm physical key behavior separately on an Android device, including the system volume overlay when the setting is off or the reader is covered.

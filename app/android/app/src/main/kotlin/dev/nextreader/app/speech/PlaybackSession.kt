@@ -31,6 +31,15 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
         }
     val progress: Double get() = queue.offset.toDouble() / chapter.text.length
 
+    /** Commit a manual jump only while the expected chapter still owns playback. */
+    fun replace(afterId: String, target: Chapter): PlaybackSession? {
+        if (chapter.id != afterId || chapter.id == target.id || queue.finished) return null
+        return PlaybackSession(target).also {
+            it.ready = ready
+            if (!playWhenReady) it.pause()
+        }
+    }
+
     fun enqueue(afterId: String, next: Chapter?) {
         if (chapter.id == afterId && next?.id != chapter.id) queued = next
     }

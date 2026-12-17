@@ -109,4 +109,25 @@ class PlaybackSessionTest {
         assertEquals(0, playback.snapshot(80L, 90L)["remainingMs"])
         assertEquals(0, playback.snapshot()["remainingMs"])
     }
+
+    @Test
+    fun replacingTheCurrentChapterRequiresItsIdAndRetainsPauseButDropsQueuedText() {
+        val active = PlaybackSession(chapter).apply { ready = true }
+        val utterance = checkNotNull(active.next())
+        val target = Chapter("b", "Next", "New text.")
+        active.enqueue(chapter.id, chapter.copy(id = "extra"))
+        assertNull(active.replace("stale", target))
+        assertNull(active.replace(chapter.id, chapter))
+        assertTrue(active.active(utterance.id))
+        active.pause()
+        val replacement = checkNotNull(active.replace(chapter.id, target))
+        assertEquals("paused", replacement.phase)
+        assertNull(replacement.next())
+        assertFalse(replacement.complete(utterance.id))
+        replacement.resume()
+        val text = checkNotNull(replacement.next())
+        assertEquals("New text.", text.text)
+        assertTrue(replacement.complete(text.id))
+        assertNull(replacement.takeNextChapter())
+    }
 }

@@ -6,6 +6,15 @@ class TestSpeech implements SpeechRepository {
   TestSpeech({this.stream = const Stream.empty()});
   final Stream<SpeechState> stream;
   int starts = 0;
+  bool acceptSwitch = true;
+  final switches = <(String, Narration)>[];
+
+  @override
+  Future<bool> switchChapter(String afterId, Narration chapter) async {
+    switches.add((afterId, chapter));
+    return acceptSwitch;
+  }
+
   final queued = <(String, Narration?)>[];
 
   @override

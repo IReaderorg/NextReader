@@ -61,7 +61,7 @@ class _SleepTimerTileState extends State<SleepTimerTile> {
   String get _remaining {
     final deadline = widget.deadline;
     if (deadline == null) {
-      return widget.minutes == 0 ? 'Off' : '${widget.minutes} min';
+      return widget.minutes == 0 ? context.l10n.off : '${widget.minutes} min';
     }
     final milliseconds = deadline.difference(widget.now()).inMilliseconds;
     final seconds = (milliseconds.clamp(0, 7200000) + 999) ~/ 1000;
@@ -117,7 +117,7 @@ class _DurationChoicesState extends State<_DurationChoices> {
               for (final value in const [0, 5, 10, 15, 30, 45, 60, 90, 120])
                 ChoiceChip(
                   selected: value == widget.current,
-                  label: Text(value == 0 ? 'Off' : '$value min'),
+                  label: Text(value == 0 ? labels.off : '$value min'),
                   onSelected: (_) => Navigator.pop(context, value),
                 ),
             ],
@@ -130,7 +130,7 @@ class _DurationChoicesState extends State<_DurationChoices> {
               LengthLimitingTextInputFormatter(3),
             ],
             decoration: InputDecoration(
-              labelText: 'Minutes (1–120)',
+              labelText: '${labels.customMinutes} · 1–120',
               errorText: _custom != null && !valid
                   ? 'Choose 1–120 minutes.'
                   : null,

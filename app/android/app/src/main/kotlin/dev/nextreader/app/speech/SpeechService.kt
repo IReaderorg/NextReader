@@ -223,6 +223,17 @@ class SpeechService : MediaSessionService() {
         speak()
     }
 
+    internal fun switchChapter(after: String, chapter: Chapter): Boolean {
+        val next = playback?.replace(after, chapter) ?: return false
+        main.removeCallbacks(stalled)
+        engine?.stop()
+        SpeechHost.erasePosition(prefs)
+        playback = next
+        update()
+        speak()
+        return true
+    }
+
     internal fun enqueue(after: String, next: Chapter?) {
         playback?.enqueue(after, next)
     }

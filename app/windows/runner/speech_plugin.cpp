@@ -60,6 +60,11 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
                 {Value("engines"), Value(Map{{Value("windows"), Value("Windows")}})},
                 {Value("engine"), Value("windows")},
                 {Value("voices"), Value(std::move(voices))}}));
+          } else if (call.method_name() == "switchChapter") {
+            const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+            if (!args) throw std::invalid_argument("Expected speech arguments.");
+            result->Success(Value(engine_.SwitchChapter(Required(*args, "afterId"),
+                {Required(*args, "id"), Required(*args, "title"), Required(*args, "text")})));
           } else if (Dispatch(call)) {
             result->Success();
           } else {
@@ -70,7 +75,7 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
         } catch (const std::runtime_error& error) {
           result->Error("speech_storage", error.what());
         } catch (...) {
-          engine_.Control(SpeechCommand::stop);
+          if (call.method_name() != "voiceCatalog") engine_.Control(SpeechCommand::stop);
           result->Error("speech_unavailable",
                         "Windows speech is unavailable. Check your installed voices.");
         }

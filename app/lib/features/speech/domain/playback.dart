@@ -4,6 +4,7 @@ abstract interface class SpeechRepository {
   Stream<SpeechState> get changes;
   Future<void> play(Narration chapter);
   Future<void> enqueue(String afterId, Narration? chapter);
+  Future<bool> switchChapter(String afterId, Narration chapter);
   Future<void> command(SpeechAction action);
   Future<void> configure({
     double? rate,

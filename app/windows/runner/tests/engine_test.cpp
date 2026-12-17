@@ -52,6 +52,13 @@ int main() {
     assert(state.offset == 9 && state.remaining_ms > 0 && state.remaining_ms <= 300000);
     engine.Control(nextreader::SpeechCommand::previous);
     assert(!state.can_previous && state.can_next && state.offset == 0);
+    const auto remaining = state.remaining_ms;
+    assert(!engine.SwitchChapter("stale", {"wrong", "Stale", "Must not interrupt."}));
+    assert(state.chapter_id == "chapter" && state.phase == "paused");
+    assert(engine.SwitchChapter("chapter", {"before", "Previous", "Earlier."}));
+    assert(state.chapter_id == "before" && state.phase == "paused" && state.offset == 0);
+    assert(state.remaining_ms > 0 && state.remaining_ms <= remaining);
+    assert(engine.SwitchChapter("before", {"chapter", "NextReader", "Welcome.\nSecond paragraph."}));
     advanced = false;  // Verify playback itself advances to the second paragraph.
     engine.Enqueue("chapter", nextreader::SpeechChapter{"following", "Then", "Done."});
     engine.Enqueue("stale", std::nullopt);
