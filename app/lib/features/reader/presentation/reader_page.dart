@@ -13,6 +13,11 @@ import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
 import 'notebook/notebook.dart';
 import 'reader_time.dart';
+import 'reader_navigation.dart';
+import 'reader_navigation_controls.dart';
+import 'paged_chapter.dart';
+import 'volume_keys.dart';
+import '../domain/reader_options.dart';
 import '../display.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
@@ -91,14 +96,37 @@ class _ReaderPageState extends State<ReaderPage> {
   ReadingActivity? activity;
   bool _visible = false;
   final _display = DisplayRequest();
+  final _pager = GlobalKey<PagedChapterState>();
+  final _position = ValueNotifier<double>(0);
+  final _pages = ValueNotifier<PageProgress?>(null);
+  late final _keys = ReaderVolumeKeys((up) {
+    final action = widget.settings.readerOptions.volume(up: up);
+    if (mounted && _visible && !closing && action != null) _move(action);
+  });
+  bool get _paged => widget.settings.readerOptions.mode == ReadingMode.paged;
+
   void _syncDisplay() {
-    _display.update(
-      _visible &&
-          !closing &&
-          chapter != null &&
-          widget.settings.keepScreenOn &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-    );
+    final active =
+        _visible &&
+        !closing &&
+        chapter != null &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _display.update(active && widget.settings.keepScreenOn);
+    unawaited(_keys.update(active && widget.settings.readerOptions.volumeKeys));
+  }
+
+  void _settingsChanged() {
+    _syncDisplay();
+    setState(() {});
+    if (!_paged) {
+      final request = generation;
+      final value = fraction;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && request == generation && !_paged && fraction == value) {
+          _seek(value);
+        }
+      });
+    }
   }
 
   @override
@@ -254,7 +282,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     readingRulesChanged.addListener(_rulesChanged);
-    widget.settings.addListener(_syncDisplay);
+    widget.settings.addListener(_settingsChanged);
     lifecycle = AppLifecycleListener(
       onStateChange: (_) => _syncDisplay(),
       onInactive: () {
@@ -315,6 +343,8 @@ class _ReaderPageState extends State<ReaderPage> {
           ? widget.book.progress
           : 0;
       setState(() {
+        _pages.value = null;
+        _position.value = fraction;
         original = part;
         chapter = (title: part.title, text: text);
       });
@@ -365,12 +395,72 @@ class _ReaderPageState extends State<ReaderPage> {
         });
   }
 
-  void _progress(ScrollMetrics metrics) {
-    if (metrics.maxScrollExtent <= 0 || chapter == null) return;
-    fraction = (metrics.pixels / metrics.maxScrollExtent).clamp(0, 1);
+  void _record(double next) {
+    if (chapter == null || closing) return;
+    fraction = next.clamp(0, 1);
+    _position.value = fraction;
     _debounce?.cancel();
     activity?.clock.progress(fraction);
     _debounce = Timer(const Duration(milliseconds: 350), _save);
+  }
+
+  void _seek(double value) {
+    if (_paged) {
+      _pager.currentState?.seek(value);
+    } else if (scroll.hasClients) {
+      scroll.jumpTo(value * scroll.position.maxScrollExtent);
+    }
+  }
+
+  void _move(ReadingAction action) {
+    if (chapter == null || closing) return;
+    if (action == ReadingAction.controls) {
+      setState(() => chrome = !chrome);
+      return;
+    }
+    final forward = action == ReadingAction.forward;
+    if (_paged) {
+      unawaited(_pager.currentState?.step(forward));
+      return;
+    }
+    if (!scroll.hasClients) return;
+    final pos = scroll.position;
+    final target = (pos.pixels + pos.viewportDimension * (forward ? .85 : -.85))
+        .clamp(0.0, pos.maxScrollExtent);
+    if ((pos.pixels - target).abs() < .5) {
+      _boundary(action);
+    } else if (widget.settings.readerOptions.transitions &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      unawaited(
+        scroll.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    } else {
+      scroll.jumpTo(target);
+    }
+  }
+
+  void _boundary(ReadingAction action) {
+    if (chapter == null || closing) return;
+    if (action == ReadingAction.backward) {
+      unawaited(_open(index - 1));
+    } else if (action == ReadingAction.forward) {
+      fraction = 1;
+      unawaited(index == marks.length - 1 ? _leave() : _open(index + 1));
+    }
+  }
+
+  Future<void> _chooseChapter() async {
+    final target = await chooseReaderChapter(
+      context,
+      widget.chapters,
+      marks,
+      index,
+    );
+    if (mounted && target != null && target != index) await _open(target);
   }
 
   Future<void> _mark() async {
@@ -391,7 +481,10 @@ class _ReaderPageState extends State<ReaderPage> {
     _debounce?.cancel();
     readingRulesChanged.removeListener(_rulesChanged);
     lifecycle.dispose();
-    widget.settings.removeListener(_syncDisplay);
+    widget.settings.removeListener(_settingsChanged);
+    unawaited(_keys.dispose());
+    _position.dispose();
+    _pages.dispose();
     _display.update(false);
     if (!closing) {
       activity?.clock.show(null, 0);
@@ -414,9 +507,32 @@ class _ReaderPageState extends State<ReaderPage> {
       },
       child: CallbackShortcuts(
         bindings: {
+          for (final key in [
+            LogicalKeyboardKey.pageDown,
+            LogicalKeyboardKey.arrowDown,
+            LogicalKeyboardKey.space,
+          ])
+            SingleActivator(key): () => _move(ReadingAction.forward),
+          for (final key in [
+            LogicalKeyboardKey.pageUp,
+            LogicalKeyboardKey.arrowUp,
+          ])
+            SingleActivator(key): () => _move(ReadingAction.backward),
+          const SingleActivator(LogicalKeyboardKey.home): () => _seek(0),
+          const SingleActivator(LogicalKeyboardKey.end): () => _seek(1),
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-              _open(index - 1),
+              _paged ? _move(ReadingAction.backward) : _open(index - 1),
           const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+              _paged ? _move(ReadingAction.forward) : _open(index + 1),
+          const SingleActivator(
+            LogicalKeyboardKey.arrowLeft,
+            control: true,
+          ): () =>
+              _open(index - 1),
+          const SingleActivator(
+            LogicalKeyboardKey.arrowRight,
+            control: true,
+          ): () =>
               _open(index + 1),
         },
         child: Focus(
@@ -451,7 +567,11 @@ class _ReaderPageState extends State<ReaderPage> {
                       IconButton(
                         onPressed: () => sheet<void>(
                           context,
-                          PreferencesSheet(settings: settings),
+                          PreferencesSheet(
+                            settings: settings,
+                            navigation: (_) =>
+                                ReaderNavigationControls(settings: settings),
+                          ),
                         ),
                         icon: const Icon(Icons.text_fields_rounded),
                         tooltip: 'Reading preferences',
@@ -508,123 +628,152 @@ class _ReaderPageState extends State<ReaderPage> {
                               child: Text(context.l10n.retry),
                             ),
                           )
-                  : NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification.depth == 0 &&
-                            notification is ScrollUpdateNotification) {
-                          _progress(notification.metrics);
-                        }
-                        return false;
-                      },
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () => setState(() => chrome = !chrome),
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 720),
-                            child: ListView(
-                              controller: scroll,
-                              padding: EdgeInsets.fromLTRB(
-                                settings.sideMargin,
-                                settings.verticalMargin,
-                                settings.sideMargin,
-                                64,
-                              ),
-                              children: [
-                                if (settings.showPageNumber ||
-                                    settings.showCurrentTime) ...[
-                                  DefaultTextStyle(
-                                    style: theme.textTheme.labelLarge!.copyWith(
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      spacing: Space.sm,
-                                      children: [
-                                        if (settings.showPageNumber)
-                                          Text(
-                                            '${index + 1} / ${marks.length}',
-                                            key: const Key('reader-position'),
-                                          ),
-                                        if (settings.showCurrentTime)
-                                          const ReaderTime(),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: Space.sm),
-                                ],
-                                Text(
-                                  part.title,
-                                  style: theme.textTheme.headlineMedium,
-                                ),
-                                const SizedBox(height: Space.section),
-                                NotebookBody(
-                                  notebook: widget.library,
-                                  bookId: widget.book.id,
-                                  index: index,
-                                  text: part.text,
-                                  original: original!.text,
-                                  target: _focus,
-                                ),
-                                const SizedBox(height: Space.section),
-                                FilledButton.tonal(
-                                  onPressed: () async {
-                                    if (!last) {
-                                      fraction = 1;
-                                      await _open(index + 1);
-                                      return;
-                                    }
-                                    fraction = 1;
-                                    await _leave();
-                                  },
-                                  child: Text(
-                                    last ? 'Finish book' : 'Next chapter',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  : _content(part, last),
             ),
             bottomNavigationBar: chrome
-                ? SafeArea(
-                    child: Padding(
-                      padding: Space.gutter,
-                      child: Row(
-                        children: [
-                          IconButton(
-                            onPressed: index == 0
-                                ? null
-                                : () => _open(index - 1),
-                            icon: const Icon(Icons.chevron_left),
-                            tooltip: context.l10n.previousChapter,
-                          ),
-                          Expanded(
-                            child: TextButton.icon(
-                              onPressed: _leave,
-                              icon: const Icon(
-                                Icons.format_list_bulleted_rounded,
-                              ),
-                              label: Text(
-                                'Chapters · ${index + 1}/${marks.length}',
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: last ? null : () => _open(index + 1),
-                            icon: const Icon(Icons.chevron_right),
-                            tooltip: context.l10n.nextChapter,
-                          ),
-                        ],
-                      ),
-                    ),
+                ? ReaderNavigationBar(
+                    index: index,
+                    count: marks.length,
+                    progress: _position,
+                    seek: part == null ? null : _seek,
+                    previous: index == 0 ? null : () => _open(index - 1),
+                    next: last ? null : () => _open(index + 1),
+                    chapters: _chooseChapter,
                   )
                 : null,
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _content(Chapter part, bool last) {
+    final theme = Theme.of(context);
+    final settings = widget.settings;
+    final options = settings.readerOptions;
+    final labels = context.l10n;
+    final revision = generation;
+    final body = NotebookBody(
+      notebook: widget.library,
+      bookId: widget.book.id,
+      index: index,
+      text: part.text,
+      original: original!.text,
+      target: _focus,
+      compose: !_paged
+          ? null
+          : (content) => PagedChapter(
+              key: _pager,
+              content: content,
+              initialFraction: fraction,
+              transitions: options.transitions,
+              onBoundary: _boundary,
+              onProgress: (progress) {
+                if (!mounted || revision != generation || !_paged) return;
+                _pages.value = progress;
+                _record(progress.fraction);
+              },
+            ),
+    );
+    final header = <Widget>[
+      if (settings.showPageNumber || settings.showCurrentTime) ...[
+        DefaultTextStyle(
+          style: theme.textTheme.labelLarge!.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: Space.sm,
+            children: [
+              if (settings.showPageNumber)
+                ValueListenableBuilder<PageProgress?>(
+                  valueListenable: _pages,
+                  builder: (context, value, _) {
+                    final page = _paged ? value : null;
+                    final current = labels.formatNumber(
+                      (page?.page ?? index) + 1,
+                    );
+                    final total = labels.formatNumber(
+                      page?.count ?? marks.length,
+                    );
+                    return Text(
+                      '$current / $total',
+                      key: const Key('reader-position'),
+                    );
+                  },
+                ),
+              if (settings.showCurrentTime) const ReaderTime(),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.sm),
+      ],
+      Text(
+        part.title,
+        style: _paged
+            ? theme.textTheme.titleMedium
+            : theme.textTheme.headlineMedium,
+        maxLines: _paged ? 1 : null,
+        overflow: _paged ? TextOverflow.ellipsis : null,
+      ),
+      SizedBox(height: _paged ? Space.sm : Space.section),
+    ];
+    Widget surface(Widget child) =>
+        ReaderTouchSurface(options: options, onAction: _move, child: child);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: _paged
+            ? surface(
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: settings.sideMargin,
+                    vertical: settings.verticalMargin,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...header,
+                      Expanded(child: body),
+                    ],
+                  ),
+                ),
+              )
+            : NotificationListener<ScrollNotification>(
+                onNotification: (event) {
+                  if (event.depth == 0 &&
+                      event is ScrollUpdateNotification &&
+                      event.metrics.maxScrollExtent > 0) {
+                    _record(
+                      event.metrics.pixels / event.metrics.maxScrollExtent,
+                    );
+                  }
+                  return false;
+                },
+                child: ListView(
+                  controller: scroll,
+                  padding: EdgeInsets.fromLTRB(
+                    settings.sideMargin,
+                    settings.verticalMargin,
+                    settings.sideMargin,
+                    64,
+                  ),
+                  children: [
+                    surface(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [...header, body],
+                      ),
+                    ),
+                    const SizedBox(height: Space.section),
+                    FilledButton.tonal(
+                      onPressed: () => _boundary(ReadingAction.forward),
+                      child: Text(last ? 'Finish book' : 'Next chapter'),
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }

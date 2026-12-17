@@ -9,6 +9,7 @@ class NotebookBody extends StatefulWidget {
     required this.text,
     required this.original,
     this.target,
+    this.compose,
   });
   final Notebook notebook;
   final int bookId;
@@ -16,6 +17,7 @@ class NotebookBody extends StatefulWidget {
   final String text;
   final String original;
   final NotebookTarget? target;
+  final Widget Function(ChapterBody content)? compose;
 
   @override
   State<NotebookBody> createState() => _NotebookBodyState();
@@ -160,12 +162,13 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (_marks.isNotEmpty || _focus != null) {
       _spans ??= highlightedSpans(widget.text, _marks, _focus, colors);
     }
-    final body = ChapterBody(
+    final content = ChapterBody(
       text: widget.text,
       spans: _spans,
       focus: _focus,
       onAnnotate: _annotate,
     );
+    final body = widget.compose?.call(content) ?? content;
     if (!_failed) return body;
     return Column(
       children: [
@@ -174,7 +177,7 @@ class _NotebookBodyState extends State<NotebookBody> {
           onPressed: () => _load(++_generation),
           label: const Text('Retry loading highlights'),
         ),
-        body,
+        if (widget.compose == null) body else Expanded(child: body),
       ],
     );
   }

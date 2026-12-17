@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../reader/presentation/reader_navigation_controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -145,6 +146,11 @@ Future<void> showReaderPreferences(
               ),
             ),
         ],
+      ),
+      const SizedBox(height: Space.lg),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        child: ReaderNavigationControls(settings: settings),
       ),
     ];
   },

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
 import 'features/preferences/presentation/reader_controls.dart';
+import 'features/reader/domain/reader_options.dart';
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
@@ -27,6 +28,21 @@ class ReadingPreferences extends ChangeNotifier {
     }
   }
 
+  late ShelfLayout browseLayout = ShelfLayout.values.firstWhere(
+    (v) => v.name == _store?.get('browseLayout.v1'),
+    orElse: () => ShelfLayout.compact,
+  );
+
+  Future<void> saveBrowseLayout(ShelfLayout value) async {
+    final store = _store;
+    if (store != null &&
+        !await store.setString('browseLayout.v1', value.name)) {
+      throw StateError('Could not save the browsing layout.');
+    }
+    browseLayout = value;
+    notifyListeners();
+  }
+
   Palette get palette => Palette.values.firstWhere(
     (p) => p.name == _store?.getString('palette'),
     orElse: () => _palette,
@@ -34,8 +50,36 @@ class ReadingPreferences extends ChangeNotifier {
   Palette _palette = Palette.system;
   late double size = _store?.getDouble('size') ?? 20;
   late double leading = _store?.getDouble('leading') ?? 1.55;
-  double get sideMargin => size.clamp(12, 32);
-  double get verticalMargin => (size * .8).roundToDouble().clamp(8, 24);
+  static const _readerKey = 'readerOptions.v1';
+  late ReaderOptions _readerOptions = ReaderOptions.restore(
+    _store?.get(_readerKey),
+  );
+  ReaderOptions get readerOptions => _readerOptions;
+  double get sideMargin =>
+      readerOptions.margin?.toDouble() ?? size.clamp(12, 32);
+  double get verticalMargin =>
+      readerOptions.verticalMargin?.toDouble() ??
+      (size * .8).roundToDouble().clamp(8, 24);
+
+  Future<void> saveReaderOptions(ReaderOptions options) async {
+    final previous = readerOptions;
+    _readerOptions = options;
+    notifyListeners();
+    try {
+      final store = _store;
+      if (store != null &&
+          !await store.setString(_readerKey, options.encode())) {
+        throw StateError('Could not save reading controls.');
+      }
+    } catch (_) {
+      if (identical(_readerOptions, options)) {
+        _readerOptions = previous;
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
   double get paragraphSpace => (size / 2).floorToDouble().clamp(4, 24);
   late String languageTag = _store?.getString('languageTag') ?? '';
   late String shelfView = _store?.getString('shelfView.v1') ?? '';
@@ -141,8 +185,9 @@ class ReadingPreferences extends ChangeNotifier {
 }
 
 class PreferencesSheet extends StatelessWidget {
-  const PreferencesSheet({super.key, required this.settings});
+  const PreferencesSheet({super.key, required this.settings, this.navigation});
   final ReadingPreferences settings;
+  final WidgetBuilder? navigation;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -169,6 +214,10 @@ class PreferencesSheet extends StatelessWidget {
             prose: settings.prose,
             onChanged: settings.update,
           ),
+          if (navigation != null) ...[
+            const SizedBox(height: Space.lg),
+            navigation!(context),
+          ],
           const SizedBox(height: Space.lg),
           FilledButton(
             onPressed: () => Navigator.pop(context),
