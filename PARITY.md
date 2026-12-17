@@ -1,0 +1,29 @@
+# Feature migration checklist
+
+All items start unverified. Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
+
+## Sources and discovery
+- [ ] Add, edit and remove repositories, refresh indexes, install external files, manage installed and remote versions, clean stale packages and recover broken installations.
+- [ ] Preserve APK, desktop JAR, JavaScript and LNReader compatibility, Legado imports, user sources, creator wizard, source detection, sharing and community configuration.
+- [ ] Browse popular and latest titles, paginate, filter, search globally, inspect details, related titles, source comparison and source reports.
+- [ ] Preserve WebView login, cookies, verification flows, network preferences, source settings and migration of unavailable sources with progress intact.
+
+## Books and reading
+- [ ] Library layouts, categories, automatic rules, collections, sorting, filters, batch changes, history, updates, chapter health and reports.
+- [ ] Local folders, EPUB import summaries, offline chapters, EPUB export formatting and backup round trips. Verify other formats against running builds.
+- [ ] Reader modes, gestures, keys, typography, custom fonts, themes, E-Ink, progress, bookmarks, selection, annotations, search and sharing.
+- [ ] Download queues, retries, cancellation, scheduling, storage location, cleanup, notifications and offline restart.
+- [ ] Translation suite, provider settings, saved translations, book and global glossary, content filters and text replacements.
+- [ ] Android system voices, engine selection, rate, pitch, highlighting, chapter transitions, sleep timer, headset and notification actions, listening progress.
+- [ ] Desktop Piper, Kokoro, Gradio, custom engines, model management and Audio Studio. Verify platform availability.
+
+## Accounts and ecosystem
+- [ ] Local and cloud backup, restore, authentication, trusted devices, encryption, Supabase configuration, Drive, sync queues, conflict handling and trackers.
+- [ ] Plugin repositories, marketplace, dependencies, configuration, permissions, trials, purchases, collections, pipelines, reviews, updates and broken-plugin recovery.
+- [ ] Reading hub, statistics, goals, buddy, leaderboard, profiles, badges, book and chapter reviews, quote editor, stories and character art gallery/uploads.
+- [ ] Community hub, developer portal, admin tools, feature store, spirit stones and donations. Verify role restrictions and entitlements.
+
+## Application and platform
+- [ ] Onboarding, tutorial, deep links, localization, privacy, biometric lock, security, data controls and all preference defaults.
+- [ ] Desktop multi-window and shortcuts, mobile lifecycle, background work, notification settings, accessibility and platform-specific file access.
+- [ ] Updates, changelog, help, diagnostics, crash recovery, about and licenses.
