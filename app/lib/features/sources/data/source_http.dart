@@ -8,9 +8,6 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'source_image.dart';
-import 'script_files/stub.dart'
-    if (dart.library.io) 'script_files/download.dart'
-    show downloadScriptCover;
 import 'ports/madara.dart';
 import 'ports/kays_translations.dart';
 import 'ports/wuxia_site_co.dart';
@@ -29,7 +26,8 @@ typedef _Form = ({
 
 /// One client per request permits closing timed-out and cancelled streams.
 class SourceHttp {
-  SourceHttp({this.createClient = http.Client.new});
+  SourceHttp({this.createClient = http.Client.new, this.scriptCover});
+  final Future<Uint8List> Function(Source, Uri)? scriptCover;
   final http.Client Function() createClient;
 
   Future<String> get(Uri uri, {int limit = 2 * 1024 * 1024, Source? source}) =>
@@ -38,7 +36,10 @@ class SourceHttp {
   Future<Uint8List> getImage(Uri uri, {required Source source}) =>
       source.script == null
       ? _request(uri, source, maxCoverBytes, checkCover)
-      : downloadScriptCover(source, uri);
+      : scriptCover?.call(source, uri) ??
+            Future.error(
+              const SourceFailure('An isolated image transport is required.'),
+            );
 
   static String _text(Uint8List data, String? type) => utf8.decode(data);
 

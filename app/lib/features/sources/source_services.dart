@@ -13,6 +13,9 @@ import 'domain/install_script.dart';
 import 'domain/source_catalog.dart';
 import 'data/source_codec.dart';
 import 'data/source_http.dart';
+import 'data/script_files/stub.dart'
+    if (dart.library.io) 'data/script_files/download.dart'
+    show downloadScriptCover;
 import 'data/source_store.dart';
 import 'domain/registry.dart';
 import 'domain/source.dart';
@@ -24,7 +27,7 @@ Future<T> _worker<T>(T Function() task) =>
 
 /// Shared by both tabs so install, disable and removal propagate immediately.
 final sourceRegistry = SourceRegistry(PreferenceStore());
-final _http = SourceHttp();
+final _http = SourceHttp(scriptCover: downloadScriptCover);
 final _jsWorker = JsWorker();
 final _scriptFiles = ScriptFiles();
 final scriptInstaller = InstallScript(
