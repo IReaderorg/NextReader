@@ -8,6 +8,7 @@ import '../../../shared/data/bounded_bytes.dart';
 import '../domain/source.dart';
 import 'reviewed_ports.dart';
 import 'ports/madara.dart';
+import 'ports/novels_online.dart';
 import 'ports/turkish_archive.dart';
 import 'ports/chinese.dart';
 import 'ports/public.dart';
@@ -67,17 +68,16 @@ class SourceHttp {
         RegExp(r'[\x00-\x1f\x7f]').hasMatch(query)) {
       throw const SourceFailure('Invalid title search.');
     }
-    if (source is Shu69Source) {
+    if (source is Shu69Source || source is NovelsOnline) {
+      final fields = source is NovelsOnline
+          ? {'keyword': query.trim(), 'search': '1'}
+          : {'searchkey': query};
       return _request(
-        source.base.resolve('/search'),
+        source.base.resolve(source.search!.url),
         source,
         2 * 1024 * 1024,
         _text,
-        form: (
-          fields: {'searchkey': query},
-          headers: const {},
-          allowSearchRedirect: false,
-        ),
+        form: (fields: fields, headers: const {}, allowSearchRedirect: false),
       );
     }
     if (source is! ReadWnSource) {

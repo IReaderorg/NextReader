@@ -9,6 +9,70 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/ar/novelarab/build.gradle.kts':
+      'e3ec87a3500c40df6d7fffa2cc0cbe1ea86b190a',
+  'sources/ar/novelarab/main/src/ireader/novelarab/NovelArab.kt':
+      '8111b9b1b59cdfbd62de8d9980bbda18c6b2eea6',
+  'extensions/chapter/main/ireader/chapter/ChapterReader.kt':
+      '8c9b4ddfb5f30450d119d775f5fccb7ffb5ffb87',
+  'sources/en/ranobes/build.gradle.kts':
+      '6dea21728009c33aa8ff48c2b8e071a3cf809ef9',
+  'sources/en/ranobes/main/src/ireader/ranobes/Chapter.kt':
+      '90ff963923a5f7537bcaca87e82bbc49c2b8b9d8',
+  'sources/en/ranobes/main/src/ireader/ranobes/ChapterDTO.kt':
+      '52a6dbc47329d3cd7bf6127b82fa5310b3a1eeb4',
+  'sources/en/ranobes/main/src/ireader/ranobes/Ranobes.kt':
+      'c853e9ef74d29d3f22eb02ea6acb11f4f75d1e5d',
+  'sources/ru/ranobes/build.gradle.kts':
+      '4abcab42d0823cfae310e39da68ff9f1a0fc045a',
+  'sources/ru/ranobes/main/src/ireader/ranobes/Ranobes.kt':
+      'a066b8eb0694b2353dceea07c6126580686c2301',
+  'sources/en/lightnovels/build.gradle.kts':
+      '51932756ee3f711fbc2e4bbd43b565c2eabc605d',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/LightNovel.kt':
+      'f260efd4c93505a28c2dc7eacfdacb366bf3ee0b',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/books_dto/BookListDTO.kt':
+      '6d9104728dd4982897260f94f8e8d184ffb4d853',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/books_dto/Result.kt':
+      '6777148ec6b6a545cac2e3fcd4ad47f626e7fc09',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/chapter_dto/ChapterDTO.kt':
+      'd5cdf0976ab07484fddbe047c9359f9b7f6b737e',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/chapter_dto/Result.kt':
+      'a942bffd435d37df40db99a00a521493cc469e6a',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/content_dto/CachedChapterInfo.kt':
+      '108dbe6f5b1e61c1424def4ac120e3d2eae29add',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/content_dto/ContentDTO.kt':
+      '53c2875f272a4e44f6b6e6addfc1521ed2e04618',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/content_dto/PageProps.kt':
+      '45f616445d2f9d6de8f1a932bb16e5777ce47bf4',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/detail_dto/Author.kt':
+      '2008b22bddeaa6e479ddcf97d1aac0152e23d0ca',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/detail_dto/NovelDetail.kt':
+      '8a0d528fdf9c5a638cf6695fe8ed238d0762e8aa',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/detail_dto/NovelInfo.kt':
+      '396ba3c7cf08830edbba47bf836b2b2e206d7c04',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/detail_dto/PageProps.kt':
+      '1418771d4d259237fe9d66b869d676dd93557db7',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/search_dto/Result.kt':
+      '76f7d3c6d7e0461ccaf5f64232fd9dbb4d84649f',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/search_dto/ResultX.kt':
+      '428e93704a6f477b1dbc3985547f58ee33cea0b1',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/search_dto/SearchDTO.kt':
+      '6e089ad036c4e7108b47f8db571f420cdeb42d14',
+  'sources/en/lightnovels/main/src/ireader/lightnovels/search_dto/SearchResult.kt':
+      '0fc2f3976882c642ff9e212e31d1fdb7db079cfe',
+  'sources/en/novelsonline/build.gradle.kts':
+      '55d2ee6738f8d835eb17045e87d214cfe6d16316',
+  'sources/en/novelsonline/main/src/ireader/novelsonline/NovelsOnline.kt':
+      '06c9d0942935335126b56ffc76fdb86a82262eeb',
+  'sources/en/webnovel/build.gradle.kts':
+      '6e886152fe6e87802bb88f02717cb81f05e3d112',
+  'sources/en/webnovel/main/src/ireader/webnovel/Webnovel.kt':
+      'adda501303970ce1840cac9cecc01a4cdb33c0f3',
+  'sources/en/webnovelcom/build.gradle.kts':
+      'b0fa205941486bb8c3b6235502fbbcef306d38b1',
+  'sources/en/webnovelcom/main/src/ireader/webnovelcom/Webnovel.kt':
+      'dcf4d59a4b2e28e57605e4e2306ca98b2594b1dd',
   'sources/tu/fenrirscans/build.gradle.kts':
       '4a794e11ba6717b29a8a9378b9bbc07d9c3cd747',
   'sources/tu/fenrirscans/main/src/ireader/fenrirscans/FenrirScans.kt':
@@ -300,6 +364,13 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.novelarab.ar': 0,
+  'ireader.ranobes.en': 0,
+  'ireader.ranobes.ru': 0,
+  'ireader.lightnovelsme.en': 0,
+  'ireader.novelsonline.en': 0,
+  'ireader.webnovel.en': 0,
+  'ireader.webnovelcom.en': 0,
   'ireader.fenrirscans.tu': 0,
   'ireader.novelokur.tu': 0,
   'ireader.fenrir.en': 0,
@@ -495,7 +566,7 @@ Future<void> main(List<String> arguments) async {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 61 ||
+  if (ordered.length != 66 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {

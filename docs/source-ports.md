@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 89 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 51 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 76 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 96 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 58 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 69 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -110,6 +110,13 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | `fenrirealm.com` | FenrirRealm |
 | `ireader.fenrirscans.tu` | 2.1 | `3038477531460102180` | `fenrirscans.com` | FenrirScans |
 | `ireader.novelokur.tu` | 2.1 | `7538357009551148185` | `novelokur.com.tr` | NovelOkur |
+| `ireader.webnovel.en` | 2.2 | `2969574715769350777` | `www.webnovel.com` | Webnovel |
+| `ireader.webnovelcom.en` | 2.9 | `1917247548522700447` | `www.webnovel.com` | WebNovelCom |
+| `ireader.novelsonline.en` | 2.1 | `3828938891924570401` | `novelsonline.org` | NovelsOnline |
+| `ireader.lightnovelsme.en` | 2.7 | `6348192593570527696` | `lightnovels.me` | LightNovelsMe |
+| `ireader.ranobes.en` | 2.12 | `7992304614005451099` | `ranobes.top` | Ranobes |
+| `ireader.ranobes.ru` | 2.3 | `2142278276308964093` | `ranobes.com` | Ranobes |
+| `ireader.novelarab.ar` | 2.3 | `3940288497625517554` | `novelarab.com` | NovelArab |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -148,11 +155,21 @@ The installed rules ship with NextReader. A catalog entry must match the package
 
 - **FenrirScans** and **NovelOkur** require the mature-source preference. Their public archive forms are confined to the reviewed WordPress endpoint. The parser reads a short-lived form value on each request, never evaluates scripts and never persists that value. It stops on login pages, missing fields, mismatched page numbers or repeated chapter pages. The form client refuses redirects, credentials and cookies.
 
+- **Webnovel** and **WebNovelCom** share the same website and preserve separate IDs, title searches, metadata and default lists. Both read the public catalog in volume order and skip locked rows. WebNovelCom supports the publisher's `fanfic` search prefix. Paid chapters, account features and images from third-party hosts remain unavailable.
+
+- **NovelsOnline** uses the top novels list and its same-origin public search form. It keeps the publisher's chapter order and joins the author list without including illustrators. This rule is specific to `novelsonline.org`. The separate `novelsonline.net` edition stays in preview.
+
+- **LightNovelsMe** uses 20-item listing offsets and the single title-search endpoint. It parses the embedded public JSON without running the page. It checks the novel slug and rejects incomplete or repeated chapter lists. The publisher requests up to 5,000 rows. Response, JSON and collection limits also apply.
+
+- **Ranobes** has separate Russian and English adapters. The Russian edition reads public HTML, excluding navigation links. The English edition reads up to 32 numbered chapter pages, checking each book ID, page count and chapter ID before reversing the complete list. Both editions require readable text in the response.
+
+- **NovelArab** reads public text chapters within the selected book. The site also offers comics. When a response contains publisher-marked image pages, the adapter explains that it requires an image reader.
+
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
 ## Listing choices
 
-61 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
+66 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
 
 | Rules | Default | Other lists |
 | --- | --- | --- |
@@ -174,6 +191,11 @@ All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS 
 | Shu69 | Popular | Weekly popular, new, latest |
 | Sunovels | Latest | Completed, new |
 | Fenrir and FenrirRealm | Popular | Latest |
+| Webnovel | Popular | Rating, latest |
+| WebNovelCom | Latest | Popular |
+| LightNovelsMe | Latest | Popular, completed |
+| Ranobes (English) | Latest | Popular |
+| NovelArab | Latest | Popular |
 
 The upstream Madara template maps New back to Latest and spells its rating value `raing`. Both choices are withheld until the upstream behavior can be verified.
 
@@ -213,7 +235,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.kakuyomu.jp` | 2.2 | `1867775413125979803` | Individual | Reviewed |
 | `ireader.kaystranslations.en` | 2.1 | `6907172317408571137` | Individual | Preview |
 | `ireader.kolnovel.ar` | 2.7 | `1070515268391361388` | Individual | Preview |
-| `ireader.lightnovelsme.en` | 2.7 | `6348192593570527696` | Individual | Preview |
+| `ireader.lightnovelsme.en` | 2.7 | `6348192593570527696` | Individual | Reviewed |
 | `ireader.linovels.ar` | 2.2 | `7135525296328281035` | Individual | Preview |
 | `ireader.lnmtl.en` | 2.2 | `5475081638229100683` | Individual | Preview |
 | `ireader.lunox.en` | 2.1 | `6459012212363382280` | Individual | Preview |
@@ -224,19 +246,19 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.neobook.ru` | 2.1 | `6785142598411740077` | Individual | Preview |
 | `ireader.novebo.tu` | 2.2 | `33619062789468770` | Individual | Reviewed |
 | `ireader.novel543.zh` | 2.1 | `4061570483653548699` | Individual | Reviewed |
-| `ireader.novelarab.ar` | 2.3 | `3940288497625517554` | Individual | Preview |
+| `ireader.novelarab.ar` | 2.3 | `3940288497625517554` | Individual | Reviewed |
 | `ireader.novelfire.en` | 2.23 | `7165539527173321330` | Individual | Preview |
 | `ireader.novelgecesi.tu` | 2.2 | `525740147206608797` | Individual | Reviewed |
 | `ireader.novelight.en` | 2.1 | `4811723336535255643` | Individual | Preview |
 | `ireader.novelonline.en` | 2.2 | `8534783734268209516` | Individual | Preview |
 | `ireader.novelparadise.ar` | 2.11 | `7351326936191662005` | Individual | Preview |
-| `ireader.novelsonline.en` | 2.1 | `3828938891924570401` | Individual | Preview |
+| `ireader.novelsonline.en` | 2.1 | `3828938891924570401` | Individual | Reviewed |
 | `ireader.noveltime.ar` | 2.3 | `5671794839356442001` | Individual | Preview |
 | `ireader.novelupdates.en` | 2.5 | `1332093254752367666` | Individual | Preview |
 | `ireader.procomicpro.ar` | 2.1 | `4864989315006513282` | Individual | Preview |
 | `ireader.quanben.zh` | 2.1 | `4712328156844803272` | Individual | Reviewed |
-| `ireader.ranobes.en` | 2.12 | `7992304614005451099` | Individual | Preview |
-| `ireader.ranobes.ru` | 2.3 | `2142278276308964093` | Individual | Preview |
+| `ireader.ranobes.en` | 2.12 | `7992304614005451099` | Individual | Reviewed |
+| `ireader.ranobes.ru` | 2.3 | `2142278276308964093` | Individual | Reviewed |
 | `ireader.realmnovel.ar` | 2.6 | `9155405429017944360` | Individual | Reviewed |
 | `ireader.rewayatclub.ar` | 2.4 | `4602960474598733624` | Individual | Preview |
 | `ireader.riwyat.ar` | 2.14 | `3911602848528027929` | Individual | Preview |
@@ -247,8 +269,8 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.sunovels.ar` | 2.5 | `4644508340445345656` | Individual | Reviewed |
 | `ireader.syosetu.jp` | 2.3 | `1623191477460641191` | Individual | Preview |
 | `ireader.uaranobeclub.uk` | 2.1 | `5998737044107821420` | Individual | Preview |
-| `ireader.webnovel.en` | 2.2 | `2969574715769350777` | Individual | Preview |
-| `ireader.webnovelcom.en` | 2.9 | `1917247548522700447` | Individual | Preview |
+| `ireader.webnovel.en` | 2.2 | `2969574715769350777` | Individual | Reviewed |
+| `ireader.webnovelcom.en` | 2.9 | `1917247548522700447` | Individual | Reviewed |
 | `ireader.wnmtl.en` | 2.6 | `4763782515108004706` | Individual | Preview |
 | `ireader.wtrlab.en` | 2.3 | `7279785898999559336` | Individual | Preview |
 | `ireader.wuxiaclick.en` | 2.2 | `8205328871368913707` | Individual | Reviewed |

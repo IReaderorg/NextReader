@@ -14,7 +14,12 @@ import 'readwn.dart';
 /// Extract an inert candidate only from a reviewed site's designated field.
 Uri? listingCover(Source source, Element item, Uri page) {
   if (source is ArchiveSource) {
-    return _image(source, page, source.thumbnail(item), source.imageFields);
+    return _image(
+      source,
+      page,
+      source.thumbnail(item),
+      source.listingImageFields(page),
+    );
   }
   if (source is FullSource) {
     return _image(source, page, item.querySelector(source.listImage), const [

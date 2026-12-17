@@ -3,6 +3,7 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/novels_online.dart';
 import 'ports/turkish_archive.dart';
 import 'ports/chinese.dart';
 import 'ports/archive.dart';
@@ -91,7 +92,9 @@ class HtmlCatalog implements OrderedCatalog {
       final form = await worker(() => source.listingForm(home, query, page));
       final response = await submit(source, form);
       raw = await worker(() => source.results(response, page));
-    } else if ((source is ReadWnSource || source is Shu69Source) &&
+    } else if ((source is ReadWnSource ||
+            source is Shu69Source ||
+            source is NovelsOnline) &&
         query.isNotEmpty) {
       final submit = postSearch;
       if (submit == null) {

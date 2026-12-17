@@ -1,5 +1,9 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/novel_arab.dart';
+import 'ports/ranobes.dart';
+import 'ports/novels_online.dart';
+import 'ports/webnovel.dart';
 import 'ports/turkish_archive.dart';
 import 'ports/sunovels.dart';
 import 'ports/chinese.dart';
@@ -68,6 +72,10 @@ Source? reviewedPort(ExtensionListing entry) {
           PagedSource.reviewed(entry) ??
           ChineseSource.reviewed(entry) ??
           Sunovels.reviewed(entry) ??
+          WebnovelSource.reviewed(entry) ??
+          NovelsOnline.reviewed(entry) ??
+          NovelArab.reviewed(entry) ??
+          Ranobes.reviewed(entry) ??
           FreeWebNovel.reviewed(entry),
   };
 }
@@ -157,14 +165,23 @@ Map<String, String> requestHeaders(Source? source) {
       'Cache-Control': 'no-cache',
     };
   }
-  if (approved is Sunovels ||
+  if (approved is WebnovelSource && !approved.modern) {
+    return const {
+      'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+      'Cache-Control': 'max-age=0',
+    };
+  }
+  if (approved is WebnovelSource ||
+      approved is Sunovels ||
       approved is PagedSource && approved.name == 'NovelGecesi') {
     return const {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Cache-Control': 'max-age=0',
     };
   }
-  if (approved is MtlSource || approved is FullSource && approved.counted) {
+  if (approved is MtlSource ||
+      approved is StructuredSource && approved.name == 'LightNovelsMe' ||
+      approved is FullSource && approved.counted) {
     return pixelHeaders(approved.base);
   }
   // SourceFactory.requestBuilder defaults, with reviewed desktop overrides.

@@ -36,6 +36,7 @@ abstract base class ArchiveSource extends OrderedSource {
   (Uri?, String) card(Element item, Uri page, Uri? url, String label) =>
       (bookLink(url), label);
   Element? thumbnail(Element item) => item.querySelector(listImage);
+  List<String> listingImageFields(Uri page) => imageFields;
   List<String> get imageFields => const ['data-src', 'src', 'content'];
   String author(Document doc, String fallback) => fallback;
   String title(Document doc, String fallback) => fallback;
