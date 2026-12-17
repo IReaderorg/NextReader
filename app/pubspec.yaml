@@ -24,6 +24,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    - assets/mark.png
   fonts:
     - family: Lora
       fonts:

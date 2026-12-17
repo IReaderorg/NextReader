@@ -39,10 +39,12 @@ class _ShelfState extends State<Shelf> {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        Icons.auto_stories_rounded,
+                      Image.asset(
+                        'assets/mark.png',
+                        width: 30,
+                        height: 30,
                         color: colors.primary,
-                        size: 28,
+                        excludeFromSemantics: true,
                       ),
                       const SizedBox(width: 10),
                       const Flexible(
