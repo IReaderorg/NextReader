@@ -138,3 +138,79 @@ pub fn store_download(db: String, id: u32, url: String, text: String) -> Result<
 pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
     linked::evict_download(&mut crate::data::linked::open(&db)?, id, &url)
 }
+
+use crate::domain::annotations::{self, AnnotationDraft, ReaderAnnotation, SearchPage};
+
+pub fn create_annotation(db: String, draft: AnnotationDraft) -> Result<ReaderAnnotation, String> {
+    annotations::create_annotation(&mut crate::data::annotations::open(&db)?, draft)
+}
+pub fn edit_annotation(
+    db: String,
+    id: u32,
+    revision: u32,
+    note: String,
+    color: u32,
+) -> Result<ReaderAnnotation, String> {
+    annotations::edit_annotation(
+        &mut crate::data::annotations::open(&db)?,
+        id,
+        revision,
+        &note,
+        color,
+    )
+}
+pub fn delete_annotation(db: String, id: u32, revision: u32) -> Result<(), String> {
+    annotations::delete_annotation(&mut crate::data::annotations::open(&db)?, id, revision)
+}
+pub fn list_annotations(
+    db: String,
+    book_id: u32,
+    index: Option<u32>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ReaderAnnotation>, String> {
+    annotations::list_annotations(
+        &mut crate::data::annotations::open(&db)?,
+        book_id,
+        index,
+        offset,
+        limit,
+    )
+}
+pub fn search_book(
+    db: String,
+    book_id: u32,
+    index: Option<u32>,
+    query: String,
+    from_index: u32,
+    from_utf16: u32,
+    limit: u32,
+) -> Result<SearchPage, String> {
+    annotations::search_book(
+        &mut crate::data::annotations::open(&db)?,
+        book_id,
+        index,
+        &query,
+        from_index,
+        from_utf16,
+        limit,
+    )
+}
+pub fn batch_chapters(
+    db: String,
+    book_id: u32,
+    indices: Vec<u32>,
+    read: Option<bool>,
+    bookmarked: Option<bool>,
+) -> Result<u32, String> {
+    annotations::batch_chapters(
+        &mut crate::data::annotations::open(&db)?,
+        book_id,
+        &indices,
+        read,
+        bookmarked,
+    )
+}
+pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32, String> {
+    annotations::evict_chapters(&mut crate::data::annotations::open(&db)?, book_id, &urls)
+}

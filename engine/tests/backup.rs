@@ -570,3 +570,79 @@ fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity(
     assert!(restore(&target, &path, true).is_err());
     assert!(!std::path::Path::new(&target).exists());
 }
+
+#[test]
+fn a_valid_gzip_checksum_cannot_authorize_mismatched_annotation_data() {
+    use nextreader_engine::domain::annotations::AnnotationDraft;
+    let (_tmp, db, path, target) = fixture();
+    let book_id = seed(&db, "A tide. Sea");
+    api::create_annotation(
+        db.clone(),
+        AnnotationDraft {
+            book_id,
+            index: 1,
+            start_utf16: 2,
+            end_utf16: 6,
+            quote: "tide".into(),
+            note: "about the ocean".into(),
+            color: 2,
+        },
+    )
+    .expect("add highlight");
+    let valid = export(&db).expect("backup");
+    assert_eq!(valid[MAGIC.len() - 1], 3);
+    let raw = frames(&valid);
+    let reencode = |raw: &[u8]| {
+        let mut data = encode_frames(raw);
+        data[MAGIC.len() - 1] = 3;
+        data
+    };
+    let mut corrupt = vec![encode_frames(&raw)];
+    for (old, new) in [("tide", "ship"), (". Sea", ". Bay")] {
+        let mut forged = raw.clone();
+        let i = forged
+            .windows(old.len())
+            .rposition(|part| part == old.as_bytes())
+            .expect("stored quote or context");
+        forged[i..i + new.len()].copy_from_slice(new.as_bytes());
+        corrupt.push(reencode(&forged));
+    }
+    // Skip the header, book and two chapter frames to reach the annotation.
+    let mut i = 0;
+    for _ in 0..4 {
+        i += 4 + u32::from_le_bytes(raw[i..i + 4].try_into().expect("length")) as usize;
+    }
+    let mut too_large = raw.clone();
+    too_large[i..i + 4].copy_from_slice(&(25 * 1024 + 1u32).to_le_bytes());
+    corrupt.push(reencode(&too_large));
+    let mut bad_color = raw.clone();
+    let color = bad_color[i + 4..]
+        .windows(2)
+        .position(|w| w == [0x30, 2])
+        .expect("color tag");
+    bad_color[i + 4 + color + 1] = 6;
+    corrupt.push(reencode(&bad_color));
+    for invalid in corrupt {
+        std::fs::write(&path, invalid).expect("fixture");
+        for apply in [false, true] {
+            assert!(restore(&target, &path, apply).is_err());
+            assert!(!std::path::Path::new(&target).exists());
+        }
+    }
+
+    std::fs::write(&path, valid).expect("original");
+    let existing = seed(&target, "Other ending");
+    let conn = Connection::open(&target).expect("open");
+    conn.execute_batch(
+        "CREATE TRIGGER fail_mark BEFORE INSERT ON annotations
+        BEGIN SELECT RAISE(ABORT,'late failure'); END;",
+    )
+    .expect("trigger");
+    assert!(restore(&target, &path, true).is_err());
+    let books = api::list_books(target.clone()).expect("original state");
+    assert_eq!(books.len(), 1);
+    assert_eq!(books[0].id, existing);
+    conn.execute_batch("DROP TRIGGER fail_mark")
+        .expect("release");
+    assert_eq!(restore(&target, &path, true).expect("retry").added, 1);
+}

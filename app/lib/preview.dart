@@ -3,11 +3,14 @@ import 'dart:typed_data';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/sources/domain/source.dart';
 import 'features/library/domain/library.dart';
+import 'features/library/domain/notebook.dart';
+
+part 'preview_notebook.dart';
 
 LinkedLibrary createLibrary() => PreviewLibrary();
 
 /// Only reachable through the browser preview and tests.
-class PreviewLibrary implements LinkedLibrary {
+class PreviewLibrary with _PreviewNotebook implements LinkedLibrary {
   PreviewLibrary({bool empty = false}) {
     if (!empty) {
       _add(
@@ -76,9 +79,36 @@ class PreviewLibrary implements LinkedLibrary {
   }
 
   @override
+  Future<int> changeChapters(
+    int bookId,
+    List<int> indices, {
+    bool? read,
+    bool? bookmarked,
+  }) async {
+    final selected = indices.toSet();
+    if (selected.any((i) => i < 0 || i >= _text[bookId]!.length)) {
+      throw StateError('No such chapter.');
+    }
+    for (final index in selected) {
+      if (read != null) await markRead(bookId, index, read);
+      if (bookmarked != null) await bookmark(bookId, index, bookmarked);
+    }
+    return selected.length;
+  }
+
+  @override
+  Future<int> evictChapters(int id, List<Uri> urls) async {
+    for (final url in urls.toSet()) {
+      await evictDownload(id, url);
+    }
+    return urls.toSet().length;
+  }
+
+  @override
   Future<void> evictDownload(int id, Uri url) => storeDownload(id, url, '');
 
   final _shelf = <int, Book>{};
+  @override
   final _text = <int, List<Chapter>>{};
   final _added = <int, double>{};
   final _history = <(int, int), double>{};
@@ -213,6 +243,7 @@ class PreviewLibrary implements LinkedLibrary {
       _update(id, favorite: value);
   @override
   Future<void> remove(int id) async {
+    _notes.removeWhere((_, note) => note.bookId == id);
     _links.remove(id);
     _shelf.remove(id);
     _text.remove(id);

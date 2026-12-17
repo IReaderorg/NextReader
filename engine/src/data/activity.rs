@@ -1,4 +1,4 @@
-use super::sqlite::{SqliteLibrary, changed, db_error};
+use super::sqlite::{SqliteLibrary, db_error, set_flags};
 use crate::domain::activity::{Activity, ActivityRepository};
 
 impl ActivityRepository for SqliteLibrary {
@@ -30,9 +30,6 @@ impl ActivityRepository for SqliteLibrary {
         Ok(())
     }
     fn mark_as_read(&mut self, id: u32, index: u32, value: bool) -> Result<(), String> {
-        changed(self.connection().execute(
-            "UPDATE chapters SET was_read=? WHERE book_id=? AND ordinal=?",
-            rusqlite::params![value, id, index],
-        ))
+        set_flags(self.connection(), id, index, Some(value), None)
     }
 }

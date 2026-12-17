@@ -187,10 +187,7 @@ impl LibraryRepository for SqliteLibrary {
     }
 
     fn bookmark(&self, id: u32, index: u32, value: bool) -> Result<(), String> {
-        changed(self.0.execute(
-            "UPDATE chapters SET bookmarked=? WHERE book_id=? AND ordinal=?",
-            params![value, id, index],
-        ))
+        set_flags(&self.0, id, index, None, Some(value))
     }
 
     fn cover(&self, id: u32) -> Result<Option<Vec<u8>>, String> {
@@ -242,6 +239,22 @@ impl LibraryRepository for SqliteLibrary {
             chapters,
         })
     }
+}
+
+pub(super) fn set_flags(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    read: Option<bool>,
+    bookmarked: Option<bool>,
+) -> Result<(), String> {
+    let mut update = conn
+        .prepare_cached(
+            "UPDATE chapters SET was_read=coalesce(?,was_read),bookmarked=coalesce(?,bookmarked)
+         WHERE book_id=? AND ordinal=?",
+        )
+        .map_err(db_error)?;
+    changed(update.execute(params![read, bookmarked, id, index]))
 }
 
 pub(super) fn changed(result: rusqlite::Result<usize>) -> Result<(), String> {

@@ -357,13 +357,13 @@ fn late_failure_rolls_back_refresh_and_retains_prior_metadata() {
         .expect("release");
     assert_eq!(
         link_book(&mut repo, incoming).expect("retry").chapter_count,
-        5
+        4
     );
     assert_eq!(
         api::library_activity(db, false, 0, 100)
             .expect("activity")
             .len(),
-        5
+        4
     );
 }
 

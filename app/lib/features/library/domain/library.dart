@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'notebook.dart';
+
 typedef Chapter = ({String title, String text});
 typedef ChapterInfo = ({
   String title,
@@ -86,7 +88,11 @@ class Book {
 }
 
 abstract interface class LibraryRepository
-    implements CollectionRepository, BackupRepository, ActivityRepository {
+    implements
+        CollectionRepository,
+        BackupRepository,
+        ActivityRepository,
+        Notebook {
   Future<List<Book>> books();
   Future<Book?> importBook();
   Future<Book> saveBook(String title, String author, List<Chapter> chapters);

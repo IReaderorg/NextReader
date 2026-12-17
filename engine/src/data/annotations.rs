@@ -1,7 +1,8 @@
 //! Persistent annotations are stored independently of the chapter download.
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::annotations::{
-    AnnotationDraft, AnnotationRepository, MAX_ANNOTATIONS, ReaderAnnotation, original_context,
+    AnchorCursor, AnnotationDraft, AnnotationRepository, CHANGED_PASSAGE, ChapterVisitor,
+    MAX_ANNOTATIONS, ReaderAnnotation, relocate,
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -66,13 +67,25 @@ fn chapter(conn: &Connection, book_id: u32, index: u32) -> Result<Option<Origina
 }
 
 impl StoredAnnotation {
-    fn resolve(mut self, text: Option<&OriginalText>) -> ReaderAnnotation {
+    fn resolve(
+        mut self,
+        text: Option<&OriginalText>,
+        cursor: &mut AnchorCursor,
+    ) -> ReaderAnnotation {
         match text {
             None => self.item.status = Some(UNAVAILABLE.into()),
             Some(t) if self.hash != t.digest => {
-                self.item.status = Some("The original passage has changed.".into())
+                relocate(&t.body, &mut self.item, &self.prefix, &self.suffix)
             }
-            Some(_) => {}
+            // Unavailable chapters in an imported backup could not be verified at restore time.
+            Some(t) => {
+                if cursor
+                    .locate(&t.body, self.item.start_utf16, &self.item.quote)
+                    .is_err()
+                {
+                    self.item.status = Some(CHANGED_PASSAGE.into());
+                }
+            }
         }
         self.item
     }
@@ -86,13 +99,59 @@ fn by_id(conn: &Connection, id: u32) -> Result<StoredAnnotation, String> {
 }
 
 impl AnnotationRepository for SqliteLibrary {
+    fn set_flags(
+        &mut self,
+        book_id: u32,
+        indices: &[u32],
+        read: Option<bool>,
+        bookmarked: Option<bool>,
+    ) -> Result<(), String> {
+        let tx = self.connection().transaction().map_err(db_error)?;
+        for &index in indices {
+            super::sqlite::set_flags(&tx, book_id, index, read, bookmarked)?;
+        }
+        tx.commit().map_err(db_error)
+    }
+
+    fn evict(&mut self, book_id: u32, urls: &[String]) -> Result<(), String> {
+        let tx = self.connection().transaction().map_err(db_error)?;
+        for url in urls {
+            super::linked::set_download(&tx, book_id, url, None)?;
+        }
+        tx.commit().map_err(db_error)
+    }
+
+    fn visit_text(
+        &mut self,
+        book_id: u32,
+        index: Option<u32>,
+        from_index: u32,
+        visit: &mut ChapterVisitor<'_>,
+    ) -> Result<(), String> {
+        let mut query=self.connection().prepare("SELECT ordinal,title,body FROM chapters
+            WHERE book_id=?1 AND ordinal>=?2 AND (?3 IS NULL OR ordinal=?3) AND available=1 ORDER BY ordinal").map_err(db_error)?;
+        let mut rows = query
+            .query(params![book_id, from_index, index])
+            .map_err(db_error)?;
+        while let Some(row) = rows.next().map_err(db_error)? {
+            let i = row.get(0).map_err(db_error)?;
+            let title: String = row.get(1).map_err(db_error)?;
+            let body: String = row.get(2).map_err(db_error)?;
+            if !visit(i, &title, &body)? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     fn create(&mut self, draft: AnnotationDraft) -> Result<ReaderAnnotation, String> {
         let tx = self
             .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         let text = chapter(&tx, draft.book_id, draft.index)?.ok_or(UNAVAILABLE)?;
-        let (prefix, suffix) = original_context(&text.body, draft.start_utf16, &draft.quote)?;
+        let (prefix, suffix) =
+            AnchorCursor::default().locate(&text.body, draft.start_utf16, &draft.quote)?;
         let changed=tx.execute("INSERT INTO annotations(book_id,ordinal,start_utf16,end_utf16,quote,note,color,body_hash,prefix,suffix)
             VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(book_id,ordinal,body_hash,start_utf16,end_utf16) DO NOTHING",
             params![draft.book_id,draft.index,draft.start_utf16,draft.end_utf16,draft.quote,draft.note,draft.color,&text.digest[..],prefix,suffix]).map_err(db_error)?;
@@ -133,7 +192,7 @@ impl AnnotationRepository for SqliteLibrary {
         let saved = by_id(&tx, id)?;
         let text = chapter(&tx, saved.item.book_id, saved.item.index)?;
         tx.commit().map_err(db_error)?;
-        Ok(saved.resolve(text.as_ref()))
+        Ok(saved.resolve(text.as_ref(), &mut AnchorCursor::default()))
     }
 
     fn delete(&mut self, id: u32, revision: u32) -> Result<(), String> {
@@ -169,14 +228,16 @@ impl AnnotationRepository for SqliteLibrary {
             .map_err(db_error)?;
         let mut current = None;
         let mut text = None;
+        let mut cursor = AnchorCursor::default();
         let mut items = Vec::new();
         for row in rows {
             let mark = row.map_err(db_error)?;
             if current != Some(mark.item.index) {
                 current = Some(mark.item.index);
+                cursor = AnchorCursor::default();
                 text = chapter(conn, book_id, mark.item.index)?;
             }
-            items.push(mark.resolve(text.as_ref()));
+            items.push(mark.resolve(text.as_ref(), &mut cursor));
         }
         Ok(items)
     }

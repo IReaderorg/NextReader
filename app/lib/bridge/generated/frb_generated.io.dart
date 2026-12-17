@@ -12,6 +12,7 @@ import 'dart:ffi' as ffi;
 import 'data/restore.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
+import 'domain/annotations.dart';
 import 'domain/linked.dart';
 import 'frb_generated.dart';
 
@@ -32,10 +33,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity dco_decode_activity(dynamic raw);
 
   @protected
+  AnnotationDraft dco_decode_annotation_draft(dynamic raw);
+
+  @protected
   BookSummary dco_decode_book_summary(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw);
+
+  @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
   LinkedDetails dco_decode_box_autoadd_linked_details(dynamic raw);
@@ -83,10 +93,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LinkedChapter> dco_decode_list_linked_chapter(dynamic raw);
 
   @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
+
+  @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ReaderAnnotation> dco_decode_list_reader_annotation(dynamic raw);
+
+  @protected
+  List<SearchHit> dco_decode_list_search_hit(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   LinkedDetails? dco_decode_opt_box_autoadd_linked_details(dynamic raw);
@@ -98,7 +123,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
+
+  @protected
   RestoreReport dco_decode_restore_report(dynamic raw);
+
+  @protected
+  SearchHit dco_decode_search_hit(dynamic raw);
+
+  @protected
+  SearchPage dco_decode_search_page(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -116,10 +150,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity sse_decode_activity(SseDeserializer deserializer);
 
   @protected
+  AnnotationDraft sse_decode_annotation_draft(SseDeserializer deserializer);
+
+  @protected
   BookSummary sse_decode_book_summary(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AnnotationDraft sse_decode_box_autoadd_annotation_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   LinkedDetails sse_decode_box_autoadd_linked_details(
@@ -171,10 +216,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
+
+  @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ReaderAnnotation> sse_decode_list_reader_annotation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   LinkedDetails? sse_decode_opt_box_autoadd_linked_details(
@@ -188,7 +250,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
+
+  @protected
   RestoreReport sse_decode_restore_report(SseDeserializer deserializer);
+
+  @protected
+  SearchHit sse_decode_search_hit(SseDeserializer deserializer);
+
+  @protected
+  SearchPage sse_decode_search_page(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -209,10 +280,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_activity(Activity self, SseSerializer serializer);
 
   @protected
+  void sse_encode_annotation_draft(
+    AnnotationDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_book_summary(BookSummary self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_annotation_draft(
+    AnnotationDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_linked_details(
@@ -272,6 +358,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_32_strict(
     Uint32List self,
     SseSerializer serializer,
@@ -282,6 +374,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_reader_annotation(
+    List<ReaderAnnotation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_search_hit(
+    List<SearchHit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_linked_details(
@@ -299,7 +409,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_reader_annotation(
+    ReaderAnnotation self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_restore_report(RestoreReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_search_page(SearchPage self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

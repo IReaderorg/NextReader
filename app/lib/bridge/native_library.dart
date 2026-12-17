@@ -12,10 +12,14 @@ import 'generated/domain/linked.dart' as linked;
 import 'generated/api.dart' as api;
 import 'generated/domain.dart' as wire;
 import 'generated/frb_generated.dart';
+import 'generated/domain/annotations.dart' as annotations;
+import '../features/library/domain/notebook.dart';
+
+part 'native_notebook.dart';
 
 LinkedLibrary createLibrary() => NativeLibrary();
 
-class NativeLibrary implements LinkedLibrary {
+class NativeLibrary with _NativeNotebook implements LinkedLibrary {
   NativeLibrary({this.database});
   final String? database;
   static Future<void>? _initialized;
@@ -35,6 +39,7 @@ class NativeLibrary implements LinkedLibrary {
         );
   }
 
+  @override
   Future<String> get _db async {
     try {
       return await (_location ??= _open());
@@ -106,6 +111,13 @@ class NativeLibrary implements LinkedLibrary {
   @override
   Future<void> storeDownload(int id, Uri url, String text) async =>
       api.storeDownload(db: await _db, id: id, url: url.toString(), text: text);
+
+  @override
+  Future<int> evictChapters(int id, List<Uri> urls) async => api.evictChapters(
+    db: await _db,
+    bookId: id,
+    urls: [for (final url in urls) url.toString()],
+  );
 
   @override
   Future<void> evictDownload(int id, Uri url) async =>

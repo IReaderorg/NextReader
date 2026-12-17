@@ -1,11 +1,12 @@
 # NextReader library backups
 
-Keep a private copy of your `.nrb` file. A backup includes the book text and reading history in the library. It is compressed and **unencrypted**. Only import backups you trust. Use [IReader backup import](legacy-import.md) for files exported by IReader.
+Keep a private copy of your `.nrb` file. A backup includes the book text, reading history, highlights and private notes in the library. It is compressed and **unencrypted**. Only import backups you trust. Use [IReader backup import](legacy-import.md) for files exported by IReader.
 
 ## What travels with the library
 
 - Book titles, authors, cover bytes, chapter order and offline text
 - Chapter availability, read flags, bookmarks, addition and visit timestamps, favorites and reading positions
+- Highlight colors, quotes, notes, original text positions, passage context, edit revisions and timestamps
 - Collections, including empty collections, and book memberships
 - Linked source IDs, book and chapter URLs, synopsis and any downloaded chapters
 - IReader source IDs, book and chapter keys, descriptions, saved URL references, original category names, chapter metadata and pending books without chapter records
@@ -18,7 +19,7 @@ Preview verifies the entire file and reads the destination without writing to it
 
 Applying verifies the file again and checks for duplicates under a SQLite write lock. If the file or destination changed after preview, the counts can change. All imported records and links commit together. Any failed insert rolls back the merge. You can retry without clearing the library.
 
-Matching uses the same digest as normal import. Two books with the same title and different chapter text can coexist. Local books use title, author, chapter headings and text. IReader books use source ID and book key. Linked books use a separate identity based on the exact source ID and canonical book URL. Existing matches keep their content, reading positions, bookmarks, favorites and memberships. A repeated entry in the file is skipped after its first occurrence. Collections with identical names are reused. An IReader record with no chapters stays off the shelf until an import supplies its chapters.
+Matching uses the same digest as normal import. Two books with the same title and different chapter text can coexist. Local books use title, author, chapter headings and text. IReader books use source ID and book key. Linked books use a separate identity based on the exact source ID and canonical book URL. Existing matches keep their content, reading positions, bookmarks, notes, favorites and memberships. Annotations are imported only for books that are being added. A repeated entry in the file is skipped after its first occurrence. Collections with identical names are reused. An IReader record with no chapters stays off the shelf until an import supplies its chapters.
 
 ## Linked books
 
@@ -28,9 +29,17 @@ Refreshing updates the metadata and chapter names. Existing chapter URLs keep th
 
 The engine accepts HTTPS URLs on the default port. Chapter URLs must share the book origin. Fragments, user credentials, IP addresses, single-label hosts and reserved local suffixes are rejected. The engine validates these keys without resolving DNS. Query strings are part of the identity and may contain sensitive data, so keep backups private. IReader imports retain their original keys separately. A numeric source ID or a matching title alone cannot establish a safe match to an installed source.
 
+## Highlights and notes
+
+A highlight stores the selected quote, up to 32 Unicode characters on either side and a checksum of the original chapter. Removing a downloaded chapter keeps this small amount of text along with the note. Deleting a book deletes its annotations. Backups created before deletion still contain the saved passages.
+
+Text selections use the original chapter's UTF-16 offsets. The start is inclusive and the end is exclusive. Both ends must be whole grapheme boundaries, so a combined emoji or accented character stays intact. The reader verifies the quote before highlighting. After a chapter changes, it looks for exactly one match for the passage with its saved context. If the text is unavailable, missing or ambiguous, the note retains the quote and explains why the reader cannot highlight it. Downloading the chapter again lets the reader check it again.
+
+Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an older editor from overwriting or deleting a newer note. Reviewing a backup reports the number of annotations that would be added.
+
 ## Format and limits
 
-Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. Libraries without linked books use `0x01`. Libraries containing linked books use `0x02` so older readers can reject unsupported source identities safely. NextReader accepts both versions. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs`.
+Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. A library with annotations uses `0x03`. A library without annotations uses `0x02` for linked books and `0x01` otherwise. NextReader accepts all three versions. Older versions can reject files containing features they cannot preserve. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters and annotation records. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs` and `engine/src/data/backup/annotations.rs`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -40,6 +49,9 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Expanded record stream | 160 MiB |
 | Books including pending metadata | 10,000 |
 | Chapters across all books | 100,000 |
+| Annotations | 1,000 per chapter, 100,000 per archive |
+| Quote and note | 8 KiB and 16 KiB of UTF-8 text |
+| Encoded annotation record | 25 KiB |
 | Collections and memberships | 10,000 and 250,000 |
 | Encoded book record including cover | 12 MiB |
 | Cover | 8 MiB |
@@ -51,4 +63,4 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 
 Oversized libraries fail as a whole. Keep the original library until you have checked the restored one.
 
-From `engine/`, run `cargo test --locked --offline --test backup --test linked --test restore --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.
+From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test restore --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.

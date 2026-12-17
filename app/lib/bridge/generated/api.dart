@@ -6,6 +6,7 @@
 import 'data/restore.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
+import 'domain/annotations.dart';
 import 'domain/linked.dart';
 import 'frb_generated.dart';
 
@@ -179,3 +180,88 @@ Future<void> evictDownload({
   required int id,
   required String url,
 }) => RustLib.instance.api.crateApiEvictDownload(db: db, id: id, url: url);
+
+Future<ReaderAnnotation> createAnnotation({
+  required String db,
+  required AnnotationDraft draft,
+}) => RustLib.instance.api.crateApiCreateAnnotation(db: db, draft: draft);
+
+Future<ReaderAnnotation> editAnnotation({
+  required String db,
+  required int id,
+  required int revision,
+  required String note,
+  required int color,
+}) => RustLib.instance.api.crateApiEditAnnotation(
+  db: db,
+  id: id,
+  revision: revision,
+  note: note,
+  color: color,
+);
+
+Future<void> deleteAnnotation({
+  required String db,
+  required int id,
+  required int revision,
+}) => RustLib.instance.api.crateApiDeleteAnnotation(
+  db: db,
+  id: id,
+  revision: revision,
+);
+
+Future<List<ReaderAnnotation>> listAnnotations({
+  required String db,
+  required int bookId,
+  int? index,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiListAnnotations(
+  db: db,
+  bookId: bookId,
+  index: index,
+  offset: offset,
+  limit: limit,
+);
+
+Future<SearchPage> searchBook({
+  required String db,
+  required int bookId,
+  int? index,
+  required String query,
+  required int fromIndex,
+  required int fromUtf16,
+  required int limit,
+}) => RustLib.instance.api.crateApiSearchBook(
+  db: db,
+  bookId: bookId,
+  index: index,
+  query: query,
+  fromIndex: fromIndex,
+  fromUtf16: fromUtf16,
+  limit: limit,
+);
+
+Future<int> batchChapters({
+  required String db,
+  required int bookId,
+  required List<int> indices,
+  bool? read,
+  bool? bookmarked,
+}) => RustLib.instance.api.crateApiBatchChapters(
+  db: db,
+  bookId: bookId,
+  indices: indices,
+  read: read,
+  bookmarked: bookmarked,
+);
+
+Future<int> evictChapters({
+  required String db,
+  required int bookId,
+  required List<String> urls,
+}) => RustLib.instance.api.crateApiEvictChapters(
+  db: db,
+  bookId: bookId,
+  urls: urls,
+);

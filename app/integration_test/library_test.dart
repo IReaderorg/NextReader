@@ -6,6 +6,68 @@ import 'package:nextreader/bridge/native_library.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'highlights anchor to original UTF-16 ranges and flags change atomically',
+    (tester) async {
+      final dir = await Directory.systemTemp.createTemp('nextreader-notes-');
+      addTearDown(() => dir.delete(recursive: true));
+      final db = '${dir.path}/library.sqlite3';
+      final repo = NativeLibrary(database: db);
+      const text = '🌿 Bright rain. Light rain.';
+      final book = await repo.saveBook('Tea', 'Wise', [
+        (title: 'Leaves', text: text),
+        (title: 'Seeds', text: 'Rain.'),
+      ]);
+      final first = text.indexOf('rain');
+      final note = await repo.annotate(
+        book.id,
+        0,
+        first,
+        first + 4,
+        'rain',
+        'A day',
+        2,
+      );
+      expect(note.quote, 'rain');
+      expect(note.status, isNull);
+      final reopened = NativeLibrary(database: db);
+      final edited = await reopened.editNote(note, 'Rainy day', 1);
+      expect(edited.revision, greaterThan(note.revision));
+      await expectLater(reopened.deleteNote(note), throwsA(anything));
+      expect((await reopened.notes(book.id)).single.note, 'Rainy day');
+      final results = await reopened.searchText(book.id, 'RAIN', limit: 2);
+      expect(results.hits.first.start, first);
+      expect(results.hits, hasLength(2));
+      final more = await reopened.searchText(
+        book.id,
+        'RAIN',
+        from: results.next!,
+      );
+      expect(more.hits.single.index, 1);
+      await reopened.changeChapters(
+        book.id,
+        [0, 1],
+        read: true,
+        bookmarked: true,
+      );
+      await expectLater(
+        reopened.changeChapters(
+          book.id,
+          [0, 7],
+          read: false,
+          bookmarked: false,
+        ),
+        throwsA(anything),
+      );
+      expect(
+        (await reopened.contents(book.id))
+            .every((c) => c.wasRead && c.bookmarked),
+        isTrue,
+      );
+      await reopened.deleteNote(edited);
+      expect(await reopened.notes(book.id), isEmpty);
+    },
+  );
   testWidgets('native import survives reopening and removal of the original', (
     tester,
   ) async {

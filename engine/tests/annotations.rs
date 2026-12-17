@@ -4,8 +4,8 @@ use nextreader_engine::{
     domain::{
         Chapter,
         annotations::{
-            AnnotationDraft, create_annotation, delete_annotation, edit_annotation,
-            list_annotations,
+            AnnotationDraft, batch_chapters, create_annotation, delete_annotation, edit_annotation,
+            evict_chapters, list_annotations, search_book,
         },
     },
 };
@@ -96,5 +96,469 @@ fn selections_use_original_utf16_ranges_and_survive_reopen_edit_and_delete() {
         list_annotations(&mut repo, id, None, 0, 5)
             .expect("empty")
             .is_empty()
+    );
+}
+
+fn linked(db: &str) -> (u32, String, String) {
+    use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
+    let a = "https://book.example/a".to_string();
+    let b = "https://book.example/b".to_string();
+    let book = api::link_source_book(
+        db.into(),
+        LinkedDetails {
+            source_id: "test".into(),
+            book_url: "https://book.example/".into(),
+            title: "Remote".into(),
+            author: "".into(),
+            synopsis: "".into(),
+            chapters: vec![
+                LinkedChapter {
+                    title: "First".into(),
+                    url: a.clone(),
+                },
+                LinkedChapter {
+                    title: "Next".into(),
+                    url: b.clone(),
+                },
+            ],
+        },
+    )
+    .expect("link");
+    (book.id, a, b)
+}
+
+#[test]
+fn relocated_highlights_need_unambiguous_context_and_survive_download_removal() {
+    let (_tmp, db) = fixture();
+    let (id, url, _) = linked(&db);
+    let mut repo = open(&db).expect("open");
+    let save =
+        |body: &str| api::store_download(db.clone(), id, url.clone(), body.into()).expect("save");
+    let read = |repo: &mut _| {
+        list_annotations(repo, id, None, 0, 10)
+            .expect("read")
+            .remove(0)
+    };
+    assert!(create_annotation(&mut repo, draft(id, "tide", 2)).is_err());
+    save("A tide.");
+    let mark = create_annotation(&mut repo, draft(id, "tide", 2)).expect("highlight");
+    save("🌊 A tide. A low tide.");
+    let moved = read(&mut repo);
+    assert_eq!(
+        (moved.start_utf16, moved.end_utf16, moved.status),
+        (5, 9, None)
+    );
+    save("A tide. A tide.");
+    let ambiguous = read(&mut repo);
+    assert_eq!(
+        ambiguous.status.as_deref(),
+        Some("The original passage has changed.")
+    );
+    save("A ship.");
+    assert!(read(&mut repo).status.is_some());
+    api::evict_download(db.clone(), id, url.clone()).expect("evict");
+    let pending = read(&mut repo);
+    assert_eq!(
+        pending.status.as_deref(),
+        Some("This chapter is unavailable offline.")
+    );
+    assert_eq!(pending.quote, "tide");
+    let edited =
+        edit_annotation(&mut repo, mark.id, mark.revision, "At sea", 3).expect("offline edit");
+    assert_eq!(edited.status, pending.status);
+    save("A tide.");
+    let restored = read(&mut repo);
+    assert_eq!(
+        (restored.start_utf16, restored.end_utf16, restored.status),
+        (2, 6, None)
+    );
+    assert_eq!(restored.note, "At sea");
+    api::remove_book(db, id).expect("remove");
+    assert!(
+        list_annotations(&mut repo, id, None, 0, 10)
+            .expect("deleted")
+            .is_empty()
+    );
+}
+
+#[test]
+fn malformed_selections_and_stale_drafts_do_not_create_or_overwrite_notes() {
+    let (_tmp, db) = fixture();
+    let id = seed(&db, "🌊e\u{301}👩‍💻 yes");
+    let mut repo = open(&db).expect("open");
+    for bad in [
+        draft(id, "e", 2),
+        draft(id, "\u{301}", 3),
+        draft(id, "👩", 4),
+        draft(id, "🌊", 1),
+        draft(id, "e", 0),
+        draft(id, " ", 9),
+        draft(id, &"a".repeat(8193), 0),
+        AnnotationDraft {
+            note: "a".repeat(16 * 1024 + 1),
+            ..draft(id, "🌊", 0)
+        },
+        AnnotationDraft {
+            color: 6,
+            ..draft(id, "🌊", 0)
+        },
+        AnnotationDraft {
+            end_utf16: 1,
+            ..draft(id, "🌊", 0)
+        },
+    ] {
+        assert!(
+            create_annotation(&mut repo, bad.clone()).is_err(),
+            "invalid: {bad:?}"
+        );
+    }
+    assert!(list_annotations(&mut repo, id, None, 0, 0).is_err());
+    assert!(list_annotations(&mut repo, id, None, 0, 251).is_err());
+    let valid = create_annotation(&mut repo, draft(id, "👩‍💻", 4)).expect("complete grapheme");
+    assert!(
+        create_annotation(
+            &mut repo,
+            AnnotationDraft {
+                note: "overwrite".into(),
+                ..draft(id, "👩‍💻", 4)
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(
+        list_annotations(&mut repo, id, None, 0, 20).expect("only valid"),
+        [valid]
+    );
+}
+
+#[test]
+fn search_preserves_original_utf16_ranges_and_paginates_available_chapters() {
+    let (_tmp, db) = fixture();
+    let id = seed(&db, "🌊 TIDE tiDe. [a]* é É e\u{301} 👩‍💻");
+    let mut repo = open(&db).expect("open");
+    let first = search_book(&mut repo, id, None, "tIde", 0, 0, 1).expect("page one");
+    assert_eq!(first.hits.len(), 1);
+    let hit = &first.hits[0];
+    assert_eq!(
+        (
+            hit.index,
+            hit.title.as_str(),
+            hit.start_utf16,
+            hit.end_utf16
+        ),
+        (0, "Opening", 3, 7)
+    );
+    assert!(hit.excerpt.contains("TIDE"));
+    let second = search_book(
+        &mut repo,
+        id,
+        None,
+        "tIde",
+        first.next_index.expect("next"),
+        first.next_utf16,
+        2,
+    )
+    .expect("page two");
+    assert_eq!(
+        second
+            .hits
+            .iter()
+            .map(|h| (h.index, h.start_utf16, h.end_utf16))
+            .collect::<Vec<_>>(),
+        [(0, 8, 12), (1, 2, 6)]
+    );
+    assert_eq!(second.next_index, None);
+    let query = |repo: &mut _, chapter, term: &str| {
+        search_book(repo, id, Some(chapter), term, 0, 0, 10)
+            .expect("query")
+            .hits
+            .len()
+    };
+    assert_eq!(query(&mut repo, 1, "tide"), 1);
+    assert_eq!(query(&mut repo, 0, "[a]*"), 1);
+    assert_eq!(query(&mut repo, 0, "é"), 2);
+    assert_eq!(query(&mut repo, 0, "e"), 2);
+    assert_eq!(query(&mut repo, 0, "👩"), 0);
+    assert_eq!(query(&mut repo, 0, "👩‍💻"), 1);
+    for invalid in [" ", "", &"a".repeat(257), "\0"] {
+        assert!(search_book(&mut repo, id, None, invalid, 0, 0, 1).is_err());
+    }
+    assert!(search_book(&mut repo, id, None, "ok", 0, 1, 1).is_err());
+    assert!(search_book(&mut repo, id, None, "ok", 0, 0, 0).is_err());
+    assert!(search_book(&mut repo, id, None, "ok", 0, 0, 101).is_err());
+    let (other, _, url) = linked(&db);
+    api::store_download(db.clone(), other, url, "夏の海".into()).expect("save");
+    let page = search_book(&mut repo, other, None, "海", 0, 0, 10).expect("available");
+    assert_eq!(page.hits.len(), 1);
+    assert_eq!(page.hits[0].index, 1);
+}
+
+#[test]
+fn batch_read_bookmark_and_eviction_are_atomic_and_preserve_independent_state() {
+    let (_tmp, db) = fixture();
+    let (id, a, b) = linked(&db);
+    let mut repo = open(&db).expect("open");
+    for url in [&a, &b] {
+        api::store_download(db.clone(), id, url.clone(), "A tide.".into()).expect("store");
+    }
+    api::set_position(db.clone(), id, 1, 0.6).expect("position");
+    create_annotation(&mut repo, draft(id, "tide", 2)).expect("mark");
+    let chapters = || api::contents(db.clone(), id).expect("chapters");
+    assert!(batch_chapters(&mut repo, id, &[0, 1, 5], Some(true), Some(true)).is_err());
+    assert!(chapters().iter().all(|c| !c.bookmarked && !c.was_read));
+    assert_eq!(
+        batch_chapters(&mut repo, id, &[1, 0, 0], Some(true), Some(true)).expect("set"),
+        2
+    );
+    assert_eq!(
+        batch_chapters(&mut repo, id, &[1], Some(false), None).expect("clear read"),
+        1
+    );
+    assert!(chapters()[0].was_read);
+    assert!(!chapters()[1].was_read);
+    assert!(chapters().iter().all(|c| c.bookmarked));
+    assert!(batch_chapters(&mut repo, id, &[], None, Some(true)).is_err());
+    assert!(batch_chapters(&mut repo, id, &[0], None, None).is_err());
+    assert!(batch_chapters(&mut repo, id, &[0; 10001], Some(true), None).is_err());
+    assert!(
+        evict_chapters(
+            &mut repo,
+            id,
+            &[a.clone(), "https://book.example/missing".into()]
+        )
+        .is_err()
+    );
+    assert!(evict_chapters(&mut repo, id, &[a.clone(), "file:///another".into()]).is_err());
+    assert!(evict_chapters(&mut repo, id, &[]).is_err());
+    assert!(chapters().iter().all(|c| c.available));
+    assert_eq!(
+        evict_chapters(&mut repo, id, &[a, "https://BOOK.example:443/a".into(), b]).expect("evict"),
+        2
+    );
+    assert!(chapters().iter().all(|c| !c.available && c.bookmarked));
+    let marks = list_annotations(&mut repo, id, None, 0, 10).expect("saved");
+    assert_eq!(marks[0].quote, "tide");
+    assert!(marks[0].status.is_some());
+    let summary = api::list_books(db).expect("summary").remove(0);
+    assert_eq!(
+        (
+            summary.chapter,
+            summary.progress,
+            summary.unread,
+            summary.downloaded
+        ),
+        (1, 0.6, 1, 0)
+    );
+}
+
+#[test]
+fn portable_backup_remaps_book_ids_and_keeps_annotations_even_when_text_is_missing() {
+    use nextreader_engine::data::backup::{export, restore};
+    let (dir, db) = fixture();
+    let target = dir.path().join("target.db").display().to_string();
+    let path = dir.path().join("snapshot.nrb").display().to_string();
+    let id = seed(&db, "A 🌊 tide.");
+    let (remote, one, two) = linked(&db);
+    let mut repo = open(&db).expect("repo");
+    let local = create_annotation(&mut repo, draft(id, "🌊", 2)).expect("local");
+    let local = edit_annotation(&mut repo, local.id, local.revision, "edited", 5).expect("edit");
+    for (i, url) in [&one, &two].into_iter().enumerate() {
+        api::store_download(db.clone(), remote, url.clone(), "A tide.".into()).expect("store");
+        create_annotation(
+            &mut repo,
+            AnnotationDraft {
+                index: i as u32,
+                ..draft(remote, "tide", 2)
+            },
+        )
+        .expect("remote");
+    }
+    api::evict_download(db.clone(), remote, one.clone()).expect("remove download");
+    api::store_download(db.clone(), remote, two, "Changed text.".into()).expect("change");
+    let bytes = export(&db).expect("snapshot");
+    assert_eq!(&bytes[..12], b"NextReader\x1a\x03");
+    std::fs::write(&path, &bytes).expect("write");
+    let preview = restore(&target, &path, false).expect("preview");
+    assert_eq!(preview.added, 2);
+    assert!(preview.warnings.iter().any(|s| s.contains("3 annotations")));
+    assert!(!std::path::Path::new(&target).exists());
+    seed(&target, "Other book.");
+    assert_eq!(restore(&target, &path, true).expect("apply").added, 2);
+    let mut restored = open(&target).expect("open");
+    let restored_id = id + 1;
+    let saved = list_annotations(&mut restored, restored_id, None, 0, 10)
+        .expect("saved")
+        .remove(0);
+    assert_eq!(
+        saved,
+        nextreader_engine::domain::annotations::ReaderAnnotation {
+            book_id: restored_id,
+            ..local
+        }
+    );
+    edit_annotation(&mut restored, saved.id, saved.revision, "keep me", 1).expect("new note");
+    let duplicate = restore(&target, &path, true).expect("repeat");
+    assert_eq!(duplicate.duplicates, 2);
+    assert_eq!(
+        list_annotations(&mut restored, restored_id, None, 0, 10).expect("unchanged")[0].note,
+        "keep me"
+    );
+    let remote_id = remote + 1;
+    let marks = list_annotations(&mut restored, remote_id, None, 0, 10).expect("linked");
+    assert_eq!(marks.len(), 2);
+    assert_eq!(
+        marks[0].status.as_deref(),
+        Some("This chapter is unavailable offline.")
+    );
+    assert_eq!(
+        marks[1].status.as_deref(),
+        Some("The original passage has changed.")
+    );
+    api::store_download(target, remote_id, one, "Once. A tide.".into()).expect("redownload");
+    let moved = list_annotations(&mut restored, remote_id, Some(0), 0, 10)
+        .expect("relocate")
+        .remove(0);
+    assert_eq!(
+        (moved.start_utf16, moved.end_utf16, moved.status),
+        (8, 12, None)
+    );
+}
+
+#[test]
+fn restoring_unavailable_text_rechecks_the_exact_quote_before_highlighting() {
+    let (dir, db) = fixture();
+    let target = dir.path().join("replacement.db").display().to_string();
+    let path = dir.path().join("unverified.nrb").display().to_string();
+    let (book, url, _) = linked(&db);
+    api::store_download(db.clone(), book, url.clone(), "A tide.".into()).expect("download");
+    api::create_annotation(db.clone(), draft(book, "tide", 2)).expect("create");
+    api::evict_download(db.clone(), book, url.clone()).expect("evict");
+    // Missing text prevents verification during restore. The original body hash
+    // alone must never authorize a forged quote when the user downloads again.
+    rusqlite::Connection::open(&db)
+        .expect("open")
+        .execute("UPDATE annotations SET quote='ship'", [])
+        .expect("simulate inconsistent backup");
+    std::fs::write(&path, api::backup_library(db).expect("export")).expect("archive");
+    api::restore_backup(target.clone(), path, true).expect("restore");
+    api::store_download(target.clone(), book, url, "A tide.".into()).expect("download");
+    let uncertain = api::list_annotations(target, book, None, 0, 10)
+        .expect("list")
+        .remove(0);
+    assert_eq!(
+        uncertain.status.as_deref(),
+        Some("The original passage has changed.")
+    );
+}
+
+#[test]
+fn v4_upgrade_retains_link_identity_and_reading_state_and_allows_concurrent_edits() {
+    let (_tmp, db) = fixture();
+    let conn = rusqlite::Connection::open(&db).expect("v4");
+    for migration in [
+        include_str!("../src/data/library.sql"),
+        include_str!("../src/data/categories.sql"),
+        include_str!("../src/data/activity.sql"),
+        include_str!("../src/data/linked.sql"),
+    ] {
+        conn.execute_batch(migration).expect("v4 schema");
+    }
+    conn.execute_batch(
+        "INSERT INTO books(id,digest,title,author,chapter_count,progress,last_read)
+        VALUES(9,zeroblob(32),'Sea','A.',1,0.5,42);
+        INSERT INTO chapters(book_id,ordinal,title,body,bookmarked,was_read,added_at,visited_at)
+        VALUES(9,0,'First','A tide.',1,1,20,42);
+        INSERT INTO linked_books VALUES(9,'test','https://book.example/','');
+        INSERT INTO linked_chapters VALUES(9,0,'https://book.example/1');",
+    )
+    .expect("existing book");
+    let saved =
+        api::create_annotation(db.clone(), draft(9, "tide", 2)).expect("upgrade and create");
+    let details = api::linked_book(db.clone(), 9)
+        .expect("lookup")
+        .expect("linked");
+    assert_eq!(details.chapters[0].url, "https://book.example/1");
+    let book = api::list_books(db.clone()).expect("books").remove(0);
+    assert_eq!(
+        (book.progress, book.last_read, book.unread, book.downloaded),
+        (0.5, 42.0, 0, 1)
+    );
+    assert!(api::contents(db.clone(), 9).expect("toc")[0].bookmarked);
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let updates = ["One", "Two"].map(|note| {
+        let db = db.clone();
+        let barrier = barrier.clone();
+        std::thread::spawn(move || {
+            barrier.wait();
+            api::edit_annotation(db, saved.id, saved.revision, note.into(), 1)
+        })
+    });
+    let winners = updates
+        .into_iter()
+        .filter_map(|t| t.join().expect("editor").ok())
+        .collect::<Vec<_>>();
+    assert_eq!(winners.len(), 1);
+    assert_eq!(
+        api::list_annotations(db, 9, None, 0, 10).expect("read"),
+        winners
+    );
+    let state = conn
+        .query_row("SELECT added_at,visited_at FROM chapters", [], |r| {
+            Ok((r.get::<_, f64>(0)?, r.get::<_, f64>(1)?))
+        })
+        .expect("dates");
+    assert_eq!(state, (20.0, 42.0));
+}
+
+#[test]
+fn sparse_search_can_continue_after_a_bounded_page_with_no_matches() {
+    let (_tmp, db) = fixture();
+    let mut chapters = vec![
+        Chapter {
+            title: "Other".into(),
+            text: "Off shore".into()
+        };
+        256
+    ];
+    chapters.push(Chapter {
+        title: "End".into(),
+        text: "دریا".into(),
+    });
+    let id = api::save_book(db.clone(), "Sea".into(), "".into(), chapters)
+        .expect("large book")
+        .id;
+    let first = api::search_book(db.clone(), id, None, "دریا".into(), 0, 0, 10).expect("bounded");
+    assert!(first.hits.is_empty());
+    let next = first.next_index.expect("cursor");
+    assert_eq!((next, first.next_utf16), (256, 0));
+    let last = api::search_book(db, id, None, "دریا".into(), next, first.next_utf16, 10)
+        .expect("continue");
+    assert_eq!(last.hits.len(), 1);
+    assert_eq!((last.hits[0].index, last.hits[0].end_utf16), (256, 4));
+    assert!(last.next_index.is_none());
+}
+
+#[test]
+fn result_previews_bound_large_headings_and_keep_joined_characters_intact() {
+    let (_tmp, db) = fixture();
+    let text = format!("👩‍💻{}here{}👩‍💻", "a".repeat(31), "b".repeat(31));
+    let id = api::save_book(
+        db.clone(),
+        "Oversized".into(),
+        "".into(),
+        vec![Chapter {
+            title: format!("{}👩‍💻{}", "h".repeat(2044), "x".repeat(8192)),
+            text,
+        }],
+    )
+    .expect("book")
+    .id;
+    let page = api::search_book(db, id, None, "here".into(), 0, 0, 10).expect("find");
+    let item = &page.hits[0];
+    assert!(item.title.len() <= 2048);
+    assert_eq!(item.title, format!("{}…", "h".repeat(2044)));
+    assert_eq!(
+        item.excerpt,
+        format!("{}here{}", "a".repeat(31), "b".repeat(31))
     );
 }

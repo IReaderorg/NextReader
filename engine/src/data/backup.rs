@@ -1,4 +1,7 @@
 //! Portable data records. An archive never contains executable SQL or a database.
+mod annotations;
+use annotations::BackupAnnotation;
+
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
@@ -16,6 +19,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 const MAGIC: &[u8] = b"NextReader\x1a\x01";
 const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
+const ANNOTATED_MAGIC: &[u8] = b"NextReader\x1a\x03";
+const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
 const MAX_EXPANDED: usize = 160 * MIB;
@@ -79,6 +84,8 @@ struct BackupBook {
     source: Option<SourceBook>,
     #[prost(message, optional, tag = "12")]
     link: Option<BackupLink>,
+    #[prost(uint32, tag = "13")]
+    annotation_count: u32,
 }
 
 #[derive(Message)]
@@ -328,7 +335,21 @@ impl<R: Read> Frames<R> {
     }
 }
 
-type Entry = (BackupBook, Vec<BackupChapter>);
+struct Entry {
+    book: BackupBook,
+    chapters: Vec<BackupChapter>,
+    marks: Vec<BackupAnnotation>,
+}
+
+fn version(linked: bool, annotated: bool) -> &'static [u8] {
+    if annotated {
+        ANNOTATED_MAGIC
+    } else if linked {
+        LINKED_MAGIC
+    } else {
+        MAGIC
+    }
+}
 struct Snapshot {
     books: Vec<Entry>,
     collections: HashMap<u32, String>,
@@ -339,14 +360,14 @@ struct Snapshot {
 pub fn export(db: &str) -> Result<Vec<u8>, String> {
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
-    // Keep older readers compatible when there are no linked books. They must
-    // reject an archive with source links instead of losing its URL identities.
-    let linked: bool = txn
-        .query_row("SELECT EXISTS(SELECT 1 FROM linked_books)", [], |r| {
-            r.get(0)
-        })
+    // Old readers must reject features they cannot preserve.
+    let magic = txn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations)",
+            [],
+            |r| Ok(version(r.get(0)?, r.get(1)?)),
+        )
         .map_err(db_error)?;
-    let magic = if linked { LINKED_MAGIC } else { MAGIC };
     let mut out = Frames {
         stream: GzEncoder::new(magic.to_vec(), Compression::fast()),
         remaining: MAX_EXPANDED,
@@ -440,10 +461,13 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
     } else {
         None
     };
+    let mut mark_rows=conn.prepare("SELECT ordinal,start_utf16,end_utf16,quote,note,color,revision,updated_at,body_hash,prefix,suffix
+        FROM annotations WHERE book_id=? ORDER BY ordinal,start_utf16,id").map_err(db_error)?;
+    let mut remaining_marks = MAX_MARKS;
     let mut books = conn
         .prepare(
             "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover,
-                    source_id,book_url,synopsis FROM books
+                    source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id) FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -476,6 +500,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                     cover: r.get(9)?,
                     collections: Vec::new(),
                     source: None,
+                    annotation_count: r.get(13)?,
                     link: match r.get(10)? {
                         Some(source_id) => Some(BackupLink {
                             source_id,
@@ -546,6 +571,22 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
             chapters.push(chapter);
         }
         book.validate(&chapters)?;
+        remaining_marks = remaining_marks
+            .checked_sub(book.annotation_count as usize)
+            .ok_or(LIMIT)?;
+        if book.annotation_count > 0 {
+            let mut marks = Vec::new();
+            for row in mark_rows
+                .query_map([id], BackupAnnotation::read)
+                .map_err(db_error)?
+            {
+                let mark = row.map_err(db_error)?;
+                // Charge the archive budget before retaining another annotation.
+                out.put(&mark)?;
+                marks.push(mark);
+            }
+            annotations::validate(&marks, &chapters)?;
+        }
     }
     Ok(())
 }
@@ -558,7 +599,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     }
     let mut magic = [0u8; MAGIC.len()];
     file.read_exact(&mut magic).map_err(|_| INVALID)?;
-    if magic != MAGIC && magic != LINKED_MAGIC {
+    if magic != MAGIC && magic != LINKED_MAGIC && magic != ANNOTATED_MAGIC {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
     let input = BufReader::new(file.take((MAX_FILE + 1 - MAGIC.len()) as u64));
@@ -591,6 +632,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     let mut links = MAX_MEMBERSHIPS;
     let mut books = Vec::new();
     let mut remaining = MAX_CHAPTERS;
+    let mut remaining_marks = MAX_MARKS;
     for _ in 0..header.books {
         let book: BackupBook = frames.get()?;
         links = links.checked_sub(book.collections.len()).ok_or(LIMIT)?;
@@ -608,9 +650,26 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
             chapters.push(frames.get()?);
         }
         book.validate(&chapters)?;
-        books.push((book, chapters));
+        remaining_marks = remaining_marks
+            .checked_sub(book.annotation_count as usize)
+            .ok_or(LIMIT)?;
+        let mut marks = Vec::new();
+        for _ in 0..book.annotation_count {
+            marks.push(frames.get()?);
+        }
+        annotations::validate(&marks, &chapters)?;
+        books.push(Entry {
+            book,
+            chapters,
+            marks,
+        });
     }
-    if (magic == LINKED_MAGIC) != books.iter().any(|(book, _)| book.link.is_some()) {
+    if magic
+        != version(
+            books.iter().any(|e| e.book.link.is_some()),
+            remaining_marks != MAX_MARKS,
+        )
+    {
         return Err(INVALID.into());
     }
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
@@ -636,6 +695,7 @@ fn insert(
     conn: &Connection,
     book: &BackupBook,
     chapters: &[BackupChapter],
+    marks: &[BackupAnnotation],
     collections: &HashMap<u32, String>,
 ) -> rusqlite::Result<()> {
     conn.prepare_cached(
@@ -708,6 +768,9 @@ fn insert(
                 ])?;
         }
     }
+    for mark in marks {
+        mark.insert(conn, id)?;
+    }
     Ok(())
 }
 
@@ -722,7 +785,7 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
     let has_sources = table_exists(conn, "legacy_books")?;
     if apply
         && !has_sources
-        && (!backup.pending.is_empty() || backup.books.iter().any(|(b, _)| b.source.is_some()))
+        && (!backup.pending.is_empty() || backup.books.iter().any(|e| e.book.source.is_some()))
     {
         conn.execute_batch(LEGACY_SCHEMA)?;
     }
@@ -744,7 +807,13 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
         }
     }
     let mut seen = HashSet::new();
-    for (book, chapters) in backup.books {
+    let mut annotations = 0;
+    for Entry {
+        book,
+        chapters,
+        marks,
+    } in backup.books
+    {
         if !seen.insert(book.digest.clone())
             || has_books
                 && conn
@@ -755,10 +824,21 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
             continue;
         }
         report.added += 1;
+        annotations += marks.len();
         report.unavailable += chapters.iter().filter(|c| !c.available).count() as u32;
         if apply {
-            insert(conn, &book, &chapters, &backup.collections)?;
+            insert(conn, &book, &chapters, &marks, &backup.collections)?;
         }
+    }
+    if annotations > 0 {
+        let label = if annotations == 1 {
+            "annotation"
+        } else {
+            "annotations"
+        };
+        report
+            .warnings
+            .push(format!("The new books include {annotations} {label}."));
     }
     let mut pending = 0;
     for source in backup.pending {

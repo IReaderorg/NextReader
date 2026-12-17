@@ -47,7 +47,7 @@ fn public_domain(host: &str) -> bool {
         })
 }
 
-fn parse_url(raw: &str) -> Result<Url, String> {
+pub(crate) fn parse_url(raw: &str) -> Result<Url, String> {
     if raw.len() > 4096
         || raw.contains('\\')
         || raw.chars().any(|c| c.is_control() || c.is_whitespace())

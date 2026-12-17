@@ -160,19 +160,28 @@ impl LinkedRepository for SqliteLibrary {
     }
 
     fn set_download(&mut self, id: u32, url: &str, text: Option<&str>) -> Result<(), String> {
-        // Never accept a caller-provided ordinal. Only a URL already linked to this
-        // book can become available. The update changes no reading or activity state.
-        let count = self
-            .connection()
-            .execute(
-                "UPDATE chapters SET body=?1,available=?2 WHERE book_id=?3 AND ordinal=(
-             SELECT ordinal FROM linked_chapters WHERE book_id=?3 AND chapter_url=?4)",
-                params![text.unwrap_or_default(), text.is_some(), id, url],
-            )
-            .map_err(db_error)?;
-        if count != 1 {
-            return Err("This chapter is no longer linked to this book.".into());
-        }
-        Ok(())
+        set_download(self.connection(), id, url, text)
     }
+}
+
+pub(super) fn set_download(
+    conn: &Connection,
+    id: u32,
+    url: &str,
+    text: Option<&str>,
+) -> Result<(), String> {
+    // Never accept a caller-provided ordinal. Only a URL already linked to this
+    // book can become available. The update changes no reading or activity state.
+    let count = conn
+        .prepare_cached(
+            "UPDATE chapters SET body=?1,available=?2 WHERE book_id=?3 AND ordinal=(
+             SELECT ordinal FROM linked_chapters WHERE book_id=?3 AND chapter_url=?4)",
+        )
+        .map_err(db_error)?
+        .execute(params![text.unwrap_or_default(), text.is_some(), id, url])
+        .map_err(db_error)?;
+    if count != 1 {
+        return Err("This chapter is no longer linked to this book.".into());
+    }
+    Ok(())
 }
