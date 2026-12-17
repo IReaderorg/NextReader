@@ -1,0 +1,5 @@
+rust_input: crate::api
+rust_root: ../engine/
+dart_output: lib/bridge/generated
+web: false
+dart_format_line_length: 80
