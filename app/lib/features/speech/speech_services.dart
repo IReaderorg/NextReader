@@ -13,10 +13,10 @@ bool get speechSupported =>
 
 final _device = PlatformSpeech();
 final SpeechRepository speechRepository = _device;
-VoiceRepository? get voiceRepository =>
-    speechSupported && defaultTargetPlatform == TargetPlatform.android
-    ? _device
-    : null;
-final speechSequence = NarrationSequence(speechRepository);
+VoiceRepository? get voiceRepository => speechSupported ? _device : null;
+final speechSequence = NarrationSequence(
+  speechRepository,
+  transitions: _device.feed.transitions,
+);
 
 Stream<SpeechState> get passiveSpeech => _device.feed.passive;

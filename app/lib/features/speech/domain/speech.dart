@@ -21,6 +21,7 @@ class SpeechState {
     this.phase = SpeechPhase.idle,
     this.progress = 0,
     this.offset,
+    this.sleepDeadline,
     this.voice = '',
     this.engine = '',
     this.online = false,
@@ -39,6 +40,7 @@ class SpeechState {
   final SpeechPhase phase;
   final double progress;
   final int? offset;
+  final DateTime? sleepDeadline;
   final String voice;
   final String engine;
   final bool online;

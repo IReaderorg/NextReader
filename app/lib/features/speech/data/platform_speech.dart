@@ -72,6 +72,7 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
           voices.add(
             DeviceVoice(
               id: id,
+              name: v['name'] is String ? v['name'] as String : null,
               language: language,
               tag: tag,
               online: online,
@@ -83,7 +84,7 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
     }
     voices.sort(
       (a, b) => a.language == b.language
-          ? a.id.compareTo(b.id)
+          ? a.label.compareTo(b.label)
           : a.language.compareTo(b.language),
     );
     return VoiceCatalog(
@@ -125,12 +126,16 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
       return const SpeechState(phase: SpeechPhase.failed);
     }
     final voices = _labels(event['voices']);
+    final remaining = event['remainingMs'];
     return SpeechState(
       phase: SpeechPhase.values.firstWhere(
         (it) => it.name == event['phase'],
         orElse: () => SpeechPhase.failed,
       ),
       offset: event['offset'] as int?,
+      sleepDeadline: remaining is int && remaining > 0 && remaining <= 7200000
+          ? DateTime.now().add(Duration(milliseconds: remaining))
+          : null,
       chapterId: event['id'] as String?,
       title: event['title'] as String? ?? '',
       progress: ((event['progress'] as num?) ?? 0).clamp(0, 1).toDouble(),

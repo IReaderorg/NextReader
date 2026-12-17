@@ -344,7 +344,7 @@ class SpeechService : MediaSessionService() {
 
     internal fun snapshot(): Map<String, Any> {
         val current = playback ?: return mapOf("phase" to if (SpeechHost.error == null) "idle" else "failed")
-        return current.snapshot() + mapOf("voices" to voices)
+        return current.snapshot(timerEnd, SystemClock.elapsedRealtime()) + mapOf("voices" to voices)
     }
 
     private fun update() {

@@ -46,7 +46,21 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
         try {
-          if (Dispatch(call)) {
+          if (call.method_name() == "voiceCatalog") {
+            flutter::EncodableList voices;
+            for (const auto& voice : SpeechEngine::Voices()) {
+              voices.emplace_back(Map{{Value("id"), Value(voice.id)},
+                                      {Value("name"), Value(voice.name)},
+                                      {Value("tag"), Value(voice.tag)},
+                                      {Value("language"), Value(voice.language)},
+                                      {Value("online"), Value(false)},
+                                      {Value("installed"), Value(true)}});
+            }
+            result->Success(Value(Map{
+                {Value("engines"), Value(Map{{Value("windows"), Value("Windows")}})},
+                {Value("engine"), Value("windows")},
+                {Value("voices"), Value(std::move(voices))}}));
+          } else if (Dispatch(call)) {
             result->Success();
           } else {
             result->NotImplemented();
@@ -134,6 +148,8 @@ void SpeechPlugin::Publish(const SpeechState& state) {
       {Value("rate"), Value(state.rate)},
       {Value("pitch"), Value(state.pitch)},
       {Value("progress"), Value(state.progress)},
+      {Value("offset"), Value(state.offset)},
+      {Value("remainingMs"), Value(state.remaining_ms)},
       {Value("hasPosition"), Value(state.has_position)},
       {Value("canPrevious"), Value(state.can_previous)},
       {Value("canNext"), Value(state.can_next)},

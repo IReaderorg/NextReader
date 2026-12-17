@@ -71,7 +71,9 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
 
     fun mark(id: String, offset: Int): Boolean = queue.markRange(id, offset)
 
-    fun snapshot() = mapOf(
+    fun snapshot(deadline: Long = 0L, now: Long = 0L) = mapOf(
+        "offset" to queue.offset,
+        "remainingMs" to (deadline - now).coerceIn(0L, 7_200_000L).toInt(),
         "phase" to phase,
         "id" to chapter.id,
         "title" to chapter.title,

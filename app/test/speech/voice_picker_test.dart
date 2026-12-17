@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/speech/domain/voices.dart';
 import 'package:nextreader/features/speech/presentation/voice_picker.dart';
@@ -48,6 +49,55 @@ class _Voices implements VoiceRepository {
 }
 
 void main() {
+  testWidgets(
+    'voice and language choices support a narrow RTL phone at double type',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final voices = _Voices();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: AppStrings.localeFor('fa'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          localeListResolutionCallback: AppStrings.resolve,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showVoicePicker(
+                  context,
+                  repository: voices,
+                  engine: 'a',
+                  voice: 'Local',
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        Directionality.of(tester.element(find.byType(TextField))),
+        TextDirection.rtl,
+      );
+      await tester.enterText(find.byType(TextField), 'Loc');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Local'));
+      await tester.tap(find.text('Local'));
+      await tester.pumpAndSettle();
+      expect(voices.chosen, ['a-Local']);
+    },
+  );
   testWidgets(
     'browsing is silent and choosing a network voice requires explicit consent',
     (tester) async {

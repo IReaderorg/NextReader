@@ -52,7 +52,10 @@ class Messenger : public flutter::BinaryMessenger {
             return;
           }
           flutter::MethodResultFunctions<> response(
-              [&](const Value*) { outcome = "ok"; },
+              [&](const Value* value) {
+                if (value && std::holds_alternative<Map>(*value)) response_data = std::get<Map>(*value);
+                outcome = "ok";
+              },
               [&](const std::string& code, const std::string&, const Value*) {
                 outcome = code;
               }, nullptr);
@@ -62,6 +65,7 @@ class Messenger : public flutter::BinaryMessenger {
   }
 
   std::map<std::string, flutter::BinaryMessageHandler> handlers;
+  Map response_data;
   mutable Map state;
   mutable int received = 0;
 };
@@ -82,6 +86,19 @@ int main() {
     assert(host.Call(kCommands, "clearResume") == "ok");
     const auto& voices = std::get<Map>(host.state.at(Value("voices")));
     assert(!voices.empty());
+    const auto received = host.received;
+    assert(host.Call(kCommands, "voiceCatalog") == "ok");
+    assert(host.received == received);
+    assert(std::get<std::string>(host.response_data.at(Value("engine"))) == "windows");
+    const auto& catalog = std::get<flutter::EncodableList>(host.response_data.at(Value("voices")));
+    assert(catalog.size() == voices.size());
+    const auto& item = std::get<Map>(catalog.front());
+    assert(!std::get<std::string>(item.at(Value("tag"))).empty());
+    assert(!std::get<std::string>(item.at(Value("name"))).empty());
+    assert(std::get<bool>(item.at(Value("installed"))));
+    assert(!std::get<bool>(item.at(Value("online"))));
+    assert(std::get<int>(host.state.at(Value("offset"))) == 0);
+    assert(std::get<int>(host.state.at(Value("remainingMs"))) == 0);
     assert(host.Call(kCommands, "configure",
                      {{Value("rate"), Value(1.2)}, {Value("pitch"), Value(.9)},
                       {Value("minutes"), Value(15)}}) == "ok");

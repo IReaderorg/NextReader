@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/voices.dart';
 import 'voice_picker.dart';
+import 'sleep_timer.dart';
 import '../domain/narration_sequence.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
@@ -272,31 +273,6 @@ class _SpeechSheetState extends State<SpeechSheet> {
                           engine: state.engine,
                           voice: state.voice,
                         ),
-                )
-              else
-                ActionTile(
-                  icon: Icons.record_voice_over_outlined,
-                  title: labels.voice,
-                  subtitle:
-                      state.voices[state.voice] ??
-                      (state.voices.isEmpty
-                          ? 'Start listening to load voices'
-                          : 'System default'),
-                  onTap: awaiting || state.voices.isEmpty
-                      ? null
-                      : () async {
-                          final value = await _pick(
-                            context,
-                            labels.voice,
-                            state.voices,
-                            state.voice,
-                          );
-                          if (mounted && value != null) {
-                            await _run(
-                              () => widget.repository.configure(voice: value),
-                            );
-                          }
-                        },
                 ),
               if (state.hasPosition)
                 ActionTile(
@@ -318,24 +294,14 @@ class _SpeechSheetState extends State<SpeechSheet> {
                       ? null
                       : (value) => _setContinuous(value, state, same),
                 ),
-              ActionTile(
-                icon: Icons.bedtime_outlined,
-                title: 'Sleep timer',
-                subtitle: state.minutes == 0 ? 'Off' : '${state.minutes} min',
-                onTap: awaiting
+              SleepTimerTile(
+                minutes: state.minutes,
+                deadline: state.sleepDeadline,
+                onChanged: awaiting
                     ? null
-                    : () async {
-                        final value = await _pick(context, 'Sleep timer', {
-                          0: 'Off',
-                          for (final n in [5, 10, 15, 30, 45, 60, 90])
-                            n: '$n min',
-                        }, state.minutes);
-                        if (mounted && value != null) {
-                          await _run(
-                            () => widget.repository.configure(minutes: value),
-                          );
-                        }
-                      },
+                    : (value) => _run(
+                        () => widget.repository.configure(minutes: value),
+                      ),
               ),
             ],
           ),
@@ -382,35 +348,6 @@ class _SpeechSheetState extends State<SpeechSheet> {
         ? () => _run(() => widget.repository.command(action))
         : null,
   );
-
-  Future<T?> _pick<T>(
-    BuildContext context,
-    String title,
-    Map<T, String> choices,
-    T current,
-  ) {
-    final keys = choices.keys.toList();
-    return sheet<T>(
-      context,
-      ListView.builder(
-        padding: Space.sheet,
-        shrinkWrap: true,
-        itemCount: keys.length + 1,
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            return Text(title, style: Theme.of(context).textTheme.titleLarge);
-          }
-          final value = keys[i - 1];
-          return ListTile(
-            title: Text(choices[value]!),
-            selected: value == current,
-            trailing: value == current ? const Icon(Icons.check_rounded) : null,
-            onTap: () => Navigator.pop(context, value),
-          );
-        },
-      ),
-    );
-  }
 }
 
 class _VoiceSlider extends StatefulWidget {

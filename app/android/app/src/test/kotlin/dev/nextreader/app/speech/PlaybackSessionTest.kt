@@ -97,4 +97,16 @@ class PlaybackSessionTest {
         assertEquals(following, current.takeNextChapter())
         assertNull(current.takeNextChapter())
     }
+
+    @Test
+    fun visibleOffsetTracksUtf16AndRemainingTimerCannotGoNegative() {
+        val playback = PlaybackSession(Chapter("x", "Rain", "🌧 Sky.\nGround."))
+        playback.ready = true
+        val id = requireNotNull(playback.next()).id
+        assertTrue(playback.mark(id, 3))
+        assertEquals(3, playback.snapshot(80L, 50L)["offset"])
+        assertEquals(30, playback.snapshot(80L, 50L)["remainingMs"])
+        assertEquals(0, playback.snapshot(80L, 90L)["remainingMs"])
+        assertEquals(0, playback.snapshot()["remainingMs"])
+    }
 }

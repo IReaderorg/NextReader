@@ -12,6 +12,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include <winrt/Windows.Globalization.h>
+
 #include "speech_session.h"
 #include "speech_store.h"
 
@@ -31,6 +33,22 @@ bool Valid(double option) {
   return std::isfinite(option) && option >= .5 && option <= 2.0;
 }
 }  // namespace
+
+std::vector<SpeechVoice> SpeechEngine::Voices() {
+  std::vector<SpeechVoice> voices;
+  for (const auto& item : SpeechSynthesizer::AllVoices()) {
+    const auto tag = item.Language();
+    auto language = tag;
+    try {
+      language = winrt::Windows::Globalization::Language(tag).DisplayName();
+    } catch (const winrt::hresult_error&) {
+      // A voice may use an unrecognized locale. The original tag is still useful.
+    }
+    voices.push_back({winrt::to_string(item.Id()), winrt::to_string(item.DisplayName()),
+                      winrt::to_string(tag), winrt::to_string(language)});
+  }
+  return voices;
+}
 
 class SpeechEngine::Impl {
  public:
@@ -153,7 +171,9 @@ class SpeechEngine::Impl {
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_TIMER) {
       if (wparam == kSleepTimer) {
+        if (!deadline_ || GetTickCount64() < deadline_) return true;
         KillTimer(window_, kSleepTimer);
+        deadline_ = 0;
         state_.minutes = 0;
         Control(SpeechCommand::pause);
         return true;
@@ -210,6 +230,7 @@ class SpeechEngine::Impl {
     CancelAudio();
     CloseControls();
     KillTimer(window_, kSleepTimer);
+    deadline_ = 0;
     state_.minutes = 0;
     state_.chapter_id.clear();
     state_.title.clear();
@@ -338,8 +359,11 @@ class SpeechEngine::Impl {
 
   void StartTimer() {
     KillTimer(window_, kSleepTimer);
+    deadline_ = 0;
     if (session_ && state_.minutes > 0) {
-      SetTimer(window_, kSleepTimer, static_cast<UINT>(state_.minutes * 60000), nullptr);
+      const auto delay = static_cast<UINT>(state_.minutes * 60000);
+      deadline_ = GetTickCount64() + delay;
+      SetTimer(window_, kSleepTimer, delay, nullptr);
     }
   }
 
@@ -436,10 +460,14 @@ class SpeechEngine::Impl {
     state_.can_previous = session_ && session_->HasPrevious();
     state_.can_next = session_ && session_->HasNext();
     state_.progress = session_ ? session_->Progress() : 0;
+    state_.offset = session_ ? session_->Offset() : 0;
+    const auto now = GetTickCount64();
+    state_.remaining_ms = deadline_ > now ? static_cast<int>(deadline_ - now) : 0;
     UpdateControls();
     observer_(state_);
   }
 
+  ULONGLONG deadline_ = 0;
   HWND window_;
   Observer observer_;
   bool muted_;

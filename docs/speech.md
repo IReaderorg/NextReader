@@ -2,13 +2,15 @@
 
 Open a chapter and select **Listen**. The player can pause, resume, move by paragraph, adjust speed and pitch, set a sleep timer or stop. Closing the controls leaves playback running. Enabling **Continue to next chapter** requests one chapter ahead from the reader. A chapter must be available to that reader for playback to advance. Failed prefetch does not interrupt the current chapter.
 
+Choose **Sleep Timer** to select a preset, enter 1–120 minutes, or switch it off. The countdown starts with playback. The operating system owns the timer, so closing the controls or advancing to a queued chapter keeps the original deadline. Reopening the player displays the remaining time. When it expires, narration pauses.
+
 ## Voices and privacy
 
 On Android, open **Voice** before playing to browse the device’s speech engines. Search by name or language, filter by locale, or limit the list to voices marked offline. Browsing a different engine uses a short-lived silent client and leaves the current selection unchanged. When an engine advertises an installer, **Download** opens its voice-data installer. Refresh the list after returning.
 
 Android reports network requirements and installation status through [Voice](https://developer.android.com/reference/android/speech/tts/Voice). NextReader prefers an installed offline voice in the default locale. Selecting a network voice requires confirmation for that specific engine and voice. The choice applies to subsequent chapters until the voice or engine changes. The app cannot verify what a third-party engine does internally. Only use an engine you trust. Install a local voice if the default engine cannot offer one.
 
-Windows uses the system speech synthesizer and installed Windows voices. The app must remain open. The web preview does not include system speech. No bundled neural models or remote speech service credentials are included.
+Windows uses the same searchable picker with [installed Windows voices and language tags](https://learn.microsoft.com/en-us/uwp/api/windows.media.speechsynthesis.voiceinformation). The app must remain open. The web preview does not include system speech. No bundled neural models or remote speech service credentials are included.
 
 ## State and ownership
 
@@ -19,4 +21,4 @@ Windows uses the system speech synthesizer and installed Windows voices. The app
 
 ## Verification
 
-From `app`, run `flutter test --no-pub --concurrency=1 test/speech test/l10n` and `dart analyze lib/features/speech test/speech`. From `app/android`, run `./gradlew --offline :app:testDebugUnitTest`. These tests exercise synthetic text and fake voice catalogs without uploading prose or playing audio. Actual engine availability, voice-data installation, calls, Bluetooth disconnects and lock-screen audio require separate device checks.
+From `app`, run `flutter test --no-pub --concurrency=1 test/speech test/l10n` and `dart analyze lib/features/speech test/speech`. After a Windows debug build, run `./windows/runner/tests/run.ps1` from `app` to check muted WinRT playback, storage, voice discovery and the Flutter channels. From `app/android`, run `./gradlew --offline :app:testDebugUnitTest`. These tests exercise synthetic text and fake voice catalogs without uploading prose or playing audio. Actual engine availability, voice-data installation, calls, Bluetooth disconnects and lock-screen audio require separate device checks.

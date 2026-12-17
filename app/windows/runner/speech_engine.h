@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace nextreader {
 
@@ -16,6 +17,13 @@ struct SpeechChapter {
   std::string id;
   std::string title;
   std::string text;
+};
+
+struct SpeechVoice {
+  std::string id;
+  std::string name;
+  std::string tag;
+  std::string language;
 };
 
 struct SpeechState {
@@ -29,6 +37,8 @@ struct SpeechState {
   double pitch = 1;
   double progress = 0;
   int minutes = 0;
+  int offset = 0;
+  int remaining_ms = 0;
   bool can_previous = false;
   bool can_next = false;
   bool has_position = false;
@@ -43,6 +53,7 @@ class SpeechEngine {
                std::wstring settings_file = {});
   ~SpeechEngine();
 
+  static std::vector<SpeechVoice> Voices();
   void Listen();
   void ClearResume();
   void Start(std::string id, std::string title, const std::string& text);

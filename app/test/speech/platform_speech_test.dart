@@ -21,6 +21,7 @@ void main() {
         'voices': [
           {
             'id': 'one',
+            'name': 'Mira',
             'language': 'English',
             'tag': 'en-US',
             'online': true,
@@ -44,6 +45,7 @@ void main() {
     expect(catalog.engines, {'reader': 'Reader'});
     expect(catalog.canInstall, isTrue);
     expect(catalog.voices, hasLength(2));
+    expect(catalog.filtered(query: 'mir').single.label, 'Mira');
     expect(catalog.voices[1].installed, isFalse);
     expect(catalog.filtered(tag: 'fa-IR').single.id, 'two');
     expect(catalog.filtered(query: 'ENGL').single.id, 'one');
@@ -105,6 +107,8 @@ void main() {
       'id': '1',
       'hasPosition': true,
       'progress': 1.2,
+      'offset': 12,
+      'remainingMs': 62500,
       'rate': 1.25,
       'pitch': .9,
       'minutes': 15,
@@ -114,6 +118,11 @@ void main() {
     expect(state.phase, SpeechPhase.speaking);
     expect(state.hasPosition, isTrue);
     expect(state.progress, 1);
+    expect(state.offset, 12);
+    expect(
+      state.sleepDeadline!.difference(DateTime.now()).inSeconds,
+      inInclusiveRange(61, 62),
+    );
     expect(state.rate, 1.25);
     expect(state.pitch, .9);
     expect(state.minutes, 15);

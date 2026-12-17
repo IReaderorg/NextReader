@@ -6,7 +6,9 @@ import 'speech.dart';
 /// Prefetch one chapter. Native playback owns the transition and can keep
 /// reading when the sheet is closed or Flutter is suspended.
 class NarrationSequence {
-  NarrationSequence(this._repository);
+  NarrationSequence(this._repository, {Stream<SpeechState>? transitions})
+    : _transitions = transitions ?? _repository.changes;
+  final Stream<SpeechState> _transitions;
 
   final SpeechRepository _repository;
   final _updates = StreamController<void>.broadcast();
@@ -40,7 +42,7 @@ class NarrationSequence {
     _origin = _current = id;
     _latest = current;
     _load = load;
-    _subscription = _repository.changes.listen(
+    _subscription = _transitions.listen(
       _onPlayback,
       onDone: _reset,
       onError: (Object _) => _reset(),

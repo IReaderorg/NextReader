@@ -49,8 +49,9 @@ int main() {
     assert(state.phase == "paused");
     engine.Control(nextreader::SpeechCommand::next);
     assert(state.can_previous && !state.can_next);
+    assert(state.offset == 9 && state.remaining_ms > 0 && state.remaining_ms <= 300000);
     engine.Control(nextreader::SpeechCommand::previous);
-    assert(!state.can_previous && state.can_next);
+    assert(!state.can_previous && state.can_next && state.offset == 0);
     advanced = false;  // Verify playback itself advances to the second paragraph.
     engine.Enqueue("chapter", nextreader::SpeechChapter{"following", "Then", "Done."});
     engine.Enqueue("stale", std::nullopt);
@@ -70,7 +71,7 @@ int main() {
     engine.Configure(.5, 2., state.voices.rbegin()->first, 0);
     engine.Start("new", "Next", "A replacement chapter.");
     engine.Control(nextreader::SpeechCommand::stop);
-    assert(state.phase == "idle" && state.chapter_id.empty());
+    assert(state.phase == "idle" && state.chapter_id.empty() && state.remaining_ms == 0);
     speech = nullptr;
   }
   nextreader::SpeechState snapshot;

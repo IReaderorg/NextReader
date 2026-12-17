@@ -15,34 +15,41 @@ class SpeechFeed {
   late final Stream<SpeechState> passive = _watch(false);
   late final Stream<SpeechState> changes = _watch(true);
 
-  Stream<SpeechState> _watch(bool active) => Stream.multi((sink) {
-    final last = _last;
-    if (last != null || !active) sink.add(last ?? const SpeechState());
-    final sub = _updates.stream.listen(sink.add);
-    if (active) {
-      _users++;
-      _subscription ??= _events.listen(
-        _publish,
-        onError: (Object _) => _publish(
-          const SpeechState(
-            phase: SpeechPhase.failed,
-            error: 'Speech is unavailable on this device.',
-          ),
-        ),
-        onDone: () {
-          _subscription = null;
-          _publish(const SpeechState());
-        },
-      );
-    }
-    sink.onCancel = () async {
-      if (active) {
-        _users--;
-        _releaseIfIdle();
-      }
-      await sub.cancel();
-    };
-  }, isBroadcast: true);
+  // A queue processes only new events. An idle snapshot from before the
+  // Android service accepted the chapter must not cancel pending prefetch.
+  late final Stream<SpeechState> transitions = _watch(true, replay: false);
+
+  Stream<SpeechState> _watch(bool active, {bool replay = true}) =>
+      Stream.multi((sink) {
+        final last = _last;
+        if (replay && (last != null || !active)) {
+          sink.add(last ?? const SpeechState());
+        }
+        final sub = _updates.stream.listen(sink.add);
+        if (active) {
+          _users++;
+          _subscription ??= _events.listen(
+            _publish,
+            onError: (Object _) => _publish(
+              const SpeechState(
+                phase: SpeechPhase.failed,
+                error: 'Speech is unavailable on this device.',
+              ),
+            ),
+            onDone: () {
+              _subscription = null;
+              _publish(const SpeechState());
+            },
+          );
+        }
+        sink.onCancel = () async {
+          if (active) {
+            _users--;
+            _releaseIfIdle();
+          }
+          await sub.cancel();
+        };
+      }, isBroadcast: true);
 
   void _publish(SpeechState state) {
     _last = state;
