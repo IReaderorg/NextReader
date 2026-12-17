@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../reader/domain/reader_fonts.dart';
 import '../../reader/domain/reader_options.dart';
+import '../../reader/presentation/reader_font_choice.dart';
 
 String paletteLabel(BuildContext context, Palette choice) => switch (choice) {
   Palette.system => context.l10n.system,
@@ -63,9 +65,11 @@ class ReaderTypeControls extends StatefulWidget {
     required this.prose,
     required this.onChanged,
     this.options,
+    this.fonts,
     this.saveOptions,
   });
   final ReaderOptions? options;
+  final ReaderFonts? fonts;
   final Future<void> Function(ReaderOptions)? saveOptions;
   final bool serif;
   final double size;
@@ -134,14 +138,16 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(label.typography, style: theme.textTheme.titleMedium),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Serif typeface'),
-          subtitle: Text(widget.serif ? 'Lora' : 'Roboto'),
-          value: widget.serif,
-          onChanged: (v) =>
-              savePreference(context, () => widget.onChanged(serif: v)),
-        ),
+        if (widget.fonts?.active == null)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Serif typeface'),
+            subtitle: Text(widget.serif ? 'Lora' : 'Roboto'),
+            value: widget.serif,
+            onChanged: (v) =>
+                savePreference(context, () => widget.onChanged(serif: v)),
+          ),
+        if (widget.fonts case final fonts?) ReaderFontChoice(fonts: fonts),
         Text('${label.fontSize} · ${label.formatNumber(size.round())}'),
         Slider(
           min: 14,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,11 +7,44 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'design/theme.dart';
 import 'features/preferences/presentation/reader_controls.dart';
 import 'features/reader/domain/reader_options.dart';
+import 'features/reader/fonts.dart';
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
 class ReadingPreferences extends ChangeNotifier {
-  ReadingPreferences(this._store);
+  ReadingPreferences(this._store, {ReaderFontRepository? fontRepository}) {
+    final repository =
+        fontRepository ?? (_store == null ? null : readerFontRepository);
+    fonts = repository == null
+        ? null
+        : ReaderFonts(
+            files: repository,
+            record: _store?.get(_fontKey),
+            persist: _saveFont,
+            changed: () {
+              if (hasListeners) notifyListeners();
+            },
+          );
+    unawaited(fonts?.restore());
+  }
+
+  /// A player can change layout without taking ownership of file selection.
+  ReadingPreferences.preview(ReadingPreferences parent)
+    : _store = null,
+      fonts = parent.fonts;
+
+  static const _fontKey = 'readerFont.v1';
+  late final ReaderFonts? fonts;
+
+  Future<void> _saveFont(String? value) async {
+    final store = _store;
+    if (store == null) return;
+    final saved = value == null
+        ? await store.remove(_fontKey)
+        : await store.setString(_fontKey, value);
+    if (!saved) throw StateError('Could not save the selected font.');
+  }
+
   final SharedPreferences? _store;
 
   final _sessionViews = <int, String>{};
@@ -231,11 +266,12 @@ extension ReaderTypography on ReadingPreferences {
     prose: prose,
     onChanged: update,
     options: readerOptions,
+    fonts: fonts,
     saveOptions: saveReaderOptions,
   );
 
   TextStyle get prose => TextStyle(
-    fontFamily: serif ? 'Lora' : null,
+    fontFamily: fonts?.active?.family ?? (serif ? 'Lora' : null),
     fontSize: size,
     height: (size * leading).round() / size,
     fontWeight: FontWeight(readerOptions.weight),

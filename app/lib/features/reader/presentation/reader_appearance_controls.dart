@@ -159,24 +159,6 @@ class ReaderAppearanceControls extends StatelessWidget {
     final options = settings.readerOptions;
     void save(ReaderOptions next) =>
         savePreference(context, () => settings.saveReaderOptions(next));
-    final alignments = {
-      ProseAlignment.left: (
-        Icons.format_align_left_rounded,
-        strings.textAlignLeft,
-      ),
-      ProseAlignment.center: (
-        Icons.format_align_center_rounded,
-        strings.textAlignCenter,
-      ),
-      ProseAlignment.right: (
-        Icons.format_align_right_rounded,
-        strings.textAlignRight,
-      ),
-      ProseAlignment.justify: (
-        Icons.format_align_justify_rounded,
-        strings.textAlignJustify,
-      ),
-    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,6 +237,47 @@ class ReaderAppearanceControls extends StatelessWidget {
             options.copyWith(ink: color?.toARGB32(), resetInk: color == null),
           ),
         ),
+        ReaderAlignmentControl(options: options, onChanged: save),
+        const SizedBox(height: Space.lg),
+      ],
+    );
+  }
+}
+
+class ReaderAlignmentControl extends StatelessWidget {
+  const ReaderAlignmentControl({
+    super.key,
+    required this.options,
+    required this.onChanged,
+  });
+  final ReaderOptions options;
+  final ValueChanged<ReaderOptions> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final heading = Theme.of(context).textTheme.titleMedium;
+    final alignments = {
+      ProseAlignment.left: (
+        Icons.format_align_left_rounded,
+        strings.textAlignLeft,
+      ),
+      ProseAlignment.center: (
+        Icons.format_align_center_rounded,
+        strings.textAlignCenter,
+      ),
+      ProseAlignment.right: (
+        Icons.format_align_right_rounded,
+        strings.textAlignRight,
+      ),
+      ProseAlignment.justify: (
+        Icons.format_align_justify_rounded,
+        strings.textAlignJustify,
+      ),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Text(strings.textAlignment, style: heading),
         Wrap(
           spacing: Space.sm,
@@ -264,11 +287,11 @@ class ReaderAppearanceControls extends StatelessWidget {
                 tooltip: item.value.$2,
                 icon: Icon(item.value.$1),
                 isSelected: options.alignment == item.key,
-                onPressed: () => save(options.copyWith(alignment: item.key)),
+                onPressed: () =>
+                    onChanged(options.copyWith(alignment: item.key)),
               ),
           ],
         ),
-        const SizedBox(height: Space.lg),
       ],
     );
   }

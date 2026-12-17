@@ -2,6 +2,22 @@
 
 The default is continuous vertical reading within one chapter. Reader settings in More and the quick sheet inside a book both use `ReaderTypeControls` and `ReaderNavigationControls`. Font, line height, alignment and margins take effect in the open chapter. The Reset action for margins restores the values derived from the current type size.
 
+## Paper and typography
+
+The reader offers 14 paired backgrounds and ink colors from IReader's `ReaderThemePreferences`. The two color controls also accept hex values. Colors are local to chapter text and can be reset independently of the app palette. A nearly invisible foreground uses a light or dark fallback.
+
+The default typeface is Lora at 20 logical pixels with line height 1.55 and weight 400. The paragraph gap follows half the type size, rounded down and limited to 4–24 logical pixels. A manual override supports 0–24, including no extra spacing. Weight and paragraph spacing share one reset. Page measurement and the selectable chapter body use the same layout spans. Extra leading stays attached to the first complete grapheme after an existing line break so selection, narration and note offsets remain unchanged.
+
+### Local fonts
+
+On Android and Windows, open **Typography → Import Font** and select a trusted local TTF or OTF file up to 16 MiB. A single custom face can be active. Choosing another replaces the app's copy after the new one is usable. Delete Font removes the selected copy after confirmation and restores the previous built-in choice. The original file stays in place. The web preview uses bundled fonts.
+
+The picker streams a bounded file into memory. A worker checks the [OpenType directory and checksums](https://learn.microsoft.com/en-us/typography/opentype/spec/otff), core tables, Unicode mapping, names and outline offsets before passing a face to [Flutter’s font loader](https://api.flutter.dev/flutter/services/FontLoader-class.html). This preflight rejects collections, web font containers and malformed data. It does not interpret every glyph or provide a sandbox for untrusted font programs. A stricter structural check can reject some otherwise renderable fonts. Use only local files from a trusted provider.
+
+Only the validated name, size and SHA-256 digest go into `readerFont.v1`. The app uses the digest as the registration name and verifies the saved bytes against the record on startup. A missing or damaged file leaves the built-in face in place and the broken entry available for removal. Listening preferences can keep an independent layout through `ReadingPreferences.preview` while sharing this active face.
+
+`ManagedBlobs` publishes complete, flushed files using a same-directory rename. It keeps separate directory names, record headers, byte limits, errors and validators for fonts and extension scripts. Cleanup checks ownership and content before deleting a record. A failed preference write retains the previous face. Verified copies can be removed from disk immediately, while a previously registered face can stay in the engine until restart. One process registers at most 32 unique local faces and at most 64 MiB of source font data.
+
 ## Moving around
 
 | Input | In continuous mode | In page mode |
@@ -40,7 +56,7 @@ A current spoken paragraph takes priority over the search focus while the existi
 
 Speech chapter jumps use signed offsets relative to the chapter where playback started. The availability check and loader both reject entries outside the book or without local text. When neither neighbor can play, the controls stay hidden. A one-off translated chapter plays on its own. No speech navigation action requests a download.
 
-Closing the book can pause the matching session, including a queued continuation. IReader's default for this option is on. Closing the speech sheet, changing chapters or sending the app to the background leaves audio controls with the platform player. A failed pause request never blocks closing the reader.
+Listen opens the full player with the book, current displayed text, chapter index and reading preferences. Back from that player pauses its matching active session by default. Closing its settings or sending the app to the background leaves the session with the platform. Back from the reader does not pause the same session a second time.
 
 The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `ReaderText.kt`, `ReaderScreen.kt` and `VolumeKeyNavigation.kt`. Continuous mode currently loads one chapter at a time. A seamless multi-chapter feed is separate work.
 
@@ -49,7 +65,7 @@ The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `Reader
 Run from `app/` with the Flutter SDK on PATH.
 
 ```sh
-flutter test --no-pub test/reader test/speech/speech_feed_test.dart test/speech/listening_preferences_test.dart test/speech/chapter_navigation_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
+flutter test --no-pub test/reader test/sources/script_files test/speech/speech_feed_test.dart test/speech/listening_preferences_test.dart test/speech/chapter_navigation_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
 ```
 
 The widget tests use synthetic books and a simulated Android method channel. Confirm physical key behavior separately on an Android device, including the system volume overlay when the setting is off or the reader is covered.

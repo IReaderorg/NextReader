@@ -1,0 +1,83 @@
+import 'dart:convert';
+
+import 'reader_font.dart';
+
+/// A locally chosen face is separate from other reader options so a settings
+/// change while the file chooser is open cannot undo a successful import.
+final class ReaderFonts {
+  ReaderFonts({
+    required this._files,
+    required this._persist,
+    required Object? record,
+    required this._changed,
+  }) : _selected = _decode(record);
+
+  final ReaderFontRepository _files;
+  final Future<void> Function(String?) _persist;
+  final void Function() _changed;
+  ReaderFont? _selected, _active;
+  bool _busy = false;
+
+  ReaderFont? get selected => _selected;
+  ReaderFont? get active => _active;
+  bool get busy => _busy;
+
+  static ReaderFont? _decode(Object? record) {
+    if (record is! String || record.length > 1024) return null;
+    try {
+      return ReaderFont.restore(jsonDecode(record));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (_busy) throw const ReaderFontFailure();
+    _busy = true;
+    _changed();
+    try {
+      return await action();
+    } on Object {
+      throw const ReaderFontFailure();
+    } finally {
+      _busy = false;
+      _changed();
+    }
+  }
+
+  /// No family name from preferences reaches a renderer until the file has
+  /// been rechecked. Keep the choice visible for removal if activation fails.
+  Future<void> restore() async {
+    final previous = _selected;
+    if (previous == null || _active != null || _busy) return;
+    await _run(() async {
+      try {
+        await _files.activate(previous);
+        _active = previous;
+      } on Object {
+        _active = null;
+      }
+    });
+  }
+
+  Future<bool> choose() => _run(() async {
+    final face = await _files.importFont();
+    if (face == null) return false;
+    await _commit(face);
+    return true;
+  });
+
+  Future<void> remove() => _run(() => _commit(null));
+
+  Future<void> _commit(ReaderFont? next) async {
+    try {
+      await _persist(next == null ? null : jsonEncode(next.encode()));
+      _selected = next;
+      _active = next;
+    } finally {
+      // On failure the old pointer stays live. On success a crash before
+      // cleanup can leave an unused file, never a dangling preference.
+      await _files.collect(_selected);
+    }
+  }
+}
