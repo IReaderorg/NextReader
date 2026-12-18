@@ -4,6 +4,8 @@ import 'registry.dart';
 import 'source.dart';
 import 'webview_handoff.dart';
 
+typedef SourceSetting = ({String key, String value});
+
 /// Unified contract for external Rust WebAssembly source management and execution.
 /// Native platforms delegate to `nextreader_source_host` (`wasmi`) via FFI;
 /// the Chrome preview uses an empty in-memory stub with zero hardcoded sources.
@@ -23,5 +25,7 @@ abstract interface class WasmSourceBackend
     required List<String> coverOrigins,
   });
   Future<Uint8List> fetchCover(Source source, Uri image);
+  Future<List<SourceSetting>> getSettings(String sourceId);
+  Future<void> setSetting(String sourceId, String key, String value);
   Future<void> mergeCookies(String sourceId, List<HarvestedCookie> cookies);
 }

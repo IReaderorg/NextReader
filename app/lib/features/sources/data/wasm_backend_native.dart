@@ -385,6 +385,33 @@ final class NativeWasmBackend implements WasmSourceBackend {
   }
 
   @override
+  Future<List<SourceSetting>> getSettings(String sourceId) async {
+    try {
+      final rows = await api.wasmSourceGetSettings(
+        dir: await _dir(),
+        sourceId: sourceId,
+      );
+      return [for (final row in rows) (key: row.key, value: row.value)];
+    } catch (error) {
+      _fail(error);
+    }
+  }
+
+  @override
+  Future<void> setSetting(String sourceId, String key, String value) async {
+    try {
+      await api.wasmSourceSetSetting(
+        dir: await _dir(),
+        sourceId: sourceId,
+        key: key,
+        value: value,
+      );
+    } catch (error) {
+      _fail(error);
+    }
+  }
+
+  @override
   Future<void> mergeCookies(
     String sourceId,
     List<HarvestedCookie> cookies,

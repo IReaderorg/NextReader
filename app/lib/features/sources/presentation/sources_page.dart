@@ -10,6 +10,7 @@ import '../source_services.dart';
 import 'add_source_page.dart';
 import 'browse_page.dart';
 import 'shared.dart';
+import 'source_settings_page.dart';
 
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key, required this.discover, required this.onSave});
@@ -77,6 +78,12 @@ class _SourcesPageState extends State<SourcesPage> {
                   title: 'Browse',
                   onTap: () => Navigator.pop(dialog, 'browse'),
                 ),
+              ActionTile(
+                icon: Icons.tune_rounded,
+                title: 'Source settings',
+                subtitle: 'Configure per-source preferences',
+                onTap: () => Navigator.pop(dialog, 'settings'),
+              ),
               if (item.repository != null)
                 ActionTile(
                   icon: Icons.sync_rounded,
@@ -97,6 +104,12 @@ class _SourcesPageState extends State<SourcesPage> {
     );
     if (!mounted) return;
     if (action == 'browse') _open([source]);
+    if (action == 'settings') {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => SourceSettingsPage(source: source)),
+      );
+      return;
+    }
     if (action == 'refresh') return _install(item.repository);
     if (action == 'remove') {
       final accepted = await showDialog<bool>(

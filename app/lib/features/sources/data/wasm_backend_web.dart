@@ -96,6 +96,14 @@ final class _WebPreviewWasmBackend implements WasmSourceBackend {
       _unsupported();
 
   @override
+  Future<List<SourceSetting>> getSettings(String sourceId) async =>
+      _unsupported();
+
+  @override
+  Future<void> setSetting(String sourceId, String key, String value) async =>
+      _unsupported();
+
+  @override
   Future<void> mergeCookies(
     String sourceId,
     List<HarvestedCookie> cookies,

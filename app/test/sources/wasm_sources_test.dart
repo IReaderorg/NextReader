@@ -10,10 +10,12 @@ import 'package:nextreader/features/sources/domain/wasm_backend.dart';
 import 'package:nextreader/features/sources/domain/webview_handoff.dart';
 import 'package:nextreader/features/sources/presentation/add_source_page.dart';
 import 'package:nextreader/features/sources/presentation/repositories/repositories_page.dart';
+import 'package:nextreader/features/sources/presentation/source_settings_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 final class _FakeWasmBackend implements WasmSourceBackend {
   final List<InstalledSource> installed = [];
+  final Map<String, Map<String, String>> settings = {};
   WasmRepoIndex? nextIndex;
   LocalWasmPreview? nextLocal;
 
@@ -136,6 +138,18 @@ final class _FakeWasmBackend implements WasmSourceBackend {
 
   @override
   Future<Uint8List> fetchCover(Source source, Uri image) async => Uint8List(0);
+
+  @override
+  Future<List<SourceSetting>> getSettings(String sourceId) async {
+    final map = settings[sourceId] ?? const <String, String>{};
+    final keys = map.keys.toList()..sort();
+    return [for (final k in keys) (key: k, value: map[k]!)];
+  }
+
+  @override
+  Future<void> setSetting(String sourceId, String key, String value) async {
+    settings.putIfAbsent(sourceId, () => <String, String>{})[key] = value;
+  }
 
   @override
   Future<void> mergeCookies(
@@ -301,5 +315,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('IReader'), findsNothing);
     expect(find.text('LNReader'), findsNothing);
+  });
+
+  testWidgets('SourceSettingsPage lists, adds, validates, and edits settings', (
+    tester,
+  ) async {
+    final backend = _FakeWasmBackend();
+    final source = Source(
+      id: 'org.example.alpha',
+      name: 'Alpha Novels',
+      base: Uri.parse('https://alpha.example.org'),
+      language: 'en',
+      version: 2,
+      sha256: 'a' * 64,
+      origins: const ['https://alpha.example.org'],
+      coverOrigins: const ['https://cdn.example.org'],
+    );
+    backend.settings[source.id] = {'mirror': 'https://mirror.example.org'};
+
+    await tester.binding.setSurfaceSize(const Size(360, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      _app(SourceSettingsPage(source: source, backend: backend)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alpha Novels settings'), findsOneWidget);
+    expect(find.text('mirror'), findsOneWidget);
+    expect(find.text('https://mirror.example.org'), findsOneWidget);
+
+    // Add a new setting and check empty-key validation first.
+    await tester.tap(find.byTooltip('Add setting'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter a key between 1 and 128 characters.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField).at(0), 'language_filter');
+    await tester.enterText(find.byType(TextField).at(1), 'en');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('language_filter'), findsOneWidget);
+    expect(find.text('en'), findsOneWidget);
+    expect(backend.settings[source.id]!['language_filter'], 'en');
+
+    // Edit an existing setting.
+    await tester.tap(find.text('mirror'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField).at(1),
+      'https://mirror2.example.org',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('https://mirror2.example.org'), findsOneWidget);
+    expect(
+      backend.settings[source.id]!['mirror'],
+      'https://mirror2.example.org',
+    );
   });
 }
