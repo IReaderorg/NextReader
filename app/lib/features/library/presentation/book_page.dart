@@ -435,11 +435,10 @@ class _BookPageState extends State<BookPage> {
                           child: Text('Search in book'),
                         ),
                         PopupMenuItem(value: 'notes', child: Text('Notes')),
-                        if (!kIsWeb)
-                          PopupMenuItem(
-                            value: 'export',
-                            child: Text('Export EPUB'),
-                          ),
+                        PopupMenuItem(
+                          value: 'export',
+                          child: Text('Export EPUB'),
+                        ),
                         PopupMenuItem(
                           value: 'remove',
                           child: Text('Remove from library'),

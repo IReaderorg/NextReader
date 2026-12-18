@@ -841,3 +841,49 @@ Future<void> wasmSourceCacheWebview({
     'cookies': [for (final cookie in cookies) cookie.toJson()],
   });
 }
+
+Future<String?> vaultRead({
+  required String namespace,
+  required String key,
+}) async =>
+    await httpApiClient.call('vault_read', {'namespace': namespace, 'key': key})
+        as String?;
+
+Future<void> vaultReplace({
+  required String namespace,
+  required String key,
+  required String? value,
+}) async {
+  await httpApiClient.call('vault_replace', {
+    'namespace': namespace,
+    'key': key,
+    'value': value,
+  });
+}
+
+Future<({String id, String label})> storageBackupDir() async {
+  final raw =
+      await httpApiClient.call('storage_backup_dir') as Map<String, dynamic>;
+  return (id: raw['id'] as String, label: raw['label'] as String);
+}
+
+Future<String> storageWriteBackup({
+  required String name,
+  required List<int> data,
+}) async => await httpApiClient.call('storage_write_backup', {
+  'name': name,
+  'data': _b64(data),
+}) as String;
+
+Future<void> fontSave({required String digest, required List<int> data}) async {
+  await httpApiClient.call('font_save', {'digest': digest, 'data': _b64(data)});
+}
+
+Future<Uint8List?> fontRead({required String digest}) async {
+  final raw = await httpApiClient.call('font_read', {'digest': digest});
+  return raw == null ? null : _unb64(raw);
+}
+
+Future<void> fontCollect({required List<String> keep}) async {
+  await httpApiClient.call('font_collect', {'keep': keep});
+}

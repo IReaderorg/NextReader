@@ -8,6 +8,7 @@
 
 pub mod challenge;
 pub mod http;
+pub mod platform;
 pub mod rpc;
 pub mod window;
 
@@ -42,6 +43,7 @@ pub struct ServerState {
     pub upload_counter: AtomicU64,
     pub db_lock: Mutex<()>,
     pub source_lock: Mutex<()>,
+    pub platform_lock: Mutex<()>,
     pub challenge_solver: Option<Arc<dyn ChallengeSolver>>,
 }
 
@@ -61,6 +63,7 @@ impl ServerState {
             upload_counter: AtomicU64::new(0),
             db_lock: Mutex::new(()),
             source_lock: Mutex::new(()),
+            platform_lock: Mutex::new(()),
             challenge_solver,
         })
     }
@@ -83,6 +86,18 @@ impl ServerState {
 
     pub fn uploads_dir(&self) -> PathBuf {
         self.config.data_dir.join("uploads")
+    }
+
+    pub fn vault_path(&self) -> PathBuf {
+        self.config.data_dir.join("vault.json")
+    }
+
+    pub fn backups_dir(&self) -> PathBuf {
+        self.config.data_dir.join("backups")
+    }
+
+    pub fn fonts_dir(&self) -> PathBuf {
+        self.config.data_dir.join("reader-fonts-v1")
     }
 
     pub fn next_upload_id(&self) -> u64 {

@@ -552,3 +552,112 @@ fn webview_challenge_cancelled_reports_error_to_web_ui() {
     assert!(error.contains("cancelled"), "{error}");
     assert_eq!(solver.requests.lock().expect("requests lock").len(), 1);
 }
+
+#[test]
+fn vault_storage_and_fonts_work_across_rpc() {
+    let server = TestServer::start();
+    let addr = server.addr();
+
+    // 1. Namespaced vault CRUD
+    let missing = rpc_ok(
+        addr,
+        "vault_read",
+        json!({ "namespace": "nextreader_lock", "key": "pin" }),
+    );
+    assert!(missing.is_null());
+
+    rpc_ok(
+        addr,
+        "vault_replace",
+        json!({ "namespace": "nextreader_lock", "key": "pin", "value": "argon2id-hash" }),
+    );
+    rpc_ok(
+        addr,
+        "vault_replace",
+        json!({ "namespace": "nextreader_tracking", "key": "pin", "value": "other-ns" }),
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "vault_read",
+            json!({ "namespace": "nextreader_lock", "key": "pin" }),
+        ),
+        json!("argon2id-hash")
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "vault_read",
+            json!({ "namespace": "nextreader_tracking", "key": "pin" }),
+        ),
+        json!("other-ns")
+    );
+    rpc_ok(
+        addr,
+        "vault_replace",
+        json!({ "namespace": "nextreader_lock", "key": "pin", "value": null }),
+    );
+    assert!(
+        rpc_ok(
+            addr,
+            "vault_read",
+            json!({ "namespace": "nextreader_lock", "key": "pin" }),
+        )
+        .is_null()
+    );
+
+    // 2. Backup destination folder + atomic no-overwrite write
+    let dir = rpc_ok(addr, "storage_backup_dir", json!({}));
+    assert!(dir["id"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(dir["label"], "backups");
+
+    let payload = BASE64.encode(b"NRB-BACKUP-PAYLOAD");
+    let written = rpc_ok(
+        addr,
+        "storage_write_backup",
+        json!({ "name": "NextReader-2026-12-18T120000.nrb", "data": payload }),
+    );
+    assert!(
+        std::path::Path::new(written.as_str().expect("written path")).is_file(),
+        "backup file created on disk"
+    );
+    let dup = rpc_err(
+        addr,
+        "storage_write_backup",
+        json!({ "name": "NextReader-2026-12-18T120000.nrb", "data": payload }),
+    );
+    assert!(dup.contains("already"), "{dup}");
+    let bad = rpc_err(
+        addr,
+        "storage_write_backup",
+        json!({ "name": "../escape.nrb", "data": payload }),
+    );
+    assert!(bad.contains("invalid"), "{bad}");
+
+    // 3. Content-addressed custom reader fonts
+    let font_bytes = b"fake-sfnt-font-data";
+    let digest = nextreader_source_host::runtime::sha256_hex(font_bytes);
+    let bad_digest = "0".repeat(64);
+    let mismatch = rpc_err(
+        addr,
+        "font_save",
+        json!({ "digest": bad_digest, "data": BASE64.encode(font_bytes) }),
+    );
+    assert!(mismatch.contains("mismatch"), "{mismatch}");
+
+    rpc_ok(
+        addr,
+        "font_save",
+        json!({ "digest": digest, "data": BASE64.encode(font_bytes) }),
+    );
+    let loaded = rpc_ok(addr, "font_read", json!({ "digest": digest }));
+    assert_eq!(
+        BASE64
+            .decode(loaded.as_str().expect("base64 font"))
+            .expect("decode"),
+        font_bytes
+    );
+
+    rpc_ok(addr, "font_collect", json!({ "keep": [] }));
+    assert!(rpc_ok(addr, "font_read", json!({ "digest": digest })).is_null());
+}

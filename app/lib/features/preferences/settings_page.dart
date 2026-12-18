@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
@@ -91,26 +90,24 @@ Future<void> showSettings(
             ),
         ],
       ),
-      if (!kIsWeb) ...[
-        const SizedBox(height: Space.lg),
-        SectionHeader(strings.dataBackup),
-        SettingsGroup(
-          children: [
-            ActionTile(
-              icon: Icons.settings_backup_restore_rounded,
-              title: strings.backupAndRestore,
-              subtitle: strings.saveLibrary,
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      BackupPage(library: library, onChanged: onChanged),
-                ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.dataBackup),
+      SettingsGroup(
+        children: [
+          ActionTile(
+            icon: Icons.settings_backup_restore_rounded,
+            title: strings.backupAndRestore,
+            subtitle: strings.saveLibrary,
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    BackupPage(library: library, onChanged: onChanged),
               ),
             ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
       if (downloads != null) ...[
         const SizedBox(height: Space.lg),
         SectionHeader(strings.extensionsSources),

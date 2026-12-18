@@ -80,6 +80,12 @@ are the snake_case names of `nextreader_engine::api`; the server injects the
 database path and WASM sources directory, and encodes `Vec<u8>` values as
 base64. Two extra methods exist for browser uploads: `import_upload`
 (`name`, `data`) and `restore_backup_upload` (`name`, `data`, `apply`).
+Server-backed platform methods (`vault_read`, `vault_replace`,
+`storage_backup_dir`, `storage_write_backup`, `font_save`, `font_read`,
+`font_collect`) also enable Security & Privacy (Argon2id app lock and adult
+lock), Tracking credentials, Backup & Restore, EPUB export, backup folder
+writes, download queue persistence, and custom TTF/OTF reader fonts in the web
+UI.
 `GET /health` reports the active data directory and web root.
 
 The Flutter web build reaches this API through `app/lib/bridge/http/http_api.dart`.

@@ -7,4 +7,4 @@ export 'domain/reader_font.dart' show ReaderFontRepository;
 export 'domain/reader_fonts.dart' show ReaderFonts;
 
 /// One set of registered faces per running application.
-final ReaderFontRepository? readerFontRepository = platform.createRepository();
+final ReaderFontRepository readerFontRepository = platform.createRepository();

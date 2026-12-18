@@ -34,9 +34,9 @@ final _tracking = ManageTracking(
 
 Listenable get trackingChanges => _revision;
 bool get trackingSupported =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.windows);
+    kIsWeb ||
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.windows;
 
 Future<bool> isTracked(int bookId) async {
   if (!trackingSupported) return false;

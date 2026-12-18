@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../features/downloads/domain/linked_library.dart';
 import '../features/downloads/domain/source_covers.dart';
@@ -172,7 +173,7 @@ class NativeLibrary
       bytes: bytes,
       mimeType: 'application/epub+zip',
     );
-    return saved != null;
+    return kIsWeb || saved != null;
   }
 
   @override
@@ -275,11 +276,12 @@ class NativeLibrary
   Future<bool> backup() async {
     final data = await backupBytes();
     final date = DateTime.now().toIso8601String().substring(0, 10);
-    return (await FilePicker.saveFile(
-          fileName: 'NextReader-$date.nrb',
-          bytes: data,
-          mimeType: 'application/octet-stream',
-        )) !=
-        null;
+    return kIsWeb ||
+        (await FilePicker.saveFile(
+              fileName: 'NextReader-$date.nrb',
+              bytes: data,
+              mimeType: 'application/octet-stream',
+            )) !=
+            null;
   }
 }

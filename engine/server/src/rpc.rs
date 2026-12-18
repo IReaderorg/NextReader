@@ -2,6 +2,7 @@
 
 use crate::ServerState;
 use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse_challenge};
+use crate::platform;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nextreader_engine::api;
@@ -707,6 +708,40 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 typed::<Vec<WasmCookie>>(params, "cookies")?,
             )?)
         }
+        // -------------------------------------------------------- server platform
+        "vault_read" => encode(platform::vault_read(
+            state,
+            &string(params, "namespace")?,
+            &string(params, "key")?,
+        )?),
+        "vault_replace" => encode(platform::vault_replace(
+            state,
+            &string(params, "namespace")?,
+            &string(params, "key")?,
+            opt_string(params, "value")?,
+        )?),
+        "storage_backup_dir" => {
+            let (id, label) = platform::storage_backup_dir(state)?;
+            Ok(json!({ "id": id, "label": label }))
+        }
+        "storage_write_backup" => {
+            let path = platform::storage_write_backup(
+                state,
+                &string(params, "name")?,
+                &bytes(params, "data")?,
+            )?;
+            encode(path)
+        }
+        "font_save" => encode(platform::font_save(
+            state,
+            &string(params, "digest")?,
+            &bytes(params, "data")?,
+        )?),
+        "font_read" => encode(platform::font_read(state, &string(params, "digest")?)?.map(b64)),
+        "font_collect" => encode(platform::font_collect(
+            state,
+            &string_list(params, "keep")?,
+        )?),
         other => Err(format!("unknown RPC method '{other}'")),
     }
 }

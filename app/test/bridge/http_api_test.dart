@@ -350,6 +350,66 @@ void main() {
       ),
     );
   });
+
+  test('server platform RPCs round-trip vault, storage, and fonts', () async {
+    final calls = <Map<String, dynamic>>[];
+    api.configureHttpApi(
+      api.HttpApiClient(
+        baseUrl: 'http://127.0.0.1:8787',
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          calls.add(body);
+          final method = body['method'] as String;
+          final result = switch (method) {
+            'vault_read' => 'stored-secret',
+            'vault_replace' => null,
+            'storage_backup_dir' => {'id': 'C:/backups', 'label': 'backups'},
+            'storage_write_backup' =>
+              'C:/backups/NextReader-2026-12-18T120000.nrb',
+            'font_save' => null,
+            'font_read' => base64Encode([1, 2, 3, 4]),
+            'font_collect' => null,
+            _ => throw StateError('unexpected $method'),
+          };
+          return http.Response(jsonEncode({'ok': true, 'result': result}), 200);
+        }),
+      ),
+    );
+
+    expect(
+      await api.vaultRead(namespace: 'nextreader_lock', key: 'pin'),
+      'stored-secret',
+    );
+    await api.vaultReplace(
+      namespace: 'nextreader_lock',
+      key: 'pin',
+      value: 'hash',
+    );
+    final dir = await api.storageBackupDir();
+    expect(dir.label, 'backups');
+    expect(
+      await api.storageWriteBackup(
+        name: 'NextReader-2026-12-18T120000.nrb',
+        data: [9, 8],
+      ),
+      contains('NextReader-2026-12-18T120000.nrb'),
+    );
+    await api.fontSave(digest: 'a' * 64, data: [1, 2, 3, 4]);
+    expect(
+      await api.fontRead(digest: 'a' * 64),
+      Uint8List.fromList([1, 2, 3, 4]),
+    );
+    await api.fontCollect(keep: ['a' * 64]);
+    expect(calls.map((c) => c['method']), [
+      'vault_read',
+      'vault_replace',
+      'storage_backup_dir',
+      'storage_write_backup',
+      'font_save',
+      'font_read',
+      'font_collect',
+    ]);
+  });
 }
 
 final class SocketFailure implements Exception {

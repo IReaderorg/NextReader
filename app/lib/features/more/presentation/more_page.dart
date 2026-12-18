@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -103,21 +102,20 @@ class MorePage extends StatelessWidget {
                           if (context.mounted) onChanged();
                         },
                       ),
-                      if (!kIsWeb)
-                        ActionTile(
-                          icon: Icons.settings_backup_restore_rounded,
-                          title: strings.backupAndRestore,
-                          subtitle: 'Save your library or restore a backup',
-                          onTap: () => Navigator.push<void>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => BackupPage(
-                                library: library,
-                                onChanged: onChanged,
-                              ),
+                      ActionTile(
+                        icon: Icons.settings_backup_restore_rounded,
+                        title: strings.backupAndRestore,
+                        subtitle: 'Save your library or restore a backup',
+                        onTap: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BackupPage(
+                              library: library,
+                              onChanged: onChanged,
                             ),
                           ),
                         ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: Space.lg),

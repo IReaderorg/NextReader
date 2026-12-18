@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,7 +13,7 @@ SourceLibrary createDownloads(
   library,
   sourceRegistry,
   catalog,
-  QueuePreferences(kIsWeb ? null : preferences),
+  QueuePreferences(preferences),
   covers: sourceCovers,
 );
 
