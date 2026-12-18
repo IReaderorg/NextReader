@@ -19,8 +19,10 @@ import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
 import '../../downloads/presentation/downloads_page.dart';
 import '../../sources/domain/source.dart';
+import '../../sources/presentation/source_comparison_page.dart';
 import 'book_header.dart';
 import 'book_cover.dart';
+import 'chapter_health_sheet.dart';
 import 'collections_sheet.dart';
 import 'chapter_actions/chapter_view.dart';
 import 'chapter_actions/chapter_options.dart';
@@ -343,6 +345,59 @@ class _BookPageState extends State<BookPage> {
             final snapshot = await data;
             if (mounted) await _open(snapshot.rows, focus.index, focus: focus);
           }
+        case 'health':
+          final current = await data;
+          if (!mounted) return;
+          int? openIndex;
+          await sheet<void>(
+            context,
+            ChapterHealthSheet(
+              bookTitle: book.title,
+              rows: current.rows,
+              mapped: current.mapped,
+              readChapter: (index) => widget.library.read(book.id, index),
+              onOpenChapter: (index) => openIndex = index,
+              onRepair: current.mapped.isEmpty
+                  ? null
+                  : (indices) async {
+                      await service.evictMany(book.id, indices.toSet());
+                      await service.download(book, indices);
+                      if (mounted) {
+                        notify(
+                          context,
+                          'Queued ${indices.length} chapter(s) for re-download.',
+                        );
+                      }
+                    },
+            ),
+          );
+          if (!mounted) return;
+          if (openIndex != null) {
+            await _open(current.rows, openIndex!);
+          } else {
+            await _refresh();
+          }
+        case 'compare':
+          final current = await data;
+          await service.registry.load();
+          if (!mounted) return;
+          final enabledSources = [
+            for (final entry in service.registry.entries)
+              if (entry.enabled) entry.source,
+          ];
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => SourceComparisonPage(
+                bookTitle: book.title,
+                currentChapters: current.rows.length,
+                currentSourceId: current.link?.sourceId,
+                sources: enabledSources,
+                catalog: service.catalog,
+                onSave: service.save,
+              ),
+            ),
+          );
+          if (mounted) await _refresh();
         case 'migrate':
           final current = await data;
           if (!mounted || current.origin == null) return;
@@ -485,6 +540,14 @@ class _BookPageState extends State<BookPage> {
                           child: Text('Search in book'),
                         ),
                         PopupMenuItem(value: 'notes', child: Text('Notes')),
+                        PopupMenuItem(
+                          value: 'health',
+                          child: Text('Check chapter health'),
+                        ),
+                        PopupMenuItem(
+                          value: 'compare',
+                          child: Text('Compare sources'),
+                        ),
                         PopupMenuItem(
                           value: 'export',
                           child: Text('Export EPUB'),
