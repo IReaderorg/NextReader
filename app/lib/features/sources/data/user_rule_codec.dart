@@ -10,6 +10,12 @@ String _selector(Object? value) =>
 
 String? _imageField(Object? raw) {
   if (!_filled(raw)) return null;
+  final choices = _required(raw).split('||');
+  if (choices.length > 4) throw const FormatException();
+  return choices.map(_imageSelector).join('||');
+}
+
+String _imageSelector(String raw) {
   final pair = _required(raw).replaceFirst(RegExp(r'^@css:'), '').split('@');
   final selector = _css(pair.first);
   final attr = pair.length == 1 ? 'src' : pair.last;
@@ -26,9 +32,13 @@ String? _imageField(Object? raw) {
   return '$selector@$attr';
 }
 
-Json _userList(String template, Object? value) {
+Json _userList(Uri base, String template, Object? value) {
   if (value is! Json) throw const FormatException();
   final url = template
+      .replaceAll(
+        '{{baseUrl}}',
+        base.toString().replaceFirst(RegExp(r'/+$'), ''),
+      )
       .replaceAll('{{key}}', '{query}')
       .replaceAll('{{page}}', '{page}');
   if (url.contains(',{') ||
@@ -78,9 +88,14 @@ Json _legado(Json map) {
     if (_filled(map['bookSourceGroup'])) 'group': map['bookSourceGroup'],
     if (_filled(map['bookSourceComment'])) 'comment': map['bookSourceComment'],
     if (_filled(map['searchUrl']))
-      'search': _userList(_required(map['searchUrl'], 1024), map['ruleSearch']),
+      'search': _userList(
+        base,
+        _required(map['searchUrl'], 1024),
+        map['ruleSearch'],
+      ),
     if (_filled(map['exploreUrl']))
       'browse': _userList(
+        base,
         _required(map['exploreUrl'], 1024),
         map['ruleExplore'],
       ),

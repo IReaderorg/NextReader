@@ -5,6 +5,7 @@ import 'package:html/dom.dart';
 import '../domain/source.dart';
 import '../domain/user_source.dart';
 import 'reviewed_ports.dart';
+import 'user_selectors.dart';
 import 'script_files/site_hints.dart';
 
 part 'extension_index.dart';
@@ -87,16 +88,20 @@ String _required(Object? value, [int limit = 180]) {
   return value.trim();
 }
 
-String _css(Object? value) {
-  final selector = _required(value);
-  if (!RegExp(r'''^[a-zA-Z0-9_#\-.>\[\]=* "'\u00C0-\uFFFF]+$''')
-          .hasMatch(selector) ||
-      !RegExp(r'[a-zA-Z0-9_\u00c0-\uffff]').hasMatch(selector) ||
-      selector.split(RegExp(r'[ >]+')).length > 8) {
-    throw const FormatException();
+String _css(Object? value, {bool literal = false}) {
+  final rule = _required(value);
+  for (final part in userSelectors(rule)) {
+    if (part.text != null && !literal) throw const FormatException();
+    final selector = part.selector;
+    if (!RegExp(r'''^[a-zA-Z0-9_#\-.>\[\]=* "'\u00C0-\uFFFF]+$''')
+            .hasMatch(selector) ||
+        !RegExp(r'[a-zA-Z0-9_\u00c0-\uffff]').hasMatch(selector) ||
+        selector.split(RegExp(r'[ >]+')).length > 8) {
+      throw const FormatException();
+    }
+    Document().querySelector(selector);
   }
-  Document().querySelector(selector);
-  return selector;
+  return rule;
 }
 
 String? _optionalCss(Object? value) => value == null ? null : _css(value);
@@ -133,12 +138,14 @@ Source _parse(Json map) {
   final enabled = map['enabled'] ?? true;
   if (enabled is! bool) throw const FormatException();
   final title = _optionalCss(map['detailTitle']);
-  final author = _optionalCss(map['detailAuthor']);
+  final author = map['detailAuthor'] == null
+      ? null
+      : _css(map['detailAuthor'], literal: true);
   return UserSource(
     initiallyEnabled: enabled,
     nextToc: _optionalCss(map['nextToc']),
     nextContent: _optionalCss(map['nextContent']),
-    purify: _optionalCss(map['purify']),
+    purify: map['purify'] == null ? null : _css(map['purify'], literal: true),
     detailCover: _imageField(map['detailCover']),
     exploreCover: _imageField(map['exploreCover']),
     searchCover: _imageField(map['searchCover']),

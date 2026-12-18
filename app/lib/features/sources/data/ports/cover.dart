@@ -19,8 +19,12 @@ Uri? _customImage(
   Element? Function(String) find,
 ) {
   if (field == null) return null;
-  final pair = field.split('@');
-  return _image(source, page, find(pair.first), [pair.last]);
+  for (final candidate in field.split('||')) {
+    final pair = candidate.split('@');
+    final uri = _image(source, page, find(pair.first), [pair.last]);
+    if (uri != null) return uri;
+  }
+  return null;
 }
 
 /// Extract an inert candidate from a designated field on the approved website.

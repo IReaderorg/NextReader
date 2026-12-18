@@ -5,8 +5,13 @@ import 'compatibility.dart' as compatibility;
 import 'journey.dart' as journey;
 import 'management.dart' as management;
 import 'sharing.dart' as sharing;
+import 'templates.dart' as templates;
 
 void main() {
+  test(
+    'IReader templates preserve site, CSS alternatives and fallback image selectors',
+    templates.main,
+  );
   test(
     'source form handles JSON, editing and export without changing link identities',
     authoring.main,

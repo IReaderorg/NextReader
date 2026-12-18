@@ -47,7 +47,7 @@ Future<String> _userChapter(
       final doc = html.parse(raw);
       final continuation = _continuation(doc, source.nextContent, page);
       if (source.purify case final selector?) {
-        for (final node in doc.querySelectorAll(selector)) {
+        for (final node in userMatches(doc, selector).toList()) {
           node.remove();
         }
       }

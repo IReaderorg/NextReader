@@ -5,6 +5,7 @@ import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
 import '../domain/user_source.dart';
+import 'user_selectors.dart';
 import 'ports/madara.dart';
 import 'ports/kays_translations.dart';
 import 'ports/wuxia_site_co.dart';
@@ -413,6 +414,8 @@ RemoteBook _metadata(
       : doc.querySelector(rules.title)?.text.trim() ?? '';
   var author = rules.author == null
       ? ''
+      : rules.author!.contains(':contains(')
+      ? userMatches(doc, rules.author!).firstOrNull?.text.trim() ?? ''
       : doc.querySelector(rules.author!)?.text.trim() ?? '';
   if (rules is MetaDetails) {
     author =
