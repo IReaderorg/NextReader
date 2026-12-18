@@ -114,6 +114,13 @@ class _SettingsState extends State<TranslationSettingsPage> {
                         onTap: () => _manage(RuleKind.replacement, data.rules),
                       ),
                       ActionTile(
+                        icon: Icons.filter_alt_outlined,
+                        title: 'Content filters',
+                        subtitle:
+                            'Strip watermark lines, ads and translator notes',
+                        onTap: () => _manage(RuleKind.filter, data.rules),
+                      ),
+                      ActionTile(
                         icon: Icons.menu_book_rounded,
                         title: 'Glossary',
                         subtitle:
@@ -137,7 +144,12 @@ class _SettingsState extends State<TranslationSettingsPage> {
                         title: 'Translation server',
                         subtitle: server == null
                             ? 'Not configured'
-                            : '${server.endpoint.host} · ${server.source} → ${server.target}',
+                            : [
+                                server.provider.label,
+                                if (server.model.isNotEmpty) server.model,
+                                server.endpoint.host,
+                                '${server.source} → ${server.target}',
+                              ].join(' · '),
                         onTap: () async {
                           if (await configureServer(
                                 context,
@@ -207,6 +219,7 @@ class _RuleListState extends State<_RuleList> {
   late int? scope = widget.bookId;
   String search = '';
   bool get glossary => widget.kind == RuleKind.glossary;
+  bool get filter => widget.kind == RuleKind.filter;
 
   Future<void> _refresh() async {
     final updated = await widget.repository.load();
@@ -252,10 +265,18 @@ class _RuleListState extends State<_RuleList> {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        title: Text(glossary ? 'Glossary' : 'Text replacements'),
+        title: Text(switch (widget.kind) {
+          RuleKind.glossary => 'Glossary',
+          RuleKind.replacement => 'Text replacements',
+          RuleKind.filter => 'Content filters',
+        }),
         actions: [
           IconButton(
-            tooltip: glossary ? 'Add term' : 'Add replacement',
+            tooltip: switch (widget.kind) {
+              RuleKind.glossary => 'Add term',
+              RuleKind.replacement => 'Add replacement',
+              RuleKind.filter => 'Add content filter',
+            },
             onPressed: () => _edit(),
             icon: const Icon(Icons.add_rounded),
           ),
@@ -278,8 +299,14 @@ class _RuleListState extends State<_RuleList> {
                 if (index == 0) return _header(entries.isEmpty);
                 final entry = entries[index - 1];
                 final detail = [
-                  if (entry.target.isEmpty) 'Remove matches' else entry.target,
+                  if (filter)
+                    'Remove matching lines'
+                  else if (entry.target.isEmpty)
+                    'Remove matches'
+                  else
+                    entry.target,
                   if (glossary) entry.type.label,
+                  if (entry.isRegex) 'Regex',
                   if (entry.matchCase) 'Match case',
                   if (entry.note.isNotEmpty) entry.note,
                 ];
@@ -368,20 +395,21 @@ class _RuleListState extends State<_RuleList> {
             setState(() => search = value.trim().toLowerCase()),
       ),
       const SizedBox(height: Space.md),
-      Text(
-        glossary
-            ? 'Before translation, longer terms match first. Notes stay on this device.'
-            : 'Literal replacements run from top to bottom. A blank replacement removes a match.',
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
+      Text(switch (widget.kind) {
+        RuleKind.glossary => 'Before translation, longer terms match first. Notes stay on this device.',
+        RuleKind.replacement => 'Literal replacements run from top to bottom. A blank replacement removes a match.',
+        RuleKind.filter => 'Content filters strip matching lines before reading and before translation.',
+      }, style: Theme.of(context).textTheme.bodyMedium),
       if (empty) ...[
         const SizedBox(height: Space.section),
         Text(
           search.isNotEmpty
               ? 'No matches'
-              : glossary
-              ? 'No terms yet'
-              : 'No replacements yet',
+              : switch (widget.kind) {
+                  RuleKind.glossary => 'No terms yet',
+                  RuleKind.replacement => 'No replacements yet',
+                  RuleKind.filter => 'No content filters yet',
+                },
           style: Theme.of(context).textTheme.titleMedium,
           textAlign: TextAlign.center,
         ),

@@ -48,6 +48,7 @@ final class SettingsStore implements TranslationRepository {
             target: rule['target'] as String,
             enabled: rule['enabled'] as bool,
             matchCase: rule['matchCase'] as bool,
+            isRegex: (rule['isRegex'] as bool?) ?? false,
             bookId: rule['book'] as int?,
             type: TermType.values.byName(rule['type'] as String),
             note: rule['note'] as String,
@@ -55,12 +56,19 @@ final class SettingsStore implements TranslationRepository {
         }),
       );
       final address = data['endpoint'] as String?;
+      final providerRaw = data['provider'] as String?;
+      final provider = providerRaw == null
+          ? TranslationProviderKind.libreTranslate
+          : TranslationProviderKind.values.byName(providerRaw);
       final server = address == null
           ? null
           : TranslationServer.parse(
               address,
               source: data['source'] as String,
               target: data['target'] as String,
+              provider: provider,
+              model: (data['model'] as String?) ?? '',
+              prompt: (data['prompt'] as String?) ?? '',
             );
       return _cached = TranslationSettings(rules, server);
     } catch (_) {
@@ -100,6 +108,9 @@ final class SettingsStore implements TranslationRepository {
             'endpoint': server.endpoint.toString(),
             'source': server.source,
             'target': server.target,
+            'provider': server.provider.name,
+            if (server.model.isNotEmpty) 'model': server.model,
+            if (server.prompt.isNotEmpty) 'prompt': server.prompt,
           },
           'rules': [
             for (final item in next.rules.entries)
@@ -110,6 +121,7 @@ final class SettingsStore implements TranslationRepository {
                 'target': item.target,
                 'enabled': item.enabled,
                 'matchCase': item.matchCase,
+                if (item.isRegex) 'isRegex': true,
                 'book': item.bookId,
                 'type': item.type.name,
                 'note': item.note,

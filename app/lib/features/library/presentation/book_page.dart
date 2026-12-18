@@ -10,6 +10,7 @@ import '../../../settings.dart';
 import '../../reader/presentation/reader_page.dart';
 import '../../reader/presentation/notebook/notebook.dart';
 import '../../tracking/tracking.dart';
+import '../../translation/translation.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../migration/domain/migration.dart';
 import '../../migration/presentation/migration_dialog.dart';
@@ -189,7 +190,56 @@ class _BookPageState extends State<BookPage> {
     if (selected.isEmpty) return;
     setState(() => busy = true);
     try {
-      if (action == ChapterAction.download || action == ChapterAction.remove) {
+      if (action == ChapterAction.translate) {
+        final indices =
+            selected
+                .where(
+                  (i) =>
+                      i >= 0 &&
+                      i < current.rows.length &&
+                      current.rows[i].available,
+                )
+                .toList()
+              ..sort();
+        if (indices.isEmpty) {
+          notify(context, 'Download chapters before translating them.');
+          return;
+        }
+        final chapters = <({int index, String title, String text})>[];
+        for (final i in indices) {
+          final loaded = await widget.library.read(book.id, i);
+          if (loaded.text.trim().isNotEmpty) {
+            chapters.add((index: i, title: loaded.title, text: loaded.text));
+          }
+        }
+        if (!mounted || chapters.isEmpty) return;
+        final queued = await showBatchChapterTranslation(
+          context,
+          bookId: book.id,
+          chapters: chapters,
+        );
+        if (!mounted || !queued) return;
+        _selection.indices.clear();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              chapters.length == 1
+                  ? 'Queued 1 chapter for translation'
+                  : 'Queued ${chapters.length} chapters for translation',
+            ),
+            action: SnackBarAction(
+              label: 'View queue',
+              onPressed: () {
+                if (mounted) {
+                  unawaited(showSavedTranslations(context, bookId: book.id));
+                }
+              },
+            ),
+          ),
+        );
+        return;
+      } else if (action == ChapterAction.download ||
+          action == ChapterAction.remove) {
         final remove = action == ChapterAction.remove;
         final valid = transferTargets(
           current.rows,

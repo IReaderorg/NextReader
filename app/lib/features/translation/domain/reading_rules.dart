@@ -1,4 +1,4 @@
-enum RuleKind { replacement, glossary }
+enum RuleKind { replacement, glossary, filter }
 
 enum TermType { character, place, item, custom }
 
@@ -10,6 +10,7 @@ final class TextRule {
     required this.kind,
     this.bookId,
     this.matchCase = false,
+    this.isRegex = false,
     this.enabled = true,
     this.type = TermType.custom,
     this.note = '',
@@ -21,12 +22,13 @@ final class TextRule {
   final RuleKind kind;
   final int? bookId;
   final bool matchCase;
+  final bool isRegex;
   final bool enabled;
   final TermType type;
   final String note;
 
-  (RuleKind, bool, String) get key =>
-      (kind, matchCase, matchCase ? source : source.toLowerCase());
+  (RuleKind, bool, bool, String) get key =>
+      (kind, matchCase, isRegex, matchCase ? source : source.toLowerCase());
 
   TextRule toggle() => TextRule(
     id: id,
@@ -36,6 +38,7 @@ final class TextRule {
     bookId: bookId,
     enabled: !enabled,
     matchCase: matchCase,
+    isRegex: isRegex,
     type: type,
     note: note,
   );
@@ -47,8 +50,21 @@ final class TextRule {
         source.length > 256 ||
         target.length > 512 ||
         note.length > 512 ||
-        (kind == RuleKind.glossary && (target.trim().isEmpty || matchCase))) {
+        (kind == RuleKind.glossary &&
+            (target.trim().isEmpty || matchCase || isRegex)) ||
+        (kind == RuleKind.replacement && isRegex) ||
+        (kind == RuleKind.filter && target.isNotEmpty)) {
       throw const FormatException('Check the term and replacement text.');
+    }
+    if (isRegex) {
+      if (source.length > 128) {
+        throw const FormatException('Filter pattern is too long.');
+      }
+      try {
+        RegExp(source, caseSensitive: matchCase, unicode: true);
+      } on FormatException {
+        throw const FormatException('Invalid regular expression pattern.');
+      }
     }
   }
 }
@@ -59,7 +75,7 @@ final class ReadingRules {
       throw const FormatException('Rule limit reached.');
     }
     final ids = <String>{};
-    final terms = <(int?, (RuleKind, bool, String))>{};
+    final terms = <(int?, (RuleKind, bool, bool, String))>{};
     for (final rule in entries) {
       rule.validate();
       if (!ids.add(rule.id) || !terms.add((rule.bookId, rule.key))) {
@@ -110,11 +126,14 @@ final class ReadingRules {
     (entry) =>
         entry.enabled &&
         (entry.bookId == null || entry.bookId == bookId) &&
-        (forTranslation || entry.kind == RuleKind.replacement),
+        (forTranslation ||
+            entry.kind == RuleKind.replacement ||
+            entry.kind == RuleKind.filter),
   );
 
   /// The book overrides a matching global rule. Other rules run global first,
-  /// then book-specific, in the order selected by the reader.
+  /// then book-specific, in the order selected by the reader. Content filters
+  /// strip unwanted lines before replacements and glossary substitution run.
   String apply(
     String text, {
     required int bookId,
@@ -132,8 +151,16 @@ final class ReadingRules {
       ...local,
     ];
     var result = text;
+    final filters = [
+      for (final entry in selected)
+        if (entry.kind == RuleKind.filter) entry,
+    ];
+    if (filters.isNotEmpty) {
+      result = _applyFilters(result, filters);
+    }
     final terms = <String, String>{};
     for (final entry in selected) {
+      if (entry.kind == RuleKind.filter) continue;
       if (entry.kind == RuleKind.glossary) {
         if (forTranslation) terms[entry.source.toLowerCase()] = entry.target;
         continue;
@@ -161,6 +188,58 @@ final class ReadingRules {
       pattern,
       (match) => terms[match[0]!.toLowerCase()] ?? match[0]!,
     );
+  }
+
+  static String _applyFilters(String text, List<TextRule> filters) {
+    final compiled = [
+      for (final filter in filters)
+        (
+          filter: filter,
+          regex: filter.isRegex
+              ? RegExp(
+                  filter.source,
+                  caseSensitive: filter.matchCase,
+                  unicode: true,
+                )
+              : null,
+          needleLower: filter.source.toLowerCase(),
+        ),
+    ];
+    final lines = text.split('\n');
+    final kept = <String>[];
+    var removedAny = false;
+    for (final rawLine in lines) {
+      final line = rawLine.endsWith('\r')
+          ? rawLine.substring(0, rawLine.length - 1)
+          : rawLine;
+      var matched = false;
+      for (final item in compiled) {
+        if (item.regex != null) {
+          if (item.regex!.hasMatch(line)) {
+            matched = true;
+            break;
+          }
+        } else if (item.filter.matchCase) {
+          if (line.contains(item.filter.source)) {
+            matched = true;
+            break;
+          }
+        } else {
+          if (line.toLowerCase().contains(item.needleLower)) {
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (matched) {
+        removedAny = true;
+      } else {
+        kept.add(rawLine);
+      }
+    }
+    if (!removedAny) return text;
+    // Collapse excess blank lines left behind by stripped ad/note lines.
+    return kept.join('\n').replaceAll(RegExp(r'(\r?\n){3,}'), '\n\n').trim();
   }
 
   static String _replace(

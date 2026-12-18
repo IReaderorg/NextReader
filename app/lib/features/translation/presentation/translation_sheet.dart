@@ -150,10 +150,13 @@ class _TranslationSheetState extends State<TranslationSheet> {
                   icon: Icons.translate_rounded,
                   title: server == null
                       ? 'Set up translation'
-                      : '${server.source} → ${server.target}',
-                  subtitle:
-                      server?.endpoint.origin ??
-                      'Choose a LibreTranslate server',
+                      : '${server.provider.label} · ${server.source} → ${server.target}',
+                  subtitle: server == null
+                      ? 'Choose a translation engine'
+                      : [
+                          if (server.model.isNotEmpty) server.model,
+                          server.endpoint.origin,
+                        ].join(' · '),
                   onTap: () => _configure(server),
                 ),
                 if (server != null) ...[
@@ -259,4 +262,139 @@ class _TranslationSheetState extends State<TranslationSheet> {
       'The server returned an incomplete translation.',
     TranslationIssue.empty => 'This chapter has no text left to translate.',
   };
+}
+
+class BatchTranslationSheet extends StatefulWidget {
+  const BatchTranslationSheet({
+    super.key,
+    required this.repository,
+    required this.bookId,
+    required this.chapterCount,
+  });
+
+  final TranslationRepository repository;
+  final int bookId;
+  final int chapterCount;
+
+  @override
+  State<BatchTranslationSheet> createState() => _BatchTranslationSheetState();
+}
+
+class _BatchTranslationSheetState extends State<BatchTranslationSheet> {
+  final _key = TextEditingController();
+  late Future<TranslationSettings> _settings = widget.repository.load();
+  bool _useGlossary = true;
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _configure(TranslationServer? server) async {
+    final changed = await configureServer(context, widget.repository, server);
+    if (mounted && changed == true) {
+      _key.clear();
+      setState(() => _settings = widget.repository.load());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<TranslationSettings>(
+    future: _settings,
+    builder: (context, result) {
+      final data = result.data;
+      final server = data?.server;
+      final theme = Theme.of(context);
+      final ready =
+          result.connectionState == ConnectionState.done && server != null;
+      final label = widget.chapterCount == 1
+          ? '1 chapter'
+          : '${widget.chapterCount} chapters';
+      return SingleChildScrollView(
+        padding: Space.sheet,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Queue translation', style: theme.textTheme.titleLarge),
+            const SizedBox(height: Space.sm),
+            Text('Translate $label in the background queue.'),
+            const SizedBox(height: Space.lg),
+            if (result.hasError)
+              const Text(
+                'Open Text & translation in settings to restore your configuration.',
+              )
+            else if (result.connectionState != ConnectionState.done)
+              const LinearProgressIndicator()
+            else ...[
+              ActionTile(
+                icon: Icons.translate_rounded,
+                title: server == null
+                    ? 'Set up translation'
+                    : '${server.provider.label} · ${server.source} → ${server.target}',
+                subtitle: server == null
+                    ? 'Choose a translation engine'
+                    : [
+                        if (server.model.isNotEmpty) server.model,
+                        server.endpoint.origin,
+                      ].join(' · '),
+                onTap: () => _configure(server),
+              ),
+              if (server != null) ...[
+                const SizedBox(height: Space.md),
+                Text(
+                  'Queueing sends these $label, with your rules applied, to '
+                  '${server.endpoint.origin}. Only continue if you trust it.',
+                ),
+                if (data!.rules.entries.any(
+                  (entry) =>
+                      entry.enabled &&
+                      entry.kind == RuleKind.glossary &&
+                      (entry.bookId == null || entry.bookId == widget.bookId),
+                ))
+                  SwitchListTile(
+                    title: const Text('Use glossary'),
+                    contentPadding: EdgeInsets.zero,
+                    value: _useGlossary,
+                    onChanged: (value) => setState(() => _useGlossary = value),
+                  ),
+                const SizedBox(height: Space.sm),
+                TextField(
+                  controller: _key,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength: 256,
+                  decoration: const InputDecoration(
+                    labelText: 'API key (optional)',
+                    helperText: 'Used for this batch only and never saved.',
+                    counterText: '',
+                  ),
+                ),
+              ],
+            ],
+            const SizedBox(height: Space.lg),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: Space.sm,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                if (ready)
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, (
+                      useGlossary: _useGlossary,
+                      apiKey: _key.text.trim(),
+                    )),
+                    child: Text('Queue $label'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

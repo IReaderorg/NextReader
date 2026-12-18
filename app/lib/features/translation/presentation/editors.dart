@@ -46,9 +46,13 @@ class _ServerEditor extends StatefulWidget {
 }
 
 class _ServerEditorState extends State<_ServerEditor> {
+  late TranslationProviderKind provider =
+      widget.server?.provider ?? TranslationProviderKind.libreTranslate;
   late final address = TextEditingController(
-    text: widget.server?.endpoint.origin,
+    text: widget.server?.endpoint.toString() ?? '',
   );
+  late final model = TextEditingController(text: widget.server?.model ?? '');
+  late final prompt = TextEditingController(text: widget.server?.prompt ?? '');
   late final source = TextEditingController(
     text: widget.server?.source ?? 'auto',
   );
@@ -59,10 +63,25 @@ class _ServerEditorState extends State<_ServerEditor> {
   @override
   void dispose() {
     address.dispose();
+    model.dispose();
+    prompt.dispose();
     source.dispose();
     target.dispose();
     super.dispose();
   }
+
+  String get _urlHint => switch (provider) {
+    TranslationProviderKind.libreTranslate => 'https://translate.example',
+    TranslationProviderKind.openAiCompatible =>
+      'https://api.openai.com/v1/chat/completions',
+    TranslationProviderKind.deepL => 'https://api-free.deepl.com/v2/translate',
+  };
+
+  String get _engineHint => switch (provider) {
+    TranslationProviderKind.libreTranslate => 'Use a LibreTranslate server you trust. Saving these settings sends nothing.',
+    TranslationProviderKind.openAiCompatible => 'Works with OpenAI, DeepSeek, OpenRouter, Gemini OpenAI endpoint, Ollama, or LM Studio.',
+    TranslationProviderKind.deepL => 'Use the DeepL API Free/Pro endpoint or a trusted DeepL-compatible proxy.',
+  };
 
   @override
   Widget build(BuildContext context) => _EditorFrame(
@@ -72,15 +91,33 @@ class _ServerEditorState extends State<_ServerEditor> {
         address.text,
         source: source.text,
         target: target.text,
+        provider: provider,
+        model: provider == TranslationProviderKind.openAiCompatible
+            ? model.text
+            : '',
+        prompt: provider == TranslationProviderKind.openAiCompatible
+            ? prompt.text
+            : '',
       ),
     ),
     remove: widget.server == null
         ? null
         : () => widget.repository.setServer(null),
     children: [
-      const Text(
-        'Use a LibreTranslate server you trust. Saving these settings sends nothing.',
+      DropdownButtonFormField<TranslationProviderKind>(
+        key: const ValueKey('server-provider'),
+        initialValue: provider,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Translation engine'),
+        items: [
+          for (final kind in TranslationProviderKind.values)
+            DropdownMenuItem(value: kind, child: Text(kind.label)),
+        ],
+        onChanged: (value) {
+          if (value != null) setState(() => provider = value);
+        },
       ),
+      Text(_engineHint),
       TextField(
         key: const ValueKey('server-url'),
         controller: address,
@@ -89,14 +126,41 @@ class _ServerEditorState extends State<_ServerEditor> {
         keyboardType: TextInputType.url,
         textInputAction: TextInputAction.next,
         maxLength: 512,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: 'Server URL',
-          hintText: 'https://translate.example',
+          hintText: _urlHint,
           helperText: 'Use HTTPS or the loopback address of this device.',
           helperMaxLines: 4,
           counterText: '',
         ),
       ),
+      if (provider == TranslationProviderKind.openAiCompatible) ...[
+        TextField(
+          key: const ValueKey('server-model'),
+          controller: model,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.next,
+          maxLength: 128,
+          decoration: const InputDecoration(
+            labelText: 'Model',
+            hintText: 'gpt-4o-mini',
+            helperText: 'Required for OpenAI-compatible endpoints.',
+            counterText: '',
+          ),
+        ),
+        TextField(
+          key: const ValueKey('server-prompt'),
+          controller: prompt,
+          maxLength: 512,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Custom instructions (optional)',
+            hintText: 'Keep character names and novel tone consistent.',
+            counterText: '',
+          ),
+        ),
+      ],
       TextField(
         controller: source,
         autocorrect: false,
@@ -144,10 +208,18 @@ class RuleEditor extends StatefulWidget {
 }
 
 class _RuleEditorState extends State<RuleEditor> {
+  static const _filterPresets = [
+    'Read latest chapters at',
+    'Translator:',
+    'Editor:',
+    'Support us on Patreon',
+  ];
+
   late final source = TextEditingController(text: widget.entry?.source);
   late final target = TextEditingController(text: widget.entry?.target);
   late final note = TextEditingController(text: widget.entry?.note);
   late bool matchCase = widget.entry?.matchCase ?? false;
+  late bool isRegex = widget.entry?.isRegex ?? false;
   late TermType type = widget.entry?.type ?? TermType.custom;
 
   @override
@@ -162,10 +234,11 @@ class _RuleEditorState extends State<RuleEditor> {
     final entry = TextRule(
       id: widget.entry?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
       source: source.text,
-      target: target.text,
+      target: widget.kind == RuleKind.filter ? '' : target.text,
       kind: widget.kind,
       bookId: widget.bookId,
       matchCase: matchCase,
+      isRegex: widget.kind == RuleKind.filter ? isRegex : false,
       type: type,
       note: note.text.trim(),
       enabled: widget.entry?.enabled ?? true,
@@ -176,10 +249,15 @@ class _RuleEditorState extends State<RuleEditor> {
   @override
   Widget build(BuildContext context) {
     final glossary = widget.kind == RuleKind.glossary;
+    final filter = widget.kind == RuleKind.filter;
     final entry = widget.entry;
+    final kindLabel = switch (widget.kind) {
+      RuleKind.glossary => 'term',
+      RuleKind.replacement => 'replacement',
+      RuleKind.filter => 'content filter',
+    };
     return _EditorFrame(
-      title:
-          '${entry == null ? 'Add' : 'Edit'} ${glossary ? 'term' : 'replacement'}',
+      title: '${entry == null ? 'Add' : 'Edit'} $kindLabel',
       save: _save,
       remove: entry == null
           ? null
@@ -190,26 +268,52 @@ class _RuleEditorState extends State<RuleEditor> {
         TextField(
           key: const ValueKey('rule-source'),
           controller: source,
-          maxLength: 256,
+          maxLength: filter && isRegex ? 128 : 256,
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
-            labelText: glossary ? 'Original term' : 'Find',
-            helperText: glossary ? null : 'Literal text only',
-            counterText: '',
-          ),
-        ),
-        TextField(
-          key: const ValueKey('rule-target'),
-          controller: target,
-          maxLength: 512,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            labelText: glossary ? 'Translation' : 'Replace with',
-            helperText: glossary ? null : 'Leave empty to remove matches',
+            labelText: switch (widget.kind) {
+              RuleKind.glossary => 'Original term',
+              RuleKind.replacement => 'Find',
+              RuleKind.filter => 'Pattern to remove',
+            },
+            helperText: switch (widget.kind) {
+              RuleKind.glossary => null,
+              RuleKind.replacement => 'Literal text only',
+              RuleKind.filter =>
+                'Removes any line matching this text or regular expression',
+            },
             helperMaxLines: 3,
             counterText: '',
           ),
         ),
+        if (filter && entry == null)
+          Wrap(
+            spacing: Space.xs,
+            runSpacing: Space.xs,
+            children: [
+              for (final preset in _filterPresets)
+                ActionChip(
+                  label: Text(preset),
+                  onPressed: () => setState(() {
+                    source.text = preset;
+                    isRegex = false;
+                  }),
+                ),
+            ],
+          ),
+        if (!filter)
+          TextField(
+            key: const ValueKey('rule-target'),
+            controller: target,
+            maxLength: 512,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: glossary ? 'Translation' : 'Replace with',
+              helperText: glossary ? null : 'Leave empty to remove matches',
+              helperMaxLines: 3,
+              counterText: '',
+            ),
+          ),
         if (glossary)
           DropdownButtonFormField<TermType>(
             initialValue: type,
@@ -221,13 +325,22 @@ class _RuleEditorState extends State<RuleEditor> {
             ],
             onChanged: (value) => setState(() => type = value ?? type),
           )
-        else
+        else ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Match case'),
             value: matchCase,
             onChanged: (value) => setState(() => matchCase = value),
           ),
+          if (filter)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Regular expression'),
+              subtitle: const Text('Match lines with a regex pattern'),
+              value: isRegex,
+              onChanged: (value) => setState(() => isRegex = value),
+            ),
+        ],
         TextField(
           controller: note,
           maxLength: 512,

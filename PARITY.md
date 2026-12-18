@@ -18,7 +18,7 @@ The following workflows have implementation and test evidence. Rows below remain
 | EPUB, TXT, Markdown and PDF | Offline engine tests for import, EPUB export and text PDF extraction | Real fixtures on devices, OCR and visual PDF layout |
 | Sources | Zero hardcoded sources; external Rust `.wasm` (ABI v1) installed from user repositories or local `.wasm` files, global search, listings, paginated TOCs, typed chapter pages, bounded CDN cover thumbnails, interactive WebView challenge verification (native + desktop window), and per-source settings editor UI | Live smoke tests across real external repositories and Android device verification |
 | Speech | Android foreground service, Windows synthesis, Browser Web Speech API (`nextreader-server` web UI), engine and voice selection, pause, paragraph navigation, restoration, sleep timer, spoken-paragraph focus, full player with independent typography and chapter queue | Audible and hardware controls on devices, remaining desktop neural engines and Audio Studio UI |
-| Reading rules | Per-book and global substitutions, glossary and provider tests, local original text toggle, consent before translation, persistent per-chapter saved translations (native + `nextreader-server`), auto-load on chapter reopen, and sequential background translation queue with pause/resume/retry/cancel | More providers and real opt-in provider test |
+| Reading rules | Per-book and global substitutions, content filters (literal & regex line stripping), glossary, multi-provider translation engines (LibreTranslate, OpenAI-compatible, DeepL), local original text toggle, consent before translation, persistent per-chapter saved translations (native + `nextreader-server`), auto-load on chapter reopen, batch chapter queueing from Book Detail, and sequential background translation queue with pause/resume/retry/cancel | Real opt-in provider smoke tests on live endpoints |
 | Interface | Flutter tests for onboarding, shelf, navigation, search, incognito, categories, history, reader gestures, imported TTF and OTF, continuous offline chapters, page swipes, keyboard and preview-before-restore. 31 language catalogs and Persian navigation after restart | Complete screen-by-screen comparison, remaining English text, real device accessibility |
 
 Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
@@ -33,7 +33,7 @@ Split each row into platform-specific acceptance tests before implementation. Co
 - [ ] Local folders, EPUB import summaries, offline chapters, EPUB export formatting and backup round trips. Verify other formats against running builds.
 - [ ] Reader modes, gestures, keys, typography, custom fonts, themes, E-Ink, progress, bookmarks, selection, annotations, search and sharing.
 - [ ] Download queues, retries, cancellation, scheduling, storage location, cleanup, notifications and offline restart.
-- [ ] Translation suite, provider settings, saved translations, book and global glossary, content filters and text replacements.
+- [x] Translation suite, provider settings, saved translations, book and global glossary, content filters and text replacements.
 - [ ] Android system voices, engine selection, rate, pitch, highlighting, chapter transitions, sleep timer, headset and notification actions, listening progress.
 - [ ] Desktop Piper, Kokoro, Gradio, custom engines, model management and Audio Studio. Verify platform availability.
 

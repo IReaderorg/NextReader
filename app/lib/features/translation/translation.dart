@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
-import 'data/libre_translate.dart';
 import 'data/saved_translations_store.dart';
 import 'data/settings_store.dart';
+import 'data/translation_providers.dart';
 import 'domain/reading_rules.dart';
 import 'domain/saved_translation.dart';
 import 'domain/translation_job.dart';
 import 'domain/translation_queue.dart';
+import 'presentation/saved_translations_page.dart';
 import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
 
@@ -26,7 +27,7 @@ PrepareTranslation _prepareRunner() => PrepareTranslation(
 final TranslationQueue translationQueue = TranslationQueue(
   settingsRepository: _settings,
   savedRepository: savedTranslations,
-  provider: LibreTranslate(),
+  provider: MultiTranslationProvider(),
   prepare: _prepareRunner(),
 );
 
@@ -99,6 +100,45 @@ Future<void> deleteSavedTranslation({
   }
 }
 
+Future<void> showSavedTranslations(BuildContext context, {int? bookId}) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SavedTranslationsPage(
+          savedRepository: savedTranslations,
+          queue: translationQueue,
+          bookId: bookId,
+        ),
+      ),
+    );
+
+Future<bool> showBatchChapterTranslation(
+  BuildContext context, {
+  required int bookId,
+  required List<({int index, String title, String text})> chapters,
+}) async {
+  if (chapters.isEmpty) return false;
+  final approval = await sheet<({bool useGlossary, String apiKey})>(
+    context,
+    BatchTranslationSheet(
+      repository: _settings,
+      bookId: bookId,
+      chapterCount: chapters.length,
+    ),
+  );
+  if (approval == null) return false;
+  for (final chapter in chapters) {
+    translationQueue.enqueue(
+      bookId: bookId,
+      chapterIndex: chapter.index,
+      title: chapter.title,
+      text: chapter.text,
+      useGlossary: approval.useGlossary,
+      apiKey: approval.apiKey,
+    );
+  }
+  return true;
+}
+
 Future<String?> showChapterTranslation(
   BuildContext context, {
   required int bookId,
@@ -110,7 +150,7 @@ Future<String?> showChapterTranslation(
     context,
     TranslationSheet(
       repository: _settings,
-      provider: LibreTranslate(),
+      provider: MultiTranslationProvider(),
       prepare: _prepareRunner(),
       bookId: bookId,
       title: title,

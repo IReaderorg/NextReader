@@ -11,6 +11,7 @@ enum ChapterAction {
   bookmark,
   unbookmark,
   download,
+  translate,
   remove,
 }
 
@@ -120,6 +121,12 @@ class ChapterActionBar extends StatelessWidget {
                 Icons.playlist_add_check_rounded,
                 strings.markPreviousAsRead,
               ),
+              if (selected.any((i) => rows[i].available))
+                action(
+                  ChapterAction.translate,
+                  Icons.translate_rounded,
+                  'Translate',
+                ),
               if (selected.any((i) => mapped.contains(i) && rows[i].available))
                 action(
                   ChapterAction.remove,
