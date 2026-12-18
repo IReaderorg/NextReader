@@ -1,6 +1,7 @@
 import 'package:html/dom.dart';
 
 import '../../domain/source.dart';
+import '../../domain/user_source.dart';
 import 'madara.dart';
 import 'archive.dart';
 import 'full.dart';
@@ -11,8 +12,34 @@ import 'mtl.dart';
 import 'freewebnovel.dart';
 import 'readwn.dart';
 
-/// Extract an inert candidate only from a reviewed site's designated field.
-Uri? listingCover(Source source, Element item, Uri page) {
+Uri? _customImage(
+  UserSource source,
+  Uri page,
+  String? field,
+  Element? Function(String) find,
+) {
+  if (field == null) return null;
+  final pair = field.split('@');
+  return _image(source, page, find(pair.first), [pair.last]);
+}
+
+/// Extract an inert candidate from a designated field on the approved website.
+Uri? listingCover(
+  Source source,
+  Element item,
+  Uri page, {
+  CatalogRules? rules,
+}) {
+  if (source is UserSource) {
+    return _customImage(
+      source,
+      page,
+      identical(rules, source.search)
+          ? source.searchCover
+          : source.exploreCover,
+      (selector) => selector == 'self' ? item : item.querySelector(selector),
+    );
+  }
   if (source is ArchiveSource) {
     return _image(
       source,
@@ -68,6 +95,9 @@ Uri? listingCover(Source source, Element item, Uri page) {
 }
 
 Uri? detailCover(Source source, Document doc, Uri page) {
+  if (source is UserSource) {
+    return _customImage(source, page, source.detailCover, doc.querySelector);
+  }
   if (source is ArchiveSource) {
     return _image(
       source,

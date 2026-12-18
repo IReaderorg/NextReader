@@ -335,5 +335,7 @@
   "deleteFont": "Padam Fon",
   "importFont": "Import Fon",
   "fontImportedSuccessfully": "Fon diimport dengan jayanya",
-  "fontDeletedSuccessfully": "Fon dipadamkan dengan jayanya"
+  "fontDeletedSuccessfully": "Fon dipadamkan dengan jayanya",
+  "copy": "Salin",
+  "test": "Uji"
 }

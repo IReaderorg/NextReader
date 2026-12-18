@@ -36,6 +36,7 @@ ChapterSlice _firstChapterPage(Document doc, Source source, Uri book) {
     }
     return (chapters: const [], next: url, total: null);
   }
+  if (source is UserSource) return _userDirectory(doc, source, book, book);
   return _chapterPage(doc, source.chapters, book, book);
 }
 
@@ -125,6 +126,9 @@ Future<List<RemoteChapter>> _collectChapters(
           total: totalPages,
         ));
       }
+      if (source is UserSource) {
+        return _userDirectory(doc, source, pageUrl, url);
+      }
       final parsed = _chapterPage(doc, source.chapters, pageUrl, url);
       if (source is FullSource) {
         final n = int.parse(pageUrl.queryParameters['page']!);
@@ -169,6 +173,9 @@ Future<List<RemoteChapter>> _collectChapters(
       break;
     }
     next = page.next;
+  }
+  if (source is UserSource && next != null) {
+    throw const SourceFailure('The table of contents repeats a page.');
   }
   if (chapters.isEmpty) {
     throw const SourceFailure(

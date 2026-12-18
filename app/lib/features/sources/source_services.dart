@@ -81,7 +81,10 @@ typedef Preview = ({SourceBatch batch, Uri? origin});
 
 Future<Preview> previewSource(String input) async {
   final raw = input.trim();
-  final origin = raw.startsWith('[') || raw.startsWith('{')
+  final origin =
+      raw.startsWith('[') ||
+          raw.startsWith('{') ||
+          raw.startsWith('ireader://source?data=')
       ? null
       : sourceUrl(raw);
   final json = origin == null

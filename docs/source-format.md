@@ -57,7 +57,11 @@ The preview list includes other IReader entries, Kotlin/JS bundles and LNReader 
 
 ## Compatibility and limits
 
-The CSS-only Legado adapter supports `bookSourceName`, `bookSourceUrl`, `searchUrl` with `{{key}}` and optional `{{page}}`, `ruleSearch`, optional `ruleBookInfo`, `ruleToc` and `ruleContent`. It understands `@css:`, `@text`, `@textNodes` and `@href` in basic CSS rules. One Legado ID is derived per hostname. XPath, JavaScript, regex transforms, POST requests, dynamic pages, authenticated sites, native APK/JAR extensions and LNReader plugins require other runtimes and are unsupported in this adapter.
+The CSS adapter accepts IReader and Legado novel rules with `bookSourceName`, `bookSourceUrl`, language, group, comment, enabled state, and search or explore lists. Use `{{key}}` in a search URL and optional `{{page}}` for pagination. Each list needs a container, name and link. Book details can supply a title, author, summary, cover and separate directory. Chapter directories can have another page and reverse order. The content selector supports removing a CSS match and joining at most eight same-site pages with a combined 4 MiB text limit.
+
+The adapter accepts `@css:`, `@text`, `@textNodes`, `@href` and common image attributes for basic CSS rules. A shared definition can arrive as JSON or an `ireader://source?data=` link. Review never initiates a request to the book website. Imported IReader rules have one identity per hostname. Editing an existing local definition preserves its ID. A publisher-managed definition remains bound to its repository. Only inert local rules are eligible for source editor exports.
+
+XPath, JavaScript expressions, regex transformations, custom headers, POST requests, dynamic pages and authenticated sites need other adapters. The client handles APK or JAR metadata and separately installed JavaScript modules through the [extension workflow](extension-compatibility.md).
 
 HTTPS GET requests use the standard port. Catalog paths, redirects and result links must remain on the approved origin. This adapter sends no app credentials or arbitrary user-defined headers. Sites and repository hosts can see requested URLs. Avoid putting tokens or private data in repository URLs because source configuration is stored locally. Browser previews are subject to browser network restrictions.
 

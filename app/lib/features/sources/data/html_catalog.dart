@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
 import '../domain/source.dart';
+import '../domain/user_source.dart';
 import 'ports/madara.dart';
 import 'ports/kays_translations.dart';
 import 'ports/wuxia_site_co.dart';
@@ -21,6 +24,7 @@ import 'ports/readwn.dart';
 import 'ports/cover.dart';
 
 part 'ports/chapter_pages.dart';
+part 'user_pages.dart';
 
 typedef ListingPost = Future<String> Function(
   Source source,
@@ -181,7 +185,8 @@ class HtmlCatalog implements OrderedCatalog {
           continue;
         }
         if (url != null && title.isNotEmpty) {
-          if (listingCover(source, item, base) case final image?) {
+          if (listingCover(source, item, base, rules: rules)
+              case final image?) {
             candidates[url] = image;
           }
           results[url] = (
@@ -327,6 +332,7 @@ class HtmlCatalog implements OrderedCatalog {
   @override
   Future<String> read(Source source, RemoteChapter chapter) async {
     final url = sourceUrl(chapter.url.toString(), origin: source.base);
+    if (source is UserSource) return _userChapter(source, url, load, worker);
     if (source is StructuredSource && !source.isChapter(url)) {
       throw const SourceFailure('Invalid public chapter address.');
     }
@@ -400,7 +406,9 @@ RemoteBook _metadata(
   String summary,
 ) {
   if (rules == null) return book;
-  final title = rules is MetaDetails
+  final title = rules.title.isEmpty
+      ? ''
+      : rules is MetaDetails
       ? doc.querySelector(rules.title)?.attributes['content']?.trim() ?? ''
       : doc.querySelector(rules.title)?.text.trim() ?? '';
   var author = rules.author == null

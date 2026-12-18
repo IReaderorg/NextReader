@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'package:html/dom.dart';
 
 import '../domain/source.dart';
+import '../domain/user_source.dart';
 import 'reviewed_ports.dart';
 import 'script_files/site_hints.dart';
 
 part 'extension_index.dart';
+part 'user_rule_codec.dart';
+part 'user_share.dart';
 
 typedef Json = Map<String, Object?>;
 const maxManifestBytes = 1024 * 1024;
@@ -18,7 +21,7 @@ SourceBatch decodeSources(String raw) {
   }
   final Object? value;
   try {
-    value = jsonDecode(_preserveIds(raw));
+    value = jsonDecode(_preserveIds(_readUserLink(raw)));
   } on FormatException {
     throw const SourceFailure('Select a JSON source or repository index.');
   }
@@ -127,7 +130,23 @@ Source _parse(Json map) {
     return catalog;
   }
 
-  return Source(
+  final enabled = map['enabled'] ?? true;
+  if (enabled is! bool) throw const FormatException();
+  final title = _optionalCss(map['detailTitle']);
+  final author = _optionalCss(map['detailAuthor']);
+  return UserSource(
+    initiallyEnabled: enabled,
+    nextToc: _optionalCss(map['nextToc']),
+    nextContent: _optionalCss(map['nextContent']),
+    purify: _optionalCss(map['purify']),
+    detailCover: _imageField(map['detailCover']),
+    exploreCover: _imageField(map['exploreCover']),
+    searchCover: _imageField(map['searchCover']),
+    group: _optional(map['group']),
+    comment: map['comment'] == null ? null : _required(map['comment'], 1024),
+    details: title == null && author == null
+        ? null
+        : DetailRules(title ?? '', author: author),
     id: id,
     name: _required(map['name'], 100),
     base: base,
@@ -176,6 +195,20 @@ String encodeSources(Iterable<Source> sources) => jsonEncode([
         'version': s.version,
         'language': s.language,
         'baseUrl': s.base.toString(),
+        if (s is UserSource) ...{
+          if (!s.initiallyEnabled) 'enabled': false,
+          if (s.nextToc != null) 'nextToc': s.nextToc,
+          if (s.nextContent != null) 'nextContent': s.nextContent,
+          if (s.purify != null) 'purify': s.purify,
+          if (s.detailCover != null) 'detailCover': s.detailCover,
+          if (s.exploreCover != null) 'exploreCover': s.exploreCover,
+          if (s.searchCover != null) 'searchCover': s.searchCover,
+          if (s.group != null) 'group': s.group,
+          if (s.comment != null) 'comment': s.comment,
+          if (s.details?.title.isNotEmpty == true)
+            'detailTitle': s.details!.title,
+          if (s.details?.author != null) 'detailAuthor': s.details!.author,
+        },
         if (s.browse case final rule?) 'browse': _catalog(rule),
         if (s.search case final rule?) 'search': _catalog(rule),
         if (s.summary != null) 'summary': s.summary,
@@ -189,46 +222,3 @@ String encodeSources(Iterable<Source> sources) => jsonEncode([
         'content': s.content,
       },
 ]);
-
-Json _legado(Json map) {
-  final base = sourceUrl(_required(map['bookSourceUrl']));
-  final search = map['ruleSearch'];
-  final toc = map['ruleToc'];
-  final content = map['ruleContent'];
-  if (search is! Json || toc is! Json || content is! Json) {
-    throw const FormatException();
-  }
-  String rule(Object? value) =>
-      _required(value)
-          .replaceFirst(RegExp(r'^@css:'), '')
-          .replaceFirst(RegExp(r'@(href|text|textNodes)$'), '');
-  final url = _required(
-    map['searchUrl'],
-    1024,
-  ).replaceAll('{{key}}', '{query}').replaceAll('{{page}}', '{page}');
-  if (url.contains(',{') || url.contains('{{') || url.contains('<js>')) {
-    throw const FormatException();
-  }
-  final info = map['ruleBookInfo'];
-  return {
-    'id': 'legado.${base.host}',
-    'name': map['bookSourceName'],
-    'baseUrl': base.toString(),
-    'language': 'zh',
-    'search': {
-      'url': url,
-      'items': rule(search['bookList']),
-      'title': rule(search['name']),
-      'link': rule(search['bookUrl']),
-      if (search['author'] != null) 'author': rule(search['author']),
-    },
-    if (info is Json && info['intro'] != null) 'summary': rule(info['intro']),
-    if (info is Json && info['tocUrl'] != null) 'toc': rule(info['tocUrl']),
-    'chapters': {
-      'items': rule(toc['chapterList']),
-      'title': rule(toc['chapterName']),
-      'link': rule(toc['chapterUrl']),
-    },
-    'content': rule(content['content']),
-  };
-}
