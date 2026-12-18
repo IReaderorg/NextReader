@@ -386,6 +386,10 @@ class _SpeechSheetState extends State<SpeechSheet> {
           paged: _paged,
           setPaged: (value) => setState(() => _paged = value),
           clearResume: _clearResume,
+          onSleepTimer: awaiting
+              ? null
+              : (value) =>
+                    _run(() => widget.repository.configure(minutes: value)),
         ),
         appBar: _fullscreen
             ? null

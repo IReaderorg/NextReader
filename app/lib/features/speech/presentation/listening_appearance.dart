@@ -38,12 +38,21 @@ class ListeningAppearance extends StatelessWidget {
       onChanged: (c) => save(change(c?.toARGB32() ?? fallback)),
     );
 
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(labels.colorTheme, style: Theme.of(context).textTheme.titleMedium),
-        SwitchListTile(
+        Text(
+          labels.colorTheme,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
           title: Text(labels.useCustomColors),
+          subtitle: Text(style.custom ? 'Custom colors' : 'App theme'),
           value: style.custom,
           onChanged: (v) => save(style.copyWith(custom: v)),
         ),

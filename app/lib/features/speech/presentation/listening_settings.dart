@@ -11,6 +11,7 @@ import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import 'server_picker.dart';
+import 'sleep_timer.dart';
 import '../domain/voices.dart';
 import 'voice_picker.dart';
 
@@ -37,6 +38,7 @@ class ListeningSettings extends StatelessWidget {
     required this.paged,
     required this.setPaged,
     required this.clearResume,
+    this.onSleepTimer,
   });
   final SpeechState state;
   final SpeechRepository repository;
@@ -55,30 +57,58 @@ class ListeningSettings extends StatelessWidget {
   final String? nextStatus;
   final ValueChanged<bool> setPaged;
   final VoidCallback clearResume;
+  final ValueChanged<int>? onSleepTimer;
 
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final prefs = preferences;
     final editable =
         state.phase == SpeechPhase.idle || state.phase == SpeechPhase.failed;
     final selection = server == null
         ? (state.engine.isEmpty ? labels.systemDefault : state.engine)
         : '${engineName(server!.kind)} · ${server!.service.origin}';
+
+    Widget sectionHeading(String title) => Padding(
+      padding: const EdgeInsets.only(top: Space.md, bottom: Space.xs),
+      child: Text(
+        title,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: colors.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+
+    final sleepCallback =
+        onSleepTimer ??
+        (awaiting
+            ? null
+            : (int minutes) =>
+                  run(() => repository.configure(minutes: minutes)));
+
     return Drawer(
       width: MediaQuery.sizeOf(context).width.clamp(0, 460).toDouble(),
       child: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: Space.page),
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.page,
+                Space.sm,
+                Space.xs,
+                Space.sm,
+              ),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       labels.ttsSettings,
-                      style: theme.textTheme.titleLarge,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -87,6 +117,7 @@ class ListeningSettings extends StatelessWidget {
                 ],
               ),
             ),
+            const Divider(height: 1),
             Expanded(
               child: SingleChildScrollView(
                 padding: Space.sheet,
@@ -94,51 +125,99 @@ class ListeningSettings extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (voiceManager case final manager?) ...[
-                      Text(
-                        labels.ttsEngine,
-                        style: theme.textTheme.titleMedium,
+                      sectionHeading(labels.ttsEngine),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    labels.currentEngine,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    selection,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.primary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  if (!editable) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Stop playback to change engines.',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            if (setServer case final select?) ...[
+                              const SizedBox(width: Space.sm),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  shape: const StadiumBorder(),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                onPressed: !editable || awaiting
+                                    ? null
+                                    : () => showServerPicker(
+                                        context,
+                                        current: server,
+                                        onChanged: select,
+                                      ),
+                                icon: const Icon(
+                                  Icons.settings_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(labels.settings),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      if (setServer case final select?)
-                        ActionTile(
-                          icon: Icons.settings_voice_outlined,
-                          title: labels.currentEngine,
-                          subtitle: editable
-                              ? selection
-                              : '$selection\nStop playback to change engines.',
-                          onTap: !editable || awaiting
+                      if (setServer case final select?) ...[
+                        const Divider(height: 1),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Use Remote TTS'),
+                          subtitle: Text(
+                            server != null ? selection : 'System TTS',
+                          ),
+                          value: server != null,
+                          onChanged: !editable || awaiting
                               ? null
-                              : () => showServerPicker(
-                                  context,
-                                  current: server,
-                                  onChanged: select,
-                                ),
-                        )
-                      else
-                        ListTile(
-                          title: Text(labels.currentEngine),
-                          subtitle: Text(selection),
+                              : (enabled) {
+                                  if (enabled) {
+                                    showServerPicker(
+                                      context,
+                                      current: server,
+                                      onChanged: select,
+                                    );
+                                  } else {
+                                    select(null);
+                                  }
+                                },
                         ),
-                      if (server == null)
-                        ActionTile(
-                          icon: Icons.record_voice_over_outlined,
-                          title: labels.selectVoice,
-                          subtitle: state.voice.isEmpty
-                              ? labels.systemDefault
-                              : '${state.voices[state.voice] ?? state.voice} · ${state.online ? labels.online : labels.offline}',
-                          onTap: awaiting
-                              ? null
-                              : () => showVoicePicker(
-                                  context,
-                                  repository: manager,
-                                  engine: state.engine,
-                                  voice: state.voice,
-                                ),
-                        ),
+                      ],
                       Padding(
                         padding: const EdgeInsets.only(bottom: Space.sm),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                            ),
                             onPressed: awaiting
                                 ? null
                                 : () => showAudioStudio(context),
@@ -150,8 +229,55 @@ class ListeningSettings extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (server == null) ...[
+                        sectionHeading('Voice'),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Space.lg,
+                                vertical: Space.md,
+                              ),
+                            ),
+                            onPressed: awaiting
+                                ? null
+                                : () => showVoicePicker(
+                                    context,
+                                    repository: manager,
+                                    engine: state.engine,
+                                    voice: state.voice,
+                                  ),
+                            icon: const Icon(
+                              Icons.record_voice_over_outlined,
+                              size: 20,
+                            ),
+                            label: Text(
+                              labels.selectVoice,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: Space.xs,
+                            bottom: Space.sm,
+                          ),
+                          child: Text(
+                            state.voice.isEmpty
+                                ? labels.systemDefault
+                                : '${state.voices[state.voice] ?? state.voice} · ${state.online ? labels.online : labels.offline}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
                     ],
-                    Text(labels.playback, style: theme.textTheme.titleMedium),
+                    const Divider(),
                     _VoiceSlider(
                       label: labels.readingSpeed,
                       value: state.rate,
@@ -168,6 +294,8 @@ class ListeningSettings extends StatelessWidget {
                             ? null
                             : (v) => run(() => repository.configure(pitch: v)),
                       ),
+                    const Divider(),
+                    sectionHeading(labels.playback),
                     if (state.chapterId != null &&
                         state.phase != SpeechPhase.idle &&
                         state.phase != SpeechPhase.failed)
@@ -189,20 +317,18 @@ class ListeningSettings extends StatelessWidget {
                         onTap: awaiting ? null : clearResume,
                       ),
                     if (setContinuous != null)
-                      SwitchListTile(
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
                         title: Text(labels.autoNextChapter),
                         value: continuous,
-                        subtitle: nextStatus == null ? null : Text(nextStatus!),
+                        subtitle: Text(
+                          nextStatus ?? 'Play next chapter automatically',
+                        ),
                         onChanged: awaiting ? null : setContinuous,
                       ),
-                    if (readTranslated != null)
-                      SwitchListTile(
-                        title: Text(labels.readTranslatedText),
-                        value: translated,
-                        onChanged: awaiting ? null : readTranslated,
-                      ),
-                    if (prefs != null) ...[
-                      SwitchListTile(
+                    if (prefs != null)
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
                         title: Text(labels.ttsPauseOnExit),
                         subtitle: Text(labels.ttsPauseOnExitSummary),
                         value: prefs.value.pauseOnExit,
@@ -210,7 +336,21 @@ class ListeningSettings extends StatelessWidget {
                             ? null
                             : (v) => run(() => prefs.update(pauseOnExit: v)),
                       ),
-                      SwitchListTile(
+                    if (readTranslated != null)
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(labels.readTranslatedText),
+                        subtitle: Text(
+                          translated
+                              ? 'Reading translated'
+                              : 'Reading original',
+                        ),
+                        value: translated,
+                        onChanged: awaiting ? null : readTranslated,
+                      ),
+                    if (prefs != null) ...[
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
                         title: Text(labels.currentParagraphHighlight),
                         value: prefs.value.highlight,
                         onChanged: awaiting
@@ -218,8 +358,14 @@ class ListeningSettings extends StatelessWidget {
                             : (v) => run(() => prefs.update(highlight: v)),
                       ),
                       if (prefs.value.highlight)
-                        SwitchListTile(
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
                           title: Text(labels.sentenceHighlighting),
+                          subtitle: Text(
+                            prefs.value.sentences
+                                ? 'Highlights sentences'
+                                : 'Highlights paragraphs',
+                          ),
                           value: prefs.value.sentences,
                           onChanged: awaiting
                               ? null
@@ -227,25 +373,59 @@ class ListeningSettings extends StatelessWidget {
                         ),
                     ],
                     const Divider(),
-                    SwitchListTile(
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
                       title: Text(labels.pageMode),
+                      subtitle: Text(
+                        paged ? 'Page through paragraphs' : 'Scroll paragraphs',
+                      ),
                       value: paged,
                       onChanged: setPaged,
                     ),
                     if (prefs != null)
-                      SwitchListTile(
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
                         title: Text(labels.immersiveMode),
                         subtitle: Text(labels.ttsImmersiveSummary),
                         value: prefs.value.immersive,
                         onChanged: awaiting ? null : immersive,
                       ),
-                    if (manageRules != null)
-                      ActionTile(
-                        icon: Icons.find_replace_rounded,
-                        title: labels.manageTextReplacements,
-                        onTap: awaiting ? null : manageRules,
+                    if (manageRules != null) ...[
+                      const Divider(),
+                      sectionHeading(labels.textReplacement),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Space.lg,
+                              vertical: Space.md,
+                            ),
+                          ),
+                          onPressed: awaiting ? null : manageRules,
+                          icon: const Icon(
+                            Icons.find_replace_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            labels.manageTextReplacements,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ),
-                    const SizedBox(height: Space.lg),
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.xs),
+                        child: Text(
+                          "Replace text patterns (e.g., 'khan' → 'khaaan')",
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const Divider(height: Space.xl),
                     if (prefs != null)
                       ListeningAppearance(
                         paper: paper,
@@ -255,6 +435,26 @@ class ListeningSettings extends StatelessWidget {
                       )
                     else
                       settings.typeControls,
+                    const Divider(height: Space.xl),
+                    sectionHeading(labels.sleepTimer),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Enable Timer'),
+                      subtitle: Text(
+                        state.minutes == 0
+                            ? 'Auto-stop after set time'
+                            : 'Stops after ${state.minutes} min',
+                      ),
+                      value: state.minutes > 0,
+                      onChanged: sleepCallback == null
+                          ? null
+                          : (enabled) => sleepCallback(enabled ? 15 : 0),
+                    ),
+                    SleepTimerTile(
+                      minutes: state.minutes,
+                      deadline: state.sleepDeadline,
+                      onChanged: sleepCallback,
+                    ),
                   ],
                 ),
               ),
@@ -285,35 +485,65 @@ class _VoiceSliderState extends State<_VoiceSlider> {
   @override
   Widget build(BuildContext context) {
     final value = _drag ?? widget.value;
-    final type = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          children: [
-            Text(widget.label, style: type.titleMedium),
-            Text('${value.toStringAsFixed(1)}×', style: type.labelLarge),
-          ],
-        ),
-        Semantics(
-          label: widget.label,
-          child: Slider(
-            min: .5,
-            max: 2,
-            divisions: 15,
-            value: value,
-            semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} times',
-            onChanged: widget.onChanged == null
-                ? null
-                : (v) => setState(() => _drag = v),
-            onChangeEnd: (v) async {
-              await widget.onChanged?.call(v);
-              if (mounted) setState(() => _drag = null);
-            },
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
+            children: [
+              Text(
+                widget.label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer.withValues(alpha: .65),
+                  borderRadius: Space.pill,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    '${value.toStringAsFixed(1)}×',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+          Semantics(
+            label: widget.label,
+            child: Slider(
+              min: .5,
+              max: 2,
+              divisions: 15,
+              value: value,
+              semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} times',
+              onChanged: widget.onChanged == null
+                  ? null
+                  : (v) => setState(() => _drag = v),
+              onChangeEnd: (v) async {
+                await widget.onChanged?.call(v);
+                if (mounted) setState(() => _drag = null);
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
