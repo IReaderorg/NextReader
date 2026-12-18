@@ -21,19 +21,80 @@ class BookOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return DefaultTabController(
       length: 3,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.center,
-            tabs: [
-              Tab(text: strings.filter),
-              Tab(text: strings.sort),
-              Tab(text: strings.display),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.sm,
+              Space.lg,
+              Space.sm,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: Space.pill,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: TabBar(
+                  dividerColor: Colors.transparent,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  splashBorderRadius: Space.pill,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  labelColor: colors.primary,
+                  unselectedLabelColor: colors.onSurfaceVariant,
+                  labelStyle: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  unselectedLabelStyle: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                  indicator: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: Space.pill,
+                    boxShadow: [
+                      BoxShadow(
+                        color: colors.shadow.withValues(alpha: .08),
+                        blurRadius: 6,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  tabs: [
+                    Tab(
+                      height: 38,
+                      child: Text(
+                        strings.filter,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Tab(
+                      height: 38,
+                      child: Text(
+                        strings.sort,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Tab(
+                      height: 38,
+                      child: Text(
+                        strings.display,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           Flexible(
             child: ConstrainedBox(

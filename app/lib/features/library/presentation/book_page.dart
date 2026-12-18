@@ -40,6 +40,7 @@ typedef _BookData = ({
   Set<int> mapped,
   LinkedBook? link,
   MigrationOrigin? origin,
+  List<String> categories,
 });
 
 class BookPage extends StatefulWidget {
@@ -71,19 +72,26 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<_BookData> _load() async {
-    final (rows, link, origin) = await (
+    final (rows, link, origin, allCollections, memberIds) = await (
       widget.library.contents(book.id),
       widget.library.linkedBook(book.id),
       service.migrationOrigin(book.id),
+      widget.library.collections(),
+      widget.library.bookCollections(book.id),
     ).wait;
     final prepared = rows.length < 500
         ? _view.prepare(rows)
         : await compute(_view.prepare, rows, debugLabel: 'Filter chapters');
+    final categories = [
+      for (final collection in allCollections)
+        if (memberIds.contains(collection.id)) collection.name,
+    ];
     return (
       rows: rows,
       link: link,
       origin: origin,
       prepared: prepared,
+      categories: categories,
       mapped:
           link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
           <int>{},
@@ -328,6 +336,14 @@ class _BookPageState extends State<BookPage> {
         _query = '';
       }
     });
+  }
+
+  Future<void> _organizeBook() async {
+    await sheet<void>(
+      context,
+      CollectionsSheet(library: widget.library, bookId: book.id),
+    );
+    if (mounted) await _refresh();
   }
 
   Future<void> _action(String action) async {
@@ -576,13 +592,7 @@ class _BookPageState extends State<BookPage> {
                             IconButton(
                               tooltip: 'Organize book',
                               icon: const Icon(Icons.category_outlined),
-                              onPressed: () => sheet<void>(
-                                context,
-                                CollectionsSheet(
-                                  library: widget.library,
-                                  bookId: book.id,
-                                ),
-                              ),
+                              onPressed: _organizeBook,
                             ),
                             IconButton(
                               tooltip: book.favorite
@@ -818,34 +828,50 @@ class _BookPageState extends State<BookPage> {
             children: [
               FutureBuilder<bool>(
                 future: tracked,
-                builder: (_, status) => BookHeader(
-                  title: book.title,
-                  tracked: status.data ?? false,
-                  onTrack: trackingSupported
-                      ? () => showBookTracking(
-                          context,
-                          bookId: book.id,
-                          title: book.title,
-                          chapter:
-                              parts.lastIndexWhere((row) => row.wasRead) + 1,
-                          chapterCount: parts.length,
-                        )
-                      : null,
-                  author: book.author,
-                  source: link == null
-                      ? null
-                      : service.registry.find(link.sourceId)?.source.name ??
-                            link.details.book.url.host,
-                  chapters: parts.length,
-                  read: parts.where((c) => c.wasRead).length,
-                  cover: (width) => BookCover(
-                    book: book,
-                    library: widget.library,
-                    width: width,
-                  ),
-                ),
+                builder: (_, status) {
+                  final (statusLabel, statusIcon) = book.finished
+                      ? ('Completed', Icons.check_circle_outline_rounded)
+                      : book.started
+                      ? ('Reading', Icons.auto_stories_rounded)
+                      : link != null
+                      ? ('Ongoing', Icons.schedule_rounded)
+                      : ('Local', Icons.menu_book_rounded);
+                  return BookHeader(
+                    title: book.title,
+                    status: statusLabel,
+                    statusIcon: statusIcon,
+                    tracked: status.data ?? false,
+                    onTrack: trackingSupported
+                        ? () => showBookTracking(
+                            context,
+                            bookId: book.id,
+                            title: book.title,
+                            chapter:
+                                parts.lastIndexWhere((row) => row.wasRead) + 1,
+                            chapterCount: parts.length,
+                          )
+                        : null,
+                    author: book.author,
+                    source: link == null
+                        ? null
+                        : service.registry.find(link.sourceId)?.source.name ??
+                              link.details.book.url.host,
+                    chapters: parts.length,
+                    read: parts.where((c) => c.wasRead).length,
+                    cover: (width) => BookCover(
+                      book: book,
+                      library: widget.library,
+                      width: width,
+                    ),
+                  );
+                },
               ),
               if (link != null) BookSynopsis(text: link.details.summary),
+              BookTagChips(
+                title: context.l10n.categories,
+                tags: current.categories,
+                onManage: busy ? null : _organizeBook,
+              ),
               if (link != null || current.origin != null)
                 Wrap(
                   alignment: WrapAlignment.center,

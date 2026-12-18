@@ -248,24 +248,41 @@ class HomeToolbar extends StatelessWidget {
 }
 
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.title, {super.key, this.count});
+  const SectionHeader(
+    this.title, {
+    super.key,
+    this.count,
+    this.icon,
+    this.color,
+  });
   final String title;
   final int? count;
+  final IconData? icon;
+  final Color? color;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final accent =
+        color ??
+        (icon != null
+            ? theme.colorScheme.primary
+            : theme.colorScheme.onSurfaceVariant);
     return Semantics(
       header: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
+            if (icon != null) ...[
+              Icon(icon, size: 18, color: accent),
+              const SizedBox(width: 8),
+            ],
             Flexible(
               child: Text(
                 title,
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: accent,
                 ),
               ),
             ),

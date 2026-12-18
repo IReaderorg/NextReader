@@ -10,6 +10,8 @@ class BookHeader extends StatelessWidget {
     required this.title,
     required this.author,
     this.source,
+    this.status,
+    this.statusIcon,
     this.tracked = false,
     this.onTrack,
     required this.chapters,
@@ -19,6 +21,8 @@ class BookHeader extends StatelessWidget {
   final String title;
   final String author;
   final String? source;
+  final String? status;
+  final IconData? statusIcon;
   final bool tracked;
   final VoidCallback? onTrack;
   final int chapters;
@@ -183,12 +187,12 @@ class BookHeader extends StatelessWidget {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Icon(
-                                  Icons.info_rounded,
+                                  statusIcon ?? Icons.schedule_rounded,
                                   color: colors.onPrimaryContainer,
                                   size: 14,
                                 ),
                                 Text(
-                                  'Unknown',
+                                  status ?? 'Ongoing',
                                   style: type.labelMedium?.copyWith(
                                     color: colors.onPrimaryContainer,
                                   ),
@@ -293,6 +297,123 @@ class _BookSynopsisState extends State<BookSynopsis> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// IReader-style compact tonal tag/category chips with `+N` expansion.
+class BookTagChips extends StatefulWidget {
+  const BookTagChips({
+    super.key,
+    required this.title,
+    required this.tags,
+    this.maxCollapsed = 3,
+    this.onManage,
+    this.emptyLabel = 'Add category',
+  });
+
+  final String title;
+  final List<String> tags;
+  final int maxCollapsed;
+  final VoidCallback? onManage;
+  final String emptyLabel;
+
+  @override
+  State<BookTagChips> createState() => _BookTagChipsState();
+}
+
+class _BookTagChipsState extends State<BookTagChips> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.tags.isEmpty && widget.onManage == null) {
+      return const SizedBox.shrink();
+    }
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final hasOverflow = !_expanded && widget.tags.length > widget.maxCollapsed;
+    final shown = hasOverflow
+        ? widget.tags.take(widget.maxCollapsed).toList()
+        : widget.tags;
+    final hiddenCount = widget.tags.length - shown.length;
+
+    Widget chip(String label, {IconData? icon, VoidCallback? onTap}) =>
+        Material(
+          color: colors.primaryContainer.withValues(alpha: .55),
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 15, color: colors.onPrimaryContainer),
+                    const SizedBox(width: 5),
+                  ],
+                  Text(
+                    label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onPrimaryContainer,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (widget.tags.isNotEmpty && widget.onManage != null)
+                IconButton(
+                  tooltip: 'Manage ${widget.title.toLowerCase()}',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  onPressed: widget.onManage,
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.xs),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              if (widget.tags.isEmpty)
+                chip(
+                  widget.emptyLabel,
+                  icon: Icons.add_rounded,
+                  onTap: widget.onManage,
+                )
+              else ...[
+                for (final tag in shown) chip(tag, onTap: widget.onManage),
+                if (hasOverflow)
+                  chip(
+                    '+$hiddenCount',
+                    onTap: () => setState(() => _expanded = true),
+                  ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
