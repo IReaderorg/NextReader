@@ -134,7 +134,7 @@ class _DetailsPageState extends State<DetailsPage> {
                                   : Icons.favorite_border_rounded,
                             ),
                             label: Text(
-                              _saved ? 'In Library' : 'Add to Library',
+                              _saved ? 'In Library' : 'Add to library',
                             ),
                             onPressed: _busy || chapters.isEmpty || _saved
                                 ? null
