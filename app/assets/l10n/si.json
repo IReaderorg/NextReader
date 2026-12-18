@@ -420,5 +420,16 @@
   "viewImportJson": "JSON බලන්න/ආනයනය කරන්න",
   "wizard": "විශාරද",
   "copy": "පිටපත් කරන්න",
-  "test": "පරීක්ෂා කරන්න"
+  "test": "පරීක්ෂා කරන්න",
+  "full": "සම්පූර්ණ",
+  "partial": "අර්ධ",
+  "scrollbarMode": "අනුචලන තීරු මාදිලිය",
+  "showScrollbar": "අනුචලන තීරුව පෙන්වන්න",
+  "showReadingTime": "කියවීමේ කාලය පෙන්වන්න",
+  "selectableMode": "තෝරා ගත හැකි මාදිලිය",
+  "bionicReading": "Bionic කියවීමේ මාදිලිය",
+  "reducedAnimations": "අඩු කළ සජීවීකරණ",
+  "disableAnimationsForBetterPerformance": "පැරණි උපාංගවල වඩා හොඳ කාර්ය සාධනය සඳහා සජීවිකරණ අක්‍රිය කරන්න",
+  "apiName": "API නම",
+  "audioOutputIndex": "ශ්‍රව්‍ය ප්‍රතිදාන දර්ශකය"
 }

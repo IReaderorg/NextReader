@@ -420,5 +420,16 @@
   "viewImportJson": "Tingnan/I-import ang JSON",
   "wizard": "Wizard",
   "copy": "Kopyahin",
-  "test": "Subukan"
+  "test": "Subukan",
+  "full": "Buo",
+  "partial": "Bahagya",
+  "scrollbarMode": "Mode ng Scroll Bar",
+  "showScrollbar": "Ipakita ang Scroll Bar",
+  "showReadingTime": "Ipakita ang Oras ng Pagbabasa",
+  "selectableMode": "Selectable mode",
+  "bionicReading": "Bionic Reading mode",
+  "reducedAnimations": "Pinababang Animasyon",
+  "disableAnimationsForBetterPerformance": "I-disable ang mga animation para sa mas mahusay na performance sa mga lumang device",
+  "apiName": "Pangalan ng API",
+  "audioOutputIndex": "Index ng Audio Output"
 }

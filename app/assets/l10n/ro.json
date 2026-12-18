@@ -420,5 +420,16 @@
   "viewImportJson": "Vezi/Importă JSON",
   "wizard": "Expert",
   "copy": "Copiază",
-  "test": "Testează"
+  "test": "Testează",
+  "full": "Complet",
+  "partial": "Parțial",
+  "scrollbarMode": "Modul barei de derulare",
+  "showScrollbar": "Afișează bara de derulare",
+  "showReadingTime": "Arată timpul de citire",
+  "selectableMode": "Mod selectabil",
+  "bionicReading": "Mod Citire Bionică",
+  "reducedAnimations": "Animații reduse",
+  "disableAnimationsForBetterPerformance": "Dezactivează animațiile pentru o performanță mai bună pe dispozitive mai vechi",
+  "apiName": "Nume API",
+  "audioOutputIndex": "Index ieșire audio"
 }

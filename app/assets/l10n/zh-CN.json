@@ -423,5 +423,16 @@
   "viewImportJson": "查看/导入 JSON",
   "wizard": "向导",
   "copy": "复制",
-  "test": "测试"
+  "test": "测试",
+  "full": "完整",
+  "partial": "部分",
+  "scrollbarMode": "滚动条模式",
+  "showScrollbar": "显示滚动条",
+  "showReadingTime": "显示阅读时间",
+  "selectableMode": "选择模式",
+  "bionicReading": "仿生阅读模式",
+  "reducedAnimations": "减少动画",
+  "disableAnimationsForBetterPerformance": "禁用动画以在旧设备上获得更好的性能",
+  "apiName": "API 名称",
+  "audioOutputIndex": "音频输出索引"
 }

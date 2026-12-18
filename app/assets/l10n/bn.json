@@ -420,5 +420,16 @@
   "viewImportJson": "দেখুন/ইম্পোর্ট করুন JSON",
   "wizard": "উইজার্ড",
   "copy": "কপি করুন",
-  "test": "পরীক্ষা"
+  "test": "পরীক্ষা",
+  "full": "সম্পূর্ণ",
+  "partial": "আংশিক",
+  "scrollbarMode": "স্ক্রলবার মোড",
+  "showScrollbar": "স্ক্রলবার দেখান",
+  "showReadingTime": "পড়ার সময় দেখান",
+  "selectableMode": "নির্বাচনযোগ্য মোড",
+  "bionicReading": "বায়োনিক রিডিং মোড",
+  "reducedAnimations": "হ্রাসকৃত অ্যানিমেশন",
+  "disableAnimationsForBetterPerformance": "পুরানো ডিভাইসে উন্নত পারফরম্যান্সের জন্য অ্যানিমেশন অক্ষম করুন",
+  "apiName": "API নাম",
+  "audioOutputIndex": "অডিও আউটপুট সূচক"
 }

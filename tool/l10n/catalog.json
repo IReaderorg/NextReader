@@ -591,5 +591,17 @@
   "copy": "copy",
   "copyUrl": "copy_url",
   "autoDetect": "auto_detect",
-  "test": "test"
+  "test": "test",
+  "full": "full",
+  "partial": "partial",
+  "scrollbarMode": "scrollbar_mode",
+  "showScrollbar": "show_scrollbar",
+  "showReadingTime": "show_reading_time",
+  "selectableMode": "selectable_mode",
+  "bionicReading": "bionic_reading",
+  "reducedAnimations": "reduced_animations",
+  "disableAnimationsForBetterPerformance": "disable_animations_for_better_performance",
+  "serverUrl": "server_url",
+  "apiName": "api_name",
+  "audioOutputIndex": "audio_output_index"
 }

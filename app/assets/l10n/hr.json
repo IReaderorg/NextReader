@@ -420,5 +420,16 @@
   "viewImportJson": "Pregledaj/Uvezi JSON",
   "wizard": "Čarobnjak",
   "copy": "Kopiraj",
-  "test": "Test"
+  "test": "Test",
+  "full": "Puni",
+  "partial": "Djelomični",
+  "scrollbarMode": "Način trake za pomicanje",
+  "showScrollbar": "Prikaži traku za pomicanje",
+  "showReadingTime": "Prikaži vrijeme čitanja",
+  "selectableMode": "Način odabira",
+  "bionicReading": "Bionički način čitanja",
+  "reducedAnimations": "Smanjene animacije",
+  "disableAnimationsForBetterPerformance": "Onemogući animacije za bolje performanse na starijim uređajima",
+  "apiName": "Naziv API-ja",
+  "audioOutputIndex": "Indeks audio izlaza"
 }

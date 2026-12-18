@@ -420,5 +420,16 @@
   "viewImportJson": "Lihat/Impor JSON",
   "wizard": "Wizard",
   "copy": "Salin",
-  "test": "Uji"
+  "test": "Uji",
+  "full": "Penuh",
+  "partial": "Parsial",
+  "scrollbarMode": "Mode Bilah Gulir",
+  "showScrollbar": "Tampilkan Bilah Gulir",
+  "showReadingTime": "Tampilkan Waktu Membaca",
+  "selectableMode": "Mode Dapat Dipilih",
+  "bionicReading": "Mode Membaca Bionik",
+  "reducedAnimations": "Animasi Berkurang",
+  "disableAnimationsForBetterPerformance": "Nonaktifkan animasi untuk kinerja yang lebih baik di perangkat lama",
+  "apiName": "Nama API",
+  "audioOutputIndex": "Indeks Output Audio"
 }

@@ -420,5 +420,16 @@
   "viewImportJson": "檢視/匯入 JSON",
   "wizard": "精靈",
   "copy": "複製",
-  "test": "測試"
+  "test": "測試",
+  "full": "完整",
+  "partial": "部分",
+  "scrollbarMode": "滾動條模式",
+  "showScrollbar": "顯示滾動條",
+  "showReadingTime": "顯示閱讀時間",
+  "selectableMode": "選擇模式",
+  "bionicReading": "Bionic Reading 模式",
+  "reducedAnimations": "減少動畫",
+  "disableAnimationsForBetterPerformance": "停用動畫以提升舊設備上的效能",
+  "apiName": "API 名稱",
+  "audioOutputIndex": "音訊輸出索引"
 }

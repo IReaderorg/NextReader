@@ -420,5 +420,16 @@
   "viewImportJson": "JSON megtekintése/importálása",
   "wizard": "Varázsló",
   "copy": "Másolás",
-  "test": "Teszt"
+  "test": "Teszt",
+  "full": "Teljes",
+  "partial": "Részleges",
+  "scrollbarMode": "Gördítősáv mód",
+  "showScrollbar": "Gördítősáv megjelenítése",
+  "showReadingTime": "Olvasási idő megjelenítése",
+  "selectableMode": "Kijelölési mód",
+  "bionicReading": "Bionic Reading mód",
+  "reducedAnimations": "Csökkentett animációk",
+  "disableAnimationsForBetterPerformance": "Animációk kikapcsolása a jobb teljesítmény érdekében régebbi eszközökön",
+  "apiName": "API név",
+  "audioOutputIndex": "Audio kimeneti index"
 }

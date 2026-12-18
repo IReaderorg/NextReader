@@ -420,5 +420,16 @@
   "viewImportJson": "Просмотреть/Импортировать JSON",
   "wizard": "Мастер",
   "copy": "Копировать",
-  "test": "Тест"
+  "test": "Тест",
+  "full": "Полный",
+  "partial": "Частичный",
+  "scrollbarMode": "Режим полосы прокрутки",
+  "showScrollbar": "Показывать полосу прокрутки",
+  "showReadingTime": "Показывать время чтения",
+  "selectableMode": "Режим выделения",
+  "bionicReading": "Режим Bionic Reading",
+  "reducedAnimations": "Уменьшенная анимация",
+  "disableAnimationsForBetterPerformance": "Отключить анимацию для лучшей производительности на старых устройствах",
+  "apiName": "Имя API",
+  "audioOutputIndex": "Индекс аудиовыхода"
 }

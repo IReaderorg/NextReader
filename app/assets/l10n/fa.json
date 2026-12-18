@@ -420,5 +420,16 @@
   "viewImportJson": "مشاهده/وارد کردن JSON",
   "wizard": "جادوگر",
   "copy": "کپی",
-  "test": "تست"
+  "test": "تست",
+  "full": "کامل",
+  "partial": "جزئی",
+  "scrollbarMode": "حالت نوار پیمایش",
+  "showScrollbar": "نمایش نوار پیمایش",
+  "showReadingTime": "نمایش زمان مطالعه",
+  "selectableMode": "حالت انتخاب",
+  "bionicReading": "حالت خواندن بیونیک",
+  "reducedAnimations": "انیمیشن‌های کاهش یافته",
+  "disableAnimationsForBetterPerformance": "غیرفعال کردن انیمیشن‌ها برای عملکرد بهتر در دستگاه‌های قدیمی‌تر",
+  "apiName": "نام API",
+  "audioOutputIndex": "شاخص خروجی صدا"
 }

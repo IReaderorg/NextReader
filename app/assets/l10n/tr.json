@@ -420,5 +420,16 @@
   "viewImportJson": "JSON Görüntüle/İçe Aktar",
   "wizard": "Sihirbaz",
   "copy": "Kopyala",
-  "test": "Test"
+  "test": "Test",
+  "full": "Tam",
+  "partial": "Kısmi",
+  "scrollbarMode": "Kaydırma Çubuğu Modu",
+  "showScrollbar": "Kaydırma Çubuğunu Göster",
+  "showReadingTime": "Okuma Süresini Göster",
+  "selectableMode": "Seçilebilir mod",
+  "bionicReading": "Biyonik Okuma modu",
+  "reducedAnimations": "Azaltılmış Animasyonlar",
+  "disableAnimationsForBetterPerformance": "Daha eski cihazlarda daha iyi performans için animasyonları devre dışı bırak",
+  "apiName": "API Adı",
+  "audioOutputIndex": "Ses Çıkış Dizini"
 }

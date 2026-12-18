@@ -420,5 +420,16 @@
   "viewImportJson": "JSON देखें/आयात करें",
   "wizard": "विज़ार्ड",
   "copy": "कॉपी करें",
-  "test": "परीक्षण करें"
+  "test": "परीक्षण करें",
+  "full": "पूर्ण",
+  "partial": "आंशिक",
+  "scrollbarMode": "स्क्रॉल बार मोड",
+  "showScrollbar": "स्क्रॉल बार दिखाएं",
+  "showReadingTime": "पठन समय दिखाएँ",
+  "selectableMode": "चयन योग्य मोड",
+  "bionicReading": "बायोनिक रीडिंग मोड",
+  "reducedAnimations": "कम किए गए एनिमेशन",
+  "disableAnimationsForBetterPerformance": "पुराने उपकरणों पर बेहतर प्रदर्शन के लिए एनिमेशन अक्षम करें",
+  "apiName": "API नाम",
+  "audioOutputIndex": "ऑडियो आउटपुट इंडेक्स"
 }

@@ -19,7 +19,7 @@ Use `context.l10n.library`, `context.l10n.bookAdded(title)` and `context.l10n.ru
 
 ## Coverage and fallback
 
-The catalog covers 480 keys for onboarding, navigation, books, chapter actions, settings, security, downloads, reading, speech, translation, user sources, source migration, tracking, the Reading Hub and common controls. The JSON files total about 570 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
+The catalog covers 492 keys for onboarding, navigation, books, chapter actions, settings, security, downloads, reading, speech, translation, user sources, source migration, tracking, the Reading Hub and common controls. The JSON files total about 587 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
 
 Missing or malformed translations fall back per message to IReader’s English wording. Coverage is partial. Uzbek currently has 311 selected messages, Malay 337, most other non-English packs 379, and Simplified Chinese 382. Screens still containing hard-coded English need to adopt the typed getters.
 

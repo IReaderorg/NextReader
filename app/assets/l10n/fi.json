@@ -420,5 +420,16 @@
   "viewImportJson": "Näytä/Tuo JSON",
   "wizard": "Ohjattu toiminto",
   "copy": "Kopioi",
-  "test": "Testi"
+  "test": "Testi",
+  "full": "Koko",
+  "partial": "Osittainen",
+  "scrollbarMode": "Vierityspalkin tila",
+  "showScrollbar": "Näytä vierityspalkki",
+  "showReadingTime": "Näytä lukuaika",
+  "selectableMode": "Valittava tila",
+  "bionicReading": "Bionic Reading -tila",
+  "reducedAnimations": "Vähennetyt animaatiot",
+  "disableAnimationsForBetterPerformance": "Poista animaatiot käytöstä paremman suorituskyvyn saavuttamiseksi vanhemmissa laitteissa",
+  "apiName": "API-nimi",
+  "audioOutputIndex": "Äänentoiston indeksi"
 }

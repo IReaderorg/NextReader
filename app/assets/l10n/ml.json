@@ -420,5 +420,16 @@
   "viewImportJson": "JSON കാണുക/ഇംപോർട്ട് ചെയ്യുക",
   "wizard": "വിസാർഡ്",
   "copy": "പകർത്തുക",
-  "test": "പരിശോധിക്കുക"
+  "test": "പരിശോധിക്കുക",
+  "full": "പൂർണ്ണമായത്",
+  "partial": "ഭാഗികമായത്",
+  "scrollbarMode": "സ്ക്രോൾ ബാർ മോഡ്",
+  "showScrollbar": "സ്ക്രോൾ ബാർ കാണിക്കുക",
+  "showReadingTime": "വായനാ സമയം കാണിക്കുക",
+  "selectableMode": "തിരഞ്ഞെടുക്കാവുന്ന മോഡ്",
+  "bionicReading": "ബയോണിക് റീഡിംഗ് മോഡ്",
+  "reducedAnimations": "കുറച്ച ആനിമേഷനുകൾ",
+  "disableAnimationsForBetterPerformance": "പഴയ ഉപകരണങ്ങളിൽ മികച്ച പ്രവർത്തനക്ഷമതയ്ക്കായി ആനിമേഷനുകൾ പ്രവർത്തനരഹിതമാക്കുക",
+  "apiName": "API പേര്",
+  "audioOutputIndex": "ഓഡിയോ ഔട്ട്‌പുട്ട് സൂചിക"
 }

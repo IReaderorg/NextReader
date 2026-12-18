@@ -420,5 +420,16 @@
   "viewImportJson": "Zobraziť/Importovať JSON",
   "wizard": "Sprievodca",
   "copy": "Kopírovať",
-  "test": "Test"
+  "test": "Test",
+  "full": "Plný",
+  "partial": "Čiastočný",
+  "scrollbarMode": "Režim posuvníka",
+  "showScrollbar": "Zobraziť posuvník",
+  "showReadingTime": "Zobraziť čas čítania",
+  "selectableMode": "Režim výberu",
+  "bionicReading": "Režim Bionic Reading",
+  "reducedAnimations": "Znížené animácie",
+  "disableAnimationsForBetterPerformance": "Vypnúť animácie pre lepší výkon na starších zariadeniach",
+  "apiName": "Názov API",
+  "audioOutputIndex": "Index audio výstupu"
 }

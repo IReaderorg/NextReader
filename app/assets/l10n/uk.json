@@ -420,5 +420,16 @@
   "viewImportJson": "Переглянути/Імпортувати JSON",
   "wizard": "Майстер",
   "copy": "Копіювати",
-  "test": "Тест"
+  "test": "Тест",
+  "full": "Повний",
+  "partial": "Частковий",
+  "scrollbarMode": "Режим смуги прокрутки",
+  "showScrollbar": "Показати смугу прокрутки",
+  "showReadingTime": "Показувати час читання",
+  "selectableMode": "Режим виділення",
+  "bionicReading": "Режим біонічного читання",
+  "reducedAnimations": "Зменшені анімації",
+  "disableAnimationsForBetterPerformance": "Вимкнути анімації для кращої продуктивності на старих пристроях",
+  "apiName": "Назва API",
+  "audioOutputIndex": "Індекс аудіовиходу"
 }

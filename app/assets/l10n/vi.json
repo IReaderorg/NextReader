@@ -420,5 +420,16 @@
   "viewImportJson": "Xem/Nhập JSON",
   "wizard": "Trình hướng dẫn",
   "copy": "Sao chép",
-  "test": "Kiểm tra"
+  "test": "Kiểm tra",
+  "full": "Toàn bộ",
+  "partial": "Một phần",
+  "scrollbarMode": "Chế độ thanh cuộn",
+  "showScrollbar": "Hiển thị thanh cuộn",
+  "showReadingTime": "Hiển thị thời gian đọc",
+  "selectableMode": "Chế độ chọn văn bản",
+  "bionicReading": "Chế độ đọc Bionic",
+  "reducedAnimations": "Giảm hoạt ảnh",
+  "disableAnimationsForBetterPerformance": "Tắt hình ảnh động để có hiệu suất tốt hơn trên các thiết bị cũ hơn",
+  "apiName": "Tên API",
+  "audioOutputIndex": "Chỉ mục đầu ra âm thanh"
 }

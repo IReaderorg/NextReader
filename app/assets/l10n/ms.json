@@ -337,5 +337,14 @@
   "fontImportedSuccessfully": "Fon diimport dengan jayanya",
   "fontDeletedSuccessfully": "Fon dipadamkan dengan jayanya",
   "copy": "Salin",
-  "test": "Uji"
+  "test": "Uji",
+  "full": "Penuh",
+  "partial": "Separa",
+  "scrollbarMode": "Mod Bar Tatal",
+  "showScrollbar": "Tunjukkan Bar Tatal",
+  "showReadingTime": "Tunjukkan Masa Membaca",
+  "selectableMode": "Mod Boleh Dipilih",
+  "bionicReading": "Mod Bionic Reading",
+  "apiName": "Nama API",
+  "audioOutputIndex": "Indeks Output Audio"
 }

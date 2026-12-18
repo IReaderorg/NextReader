@@ -1,17 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
-
-Future<void> _copy(BuildContext context, String text) async {
-  try {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) notify(context, 'Copied');
-  } catch (_) {
-    if (context.mounted) notify(context, 'Could not copy this text.');
-  }
-}
 
 /// IReader's ModernBookHeader and BookStatsCard for both local and online books.
 class BookHeader extends StatelessWidget {
@@ -137,7 +127,7 @@ class BookHeader extends StatelessWidget {
                         Semantics(
                           header: true,
                           child: GestureDetector(
-                            onLongPress: () => _copy(context, title),
+                            onLongPress: () => copyText(context, title),
                             onTap: () => showDialog<void>(
                               context: context,
                               builder: (context) => AlertDialog(
@@ -148,7 +138,7 @@ class BookHeader extends StatelessWidget {
                                     child: const Text('Close'),
                                   ),
                                   TextButton(
-                                    onPressed: () => _copy(context, title),
+                                    onPressed: () => copyText(context, title),
                                     child: const Text('Copy title'),
                                   ),
                                 ],
@@ -263,7 +253,7 @@ class _BookSynopsisState extends State<BookSynopsis> {
       alignment: Alignment.topCenter,
       child: InkWell(
         onTap: () => setState(() => expanded = !expanded),
-        onLongPress: () => _copy(context, widget.text),
+        onLongPress: () => copyText(context, widget.text),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Column(

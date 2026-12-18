@@ -1,7 +1,27 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 import 'open_book.dart';
+
+Future<void> copyText(
+  BuildContext context,
+  String text, {
+  String success = 'Copied',
+  VoidCallback? onFailure,
+}) async {
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) notify(context, success);
+  } catch (_) {
+    if (!context.mounted) return;
+    if (onFailure != null) {
+      onFailure();
+    } else {
+      notify(context, 'Could not copy this text.');
+    }
+  }
+}
 
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 32});

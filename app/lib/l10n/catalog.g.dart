@@ -486,5 +486,17 @@ mixin _Messages {
   String get copyUrl => _text('copyUrl', 'Copy URL');
   String get autoDetect => _text('autoDetect', 'Auto Detect');
   String get test => _text('test', 'Test');
+  String get full => _text('full', 'Full');
+  String get partial => _text('partial', 'Partial');
+  String get scrollbarMode => _text('scrollbarMode', 'ScrollBar Mode');
+  String get showScrollbar => _text('showScrollbar', 'Show Scrollbar');
+  String get showReadingTime => _text('showReadingTime', 'Show Reading Time');
+  String get selectableMode => _text('selectableMode', 'Selectable mode');
+  String get bionicReading => _text('bionicReading', 'Bionic Reading mode');
+  String get reducedAnimations => _text('reducedAnimations', 'Reduced Animations');
+  String get disableAnimationsForBetterPerformance => _text('disableAnimationsForBetterPerformance', 'Disable animations for better performance on older devices');
+  String get serverUrl => _text('serverUrl', 'Server URL');
+  String get apiName => _text('apiName', 'API Name');
+  String get audioOutputIndex => _text('audioOutputIndex', 'Audio Output Index');
 }
 // dart format on

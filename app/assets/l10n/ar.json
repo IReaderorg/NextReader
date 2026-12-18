@@ -420,5 +420,16 @@
   "viewImportJson": "عرض/استيراد JSON",
   "wizard": "معالج",
   "copy": "نسخ",
-  "test": "اختبار"
+  "test": "اختبار",
+  "full": "كامل",
+  "partial": "جزئي",
+  "scrollbarMode": "وضع شريط التمرير",
+  "showScrollbar": "إظهار شريط التمرير",
+  "showReadingTime": "إظهار وقت القراءة",
+  "selectableMode": "وضع التحديد",
+  "bionicReading": "وضع القراءة الأيونية",
+  "reducedAnimations": "رسوم متحركة مخفضة",
+  "disableAnimationsForBetterPerformance": "تعطيل الرسوم المتحركة لتحسين الأداء على الأجهزة القديمة",
+  "apiName": "اسم API",
+  "audioOutputIndex": "فهرس إخراج الصوت"
 }

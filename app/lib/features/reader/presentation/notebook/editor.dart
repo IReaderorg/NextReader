@@ -57,14 +57,12 @@ class _NoteEditorState extends State<_NoteEditor> {
     super.dispose();
   }
 
-  Future<void> _copy() async {
-    try {
-      await Clipboard.setData(ClipboardData(text: widget.quote));
-      if (mounted) notify(context, 'Passage copied.');
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Unable to copy this passage.');
-    }
-  }
+  Future<void> _copy() => copyText(
+    context,
+    widget.quote,
+    success: 'Passage copied.',
+    onFailure: () => setState(() => _error = 'Unable to copy this passage.'),
+  );
 
   Future<void> _save() async {
     if (_busy) return;

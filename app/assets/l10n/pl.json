@@ -420,5 +420,16 @@
   "viewImportJson": "Wyświetl/Importuj JSON",
   "wizard": "Kreator",
   "copy": "Kopiuj",
-  "test": "Testuj"
+  "test": "Testuj",
+  "full": "Pełny",
+  "partial": "Częściowy",
+  "scrollbarMode": "Tryb paska przewijania",
+  "showScrollbar": "Pokaż pasek przewijania",
+  "showReadingTime": "Pokaż Czas Czytania",
+  "selectableMode": "Tryb zaznaczania",
+  "bionicReading": "Tryb czytania bionicznego",
+  "reducedAnimations": "Zmniejszone animacje",
+  "disableAnimationsForBetterPerformance": "Wyłącz animacje dla lepszej wydajności na starszych urządzeniach",
+  "apiName": "Nazwa API",
+  "audioOutputIndex": "Indeks wyjścia audio"
 }

@@ -420,5 +420,16 @@
   "viewImportJson": "ดู/นำเข้า JSON",
   "wizard": "วิซาร์ด",
   "copy": "คัดลอก",
-  "test": "ทดสอบ"
+  "test": "ทดสอบ",
+  "full": "เต็ม",
+  "partial": "บางส่วน",
+  "scrollbarMode": "โหมดแถบเลื่อน",
+  "showScrollbar": "แสดงแถบเลื่อน",
+  "showReadingTime": "แสดงเวลาที่ใช้อ่าน",
+  "selectableMode": "โหมดเลือกได้",
+  "bionicReading": "โหมด Bionic Reading",
+  "reducedAnimations": "ลดภาพเคลื่อนไหว",
+  "disableAnimationsForBetterPerformance": "ปิดใช้งานภาพเคลื่อนไหวเพื่อประสิทธิภาพที่ดีขึ้นบนอุปกรณ์รุ่นเก่า",
+  "apiName": "ชื่อ API",
+  "audioOutputIndex": "ดัชนีเอาต์พุตเสียง"
 }

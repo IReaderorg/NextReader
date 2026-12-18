@@ -352,5 +352,14 @@
   "viewImportJson": "JSONni koʻrish/import qilish",
   "wizard": "Yordamchi",
   "copy": "Nusxalash",
-  "test": "Sinov"
+  "test": "Sinov",
+  "scrollbarMode": "Aylantirish paneli rejimi",
+  "showScrollbar": "Aylantirish panelini ko'rsatish",
+  "showReadingTime": "O'qish vaqtini ko'rsatish",
+  "selectableMode": "Tanlash rejimi",
+  "bionicReading": "Bionik o'qish rejimi",
+  "reducedAnimations": "Kamaytirilgan animatsiyalar",
+  "disableAnimationsForBetterPerformance": "Eski qurilmalarda yaxshiroq ishlash uchun animatsiyalarni o'chirish",
+  "apiName": "API nomi",
+  "audioOutputIndex": "Audio chiqish indeksi"
 }

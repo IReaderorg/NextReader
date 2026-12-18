@@ -5,6 +5,8 @@ import 'package:nextreader/design/controls.dart' hide notify;
 import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
 import '../repositories.dart';
+import '../user_sources.dart';
+import '../../../l10n/app_strings.dart';
 import 'script_review.dart';
 import '../domain/source.dart';
 import '../source_services.dart';
@@ -177,6 +179,12 @@ class _SourcesPageState extends State<SourcesPage> {
       children: [
         addSource,
         if (sourceRegistry.showAdult) const AdultAccessButton(),
+        if (!discover)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.code),
+            label: Text(context.l10n.userSources),
+            onPressed: () => showUserSources(context),
+          ),
         if (!discover)
           OutlinedButton.icon(
             icon: const Icon(Icons.dns_outlined),

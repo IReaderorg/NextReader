@@ -420,5 +420,16 @@
   "viewImportJson": "JSONを表示/インポート",
   "wizard": "ウィザード",
   "copy": "コピー",
-  "test": "テスト"
+  "test": "テスト",
+  "full": "フル",
+  "partial": "部分",
+  "scrollbarMode": "スクロールバーモード",
+  "showScrollbar": "スクロールバーを表示",
+  "showReadingTime": "読書時間を表示",
+  "selectableMode": "選択モード",
+  "bionicReading": "バイオニックリーディングモード",
+  "reducedAnimations": "アニメーションを減らす",
+  "disableAnimationsForBetterPerformance": "古いデバイスでのパフォーマンス向上のためアニメーションを無効にする",
+  "apiName": "API名",
+  "audioOutputIndex": "オーディオ出力インデックス"
 }

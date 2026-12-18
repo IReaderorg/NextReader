@@ -481,5 +481,17 @@
   "copy": "Copy",
   "copyUrl": "Copy URL",
   "autoDetect": "Auto Detect",
-  "test": "Test"
+  "test": "Test",
+  "full": "Full",
+  "partial": "Partial",
+  "scrollbarMode": "ScrollBar Mode",
+  "showScrollbar": "Show Scrollbar",
+  "showReadingTime": "Show Reading Time",
+  "selectableMode": "Selectable mode",
+  "bionicReading": "Bionic Reading mode",
+  "reducedAnimations": "Reduced Animations",
+  "disableAnimationsForBetterPerformance": "Disable animations for better performance on older devices",
+  "serverUrl": "Server URL",
+  "apiName": "API Name",
+  "audioOutputIndex": "Audio Output Index"
 }
