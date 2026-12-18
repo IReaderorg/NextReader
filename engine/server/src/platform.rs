@@ -5,6 +5,8 @@
 
 use crate::ServerState;
 use nextreader_source_host::runtime::sha256_hex;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -12,10 +14,20 @@ use std::path::{Path, PathBuf};
 
 const MAX_KEY_BYTES: usize = 256;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
+const MAX_PREF_VALUE_BYTES: usize = 512 * 1024;
 const MAX_BACKUP_BYTES: usize = 128 * 1024 * 1024;
 const MAX_FONT_BYTES: usize = 8 * 1024 * 1024;
 
 type VaultMap = BTreeMap<String, BTreeMap<String, String>>;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PrefEntry {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub value: Value,
+}
+
+type PrefsMap = BTreeMap<String, PrefEntry>;
 
 fn check_identifier(label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > MAX_KEY_BYTES || value.contains('\0') {
@@ -273,4 +285,110 @@ pub fn font_collect(state: &ServerState, keep: &[String]) -> Result<(), String> 
         }
     }
     Ok(())
+}
+
+fn read_prefs(path: &Path) -> Result<PrefsMap, String> {
+    if !path.exists() {
+        return Ok(BTreeMap::new());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| format!("cannot read preferences: {e}"))?;
+    if raw.trim().is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    serde_json::from_str(&raw).map_err(|e| format!("corrupt preferences: {e}"))
+}
+
+fn validate_pref(kind: &str, value: &Value) -> Result<(), String> {
+    let valid = match kind {
+        "Bool" => value.is_boolean(),
+        "Int" => value.is_i64() || value.is_u64(),
+        "Double" => value.is_f64() || value.is_i64() || value.is_u64(),
+        "String" => value.is_string(),
+        "StringList" => value
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string)),
+        _ => false,
+    };
+    if !valid {
+        return Err(format!("invalid preference value for type '{kind}'"));
+    }
+    let encoded_len = serde_json::to_vec(value)
+        .map(|v| v.len())
+        .unwrap_or(usize::MAX);
+    if encoded_len > MAX_PREF_VALUE_BYTES {
+        return Err("preference value exceeds size limit".into());
+    }
+    Ok(())
+}
+
+pub fn prefs_get_all(state: &ServerState) -> Result<PrefsMap, String> {
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    read_prefs(&state.prefs_path())
+}
+
+pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Result<(), String> {
+    check_identifier("preference key", key)?;
+    validate_pref(kind, &value)?;
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let path = state.prefs_path();
+    let mut map = read_prefs(&path)?;
+    map.insert(
+        key.to_string(),
+        PrefEntry {
+            kind: kind.to_string(),
+            value,
+        },
+    );
+    let encoded =
+        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode preferences: {e}"))?;
+    write_atomic_replace(&path, &encoded, state.next_upload_id())
+}
+
+pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
+    check_identifier("preference key", key)?;
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let path = state.prefs_path();
+    let mut map = read_prefs(&path)?;
+    if map.remove(key).is_none() {
+        return Ok(());
+    }
+    let encoded =
+        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode preferences: {e}"))?;
+    write_atomic_replace(&path, &encoded, state.next_upload_id())
+}
+
+pub fn prefs_clear(
+    state: &ServerState,
+    prefix: &str,
+    allow_list: Option<&[String]>,
+) -> Result<(), String> {
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let path = state.prefs_path();
+    let mut map = read_prefs(&path)?;
+    let allowed: Option<HashSet<&str>> =
+        allow_list.map(|list| list.iter().map(String::as_str).collect());
+    let before = map.len();
+    map.retain(|k, _| {
+        let matches_prefix = k.starts_with(prefix);
+        let matches_allow = allowed.as_ref().is_none_or(|set| set.contains(k.as_str()));
+        !(matches_prefix && matches_allow)
+    });
+    if map.len() == before {
+        return Ok(());
+    }
+    let encoded =
+        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode preferences: {e}"))?;
+    write_atomic_replace(&path, &encoded, state.next_upload_id())
 }

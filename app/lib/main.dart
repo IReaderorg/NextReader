@@ -7,9 +7,11 @@ import 'features/security/preview_security.dart'
     if (dart.library.io) 'features/security/security_services.dart';
 import 'features/storage/data/preview_folders.dart'
     if (dart.library.io) 'features/storage/data/native_folders.dart';
+import 'platform/server_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  configureServerPreferences();
   final preferences = await SharedPreferences.getInstance();
   runApp(
     NextReader(

@@ -4,7 +4,7 @@ The following workflows have implementation and test evidence. Rows below remain
 
 | Workflow | Verified coverage | Remaining checks |
 | --- | --- | --- |
-| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages, clearing history, layout controls, multi-select, bulk changes and undo | Automatic categories, more filters and long-library performance |
+| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages, clearing history, layout controls, multi-select, bulk changes and undo, automatic smart categories, and started/unread/downloaded/finished/favorite filters | Long-library performance benchmarks |
 | Linked books | Shared book details, per-URL offline copies, chapter updates and revocation during a fetch, partial refresh, pause, cancellation, interrupted queue recovery and retry | Platform background scheduling, notifications and storage controls |
 | Highlights, notes and search | Native Windows round trip for UTF-16 ranges, stale writes, case-insensitive search, and atomic chapter changes. Portable annotation archives, reader selection, search, note editor, notebook navigation and filtering | Cross-device anchor behavior and complete editor comparison |
 | IReader backup | Bounded legacy decode, dry-run, category and identity mapping, rollback and concurrent merge | Consented real backup compatibility and device storage providers |

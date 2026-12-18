@@ -742,6 +742,22 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             state,
             &string_list(params, "keep")?,
         )?),
+        "prefs_get_all" => encode(platform::prefs_get_all(state)?),
+        "prefs_set" => encode(platform::prefs_set(
+            state,
+            &string(params, "key")?,
+            &string(params, "valueType")?,
+            value(params, "value")?.clone(),
+        )?),
+        "prefs_remove" => encode(platform::prefs_remove(state, &string(params, "key")?)?),
+        "prefs_clear" => {
+            let prefix = opt_string(params, "prefix")?.unwrap_or_else(|| "flutter.".into());
+            let allow = match params.get("allowList") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(string_list(params, "allowList")?),
+            };
+            encode(platform::prefs_clear(state, &prefix, allow.as_deref())?)
+        }
         other => Err(format!("unknown RPC method '{other}'")),
     }
 }

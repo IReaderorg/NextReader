@@ -97,6 +97,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
       ShelfRule.finished: 'Finished reading',
       ShelfRule.downloaded: s.downloaded,
       ShelfRule.inProgress: s.inProgress,
+      ShelfRule.started: 'Started reading',
       ShelfRule.favorites: s.favorite,
     };
     final orders = {
@@ -157,6 +158,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           SectionHeader(s.tabs),
           toggle(ShelfDisplay.tabs, s.showCategoryTabs),
           toggle(ShelfDisplay.all, s.showAllCategoryTab),
+          toggle(ShelfDisplay.smartCategories, 'Show automatic categories'),
           toggle(ShelfDisplay.hideCategorized, s.hideCategorizedFromAll),
           toggle(ShelfDisplay.counts, s.showCountInCategoryTab),
           toggle(ShelfDisplay.resume, s.showResumeCard),

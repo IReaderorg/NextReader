@@ -887,3 +887,54 @@ Future<Uint8List?> fontRead({required String digest}) async {
 Future<void> fontCollect({required List<String> keep}) async {
   await httpApiClient.call('font_collect', {'keep': keep});
 }
+
+Future<Map<String, Object>> prefsGetAll() async {
+  final raw = await httpApiClient.call('prefs_get_all') as Map<String, dynamic>;
+  final result = <String, Object>{};
+  for (final entry in raw.entries) {
+    final record = entry.value as Map<String, dynamic>;
+    final type = record['type'] as String;
+    final val = record['value'];
+    switch (type) {
+      case 'Bool':
+        if (val is bool) result[entry.key] = val;
+      case 'Int':
+        if (val is num) result[entry.key] = val.toInt();
+      case 'Double':
+        if (val is num) result[entry.key] = val.toDouble();
+      case 'String':
+        if (val is String) result[entry.key] = val;
+      case 'StringList':
+        if (val is List) {
+          result[entry.key] = [for (final item in val) item.toString()];
+        }
+    }
+  }
+  return result;
+}
+
+Future<void> prefsSet({
+  required String key,
+  required String valueType,
+  required Object value,
+}) async {
+  await httpApiClient.call('prefs_set', {
+    'key': key,
+    'valueType': valueType,
+    'value': value,
+  });
+}
+
+Future<void> prefsRemove({required String key}) async {
+  await httpApiClient.call('prefs_remove', {'key': key});
+}
+
+Future<void> prefsClear({
+  required String prefix,
+  Set<String>? allowList,
+}) async {
+  await httpApiClient.call('prefs_clear', {
+    'prefix': prefix,
+    'allowList': allowList?.toList(),
+  });
+}

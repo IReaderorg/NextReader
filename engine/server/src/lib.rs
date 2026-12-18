@@ -100,6 +100,10 @@ impl ServerState {
         self.config.data_dir.join("reader-fonts-v1")
     }
 
+    pub fn prefs_path(&self) -> PathBuf {
+        self.config.data_dir.join("preferences.json")
+    }
+
     pub fn next_upload_id(&self) -> u64 {
         self.upload_counter.fetch_add(1, Ordering::Relaxed)
     }

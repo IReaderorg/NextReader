@@ -410,6 +410,56 @@ void main() {
       'font_collect',
     ]);
   });
+
+  test('server preferences RPCs preserve Dart types', () async {
+    final store = <String, Map<String, dynamic>>{};
+    api.configureHttpApi(
+      api.HttpApiClient(
+        baseUrl: 'http://127.0.0.1:8787',
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final method = body['method'] as String;
+          final params = body['params'] as Map<String, dynamic>;
+          Object? result;
+          switch (method) {
+            case 'prefs_set':
+              store[params['key'] as String] = {
+                'type': params['valueType'],
+                'value': params['value'],
+              };
+            case 'prefs_get_all':
+              result = store;
+            case 'prefs_remove':
+              store.remove(params['key']);
+            case 'prefs_clear':
+              store.clear();
+          }
+          return http.Response(jsonEncode({'ok': true, 'result': result}), 200);
+        }),
+      ),
+    );
+
+    await api.prefsSet(key: 'flutter.a', valueType: 'Bool', value: true);
+    await api.prefsSet(key: 'flutter.b', valueType: 'Int', value: 3);
+    await api.prefsSet(key: 'flutter.c', valueType: 'Double', value: 1.5);
+    await api.prefsSet(key: 'flutter.d', valueType: 'String', value: 'hi');
+    await api.prefsSet(
+      key: 'flutter.e',
+      valueType: 'StringList',
+      value: ['x', 'y'],
+    );
+    final loaded = await api.prefsGetAll();
+    expect(loaded['flutter.a'], isTrue);
+    expect(loaded['flutter.b'], 3);
+    expect(loaded['flutter.c'], 1.5);
+    expect(loaded['flutter.d'], 'hi');
+    expect(loaded['flutter.e'], ['x', 'y']);
+
+    await api.prefsRemove(key: 'flutter.b');
+    expect((await api.prefsGetAll()).containsKey('flutter.b'), isFalse);
+    await api.prefsClear(prefix: 'flutter.');
+    expect(await api.prefsGetAll(), isEmpty);
+  });
 }
 
 final class SocketFailure implements Exception {

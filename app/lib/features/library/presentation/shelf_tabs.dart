@@ -37,8 +37,11 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
 
   void _sync({bool initial = false}) {
     final view = widget.view;
+    final showSmart = view.show(ShelfDisplay.smartCategories);
     _rows = [
-      if (view.show(ShelfDisplay.all) || widget.groups.isEmpty) Collection.all,
+      if (view.show(ShelfDisplay.all) || (widget.groups.isEmpty && !showSmart))
+        Collection.all,
+      if (showSmart) ...[for (final s in SmartCategory.values) s.collection],
       ...widget.groups.keys,
     ];
     final selected = _rows.indexWhere((c) => c.id == view.category);
@@ -75,7 +78,9 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
     if (old.groups != widget.groups ||
         old.books != widget.books ||
         old.view.show(ShelfDisplay.hideCategorized) !=
-            widget.view.show(ShelfDisplay.hideCategorized)) {
+            widget.view.show(ShelfDisplay.hideCategorized) ||
+        old.view.show(ShelfDisplay.smartCategories) !=
+            widget.view.show(ShelfDisplay.smartCategories)) {
       _pages.clear();
     }
     if (old.groups != widget.groups || old.view != widget.view) _sync();
@@ -92,6 +97,14 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
     final view = widget.view;
     // Selection changes the visible tiles without invalidating book memberships.
     List<Book> booksFor(Collection group) => _pages.putIfAbsent(group, () {
+      if (SmartCategory.byId(group.id) case final smart?) {
+        final categorized = smart == SmartCategory.uncategorized
+            ? widget.groups.values.expand((members) => members).toSet()
+            : const <int>{};
+        return widget.books
+            .where((b) => smart.matches(b, categorizedIds: categorized))
+            .toList();
+      }
       final ids = widget.groups[group];
       if (ids != null) {
         return widget.books.where((b) => ids.contains(b.id)).toList();

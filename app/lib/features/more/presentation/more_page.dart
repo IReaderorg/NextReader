@@ -14,6 +14,7 @@ import '../../statistics/presentation/reading_hub.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
+import 'diagnostics_page.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
@@ -151,6 +152,17 @@ class MorePage extends StatelessWidget {
                   const SectionHeader('Information and support'),
                   SettingsGroup(
                     children: [
+                      ActionTile(
+                        icon: Icons.monitor_heart_outlined,
+                        title: 'Diagnostics',
+                        subtitle: 'Runtime, library health and copyable report',
+                        onTap: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => DiagnosticsPage(library: library),
+                          ),
+                        ),
+                      ),
                       ActionTile(
                         icon: Icons.info_outline_rounded,
                         title: strings.about,

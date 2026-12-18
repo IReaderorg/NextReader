@@ -660,4 +660,51 @@ fn vault_storage_and_fonts_work_across_rpc() {
 
     rpc_ok(addr, "font_collect", json!({ "keep": [] }));
     assert!(rpc_ok(addr, "font_read", json!({ "digest": digest })).is_null());
+
+    // 4. Server-persisted SharedPreferences (`<data-dir>/preferences.json`)
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({ "key": "flutter.theme", "valueType": "String", "value": "dark" }),
+    );
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({ "key": "flutter.incognito", "valueType": "Bool", "value": true }),
+    );
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({ "key": "flutter.columns", "valueType": "Int", "value": 4 }),
+    );
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({ "key": "flutter.scale", "valueType": "Double", "value": 1.25 }),
+    );
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({ "key": "flutter.repos", "valueType": "StringList", "value": ["https://a.example"] }),
+    );
+    let all = rpc_ok(addr, "prefs_get_all", json!({}));
+    assert_eq!(all["flutter.theme"]["value"], "dark");
+    assert_eq!(all["flutter.incognito"]["value"], true);
+    assert_eq!(all["flutter.columns"]["value"], 4);
+    assert_eq!(all["flutter.scale"]["value"], 1.25);
+    assert_eq!(all["flutter.repos"]["value"][0], "https://a.example");
+    assert!(server.data_dir().join("preferences.json").is_file());
+
+    rpc_ok(addr, "prefs_remove", json!({ "key": "flutter.columns" }));
+    let after_rm = rpc_ok(addr, "prefs_get_all", json!({}));
+    assert!(after_rm.get("flutter.columns").is_none());
+
+    rpc_ok(
+        addr,
+        "prefs_clear",
+        json!({ "prefix": "flutter.", "allowList": ["flutter.theme"] }),
+    );
+    let after_clear = rpc_ok(addr, "prefs_get_all", json!({}));
+    assert!(after_clear.get("flutter.theme").is_none());
+    assert!(after_clear.get("flutter.incognito").is_some());
 }

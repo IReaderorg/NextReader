@@ -119,4 +119,84 @@ void main() {
       expect(selection.ids, isEmpty);
     },
   );
+
+  test(
+    'started filter and automatic smart categories round-trip and match books',
+    () {
+      const sample = [
+        Book(
+          id: 1,
+          title: 'Unstarted',
+          author: 'A',
+          count: 4,
+          unread: 4,
+          downloaded: 2,
+          lastRead: 0,
+        ),
+        Book(
+          id: 2,
+          title: 'Reading',
+          author: 'B',
+          count: 4,
+          unread: 2,
+          downloaded: 0,
+          lastRead: 1700,
+          favorite: true,
+        ),
+        Book(
+          id: 3,
+          title: 'Done',
+          author: 'C',
+          count: 2,
+          unread: 0,
+          downloaded: 2,
+          lastRead: 1800,
+        ),
+      ];
+
+      final startedOnly = ShelfView().toggle(ShelfRule.started);
+      expect(startedOnly.select(sample).map((b) => b.id), [3, 2]);
+      final unstartedOnly = startedOnly.toggle(ShelfRule.started);
+      expect(unstartedOnly.select(sample).map((b) => b.id), [1]);
+
+      final smartView = ShelfView()
+          .toggleDisplay(ShelfDisplay.smartCategories)
+          .inCategory(SmartCategory.downloaded.id);
+      final restored = ShelfView.decode(smartView.encode());
+      expect(restored.show(ShelfDisplay.smartCategories), isTrue);
+      expect(restored.category, SmartCategory.downloaded.id);
+      // Unknown negative smart category IDs reset safely.
+      expect(ShelfView.decode('v1/title/asc/@-99').category, 0);
+
+      expect(
+        sample
+            .where((b) => SmartCategory.inProgress.matches(b))
+            .map((b) => b.id),
+        [2],
+      );
+      expect(
+        sample
+            .where((b) => SmartCategory.downloaded.matches(b))
+            .map((b) => b.id),
+        [1, 3],
+      );
+      expect(
+        sample
+            .where((b) => SmartCategory.favorites.matches(b))
+            .map((b) => b.id),
+        [2],
+      );
+      expect(
+        sample
+            .where(
+              (b) => SmartCategory.uncategorized.matches(
+                b,
+                categorizedIds: const {1, 3},
+              ),
+            )
+            .map((b) => b.id),
+        [2],
+      );
+    },
+  );
 }
