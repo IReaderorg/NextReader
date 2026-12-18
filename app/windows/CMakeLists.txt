@@ -67,18 +67,6 @@ if(MSVC AND TARGET local_auth_windows_plugin)
   endif()
 endif()
 
-# Only the trusted supervisor is installed. Its build pins the sandbox worker.
-set(SOURCE_HOST "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/js_windows_host")
-set(SOURCE_BIN "${SOURCE_HOST}/target/release/nextreader-js-supervisor.exe")
-add_custom_target(nextreader_source_host
-    COMMAND cargo build --locked --release --jobs 3
-            --target-dir "${SOURCE_HOST}/target" --bin nextreader-js-supervisor
-    WORKING_DIRECTORY "${SOURCE_HOST}"
-    BYPRODUCTS "${SOURCE_BIN}"
-    VERBATIM)
-add_dependencies(${BINARY_NAME} nextreader_source_host)
-
-
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
 # run in place. This is done instead of making a separate bundle (as on Linux)
@@ -97,9 +85,6 @@ install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
-  COMPONENT Runtime)
-
-install(FILES "${SOURCE_BIN}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

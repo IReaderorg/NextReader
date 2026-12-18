@@ -1,14 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/controls.dart' hide notify;
+import 'package:nextreader/design/theme.dart';
 
 import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
-import '../repositories.dart';
-import '../user_sources.dart';
-import '../../../l10n/app_strings.dart';
-import 'script_review.dart';
 import '../domain/source.dart';
+import '../repositories.dart';
 import '../source_services.dart';
 import 'add_source_page.dart';
 import 'browse_page.dart';
@@ -30,7 +27,7 @@ class _SourcesPageState extends State<SourcesPage> {
     final ok = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => AddSourcePage(repository: repository)),
     );
-    if (mounted && ok == true) notify(context, 'Sources installed');
+    if (mounted && ok == true) notify(context, 'Source installed');
   }
 
   void _open(List<Source> sources) {
@@ -55,7 +52,7 @@ class _SourcesPageState extends State<SourcesPage> {
       context,
       sourceAccess(
         sourceRegistry,
-        source.edition,
+        source.adult,
         (dialog) => SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -66,18 +63,19 @@ class _SourcesPageState extends State<SourcesPage> {
                   '${source.base.host} · ${source.language} · v${source.versionLabel}',
                 ),
               ),
+              if (source.sha256.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: const Text('Approved origins & SHA-256'),
+                  subtitle: Text(
+                    '${source.effectiveOrigins.join('\n')}\n${source.sha256.substring(0, source.sha256.length >= 16 ? 16 : source.sha256.length)}…',
+                  ),
+                ),
               if (item.enabled)
                 ActionTile(
                   icon: Icons.explore_outlined,
                   title: 'Browse',
                   onTap: () => Navigator.pop(dialog, 'browse'),
-                ),
-              if (source.script != null)
-                ActionTile(
-                  icon: Icons.lock_outline_rounded,
-                  title: 'Website access',
-                  subtitle: source.script!.origins.join('\n'),
-                  onTap: () => Navigator.pop(dialog, 'access'),
                 ),
               if (item.repository != null)
                 ActionTile(
@@ -98,17 +96,6 @@ class _SourcesPageState extends State<SourcesPage> {
       ),
     );
     if (!mounted) return;
-    if (action == 'access') {
-      final ok = await reviewExtension(
-        context,
-        listing: source.edition!,
-        repository: item.repository,
-        installer: scriptInstaller,
-        permissionsOnly: true,
-      );
-      if (mounted && ok) notify(context, 'Website access updated.');
-      return;
-    }
     if (action == 'browse') _open([source]);
     if (action == 'refresh') return _install(item.repository);
     if (action == 'remove') {
@@ -129,7 +116,7 @@ class _SourcesPageState extends State<SourcesPage> {
           ],
         ),
       );
-      if (accepted == true) await _apply(scriptInstaller.uninstall(source.id));
+      if (accepted == true) await _apply(sourceRegistry.remove(source.id));
     }
   }
 
@@ -181,12 +168,6 @@ class _SourcesPageState extends State<SourcesPage> {
         if (sourceRegistry.showAdult) const AdultAccessButton(),
         if (!discover)
           OutlinedButton.icon(
-            icon: const Icon(Icons.code),
-            label: Text(context.l10n.userSources),
-            onPressed: () => showUserSources(context),
-          ),
-        if (!discover)
-          OutlinedButton.icon(
             icon: const Icon(Icons.dns_outlined),
             label: const Text('Repositories'),
             onPressed: () => showRepositories(context),
@@ -201,7 +182,7 @@ class _SourcesPageState extends State<SourcesPage> {
             : discover
             ? 'Find your next book'
             : 'Add your first source',
-        message: disabled ? 'Enable a source in Sources to browse its books.' : 'Choose a repository or add JSON rules to browse online and save chapters offline.',
+        message: disabled ? 'Enable a source in Sources to browse its books.' : 'Add an external HTTPS repository or install a local .wasm source to browse online and save chapters offline.',
         action: add,
         icon: discover ? Icons.explore_outlined : Icons.extension_outlined,
       );

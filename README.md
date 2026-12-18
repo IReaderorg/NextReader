@@ -6,7 +6,7 @@ The reference app and NextReader have independent installations and storage. Nex
 
 ## Run the app
 
-Use Flutter 3.50.3 with Dart 3.14.3 and a Rust installation managed by rustup. [The engine toolchain](engine/rust-toolchain.toml) pins Rust and its targets. Windows needs Visual Studio with Desktop development with C++, the Windows SDK, CMake and C++ ATL for the latest x64/x86 build tools (secure storage). Android needs the Android SDK, the NDK selected by Flutter, CMake and a compatible Java installation. The isolated source worker also needs Android NDK 29.0.13846066 for libclang. This project was tested with JDK 21.
+Use Flutter 3.50.3 with Dart 3.14.3 and a Rust installation managed by rustup. [The engine toolchain](engine/rust-toolchain.toml) pins Rust and its targets (including `wasm32-unknown-unknown` for building external sources). Windows needs Visual Studio with Desktop development with C++, the Windows SDK, CMake and C++ ATL for the latest x64/x86 build tools (secure storage). Android needs the Android SDK, the NDK selected by Flutter, CMake and a compatible Java installation. This project was tested with JDK 21.
 
 Run these commands from the repository root in PowerShell.
 
@@ -27,9 +27,7 @@ The browser preview uses an in-memory shelf for development. Browser reloads dis
 
 - In **Library**, open the overflow menu and choose **Import a file**. Choose EPUB, UTF-8 TXT or Markdown, or a [PDF with selectable text](docs/pdf.md).
 - In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or a [NextReader .nrb backup](docs/backup.md). Backups are unencrypted.
-- In **Sources → Extensions**, choose **Add source** to review supported indexes, files or pasted JSON. The [source format](docs/source-format.md) and [compatibility matrix](docs/extension-compatibility.md) describe supported formats and exact versions. The app uses the exact [reviewed edition](docs/source-ports.md) for an eligible APK or JAR listing. It does not execute the binary. Other editions may appear for reference.
-- For a supported LNReader or IReader JavaScript entry, expand it, choose **Review extension** and download the file for review. Check the publisher, fingerprint and website list. Only approve websites you trust. Removing an extension revokes its access and leaves downloaded chapters available.
-- Open **Sources → Extensions → User Sources** for the IReader editor. Start with **Create with Wizard**, open the same fields directly with **Advanced**, or import one IReader JSON file or source link. The editor supports basic information, search, book details, chapters, chapter text and exploration. Confirm an entry before saving. **Share** can copy JSON or an IReader link. Use **Add source** to review several sources together.
+- In **Sources → Extensions**, add an external HTTPS repository URL or install a local `.wasm` source file. NextReader ships with **zero hardcoded sources or built-in repositories**. See [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
 - Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
 
 ## Privacy and reading preferences

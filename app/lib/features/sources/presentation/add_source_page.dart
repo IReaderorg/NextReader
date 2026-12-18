@@ -1,297 +1,354 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 
 import '../../security/presentation/security_controls.dart';
+import '../data/wasm_backend.dart';
+import '../domain/registry.dart';
 import '../domain/source.dart';
-import '../domain/install_script.dart';
-import 'script_review.dart';
 import '../source_services.dart';
-import 'extension_inventory.dart';
 import 'shared.dart';
 
+/// Installs external Rust WebAssembly (`.wasm`) sources from a user-provided
+/// HTTPS repository `index.json` URL or a local `.wasm` file.
+/// Zero hardcoded sources or preset repositories are included.
 class AddSourcePage extends StatefulWidget {
   const AddSourcePage({
     super.key,
     this.repository,
-    this.initialPreview,
-    this.scriptInstaller,
+    this.initialIndex,
+    this.backend,
+    this.registry,
+    this.pickFile,
   });
-  final InstallScript? scriptInstaller;
-  final Preview? initialPreview;
+
   final Uri? repository;
+  final WasmRepoIndex? initialIndex;
+  final WasmSourceBackend? backend;
+  final SourceRegistry? registry;
+  final Future<Uint8List?> Function()? pickFile;
+
   @override
   State<AddSourcePage> createState() => _AddSourcePageState();
 }
 
 class _AddSourcePageState extends State<AddSourcePage> {
-  final _input = TextEditingController();
-  late final installer = widget.scriptInstaller ?? scriptInstaller;
-  late final Future<bool> scriptSupport = installer.available().catchError(
-    (Object _) => false,
-  );
-  Preview? _preview;
-  final _selection = <String>{};
+  final _url = TextEditingController();
+  final _originsInput = TextEditingController();
+  late final WasmSourceBackend _backend = widget.backend ?? wasmBackend;
+  late final SourceRegistry _registry = widget.registry ?? sourceRegistry;
+
+  WasmRepoIndex? _index;
+  Uri? _origin;
+  LocalWasmPreview? _local;
   bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _input.text = widget.repository?.toString() ?? '';
-    final initial = widget.initialPreview;
-    if (initial != null &&
-        widget.repository != null &&
-        initial.origin == widget.repository) {
-      _select(initial);
+    if (widget.repository != null) {
+      _url.text = widget.repository.toString();
+      _origin = widget.repository;
     }
-  }
-
-  void _select(Preview result) {
-    final visible = installer.registry.visible(result.batch);
-    _preview = result;
-    _selection.clear();
-    if (visible.sources.length == 1) {
-      _selection.add(visible.sources.single.id);
+    if (widget.initialIndex != null) {
+      _index = widget.initialIndex;
     }
   }
 
   @override
   void dispose() {
-    _input.dispose();
+    _url.dispose();
+    _originsInput.dispose();
     super.dispose();
   }
 
-  Future<void> _review({bool file = false}) async {
+  Future<void> _loadRepository() async {
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
+      _local = null;
     });
     try {
-      final text = file ? await pickSource() : _input.text;
-      if (text == null || !mounted) return;
-      await installer.registry.load();
-      final result = await previewSource(text);
+      final uri = sourceUrl(_url.text.trim());
+      await _registry.load();
+      final idx = await _backend.fetchRepositoryIndex(uri);
       if (!mounted) return;
-      _select(result);
+      setState(() {
+        _origin = uri;
+        _index = idx;
+      });
     } catch (error) {
-      _error = message(error);
+      if (mounted) setState(() => _error = message(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _script(ExtensionListing entry) async {
-    final ok = await reviewExtension(
-      context,
-      listing: entry,
-      repository: _preview?.origin,
-      installer: installer,
-    );
-    if (mounted && ok) Navigator.pop(context, true);
+  Future<void> _pickLocalWasm() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _index = null;
+    });
+    try {
+      final bytes = await (widget.pickFile ?? pickWasmFile)();
+      if (bytes == null || !mounted) return;
+      final preview = await _backend.inspectLocalWasm(bytes);
+      if (!mounted) return;
+      _originsInput.text = preview.baseUrls.join('\n');
+      setState(() => _local = preview);
+    } catch (error) {
+      if (mounted) setState(() => _error = message(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  Future<void> _install(Preview preview) async {
+  Future<void> _installEntry(WasmRepoEntry entry) async {
+    if (entry.abi != supportedWasmAbi) {
+      setState(
+        () => _error =
+            '${entry.name} requires ABI ${entry.abi} (this app supports ABI $supportedWasmAbi).',
+      );
+      return;
+    }
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Install ${entry.name}?'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Version ${entry.version} · ${entry.language} · ABI ${entry.abi}',
+              ),
+              const SizedBox(height: Space.sm),
+              const Text('Approved website origins:'),
+              Text(entry.origins.join('\n')),
+              if (entry.coverOrigins.isNotEmpty) ...[
+                const SizedBox(height: Space.sm),
+                const Text('Approved cover CDN origins:'),
+                Text(entry.coverOrigins.join('\n')),
+              ],
+              const SizedBox(height: Space.sm),
+              Text('SHA-256: ${entry.sha256}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Approve & install'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final selection = preview.batch.sources
-          .where((s) => _selection.contains(s.id))
-          .toList();
-      await installer.registry.install(selection, preview.origin);
+      await _backend.installFromRepo(
+        entry,
+        approvedOrigins: entry.origins,
+        coverOrigins: entry.coverOrigins,
+        repository: _origin,
+      );
+      await _registry.reload();
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = message(error);
-          _busy = false;
-        });
-      }
+      if (mounted) setState(() => _error = message(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _installLocal(LocalWasmPreview preview) async {
+    final origins = _originsInput.text
+        .split(RegExp(r'[\r\n,]+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (origins.isEmpty) {
+      setState(() => _error = 'Enter at least one HTTPS origin to approve.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _backend.installLocalWasm(
+        Uint8List.fromList(preview.bytes),
+        approvedOrigins: origins,
+        coverOrigins: const [],
+      );
+      await _registry.reload();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) setState(() => _error = message(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<void>(
-    stream: installer.registry.changes,
-    builder: _content,
-  );
+  Widget build(BuildContext context) =>
+      StreamBuilder<void>(stream: _registry.changes, builder: _content);
 
   Widget _content(BuildContext context, AsyncSnapshot<void> _) {
-    final input = _preview;
-    final Preview? preview = input == null
-        ? null
-        : (
-            batch: installer.registry.visible(input.batch),
-            origin: input.origin,
-          );
-    final hidden =
-        input != null &&
-        preview != null &&
-        (preview.batch.sources.length < input.batch.sources.length ||
-            preview.batch.extensions.length < input.batch.extensions.length);
-    final canInstall =
-        preview?.batch.sources.any((s) => _selection.contains(s.id)) ?? false;
     final theme = Theme.of(context);
+    final index = _index;
+    final visible = index == null
+        ? const <WasmRepoEntry>[]
+        : _registry.visibleEntries(index.sources);
+    final hiddenAdult = index == null
+        ? 0
+        : index.sources.length - visible.length;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(preview == null ? 'Add source' : 'Review sources'),
-      ),
+      appBar: AppBar(title: const Text('Add external source')),
       body: SourceBody(
-        child: CustomScrollView(
-          key: ValueKey(preview != null),
-          slivers: [
-            SliverPadding(
-              padding: Space.sheet,
-              sliver: SliverList.list(
-                children: [
-                  if (preview == null) ...[
-                    Text(
-                      'Choose a repository or paste a link or JSON.',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: Space.sm),
-                    Wrap(
-                      spacing: Space.sm,
-                      children: [
-                        for (final repo in repositoryPresets.entries)
-                          ActionChip(
-                            label: Text(repo.key),
-                            onPressed: _busy
-                                ? null
-                                : () {
-                                    _input.text = repo.value;
-                                    setState(() => _error = null);
-                                  },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: Space.lg),
-                    TextField(
-                      controller: _input,
-                      minLines: 2,
-                      maxLines: 5,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      enabled: !_busy,
-                      decoration: const InputDecoration(
-                        labelText: 'HTTPS address or JSON',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: _busy ? null : () => _review(),
-                      child: const Text('Review'),
-                    ),
-                    const SizedBox(height: Space.sm),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _review(file: true),
-                      icon: const Icon(Icons.file_open_outlined),
-                      label: const Text('Open JSON file'),
-                    ),
-                    const SizedBox(height: Space.page),
-                    Text(
-                      'Review the index before installing. Supported IReader editions and JSON rules are ready to use. JavaScript extensions require a separate review on Android or Windows.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ] else ...[
-                    Text(
-                      preview.origin?.host ?? 'Local JSON',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: Space.sm),
-                    if (hidden && installer.registry.showAdult)
-                      const AdultAccessButton(),
-                    if (hidden)
-                      const Text(
-                        '18+ sources are hidden. You can change this in Security & Privacy.',
-                      ),
-                    if (preview.batch.sources.any((s) => s.edition != null))
-                      const Text(
-                        'Supported IReader sources use built-in reading rules. No APK or JAR is downloaded. Sites receive requests when you browse.',
-                      ),
-                    if (preview.batch.sources.any((s) => s.edition == null))
-                      const Text(
-                        'Only install trusted sources. Sites receive your requests and search terms when you use them.',
-                      ),
-                    if (preview.batch.rejected > 0)
-                      Text(
-                        '${preview.batch.rejected} unsupported or duplicate entries skipped.',
-                      ),
-                    const SizedBox(height: Space.md),
-                    if (preview.batch.sources.isNotEmpty) ...[
-                      for (final source in preview.batch.sources)
-                        _choice(source),
-                      const SizedBox(height: Space.lg),
-                      FilledButton(
-                        onPressed: !canInstall || _busy
-                            ? null
-                            : () => _install(preview),
-                        child: const Text('Install'),
-                      ),
-                    ],
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _preview = null;
-                              _error = null;
-                            }),
-                      child: const Text('Change source'),
-                    ),
-                  ],
-                  if (_busy) const LinearProgressIndicator(),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ),
-                ],
+        child: ListView(
+          padding: Space.sheet,
+          children: [
+            Text(
+              'NextReader ships with no built-in sources. Enter an external HTTPS repository URL (index.json) or select a compiled Rust .wasm source file.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (preview != null && preview.batch.extensions.isNotEmpty)
-              FutureBuilder<bool>(
-                future: scriptSupport,
-                builder: (_, snapshot) => ExtensionInventory(
-                  entries: preview.batch.extensions,
-                  repository: preview.origin,
-                  review: snapshot.data == true ? _script : null,
+            const SizedBox(height: Space.md),
+            TextField(
+              controller: _url,
+              enabled: !_busy,
+              textDirection: TextDirection.ltr,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Repository HTTPS URL (index.json)',
+                hintText: 'https://example.org/sources/index.json',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _loadRepository(),
+            ),
+            const SizedBox(height: Space.sm),
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                FilledButton.icon(
+                  onPressed: _busy ? null : _loadRepository,
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: const Text('Review repository'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _pickLocalWasm,
+                  icon: const Icon(Icons.folder_open_rounded),
+                  label: const Text('Install local .wasm'),
+                ),
+                if (_registry.showAdult) const AdultAccessButton(),
+              ],
+            ),
+            if (_busy) ...[
+              const SizedBox(height: Space.md),
+              const LinearProgressIndicator(),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: Space.md),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            if (_local case final preview?) ...[
+              const SizedBox(height: Space.lg),
+              Card(
+                child: Padding(
+                  padding: Space.sheet,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(preview.name, style: theme.textTheme.titleMedium),
+                      Text(
+                        '${preview.id} · ${preview.language} · v${preview.version}',
+                      ),
+                      if (preview.description.isNotEmpty) ...[
+                        const SizedBox(height: Space.xs),
+                        Text(preview.description),
+                      ],
+                      const SizedBox(height: Space.sm),
+                      Text(
+                        'SHA-256: ${preview.sha256}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: Space.md),
+                      TextField(
+                        controller: _originsInput,
+                        enabled: !_busy,
+                        textDirection: TextDirection.ltr,
+                        minLines: 1,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          labelText: 'Approved HTTPS origins (one per line)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: Space.md),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : () => _installLocal(preview),
+                        icon: const Icon(Icons.verified_user_outlined),
+                        label: const Text('Approve & install .wasm'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+            ],
+            if (index != null) ...[
+              const SizedBox(height: Space.lg),
+              Text(
+                index.name.isEmpty
+                    ? 'Available sources (${visible.length})'
+                    : '${index.name} (${visible.length})',
+                style: theme.textTheme.titleMedium,
+              ),
+              if (hiddenAdult > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.xs),
+                  child: Text(
+                    '$hiddenAdult 18+ ${hiddenAdult == 1 ? 'source is' : 'sources are'} hidden in Security & privacy.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              const SizedBox(height: Space.sm),
+              for (final entry in visible)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(entry.name),
+                  subtitle: Text(
+                    '${entry.origins.join(', ')} · ${entry.language} · v${entry.version}${entry.adult ? ' · 18+' : ''}',
+                  ),
+                  trailing: FilledButton.tonal(
+                    onPressed: _busy ? null : () => _installEntry(entry),
+                    child: Text(
+                      _registry.find(entry.id) == null ? 'Install' : 'Update',
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),
-    );
-  }
-
-  Widget _choice(Source source) {
-    final old = installer.registry.find(source.id);
-    final action = old == null
-        ? ''
-        : old.source.version < source.version
-        ? ' · Update'
-        : ' · Reinstall';
-    return CheckboxListTile(
-      contentPadding: EdgeInsets.zero,
-      value: _selection.contains(source.id),
-      title: Text(source.name),
-      subtitle: Text('${sourceSubtitle(source)}$action'),
-      onChanged: _busy
-          ? null
-          : (value) => setState(() {
-              if (value == true) {
-                _selection.add(source.id);
-              } else {
-                _selection.remove(source.id);
-              }
-            }),
     );
   }
 }

@@ -13,7 +13,7 @@ import 'editor.dart';
 typedef ReviewRepository = Future<bool?> Function(
   BuildContext,
   Uri,
-  SourceBatch?,
+  WasmRepoIndex?,
 );
 
 class RepositoriesPage extends StatefulWidget {
@@ -21,13 +21,11 @@ class RepositoriesPage extends StatefulWidget {
     super.key,
     required this.directory,
     required this.registry,
-    required this.presets,
     required this.review,
   });
 
   final RepositoryDirectory directory;
   final SourceRegistry registry;
-  final Map<String, String> presets;
   final ReviewRepository review;
 
   @override
@@ -47,7 +45,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   }
 
   Future<void> _edit([RepositoryPin? pin]) async {
-    await editRepository(context, directory, widget.presets, previous: pin);
+    await editRepository(context, directory, previous: pin);
     if (mounted) setState(_forgetRemoved);
   }
 
@@ -75,10 +73,10 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     }
   }
 
-  Future<void> _open(RepositoryPin pin, [SourceBatch? batch]) async {
+  Future<void> _open(RepositoryPin pin, [WasmRepoIndex? index]) async {
     if (!directory.active(pin)) return;
-    final result = await widget.review(context, pin.url, batch);
-    if (result == true && mounted) notify(context, 'Sources installed');
+    final result = await widget.review(context, pin.url, index);
+    if (result == true && mounted) notify(context, 'Source installed');
   }
 
   Future<void> _options(RepositoryPin pin) async {
@@ -87,7 +85,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     try {
       switch (action) {
         case RepositoryAction.open:
-          await _open(pin, _report?.pin == pin ? _report?.batch : null);
+          await _open(pin, _report?.pin == pin ? _report?.index : null);
         case RepositoryAction.edit:
           await _edit(pin);
         case RepositoryAction.toggle:
@@ -139,7 +137,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               ? EmptyPanel(
                   icon: Icons.extension_outlined,
                   title: 'No repositories',
-                  message: 'Save a repository to browse its sources and check for updates.',
+                  message: 'Save an external HTTPS repository URL to browse Rust WASM sources and check for updates.',
                   action: FilledButton.icon(
                     onPressed: () => _edit(),
                     icon: const Icon(Icons.add_rounded),
@@ -211,14 +209,18 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
     if (checked == null) return 'Never checked';
     final date = MaterialLocalizations.of(context).formatShortDate(checked);
     final time = TimeOfDay.fromDateTime(checked).format(context);
-    return '${pin.count} ${pin.count == 1 ? 'entry' : 'entries'} · $date $time';
+    return '${pin.count} ${pin.count == 1 ? 'source' : 'sources'} · $date $time';
   }
 
   List<Widget> _results(RepositoryReport report) {
-    final batch = widget.registry.visible(report.batch);
+    final visible = WasmRepoIndex(
+      repoVersion: report.index.repoVersion,
+      name: report.index.name,
+      sources: widget.registry.visibleEntries(report.index.sources),
+    );
     final updates = const FindRepositoryUpdates()(
       report.pin.url,
-      batch,
+      visible,
       widget.registry.entries,
     );
     return [
@@ -229,18 +231,23 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             : 'Review updates (${updates.length})',
         style: Theme.of(context).textTheme.titleMedium,
       ),
-      if (batch.rejected > 0)
-        Text('${batch.rejected} unsupported or duplicate entries skipped.'),
       for (final update in updates)
         ActionTile(
           icon: Icons.upgrade_rounded,
           title: update.installed.source.name,
           subtitle:
-              'v${update.installed.source.versionLabel} → v${update.version}',
+              'v${update.installed.source.versionLabel} → v${update.entry.version}',
           onTap: () {
             final current = widget.registry.find(update.installed.source.id);
             if (identical(current, update.installed)) {
-              _open(report.pin, update.selection);
+              _open(
+                report.pin,
+                WasmRepoIndex(
+                  repoVersion: report.index.repoVersion,
+                  name: report.index.name,
+                  sources: [update.entry],
+                ),
+              );
             } else {
               notify(context, 'This source changed. Check the update again.');
             }
@@ -248,7 +255,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
         ),
       const SizedBox(height: Space.md),
       OutlinedButton(
-        onPressed: () => _open(report.pin, report.batch),
+        onPressed: () => _open(report.pin, report.index),
         child: const Text('Review all sources'),
       ),
       const SizedBox(height: Space.md),

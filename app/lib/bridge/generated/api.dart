@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import 'data/restore.dart';
+import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
@@ -414,3 +415,171 @@ Future<void> changeShelfCategories({
 
 Future<void> unfileShelf({required String db, required List<int> bookIds}) =>
     RustLib.instance.api.crateApiUnfileShelf(db: db, bookIds: bookIds);
+
+Future<List<String>> wasmListRepositories({required String dir}) =>
+    RustLib.instance.api.crateApiWasmListRepositories(dir: dir);
+
+Future<void> wasmAddRepository({required String dir, required String url}) =>
+    RustLib.instance.api.crateApiWasmAddRepository(dir: dir, url: url);
+
+Future<void> wasmRemoveRepository({required String dir, required String url}) =>
+    RustLib.instance.api.crateApiWasmRemoveRepository(dir: dir, url: url);
+
+Future<WasmRepoIndex> wasmFetchRepositoryIndex({required String url}) =>
+    RustLib.instance.api.crateApiWasmFetchRepositoryIndex(url: url);
+
+Future<List<WasmInstalledSource>> wasmListSources({required String dir}) =>
+    RustLib.instance.api.crateApiWasmListSources(dir: dir);
+
+Future<WasmSourceInspect> wasmInspectBytes({required List<int> wasmBytes}) =>
+    RustLib.instance.api.crateApiWasmInspectBytes(wasmBytes: wasmBytes);
+
+Future<WasmInstalledSource> wasmInstallFromUrl({
+  required String dir,
+  required String wasmUrl,
+  required String expectedSha256,
+  required List<String> approvedOrigins,
+  required List<String> coverOrigins,
+  String? repositoryUrl,
+}) => RustLib.instance.api.crateApiWasmInstallFromUrl(
+  dir: dir,
+  wasmUrl: wasmUrl,
+  expectedSha256: expectedSha256,
+  approvedOrigins: approvedOrigins,
+  coverOrigins: coverOrigins,
+  repositoryUrl: repositoryUrl,
+);
+
+Future<WasmInstalledSource> wasmInstallFromBytes({
+  required String dir,
+  required List<int> wasmBytes,
+  required List<String> approvedOrigins,
+  required List<String> coverOrigins,
+}) => RustLib.instance.api.crateApiWasmInstallFromBytes(
+  dir: dir,
+  wasmBytes: wasmBytes,
+  approvedOrigins: approvedOrigins,
+  coverOrigins: coverOrigins,
+);
+
+Future<void> wasmSetSourceEnabled({
+  required String dir,
+  required String sourceId,
+  required bool enabled,
+}) => RustLib.instance.api.crateApiWasmSetSourceEnabled(
+  dir: dir,
+  sourceId: sourceId,
+  enabled: enabled,
+);
+
+Future<void> wasmUninstallSource({
+  required String dir,
+  required String sourceId,
+}) => RustLib.instance.api.crateApiWasmUninstallSource(
+  dir: dir,
+  sourceId: sourceId,
+);
+
+Future<List<WasmListing>> wasmSourceListings({
+  required String dir,
+  required String sourceId,
+}) => RustLib.instance.api.crateApiWasmSourceListings(
+  dir: dir,
+  sourceId: sourceId,
+);
+
+Future<WasmBookPage> wasmSourceBookList({
+  required String dir,
+  required String sourceId,
+  required String listingId,
+  required int page,
+}) => RustLib.instance.api.crateApiWasmSourceBookList(
+  dir: dir,
+  sourceId: sourceId,
+  listingId: listingId,
+  page: page,
+);
+
+Future<WasmBookPage> wasmSourceSearch({
+  required String dir,
+  required String sourceId,
+  required String query,
+  required int page,
+}) => RustLib.instance.api.crateApiWasmSourceSearch(
+  dir: dir,
+  sourceId: sourceId,
+  query: query,
+  page: page,
+);
+
+Future<WasmBookDetails> wasmSourceBookDetails({
+  required String dir,
+  required String sourceId,
+  required String bookKey,
+}) => RustLib.instance.api.crateApiWasmSourceBookDetails(
+  dir: dir,
+  sourceId: sourceId,
+  bookKey: bookKey,
+);
+
+Future<WasmChapterPage> wasmSourceChapters({
+  required String dir,
+  required String sourceId,
+  required String bookKey,
+  int? page,
+}) => RustLib.instance.api.crateApiWasmSourceChapters(
+  dir: dir,
+  sourceId: sourceId,
+  bookKey: bookKey,
+  page: page,
+);
+
+Future<List<WasmChapterPageContent>> wasmSourceChapterContent({
+  required String dir,
+  required String sourceId,
+  required String chapterKey,
+}) => RustLib.instance.api.crateApiWasmSourceChapterContent(
+  dir: dir,
+  sourceId: sourceId,
+  chapterKey: chapterKey,
+);
+
+Future<Uint8List> wasmSourceFetchCover({
+  required String dir,
+  required String sourceId,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmSourceFetchCover(
+  dir: dir,
+  sourceId: sourceId,
+  url: url,
+);
+
+Future<List<WasmSettingEntry>> wasmSourceGetSettings({
+  required String dir,
+  required String sourceId,
+}) => RustLib.instance.api.crateApiWasmSourceGetSettings(
+  dir: dir,
+  sourceId: sourceId,
+);
+
+Future<void> wasmSourceSetSetting({
+  required String dir,
+  required String sourceId,
+  required String key,
+  required String value,
+}) => RustLib.instance.api.crateApiWasmSourceSetSetting(
+  dir: dir,
+  sourceId: sourceId,
+  key: key,
+  value: value,
+);
+
+Future<void> wasmSourceMergeCookies({
+  required String dir,
+  required String sourceId,
+  required List<WasmCookie> cookies,
+}) => RustLib.instance.api.crateApiWasmSourceMergeCookies(
+  dir: dir,
+  sourceId: sourceId,
+  cookies: cookies,
+);

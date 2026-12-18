@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/downloads/data/queue_preferences.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/sources/data/source_codec.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
@@ -57,7 +56,7 @@ void main() {
     'refresh updates enabled books only and eviction supersedes late downloads',
     () async {
       final registry = SourceRegistry(Store());
-      final source = decodeSources(sourceJson).sources.single;
+      final source = testSource;
       await registry.install([source], null);
       final library = PreviewLibrary(empty: true);
       final catalog = TestCatalog();

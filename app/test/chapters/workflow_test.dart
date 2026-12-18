@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/downloads/data/queue_preferences.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/sources/data/source_codec.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
@@ -39,7 +38,7 @@ void main() {
     (tester) async {
       final library = ChapterLibrary();
       final registry = SourceRegistry(Store());
-      final source = decodeSources(sourceJson).sources.single;
+      final source = testSource;
       await registry.install([source], null);
       final catalog = TestCatalog()..release.complete();
       final service = SourceLibrary(

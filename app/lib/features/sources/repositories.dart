@@ -8,24 +8,19 @@ import 'source_services.dart';
 
 final _directory = RepositoryDirectory(
   const RepositoryPreferences(),
-  preview: previewSource,
+  fetchIndex: wasmBackend.fetchRepositoryIndex,
 );
 
-Future<void> showRepositories(BuildContext context) => Navigator.of(context)
-    .push<void>(
+Future<void> showRepositories(BuildContext context) =>
+    Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => RepositoriesPage(
           directory: _directory,
           registry: sourceRegistry,
-          presets: repositoryPresets,
-          review: (context, url, batch) => Navigator.of(context).push<bool>(
+          review: (context, url, index) => Navigator.of(context).push<bool>(
             MaterialPageRoute(
-              builder: (_) => AddSourcePage(
-                repository: url,
-                initialPreview: batch == null
-                    ? null
-                    : (origin: url, batch: batch),
-              ),
+              builder: (_) =>
+                  AddSourcePage(repository: url, initialIndex: index),
             ),
           ),
         ),

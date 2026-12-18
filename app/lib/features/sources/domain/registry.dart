@@ -1,14 +1,12 @@
 import 'dart:async';
 
 import 'source.dart';
-import 'user_source.dart';
 
 class InstalledSource {
   const InstalledSource(this.source, this.repository, this.enabled);
   final Source source;
   final Uri? repository;
   final bool enabled;
-  bool get editable => repository == null && source is UserSource;
 }
 
 abstract interface class SourceRepository {
@@ -21,11 +19,18 @@ abstract interface class SourceVisibilityStore {
   Future<void> saveShowAdult(bool value);
 }
 
-/// Share one snapshot between discovery and management. Publish a mutation
-/// only after storage confirms the complete replacement was saved.
+abstract interface class WasmSourceActions {
+  Future<void> setEnabled(String id, bool enabled);
+  Future<void> uninstall(String id);
+}
+
+/// Share one snapshot between discovery, downloads, migration and management.
 class SourceRegistry {
-  SourceRegistry(this.repository);
+  SourceRegistry(this.repository, {this.visibility, this.actions});
   final SourceRepository repository;
+  final SourceVisibilityStore? visibility;
+  final WasmSourceActions? actions;
+
   final _changes = StreamController<void>.broadcast();
   Stream<void> get changes => _changes.stream;
   List<InstalledSource> _all = const [];
@@ -45,7 +50,7 @@ class SourceRegistry {
   void _republish() {
     _publish([
       for (final entry in _all)
-        if (entry.source.edition?.adult == true)
+        if (entry.source.adult)
           InstalledSource(entry.source, entry.repository, entry.enabled)
         else
           entry,
@@ -53,29 +58,22 @@ class SourceRegistry {
     _changes.add(null);
   }
 
-  Set<String> get scriptDigests => {
-    for (final entry in _all)
-      if (entry.source.script case final script?) script.sha256,
-  };
+  bool allows(bool adult) => _visible || !adult;
 
-  bool allows(ExtensionListing? entry) => _visible || entry?.adult != true;
-
-  SourceBatch visible(SourceBatch batch) => _visible
-      ? batch
-      : (
-          sources: batch.sources
-              .where((s) => allows(s.edition))
-              .toList(growable: false),
-          extensions: batch.extensions.where(allows).toList(growable: false),
-          rejected: batch.rejected,
-        );
+  List<WasmRepoEntry> visibleEntries(List<WasmRepoEntry> entries) => _visible
+      ? entries
+      : entries.where((e) => !e.adult).toList(growable: false);
 
   void _publish(List<InstalledSource> entries) {
     _all = List.unmodifiable(entries);
-    // Keep a stable identity between real mutations. The worker uses this
-    // snapshot to invalidate grants while a script is running.
-    _entries = List.unmodifiable(_all.where((e) => allows(e.source.edition)));
+    _entries = List.unmodifiable(_all.where((e) => allows(e.source.adult)));
   }
+
+  SourceVisibilityStore? get _visibilityStore =>
+      visibility ??
+      (repository is SourceVisibilityStore
+          ? repository as SourceVisibilityStore
+          : null);
 
   Future<void> setShowAdult(bool value) async {
     await load();
@@ -85,9 +83,7 @@ class SourceRegistry {
     if (value == showAdult) return;
     _writing = true;
     try {
-      if (repository case final SourceVisibilityStore prefs) {
-        await prefs.saveShowAdult(value);
-      }
+      await _visibilityStore?.saveShowAdult(value);
       _showAdult = value;
       _republish();
     } finally {
@@ -100,9 +96,15 @@ class SourceRegistry {
 
   Future<void> load() => _loading ??= _load();
 
+  Future<void> reload() async {
+    _loading = null;
+    await load();
+    _changes.add(null);
+  }
+
   Future<void> _load() async {
     try {
-      if (repository case final SourceVisibilityStore prefs) {
+      if (_visibilityStore case final prefs?) {
         _showAdult = await prefs.loadShowAdult();
       }
       _publish(await repository.load());
@@ -120,25 +122,18 @@ class SourceRegistry {
     final merged = {for (final entry in _all) entry.source.id: entry};
     for (final source in sources) {
       final old = merged[source.id];
-      if (!allows(source.edition) || !allows(old?.source.edition)) {
+      if (!allows(source.adult) || (old != null && !allows(old.source.adult))) {
         throw const SourceFailure(
           'This source is hidden in Security & privacy.',
         );
       }
-      if (old != null && old.source.edition?.adult != source.edition?.adult) {
+      if (old != null && old.source.adult != source.adult) {
         throw const SourceFailure(
           'Remove the previous edition before changing the content rating.',
         );
       }
       if (old != null) {
-        if (old.source.edition?.packageName != source.edition?.packageName ||
-            old.source.edition?.format != source.edition?.format) {
-          throw SourceFailure(
-            'Remove ${old.source.name} before changing its format.',
-          );
-        }
         if (old.source.base.origin != source.base.origin ||
-            old.source.script?.url.origin != source.script?.url.origin ||
             old.repository != origin) {
           throw SourceFailure(
             'Remove ${old.source.name} before switching its origin.',
@@ -150,65 +145,32 @@ class SourceRegistry {
           );
         }
       }
-      merged[source.id] = InstalledSource(
-        source,
-        origin,
-        old?.enabled ?? (source is! UserSource || source.initiallyEnabled),
-      );
+      merged[source.id] = InstalledSource(source, origin, old?.enabled ?? true);
     }
     await _write(merged.values.toList());
   }
 
-  List<InstalledSource> get userSources =>
-      List.unmodifiable(entries.where((entry) => entry.editable));
-
-  /// Editors hold the expected installation, never just an ID. A concurrent
-  /// change requires review before another write can replace those rules.
-  Future<void> saveUserSource(
-    UserSource source, {
-    InstalledSource? replacing,
-  }) async {
-    await load();
-    final current = _all
-        .where((entry) => entry.source.id == source.id)
-        .firstOrNull;
-    if (!identical(current, replacing)) {
-      throw SourceFailure(
-        replacing == null
-            ? 'This source already exists. Edit the installed entry instead.'
-            : 'The source changed. Reopen it before saving.',
-      );
-    }
-    if (replacing != null &&
-        (!replacing.editable ||
-            replacing.source.base.origin != source.base.origin ||
-            replacing.source.version > source.version)) {
-      throw const SourceFailure(
-        'Create a separate source for a different website.',
-      );
-    }
-    final saved = InstalledSource(source, null, source.initiallyEnabled);
-    await _write([
-      for (final entry in _all) identical(entry, replacing) ? saved : entry,
-      if (replacing == null) saved,
-    ]);
-  }
-
-  Future<void> removeUserSources(List<InstalledSource> selected) async {
-    final expected = selected.toSet();
-    if (expected.isEmpty) return;
-    await load();
-    if (!userSources.toSet().containsAll(expected)) {
-      throw const SourceFailure('The source list changed. Review it again.');
-    }
-    await _write(_all.where((item) => !expected.contains(item)).toList());
-  }
-
   Future<void> enable(String id, bool enabled) async {
     await load();
+    if (actions case final native?) {
+      if (_writing) {
+        throw const SourceFailure(
+          'Another source update is still in progress.',
+        );
+      }
+      _writing = true;
+      try {
+        await native.setEnabled(id, enabled);
+        _publish(await repository.load());
+        _changes.add(null);
+      } finally {
+        _writing = false;
+      }
+      return;
+    }
     await _write([
       for (final e in _all)
-        if (e.source.id == id && allows(e.source.edition))
+        if (e.source.id == id && allows(e.source.adult))
           InstalledSource(e.source, e.repository, enabled)
         else
           e,
@@ -217,10 +179,24 @@ class SourceRegistry {
 
   Future<void> remove(String id) async {
     await load();
+    if (actions case final native?) {
+      if (_writing) {
+        throw const SourceFailure(
+          'Another source update is still in progress.',
+        );
+      }
+      _writing = true;
+      try {
+        await native.uninstall(id);
+        _publish(await repository.load());
+        _changes.add(null);
+      } finally {
+        _writing = false;
+      }
+      return;
+    }
     await _write(
-      _all
-          .where((e) => e.source.id != id || !allows(e.source.edition))
-          .toList(),
+      _all.where((e) => e.source.id != id || !allows(e.source.adult)).toList(),
     );
   }
 

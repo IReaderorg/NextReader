@@ -1,0 +1,240 @@
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use url::Url;
+
+/// Network access policy enforced on every request and every redirect hop.
+#[derive(Debug, Clone)]
+pub struct NetworkPolicy {
+    /// Approved origins (`scheme://host[:port]`) for source HTTP requests.
+    pub approved_origins: Vec<String>,
+    /// Optional additional approved origins for external CDN covers/images.
+    pub cover_origins: Vec<String>,
+    /// Allow `http://127.0.0.1` / `localhost` strictly for local test harnesses.
+    pub allow_loopback: bool,
+}
+
+impl NetworkPolicy {
+    pub fn strict(approved_origins: Vec<String>) -> Self {
+        Self {
+            approved_origins,
+            cover_origins: Vec::new(),
+            allow_loopback: false,
+        }
+    }
+
+    pub fn with_cover_origins(mut self, cover_origins: Vec<String>) -> Self {
+        self.cover_origins = cover_origins;
+        self
+    }
+
+    pub fn for_local_test(approved_origins: Vec<String>) -> Self {
+        Self {
+            approved_origins,
+            cover_origins: Vec::new(),
+            allow_loopback: true,
+        }
+    }
+
+    pub fn canonical_origin(url: &Url) -> Result<String, String> {
+        let scheme = url.scheme();
+        if scheme != "https" && scheme != "http" {
+            return Err(format!("unsupported URL scheme '{scheme}'"));
+        }
+        let host = url
+            .host_str()
+            .ok_or_else(|| "URL is missing a hostname".to_string())?
+            .to_ascii_lowercase();
+        let default_port = if scheme == "https" { 443 } else { 80 };
+        let origin = match url.port() {
+            Some(port) if port != default_port => format!("{scheme}://{host}:{port}"),
+            _ => format!("{scheme}://{host}"),
+        };
+        Ok(origin)
+    }
+
+    pub fn validate_request_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
+        if raw.is_empty() || raw.len() > 4096 {
+            return Err("invalid URL length".into());
+        }
+        let url = Url::parse(raw).map_err(|e| format!("invalid URL: {e}"))?;
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err("credentials in URL are forbidden".into());
+        }
+        let scheme = url.scheme();
+        if !self.allow_loopback && scheme != "https" {
+            return Err(format!("only HTTPS URLs are permitted (got '{scheme}')"));
+        }
+        if scheme != "https" && scheme != "http" {
+            return Err(format!("unsupported scheme '{scheme}'"));
+        }
+
+        let host = url
+            .host_str()
+            .ok_or_else(|| "missing hostname".to_string())?
+            .to_ascii_lowercase();
+
+        if !self.allow_loopback {
+            if is_forbidden_hostname(&host) {
+                return Err(format!("blocked private/local host '{host}'"));
+            }
+            if let Ok(ip) = host.parse::<IpAddr>()
+                && !is_public_ip(ip)
+            {
+                return Err(format!("blocked non-public IP '{ip}'"));
+            }
+        }
+
+        let origin = Self::canonical_origin(&url)?;
+        let allowed = self
+            .approved_origins
+            .iter()
+            .any(|o| o.eq_ignore_ascii_case(&origin))
+            || (is_cover
+                && self
+                    .cover_origins
+                    .iter()
+                    .any(|o| o.eq_ignore_ascii_case(&origin)));
+        if !allowed {
+            return Err(format!("origin not approved: {origin}"));
+        }
+
+        // Resolve DNS and verify every returned IP address is public (SSRF defense).
+        if !self.allow_loopback {
+            let port = url.port_or_known_default().unwrap_or(443);
+            let addrs = (host.as_str(), port)
+                .to_socket_addrs()
+                .map_err(|e| format!("DNS lookup failed for '{host}': {e}"))?;
+            let mut saw_any = false;
+            for addr in addrs {
+                saw_any = true;
+                if !is_public_ip(addr.ip()) {
+                    return Err(format!(
+                        "SSRF blocked: '{host}' resolved to non-public address {}",
+                        addr.ip()
+                    ));
+                }
+            }
+            if !saw_any {
+                return Err(format!("DNS returned no addresses for '{host}'"));
+            }
+        }
+
+        Ok(url)
+    }
+}
+
+pub fn validate_public_https_url(raw: &str) -> Result<Url, String> {
+    if raw.is_empty() || raw.len() > 4096 {
+        return Err("invalid URL length".into());
+    }
+    let url = Url::parse(raw).map_err(|e| format!("invalid URL: {e}"))?;
+    if url.scheme() != "https" {
+        return Err("repository URL must use HTTPS".into());
+    }
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return Err("URL must not contain credentials or fragments".into());
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "missing hostname".to_string())?
+        .to_ascii_lowercase();
+    if is_forbidden_hostname(&host) {
+        return Err(format!("blocked private/local host '{host}'"));
+    }
+    if let Ok(ip) = host.parse::<IpAddr>()
+        && !is_public_ip(ip)
+    {
+        return Err(format!("blocked non-public IP '{ip}'"));
+    }
+    Ok(url)
+}
+
+fn is_forbidden_hostname(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.');
+    trimmed == "localhost"
+        || trimmed.ends_with(".localhost")
+        || trimmed.ends_with(".local")
+        || trimmed.ends_with(".internal")
+        || trimmed.ends_with(".lan")
+        || trimmed.ends_with(".home")
+        || trimmed.ends_with(".home.arpa")
+        || trimmed.ends_with(".onion")
+}
+
+pub fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_public_ipv4(v4),
+        IpAddr::V6(v6) => is_public_ipv6(v6),
+    }
+}
+
+fn is_public_ipv4(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    let is_cgnat = a == 100 && (64..=127).contains(&b);
+    let is_benchmark = a == 198 && (b == 18 || b == 19);
+    let is_doc = (a == 192 && b == 0 && c == 2)
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113);
+    !(ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_unspecified()
+        || a == 0
+        || a >= 240
+        || is_cgnat
+        || is_benchmark
+        || is_doc)
+}
+
+fn is_public_ipv6(ip: Ipv6Addr) -> bool {
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        return is_public_ipv4(mapped);
+    }
+    let seg0 = ip.segments()[0];
+    let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
+    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    let is_doc = ip.segments()[0] == 0x2001 && ip.segments()[1] == 0x0db8;
+    !(ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || is_unique_local
+        || is_link_local
+        || is_doc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_private_and_loopback_ips() {
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))));
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))));
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 1))));
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))));
+        assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
+        assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
+        assert!(!is_public_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
+    }
+
+    #[test]
+    fn rejects_unapproved_origin_and_http_in_strict_mode() {
+        let policy = NetworkPolicy::strict(vec!["https://novels.example.org".into()]);
+        assert!(
+            policy
+                .validate_request_url("http://novels.example.org/", false)
+                .is_err()
+        );
+        assert!(
+            policy
+                .validate_request_url("https://other.example.org/", false)
+                .is_err()
+        );
+        assert!(
+            policy
+                .validate_request_url("https://127.0.0.1/", false)
+                .is_err()
+        );
+    }
+}

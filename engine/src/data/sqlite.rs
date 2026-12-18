@@ -1,7 +1,72 @@
 use crate::domain::{BookSummary, Chapter, ChapterInfo, LibraryRepository, Manuscript};
 use rusqlite::{Connection, Row, params};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
-pub(crate) struct SqliteLibrary(Connection);
+const MAX_IDLE_PER_DB: usize = 4;
+const MAX_CACHED_DBS: usize = 8;
+
+static SQLITE_POOL: OnceLock<Mutex<HashMap<PathBuf, Vec<Connection>>>> = OnceLock::new();
+static POOL_REUSES: AtomicU64 = AtomicU64::new(0);
+
+fn pool() -> &'static Mutex<HashMap<PathBuf, Vec<Connection>>> {
+    SQLITE_POOL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn pool_key(path: &str) -> Option<PathBuf> {
+    if path.is_empty() || path == ":memory:" || path.starts_with("file::memory:") {
+        return None;
+    }
+    let raw = Path::new(path);
+    Some(std::fs::canonicalize(raw).unwrap_or_else(|_| raw.to_path_buf()))
+}
+
+pub fn pool_reuse_count() -> u64 {
+    POOL_REUSES.load(Ordering::Relaxed)
+}
+
+pub fn evict_path(path: &str) {
+    let Some(key) = pool_key(path) else {
+        return;
+    };
+    if let Ok(mut guard) = pool().lock() {
+        guard.remove(&key);
+        guard.remove(Path::new(path));
+    }
+}
+
+pub(crate) struct SqliteLibrary {
+    key: Option<PathBuf>,
+    conn: Option<Connection>,
+}
+
+impl Drop for SqliteLibrary {
+    fn drop(&mut self) {
+        let Some(conn) = self.conn.take() else {
+            return;
+        };
+        let Some(key) = self.key.take() else {
+            return;
+        };
+        if !conn.is_autocommit() {
+            return;
+        }
+        if let Ok(mut guard) = pool().lock() {
+            if !guard.contains_key(&key)
+                && guard.len() >= MAX_CACHED_DBS
+                && let Some(evict) = guard.keys().next().cloned()
+            {
+                guard.remove(&evict);
+            }
+            let bucket = guard.entry(key).or_default();
+            if bucket.len() < MAX_IDLE_PER_DB {
+                bucket.push(conn);
+            }
+        }
+    }
+}
 
 pub(super) fn db_error(error: rusqlite::Error) -> String {
     format!("Could not access the library: {error}")
@@ -59,6 +124,21 @@ fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
 
 impl SqliteLibrary {
     pub fn open(path: &str) -> Result<Self, String> {
+        let key = pool_key(path);
+        if let Some(ref lookup) = key
+            && Path::new(path).exists()
+            && let Ok(mut guard) = pool().lock()
+            && let Some(bucket) = guard.get_mut(lookup)
+            && let Some(conn) = bucket.pop()
+            && conn.is_autocommit()
+        {
+            POOL_REUSES.fetch_add(1, Ordering::Relaxed);
+            return Ok(Self {
+                key,
+                conn: Some(conn),
+            });
+        }
+
         let mut conn = Connection::open(path).map_err(db_error)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(db_error)?;
@@ -114,16 +194,25 @@ impl SqliteLibrary {
             }
             txn.commit().map_err(db_error)?;
         }
-        Ok(Self(conn))
+        // Recompute canonical key now that the file exists on disk.
+        let key = pool_key(path);
+        Ok(Self {
+            key,
+            conn: Some(conn),
+        })
+    }
+
+    fn conn(&self) -> &Connection {
+        self.conn.as_ref().expect("active sqlite connection")
     }
 
     pub(crate) fn connection(&mut self) -> &mut Connection {
-        &mut self.0
+        self.conn.as_mut().expect("active sqlite connection")
     }
 }
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
-        let txn = self.0.transaction().map_err(db_error)?;
+        let txn = self.connection().transaction().map_err(db_error)?;
         let created=txn.execute("INSERT INTO books(digest,title,author,chapter_count,cover) VALUES(?,?,?,?,?) ON CONFLICT(digest) DO NOTHING",
             params![digest,book.title,book.author, book.chapters.len() as i64,book.cover]).map_err(db_error)?;
         if created == 1 {
@@ -142,7 +231,7 @@ impl LibraryRepository for SqliteLibrary {
     }
     fn list(&self) -> Result<Vec<BookSummary>, String> {
         let mut query = self
-            .0
+            .conn()
             .prepare(&format!("{FIELDS} ORDER BY last_read DESC,id DESC"))
             .map_err(db_error)?;
         query
@@ -152,7 +241,7 @@ impl LibraryRepository for SqliteLibrary {
             .map_err(db_error)
     }
     fn chapter(&self, id: u32, index: u32) -> Result<Chapter, String> {
-        self.0
+        self.conn()
             .query_row(
                 "SELECT title,body FROM chapters WHERE book_id=? AND ordinal=? AND available=1",
                 [id, index],
@@ -166,7 +255,7 @@ impl LibraryRepository for SqliteLibrary {
             .map_err(db_error)
     }
     fn position(&self, id: u32, index: u32, progress: f64) -> Result<(), String> {
-        let changed=self.0.execute("UPDATE books SET chapter=?, progress=?, last_read=unixepoch('subsec') WHERE id=? AND EXISTS(SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=? AND available=1)",
+        let changed=self.conn().execute("UPDATE books SET chapter=?, progress=?, last_read=unixepoch('subsec') WHERE id=? AND EXISTS(SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=? AND available=1)",
              params![index,progress,id,index]).map_err(db_error)?;
         if changed == 0 {
             return Err("No such book or chapter.".into());
@@ -175,7 +264,7 @@ impl LibraryRepository for SqliteLibrary {
     }
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
-            .0
+            .conn()
             .prepare("SELECT title,bookmarked,available,was_read FROM chapters WHERE book_id=? ORDER BY ordinal")
             .map_err(db_error)?;
         stmt.query_map([id], |r| {
@@ -193,27 +282,27 @@ impl LibraryRepository for SqliteLibrary {
 
     fn set_favorite(&self, id: u32, value: bool) -> Result<(), String> {
         changed(
-            self.0
+            self.conn()
                 .execute("UPDATE books SET favorite=? WHERE id=?", params![value, id]),
         )
     }
 
     fn bookmark(&self, id: u32, index: u32, value: bool) -> Result<(), String> {
-        set_flags(&self.0, id, index, None, Some(value))
+        set_flags(self.conn(), id, index, None, Some(value))
     }
 
     fn cover(&self, id: u32) -> Result<Option<Vec<u8>>, String> {
-        self.0
+        self.conn()
             .query_row("SELECT cover FROM books WHERE id=?", [id], |r| r.get(0))
             .map_err(db_error)
     }
 
     fn remove(&self, id: u32) -> Result<(), String> {
-        changed(self.0.execute("DELETE FROM books WHERE id=?", [id]))
+        changed(self.conn().execute("DELETE FROM books WHERE id=?", [id]))
     }
 
     fn manuscript(&mut self, id: u32) -> Result<Manuscript, String> {
-        let txn = self.0.transaction().map_err(db_error)?;
+        let txn = self.connection().transaction().map_err(db_error)?;
         if txn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM chapters WHERE book_id=? AND available=0)",

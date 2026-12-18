@@ -61,5 +61,3 @@ dependencies {
     implementation("androidx.media3:media3-session:1.6.1")
     testImplementation("junit:junit:4.13.2")
 }
-
-apply(from = rootProject.file("../../engine/js_host/android.gradle"))

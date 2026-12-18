@@ -57,7 +57,7 @@ class _DetailsPageState extends State<DetailsPage> {
   @override
   Widget build(BuildContext context) => sourceAccess(
     DownloadScope.of(context).registry,
-    widget.match.source.edition,
+    widget.match.source.adult,
     _content,
   );
 

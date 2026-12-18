@@ -28,11 +28,8 @@ class FindBooks {
     Future<void> worker() async {
       while (cancelled?.call() != true && queue.moveNext()) {
         final source = queue.current;
-        final rules = query.isEmpty ? source.browse : source.search;
-        final pages = source.script != null || (rules?.paginated ?? false);
-        if (rules == null && source.script == null || page > 1 && !pages) {
-          continue;
-        }
+        if (query.isEmpty && !source.canBrowse) continue;
+        if (query.isNotEmpty && !source.canSearch) continue;
         try {
           void check() {
             if (authorized?.call(source) == false) {
@@ -53,12 +50,12 @@ class FindBooks {
           }
           if (cancelled?.call() == true) return;
           check();
-          next = next || (books.isNotEmpty && pages);
+          next = next || books.isNotEmpty;
           matches.addAll(books.map((book) => (source: source, book: book)));
         } catch (error) {
           final reason = error is SourceFailure
               ? error.message
-              : 'Check the catalog rules.';
+              : 'Couldn’t load books from this source.';
           errors.add('${source.name} · $reason');
         }
       }

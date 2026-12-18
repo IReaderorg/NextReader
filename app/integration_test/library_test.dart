@@ -13,7 +13,6 @@ import 'package:nextreader/features/security/data/device_auth.dart';
 import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
-import 'extension_cases.dart';
 import 'statistics_cases.dart';
 
 void main() {
@@ -45,7 +44,6 @@ void main() {
     },
   );
 
-  extensionTests();
   testWidgets(
     'native PIN hashing and verification work without saving a device credential',
     (tester) async {

@@ -10,29 +10,26 @@ export 'package:nextreader/design/controls.dart' show notify;
 
 String message(Object? error) => switch (error) {
   SourceFailure failure => failure.message,
-  FormatException() => 'Use a valid HTTPS address or a UTF-8 JSON source file.',
-  _ => 'Couldn’t finish this action. Try again or check the source rules.',
+  FormatException() =>
+    'Use a valid public HTTPS repository URL or a compiled .wasm source file.',
+  _ => 'Couldn’t finish this action. Try again or check the source.',
 };
 
 String sourceSubtitle(Source source) => [
   source.base.host,
   source.language,
   'v${source.versionLabel}',
-  if (source.edition?.adult == true) '18+',
+  if (source.adult) '18+',
 ].join(' · ');
 
 /// A page may outlive the authorization that populated it. Check again when
 /// privacy changes, including while a second route covers this one.
-Widget sourceAccess(
-  SourceRegistry registry,
-  ExtensionListing? edition,
-  WidgetBuilder build,
-) {
-  if (edition?.adult != true) return Builder(builder: build);
+Widget sourceAccess(SourceRegistry registry, bool adult, WidgetBuilder build) {
+  if (!adult) return Builder(builder: build);
   return StreamBuilder<void>(
     stream: registry.changes,
     builder: (context, _) =>
-        registry.allows(edition) ? build(context) : const ClosedSource(),
+        registry.allows(adult) ? build(context) : const ClosedSource(),
   );
 }
 

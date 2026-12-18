@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'library_test.dart' as native;
-import 'source_worker_test.dart' as worker;
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -14,5 +13,4 @@ void main() {
     );
   });
   native.main();
-  worker.main();
 }

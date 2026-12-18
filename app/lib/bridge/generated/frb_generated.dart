@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'data/restore.dart';
+import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
@@ -74,7 +75,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1577071908;
+  int get rustContentHash => 38886456;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -372,6 +373,117 @@ abstract class RustLibApi extends BaseApi {
   Future<bool> crateApiVerifyLockSecret({
     required String secret,
     required String verifier,
+  });
+
+  Future<void> crateApiWasmAddRepository({
+    required String dir,
+    required String url,
+  });
+
+  Future<WasmRepoIndex> crateApiWasmFetchRepositoryIndex({required String url});
+
+  Future<WasmSourceInspect> crateApiWasmInspectBytes({
+    required List<int> wasmBytes,
+  });
+
+  Future<WasmInstalledSource> crateApiWasmInstallFromBytes({
+    required String dir,
+    required List<int> wasmBytes,
+    required List<String> approvedOrigins,
+    required List<String> coverOrigins,
+  });
+
+  Future<WasmInstalledSource> crateApiWasmInstallFromUrl({
+    required String dir,
+    required String wasmUrl,
+    required String expectedSha256,
+    required List<String> approvedOrigins,
+    required List<String> coverOrigins,
+    String? repositoryUrl,
+  });
+
+  Future<List<String>> crateApiWasmListRepositories({required String dir});
+
+  Future<List<WasmInstalledSource>> crateApiWasmListSources({
+    required String dir,
+  });
+
+  Future<void> crateApiWasmRemoveRepository({
+    required String dir,
+    required String url,
+  });
+
+  Future<void> crateApiWasmSetSourceEnabled({
+    required String dir,
+    required String sourceId,
+    required bool enabled,
+  });
+
+  Future<WasmBookDetails> crateApiWasmSourceBookDetails({
+    required String dir,
+    required String sourceId,
+    required String bookKey,
+  });
+
+  Future<WasmBookPage> crateApiWasmSourceBookList({
+    required String dir,
+    required String sourceId,
+    required String listingId,
+    required int page,
+  });
+
+  Future<List<WasmChapterPageContent>> crateApiWasmSourceChapterContent({
+    required String dir,
+    required String sourceId,
+    required String chapterKey,
+  });
+
+  Future<WasmChapterPage> crateApiWasmSourceChapters({
+    required String dir,
+    required String sourceId,
+    required String bookKey,
+    int? page,
+  });
+
+  Future<Uint8List> crateApiWasmSourceFetchCover({
+    required String dir,
+    required String sourceId,
+    required String url,
+  });
+
+  Future<List<WasmSettingEntry>> crateApiWasmSourceGetSettings({
+    required String dir,
+    required String sourceId,
+  });
+
+  Future<List<WasmListing>> crateApiWasmSourceListings({
+    required String dir,
+    required String sourceId,
+  });
+
+  Future<void> crateApiWasmSourceMergeCookies({
+    required String dir,
+    required String sourceId,
+    required List<WasmCookie> cookies,
+  });
+
+  Future<WasmBookPage> crateApiWasmSourceSearch({
+    required String dir,
+    required String sourceId,
+    required String query,
+    required int page,
+  });
+
+  Future<void> crateApiWasmSourceSetSetting({
+    required String dir,
+    required String sourceId,
+    required String key,
+    required String value,
+  });
+
+  Future<void> crateApiWasmUninstallSource({
+    required String dir,
+    required String sourceId,
   });
 }
 
@@ -2269,6 +2381,738 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     argNames: ["secret", "verifier"],
   );
 
+  @override
+  Future<void> crateApiWasmAddRepository({
+    required String dir,
+    required String url,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(url, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 55,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmAddRepositoryConstMeta,
+        argValues: [dir, url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmAddRepositoryConstMeta => const TaskConstMeta(
+    debugName: "wasm_add_repository",
+    argNames: ["dir", "url"],
+  );
+
+  @override
+  Future<WasmRepoIndex> crateApiWasmFetchRepositoryIndex({
+    required String url,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(url, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 56,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_repo_index,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmFetchRepositoryIndexConstMeta,
+        argValues: [url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmFetchRepositoryIndexConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_fetch_repository_index",
+        argNames: ["url"],
+      );
+
+  @override
+  Future<WasmSourceInspect> crateApiWasmInspectBytes({
+    required List<int> wasmBytes,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(wasmBytes, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 57,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_source_inspect,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmInspectBytesConstMeta,
+        argValues: [wasmBytes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmInspectBytesConstMeta => const TaskConstMeta(
+    debugName: "wasm_inspect_bytes",
+    argNames: ["wasmBytes"],
+  );
+
+  @override
+  Future<WasmInstalledSource> crateApiWasmInstallFromBytes({
+    required String dir,
+    required List<int> wasmBytes,
+    required List<String> approvedOrigins,
+    required List<String> coverOrigins,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_list_prim_u_8_loose(wasmBytes, serializer);
+          sse_encode_list_String(approvedOrigins, serializer);
+          sse_encode_list_String(coverOrigins, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 58,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_installed_source,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmInstallFromBytesConstMeta,
+        argValues: [dir, wasmBytes, approvedOrigins, coverOrigins],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmInstallFromBytesConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_install_from_bytes",
+        argNames: ["dir", "wasmBytes", "approvedOrigins", "coverOrigins"],
+      );
+
+  @override
+  Future<WasmInstalledSource> crateApiWasmInstallFromUrl({
+    required String dir,
+    required String wasmUrl,
+    required String expectedSha256,
+    required List<String> approvedOrigins,
+    required List<String> coverOrigins,
+    String? repositoryUrl,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(wasmUrl, serializer);
+          sse_encode_String(expectedSha256, serializer);
+          sse_encode_list_String(approvedOrigins, serializer);
+          sse_encode_list_String(coverOrigins, serializer);
+          sse_encode_opt_String(repositoryUrl, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 59,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_installed_source,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmInstallFromUrlConstMeta,
+        argValues: [
+          dir,
+          wasmUrl,
+          expectedSha256,
+          approvedOrigins,
+          coverOrigins,
+          repositoryUrl,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmInstallFromUrlConstMeta => const TaskConstMeta(
+    debugName: "wasm_install_from_url",
+    argNames: [
+      "dir",
+      "wasmUrl",
+      "expectedSha256",
+      "approvedOrigins",
+      "coverOrigins",
+      "repositoryUrl",
+    ],
+  );
+
+  @override
+  Future<List<String>> crateApiWasmListRepositories({required String dir}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 60,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmListRepositoriesConstMeta,
+        argValues: [dir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmListRepositoriesConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_list_repositories",
+        argNames: ["dir"],
+      );
+
+  @override
+  Future<List<WasmInstalledSource>> crateApiWasmListSources({
+    required String dir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 61,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_wasm_installed_source,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmListSourcesConstMeta,
+        argValues: [dir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmListSourcesConstMeta =>
+      const TaskConstMeta(debugName: "wasm_list_sources", argNames: ["dir"]);
+
+  @override
+  Future<void> crateApiWasmRemoveRepository({
+    required String dir,
+    required String url,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(url, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 62,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmRemoveRepositoryConstMeta,
+        argValues: [dir, url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmRemoveRepositoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_remove_repository",
+        argNames: ["dir", "url"],
+      );
+
+  @override
+  Future<void> crateApiWasmSetSourceEnabled({
+    required String dir,
+    required String sourceId,
+    required bool enabled,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_bool(enabled, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 63,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSetSourceEnabledConstMeta,
+        argValues: [dir, sourceId, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSetSourceEnabledConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_set_source_enabled",
+        argNames: ["dir", "sourceId", "enabled"],
+      );
+
+  @override
+  Future<WasmBookDetails> crateApiWasmSourceBookDetails({
+    required String dir,
+    required String sourceId,
+    required String bookKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(bookKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 64,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_book_details,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceBookDetailsConstMeta,
+        argValues: [dir, sourceId, bookKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceBookDetailsConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_book_details",
+        argNames: ["dir", "sourceId", "bookKey"],
+      );
+
+  @override
+  Future<WasmBookPage> crateApiWasmSourceBookList({
+    required String dir,
+    required String sourceId,
+    required String listingId,
+    required int page,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(listingId, serializer);
+          sse_encode_u_32(page, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 65,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_book_page,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceBookListConstMeta,
+        argValues: [dir, sourceId, listingId, page],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceBookListConstMeta => const TaskConstMeta(
+    debugName: "wasm_source_book_list",
+    argNames: ["dir", "sourceId", "listingId", "page"],
+  );
+
+  @override
+  Future<List<WasmChapterPageContent>> crateApiWasmSourceChapterContent({
+    required String dir,
+    required String sourceId,
+    required String chapterKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(chapterKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 66,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_wasm_chapter_page_content,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceChapterContentConstMeta,
+        argValues: [dir, sourceId, chapterKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceChapterContentConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_chapter_content",
+        argNames: ["dir", "sourceId", "chapterKey"],
+      );
+
+  @override
+  Future<WasmChapterPage> crateApiWasmSourceChapters({
+    required String dir,
+    required String sourceId,
+    required String bookKey,
+    int? page,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(bookKey, serializer);
+          sse_encode_opt_box_autoadd_u_32(page, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 67,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_chapter_page,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceChaptersConstMeta,
+        argValues: [dir, sourceId, bookKey, page],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceChaptersConstMeta => const TaskConstMeta(
+    debugName: "wasm_source_chapters",
+    argNames: ["dir", "sourceId", "bookKey", "page"],
+  );
+
+  @override
+  Future<Uint8List> crateApiWasmSourceFetchCover({
+    required String dir,
+    required String sourceId,
+    required String url,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(url, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 68,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceFetchCoverConstMeta,
+        argValues: [dir, sourceId, url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceFetchCoverConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_fetch_cover",
+        argNames: ["dir", "sourceId", "url"],
+      );
+
+  @override
+  Future<List<WasmSettingEntry>> crateApiWasmSourceGetSettings({
+    required String dir,
+    required String sourceId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 69,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_wasm_setting_entry,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceGetSettingsConstMeta,
+        argValues: [dir, sourceId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceGetSettingsConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_get_settings",
+        argNames: ["dir", "sourceId"],
+      );
+
+  @override
+  Future<List<WasmListing>> crateApiWasmSourceListings({
+    required String dir,
+    required String sourceId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 70,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_wasm_listing,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceListingsConstMeta,
+        argValues: [dir, sourceId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceListingsConstMeta => const TaskConstMeta(
+    debugName: "wasm_source_listings",
+    argNames: ["dir", "sourceId"],
+  );
+
+  @override
+  Future<void> crateApiWasmSourceMergeCookies({
+    required String dir,
+    required String sourceId,
+    required List<WasmCookie> cookies,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_list_wasm_cookie(cookies, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 71,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceMergeCookiesConstMeta,
+        argValues: [dir, sourceId, cookies],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceMergeCookiesConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_merge_cookies",
+        argNames: ["dir", "sourceId", "cookies"],
+      );
+
+  @override
+  Future<WasmBookPage> crateApiWasmSourceSearch({
+    required String dir,
+    required String sourceId,
+    required String query,
+    required int page,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(query, serializer);
+          sse_encode_u_32(page, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 72,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_book_page,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceSearchConstMeta,
+        argValues: [dir, sourceId, query, page],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceSearchConstMeta => const TaskConstMeta(
+    debugName: "wasm_source_search",
+    argNames: ["dir", "sourceId", "query", "page"],
+  );
+
+  @override
+  Future<void> crateApiWasmSourceSetSetting({
+    required String dir,
+    required String sourceId,
+    required String key,
+    required String value,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(key, serializer);
+          sse_encode_String(value, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 73,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceSetSettingConstMeta,
+        argValues: [dir, sourceId, key, value],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceSetSettingConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_set_setting",
+        argNames: ["dir", "sourceId", "key", "value"],
+      );
+
+  @override
+  Future<void> crateApiWasmUninstallSource({
+    required String dir,
+    required String sourceId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 74,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmUninstallSourceConstMeta,
+        argValues: [dir, sourceId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmUninstallSourceConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_uninstall_source",
+        argNames: ["dir", "sourceId"],
+      );
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -2345,6 +3189,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool dco_decode_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
   }
 
   @protected
@@ -2428,9 +3284,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
   }
 
   @protected
@@ -2571,6 +3439,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<WasmBookItem> dco_decode_list_wasm_book_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_wasm_book_item).toList();
+  }
+
+  @protected
+  List<WasmChapterItem> dco_decode_list_wasm_chapter_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_wasm_chapter_item).toList();
+  }
+
+  @protected
+  List<WasmChapterPageContent> dco_decode_list_wasm_chapter_page_content(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_wasm_chapter_page_content)
+        .toList();
+  }
+
+  @protected
+  List<WasmCookie> dco_decode_list_wasm_cookie(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_wasm_cookie).toList();
+  }
+
+  @protected
+  List<WasmInstalledSource> dco_decode_list_wasm_installed_source(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_wasm_installed_source)
+        .toList();
+  }
+
+  @protected
+  List<WasmListing> dco_decode_list_wasm_listing(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_wasm_listing).toList();
+  }
+
+  @protected
+  List<WasmRepoEntry> dco_decode_list_wasm_repo_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_wasm_repo_entry).toList();
+  }
+
+  @protected
+  List<WasmSettingEntry> dco_decode_list_wasm_setting_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_wasm_setting_entry).toList();
+  }
+
+  @protected
   MigrationChoice dco_decode_migration_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2653,6 +3575,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_f_32(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
   }
 
   @protected
@@ -2840,6 +3774,205 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WasmBookDetails dco_decode_wasm_book_details(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return WasmBookDetails(
+      key: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      author: dco_decode_opt_String(arr[2]),
+      description: dco_decode_opt_String(arr[3]),
+      coverUrl: dco_decode_opt_String(arr[4]),
+      status: dco_decode_opt_String(arr[5]),
+      genres: dco_decode_list_String(arr[6]),
+    );
+  }
+
+  @protected
+  WasmBookItem dco_decode_wasm_book_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return WasmBookItem(
+      key: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      author: dco_decode_opt_String(arr[2]),
+      coverUrl: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
+  WasmBookPage dco_decode_wasm_book_page(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WasmBookPage(
+      books: dco_decode_list_wasm_book_item(arr[0]),
+      hasNextPage: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
+  WasmChapterItem dco_decode_wasm_chapter_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return WasmChapterItem(
+      key: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      number: dco_decode_opt_box_autoadd_f_32(arr[2]),
+      dateUpload: dco_decode_opt_box_autoadd_i_64(arr[3]),
+    );
+  }
+
+  @protected
+  WasmChapterPage dco_decode_wasm_chapter_page(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WasmChapterPage(
+      chapters: dco_decode_list_wasm_chapter_item(arr[0]),
+      hasNextPage: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
+  WasmChapterPageContent dco_decode_wasm_chapter_page_content(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return WasmChapterPageContent(
+      kind: dco_decode_String(arr[0]),
+      text: dco_decode_opt_String(arr[1]),
+      html: dco_decode_opt_String(arr[2]),
+      url: dco_decode_opt_String(arr[3]),
+      alt: dco_decode_opt_String(arr[4]),
+    );
+  }
+
+  @protected
+  WasmCookie dco_decode_wasm_cookie(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return WasmCookie(
+      name: dco_decode_String(arr[0]),
+      value: dco_decode_String(arr[1]),
+      domain: dco_decode_String(arr[2]),
+      path: dco_decode_String(arr[3]),
+      secure: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
+  WasmInstalledSource dco_decode_wasm_installed_source(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return WasmInstalledSource(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      lang: dco_decode_String(arr[2]),
+      version: dco_decode_u_32(arr[3]),
+      abi: dco_decode_u_32(arr[4]),
+      nsfw: dco_decode_bool(arr[5]),
+      enabled: dco_decode_bool(arr[6]),
+      sha256: dco_decode_String(arr[7]),
+      approvedOrigins: dco_decode_list_String(arr[8]),
+      coverOrigins: dco_decode_list_String(arr[9]),
+      repositoryUrl: dco_decode_opt_String(arr[10]),
+      description: dco_decode_String(arr[11]),
+    );
+  }
+
+  @protected
+  WasmListing dco_decode_wasm_listing(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WasmListing(
+      id: dco_decode_String(arr[0]),
+      label: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  WasmRepoEntry dco_decode_wasm_repo_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return WasmRepoEntry(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      lang: dco_decode_String(arr[2]),
+      version: dco_decode_u_32(arr[3]),
+      abi: dco_decode_u_32(arr[4]),
+      nsfw: dco_decode_bool(arr[5]),
+      origins: dco_decode_list_String(arr[6]),
+      coverOrigins: dco_decode_list_String(arr[7]),
+      wasmUrl: dco_decode_String(arr[8]),
+      sha256: dco_decode_String(arr[9]),
+      iconUrl: dco_decode_opt_String(arr[10]),
+      description: dco_decode_String(arr[11]),
+    );
+  }
+
+  @protected
+  WasmRepoIndex dco_decode_wasm_repo_index(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return WasmRepoIndex(
+      repoVersion: dco_decode_u_32(arr[0]),
+      name: dco_decode_String(arr[1]),
+      sources: dco_decode_list_wasm_repo_entry(arr[2]),
+    );
+  }
+
+  @protected
+  WasmSettingEntry dco_decode_wasm_setting_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WasmSettingEntry(
+      key: dco_decode_String(arr[0]),
+      value: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  WasmSourceInspect dco_decode_wasm_source_inspect(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return WasmSourceInspect(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      lang: dco_decode_String(arr[2]),
+      version: dco_decode_u_32(arr[3]),
+      nsfw: dco_decode_bool(arr[4]),
+      baseUrls: dco_decode_list_String(arr[5]),
+      supportsLatest: dco_decode_bool(arr[6]),
+      description: dco_decode_String(arr[7]),
+      sha256: dco_decode_String(arr[8]),
+    );
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -2936,6 +4069,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_f_32(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
   LinkedDetails sse_decode_box_autoadd_linked_details(
     SseDeserializer deserializer,
   ) {
@@ -3021,9 +4166,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
   }
 
   @protected
@@ -3247,6 +4404,114 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<WasmBookItem> sse_decode_list_wasm_book_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmBookItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_book_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmChapterItem> sse_decode_list_wasm_chapter_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmChapterItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_chapter_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmChapterPageContent> sse_decode_list_wasm_chapter_page_content(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmChapterPageContent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_chapter_page_content(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmCookie> sse_decode_list_wasm_cookie(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmCookie>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_cookie(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmInstalledSource> sse_decode_list_wasm_installed_source(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmInstalledSource>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_installed_source(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmListing> sse_decode_list_wasm_listing(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmListing>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_listing(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmRepoEntry> sse_decode_list_wasm_repo_entry(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmRepoEntry>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_repo_entry(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WasmSettingEntry> sse_decode_list_wasm_setting_entry(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WasmSettingEntry>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wasm_setting_entry(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   MigrationChoice sse_decode_migration_choice(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_index = sse_decode_u_32(deserializer);
@@ -3341,6 +4606,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bool(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_f_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
     } else {
       return null;
     }
@@ -3595,6 +4882,232 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WasmBookDetails sse_decode_wasm_book_details(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_author = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_opt_String(deserializer);
+    var var_coverUrl = sse_decode_opt_String(deserializer);
+    var var_status = sse_decode_opt_String(deserializer);
+    var var_genres = sse_decode_list_String(deserializer);
+    return WasmBookDetails(
+      key: var_key,
+      title: var_title,
+      author: var_author,
+      description: var_description,
+      coverUrl: var_coverUrl,
+      status: var_status,
+      genres: var_genres,
+    );
+  }
+
+  @protected
+  WasmBookItem sse_decode_wasm_book_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_author = sse_decode_opt_String(deserializer);
+    var var_coverUrl = sse_decode_opt_String(deserializer);
+    return WasmBookItem(
+      key: var_key,
+      title: var_title,
+      author: var_author,
+      coverUrl: var_coverUrl,
+    );
+  }
+
+  @protected
+  WasmBookPage sse_decode_wasm_book_page(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_books = sse_decode_list_wasm_book_item(deserializer);
+    var var_hasNextPage = sse_decode_bool(deserializer);
+    return WasmBookPage(books: var_books, hasNextPage: var_hasNextPage);
+  }
+
+  @protected
+  WasmChapterItem sse_decode_wasm_chapter_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_number = sse_decode_opt_box_autoadd_f_32(deserializer);
+    var var_dateUpload = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return WasmChapterItem(
+      key: var_key,
+      title: var_title,
+      number: var_number,
+      dateUpload: var_dateUpload,
+    );
+  }
+
+  @protected
+  WasmChapterPage sse_decode_wasm_chapter_page(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_chapters = sse_decode_list_wasm_chapter_item(deserializer);
+    var var_hasNextPage = sse_decode_bool(deserializer);
+    return WasmChapterPage(
+      chapters: var_chapters,
+      hasNextPage: var_hasNextPage,
+    );
+  }
+
+  @protected
+  WasmChapterPageContent sse_decode_wasm_chapter_page_content(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_String(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_html = sse_decode_opt_String(deserializer);
+    var var_url = sse_decode_opt_String(deserializer);
+    var var_alt = sse_decode_opt_String(deserializer);
+    return WasmChapterPageContent(
+      kind: var_kind,
+      text: var_text,
+      html: var_html,
+      url: var_url,
+      alt: var_alt,
+    );
+  }
+
+  @protected
+  WasmCookie sse_decode_wasm_cookie(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    var var_domain = sse_decode_String(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    var var_secure = sse_decode_bool(deserializer);
+    return WasmCookie(
+      name: var_name,
+      value: var_value,
+      domain: var_domain,
+      path: var_path,
+      secure: var_secure,
+    );
+  }
+
+  @protected
+  WasmInstalledSource sse_decode_wasm_installed_source(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_lang = sse_decode_String(deserializer);
+    var var_version = sse_decode_u_32(deserializer);
+    var var_abi = sse_decode_u_32(deserializer);
+    var var_nsfw = sse_decode_bool(deserializer);
+    var var_enabled = sse_decode_bool(deserializer);
+    var var_sha256 = sse_decode_String(deserializer);
+    var var_approvedOrigins = sse_decode_list_String(deserializer);
+    var var_coverOrigins = sse_decode_list_String(deserializer);
+    var var_repositoryUrl = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    return WasmInstalledSource(
+      id: var_id,
+      name: var_name,
+      lang: var_lang,
+      version: var_version,
+      abi: var_abi,
+      nsfw: var_nsfw,
+      enabled: var_enabled,
+      sha256: var_sha256,
+      approvedOrigins: var_approvedOrigins,
+      coverOrigins: var_coverOrigins,
+      repositoryUrl: var_repositoryUrl,
+      description: var_description,
+    );
+  }
+
+  @protected
+  WasmListing sse_decode_wasm_listing(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    return WasmListing(id: var_id, label: var_label);
+  }
+
+  @protected
+  WasmRepoEntry sse_decode_wasm_repo_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_lang = sse_decode_String(deserializer);
+    var var_version = sse_decode_u_32(deserializer);
+    var var_abi = sse_decode_u_32(deserializer);
+    var var_nsfw = sse_decode_bool(deserializer);
+    var var_origins = sse_decode_list_String(deserializer);
+    var var_coverOrigins = sse_decode_list_String(deserializer);
+    var var_wasmUrl = sse_decode_String(deserializer);
+    var var_sha256 = sse_decode_String(deserializer);
+    var var_iconUrl = sse_decode_opt_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    return WasmRepoEntry(
+      id: var_id,
+      name: var_name,
+      lang: var_lang,
+      version: var_version,
+      abi: var_abi,
+      nsfw: var_nsfw,
+      origins: var_origins,
+      coverOrigins: var_coverOrigins,
+      wasmUrl: var_wasmUrl,
+      sha256: var_sha256,
+      iconUrl: var_iconUrl,
+      description: var_description,
+    );
+  }
+
+  @protected
+  WasmRepoIndex sse_decode_wasm_repo_index(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_repoVersion = sse_decode_u_32(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_sources = sse_decode_list_wasm_repo_entry(deserializer);
+    return WasmRepoIndex(
+      repoVersion: var_repoVersion,
+      name: var_name,
+      sources: var_sources,
+    );
+  }
+
+  @protected
+  WasmSettingEntry sse_decode_wasm_setting_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    return WasmSettingEntry(key: var_key, value: var_value);
+  }
+
+  @protected
+  WasmSourceInspect sse_decode_wasm_source_inspect(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_lang = sse_decode_String(deserializer);
+    var var_version = sse_decode_u_32(deserializer);
+    var var_nsfw = sse_decode_bool(deserializer);
+    var var_baseUrls = sse_decode_list_String(deserializer);
+    var var_supportsLatest = sse_decode_bool(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    var var_sha256 = sse_decode_String(deserializer);
+    return WasmSourceInspect(
+      id: var_id,
+      name: var_name,
+      lang: var_lang,
+      version: var_version,
+      nsfw: var_nsfw,
+      baseUrls: var_baseUrls,
+      supportsLatest: var_supportsLatest,
+      description: var_description,
+      sha256: var_sha256,
+    );
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
@@ -3667,6 +5180,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
   }
 
   @protected
@@ -3753,9 +5281,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
   }
 
   @protected
@@ -3961,6 +5501,102 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_wasm_book_item(
+    List<WasmBookItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_book_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_chapter_item(
+    List<WasmChapterItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_chapter_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_chapter_page_content(
+    List<WasmChapterPageContent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_chapter_page_content(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_cookie(
+    List<WasmCookie> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_cookie(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_installed_source(
+    List<WasmInstalledSource> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_installed_source(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_listing(
+    List<WasmListing> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_listing(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_repo_entry(
+    List<WasmRepoEntry> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_repo_entry(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wasm_setting_entry(
+    List<WasmSettingEntry> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wasm_setting_entry(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_migration_choice(
     MigrationChoice self,
     SseSerializer serializer,
@@ -4034,6 +5670,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bool(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_f_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
     }
   }
 
@@ -4219,6 +5878,167 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_wasm_book_details(
+    WasmBookDetails self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_opt_String(self.author, serializer);
+    sse_encode_opt_String(self.description, serializer);
+    sse_encode_opt_String(self.coverUrl, serializer);
+    sse_encode_opt_String(self.status, serializer);
+    sse_encode_list_String(self.genres, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_book_item(WasmBookItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_opt_String(self.author, serializer);
+    sse_encode_opt_String(self.coverUrl, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_book_page(WasmBookPage self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_wasm_book_item(self.books, serializer);
+    sse_encode_bool(self.hasNextPage, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_chapter_item(
+    WasmChapterItem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_opt_box_autoadd_f_32(self.number, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.dateUpload, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_chapter_page(
+    WasmChapterPage self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_wasm_chapter_item(self.chapters, serializer);
+    sse_encode_bool(self.hasNextPage, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_chapter_page_content(
+    WasmChapterPageContent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_String(self.html, serializer);
+    sse_encode_opt_String(self.url, serializer);
+    sse_encode_opt_String(self.alt, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_cookie(WasmCookie self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.value, serializer);
+    sse_encode_String(self.domain, serializer);
+    sse_encode_String(self.path, serializer);
+    sse_encode_bool(self.secure, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_installed_source(
+    WasmInstalledSource self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.lang, serializer);
+    sse_encode_u_32(self.version, serializer);
+    sse_encode_u_32(self.abi, serializer);
+    sse_encode_bool(self.nsfw, serializer);
+    sse_encode_bool(self.enabled, serializer);
+    sse_encode_String(self.sha256, serializer);
+    sse_encode_list_String(self.approvedOrigins, serializer);
+    sse_encode_list_String(self.coverOrigins, serializer);
+    sse_encode_opt_String(self.repositoryUrl, serializer);
+    sse_encode_String(self.description, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_listing(WasmListing self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.label, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_repo_entry(
+    WasmRepoEntry self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.lang, serializer);
+    sse_encode_u_32(self.version, serializer);
+    sse_encode_u_32(self.abi, serializer);
+    sse_encode_bool(self.nsfw, serializer);
+    sse_encode_list_String(self.origins, serializer);
+    sse_encode_list_String(self.coverOrigins, serializer);
+    sse_encode_String(self.wasmUrl, serializer);
+    sse_encode_String(self.sha256, serializer);
+    sse_encode_opt_String(self.iconUrl, serializer);
+    sse_encode_String(self.description, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_repo_index(
+    WasmRepoIndex self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.repoVersion, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_list_wasm_repo_entry(self.sources, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_setting_entry(
+    WasmSettingEntry self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.value, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_source_inspect(
+    WasmSourceInspect self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.lang, serializer);
+    sse_encode_u_32(self.version, serializer);
+    sse_encode_bool(self.nsfw, serializer);
+    sse_encode_list_String(self.baseUrls, serializer);
+    sse_encode_bool(self.supportsLatest, serializer);
+    sse_encode_String(self.description, serializer);
+    sse_encode_String(self.sha256, serializer);
   }
 
   @protected

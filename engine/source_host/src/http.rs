@@ -1,0 +1,360 @@
+use crate::cookies::CookieJar;
+use crate::policy::NetworkPolicy;
+use encoding_rs::Encoding;
+use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::sync::Arc;
+use std::time::Duration;
+use url::Url;
+
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+pub const DEFAULT_MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
+pub const DEFAULT_MAX_REDIRECTS: usize = 5;
+pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+#[derive(Debug, Clone)]
+pub struct RawHttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// Low-level single-hop HTTP transport (redirects are handled by `HttpBroker` so every
+/// hop is validated against `NetworkPolicy` and `CookieJar`).
+pub trait HttpTransport: Send + Sync {
+    fn send_once(
+        &self,
+        url: &Url,
+        method: &str,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<RawHttpResponse, String>;
+}
+
+/// Pure-Rust `ureq` transport using `rustls` (ring) + gzip/brotli + bounded streaming read.
+pub struct UreqTransport {
+    agent: ureq::Agent,
+}
+
+impl Default for UreqTransport {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl UreqTransport {
+    pub fn new() -> Self {
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(provider)
+            .build();
+        let config = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .user_agent(DEFAULT_USER_AGENT)
+            .build();
+        Self {
+            agent: config.into(),
+        }
+    }
+}
+
+impl HttpTransport for UreqTransport {
+    fn send_once(
+        &self,
+        url: &Url,
+        method: &str,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<RawHttpResponse, String> {
+        let mut resp = match method.to_ascii_uppercase().as_str() {
+            "GET" => {
+                let mut req = self
+                    .agent
+                    .get(url.as_str())
+                    .config()
+                    .timeout_global(Some(timeout))
+                    .build();
+                for (k, v) in headers {
+                    req = req.header(k, v);
+                }
+                req.call().map_err(|e| format!("HTTP GET failed: {e}"))?
+            }
+            "POST" => {
+                let mut req = self
+                    .agent
+                    .post(url.as_str())
+                    .config()
+                    .timeout_global(Some(timeout))
+                    .build();
+                for (k, v) in headers {
+                    req = req.header(k, v);
+                }
+                req.send(body.unwrap_or(&[]))
+                    .map_err(|e| format!("HTTP POST failed: {e}"))?
+            }
+            "PUT" => {
+                let mut req = self
+                    .agent
+                    .put(url.as_str())
+                    .config()
+                    .timeout_global(Some(timeout))
+                    .build();
+                for (k, v) in headers {
+                    req = req.header(k, v);
+                }
+                req.send(body.unwrap_or(&[]))
+                    .map_err(|e| format!("HTTP PUT failed: {e}"))?
+            }
+            "HEAD" => {
+                let mut req = self
+                    .agent
+                    .head(url.as_str())
+                    .config()
+                    .timeout_global(Some(timeout))
+                    .build();
+                for (k, v) in headers {
+                    req = req.header(k, v);
+                }
+                req.call().map_err(|e| format!("HTTP HEAD failed: {e}"))?
+            }
+            other => return Err(format!("unsupported HTTP method '{other}'")),
+        };
+
+        let status = resp.status().as_u16();
+        let mut resp_headers = Vec::new();
+        for (name, value) in resp.headers() {
+            if let Ok(val) = value.to_str() {
+                resp_headers.push((name.as_str().to_ascii_lowercase(), val.to_string()));
+            }
+        }
+
+        let mut body_bytes = Vec::new();
+        let reader = resp.body_mut().as_reader();
+        let limit = max_bytes.saturating_add(1) as u64;
+        reader
+            .take(limit)
+            .read_to_end(&mut body_bytes)
+            .map_err(|e| format!("failed reading HTTP body: {e}"))?;
+        if body_bytes.len() > max_bytes {
+            return Err(format!("response exceeded {max_bytes}-byte limit"));
+        }
+
+        Ok(RawHttpResponse {
+            status,
+            headers: resp_headers,
+            body: body_bytes,
+        })
+    }
+}
+
+/// High-level HTTP broker enforcing `NetworkPolicy`, hop-by-hop redirects,
+/// per-source isolated cookies, charset decoding, and external CDN cover validation.
+pub struct HttpBroker<'a> {
+    transport: &'a dyn HttpTransport,
+    policy: &'a NetworkPolicy,
+    cookies: &'a mut CookieJar,
+    timeout: Duration,
+    max_bytes: usize,
+    max_redirects: usize,
+}
+
+impl<'a> HttpBroker<'a> {
+    pub fn new(
+        transport: &'a dyn HttpTransport,
+        policy: &'a NetworkPolicy,
+        cookies: &'a mut CookieJar,
+    ) -> Self {
+        Self {
+            transport,
+            policy,
+            cookies,
+            timeout: Duration::from_secs(20),
+            max_bytes: DEFAULT_MAX_RESPONSE_BYTES,
+            max_redirects: DEFAULT_MAX_REDIRECTS,
+        }
+    }
+
+    pub fn with_limits(
+        mut self,
+        timeout: Duration,
+        max_bytes: usize,
+        max_redirects: usize,
+    ) -> Self {
+        self.timeout = timeout;
+        self.max_bytes = max_bytes;
+        self.max_redirects = max_redirects;
+        self
+    }
+
+    pub fn execute(&mut self, req: &HostHttpRequest) -> Result<HostHttpResponse, String> {
+        let mut current_url = self.policy.validate_request_url(&req.url, false)?;
+        let mut current_method = req.method.to_ascii_uppercase();
+        let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
+
+        for hop in 0..=self.max_redirects {
+            let mut out_headers: Vec<(String, String)> = Vec::new();
+            let mut has_ua = false;
+            for (k, v) in &req.headers {
+                let lower = k.to_ascii_lowercase();
+                if lower == "host" || lower == "content-length" || lower == "cookie" {
+                    continue;
+                }
+                if lower == "user-agent" {
+                    has_ua = true;
+                }
+                out_headers.push((k.clone(), v.clone()));
+            }
+            if !has_ua {
+                out_headers.push(("User-Agent".into(), DEFAULT_USER_AGENT.into()));
+            }
+            if req.use_cookies
+                && let Some(cookie_hdr) = self.cookies.cookie_header(&current_url)
+            {
+                out_headers.push(("Cookie".into(), cookie_hdr));
+            }
+
+            let raw = self.transport.send_once(
+                &current_url,
+                &current_method,
+                &out_headers,
+                current_body.as_deref(),
+                self.timeout,
+                self.max_bytes,
+            )?;
+
+            if req.use_cookies {
+                for (name, val) in &raw.headers {
+                    if name == "set-cookie" {
+                        self.cookies.store_set_cookie(val, &current_url);
+                    }
+                }
+            }
+
+            if req.allow_redirects && matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
+                if hop == self.max_redirects {
+                    return Err(format!("exceeded redirect limit ({})", self.max_redirects));
+                }
+                let location = raw
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k == "location")
+                    .map(|(_, v)| v.as_str())
+                    .ok_or_else(|| "redirect response missing Location header".to_string())?;
+                let next = current_url
+                    .join(location)
+                    .map_err(|e| format!("invalid redirect target: {e}"))?;
+                // Validate EVERY hop against SSRF + approved origins.
+                current_url = self.policy.validate_request_url(next.as_str(), false)?;
+                if matches!(raw.status, 301..=303) && current_method == "POST" {
+                    current_method = "GET".into();
+                    current_body = None;
+                }
+                continue;
+            }
+
+            let content_type = raw
+                .headers
+                .iter()
+                .find(|(k, _)| k == "content-type")
+                .map(|(_, v)| v.as_str());
+            let decoded = decode_text(&raw.body, content_type);
+
+            let mut map = BTreeMap::new();
+            for (k, v) in raw.headers {
+                if k != "set-cookie" {
+                    map.insert(k, v);
+                }
+            }
+
+            return Ok(HostHttpResponse {
+                status: raw.status,
+                final_url: current_url.to_string(),
+                headers: map,
+                body: decoded,
+            });
+        }
+
+        Err("redirect loop terminated unexpectedly".into())
+    }
+
+    /// Fetches a cover image from an approved origin or approved CDN cover origin
+    /// and validates image magic bytes before returning.
+    pub fn fetch_cover(&mut self, url: &str) -> Result<Vec<u8>, String> {
+        let mut current = self.policy.validate_request_url(url, true)?;
+        for hop in 0..=self.max_redirects {
+            let mut headers = vec![("User-Agent".into(), DEFAULT_USER_AGENT.into())];
+            if let Some(cookie_hdr) = self.cookies.cookie_header(&current) {
+                headers.push(("Cookie".into(), cookie_hdr));
+            }
+            let raw = self.transport.send_once(
+                &current,
+                "GET",
+                &headers,
+                None,
+                self.timeout,
+                DEFAULT_MAX_COVER_BYTES,
+            )?;
+            if matches!(raw.status, 301 | 302 | 303 | 307 | 308) {
+                if hop == self.max_redirects {
+                    return Err("cover redirect limit exceeded".into());
+                }
+                let loc = raw
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k == "location")
+                    .map(|(_, v)| v.as_str())
+                    .ok_or_else(|| "cover redirect missing Location".to_string())?;
+                let next = current
+                    .join(loc)
+                    .map_err(|e| format!("invalid cover redirect: {e}"))?;
+                current = self.policy.validate_request_url(next.as_str(), true)?;
+                continue;
+            }
+            if raw.status < 200 || raw.status >= 300 {
+                return Err(format!("cover request failed with HTTP {}", raw.status));
+            }
+            if !is_supported_image(&raw.body) {
+                return Err(
+                    "cover payload is not a supported JPEG, PNG, GIF, or WebP image".into(),
+                );
+            }
+            return Ok(raw.body);
+        }
+        Err("cover redirect loop terminated unexpectedly".into())
+    }
+}
+
+fn decode_text(bytes: &[u8], content_type: Option<&str>) -> String {
+    if let Some(ct) = content_type {
+        for part in ct.split(';').skip(1) {
+            let trimmed = part.trim();
+            if let Some((k, v)) = trimmed.split_once('=')
+                && k.trim().eq_ignore_ascii_case("charset")
+            {
+                let label = v.trim().trim_matches('"');
+                if let Some(enc) = Encoding::for_label(label.as_bytes()) {
+                    let (cow, _, _) = enc.decode(bytes);
+                    return cow.into_owned();
+                }
+            }
+        }
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn is_supported_image(bytes: &[u8]) -> bool {
+    let is_jpeg = bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+    let is_png = bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
+    let is_webp = bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP";
+    is_jpeg || is_png || is_gif || is_webp
+}

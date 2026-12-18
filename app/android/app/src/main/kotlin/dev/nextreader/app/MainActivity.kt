@@ -4,7 +4,6 @@ import android.content.Intent
 import android.view.KeyEvent
 import android.view.WindowManager
 import dev.nextreader.app.storage.BackupFolders
-import dev.nextreader.app.extensions.SourceWorkerChannel
 import dev.nextreader.app.speech.SpeechPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,7 +13,6 @@ class MainActivity : FlutterFragmentActivity() {
     private var display: MethodChannel? = null
     private var folders: BackupFolders? = null
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
-    private var sourceWorker: SourceWorkerChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -44,8 +42,6 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         }
-        sourceWorker?.close()
-        sourceWorker = SourceWorkerChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     @Deprecated("Flutter activity result dispatch")
@@ -75,8 +71,6 @@ class MainActivity : FlutterFragmentActivity() {
         readerKeys.enabled = false
         folders?.close()
         folders = null
-        sourceWorker?.close()
-        sourceWorker = null
         display?.setMethodCallHandler(null)
         display = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

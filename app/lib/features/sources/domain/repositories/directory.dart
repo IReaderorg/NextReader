@@ -1,9 +1,10 @@
 import '../source.dart';
 
-typedef RepositoryPreview = ({SourceBatch batch, Uri? origin});
-typedef RepositoryReport = ({RepositoryPin pin, SourceBatch batch});
+typedef RepositoryPreview = ({WasmRepoIndex index, Uri origin});
+typedef RepositoryReport = ({RepositoryPin pin, WasmRepoIndex index});
 
-/// A pin approves one index URL. It never confers permission to run a script.
+/// A pin approves one external HTTPS `index.json` URL.
+/// Zero repositories are preinstalled in NextReader.
 final class RepositoryPin {
   RepositoryPin({
     required String name,
@@ -20,7 +21,7 @@ final class RepositoryPin {
       throw const SourceFailure('Enter a name of up to 80 characters.');
     }
     if ((checkedAt == null) != (count == null) ||
-        count != null && (count! < 1 || count! > 500)) {
+        count != null && (count! < 0 || count! > 500)) {
       throw const SourceFailure('Couldn’t read the last repository check.');
     }
   }
@@ -42,9 +43,7 @@ final class RepositoryPin {
     try {
       final uri = sourceUrl(input);
       if (uri.host.length > 253 ||
-          uri.host.split('.').any((s) => s.length > 63 || s.endsWith('-')) ||
-          uri.host.endsWith('.onion') ||
-          uri.host.endsWith('.home.arpa')) {
+          uri.host.split('.').any((s) => s.length > 63 || s.endsWith('-'))) {
         throw problem;
       }
       return uri;
@@ -68,12 +67,10 @@ abstract interface class RepositoryStore {
   Future<void> save(List<RepositoryPin> next);
 }
 
-/// Mutation is copy-on-write. Object identity identifies this generation of
-/// a pin, so reordering is safe and deleting then re-adding a URL revokes it.
 final class RepositoryDirectory {
-  RepositoryDirectory(this._store, {required this.preview});
+  RepositoryDirectory(this._store, {required this.fetchIndex});
   final RepositoryStore _store;
-  final Future<RepositoryPreview> Function(String) preview;
+  final Future<WasmRepoIndex> Function(Uri) fetchIndex;
   static const maxPins = 64;
   List<RepositoryPin> _pins = const [];
   List<RepositoryPin> get pins => _pins;
@@ -170,16 +167,13 @@ final class RepositoryDirectory {
       );
     }
     try {
-      final result = await preview(pin.url.toString());
-      if (result.origin != pin.url || !active(pin)) {
+      final index = await fetchIndex(pin.url);
+      if (!active(pin)) {
         throw const SourceFailure('The repository changed. Open it again.');
       }
-      final batch = result.batch;
-      final updated = pin._change(
-        count: batch.sources.length + batch.extensions.length,
-      );
+      final updated = pin._change(count: index.sources.length);
       await _replace(pin, updated);
-      return (pin: updated, batch: batch);
+      return (pin: updated, index: index);
     } finally {
       _pending.remove(pin);
     }

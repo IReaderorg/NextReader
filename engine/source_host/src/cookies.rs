@@ -1,0 +1,170 @@
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+/// Per-source isolated cookie entry. Cookies never cross source boundaries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredCookie {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct CookieJar {
+    cookies: Vec<StoredCookie>,
+}
+
+const MAX_COOKIES_PER_SOURCE: usize = 128;
+
+impl CookieJar {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cookies.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.cookies.clear();
+    }
+
+    pub fn insert(&mut self, cookie: StoredCookie) {
+        if cookie.name.is_empty() || cookie.domain.is_empty() {
+            return;
+        }
+        if let Some(existing) = self.cookies.iter_mut().find(|c| {
+            c.name == cookie.name
+                && c.domain.eq_ignore_ascii_case(&cookie.domain)
+                && c.path == cookie.path
+        }) {
+            existing.value = cookie.value;
+            existing.secure = cookie.secure;
+            return;
+        }
+        if self.cookies.len() >= MAX_COOKIES_PER_SOURCE {
+            self.cookies.remove(0);
+        }
+        self.cookies.push(cookie);
+    }
+
+    pub fn store_set_cookie(&mut self, header: &str, request_url: &Url) {
+        let Some(host) = request_url.host_str() else {
+            return;
+        };
+        let mut parts = header.split(';');
+        let Some(pair) = parts.next() else {
+            return;
+        };
+        let Some((raw_name, raw_value)) = pair.split_once('=') else {
+            return;
+        };
+        let name = raw_name.trim();
+        let value = raw_value.trim();
+        if name.is_empty() {
+            return;
+        }
+
+        let mut domain = host.to_ascii_lowercase();
+        let mut path = "/".to_string();
+        let mut secure = false;
+        let mut remove = false;
+
+        for attr in parts {
+            let trimmed = attr.trim();
+            if trimmed.eq_ignore_ascii_case("secure") {
+                secure = true;
+                continue;
+            }
+            if let Some((k, v)) = trimmed.split_once('=') {
+                let key = k.trim();
+                let val = v.trim();
+                if key.eq_ignore_ascii_case("domain") {
+                    let candidate = val.trim_start_matches('.').to_ascii_lowercase();
+                    // Only accept domain attributes that match or are a parent of the request host.
+                    if host_matches_domain(&host.to_ascii_lowercase(), &candidate) {
+                        domain = candidate;
+                    }
+                } else if key.eq_ignore_ascii_case("path") && val.starts_with('/') {
+                    path = val.to_string();
+                } else if key.eq_ignore_ascii_case("max-age")
+                    && let Ok(secs) = val.parse::<i64>()
+                    && secs <= 0
+                {
+                    remove = true;
+                }
+            }
+        }
+
+        if remove {
+            self.cookies.retain(|c| {
+                !(c.name == name && c.domain.eq_ignore_ascii_case(&domain) && c.path == path)
+            });
+            return;
+        }
+
+        self.insert(StoredCookie {
+            name: name.to_string(),
+            value: value.to_string(),
+            domain,
+            path,
+            secure,
+        });
+    }
+
+    pub fn cookie_header(&self, url: &Url) -> Option<String> {
+        let host = url.host_str()?.to_ascii_lowercase();
+        let req_path = url.path();
+        let is_https = url.scheme() == "https";
+        let mut pairs = Vec::new();
+        for cookie in &self.cookies {
+            if cookie.secure && !is_https {
+                continue;
+            }
+            if !host_matches_domain(&host, &cookie.domain) {
+                continue;
+            }
+            if !req_path.starts_with(&cookie.path) {
+                continue;
+            }
+            pairs.push(format!("{}={}", cookie.name, cookie.value));
+        }
+        if pairs.is_empty() {
+            None
+        } else {
+            Some(pairs.join("; "))
+        }
+    }
+}
+
+fn host_matches_domain(host: &str, domain: &str) -> bool {
+    if host == domain {
+        return true;
+    }
+    host.ends_with(domain)
+        && host.len() > domain.len()
+        && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stores_and_matches_cookies_by_domain_and_path() {
+        let mut jar = CookieJar::new();
+        let url = Url::parse("https://novels.example.org/auth/login").expect("url");
+        jar.store_set_cookie("session=abc123; Path=/; HttpOnly; Secure", &url);
+        jar.store_set_cookie("cf_clearance=xyz; Domain=.example.org; Path=/", &url);
+
+        let target = Url::parse("https://novels.example.org/chapter/1").expect("url");
+        let header = jar.cookie_header(&target).expect("cookies");
+        assert!(header.contains("session=abc123"));
+        assert!(header.contains("cf_clearance=xyz"));
+
+        let other = Url::parse("https://unrelated.net/chapter/1").expect("url");
+        assert!(jar.cookie_header(&other).is_none());
+    }
+}

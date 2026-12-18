@@ -12,7 +12,7 @@ The UI depends on a small Dart contract. Native adapters translate generated mes
 | Cross-language data shapes | engine/src/api.rs and app/lib/bridge | Regenerate bindings and run Windows test |
 | Import, library persistence, progress | Rust engine | Offline fixtures, restart and failure tests |
 
-Dart source adapters currently own HTTPS policy, declarative rules and install metadata. They isolate trusted, reviewed parsing rules from external index entries. Playback crosses an application-owned port into Android Media3 or Windows speech synthesis. Keep generated records, SDK objects and HTTP responses inside the relevant adapter.
+The Rust engine owns persistence (via a pooled SQLite connection manager), external Rust WebAssembly source execution (`wasmi`, no JIT), host-side HTTP/cookies/redirects/decompression, HTML parsing (`scraper`), and repository installation. NextReader ships with zero hardcoded sources or repositories; Flutter owns adaptive UI, navigation, and native platform bridges (such as Android Media3 speech, Windows speech synthesis, file pickers, and optional WebView challenge handoff). Keep generated records, SDK objects and HTTP responses inside the relevant adapter.
 
 A new feature starts with an observable acceptance case. Add a small Dart service method only when the screen needs it. Pass services through constructors. Keep conversion at the adapter edge. Introduce a separate package or state management library only when it removes measured duplication or a real build bottleneck.
 

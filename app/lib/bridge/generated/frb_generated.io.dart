@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 
 import 'data/restore.dart';
+import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
@@ -50,6 +51,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
   LinkedDetails dco_decode_box_autoadd_linked_details(dynamic raw);
 
   @protected
@@ -80,7 +87,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
+  double dco_decode_f_32(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
   LinkedChapter dco_decode_linked_chapter(dynamic raw);
@@ -140,6 +153,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
 
   @protected
+  List<WasmBookItem> dco_decode_list_wasm_book_item(dynamic raw);
+
+  @protected
+  List<WasmChapterItem> dco_decode_list_wasm_chapter_item(dynamic raw);
+
+  @protected
+  List<WasmChapterPageContent> dco_decode_list_wasm_chapter_page_content(
+    dynamic raw,
+  );
+
+  @protected
+  List<WasmCookie> dco_decode_list_wasm_cookie(dynamic raw);
+
+  @protected
+  List<WasmInstalledSource> dco_decode_list_wasm_installed_source(dynamic raw);
+
+  @protected
+  List<WasmListing> dco_decode_list_wasm_listing(dynamic raw);
+
+  @protected
+  List<WasmRepoEntry> dco_decode_list_wasm_repo_entry(dynamic raw);
+
+  @protected
+  List<WasmSettingEntry> dco_decode_list_wasm_setting_entry(dynamic raw);
+
+  @protected
   MigrationChoice dco_decode_migration_choice(dynamic raw);
 
   @protected
@@ -159,6 +198,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   LinkedDetails? dco_decode_opt_box_autoadd_linked_details(dynamic raw);
@@ -209,6 +254,45 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  WasmBookDetails dco_decode_wasm_book_details(dynamic raw);
+
+  @protected
+  WasmBookItem dco_decode_wasm_book_item(dynamic raw);
+
+  @protected
+  WasmBookPage dco_decode_wasm_book_page(dynamic raw);
+
+  @protected
+  WasmChapterItem dco_decode_wasm_chapter_item(dynamic raw);
+
+  @protected
+  WasmChapterPage dco_decode_wasm_chapter_page(dynamic raw);
+
+  @protected
+  WasmChapterPageContent dco_decode_wasm_chapter_page_content(dynamic raw);
+
+  @protected
+  WasmCookie dco_decode_wasm_cookie(dynamic raw);
+
+  @protected
+  WasmInstalledSource dco_decode_wasm_installed_source(dynamic raw);
+
+  @protected
+  WasmListing dco_decode_wasm_listing(dynamic raw);
+
+  @protected
+  WasmRepoEntry dco_decode_wasm_repo_entry(dynamic raw);
+
+  @protected
+  WasmRepoIndex dco_decode_wasm_repo_index(dynamic raw);
+
+  @protected
+  WasmSettingEntry dco_decode_wasm_setting_entry(dynamic raw);
+
+  @protected
+  WasmSourceInspect dco_decode_wasm_source_inspect(dynamic raw);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -230,6 +314,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   LinkedDetails sse_decode_box_autoadd_linked_details(
@@ -272,7 +362,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
   LinkedChapter sse_decode_linked_chapter(SseDeserializer deserializer);
@@ -340,6 +436,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
+  List<WasmBookItem> sse_decode_list_wasm_book_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmChapterItem> sse_decode_list_wasm_chapter_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmChapterPageContent> sse_decode_list_wasm_chapter_page_content(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmCookie> sse_decode_list_wasm_cookie(SseDeserializer deserializer);
+
+  @protected
+  List<WasmInstalledSource> sse_decode_list_wasm_installed_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmListing> sse_decode_list_wasm_listing(SseDeserializer deserializer);
+
+  @protected
+  List<WasmRepoEntry> sse_decode_list_wasm_repo_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmSettingEntry> sse_decode_list_wasm_setting_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MigrationChoice sse_decode_migration_choice(SseDeserializer deserializer);
 
   @protected
@@ -359,6 +491,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   LinkedDetails? sse_decode_opt_box_autoadd_linked_details(
@@ -415,6 +553,51 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  WasmBookDetails sse_decode_wasm_book_details(SseDeserializer deserializer);
+
+  @protected
+  WasmBookItem sse_decode_wasm_book_item(SseDeserializer deserializer);
+
+  @protected
+  WasmBookPage sse_decode_wasm_book_page(SseDeserializer deserializer);
+
+  @protected
+  WasmChapterItem sse_decode_wasm_chapter_item(SseDeserializer deserializer);
+
+  @protected
+  WasmChapterPage sse_decode_wasm_chapter_page(SseDeserializer deserializer);
+
+  @protected
+  WasmChapterPageContent sse_decode_wasm_chapter_page_content(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmCookie sse_decode_wasm_cookie(SseDeserializer deserializer);
+
+  @protected
+  WasmInstalledSource sse_decode_wasm_installed_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmListing sse_decode_wasm_listing(SseDeserializer deserializer);
+
+  @protected
+  WasmRepoEntry sse_decode_wasm_repo_entry(SseDeserializer deserializer);
+
+  @protected
+  WasmRepoIndex sse_decode_wasm_repo_index(SseDeserializer deserializer);
+
+  @protected
+  WasmSettingEntry sse_decode_wasm_setting_entry(SseDeserializer deserializer);
+
+  @protected
+  WasmSourceInspect sse_decode_wasm_source_inspect(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -443,6 +626,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_linked_details(
@@ -493,7 +685,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
   void sse_encode_linked_chapter(LinkedChapter self, SseSerializer serializer);
@@ -586,6 +784,54 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wasm_book_item(
+    List<WasmBookItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_chapter_item(
+    List<WasmChapterItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_chapter_page_content(
+    List<WasmChapterPageContent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_cookie(
+    List<WasmCookie> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_installed_source(
+    List<WasmInstalledSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_listing(
+    List<WasmListing> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_repo_entry(
+    List<WasmRepoEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_setting_entry(
+    List<WasmSettingEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_migration_choice(
     MigrationChoice self,
     SseSerializer serializer,
@@ -614,6 +860,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_linked_details(
@@ -683,6 +938,66 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_book_details(
+    WasmBookDetails self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_book_item(WasmBookItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_book_page(WasmBookPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_chapter_item(
+    WasmChapterItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_chapter_page(
+    WasmChapterPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_chapter_page_content(
+    WasmChapterPageContent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_cookie(WasmCookie self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_installed_source(
+    WasmInstalledSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_listing(WasmListing self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_repo_entry(WasmRepoEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_repo_index(WasmRepoIndex self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_setting_entry(
+    WasmSettingEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_source_inspect(
+    WasmSourceInspect self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

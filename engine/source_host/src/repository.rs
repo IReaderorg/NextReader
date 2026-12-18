@@ -1,0 +1,431 @@
+use crate::cookies::CookieJar;
+use crate::policy::{NetworkPolicy, validate_public_https_url};
+use crate::runtime::{SourceContext, WasmSourceHost, sha256_hex};
+use nextreader_source_sdk::protocol::ABI_VERSION;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const REPO_SCHEMA_VERSION: u32 = 1;
+const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SOURCES_PER_REPO: usize = 500;
+
+/// External repository `index.json` schema. Zero repositories are hardcoded in the app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepositoryIndex {
+    pub repo_version: u32,
+    #[serde(default)]
+    pub name: String,
+    pub sources: Vec<RepoSourceEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoSourceEntry {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub version: u32,
+    pub abi: u32,
+    #[serde(default)]
+    pub nsfw: bool,
+    pub origins: Vec<String>,
+    #[serde(default)]
+    pub cover_origins: Vec<String>,
+    pub wasm_url: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub icon_url: Option<String>,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstalledWasmSource {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub version: u32,
+    pub abi: u32,
+    pub nsfw: bool,
+    pub enabled: bool,
+    pub sha256: String,
+    pub approved_origins: Vec<String>,
+    #[serde(default)]
+    pub cover_origins: Vec<String>,
+    pub repository_url: Option<String>,
+    pub wasm_filename: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct RegistryFile {
+    version: u32,
+    repositories: Vec<String>,
+    sources: Vec<InstalledWasmSource>,
+}
+
+pub fn parse_repository_index(raw: &[u8], allow_loopback: bool) -> Result<RepositoryIndex, String> {
+    if raw.is_empty() || raw.len() > MAX_INDEX_BYTES {
+        return Err("repository index size out of bounds".into());
+    }
+    let index: RepositoryIndex =
+        serde_json::from_slice(raw).map_err(|e| format!("invalid repository index JSON: {e}"))?;
+    if index.repo_version != REPO_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported repository schema version {}",
+            index.repo_version
+        ));
+    }
+    if index.sources.len() > MAX_SOURCES_PER_REPO {
+        return Err("repository index exceeds maximum source count".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for entry in &index.sources {
+        validate_entry(entry, allow_loopback)?;
+        if !seen.insert(entry.id.as_str()) {
+            return Err(format!(
+                "duplicate source ID '{}' in repository index",
+                entry.id
+            ));
+        }
+    }
+    Ok(index)
+}
+
+fn validate_entry(entry: &RepoSourceEntry, allow_loopback: bool) -> Result<(), String> {
+    if !is_valid_source_id(&entry.id) {
+        return Err(format!("invalid source ID '{}'", entry.id));
+    }
+    if entry.name.trim().is_empty() || entry.name.len() > 120 {
+        return Err(format!("invalid source name for '{}'", entry.id));
+    }
+    if entry.abi != ABI_VERSION {
+        return Err(format!(
+            "source '{}' requires ABI {}, host supports {}",
+            entry.id, entry.abi, ABI_VERSION
+        ));
+    }
+    if !is_valid_sha256(&entry.sha256) {
+        return Err(format!("invalid sha256 digest for '{}'", entry.id));
+    }
+    if entry.origins.is_empty() || entry.origins.len() > 32 {
+        return Err(format!("invalid origins list for '{}'", entry.id));
+    }
+    for origin in &entry.origins {
+        validate_origin_str(origin, allow_loopback)?;
+    }
+    for origin in &entry.cover_origins {
+        validate_origin_str(origin, allow_loopback)?;
+    }
+    if !allow_loopback {
+        let _ = validate_public_https_url(&entry.wasm_url)?;
+    } else {
+        let _ = url::Url::parse(&entry.wasm_url).map_err(|e| format!("invalid wasm_url: {e}"))?;
+    }
+    Ok(())
+}
+
+pub fn is_valid_source_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 120
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+fn is_valid_sha256(hex: &str) -> bool {
+    hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn validate_origin_str(raw: &str, allow_loopback: bool) -> Result<String, String> {
+    let url = if allow_loopback {
+        url::Url::parse(raw).map_err(|e| format!("invalid origin '{raw}': {e}"))?
+    } else {
+        validate_public_https_url(raw)?
+    };
+    let canonical = NetworkPolicy::canonical_origin(&url)?;
+    if canonical != raw.trim_end_matches('/') {
+        return Err(format!(
+            "origin must be canonical scheme://host[:port]: '{raw}'"
+        ));
+    }
+    Ok(canonical)
+}
+
+/// Manages externally installed `.wasm` sources, user-added repositories, per-source
+/// settings, and per-source cookie jars inside a single app data directory.
+pub struct SourceInstaller {
+    root: PathBuf,
+    allow_loopback: bool,
+}
+
+impl SourceInstaller {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self {
+            root: root.into(),
+            allow_loopback: false,
+        }
+    }
+
+    pub fn for_local_test(root: impl Into<PathBuf>) -> Self {
+        Self {
+            root: root.into(),
+            allow_loopback: true,
+        }
+    }
+
+    fn registry_path(&self) -> PathBuf {
+        self.root.join("registry.json")
+    }
+
+    fn wasm_dir(&self) -> PathBuf {
+        self.root.join("wasm")
+    }
+
+    fn state_dir(&self) -> PathBuf {
+        self.root.join("state")
+    }
+
+    fn load_registry(&self) -> Result<RegistryFile, String> {
+        let path = self.registry_path();
+        if !path.exists() {
+            return Ok(RegistryFile {
+                version: REPO_SCHEMA_VERSION,
+                repositories: Vec::new(),
+                sources: Vec::new(),
+            });
+        }
+        let bytes = fs::read(&path).map_err(|e| format!("failed reading registry: {e}"))?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("corrupt source registry: {e}"))
+    }
+
+    fn save_registry(&self, reg: &RegistryFile) -> Result<(), String> {
+        fs::create_dir_all(&self.root).map_err(|e| format!("create source dir: {e}"))?;
+        let tmp = self.root.join("registry.json.tmp");
+        let bytes = serde_json::to_vec_pretty(reg).map_err(|e| format!("encode registry: {e}"))?;
+        fs::write(&tmp, bytes).map_err(|e| format!("write staging registry: {e}"))?;
+        fs::rename(&tmp, self.registry_path()).map_err(|e| format!("commit registry: {e}"))
+    }
+
+    pub fn list_repositories(&self) -> Result<Vec<String>, String> {
+        Ok(self.load_registry()?.repositories)
+    }
+
+    pub fn add_repository(&self, url: &str) -> Result<(), String> {
+        let normalized = if self.allow_loopback {
+            url::Url::parse(url)
+                .map_err(|e| format!("invalid repository URL: {e}"))?
+                .to_string()
+        } else {
+            validate_public_https_url(url)?.to_string()
+        };
+        let mut reg = self.load_registry()?;
+        if reg.repositories.iter().any(|r| r == &normalized) {
+            return Err("repository is already saved".into());
+        }
+        if reg.repositories.len() >= 64 {
+            return Err("maximum number of repositories reached".into());
+        }
+        reg.repositories.push(normalized);
+        self.save_registry(&reg)
+    }
+
+    pub fn remove_repository(&self, url: &str) -> Result<(), String> {
+        let mut reg = self.load_registry()?;
+        let before = reg.repositories.len();
+        reg.repositories.retain(|r| r != url);
+        if reg.repositories.len() == before {
+            return Err("repository not found".into());
+        }
+        self.save_registry(&reg)
+    }
+
+    pub fn list_sources(&self) -> Result<Vec<InstalledWasmSource>, String> {
+        Ok(self.load_registry()?.sources)
+    }
+
+    pub fn read_wasm(&self, source_id: &str) -> Result<Vec<u8>, String> {
+        let reg = self.load_registry()?;
+        let entry = reg
+            .sources
+            .iter()
+            .find(|s| s.id == source_id)
+            .ok_or_else(|| format!("source '{source_id}' is not installed"))?;
+        let path = self.wasm_dir().join(&entry.wasm_filename);
+        let bytes = fs::read(&path).map_err(|e| format!("failed reading WASM binary: {e}"))?;
+        if sha256_hex(&bytes) != entry.sha256 {
+            return Err(format!("WASM digest mismatch for '{source_id}'"));
+        }
+        Ok(bytes)
+    }
+
+    /// Atomically verifies and installs (or upgrades) an external `.wasm` binary.
+    /// Rejects ABI mismatch, SHA-256 mismatch, manifest ID mismatch, or downgrades.
+    pub fn install_wasm(
+        &self,
+        host: &WasmSourceHost,
+        wasm_bytes: &[u8],
+        expected_sha256: Option<&str>,
+        approved_origins: Vec<String>,
+        cover_origins: Vec<String>,
+        repository_url: Option<String>,
+    ) -> Result<InstalledWasmSource, String> {
+        if approved_origins.is_empty() {
+            return Err("at least one approved origin is required".into());
+        }
+        for origin in &approved_origins {
+            validate_origin_str(origin, self.allow_loopback)?;
+        }
+        for origin in &cover_origins {
+            validate_origin_str(origin, self.allow_loopback)?;
+        }
+
+        let actual_sha = sha256_hex(wasm_bytes);
+        if let Some(expected) = expected_sha256
+            && expected != actual_sha
+        {
+            return Err(format!(
+                "SHA-256 verification failed (expected {expected}, got {actual_sha})"
+            ));
+        }
+
+        // Inspect manifest inside a zero-network `wasmi` sandbox before committing anything.
+        let mut inspect_ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+        let manifest = host.inspect_manifest(wasm_bytes, &mut inspect_ctx)?;
+        if !is_valid_source_id(&manifest.id) {
+            return Err(format!("invalid manifest source ID '{}'", manifest.id));
+        }
+
+        let mut reg = self.load_registry()?;
+        if let Some(existing) = reg.sources.iter().find(|s| s.id == manifest.id)
+            && existing.version > manifest.version
+        {
+            return Err(format!(
+                "refusing downgrade of '{}' from v{} to v{}",
+                manifest.id, existing.version, manifest.version
+            ));
+        }
+
+        fs::create_dir_all(self.wasm_dir()).map_err(|e| format!("create wasm dir: {e}"))?;
+        let filename = format!("{}-{}.wasm", manifest.id, &actual_sha[..12]);
+        let staging = self.wasm_dir().join(format!("{filename}.stage"));
+        let final_path = self.wasm_dir().join(&filename);
+        fs::write(&staging, wasm_bytes).map_err(|e| format!("stage wasm: {e}"))?;
+        fs::rename(&staging, &final_path).map_err(|e| format!("commit wasm: {e}"))?;
+
+        let old_filename = reg
+            .sources
+            .iter()
+            .find(|s| s.id == manifest.id)
+            .map(|s| s.wasm_filename.clone());
+        let was_enabled = reg
+            .sources
+            .iter()
+            .find(|s| s.id == manifest.id)
+            .map(|s| s.enabled)
+            .unwrap_or(true);
+
+        let installed = InstalledWasmSource {
+            id: manifest.id.clone(),
+            name: manifest.name,
+            lang: manifest.lang,
+            version: manifest.version,
+            abi: ABI_VERSION,
+            nsfw: manifest.nsfw,
+            enabled: was_enabled,
+            sha256: actual_sha,
+            approved_origins,
+            cover_origins,
+            repository_url,
+            wasm_filename: filename.clone(),
+            description: manifest.description,
+        };
+
+        reg.sources.retain(|s| s.id != installed.id);
+        reg.sources.push(installed.clone());
+        self.save_registry(&reg)?;
+
+        // Clean up superseded `.wasm` binary after atomic registry commit.
+        if let Some(old) = old_filename
+            && old != filename
+        {
+            let _ = fs::remove_file(self.wasm_dir().join(old));
+        }
+
+        Ok(installed)
+    }
+
+    pub fn set_enabled(&self, source_id: &str, enabled: bool) -> Result<(), String> {
+        let mut reg = self.load_registry()?;
+        let entry = reg
+            .sources
+            .iter_mut()
+            .find(|s| s.id == source_id)
+            .ok_or_else(|| format!("source '{source_id}' not found"))?;
+        entry.enabled = enabled;
+        self.save_registry(&reg)
+    }
+
+    /// Removes the installed `.wasm` binary, cookies, and settings.
+    /// Never modifies or deletes saved books/chapters in the user's SQLite library.
+    pub fn uninstall(&self, source_id: &str) -> Result<(), String> {
+        let mut reg = self.load_registry()?;
+        let pos = reg
+            .sources
+            .iter()
+            .position(|s| s.id == source_id)
+            .ok_or_else(|| format!("source '{source_id}' not found"))?;
+        let removed = reg.sources.remove(pos);
+        self.save_registry(&reg)?;
+        let _ = fs::remove_file(self.wasm_dir().join(removed.wasm_filename));
+        let _ = fs::remove_file(self.cookie_path(source_id));
+        let _ = fs::remove_file(self.settings_path(source_id));
+        Ok(())
+    }
+
+    fn cookie_path(&self, source_id: &str) -> PathBuf {
+        self.state_dir().join(format!("{source_id}.cookies.json"))
+    }
+
+    fn settings_path(&self, source_id: &str) -> PathBuf {
+        self.state_dir().join(format!("{source_id}.settings.json"))
+    }
+
+    pub fn load_cookies(&self, source_id: &str) -> CookieJar {
+        fs::read(self.cookie_path(source_id))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_cookies(&self, source_id: &str, jar: &CookieJar) -> Result<(), String> {
+        fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
+        let bytes = serde_json::to_vec(jar).map_err(|e| format!("encode cookies: {e}"))?;
+        atomic_write(&self.cookie_path(source_id), &bytes)
+    }
+
+    pub fn load_settings(&self, source_id: &str) -> BTreeMap<String, String> {
+        fs::read(self.settings_path(source_id))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_settings(
+        &self,
+        source_id: &str,
+        settings: &BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
+        let bytes = serde_json::to_vec(settings).map_err(|e| format!("encode settings: {e}"))?;
+        atomic_write(&self.settings_path(source_id), &bytes)
+    }
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes).map_err(|e| format!("write temp file: {e}"))?;
+    fs::rename(&tmp, path).map_err(|e| format!("rename temp file: {e}"))
+}

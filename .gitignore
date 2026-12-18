@@ -1,5 +1,6 @@
 /engine/target/
 /engine/*/target/
+/engine/source_examples/*/target/
 /.local/
 *.log
 .idea/

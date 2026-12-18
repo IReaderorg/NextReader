@@ -12,8 +12,11 @@ $previousClang = $env:LIBCLANG_PATH
 $previousCl = $env:CL
 $previousLink = $env:_LINK_
 $root = Split-Path $PSScriptRoot -Parent
-$localFlutter = Join-Path $HOME 'develop/flutter/bin'
-if (!(Get-Command flutter -ErrorAction SilentlyContinue) -and (Test-Path $localFlutter)) {
+$localFlutter = @(
+    (Join-Path $HOME 'flutter/bin'),
+    (Join-Path $HOME 'develop/flutter/bin')
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (!(Get-Command flutter -ErrorAction SilentlyContinue) -and $localFlutter) {
     $env:PATH = $localFlutter + [IO.Path]::PathSeparator + $env:PATH
 }
 

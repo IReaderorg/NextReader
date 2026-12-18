@@ -15,7 +15,6 @@ dependencies:
   flutter_rust_bridge: 2.13.0
   flutter_rust_bridge_hooks: 2.13.0
   flutter_secure_storage: ^11.2.0
-  html: ^0.15.8
   http: ^1.7.0
   intl: ^0.20.3
   local_auth: 3.0.4

@@ -164,7 +164,7 @@ class _BrowsePageState extends State<BrowsePage> {
   @override
   Widget build(BuildContext context) {
     if (_expired &&
-        widget.sources.any((s) => !_downloads.registry.allows(s.edition))) {
+        widget.sources.any((s) => !_downloads.registry.allows(s.adult))) {
       return const ClosedSource();
     }
     final strings = context.l10n;
@@ -345,14 +345,4 @@ class _BrowsePageState extends State<BrowsePage> {
 String _title(SourceOrder order, AppStrings strings) => switch (order) {
   SourceOrder.latest => strings.latest,
   SourceOrder.popular => strings.popularBook,
-  SourceOrder.trending => strings.trendingNow,
-  SourceOrder.newest => 'Newest',
-  SourceOrder.views => 'Most viewed',
-  SourceOrder.rating => strings.rating,
-  SourceOrder.alphabetical => 'A–Z',
-  SourceOrder.completed => strings.completed,
-  SourceOrder.weeklyPopular => 'Popular this week',
-  SourceOrder.risingStars => 'Rising Stars',
-  SourceOrder.writathon => 'Writathon',
-  SourceOrder.all => strings.all,
 };

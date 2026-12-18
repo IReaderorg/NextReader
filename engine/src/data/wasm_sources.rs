@@ -1,0 +1,494 @@
+use nextreader_source_host::cookies::StoredCookie;
+use nextreader_source_host::http::{HttpTransport, UreqTransport};
+use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
+use nextreader_source_host::repository::{
+    InstalledWasmSource, RepoSourceEntry, SourceInstaller, parse_repository_index,
+};
+use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
+use nextreader_source_sdk::protocol::ChapterPageContent;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
+
+static HOST: OnceLock<WasmSourceHost> = OnceLock::new();
+static TRANSPORT: OnceLock<UreqTransport> = OnceLock::new();
+
+fn host() -> &'static WasmSourceHost {
+    HOST.get_or_init(WasmSourceHost::default)
+}
+
+fn transport() -> &'static UreqTransport {
+    TRANSPORT.get_or_init(UreqTransport::new)
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmRepoEntry {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub version: u32,
+    pub abi: u32,
+    pub nsfw: bool,
+    pub origins: Vec<String>,
+    pub cover_origins: Vec<String>,
+    pub wasm_url: String,
+    pub sha256: String,
+    pub icon_url: Option<String>,
+    pub description: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmRepoIndex {
+    pub repo_version: u32,
+    pub name: String,
+    pub sources: Vec<WasmRepoEntry>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmInstalledSource {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub version: u32,
+    pub abi: u32,
+    pub nsfw: bool,
+    pub enabled: bool,
+    pub sha256: String,
+    pub approved_origins: Vec<String>,
+    pub cover_origins: Vec<String>,
+    pub repository_url: Option<String>,
+    pub description: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmSourceInspect {
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub version: u32,
+    pub nsfw: bool,
+    pub base_urls: Vec<String>,
+    pub supports_latest: bool,
+    pub description: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmListing {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmBookItem {
+    pub key: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub cover_url: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmBookPage {
+    pub books: Vec<WasmBookItem>,
+    pub has_next_page: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmBookDetails {
+    pub key: String,
+    pub title: String,
+    pub author: Option<String>,
+    pub description: Option<String>,
+    pub cover_url: Option<String>,
+    pub status: Option<String>,
+    pub genres: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmChapterItem {
+    pub key: String,
+    pub title: String,
+    pub number: Option<f32>,
+    pub date_upload: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmChapterPage {
+    pub chapters: Vec<WasmChapterItem>,
+    pub has_next_page: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmChapterPageContent {
+    pub kind: String,
+    pub text: Option<String>,
+    pub html: Option<String>,
+    pub url: Option<String>,
+    pub alt: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmCookie {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    pub secure: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct WasmSettingEntry {
+    pub key: String,
+    pub value: String,
+}
+
+fn map_installed(s: InstalledWasmSource) -> WasmInstalledSource {
+    WasmInstalledSource {
+        id: s.id,
+        name: s.name,
+        lang: s.lang,
+        version: s.version,
+        abi: s.abi,
+        nsfw: s.nsfw,
+        enabled: s.enabled,
+        sha256: s.sha256,
+        approved_origins: s.approved_origins,
+        cover_origins: s.cover_origins,
+        repository_url: s.repository_url,
+        description: s.description,
+    }
+}
+
+fn map_repo_entry(e: RepoSourceEntry) -> WasmRepoEntry {
+    WasmRepoEntry {
+        id: e.id,
+        name: e.name,
+        lang: e.lang,
+        version: e.version,
+        abi: e.abi,
+        nsfw: e.nsfw,
+        origins: e.origins,
+        cover_origins: e.cover_origins,
+        wasm_url: e.wasm_url,
+        sha256: e.sha256,
+        icon_url: e.icon_url,
+        description: e.description,
+    }
+}
+
+fn map_book_page(page: nextreader_source_sdk::protocol::BookPage) -> WasmBookPage {
+    WasmBookPage {
+        books: page
+            .books
+            .into_iter()
+            .map(|b| WasmBookItem {
+                key: b.key,
+                title: b.title,
+                author: b.author,
+                cover_url: b.cover_url,
+            })
+            .collect(),
+        has_next_page: page.has_next_page,
+    }
+}
+
+fn download_public_https(url_str: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let url = validate_public_https_url(url_str)?;
+    let origin = NetworkPolicy::canonical_origin(&url)?;
+    let policy = NetworkPolicy::strict(vec![origin]);
+    let validated = policy.validate_request_url(url.as_str(), false)?;
+    let resp = transport().send_once(
+        &validated,
+        "GET",
+        &[("Accept".into(), "*/*".into())],
+        None,
+        Duration::from_secs(20),
+        max_bytes,
+    )?;
+    if resp.status < 200 || resp.status >= 300 {
+        return Err(format!("download failed with HTTP {}", resp.status));
+    }
+    Ok(resp.body)
+}
+
+fn load_source_runtime(
+    dir: &str,
+    source_id: &str,
+) -> Result<(SourceInstaller, Vec<u8>, SourceContext), String> {
+    let installer = SourceInstaller::new(dir);
+    let installed = installer
+        .list_sources()?
+        .into_iter()
+        .find(|s| s.id == source_id)
+        .ok_or_else(|| format!("source '{source_id}' is not installed"))?;
+    if !installed.enabled {
+        return Err(format!("source '{}' is disabled", installed.name));
+    }
+    let wasm = installer.read_wasm(source_id)?;
+    let policy = NetworkPolicy::strict(installed.approved_origins)
+        .with_cover_origins(installed.cover_origins);
+    let mut ctx = SourceContext::new(policy);
+    ctx.cookies = installer.load_cookies(source_id);
+    ctx.settings = installer.load_settings(source_id);
+    Ok((installer, wasm, ctx))
+}
+
+fn persist_context(installer: &SourceInstaller, source_id: &str, ctx: &SourceContext) {
+    let _ = installer.save_cookies(source_id, &ctx.cookies);
+    let _ = installer.save_settings(source_id, &ctx.settings);
+}
+
+pub fn list_repositories(dir: &str) -> Result<Vec<String>, String> {
+    SourceInstaller::new(dir).list_repositories()
+}
+
+pub fn add_repository(dir: &str, url: &str) -> Result<(), String> {
+    SourceInstaller::new(dir).add_repository(url)
+}
+
+pub fn remove_repository(dir: &str, url: &str) -> Result<(), String> {
+    SourceInstaller::new(dir).remove_repository(url)
+}
+
+pub fn fetch_repository_index(url: &str) -> Result<WasmRepoIndex, String> {
+    let bytes = download_public_https(url, MAX_REPO_INDEX_BYTES)?;
+    let parsed = parse_repository_index(&bytes, false)?;
+    Ok(WasmRepoIndex {
+        repo_version: parsed.repo_version,
+        name: parsed.name,
+        sources: parsed.sources.into_iter().map(map_repo_entry).collect(),
+    })
+}
+
+pub fn list_sources(dir: &str) -> Result<Vec<WasmInstalledSource>, String> {
+    Ok(SourceInstaller::new(dir)
+        .list_sources()?
+        .into_iter()
+        .map(map_installed)
+        .collect())
+}
+
+pub fn inspect_bytes(wasm_bytes: &[u8]) -> Result<WasmSourceInspect, String> {
+    let mut ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+    let manifest = host().inspect_manifest(wasm_bytes, &mut ctx)?;
+    Ok(WasmSourceInspect {
+        id: manifest.id,
+        name: manifest.name,
+        lang: manifest.lang,
+        version: manifest.version,
+        nsfw: manifest.nsfw,
+        base_urls: manifest.base_urls,
+        supports_latest: manifest.supports_latest,
+        description: manifest.description,
+        sha256: sha256_hex(wasm_bytes),
+    })
+}
+
+pub fn install_from_url(
+    dir: &str,
+    wasm_url: &str,
+    expected_sha256: &str,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+    repository_url: Option<String>,
+) -> Result<WasmInstalledSource, String> {
+    let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
+    let installed = SourceInstaller::new(dir).install_wasm(
+        host(),
+        &bytes,
+        Some(expected_sha256),
+        approved_origins,
+        cover_origins,
+        repository_url,
+    )?;
+    Ok(map_installed(installed))
+}
+
+pub fn install_from_bytes(
+    dir: &str,
+    wasm_bytes: &[u8],
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+) -> Result<WasmInstalledSource, String> {
+    let installed = SourceInstaller::new(dir).install_wasm(
+        host(),
+        wasm_bytes,
+        None,
+        approved_origins,
+        cover_origins,
+        None,
+    )?;
+    Ok(map_installed(installed))
+}
+
+pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(), String> {
+    SourceInstaller::new(dir).set_enabled(source_id, enabled)
+}
+
+pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
+    SourceInstaller::new(dir).uninstall(source_id)
+}
+
+pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, String> {
+    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let listings = host().listings(&wasm, &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(listings
+        .into_iter()
+        .map(|l| WasmListing {
+            id: l.id,
+            label: l.label,
+        })
+        .collect())
+}
+
+pub fn source_book_list(
+    dir: &str,
+    source_id: &str,
+    listing_id: &str,
+    page: u32,
+) -> Result<WasmBookPage, String> {
+    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let result = host().book_list(&wasm, listing_id, page, Vec::new(), &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(map_book_page(result))
+}
+
+pub fn source_search(
+    dir: &str,
+    source_id: &str,
+    query: &str,
+    page: u32,
+) -> Result<WasmBookPage, String> {
+    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let result = host().search(&wasm, query, page, Vec::new(), &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(map_book_page(result))
+}
+
+pub fn source_book_details(
+    dir: &str,
+    source_id: &str,
+    book_key: &str,
+) -> Result<WasmBookDetails, String> {
+    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let details = host().book_details(&wasm, book_key, &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(WasmBookDetails {
+        key: details.key,
+        title: details.title,
+        author: details.author,
+        description: details.description,
+        cover_url: details.cover_url,
+        status: details.status,
+        genres: details.genres,
+    })
+}
+
+pub fn source_chapters(
+    dir: &str,
+    source_id: &str,
+    book_key: &str,
+    page: Option<u32>,
+) -> Result<WasmChapterPage, String> {
+    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let result = host().chapters(&wasm, book_key, page, &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(WasmChapterPage {
+        chapters: result
+            .chapters
+            .into_iter()
+            .map(|c| WasmChapterItem {
+                key: c.key,
+                title: c.title,
+                number: c.number,
+                date_upload: c.date_upload,
+            })
+            .collect(),
+        has_next_page: result.has_next_page,
+    })
+}
+
+pub fn source_chapter_content(
+    dir: &str,
+    source_id: &str,
+    chapter_key: &str,
+) -> Result<Vec<WasmChapterPageContent>, String> {
+    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let pages = host().chapter_content(&wasm, chapter_key, &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(pages
+        .into_iter()
+        .map(|p| match p {
+            ChapterPageContent::Text { text } => WasmChapterPageContent {
+                kind: "text".into(),
+                text: Some(text),
+                html: None,
+                url: None,
+                alt: None,
+            },
+            ChapterPageContent::Html { html } => WasmChapterPageContent {
+                kind: "html".into(),
+                text: None,
+                html: Some(html),
+                url: None,
+                alt: None,
+            },
+            ChapterPageContent::ImageUrl { url, alt } => WasmChapterPageContent {
+                kind: "image_url".into(),
+                text: None,
+                html: None,
+                url: Some(url),
+                alt,
+            },
+        })
+        .collect())
+}
+
+pub fn source_fetch_cover(dir: &str, source_id: &str, url: &str) -> Result<Vec<u8>, String> {
+    let (installer, _wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    let bytes = host().fetch_cover(url, &mut ctx)?;
+    persist_context(&installer, source_id, &ctx);
+    Ok(bytes)
+}
+
+pub fn source_get_settings(dir: &str, source_id: &str) -> Result<Vec<WasmSettingEntry>, String> {
+    let map = SourceInstaller::new(dir).load_settings(source_id);
+    Ok(map
+        .into_iter()
+        .map(|(key, value)| WasmSettingEntry { key, value })
+        .collect())
+}
+
+pub fn source_set_setting(
+    dir: &str,
+    source_id: &str,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    let installer = SourceInstaller::new(dir);
+    let mut map = installer.load_settings(source_id);
+    map.insert(key, value);
+    installer.save_settings(source_id, &map)
+}
+
+pub fn source_merge_cookies(
+    dir: &str,
+    source_id: &str,
+    cookies: Vec<WasmCookie>,
+) -> Result<(), String> {
+    let installer = SourceInstaller::new(dir);
+    let mut jar = installer.load_cookies(source_id);
+    for c in cookies {
+        jar.insert(StoredCookie {
+            name: c.name,
+            value: c.value,
+            domain: c.domain,
+            path: c.path,
+            secure: c.secure,
+        });
+    }
+    installer.save_cookies(source_id, &jar)
+}

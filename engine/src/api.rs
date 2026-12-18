@@ -358,3 +358,150 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
         crate::domain::shelf::Filing::Unfile,
     )
 }
+
+use crate::data::wasm_sources::{
+    self, WasmBookDetails, WasmBookPage, WasmChapterPage, WasmChapterPageContent, WasmCookie,
+    WasmInstalledSource, WasmListing, WasmRepoIndex, WasmSettingEntry, WasmSourceInspect,
+};
+
+pub fn wasm_list_repositories(dir: String) -> Result<Vec<String>, String> {
+    wasm_sources::list_repositories(&dir)
+}
+
+pub fn wasm_add_repository(dir: String, url: String) -> Result<(), String> {
+    wasm_sources::add_repository(&dir, &url)
+}
+
+pub fn wasm_remove_repository(dir: String, url: String) -> Result<(), String> {
+    wasm_sources::remove_repository(&dir, &url)
+}
+
+pub fn wasm_fetch_repository_index(url: String) -> Result<WasmRepoIndex, String> {
+    wasm_sources::fetch_repository_index(&url)
+}
+
+pub fn wasm_list_sources(dir: String) -> Result<Vec<WasmInstalledSource>, String> {
+    wasm_sources::list_sources(&dir)
+}
+
+pub fn wasm_inspect_bytes(wasm_bytes: Vec<u8>) -> Result<WasmSourceInspect, String> {
+    wasm_sources::inspect_bytes(&wasm_bytes)
+}
+
+pub fn wasm_install_from_url(
+    dir: String,
+    wasm_url: String,
+    expected_sha256: String,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+    repository_url: Option<String>,
+) -> Result<WasmInstalledSource, String> {
+    wasm_sources::install_from_url(
+        &dir,
+        &wasm_url,
+        &expected_sha256,
+        approved_origins,
+        cover_origins,
+        repository_url,
+    )
+}
+
+pub fn wasm_install_from_bytes(
+    dir: String,
+    wasm_bytes: Vec<u8>,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+) -> Result<WasmInstalledSource, String> {
+    wasm_sources::install_from_bytes(&dir, &wasm_bytes, approved_origins, cover_origins)
+}
+
+pub fn wasm_set_source_enabled(
+    dir: String,
+    source_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    wasm_sources::set_source_enabled(&dir, &source_id, enabled)
+}
+
+pub fn wasm_uninstall_source(dir: String, source_id: String) -> Result<(), String> {
+    wasm_sources::uninstall_source(&dir, &source_id)
+}
+
+pub fn wasm_source_listings(dir: String, source_id: String) -> Result<Vec<WasmListing>, String> {
+    wasm_sources::source_listings(&dir, &source_id)
+}
+
+pub fn wasm_source_book_list(
+    dir: String,
+    source_id: String,
+    listing_id: String,
+    page: u32,
+) -> Result<WasmBookPage, String> {
+    wasm_sources::source_book_list(&dir, &source_id, &listing_id, page)
+}
+
+pub fn wasm_source_search(
+    dir: String,
+    source_id: String,
+    query: String,
+    page: u32,
+) -> Result<WasmBookPage, String> {
+    wasm_sources::source_search(&dir, &source_id, &query, page)
+}
+
+pub fn wasm_source_book_details(
+    dir: String,
+    source_id: String,
+    book_key: String,
+) -> Result<WasmBookDetails, String> {
+    wasm_sources::source_book_details(&dir, &source_id, &book_key)
+}
+
+pub fn wasm_source_chapters(
+    dir: String,
+    source_id: String,
+    book_key: String,
+    page: Option<u32>,
+) -> Result<WasmChapterPage, String> {
+    wasm_sources::source_chapters(&dir, &source_id, &book_key, page)
+}
+
+pub fn wasm_source_chapter_content(
+    dir: String,
+    source_id: String,
+    chapter_key: String,
+) -> Result<Vec<WasmChapterPageContent>, String> {
+    wasm_sources::source_chapter_content(&dir, &source_id, &chapter_key)
+}
+
+pub fn wasm_source_fetch_cover(
+    dir: String,
+    source_id: String,
+    url: String,
+) -> Result<Vec<u8>, String> {
+    wasm_sources::source_fetch_cover(&dir, &source_id, &url)
+}
+
+pub fn wasm_source_get_settings(
+    dir: String,
+    source_id: String,
+) -> Result<Vec<WasmSettingEntry>, String> {
+    wasm_sources::source_get_settings(&dir, &source_id)
+}
+
+pub fn wasm_source_set_setting(
+    dir: String,
+    source_id: String,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    wasm_sources::source_set_setting(&dir, &source_id, key, value)
+}
+
+pub fn wasm_source_merge_cookies(
+    dir: String,
+    source_id: String,
+    cookies: Vec<WasmCookie>,
+) -> Result<(), String> {
+    wasm_sources::source_merge_cookies(&dir, &source_id, cookies)
+}

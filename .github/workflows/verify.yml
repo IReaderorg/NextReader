@@ -39,14 +39,16 @@ jobs:
       - name: Test native library on Windows
         if: "matrix.target == 'desktop'"
         run: ./tool/dev.ps1 native
-      - name: Check Windows extension host and isolation
+      - name: Verify Rust WASM source SDK, host and CLI
         if: "matrix.target == 'desktop'"
         run: |
-          ./tool/check-source-package.ps1 windows
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location engine
-          foreach ($crate in 'js_runtime','js_host','js_windows_host') {
-            cargo test --manifest-path "$crate/Cargo.toml" --locked --jobs 3
+          cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release --jobs 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($crate in 'source_sdk','source_host','source_cli') {
+            cargo test --manifest-path "$crate/Cargo.toml" --jobs 3
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            cargo clippy --manifest-path "$crate/Cargo.toml" --all-targets --jobs 3 -- -D warnings
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Build web preview
@@ -55,13 +57,7 @@ jobs:
         run: flutter build web --debug --no-pub --no-wasm-dry-run
       - name: Build Android ARM64
         if: "matrix.target == 'android'"
-        run: |
-          if (!(Test-Path "$env:ANDROID_HOME/ndk/29.0.13846066")) {
-            & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'ndk;29.0.13846066'
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          ./tool/dev.ps1 apk
-          ./tool/check-source-package.ps1 android
+        run: ./tool/dev.ps1 apk
       - name: Android playback tests
         if: "matrix.target == 'android'"
         working-directory: app/android

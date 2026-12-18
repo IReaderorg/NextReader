@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/downloads/data/queue_preferences.dart';
 import 'package:nextreader/features/downloads/domain/source_covers.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
-import 'package:nextreader/features/sources/data/source_codec.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
 
@@ -25,7 +24,7 @@ class _Previews extends PreviewLibrary implements CoverRenderer {
 void main() {
   test('visible covers share two bounded workers, renderer results are cached only for a live installation', () async {
     final registry = SourceRegistry(Store());
-    final source = decodeSources(sourceJson).sources.single;
+    final source = testSource;
     await registry.install([source], null);
     final library = _Previews();
     final gate = Completer<void>();
@@ -74,7 +73,7 @@ void main() {
   });
   test('a saved book accepts an installed same-origin cover and drops a late revoked response', () async {
     final registry = SourceRegistry(Store());
-    final source = decodeSources(sourceJson).sources.single;
+    final source = testSource;
     await registry.install([source], null);
     final library = PreviewLibrary(empty: true);
     final catalog = TestCatalog();
