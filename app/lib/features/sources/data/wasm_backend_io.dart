@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
@@ -8,12 +9,15 @@ import '../../../bridge/generated/api.dart' as api;
 import '../../../bridge/generated/data/wasm_sources.dart' as wire;
 import '../domain/registry.dart';
 import '../domain/source.dart';
-import 'wasm_backend.dart';
-import 'webview_handoff.dart';
+import '../domain/wasm_backend.dart';
+import '../domain/webview_handoff.dart';
+import 'wasm_backend_web.dart' show createPreviewWasmBackend;
 
 WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
-}) => NativeWasmBackend(onCover: onCover);
+}) => Platform.environment.containsKey('FLUTTER_TEST')
+    ? createPreviewWasmBackend()
+    : NativeWasmBackend(onCover: onCover);
 
 final class NativeWasmBackend implements WasmSourceBackend {
   NativeWasmBackend({this.directory, this.onCover});

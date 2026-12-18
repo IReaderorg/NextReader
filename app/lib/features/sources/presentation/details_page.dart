@@ -243,7 +243,7 @@ class _LiveChapterState extends State<_LiveChapter> {
   @override
   Widget build(BuildContext context) => sourceAccess(
     DownloadScope.of(context).registry,
-    widget.source.edition,
+    widget.source.adult,
     _content,
   );
 

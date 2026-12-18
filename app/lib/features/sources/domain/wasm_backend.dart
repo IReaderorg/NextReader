@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import '../domain/registry.dart';
-import '../domain/source.dart';
+import 'registry.dart';
+import 'source.dart';
 import 'webview_handoff.dart';
 
 /// Unified contract for external Rust WebAssembly source management and execution.

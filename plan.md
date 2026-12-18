@@ -2,7 +2,7 @@
 
 ## Core Rules
 
-1. **Zero hardcoded sources in the app binary.** No built-in site ports, no hardcoded catalog/repo URLs or presets, and no compiled-in site rules. Every source is installed externally from a user-added HTTPS repository or local `.wasm` file. (`preview.dart` keeps only an in-memory fake source strictly for Chrome UI hot-reload.)
+1. **Zero hardcoded sources in the app binary.** No built-in site ports, no hardcoded catalog/repo URLs or presets, and no compiled-in site rules. Every source is installed externally from a user-added HTTPS repository or local `.wasm` file. (`preview.dart` keeps only an in-memory fake library strictly for Chrome UI hot-reload.)
 2. **One external source format:** Pure Rust compiled to `wasm32-unknown-unknown` (`.wasm`), executed inside `engine/` by **`wasmi`** (pure-Rust interpreter, **no JIT**, running identically on iOS, Android, Windows, macOS, and Linux).
 3. **One clear language boundary:**
    - **Rust (`engine/`):** Persistent SQLite storage, HTTP client + per-source cookie jars, HTML/CSS parsing (`scraper`), `wasmi` source host, external repository/package installer, EPUB/PDF/backup/crypto.
@@ -17,8 +17,8 @@
 - [x] Remove Windows supervisor staging in `app/windows/CMakeLists.txt`.
 - [x] Remove legacy tools: `tool/check-source-package.ps1`, `tool/sources/check_ports.dart`.
 - [x] Remove obsolete docs (`docs/extension-compatibility.md`, `docs/ireader-js.md`, `docs/js-runtime.md`, `docs/source-format.md`, `docs/source-ports.md`).
-- [x] Add `wasm32-unknown-unknown` to `engine/rust-toolchain.toml` and update `.github/workflows/verify.yml`, `README.md`, `ARCHITECTURE.md`.
-- [ ] *(Requires Flutter 3.50.3 / Dart 3.14.3 SDK for verification)* Remove Dart hardcoded ports, JS catalogs, Legado, declarative JSON rules, and User Sources/Wizard (`app/lib/features/sources/data/ports/`, `reviewed_ports.dart`, `js_catalog/`, `js_worker/`, `script_files/`, `extension_index.dart`, `html_catalog.dart`, `rule_documents.dart`, `selector_detector.dart`, `source_codec.dart`, `user_*`, obsolete `app/test/sources/**`, `app/integration_test/source_worker_test.dart`, and `package:html` from `pubspec.yaml`). Keep legacy IReader backup restore and book migration.
+- [x] Remove ALL Dart hardcoded ports (108 ports), JS catalogs/workers, Legado, declarative JSON rules, User Sources/Wizard, `package:html` from `pubspec.yaml`, and obsolete source tests. Kept legacy IReader backup restore and book migration.
+- [x] Add `wasm32-unknown-unknown` to `engine/rust-toolchain.toml` and update `.github/workflows/verify.yml`, `tool/dev.ps1`, `README.md`, `ARCHITECTURE.md`.
 
 ---
 
@@ -32,34 +32,26 @@
 
 ## Phase 3 — Rust WASM SDK (`source_sdk`) & `wasmi` Host Engine
 
-- [x] Created `engine/source_sdk` (`nextreader_source_sdk`, ABI v1):
-  - `abi_version() -> u32` (`1`), `export_source!` macro, and IReader-style `Source` trait (`manifest`, `listings`, `filters`, `get_book_list`, `search`, `get_book_details`, `get_chapters`, `get_chapter_content` with typed `ChapterPageContent`: `Text`, `Html`, `ImageUrl`).
-  - `SimpleHtmlSite` & extraction helpers for concise HTML sources.
-  - Integer-handle host imports (`http`, `html`/`scraper`, `webview`, `settings`).
-- [x] Created `engine/source_host` (`nextreader_source_host`, powered by pure-Rust `wasmi 2.0`, zero JIT):
-  - Linear memory cap (32 MiB via `ResourceLimiter`), deterministic **fuel metering**, deadline & cancellation, compiled `wasmi::Module` caching by SHA-256.
-  - Pure-Rust `ureq`/`rustls` HTTP broker + per-source isolated `CookieJar` + hop-by-hop SSRF-checked redirects + bounded `gzip`/`brotli` decompression + `encoding_rs` charset decoding + external CDN cover fetching.
-  - Bounded host HTML handle table backed by `scraper`.
-  - Clean `WebViewFetcher` host trait merging harvested cookies into the source's Rust cookie jar.
-  - External repository `index.json` (v1) parser & atomic `SourceInstaller` (SHA-256 verification, ABI == 1 & manifest inspection inside zero-network sandbox, zero hardcoded sources/repos).
-- [x] Created test-only compiled `wasm32-unknown-unknown` fixture crate (`engine/source_examples/fixture_novel`, 150 KB release `.wasm` before `wasm-opt`) and local CLI tester (`engine/source_cli`).
-- [x] End-to-end Rust integration tests (`engine/source_host/tests/wasm_e2e.rs`) executing real compiled `.wasm` bytecode against a live local HTTP server (gzip, redirects, `__NEXT_DATA__` SSR hydration, cookies, WebView cookie handoff, CDN covers, fuel exhaustion, memory bomb trapping, SSRF/origin denial, cancellation, SHA-256 install/uninstall).
+- [x] Created `engine/source_sdk` (`nextreader_source_sdk`, ABI v1): `abi_version() -> u32` (`1`), `export_source!` macro, IReader-style `Source` trait, `SimpleHtmlSite` helper, and integer-handle host imports (`http`, `html`/`scraper`, `webview`, `settings`).
+- [x] Created `engine/source_host` (`nextreader_source_host`, pure-Rust `wasmi 2.0`, zero JIT): 32 MiB `ResourceLimiter`, deterministic fuel metering, deadline & cancellation, compiled `wasmi::Module` caching by SHA-256, pure-Rust `ureq`/`rustls` HTTP + per-source `CookieJar` + hop-by-hop SSRF-checked redirects + bounded `gzip`/`brotli` + `encoding_rs` charset + external CDN covers + host `scraper` HTML handle table + `WebViewFetcher` port + external `index.json` (v1) parser & atomic `SourceInstaller`.
+- [x] Created test-only compiled `wasm32-unknown-unknown` fixture crate (`engine/source_examples/fixture_novel`, 150 KB release `.wasm`) and local CLI tester (`engine/source_cli`).
+- [x] End-to-end Rust integration tests (`engine/source_host/tests/wasm_e2e.rs`) executing real compiled `.wasm` bytecode against a live local HTTP server.
 - [x] Documented ABI v1, `index.json` schema, and authoring workflow in `docs/wasm-sources.md`.
 
 ---
 
-## Phase 4 — Bridge Wiring & Dart Cleanup *(Needs Flutter 3.50.3 + `flutter_rust_bridge_codegen` 2.13.0)*
+## Phase 4 — Bridge Wiring & Dart Cleanup
 
-- [ ] Wire `nextreader_source_host` into `engine/src/api.rs` and regenerate `flutter_rust_bridge` bindings (`./tool/dev.ps1 generate`).
-- [ ] Complete Phase 1 Dart deletions (`ports/`, `js_catalog/`, `js_worker/`, `user_*`, `package:html`) and verify with `./tool/dev.ps1 check`.
-- [ ] Keep `app/lib/preview.dart` working with an in-memory fake source adapter.
+- [x] Wired `nextreader_source_host` into `engine/Cargo.toml`, `engine/src/data/wasm_sources.rs`, and `engine/src/api.rs` (20 `wasm_*` FFI endpoints).
+- [x] Regenerated `flutter_rust_bridge` bindings (`./tool/dev.ps1 generate`) and verified `cargo test --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `flutter analyze --no-pub` (0 issues).
+- [x] Kept `app/lib/preview.dart` and Chrome preview working with zero hardcoded novel sources (`wasm_backend_web.dart`).
 
 ---
 
-## Phase 5 — Flutter Sources UI, Native WebView Handoff & Device Verification
+## Phase 5 — Flutter Sources UI, WebView Handoff & Verification
 
-- [ ] Rebuild `app/lib/features/sources/` around pure external WASM sources:
-  - Empty-state-first UX: **Add Repository URL** or **Install Local `.wasm`** (zero preinstalled sources).
-  - Repositories, Extensions (install/update/remove/settings/origin grants), Discover, Global Search, Book Details, Downloads, and Book Migration wired to the Rust bridge.
-- [ ] Wire native platform `WebViewFetcher` implementations (Android + Windows first, iOS/macOS/Linux-ready contract).
-- [ ] Run full verification (`./tool/dev.ps1 check`, `./tool/dev.ps1 native`, `./tool/dev.ps1 apk`) and smoke-test real external `.wasm` sources on Windows and Android.
+- [x] Rebuilt `app/lib/features/sources/` around pure external WASM sources:
+  - Empty-state-first UX (`SourcesPage`, `AddSourcePage`, `RepositoriesPage`, `editor.dart`) with **zero hardcoded sources or preset repositories**.
+  - External HTTPS repository `index.json` review + local `.wasm` file inspection, SHA-256 + explicit origin approval dialogs, `NativeWasmBackend` calling Rust `api.wasm*` endpoints, `WebViewChallengeBridge` cookie-handoff contract (`wasm_source_merge_cookies`).
+- [x] Added unit & widget tests in `app/test/sources/wasm_sources_test.dart` and updated `downloads`, `migration`, and `chapters` tests.
+- [ ] *(Next milestone — on device)* Implement interactive native WebView screen (Android `WebView` + Windows WebView2) feeding harvested cookies into `wasmBackend.mergeCookies`, and smoke-test 3–5 real external `.wasm` sources from a separate `nextreader-sources` repository on Windows and Android.

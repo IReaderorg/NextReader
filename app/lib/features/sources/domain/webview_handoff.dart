@@ -1,4 +1,4 @@
-import '../domain/source.dart';
+import 'source.dart';
 
 /// Cookie harvested from a native WebView challenge (e.g. Cloudflare `cf_clearance`)
 /// to merge into a WASM source's isolated Rust cookie jar.

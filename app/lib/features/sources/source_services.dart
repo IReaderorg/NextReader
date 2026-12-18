@@ -5,14 +5,14 @@ import 'package:file_picker/file_picker.dart';
 import '../downloads/domain/source_covers.dart';
 import 'data/source_http.dart';
 import 'data/visibility_store.dart';
-import 'data/wasm_backend.dart';
 import 'data/wasm_backend_web.dart'
     if (dart.library.io) 'data/wasm_backend_io.dart'
     show createWasmBackend;
 import 'domain/registry.dart';
 import 'domain/source.dart';
+import 'domain/wasm_backend.dart';
 
-late final SourceCovers sourceCovers = SourceCovers(
+final SourceCovers sourceCovers = SourceCovers(
   (source, uri) => wasmBackend.fetchCover(source, uri),
 );
 

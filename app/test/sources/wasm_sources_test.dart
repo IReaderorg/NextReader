@@ -2,12 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/sources/data/wasm_backend.dart';
-import 'package:nextreader/features/sources/data/webview_handoff.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/repositories/directory.dart';
 import 'package:nextreader/features/sources/domain/repositories/updates.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/domain/wasm_backend.dart';
+import 'package:nextreader/features/sources/domain/webview_handoff.dart';
 import 'package:nextreader/features/sources/presentation/add_source_page.dart';
 import 'package:nextreader/features/sources/presentation/repositories/repositories_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -129,7 +129,7 @@ final class _FakeWasmBackend implements WasmSourceBackend {
 
   @override
   Future<BookDetails> details(Source source, RemoteBook book) async =>
-      (book: book, summary: '', chapters: const []);
+      (book: book, summary: '', chapters: const <RemoteChapter>[]);
 
   @override
   Future<String> read(Source source, RemoteChapter chapter) async => '';

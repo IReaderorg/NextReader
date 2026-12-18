@@ -2,12 +2,14 @@ import 'dart:typed_data';
 
 import '../domain/registry.dart';
 import '../domain/source.dart';
-import 'wasm_backend.dart';
-import 'webview_handoff.dart';
+import '../domain/wasm_backend.dart';
+import '../domain/webview_handoff.dart';
 
 WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
-}) => _WebPreviewWasmBackend();
+}) => createPreviewWasmBackend();
+
+WasmSourceBackend createPreviewWasmBackend() => _WebPreviewWasmBackend();
 
 /// Browser preview backend: keeps zero hardcoded sources and reports clearly
 /// that native `.wasm` source execution requires Android, Windows, iOS, macOS, or Linux.

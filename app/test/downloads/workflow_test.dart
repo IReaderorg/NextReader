@@ -99,7 +99,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final registry = SourceRegistry(Store());
-    final source = decodeSources(sourceJson).sources.single;
+    final source = testSource;
     await registry.install([source], null);
     final library = PreviewLibrary(empty: true);
     final catalog = TestCatalog();

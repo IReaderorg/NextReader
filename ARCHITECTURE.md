@@ -6,13 +6,13 @@ The UI depends on a small Dart contract. Native adapters translate generated mes
 
 | Concern | Owner | Verification |
 | --- | --- | --- |
-| Typography, controls, adaptive shell | Flutter design system | Widget tests, phone and desktop screenshots |
-| Selection, navigation, transient form state | Flutter feature | Test interaction and back navigation |
-| File chooser, audio session, notification lifecycle | Platform adapter | Device integration test |
+| Typography, controls, adaptive shell | Flutter design system (UI only) | Widget tests, phone and desktop screenshots |
+| Selection, navigation, transient view/form state | Flutter feature (UI only) | Test interaction and back navigation |
+| File chooser, audio session, WebView handoff, notifications | Platform adapter | Device integration test |
 | Cross-language data shapes | engine/src/api.rs and app/lib/bridge | Regenerate bindings and run Windows test |
-| Import, library persistence, progress | Rust engine | Offline fixtures, restart and failure tests |
+| All business logic, processing, networking, parsing, persistence, WASM sources | Rust engine (`engine/`) | Offline fixtures, real `.wasm` E2E, restart and failure tests |
 
-The Rust engine owns persistence (via a pooled SQLite connection manager), external Rust WebAssembly source execution (`wasmi`, no JIT), host-side HTTP/cookies/redirects/decompression, HTML parsing (`scraper`), and repository installation. NextReader ships with zero hardcoded sources or repositories; Flutter owns adaptive UI, navigation, and native platform bridges (such as Android Media3 speech, Windows speech synthesis, file pickers, and optional WebView challenge handoff). Keep generated records, SDK objects and HTTP responses inside the relevant adapter.
+**Core split:** **Flutter is strictly the UI layer** (adaptive layouts, gestures, navigation, accessibility, RTL, E-Ink, and thin platform bridges). **Rust (`engine/`) owns all business logic and heavy processing**: SQLite persistence (via a pooled connection manager), external Rust WebAssembly source execution (`wasmi`, no JIT), host-side HTTP/cookies/redirects/decompression, HTML/EPUB/PDF/backup parsing, cryptography, and repository installation. NextReader ships with zero hardcoded sources or repositories. Keep generated records, SDK objects and HTTP responses inside the relevant adapter.
 
 A new feature starts with an observable acceptance case. Add a small Dart service method only when the screen needs it. Pass services through constructors. Keep conversion at the adapter edge. Introduce a separate package or state management library only when it removes measured duplication or a real build bottleneck.
 

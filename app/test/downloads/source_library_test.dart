@@ -92,7 +92,7 @@ void main() {
   );
   test('add without network, request just one chapter, revoke, then retry and refresh', () async {
     final registry = SourceRegistry(Store());
-    final source = decodeSources(sourceJson).sources.single;
+    final source = testSource;
     await registry.install([source], null);
     final library = PreviewLibrary(empty: true);
     final catalog = TestCatalog();

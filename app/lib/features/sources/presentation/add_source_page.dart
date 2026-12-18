@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 
 import '../../security/presentation/security_controls.dart';
-import '../data/wasm_backend.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
+import '../domain/wasm_backend.dart';
 import '../source_services.dart';
 import 'shared.dart';
 
