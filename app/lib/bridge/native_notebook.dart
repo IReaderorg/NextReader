@@ -3,7 +3,7 @@ part of 'native_library.dart';
 mixin _NativeNotebook implements Notebook {
   Future<String> get _db;
 
-  Note _note(annotations.ReaderAnnotation row) => (
+  Note _note(wire.ReaderAnnotation row) => (
     id: row.id,
     bookId: row.bookId,
     index: row.index,
@@ -29,7 +29,7 @@ mixin _NativeNotebook implements Notebook {
   ) async => _note(
     await api.createAnnotation(
       db: await _db,
-      draft: annotations.AnnotationDraft(
+      draft: wire.AnnotationDraft(
         bookId: bookId,
         index: index,
         startUtf16: start,

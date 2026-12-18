@@ -7,13 +7,15 @@ pub(crate) const MAX_CHAPTERS: usize = 10_000;
 const BAD_URL: &str =
     "Use a public HTTPS link on the same source without credentials or fragments.";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LinkedChapter {
     pub title: String,
     pub url: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LinkedDetails {
     pub source_id: String,
     pub book_url: String,

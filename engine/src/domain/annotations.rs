@@ -4,7 +4,8 @@ use unicode_segmentation::GraphemeCursor;
 pub(crate) const CONTEXT_CHARS: usize = 32;
 pub(crate) const MAX_ANNOTATIONS: u32 = 1_000;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AnnotationDraft {
     pub book_id: u32,
     pub index: u32,
@@ -15,7 +16,8 @@ pub struct AnnotationDraft {
     pub color: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReaderAnnotation {
     pub id: u32,
     pub book_id: u32,
@@ -209,7 +211,8 @@ pub(crate) fn relocate(text: &str, mark: &mut ReaderAnnotation, prefix: &str, su
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchHit {
     pub index: u32,
     pub title: String,
@@ -218,7 +221,8 @@ pub struct SearchHit {
     pub excerpt: String,
 }
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchPage {
     pub hits: Vec<SearchHit>,
     /// Resume here even if the previous page contained no matching passages.

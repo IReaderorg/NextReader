@@ -4,10 +4,13 @@ import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
+import 'wasm_backend_native.dart';
 
+/// The web build runs WASM sources in the Rust engine hosted by
+/// nextreader-server and reaches them through JSON RPC.
 WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
-}) => createPreviewWasmBackend();
+}) => NativeWasmBackend(onCover: onCover);
 
 WasmSourceBackend createPreviewWasmBackend() => _WebPreviewWasmBackend();
 

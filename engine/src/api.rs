@@ -505,3 +505,22 @@ pub fn wasm_source_merge_cookies(
 ) -> Result<(), String> {
     wasm_sources::source_merge_cookies(&dir, &source_id, cookies)
 }
+
+/// User agent used by the Rust HTTP client for source requests. Native WebView
+/// challenge screens should use the same value so clearance cookies stay valid.
+pub fn wasm_source_user_agent() -> String {
+    nextreader_source_host::http::DEFAULT_USER_AGENT.to_string()
+}
+
+/// Submits a page rendered/verified in a native WebView (HTML + harvested cookies)
+/// so the next retried WASM source call can consume it through `webview_fetch`.
+pub fn wasm_source_cache_webview(
+    dir: String,
+    source_id: String,
+    url: String,
+    final_url: String,
+    body: String,
+    cookies: Vec<WasmCookie>,
+) -> Result<(), String> {
+    wasm_sources::source_cache_webview(&dir, &source_id, &url, &final_url, body, cookies)
+}

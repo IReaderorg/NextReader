@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use url::Url;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MigrationOrigin {
     pub legacy_source_id: Option<String>,
     pub legacy_book_key: Option<String>,
@@ -17,7 +18,8 @@ pub struct MigrationOrigin {
     pub can_undo: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LinkedState {
     pub details: LinkedDetails,
     /// Local chapter ordinal for each of the returned remote chapters.
@@ -25,21 +27,24 @@ pub struct LinkedState {
     pub revision: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MigrationChoice {
     pub index: u32,
     /// None leaves a chapter in the library without a remote URL.
     pub target_index: Option<u32>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MigrationDraft {
     pub book_id: u32,
     pub target: LinkedDetails,
     pub choices: Vec<MigrationChoice>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MigrationRow {
     pub index: u32,
     pub title: String,
@@ -51,7 +56,8 @@ pub struct MigrationRow {
     pub reason: String,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MigrationPlan {
     pub token: String,
     pub rows: Vec<MigrationRow>,

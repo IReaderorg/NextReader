@@ -583,3 +583,26 @@ Future<void> wasmSourceMergeCookies({
   sourceId: sourceId,
   cookies: cookies,
 );
+
+/// User agent used by the Rust HTTP client for source requests. Native WebView
+/// challenge screens should use the same value so clearance cookies stay valid.
+Future<String> wasmSourceUserAgent() =>
+    RustLib.instance.api.crateApiWasmSourceUserAgent();
+
+/// Submits a page rendered/verified in a native WebView (HTML + harvested cookies)
+/// so the next retried WASM source call can consume it through `webview_fetch`.
+Future<void> wasmSourceCacheWebview({
+  required String dir,
+  required String sourceId,
+  required String url,
+  required String finalUrl,
+  required String body,
+  required List<WasmCookie> cookies,
+}) => RustLib.instance.api.crateApiWasmSourceCacheWebview(
+  dir: dir,
+  sourceId: sourceId,
+  url: url,
+  finalUrl: finalUrl,
+  body: body,
+  cookies: cookies,
+);

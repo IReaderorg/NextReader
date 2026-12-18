@@ -75,7 +75,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 38886456;
+  int get rustContentHash => -823131876;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -432,6 +432,15 @@ abstract class RustLibApi extends BaseApi {
     required int page,
   });
 
+  Future<void> crateApiWasmSourceCacheWebview({
+    required String dir,
+    required String sourceId,
+    required String url,
+    required String finalUrl,
+    required String body,
+    required List<WasmCookie> cookies,
+  });
+
   Future<List<WasmChapterPageContent>> crateApiWasmSourceChapterContent({
     required String dir,
     required String sourceId,
@@ -480,6 +489,8 @@ abstract class RustLibApi extends BaseApi {
     required String key,
     required String value,
   });
+
+  Future<String> crateApiWasmSourceUserAgent();
 
   Future<void> crateApiWasmUninstallSource({
     required String dir,
@@ -2784,6 +2795,49 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiWasmSourceCacheWebview({
+    required String dir,
+    required String sourceId,
+    required String url,
+    required String finalUrl,
+    required String body,
+    required List<WasmCookie> cookies,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(url, serializer);
+          sse_encode_String(finalUrl, serializer);
+          sse_encode_String(body, serializer);
+          sse_encode_list_wasm_cookie(cookies, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 66,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceCacheWebviewConstMeta,
+        argValues: [dir, sourceId, url, finalUrl, body, cookies],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceCacheWebviewConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_source_cache_webview",
+        argNames: ["dir", "sourceId", "url", "finalUrl", "body", "cookies"],
+      );
+
+  @override
   Future<List<WasmChapterPageContent>> crateApiWasmSourceChapterContent({
     required String dir,
     required String sourceId,
@@ -2799,7 +2853,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 66,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2838,7 +2892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 67,
+            funcId: 68,
             port: port_,
           );
         },
@@ -2874,7 +2928,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 68,
+            funcId: 69,
             port: port_,
           );
         },
@@ -2909,7 +2963,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 69,
+            funcId: 70,
             port: port_,
           );
         },
@@ -2944,7 +2998,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 70,
+            funcId: 71,
             port: port_,
           );
         },
@@ -2980,7 +3034,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 71,
+            funcId: 72,
             port: port_,
           );
         },
@@ -3019,7 +3073,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 72,
+            funcId: 73,
             port: port_,
           );
         },
@@ -3057,7 +3111,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 73,
+            funcId: 74,
             port: port_,
           );
         },
@@ -3079,6 +3133,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiWasmSourceUserAgent() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 75,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWasmSourceUserAgentConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceUserAgentConstMeta =>
+      const TaskConstMeta(debugName: "wasm_source_user_agent", argNames: []);
+
+  @override
   Future<void> crateApiWasmUninstallSource({
     required String dir,
     required String sourceId,
@@ -3092,7 +3173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 76,
             port: port_,
           );
         },

@@ -1,3 +1,5 @@
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Activity {
     pub book_id: u32,
     pub index: u32,

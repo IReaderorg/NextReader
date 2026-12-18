@@ -1,0 +1,49 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+
+/// Gives [local] a readable filesystem path for [file]. Android document
+/// provider content URIs are copied to a bounded temporary file first.
+Future<T> withPickedFile<T>(
+  PlatformFile file, {
+  required bool snapshot,
+  required Future<T> Function(String path) local,
+  required Future<T> Function(String name, Uint8List bytes) bytes,
+}) async {
+  final source = file.path;
+  if (!snapshot && source != null && !source.startsWith('content:')) {
+    return local(source);
+  }
+  final temp = await (await getTemporaryDirectory()).createTemp('book-');
+  try {
+    final original = path
+        .basename(file.name)
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+    if (original.isEmpty || original == '.' || original == '..') {
+      throw const FormatException('Invalid file name.');
+    }
+    final safeName = snapshot
+        ? (path.extension(original).toLowerCase() == '.nrb'
+              ? 'snapshot.nrb'
+              : 'snapshot.backup')
+        : original;
+    final copy = File(path.join(temp.path, safeName));
+    var total = 0;
+    await file
+        .readAsByteStream()
+        .map<List<int>>((part) {
+          total += part.length;
+          if (total > 128 * 1024 * 1024) {
+            throw const FormatException('File exceeds 128 MiB.');
+          }
+          return part;
+        })
+        .pipe(copy.openWrite());
+    return await local(copy.path);
+  } finally {
+    await temp.delete(recursive: true);
+  }
+}

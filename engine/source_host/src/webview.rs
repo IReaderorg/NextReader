@@ -1,5 +1,17 @@
 use crate::cookies::StoredCookie;
 use nextreader_source_sdk::protocol::{HostHttpResponse, HostWebViewRequest};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// Marker embedded in host errors when a source asks for a WebView-rendered page
+/// that the platform has not provided yet. The payload after the marker is the
+/// JSON-encoded [`HostWebViewRequest`] so the UI can open the exact URL (and wait
+/// selector) the source needs.
+pub const WEBVIEW_REQUIRED_MARKER: &str = "NEXTREADER_WEBVIEW_REQUIRED:";
+
+const MAX_CACHED_PAGES: usize = 64;
+const DEFAULT_PAGE_TTL: Duration = Duration::from_secs(15 * 60);
 
 /// Result returned by a native platform WebView (Android/iOS/Desktop) when a source
 /// requests JS-rendered HTML or Cloudflare clearance.
@@ -21,9 +33,220 @@ pub struct UnavailableWebView;
 
 impl WebViewFetcher for UnavailableWebView {
     fn fetch(&self, request: &HostWebViewRequest) -> Result<WebViewResult, String> {
-        Err(format!(
-            "WebView challenge required for {} (no native WebView bridge attached)",
-            request.url
+        Err(webview_required_error(request))
+    }
+}
+
+/// Builds the structured error returned to a WASM source when it requests a page
+/// that must be rendered or verified in a native WebView first.
+pub fn webview_required_error(request: &HostWebViewRequest) -> String {
+    match serde_json::to_string(request) {
+        Ok(json) => format!("{WEBVIEW_REQUIRED_MARKER}{json}"),
+        Err(_) => format!(
+            "{WEBVIEW_REQUIRED_MARKER}{{\"url\":\"{}\"}}",
+            request.url.replace('"', "%22")
+        ),
+    }
+}
+
+/// Extracts the challenge request embedded in a host error string, if any.
+pub fn parse_webview_required(error: &str) -> Option<HostWebViewRequest> {
+    let start = error.find(WEBVIEW_REQUIRED_MARKER)? + WEBVIEW_REQUIRED_MARKER.len();
+    let rest = error[start..].trim();
+    let end = rest.rfind('}')?;
+    serde_json::from_str::<HostWebViewRequest>(&rest[..=end]).ok()
+}
+
+/// Parses the challenge request from any error text (including errors wrapped by a
+/// WASM source, e.g. `"Cloudflare challenge on <url> requires WebView verification: ..."`).
+pub fn find_webview_required(error: &str) -> Option<HostWebViewRequest> {
+    let index = error.find(WEBVIEW_REQUIRED_MARKER)?;
+    parse_webview_required(&error[index..])
+}
+
+#[derive(Debug, Clone)]
+struct CachedPage {
+    result: WebViewResult,
+    stored_at: Instant,
+}
+
+/// Two-step bridge between the UI and a running WASM source:
+///
+/// 1. The source calls `webview_fetch`; if the page was not solved yet, the host
+///    returns [`webview_required_error`] so the UI can open a native WebView.
+/// 2. After the user passes verification, the UI submits the rendered HTML and
+///    harvested cookies via `store`; the source operation is retried and the
+///    cached page is served.
+pub struct WebViewChallengeCache {
+    pages: Mutex<HashMap<String, CachedPage>>,
+    ttl: Duration,
+}
+
+impl Default for WebViewChallengeCache {
+    fn default() -> Self {
+        Self {
+            pages: Mutex::new(HashMap::new()),
+            ttl: DEFAULT_PAGE_TTL,
+        }
+    }
+}
+
+impl WebViewChallengeCache {
+    pub fn new(ttl: Duration) -> Self {
+        Self {
+            pages: Mutex::new(HashMap::new()),
+            ttl,
+        }
+    }
+
+    pub fn store(&self, url: &str, result: WebViewResult) {
+        let Ok(mut pages) = self.pages.lock() else {
+            return;
+        };
+        let now = Instant::now();
+        pages.retain(|_, page| now.duration_since(page.stored_at) < self.ttl);
+        let key = normalize_url(url);
+        if pages.len() >= MAX_CACHED_PAGES
+            && !pages.contains_key(&key)
+            && let Some(oldest) = pages
+                .iter()
+                .min_by_key(|(_, page)| page.stored_at)
+                .map(|(key, _)| key.clone())
+        {
+            pages.remove(&oldest);
+        }
+        pages.insert(
+            key,
+            CachedPage {
+                result,
+                stored_at: now,
+            },
+        );
+    }
+
+    pub fn lookup(&self, url: &str) -> Option<WebViewResult> {
+        let Ok(pages) = self.pages.lock() else {
+            return None;
+        };
+        let page = pages.get(&normalize_url(url))?;
+        if page.stored_at.elapsed() >= self.ttl {
+            return None;
+        }
+        Some(page.result.clone())
+    }
+
+    pub fn clear(&self) {
+        if let Ok(mut pages) = self.pages.lock() {
+            pages.clear();
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.pages.lock().map(|pages| pages.len()).unwrap_or(0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl WebViewFetcher for WebViewChallengeCache {
+    fn fetch(&self, request: &HostWebViewRequest) -> Result<WebViewResult, String> {
+        match self.lookup(&request.url) {
+            Some(result) => Ok(result),
+            None => Err(webview_required_error(request)),
+        }
+    }
+}
+
+fn normalize_url(url: &str) -> String {
+    let trimmed = url.trim();
+    let without_fragment = trimmed.split('#').next().unwrap_or(trimmed);
+    match without_fragment.strip_suffix('/') {
+        Some(stripped) if !stripped.ends_with("://") && !stripped.is_empty() => {
+            stripped.to_string()
+        }
+        _ => without_fragment.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn response(body: &str) -> WebViewResult {
+        WebViewResult {
+            response: HostHttpResponse {
+                status: 200,
+                final_url: "https://example.org/sort".into(),
+                headers: BTreeMap::new(),
+                body: body.into(),
+            },
+            cookies: vec![StoredCookie {
+                name: "cf_clearance".into(),
+                value: "token".into(),
+                domain: "example.org".into(),
+                path: "/".into(),
+                secure: true,
+            }],
+        }
+    }
+
+    #[test]
+    fn reports_structured_challenge_then_serves_cached_page() {
+        let cache = WebViewChallengeCache::default();
+        let request = HostWebViewRequest {
+            url: "https://example.org/sort/".into(),
+            wait_selector: Some("ul.books".into()),
+            timeout_ms: Some(15_000),
+        };
+
+        let error = cache.fetch(&request).expect_err("needs challenge");
+        assert!(error.starts_with(WEBVIEW_REQUIRED_MARKER));
+        let parsed = find_webview_required(&format!(
+            "Cloudflare challenge on https://example.org/sort/ requires WebView verification: {error}"
         ))
+        .expect("marker survives source wrapping");
+        assert_eq!(parsed.url, "https://example.org/sort/");
+        assert_eq!(parsed.wait_selector.as_deref(), Some("ul.books"));
+        assert_eq!(parsed.timeout_ms, Some(15_000));
+
+        cache.store("https://example.org/sort", response("<html>ok</html>"));
+        let fetched = cache
+            .fetch(&request)
+            .expect("cache hit ignores trailing slash");
+        assert_eq!(fetched.response.body, "<html>ok</html>");
+        assert_eq!(fetched.cookies[0].name, "cf_clearance");
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn expired_entries_are_not_served() {
+        let cache = WebViewChallengeCache::new(Duration::from_millis(1));
+        cache.store("https://example.org/a", response("stale"));
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(cache.lookup("https://example.org/a").is_none());
+        let request = HostWebViewRequest {
+            url: "https://example.org/a".into(),
+            wait_selector: None,
+            timeout_ms: None,
+        };
+        assert!(cache.fetch(&request).is_err());
+    }
+
+    #[test]
+    fn cache_is_bounded() {
+        let cache = WebViewChallengeCache::default();
+        for i in 0..(MAX_CACHED_PAGES + 10) {
+            cache.store(&format!("https://example.org/page/{i}"), response("x"));
+        }
+        assert!(cache.len() <= MAX_CACHED_PAGES);
+        assert!(cache.lookup("https://example.org/page/0").is_none());
+    }
+
+    #[test]
+    fn errors_without_marker_are_ignored() {
+        assert!(find_webview_required("HTTP 404 fetching https://example.org").is_none());
     }
 }

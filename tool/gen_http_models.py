@@ -1,0 +1,193 @@
+"""Generates plain JSON-serializable Dart models mirroring the FRB wire classes.
+
+The generated FRB bindings only compile on native platforms (they import
+`frb_generated.dart`). The Flutter web build talks to `nextreader-server`
+over JSON RPC, so it needs classes with the same names/fields plus
+`fromJson`/`toJson`. Run from the repository root:
+
+    python tool/gen_http_models.py
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+GENERATED = ROOT / "app" / "lib" / "bridge" / "generated"
+OUTPUT = ROOT / "app" / "lib" / "bridge" / "http" / "wire_models.dart"
+
+SOURCES = [
+    GENERATED / "domain.dart",
+    GENERATED / "domain" / "activity.dart",
+    GENERATED / "domain" / "annotations.dart",
+    GENERATED / "domain" / "linked.dart",
+    GENERATED / "domain" / "migration.dart",
+    GENERATED / "domain" / "statistics.dart",
+    GENERATED / "data" / "restore.dart",
+    GENERATED / "data" / "wasm_sources.dart",
+]
+
+SCALARS = {"int", "double", "bool", "String"}
+
+
+def parse_classes(path: pathlib.Path):
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        header = re.match(r"^class (\w+) \{$", lines[index])
+        if not header:
+            index += 1
+            continue
+        name = header.group(1)
+        body = []
+        index += 1
+        while index < len(lines) and lines[index] != "}":
+            body.append(lines[index])
+            index += 1
+        yield name, "\n".join(body)
+
+
+def parse_fields(name: str, body: str):
+    fields = []
+    for match in re.finditer(r"^\s{2}final (.+?) (\w+);", body, re.MULTILINE):
+        type_name, field = match.group(1), match.group(2)
+        fields.append((type_name, field))
+    return fields
+
+
+def dart_type(type_name: str) -> str:
+    if type_name == "PlatformInt64?":
+        return "int?"
+    return type_name
+
+
+def from_json_expr(type_name: str, access: str, indent: str) -> str:
+    optional = type_name.endswith("?")
+    base = type_name[:-1] if optional else type_name
+    if base == "PlatformInt64":
+        base = "int"
+    if base in SCALARS:
+        if base == "int":
+            expr = f"({access} as num).toInt()"
+        elif base == "double":
+            expr = f"({access} as num).toDouble()"
+        else:
+            expr = f"{access} as {base}"
+        if optional:
+            if base == "int":
+                return f"({access} as num?)?.toInt()"
+            if base == "double":
+                return f"({access} as num?)?.toDouble()"
+            return f"{access} as {base}?"
+        return expr
+    if base == "Uint32List":
+        expr = f"Uint32List.fromList([for (final e in {access} as List) (e as num).toInt()])"
+        return expr if not optional else f"{access} == null ? null : {expr}"
+    if base.startswith("List<"):
+        inner = base[5:-1]
+        if inner in ("int", "String", "double"):
+            if inner == "int":
+                expr = f"[for (final e in {access} as List) (e as num).toInt()]"
+            elif inner == "double":
+                expr = f"[for (final e in {access} as List) (e as num).toDouble()]"
+            else:
+                expr = f"List<String>.from({access} as List)"
+        else:
+            expr = (
+                f"[\n{indent}  for (final e in {access} as List)\n"
+                f"{indent}    {inner}.fromJson(e as Map<String, dynamic>),\n{indent}]"
+            )
+        return expr if not optional else f"{access} == null ? null : {expr}"
+    expr = f"{base}.fromJson({access} as Map<String, dynamic>)"
+    if optional:
+        return f"{access} == null ? null : {expr}"
+    return expr
+
+
+def to_json_expr(type_name: str, field: str) -> str:
+    optional = type_name.endswith("?")
+    base = type_name[:-1] if optional else type_name
+    if base == "PlatformInt64":
+        base = "int"
+    if base in SCALARS:
+        return field
+    if base == "Uint32List" or base == "List<int>":
+        return f"List<int>.from({field})"
+    if base == "List<String>":
+        return f"List<String>.from({field})"
+    if base.startswith("List<"):
+        inner = base[5:-1]
+        if inner in ("int", "double", "String"):
+            return f"List<{inner}>.from({field})"
+        return f"[for (final e in {field}) e.toJson()]"
+    return f"{field}.toJson()"
+
+
+def needs_required(type_name: str) -> bool:
+    return not type_name.endswith("?")
+
+
+def emit_class(name: str, fields) -> str:
+    out = [f"class {name} {{"]
+    for type_name, field in fields:
+        out.append(f"  final {dart_type(type_name)} {field};")
+    out.append("")
+    params = []
+    for type_name, field in fields:
+        if needs_required(type_name):
+            params.append(f"required this.{field}")
+        else:
+            params.append(f"this.{field}")
+    if not params:
+        out.append(f"  const {name}();")
+    elif len(", ".join(params)) <= 76:
+        out.append(f"  const {name}({{{', '.join(params)}}});")
+    else:
+        out.append(f"  const {name}({{")
+        for param in params:
+            out.append(f"    {param},")
+        out.append("  });")
+    out.append("")
+    out.append(f"  factory {name}.fromJson(Map<String, dynamic> json) => {name}(")
+    for type_name, field in fields:
+        expr = from_json_expr(type_name, f"json['{field}']", "    ")
+        out.append(f"    {field}: {expr},")
+    out.append("  );")
+    out.append("")
+    out.append("  Map<String, dynamic> toJson() => {")
+    for type_name, field in fields:
+        out.append(f"    '{field}': {to_json_expr(type_name, field)},")
+    out.append("  };")
+    out.append("}")
+    return "\n".join(out)
+
+
+def main() -> int:
+    classes = []
+    seen = set()
+    for source in SOURCES:
+        for name, body in parse_classes(source):
+            if name in seen:
+                continue
+            seen.add(name)
+            fields = parse_fields(name, body)
+            if not fields:
+                print(f"warning: no fields parsed for {name}", file=sys.stderr)
+            classes.append(emit_class(name, fields))
+    header = (
+        "// Generated by tool/gen_http_models.py from app/lib/bridge/generated.\n"
+        "// Plain JSON models used by the Flutter web HTTP client.\n"
+        "// ignore_for_file: constant_identifier_names\n\n"
+        "import 'dart:typed_data';\n\n"
+    )
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT.write_text(header + "\n\n".join(classes) + "\n", encoding="utf-8")
+    print(f"wrote {OUTPUT} ({len(classes)} classes)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

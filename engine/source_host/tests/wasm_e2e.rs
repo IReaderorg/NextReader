@@ -7,7 +7,7 @@ use nextreader_source_host::repository::{
     REPO_SCHEMA_VERSION, RepoSourceEntry, RepositoryIndex, SourceInstaller, parse_repository_index,
 };
 use nextreader_source_host::runtime::{ExecutionLimits, SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_host::webview::{WebViewFetcher, WebViewResult};
+use nextreader_source_host::webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult};
 use nextreader_source_sdk::protocol::{
     ABI_VERSION, ChapterPageContent, HostHttpResponse, HostWebViewRequest,
 };
@@ -569,4 +569,59 @@ fn external_repository_and_installer_verify_sha256_and_keep_zero_hardcoded_sourc
         .uninstall("test.fixture.novel")
         .expect("uninstall");
     assert!(installer.list_sources().expect("empty").is_empty());
+}
+
+#[test]
+fn webview_challenge_cache_round_trip_serves_solved_page() {
+    let wasm = load_fixture_wasm();
+    let cache = Arc::new(WebViewChallengeCache::default());
+    let host = WasmSourceHost::new(Arc::new(UreqTransport::new()), cache.clone());
+    let server = LocalTestServer::start();
+    let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![server.base_url.clone()]));
+    ctx.settings
+        .insert("base_url".into(), server.base_url.clone());
+
+    // 1. First attempt fails with the structured challenge marker naming the URL.
+    let error = host
+        .chapter_content(&wasm, "/chapter/csr-challenge", &mut ctx)
+        .expect_err("challenge required before WebView solve");
+    let request = nextreader_source_host::webview::find_webview_required(&error)
+        .expect("structured WebView request in host error");
+    let url = format!("{}/chapter/csr-challenge", server.base_url);
+    assert_eq!(request.url, url);
+
+    // 2. UI solves the challenge and stores the rendered HTML + harvested cookies.
+    cache.store(
+        &url,
+        WebViewResult {
+            response: HostHttpResponse {
+                status: 200,
+                final_url: url.clone(),
+                headers: BTreeMap::new(),
+                body: r#"<html><body><div id="chapter-body"><p>Solved in native WebView.</p></div></body></html>"#
+                    .into(),
+            },
+            cookies: vec![StoredCookie {
+                name: "cf_clearance".into(),
+                value: "solved_token".into(),
+                domain: "127.0.0.1".into(),
+                path: "/".into(),
+                secure: false,
+            }],
+        },
+    );
+
+    // 3. Retried call consumes the cached page and merges its cookies into the jar.
+    let content = host
+        .chapter_content(&wasm, "/chapter/csr-challenge", &mut ctx)
+        .expect("cached webview page");
+    assert!(
+        matches!(&content[0], ChapterPageContent::Text { text } if text == "Solved in native WebView.")
+    );
+    let target = url::Url::parse(&format!("{}/chapter/1", server.base_url)).expect("url");
+    let cookie_hdr = ctx
+        .cookies
+        .cookie_header(&target)
+        .expect("harvested cookie merged");
+    assert!(cookie_hdr.contains("cf_clearance=solved_token"));
 }

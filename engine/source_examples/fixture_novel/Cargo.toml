@@ -20,3 +20,5 @@ strip = true
 
 [lints.clippy]
 unwrap_used = "deny"
+
+[workspace]

@@ -6,7 +6,8 @@ pub(crate) const COMPLETION_THRESHOLD: f64 = 0.8;
 pub(crate) const MAX_SESSION_MS: u32 = 25 * 60 * 60 * 1000;
 const DAYS_SHOWN: u32 = 365;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadingSession {
     /// Reuse this ID only within one chapter, date and reading mode.
     pub session_id: String,
@@ -18,7 +19,8 @@ pub struct ReadingSession {
     pub listening: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadingGoals {
     /// A zero target disables that goal.
     pub daily_minutes: u32,
@@ -26,7 +28,8 @@ pub struct ReadingGoals {
     pub monthly_minutes: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadingDay {
     pub day: u32,
     pub seconds: u32,
@@ -36,7 +39,8 @@ pub struct ReadingDay {
     pub sessions: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadingStatistics {
     pub today: u32,
     pub total_seconds: u32,

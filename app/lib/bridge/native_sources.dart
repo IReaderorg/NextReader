@@ -4,8 +4,8 @@ mixin _NativeSources implements MigrationRepository {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
 
-  linked.LinkedDetails _details(String sourceId, BookDetails details) =>
-      linked.LinkedDetails(
+  wire.LinkedDetails _details(String sourceId, BookDetails details) =>
+      wire.LinkedDetails(
         sourceId: sourceId,
         bookUrl: details.book.url.toString(),
         title: details.book.title,
@@ -13,7 +13,7 @@ mixin _NativeSources implements MigrationRepository {
         synopsis: details.summary,
         chapters: [
           for (final chapter in details.chapters)
-            linked.LinkedChapter(
+            wire.LinkedChapter(
               title: chapter.title,
               url: chapter.url.toString(),
             ),
@@ -117,17 +117,17 @@ mixin _NativeSources implements MigrationRepository {
     );
   }
 
-  migration.MigrationDraft _draft(
+  wire.MigrationDraft _draft(
     int bookId,
     String sourceId,
     BookDetails details,
     Map<int, int?> choices,
-  ) => migration.MigrationDraft(
+  ) => wire.MigrationDraft(
     bookId: bookId,
     target: _details(sourceId, details),
     choices: [
       for (final entry in choices.entries)
-        migration.MigrationChoice(index: entry.key, targetIndex: entry.value),
+        wire.MigrationChoice(index: entry.key, targetIndex: entry.value),
     ],
   );
 

@@ -19,6 +19,7 @@ import 'features/storage/storage_scope.dart';
 import 'features/library/presentation/book_page.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
+import 'features/sources/webview_challenge.dart';
 import 'features/sources/presentation/sources_page.dart';
 import 'features/statistics/domain/statistics.dart';
 import 'features/statistics/reading_activity.dart';
@@ -83,6 +84,7 @@ class _NextReaderState extends State<NextReader> {
               final ink = settings.palette == Palette.ink;
               return MaterialApp(
                 title: 'NextReader',
+                navigatorKey: challengeNavigatorKey,
                 locale: AppStrings.localeFor(settings.languageTag),
                 supportedLocales: AppStrings.supportedLocales,
                 localizationsDelegates: AppStrings.delegates,

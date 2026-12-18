@@ -1,9 +1,6 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:path/path.dart' as path;
-import 'package:path_provider/path_provider.dart';
 
 import '../features/downloads/domain/linked_library.dart';
 import '../features/downloads/domain/source_covers.dart';
@@ -11,18 +8,14 @@ import '../features/library/domain/library.dart';
 import '../features/library/domain/shelf/shelf_mutations.dart';
 import '../features/storage/domain/destination.dart';
 import '../features/sources/domain/source.dart';
-import 'generated/domain/linked.dart' as linked;
-import 'generated/api.dart' as api;
-import 'generated/domain.dart' as wire;
+import 'api_client.dart' as api;
+import 'wire.dart' as wire;
 import 'engine.dart';
-import 'generated/domain/annotations.dart' as annotations;
+import 'picked_file.dart';
+import 'platform_paths.dart';
 import '../features/library/domain/notebook.dart';
-
 import '../features/migration/domain/migration.dart';
-import 'generated/domain/migration.dart' as migration;
-
 import '../features/statistics/domain/statistics.dart';
-import 'generated/domain/statistics.dart' as statistics;
 
 part 'native_statistics.dart';
 part 'native_notebook.dart';
@@ -40,11 +33,7 @@ class NativeLibrary
 
   Future<String> _open() async {
     await ensureEngine();
-    return database ??
-        path.join(
-          (await getApplicationSupportDirectory()).path,
-          'library.sqlite3',
-        );
+    return database ?? await libraryDatabasePath();
   }
 
   @override
@@ -111,49 +100,13 @@ class NativeLibrary
       allowedExtensions: const ['txt', 'md', 'epub', 'pdf'],
     );
     if (file == null) return null;
-    return _withFile(file, importPath);
-  }
-
-  // Keep backup preview and apply tied to one immutable, bounded selection.
-  Future<T> _withFile<T>(
-    PlatformFile file,
-    Future<T> Function(String) use, {
-    bool snapshot = false,
-  }) async {
-    final local = file.path;
-    if (!snapshot && local != null && !local.startsWith('content:')) {
-      return use(local);
-    }
-    // Android's document provider may return a content URI rather than a file.
-    final temp = await (await getTemporaryDirectory()).createTemp('book-');
-    try {
-      final original = path
-          .basename(file.name)
-          .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
-      if (original.isEmpty || original == '.' || original == '..') {
-        throw const FormatException('Invalid file name.');
-      }
-      final safeName = snapshot
-          ? (path.extension(original).toLowerCase() == '.nrb'
-                ? 'snapshot.nrb'
-                : 'snapshot.backup')
-          : original;
-      final copy = File(path.join(temp.path, safeName));
-      var bytes = 0;
-      await file
-          .readAsByteStream()
-          .map<List<int>>((part) {
-            bytes += part.length;
-            if (bytes > 128 * 1024 * 1024) {
-              throw const FormatException('File exceeds 128 MiB.');
-            }
-            return part;
-          })
-          .pipe(copy.openWrite());
-      return await use(copy.path);
-    } finally {
-      await temp.delete(recursive: true);
-    }
+    return withPickedFile(
+      file,
+      snapshot: false,
+      local: importPath,
+      bytes: (name, data) async =>
+          _book(await api.importUpload(db: await _db, name: name, bytes: data)),
+    );
   }
 
   Future<Book> importPath(String file) async =>
@@ -253,13 +206,15 @@ class NativeLibrary
       dialogTitle: 'IReader or NextReader backup',
     );
     if (file == null) return null;
-    return _withFile(
+    return withPickedFile(
       file,
-      (path) => restorePath(path, approve),
       snapshot: true,
+      local: (path) => restorePath(path, approve),
+      bytes: (name, data) => restoreBytes(name, data, approve),
     );
   }
 
+  // Keep backup preview and apply tied to one immutable, bounded selection.
   Future<BackupReport?> restorePath(
     String path,
     Future<bool> Function(BackupReport) approve,
@@ -268,6 +223,31 @@ class NativeLibrary
       final result = await api.restoreBackup(
         db: await _db,
         path: path,
+        apply: apply,
+      );
+      return (
+        added: result.added,
+        duplicates: result.duplicates,
+        unavailable: result.unavailable,
+        warnings: result.warnings,
+      );
+    }
+
+    final plan = await run(false);
+    if (!await approve(plan)) return null;
+    return run(true);
+  }
+
+  Future<BackupReport?> restoreBytes(
+    String name,
+    List<int> bytes,
+    Future<bool> Function(BackupReport) approve,
+  ) async {
+    Future<BackupReport> run(bool apply) async {
+      final result = await api.restoreBackupUpload(
+        db: await _db,
+        name: name,
+        bytes: bytes,
         apply: apply,
       );
       return (

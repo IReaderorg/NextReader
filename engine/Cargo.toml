@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     ".",
+    "server",
     "source_sdk",
     "source_host",
     "source_cli",
@@ -32,6 +33,7 @@ regex = "1"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 scraper = "0.29"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 unicode-segmentation = "1"

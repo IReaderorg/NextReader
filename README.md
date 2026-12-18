@@ -13,7 +13,9 @@ Run these commands from the repository root in PowerShell.
 | Task | Command |
 | --- | --- |
 | Check the local SDKs | `./tool/dev.ps1 doctor` |
-| Iterate on screens and hot reload in Chrome | `./tool/dev.ps1 preview` |
+| Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
+| Hot reload web screens against the server | `./tool/dev.ps1 web` (with `serve` running) |
+| Iterate on screens with the in-memory preview | `./tool/dev.ps1 preview` |
 | Open your Windows library | `./tool/dev.ps1 windows` |
 | Start on a specific phone | `./tool/dev.ps1 android -Device <id>` after `flutter devices` |
 | Run a single widget test | `./tool/dev.ps1 test -TestPath test/widget_test.dart` |
@@ -21,7 +23,7 @@ Run these commands from the repository root in PowerShell.
 | Test the real Dart-to-Rust library on Windows | `./tool/dev.ps1 native` |
 | Build a debug Android ARM64 APK | `./tool/dev.ps1 apk` |
 
-The browser preview uses an in-memory shelf for development. Browser reloads discard its books. Use Windows or Android for the native database, file import, backups and speech. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
+`./tool/dev.ps1 serve` builds the Flutter web UI, starts `nextreader-server` (the Rust engine exposed over JSON RPC) and serves both on one origin using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
 
 ## Bring your library
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'source.dart';
 
 /// Cookie harvested from a native WebView challenge (e.g. Cloudflare `cf_clearance`)
@@ -18,19 +20,91 @@ class HarvestedCookie {
   final bool secure;
 }
 
+/// Marker the Rust source host embeds in errors when a WASM source calls its
+/// `webview_fetch` import and no rendered page has been provided yet.
+const String webViewRequiredMarker = 'NEXTREADER_WEBVIEW_REQUIRED:';
+
+/// A page a WASM source asked the host to load through a native WebView
+/// (Cloudflare/WAF challenge or JS-rendered content).
+class WebViewChallengeRequest {
+  const WebViewChallengeRequest({
+    required this.url,
+    this.waitSelector,
+    this.timeoutMs,
+  });
+
+  final String url;
+  final String? waitSelector;
+  final int? timeoutMs;
+
+  /// Extracts a pending native-WebView request from any host or source error
+  /// text, including errors a WASM source wrapped with its own message.
+  static WebViewChallengeRequest? tryParse(Object? error) {
+    final text = error?.toString() ?? '';
+    final start = text.indexOf(webViewRequiredMarker);
+    if (start < 0) return null;
+    final payload = text.substring(start + webViewRequiredMarker.length);
+    final open = payload.indexOf('{');
+    final close = payload.lastIndexOf('}');
+    if (open < 0 || close <= open) return null;
+    try {
+      final decoded = jsonDecode(payload.substring(open, close + 1));
+      if (decoded is! Map) return null;
+      final url = decoded['url'];
+      if (url is! String || url.trim().isEmpty) return null;
+      final selector = decoded['wait_selector'];
+      final timeout = decoded['timeout_ms'];
+      return WebViewChallengeRequest(
+        url: url.trim(),
+        waitSelector: selector is String && selector.trim().isNotEmpty
+            ? selector
+            : null,
+        timeoutMs: timeout is num ? timeout.toInt() : null,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Uri get uri => Uri.parse(url);
+
+  String get host {
+    final parsed = uri;
+    return parsed.host.isEmpty ? url : parsed.host;
+  }
+}
+
+/// Result of a native WebView verification session: the rendered page plus the
+/// cookies the browser accumulated for the site.
+class WebViewChallengeSolution {
+  const WebViewChallengeSolution({
+    required this.finalUrl,
+    required this.html,
+    required this.cookies,
+  });
+
+  final String finalUrl;
+  final String html;
+  final List<HarvestedCookie> cookies;
+}
+
 /// Platform contract for solving CSR/Cloudflare challenges and feeding cookies
 /// back into the Rust WASM source host.
 abstract interface class WebViewChallengeBridge {
-  Future<List<HarvestedCookie>> solveChallenge(Uri url);
+  /// Opens a native WebView for [request]. Resolves to the verified page, or
+  /// `null` when the user cancels.
+  Future<WebViewChallengeSolution?> solveChallenge(
+    WebViewChallengeRequest request,
+  );
 }
 
 class UnsupportedWebViewChallengeBridge implements WebViewChallengeBridge {
   const UnsupportedWebViewChallengeBridge();
 
   @override
-  Future<List<HarvestedCookie>> solveChallenge(Uri url) => Future.error(
-    const SourceFailure(
-      'Open this site in a native WebView to complete verification.',
-    ),
+  Future<WebViewChallengeSolution?> solveChallenge(
+    WebViewChallengeRequest request,
+  ) async => throw const SourceFailure(
+    'Open this site in a native WebView to complete verification.',
   );
 }

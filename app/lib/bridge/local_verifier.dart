@@ -1,6 +1,6 @@
 import '../features/security/domain/app_lock.dart';
+import 'api_client.dart' as api;
 import 'engine.dart';
-import 'generated/api.dart' as api;
 
 final class RustLocalVerifier implements LocalVerifier {
   const RustLocalVerifier();

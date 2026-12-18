@@ -1,0 +1,359 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nextreader/bridge/http/http_api.dart' as api;
+import 'package:nextreader/bridge/http/wire_models.dart' as wire;
+import 'package:nextreader/features/sources/data/challenge_bridge_web.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/domain/webview_handoff.dart';
+
+typedef _Call = ({String method, Map<String, dynamic> params});
+
+api.HttpApiClient _client(
+  Object? Function(_Call call) respond, {
+  List<_Call>? log,
+}) => api.HttpApiClient(
+  baseUrl: 'http://127.0.0.1:8787',
+  client: MockClient((request) async {
+    expect(request.method, 'POST');
+    expect(request.url.toString(), 'http://127.0.0.1:8787/rpc');
+    expect(request.headers['content-type'], startsWith('application/json'));
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    final call = (
+      method: body['method'] as String,
+      params: (body['params'] as Map).cast<String, dynamic>(),
+    );
+    log?.add(call);
+    final result = respond(call);
+    if (result is http.Response) return result;
+    if (result is _Failure) {
+      return http.Response(
+        jsonEncode({'ok': false, 'error': result.message}),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    return http.Response(
+      jsonEncode({'ok': true, 'result': result}),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }),
+);
+
+final class _Failure {
+  const _Failure(this.message);
+  final String message;
+}
+
+void main() {
+  test(
+    'listBooks calls list_books, omits db and decodes camelCase wire',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.method, 'list_books');
+          expect(call.params, isEmpty);
+          return [
+            {
+              'id': 7,
+              'title': 'Lanterns',
+              'author': 'M. Vale',
+              'chapterCount': 12,
+              'unread': 3,
+              'downloaded': 2,
+              'chapter': 5,
+              'progress': 0.25,
+              'hasCover': true,
+              'favorite': false,
+              'lastRead': 1700000000.5,
+            },
+          ];
+        }, log: calls),
+      );
+
+      final books = await api.listBooks(db: 'server');
+      expect(calls, hasLength(1));
+      expect(books, hasLength(1));
+      expect(books.single.id, 7);
+      expect(books.single.chapterCount, 12);
+      expect(books.single.hasCover, isTrue);
+      expect(books.single.lastRead, closeTo(1700000000.5, 1e-6));
+    },
+  );
+
+  test('saveBook sends chapter maps and returns the saved summary', () async {
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.method, 'save_book');
+        expect(call.params['title'], 'Lanterns');
+        expect(call.params['author'], 'M. Vale');
+        expect(call.params['chapters'], [
+          {'title': 'Chapter 1', 'text': 'Hello'},
+        ]);
+        return {
+          'id': 1,
+          'title': 'Lanterns',
+          'author': 'M. Vale',
+          'chapterCount': 1,
+          'unread': 1,
+          'downloaded': 0,
+          'chapter': 0,
+          'progress': 0.0,
+          'hasCover': false,
+          'favorite': false,
+          'lastRead': 0.0,
+        };
+      }),
+    );
+
+    final saved = await api.saveBook(
+      db: 'server',
+      title: 'Lanterns',
+      author: 'M. Vale',
+      chapters: const [wire.Chapter(title: 'Chapter 1', text: 'Hello')],
+    );
+    expect(saved.id, 1);
+    expect(saved.chapterCount, 1);
+  });
+
+  test('engine errors keep their raw message and challenge marker', () async {
+    const message =
+        'Cloudflare challenge on https://freewebnovel.com/sort/most-popular '
+        'requires WebView verification: NEXTREADER_WEBVIEW_REQUIRED:'
+        '{"url":"https://freewebnovel.com/sort/most-popular","wait_selector":null,"timeout_ms":null}';
+    api.configureHttpApi(_client((call) => const _Failure(message)));
+
+    Object? caught;
+    try {
+      await api.wasmSourceBookList(
+        dir: 'server',
+        sourceId: 'org.nextreader.en.freewebnovel',
+        listingId: 'popular',
+        page: 1,
+      );
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, isA<api.RpcFailure>());
+    expect(caught.toString(), message);
+    final request = WebViewChallengeRequest.tryParse(caught);
+    expect(request, isNotNull);
+    expect(request!.host, 'freewebnovel.com');
+  });
+
+  test('binary values travel as base64', () async {
+    final wasm = Uint8List.fromList([0, 97, 115, 109, 1, 2, 3]);
+    api.configureHttpApi(
+      _client((call) {
+        switch (call.method) {
+          case 'wasm_install_from_bytes':
+            expect(call.params['wasmBytes'], base64Encode(wasm));
+            expect(call.params['approvedOrigins'], ['https://example.test']);
+            return {
+              'id': 'org.example.test',
+              'name': 'Example',
+              'lang': 'en',
+              'version': 1,
+              'abi': 1,
+              'nsfw': false,
+              'enabled': true,
+              'sha256': 'abc',
+              'approvedOrigins': ['https://example.test'],
+              'coverOrigins': <String>[],
+              'repositoryUrl': null,
+              'description': 'Test source',
+            };
+          case 'cover':
+            return null;
+          case 'wasm_source_fetch_cover':
+            return base64Encode([137, 80, 78, 71]);
+          case 'backup_library':
+            return base64Encode(utf8.encode('backup-bytes'));
+          default:
+            throw StateError('unexpected method ${call.method}');
+        }
+      }),
+    );
+
+    final installed = await api.wasmInstallFromBytes(
+      dir: 'server',
+      wasmBytes: wasm,
+      approvedOrigins: const ['https://example.test'],
+      coverOrigins: const [],
+    );
+    expect(installed.approvedOrigins, ['https://example.test']);
+    expect(installed.repositoryUrl, isNull);
+
+    expect(await api.cover(db: 'server', id: 1), isNull);
+    expect(
+      await api.wasmSourceFetchCover(
+        dir: 'server',
+        sourceId: installed.id,
+        url: 'https://example.test/cover.png',
+      ),
+      [137, 80, 78, 71],
+    );
+    expect(await api.backupLibrary(db: 'server'), utf8.encode('backup-bytes'));
+  });
+
+  test('upload helpers send name and base64 payload', () async {
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.method, 'restore_backup_upload');
+        expect(call.params['name'], 'NextReader.nrb');
+        expect(call.params['data'], base64Encode([1, 2, 3]));
+        expect(call.params['apply'], false);
+        return {
+          'added': 0,
+          'duplicates': 2,
+          'unavailable': 0,
+          'warnings': ['already present'],
+        };
+      }),
+    );
+
+    final report = await api.restoreBackupUpload(
+      db: 'server',
+      name: 'NextReader.nrb',
+      bytes: [1, 2, 3],
+      apply: false,
+    );
+    expect(report.duplicates, 2);
+    expect(report.warnings, ['already present']);
+  });
+
+  test(
+    'unreachable server and malformed responses become api.RpcFailure',
+    () async {
+      final offline = api.HttpApiClient(
+        baseUrl: 'http://127.0.0.1:9',
+        client: MockClient((_) async => throw const SocketFailure()),
+      );
+      await expectLater(
+        offline.call('list_books'),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (error) => error.toString(),
+            'message',
+            contains(
+              'Cannot reach the NextReader server at http://127.0.0.1:9',
+            ),
+          ),
+        ),
+      );
+
+      final garbage = api.HttpApiClient(
+        baseUrl: 'http://127.0.0.1:8787',
+        client: MockClient(
+          (_) async => http.Response('<html>oops</html>', 500),
+        ),
+      );
+      await expectLater(
+        garbage.call('list_books'),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (error) => error.toString(),
+            'message',
+            contains('invalid response (HTTP 500)'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('wire models round-trip nested and typed-list fields', () {
+    final statistics = wire.ReadingStatistics.fromJson({
+      'today': 20,
+      'totalSeconds': 3600,
+      'listeningSeconds': 60,
+      'todaySeconds': 120,
+      'weekSeconds': 600,
+      'monthSeconds': 900,
+      'chapters': 4,
+      'books': 2,
+      'words': 5000,
+      'wordsPerMinute': 250,
+      'sessions': 6,
+      'activeDays': 3,
+      'currentStreak': 2,
+      'longestStreak': 5,
+      'lastDay': 20,
+      'goals': {
+        'dailyMinutes': 30,
+        'weeklyMinutes': 120,
+        'monthlyMinutes': 600,
+      },
+      'days': [
+        {
+          'day': 20,
+          'seconds': 120,
+          'listeningSeconds': 0,
+          'chapters': 1,
+          'books': 1,
+          'sessions': 1,
+        },
+      ],
+    });
+    expect(statistics.goals.dailyMinutes, 30);
+    expect(statistics.days.single.listeningSeconds, 0);
+    expect(statistics.toJson()['goals'], {
+      'dailyMinutes': 30,
+      'weeklyMinutes': 120,
+      'monthlyMinutes': 600,
+    });
+
+    final state = wire.LinkedState.fromJson({
+      'details': {
+        'sourceId': 'org.example.test',
+        'bookUrl': 'https://example.test/book/1',
+        'title': 'Lanterns',
+        'author': 'M. Vale',
+        'synopsis': 'A quiet novel.',
+        'chapters': [
+          {'title': 'Chapter 1', 'url': 'https://example.test/chapter/1'},
+        ],
+      },
+      'ordinals': [3, 4],
+      'revision': 2,
+    });
+    expect(state.ordinals, isA<Uint32List>());
+    expect(state.ordinals.toList(), [3, 4]);
+    expect(state.toJson()['ordinals'], [3, 4]);
+    expect(
+      wire.WasmChapterPage.fromJson({
+        'chapters': [
+          {'key': 'k', 'title': 'Chapter 1', 'number': 1, 'dateUpload': 1700},
+        ],
+        'hasNextPage': false,
+      }).chapters.single.dateUpload,
+      1700,
+    );
+  });
+
+  test('web challenge bridge explains native-only verification', () async {
+    final bridge = createChallengeBridge();
+    await expectLater(
+      bridge.solveChallenge(
+        const WebViewChallengeRequest(url: 'https://freewebnovel.com/'),
+      ),
+      throwsA(
+        isA<SourceFailure>().having(
+          (error) => error.toString(),
+          'message',
+          allOf(contains('freewebnovel.com'), contains('native app')),
+        ),
+      ),
+    );
+  });
+}
+
+final class SocketFailure implements Exception {
+  const SocketFailure();
+  @override
+  String toString() => 'SocketException: connection refused';
+}

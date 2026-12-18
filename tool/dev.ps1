@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','check','generate','native','apk','doctor')]
+    [ValidateSet('preview','windows','android','test','check','generate','native','apk','doctor','serve','web')]
     [string] $Task = 'preview',
     [string] $Device,
-    [string] $TestPath = 'test'
+    [string] $TestPath = 'test',
+    [string] $Bind = '127.0.0.1:8787',
+    [string] $DataDir,
+    [switch] $SkipWebBuild
 )
 $ErrorActionPreference = 'Stop'
 $previousRegistry = $env:PUB_HOSTED_URL
@@ -18,6 +21,10 @@ $localFlutter = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (!(Get-Command flutter -ErrorAction SilentlyContinue) -and $localFlutter) {
     $env:PATH = $localFlutter + [IO.Path]::PathSeparator + $env:PATH
+}
+$localNuget = Join-Path $root '.local/nuget'
+if (!(Get-Command nuget -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $localNuget 'nuget.exe'))) {
+    $env:PATH = $localNuget + [IO.Path]::PathSeparator + $env:PATH
 }
 
 function Invoke-ReaderTool {
@@ -39,6 +46,22 @@ try {
     }
     switch ($Task) {
         preview { Invoke-ReaderTool flutter @('run','--no-pub','-d','chrome') }
+        serve {
+            if (!$SkipWebBuild) {
+                Invoke-ReaderTool flutter @('build','web','--no-pub')
+            }
+            $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--bind',$Bind)
+            if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
+            $webRoot = Join-Path $root 'app/build/web'
+            if (Test-Path (Join-Path $webRoot 'index.html')) {
+                $serverArgs += @('--web-root',$webRoot)
+            }
+            Push-Location $root
+            try { Invoke-ReaderTool cargo $serverArgs } finally { Pop-Location }
+        }
+        web {
+            Invoke-ReaderTool flutter @('run','--no-pub','-d','web-server','--web-port=8080',"--dart-define=NEXTREADER_SERVER=http://$Bind")
+        }
         windows { Invoke-ReaderTool flutter @('run','--no-pub','-d','windows') }
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }

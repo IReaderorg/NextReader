@@ -1,0 +1,843 @@
+// JSON RPC client used by the Flutter web build. It mirrors the generated
+// FFI API surface (`generated/api.dart`) so platform-neutral callers work on
+// both native (FFI) and web (nextreader-server HTTP).
+// ignore_for_file: non_constant_identifier_names
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+import 'wire_models.dart';
+
+/// Error returned by the engine through the RPC envelope. `toString()` yields
+/// the raw engine message so existing UI error handling shows it unchanged.
+final class RpcFailure implements Exception {
+  const RpcFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+String defaultServerBaseUrl() {
+  const configured = String.fromEnvironment('NEXTREADER_SERVER');
+  if (configured.isNotEmpty) return configured.replaceAll(RegExp(r'/+$'), '');
+  return Uri.base.origin;
+}
+
+final class HttpApiClient {
+  HttpApiClient({String? baseUrl, http.Client? client})
+    : baseUrl = baseUrl ?? defaultServerBaseUrl(),
+      _client = client ?? http.Client();
+
+  final String baseUrl;
+  final http.Client _client;
+
+  Future<Object?> call(
+    String method, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    http.Response response;
+    try {
+      response = await _client.post(
+        Uri.parse('$baseUrl/rpc'),
+        headers: const {'content-type': 'application/json'},
+        body: jsonEncode({'method': method, 'params': params}),
+      );
+    } catch (error) {
+      throw RpcFailure(
+        'Cannot reach the NextReader server at $baseUrl: $error',
+      );
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw RpcFailure(
+        'NextReader server returned an invalid response (HTTP ${response.statusCode}).',
+      );
+    }
+    if (decoded is Map) {
+      if (decoded['ok'] == true) return decoded['result'];
+      final message = decoded['error'];
+      if (message is String && message.isNotEmpty) throw RpcFailure(message);
+    }
+    throw RpcFailure(
+      'NextReader server request "$method" failed (HTTP ${response.statusCode}).',
+    );
+  }
+}
+
+HttpApiClient? _override;
+
+HttpApiClient get httpApiClient => _override ??= HttpApiClient();
+
+/// Points the RPC client at another server (used by tests).
+void configureHttpApi(HttpApiClient client) {
+  _override = client;
+}
+
+T _one<T>(Object? raw, T Function(Map<String, dynamic>) decode) =>
+    decode(raw as Map<String, dynamic>);
+
+List<T> _many<T>(Object? raw, T Function(Map<String, dynamic>) decode) => [
+  for (final item in raw as List) decode(item as Map<String, dynamic>),
+];
+
+String _b64(List<int> bytes) => base64Encode(bytes);
+Uint8List _unb64(Object? raw) => base64Decode(raw as String);
+
+Future<String> createLockVerifier({required String secret}) async =>
+    await httpApiClient.call('create_lock_verifier', {'secret': secret})
+        as String;
+
+Future<bool> verifyLockSecret({
+  required String secret,
+  required String verifier,
+}) async => await httpApiClient.call('verify_lock_secret', {
+  'secret': secret,
+  'verifier': verifier,
+}) as bool;
+
+Future<BookSummary> importFile({
+  required String db,
+  required String path,
+}) async => _one(
+  await httpApiClient.call('import_file', {'path': path}),
+  BookSummary.fromJson,
+);
+
+Future<BookSummary> importUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('import_upload', {
+    'name': name,
+    'data': _b64(bytes),
+  }),
+  BookSummary.fromJson,
+);
+
+Future<List<BookSummary>> listBooks({required String db}) async =>
+    _many(await httpApiClient.call('list_books'), BookSummary.fromJson);
+
+Future<Chapter> readChapter({
+  required String db,
+  required int id,
+  required int index,
+}) async => _one(
+  await httpApiClient.call('read_chapter', {'id': id, 'index': index}),
+  Chapter.fromJson,
+);
+
+Future<void> setPosition({
+  required String db,
+  required int id,
+  required int index,
+  required double progress,
+}) async {
+  await httpApiClient.call('set_position', {
+    'id': id,
+    'index': index,
+    'progress': progress,
+  });
+}
+
+Future<BookSummary> saveBook({
+  required String db,
+  required String title,
+  required String author,
+  required List<Chapter> chapters,
+}) async => _one(
+  await httpApiClient.call('save_book', {
+    'title': title,
+    'author': author,
+    'chapters': [for (final chapter in chapters) chapter.toJson()],
+  }),
+  BookSummary.fromJson,
+);
+
+Future<List<ChapterInfo>> contents({
+  required String db,
+  required int id,
+}) async => _many(
+  await httpApiClient.call('contents', {'id': id}),
+  ChapterInfo.fromJson,
+);
+
+Future<void> setFavorite({
+  required String db,
+  required int id,
+  required bool value,
+}) async {
+  await httpApiClient.call('set_favorite', {'id': id, 'value': value});
+}
+
+Future<void> bookmark({
+  required String db,
+  required int id,
+  required int index,
+  required bool value,
+}) async {
+  await httpApiClient.call('bookmark', {
+    'id': id,
+    'index': index,
+    'value': value,
+  });
+}
+
+Future<Uint8List> coverThumbnail({required List<int> bytes}) async =>
+    _unb64(await httpApiClient.call('cover_thumbnail', {'bytes': _b64(bytes)}));
+
+Future<Uint8List?> cover({required String db, required int id}) async {
+  final result = await httpApiClient.call('cover', {'id': id});
+  return result == null ? null : _unb64(result);
+}
+
+Future<void> removeBook({required String db, required int id}) async {
+  await httpApiClient.call('remove_book', {'id': id});
+}
+
+Future<Uint8List> exportBook({required String db, required int id}) async =>
+    _unb64(await httpApiClient.call('export_book', {'id': id}));
+
+Future<int> createCategory({
+  required String db,
+  required String name,
+  int? bookId,
+}) async => (await httpApiClient.call('create_category', {
+  'name': name,
+  'bookId': bookId,
+})) as int;
+
+Future<Uint32List> categoriesForBook({
+  required String db,
+  required int id,
+}) async => Uint32List.fromList([
+  for (final value
+      in await httpApiClient.call('categories_for_book', {'id': id}) as List)
+    (value as num).toInt(),
+]);
+
+Future<List<Category>> categories({required String db}) async =>
+    _many(await httpApiClient.call('categories'), Category.fromJson);
+
+Future<Uint32List> categoryBooks({
+  required String db,
+  required int category,
+}) async => Uint32List.fromList([
+  for (final value in await httpApiClient.call('category_books', {
+    'category': category,
+  }) as List)
+    (value as num).toInt(),
+]);
+
+Future<void> setMembership({
+  required String db,
+  required int category,
+  required int id,
+  required bool value,
+}) async {
+  await httpApiClient.call('set_membership', {
+    'category': category,
+    'id': id,
+    'value': value,
+  });
+}
+
+Future<void> deleteCategory({required String db, required int category}) async {
+  await httpApiClient.call('delete_category', {'category': category});
+}
+
+Future<RestoreReport> restoreBackup({
+  required String db,
+  required String path,
+  required bool apply,
+}) async => _one(
+  await httpApiClient.call('restore_backup', {'path': path, 'apply': apply}),
+  RestoreReport.fromJson,
+);
+
+Future<RestoreReport> restoreBackupUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required bool apply,
+}) async => _one(
+  await httpApiClient.call('restore_backup_upload', {
+    'name': name,
+    'data': _b64(bytes),
+    'apply': apply,
+  }),
+  RestoreReport.fromJson,
+);
+
+Future<Uint8List> backupLibrary({required String db}) async =>
+    _unb64(await httpApiClient.call('backup_library'));
+
+Future<List<Activity>> libraryActivity({
+  required String db,
+  required bool history,
+  required int offset,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('library_activity', {
+    'history': history,
+    'offset': offset,
+    'limit': limit,
+  }),
+  Activity.fromJson,
+);
+
+Future<void> clearHistory({required String db, int? id}) async {
+  await httpApiClient.call('clear_history', {'id': id});
+}
+
+Future<void> markAsRead({
+  required String db,
+  required int id,
+  required int index,
+  required bool value,
+}) async {
+  await httpApiClient.call('mark_as_read', {
+    'id': id,
+    'index': index,
+    'value': value,
+  });
+}
+
+Future<BookSummary> linkSourceBook({
+  required String db,
+  required LinkedDetails details,
+}) async => _one(
+  await httpApiClient.call('link_source_book', {'details': details.toJson()}),
+  BookSummary.fromJson,
+);
+
+Future<LinkedDetails?> linkedBook({required String db, required int id}) async {
+  final result = await httpApiClient.call('linked_book', {'id': id});
+  return result == null ? null : _one(result, LinkedDetails.fromJson);
+}
+
+Future<Uint32List> linkedIds({required String db}) async =>
+    Uint32List.fromList([
+      for (final value in await httpApiClient.call('linked_ids') as List)
+        (value as num).toInt(),
+    ]);
+
+Future<void> storeDownload({
+  required String db,
+  required int id,
+  required String url,
+  required String text,
+}) async {
+  await httpApiClient.call('store_download', {
+    'id': id,
+    'url': url,
+    'text': text,
+  });
+}
+
+Future<void> evictDownload({
+  required String db,
+  required int id,
+  required String url,
+}) async {
+  await httpApiClient.call('evict_download', {'id': id, 'url': url});
+}
+
+Future<ReaderAnnotation> createAnnotation({
+  required String db,
+  required AnnotationDraft draft,
+}) async => _one(
+  await httpApiClient.call('create_annotation', {'draft': draft.toJson()}),
+  ReaderAnnotation.fromJson,
+);
+
+Future<ReaderAnnotation> editAnnotation({
+  required String db,
+  required int id,
+  required int revision,
+  required String note,
+  required int color,
+}) async => _one(
+  await httpApiClient.call('edit_annotation', {
+    'id': id,
+    'revision': revision,
+    'note': note,
+    'color': color,
+  }),
+  ReaderAnnotation.fromJson,
+);
+
+Future<void> deleteAnnotation({
+  required String db,
+  required int id,
+  required int revision,
+}) async {
+  await httpApiClient.call('delete_annotation', {
+    'id': id,
+    'revision': revision,
+  });
+}
+
+Future<List<ReaderAnnotation>> listAnnotations({
+  required String db,
+  required int bookId,
+  int? index,
+  required int offset,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('list_annotations', {
+    'bookId': bookId,
+    'index': index,
+    'offset': offset,
+    'limit': limit,
+  }),
+  ReaderAnnotation.fromJson,
+);
+
+Future<SearchPage> searchBook({
+  required String db,
+  required int bookId,
+  int? index,
+  required String query,
+  required int fromIndex,
+  required int fromUtf16,
+  required int limit,
+}) async => _one(
+  await httpApiClient.call('search_book', {
+    'bookId': bookId,
+    'index': index,
+    'query': query,
+    'fromIndex': fromIndex,
+    'fromUtf16': fromUtf16,
+    'limit': limit,
+  }),
+  SearchPage.fromJson,
+);
+
+Future<int> batchChapters({
+  required String db,
+  required int bookId,
+  required List<int> indices,
+  bool? read,
+  bool? bookmarked,
+}) async => (await httpApiClient.call('batch_chapters', {
+  'bookId': bookId,
+  'indices': indices,
+  'read': read,
+  'bookmarked': bookmarked,
+})) as int;
+
+Future<int> evictChapters({
+  required String db,
+  required int bookId,
+  required List<String> urls,
+}) async => (await httpApiClient.call('evict_chapters', {
+  'bookId': bookId,
+  'urls': urls,
+})) as int;
+
+Future<MigrationOrigin?> migrationOrigin({
+  required String db,
+  required int bookId,
+}) async {
+  final result = await httpApiClient.call('migration_origin', {
+    'bookId': bookId,
+  });
+  return result == null ? null : _one(result, MigrationOrigin.fromJson);
+}
+
+Future<LinkedState?> linkedState({
+  required String db,
+  required int bookId,
+}) async {
+  final result = await httpApiClient.call('linked_state', {'bookId': bookId});
+  return result == null ? null : _one(result, LinkedState.fromJson);
+}
+
+Future<MigrationPlan> previewMigration({
+  required String db,
+  required MigrationDraft draft,
+}) async => _one(
+  await httpApiClient.call('preview_migration', {'draft': draft.toJson()}),
+  MigrationPlan.fromJson,
+);
+
+Future<BookSummary> applyMigration({
+  required String db,
+  required MigrationDraft draft,
+  required String token,
+}) async => _one(
+  await httpApiClient.call('apply_migration', {
+    'draft': draft.toJson(),
+    'token': token,
+  }),
+  BookSummary.fromJson,
+);
+
+Future<BookSummary> undoMigration({
+  required String db,
+  required int bookId,
+  required int revision,
+}) async => _one(
+  await httpApiClient.call('undo_migration', {
+    'bookId': bookId,
+    'revision': revision,
+  }),
+  BookSummary.fromJson,
+);
+
+Future<void> storeLinkedDownload({
+  required String db,
+  required int bookId,
+  required int revision,
+  required int index,
+  required String url,
+  required String text,
+}) async {
+  await httpApiClient.call('store_linked_download', {
+    'bookId': bookId,
+    'revision': revision,
+    'index': index,
+    'url': url,
+    'text': text,
+  });
+}
+
+Future<BookSummary> refreshLinkedBook({
+  required String db,
+  required int bookId,
+  required int revision,
+  required LinkedDetails details,
+}) async => _one(
+  await httpApiClient.call('refresh_linked_book', {
+    'bookId': bookId,
+    'revision': revision,
+    'details': details.toJson(),
+  }),
+  BookSummary.fromJson,
+);
+
+Future<int> evictLinkedChapters({
+  required String db,
+  required int bookId,
+  required int revision,
+  required List<String> urls,
+}) async => (await httpApiClient.call('evict_linked_chapters', {
+  'bookId': bookId,
+  'revision': revision,
+  'urls': urls,
+})) as int;
+
+Future<BookSummary> saveLinkedCover({
+  required String db,
+  required int bookId,
+  required int revision,
+  required String url,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('save_linked_cover', {
+    'bookId': bookId,
+    'revision': revision,
+    'url': url,
+    'bytes': _b64(bytes),
+  }),
+  BookSummary.fromJson,
+);
+
+Future<bool> recordReading({
+  required String db,
+  required ReadingSession session,
+}) async =>
+    await httpApiClient.call('record_reading', {'session': session.toJson()})
+        as bool;
+
+Future<ReadingStatistics> readingStatistics({
+  required String db,
+  required int today,
+}) async => _one(
+  await httpApiClient.call('reading_statistics', {'today': today}),
+  ReadingStatistics.fromJson,
+);
+
+Future<void> setReadingGoals({
+  required String db,
+  required ReadingGoals goals,
+}) async {
+  await httpApiClient.call('set_reading_goals', {'goals': goals.toJson()});
+}
+
+Future<void> clearReadingStatistics({required String db}) async {
+  await httpApiClient.call('clear_reading_statistics');
+}
+
+Future<String?> markShelfRead({
+  required String db,
+  required List<int> bookIds,
+  required bool read,
+}) async => await httpApiClient.call('mark_shelf_read', {
+  'bookIds': bookIds,
+  'read': read,
+}) as String?;
+
+Future<bool> restoreShelfRead({
+  required String db,
+  required String token,
+}) async =>
+    await httpApiClient.call('restore_shelf_read', {'token': token}) as bool;
+
+Future<void> changeShelfCategories({
+  required String db,
+  required List<int> bookIds,
+  required List<int> added,
+  required List<int> removed,
+}) async {
+  await httpApiClient.call('change_shelf_categories', {
+    'bookIds': bookIds,
+    'added': added,
+    'removed': removed,
+  });
+}
+
+Future<void> unfileShelf({
+  required String db,
+  required List<int> bookIds,
+}) async {
+  await httpApiClient.call('unfile_shelf', {'bookIds': bookIds});
+}
+
+Future<List<String>> wasmListRepositories({required String dir}) async => [
+  for (final value
+      in await httpApiClient.call('wasm_list_repositories') as List)
+    value as String,
+];
+
+Future<void> wasmAddRepository({
+  required String dir,
+  required String url,
+}) async {
+  await httpApiClient.call('wasm_add_repository', {'url': url});
+}
+
+Future<void> wasmRemoveRepository({
+  required String dir,
+  required String url,
+}) async {
+  await httpApiClient.call('wasm_remove_repository', {'url': url});
+}
+
+Future<WasmRepoIndex> wasmFetchRepositoryIndex({required String url}) async =>
+    _one(
+      await httpApiClient.call('wasm_fetch_repository_index', {'url': url}),
+      WasmRepoIndex.fromJson,
+    );
+
+Future<List<WasmInstalledSource>> wasmListSources({
+  required String dir,
+}) async => _many(
+  await httpApiClient.call('wasm_list_sources'),
+  WasmInstalledSource.fromJson,
+);
+
+Future<WasmSourceInspect> wasmInspectBytes({
+  required List<int> wasmBytes,
+}) async => _one(
+  await httpApiClient.call('wasm_inspect_bytes', {
+    'wasmBytes': _b64(wasmBytes),
+  }),
+  WasmSourceInspect.fromJson,
+);
+
+Future<WasmInstalledSource> wasmInstallFromUrl({
+  required String dir,
+  required String wasmUrl,
+  required String expectedSha256,
+  required List<String> approvedOrigins,
+  required List<String> coverOrigins,
+  String? repositoryUrl,
+}) async => _one(
+  await httpApiClient.call('wasm_install_from_url', {
+    'wasmUrl': wasmUrl,
+    'expectedSha256': expectedSha256,
+    'approvedOrigins': approvedOrigins,
+    'coverOrigins': coverOrigins,
+    'repositoryUrl': repositoryUrl,
+  }),
+  WasmInstalledSource.fromJson,
+);
+
+Future<WasmInstalledSource> wasmInstallFromBytes({
+  required String dir,
+  required List<int> wasmBytes,
+  required List<String> approvedOrigins,
+  required List<String> coverOrigins,
+}) async => _one(
+  await httpApiClient.call('wasm_install_from_bytes', {
+    'wasmBytes': _b64(wasmBytes),
+    'approvedOrigins': approvedOrigins,
+    'coverOrigins': coverOrigins,
+  }),
+  WasmInstalledSource.fromJson,
+);
+
+Future<void> wasmSetSourceEnabled({
+  required String dir,
+  required String sourceId,
+  required bool enabled,
+}) async {
+  await httpApiClient.call('wasm_set_source_enabled', {
+    'sourceId': sourceId,
+    'enabled': enabled,
+  });
+}
+
+Future<void> wasmUninstallSource({
+  required String dir,
+  required String sourceId,
+}) async {
+  await httpApiClient.call('wasm_uninstall_source', {'sourceId': sourceId});
+}
+
+Future<List<WasmListing>> wasmSourceListings({
+  required String dir,
+  required String sourceId,
+}) async => _many(
+  await httpApiClient.call('wasm_source_listings', {'sourceId': sourceId}),
+  WasmListing.fromJson,
+);
+
+Future<WasmBookPage> wasmSourceBookList({
+  required String dir,
+  required String sourceId,
+  required String listingId,
+  required int page,
+}) async => _one(
+  await httpApiClient.call('wasm_source_book_list', {
+    'sourceId': sourceId,
+    'listingId': listingId,
+    'page': page,
+  }),
+  WasmBookPage.fromJson,
+);
+
+Future<WasmBookPage> wasmSourceSearch({
+  required String dir,
+  required String sourceId,
+  required String query,
+  required int page,
+}) async => _one(
+  await httpApiClient.call('wasm_source_search', {
+    'sourceId': sourceId,
+    'query': query,
+    'page': page,
+  }),
+  WasmBookPage.fromJson,
+);
+
+Future<WasmBookDetails> wasmSourceBookDetails({
+  required String dir,
+  required String sourceId,
+  required String bookKey,
+}) async => _one(
+  await httpApiClient.call('wasm_source_book_details', {
+    'sourceId': sourceId,
+    'bookKey': bookKey,
+  }),
+  WasmBookDetails.fromJson,
+);
+
+Future<WasmChapterPage> wasmSourceChapters({
+  required String dir,
+  required String sourceId,
+  required String bookKey,
+  int? page,
+}) async => _one(
+  await httpApiClient.call('wasm_source_chapters', {
+    'sourceId': sourceId,
+    'bookKey': bookKey,
+    'page': page,
+  }),
+  WasmChapterPage.fromJson,
+);
+
+Future<List<WasmChapterPageContent>> wasmSourceChapterContent({
+  required String dir,
+  required String sourceId,
+  required String chapterKey,
+}) async => _many(
+  await httpApiClient.call('wasm_source_chapter_content', {
+    'sourceId': sourceId,
+    'chapterKey': chapterKey,
+  }),
+  WasmChapterPageContent.fromJson,
+);
+
+Future<Uint8List> wasmSourceFetchCover({
+  required String dir,
+  required String sourceId,
+  required String url,
+}) async => _unb64(
+  await httpApiClient.call('wasm_source_fetch_cover', {
+    'sourceId': sourceId,
+    'url': url,
+  }),
+);
+
+Future<List<WasmSettingEntry>> wasmSourceGetSettings({
+  required String dir,
+  required String sourceId,
+}) async => _many(
+  await httpApiClient.call('wasm_source_get_settings', {'sourceId': sourceId}),
+  WasmSettingEntry.fromJson,
+);
+
+Future<void> wasmSourceSetSetting({
+  required String dir,
+  required String sourceId,
+  required String key,
+  required String value,
+}) async {
+  await httpApiClient.call('wasm_source_set_setting', {
+    'sourceId': sourceId,
+    'key': key,
+    'value': value,
+  });
+}
+
+Future<void> wasmSourceMergeCookies({
+  required String dir,
+  required String sourceId,
+  required List<WasmCookie> cookies,
+}) async {
+  await httpApiClient.call('wasm_source_merge_cookies', {
+    'sourceId': sourceId,
+    'cookies': [for (final cookie in cookies) cookie.toJson()],
+  });
+}
+
+/// User agent used by the Rust HTTP client for source requests. Native WebView
+/// challenge screens should use the same value so clearance cookies stay valid.
+Future<String> wasmSourceUserAgent() async =>
+    await httpApiClient.call('wasm_source_user_agent') as String;
+
+/// Submits a page rendered/verified in a native WebView (HTML + harvested cookies)
+/// so the next retried WASM source call can consume it through `webview_fetch`.
+Future<void> wasmSourceCacheWebview({
+  required String dir,
+  required String sourceId,
+  required String url,
+  required String finalUrl,
+  required String body,
+  required List<WasmCookie> cookies,
+}) async {
+  await httpApiClient.call('wasm_source_cache_webview', {
+    'sourceId': sourceId,
+    'url': url,
+    'finalUrl': finalUrl,
+    'body': body,
+    'cookies': [for (final cookie in cookies) cookie.toJson()],
+  });
+}

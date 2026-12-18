@@ -6,7 +6,7 @@ mixin _NativeStatistics implements StatisticsRepository {
   @override
   Future<bool> recordReading(ReadingSession session) async => api.recordReading(
     db: await _db,
-    session: statistics.ReadingSession(
+    session: wire.ReadingSession(
       sessionId: session.sessionId,
       bookId: session.bookId,
       index: session.index,
@@ -19,7 +19,7 @@ mixin _NativeStatistics implements StatisticsRepository {
   @override
   Future<void> setReadingGoals(ReadingGoals goals) async => api.setReadingGoals(
     db: await _db,
-    goals: statistics.ReadingGoals(
+    goals: wire.ReadingGoals(
       dailyMinutes: goals.dailyMinutes,
       weeklyMinutes: goals.weeklyMinutes,
       monthlyMinutes: goals.monthlyMinutes,

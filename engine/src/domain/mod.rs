@@ -4,7 +4,8 @@ pub mod linked;
 pub mod migration;
 pub mod shelf;
 pub mod statistics;
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Chapter {
     pub title: String,
     pub text: String,
@@ -18,7 +19,8 @@ pub struct Manuscript {
     pub cover: Option<Vec<u8>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BookSummary {
     pub id: u32,
     pub title: String,
@@ -33,7 +35,8 @@ pub struct BookSummary {
     pub last_read: f64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChapterInfo {
     pub title: String,
     pub bookmarked: bool,
@@ -112,6 +115,8 @@ pub fn save_position(
     }
     repo.position(id, index, progress)
 }
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Category {
     pub id: u32,
     pub name: String,

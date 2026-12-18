@@ -1,0 +1,436 @@
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use nextreader_server::{RunningServer, ServerConfig, start};
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::PathBuf;
+use std::time::Duration;
+
+struct TestServer {
+    server: RunningServer,
+    _data: tempfile::TempDir,
+    _web: tempfile::TempDir,
+}
+
+impl TestServer {
+    fn start() -> Self {
+        let data = tempfile::tempdir().expect("temp data dir");
+        let web = tempfile::tempdir().expect("temp web root");
+        std::fs::write(
+            web.path().join("index.html"),
+            "<!doctype html><title>NextReader</title>hello",
+        )
+        .expect("write index");
+        std::fs::write(web.path().join("app.js"), "console.log('ok');").expect("write app.js");
+        std::fs::create_dir_all(web.path().join("assets")).expect("assets dir");
+        std::fs::write(web.path().join("assets/logo.svg"), "<svg></svg>").expect("write svg");
+        let config = ServerConfig {
+            bind: "127.0.0.1:0".into(),
+            data_dir: data.path().to_path_buf(),
+            web_root: Some(web.path().to_path_buf()),
+        };
+        let server = start(config).expect("start server");
+        Self {
+            server,
+            _data: data,
+            _web: web,
+        }
+    }
+
+    fn addr(&self) -> SocketAddr {
+        self.server.addr
+    }
+
+    fn data_dir(&self) -> PathBuf {
+        self._data.path().to_path_buf()
+    }
+}
+
+struct HttpResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl HttpResponse {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).expect("json body")
+    }
+}
+
+fn send(addr: SocketAddr, raw: &[u8]) -> HttpResponse {
+    let mut stream = TcpStream::connect(addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .expect("timeout");
+    stream.write_all(raw).expect("write request");
+    stream.flush().expect("flush");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).expect("read response");
+    let header_end = bytes
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("response header terminator");
+    let head = String::from_utf8_lossy(&bytes[..header_end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let status = lines
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .expect("status code");
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(key, value)| (key.trim().to_ascii_lowercase(), value.trim().to_string()))
+        .collect();
+    HttpResponse {
+        status,
+        headers,
+        body: bytes[header_end + 4..].to_vec(),
+    }
+}
+
+fn get(addr: SocketAddr, path: &str) -> HttpResponse {
+    send(
+        addr,
+        format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").as_bytes(),
+    )
+}
+
+fn rpc_raw(addr: SocketAddr, body: &str) -> HttpResponse {
+    send(
+        addr,
+        format!(
+            "POST /rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .as_bytes(),
+    )
+}
+
+fn rpc(addr: SocketAddr, method: &str, params: Value) -> Value {
+    let body = json!({ "method": method, "params": params }).to_string();
+    let response = rpc_raw(addr, &body);
+    assert_eq!(response.status, 200, "RPC {method} HTTP status");
+    response.json()
+}
+
+fn rpc_ok(addr: SocketAddr, method: &str, params: Value) -> Value {
+    let envelope = rpc(addr, method, params);
+    assert_eq!(
+        envelope.get("ok"),
+        Some(&Value::Bool(true)),
+        "RPC {method} failed: {envelope}"
+    );
+    envelope.get("result").cloned().unwrap_or(Value::Null)
+}
+
+fn rpc_err(addr: SocketAddr, method: &str, params: Value) -> String {
+    let envelope = rpc(addr, method, params);
+    assert_eq!(
+        envelope.get("ok"),
+        Some(&Value::Bool(false)),
+        "RPC {method} unexpectedly succeeded: {envelope}"
+    );
+    envelope
+        .get("error")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn load_fixture_wasm() -> Vec<u8> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let wasm_path = manifest_dir.join(
+        "../source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
+    );
+    std::fs::read(&wasm_path).unwrap_or_else(|e| {
+        panic!(
+            "missing compiled fixture_novel.wasm at {} ({e}). Run `cargo build --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release` first.",
+            wasm_path.display()
+        )
+    })
+}
+
+#[test]
+fn serves_health_static_build_and_spa_fallback() {
+    let server = TestServer::start();
+    let addr = server.addr();
+
+    let health = get(addr, "/health");
+    assert_eq!(health.status, 200);
+    let health_json = health.json();
+    assert_eq!(health_json["ok"], true);
+    assert_eq!(health_json["service"], "nextreader-server");
+
+    let index = get(addr, "/");
+    assert_eq!(index.status, 200);
+    assert_eq!(
+        index.header("content-type"),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(index.header("access-control-allow-origin"), Some("*"));
+    assert!(index.text().contains("hello"));
+
+    let script = get(addr, "/app.js");
+    assert_eq!(script.status, 200);
+    assert_eq!(
+        script.header("content-type"),
+        Some("text/javascript; charset=utf-8")
+    );
+    assert_eq!(script.text(), "console.log('ok');");
+
+    let svg = get(addr, "/assets/logo.svg");
+    assert_eq!(svg.status, 200);
+    assert_eq!(svg.header("content-type"), Some("image/svg+xml"));
+
+    // Client-side routes fall back to index.html; missing assets do not.
+    let route = get(addr, "/library/42");
+    assert_eq!(route.status, 200);
+    assert!(route.text().contains("NextReader"));
+
+    let missing = get(addr, "/missing.js");
+    assert_eq!(missing.status, 404);
+
+    let traversal = get(addr, "/%2e%2e/%2e%2e/Cargo.toml");
+    assert_eq!(traversal.status, 403);
+
+    let preflight = send(
+        addr,
+        b"OPTIONS /rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    );
+    assert_eq!(preflight.status, 204);
+    assert_eq!(preflight.header("access-control-allow-origin"), Some("*"));
+    assert!(preflight.body.is_empty());
+}
+
+#[test]
+fn library_rpc_round_trip_and_error_envelopes() {
+    let server = TestServer::start();
+    let addr = server.addr();
+
+    assert_eq!(rpc_ok(addr, "list_books", json!({})), json!([]));
+
+    let saved = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title": "Lanterns",
+            "author": "M. Vale",
+            "chapters": [
+                { "title": "Chapter 1", "text": "The harbor bells rang twice." },
+                { "title": "Chapter 2", "text": "Rain drifted across the pier." }
+            ]
+        }),
+    );
+    assert_eq!(saved["title"], "Lanterns");
+    assert_eq!(saved["chapterCount"], 2);
+    assert_eq!(saved["hasCover"], false);
+    let id = saved["id"].as_u64().expect("book id");
+
+    let books = rpc_ok(addr, "list_books", json!({}));
+    assert_eq!(books.as_array().map(Vec::len), Some(1));
+    assert_eq!(books[0]["author"], "M. Vale");
+
+    let contents = rpc_ok(addr, "contents", json!({ "id": id }));
+    assert_eq!(contents.as_array().map(Vec::len), Some(2));
+    assert_eq!(contents[0]["title"], "Chapter 1");
+
+    let chapter = rpc_ok(addr, "read_chapter", json!({ "id": id, "index": 1 }));
+    assert_eq!(chapter["title"], "Chapter 2");
+    assert_eq!(chapter["text"], "Rain drifted across the pier.");
+
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({ "id": id, "index": 1, "progress": 0.5 }),
+    );
+    rpc_ok(
+        addr,
+        "bookmark",
+        json!({ "id": id, "index": 1, "value": true }),
+    );
+    rpc_ok(addr, "set_favorite", json!({ "id": id, "value": true }));
+
+    let activity = rpc_ok(
+        addr,
+        "library_activity",
+        json!({ "history": true, "offset": 0, "limit": 10 }),
+    );
+    assert!(activity.as_array().is_some());
+
+    let category = rpc_ok(
+        addr,
+        "create_category",
+        json!({ "name": "Favorites", "bookId": id }),
+    );
+    assert!(category.as_u64().is_some());
+    let categories = rpc_ok(addr, "categories", json!({}));
+    assert_eq!(categories[0]["name"], "Favorites");
+
+    assert_eq!(
+        rpc_ok(addr, "cover", json!({ "id": id })),
+        Value::Null,
+        "books without a cover return null"
+    );
+
+    let backup = rpc_ok(addr, "backup_library", json!({}));
+    let backup_bytes = BASE64
+        .decode(backup.as_str().expect("backup is base64"))
+        .expect("valid backup base64");
+    assert!(!backup_bytes.is_empty());
+
+    let export = rpc_ok(addr, "export_book", json!({ "id": id }));
+    let epub = BASE64
+        .decode(export.as_str().expect("export is base64"))
+        .expect("valid export base64");
+    assert!(epub.starts_with(b"PK"), "EPUB export is a zip archive");
+
+    assert!(rpc_err(addr, "save_book", json!({ "title": "No author" })).contains("author"));
+    assert!(rpc_err(addr, "unknown_method", json!({})).contains("unknown RPC method"));
+    assert!(!rpc_err(addr, "read_chapter", json!({ "id": id, "index": 99 })).is_empty());
+
+    let bad_json = rpc_raw(addr, "{not json");
+    assert_eq!(bad_json.status, 400);
+    assert_eq!(bad_json.json()["ok"], false);
+}
+
+#[test]
+fn uploaded_files_import_and_restore_without_leaving_temp_files() {
+    let server = TestServer::start();
+    let addr = server.addr();
+
+    let text = b"Chapter 1\nA quiet novel about lanterns.\n";
+    let imported = rpc_ok(
+        addr,
+        "import_upload",
+        json!({
+            "name": "Lanterns.txt",
+            "data": BASE64.encode(text)
+        }),
+    );
+    assert_eq!(imported["title"], "Lanterns");
+    assert_eq!(imported["chapterCount"], 1);
+    let id = imported["id"].as_u64().expect("book id");
+
+    let backups = rpc_ok(addr, "backup_library", json!({}));
+    let restore = rpc_ok(
+        addr,
+        "restore_backup_upload",
+        json!({
+            "name": "NextReader-backup.nrb",
+            "data": backups,
+            "apply": false
+        }),
+    );
+    assert_eq!(restore["duplicates"], 1);
+    assert!(restore["warnings"].is_array());
+
+    let uploads = server.data_dir().join("uploads");
+    let leftovers = std::fs::read_dir(&uploads)
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(leftovers, 0, "upload staging directory is cleaned up");
+    assert!(id > 0);
+
+    assert!(
+        rpc_err(
+            addr,
+            "import_upload",
+            json!({ "name": "notes.exe", "data": BASE64.encode(b"nope") })
+        )
+        .contains("EPUB")
+    );
+}
+
+#[test]
+fn wasm_source_rpc_round_trip_uses_camel_case_wire_shape() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let wasm = load_fixture_wasm();
+
+    let inspect = rpc_ok(
+        addr,
+        "wasm_inspect_bytes",
+        json!({ "wasmBytes": BASE64.encode(&wasm) }),
+    );
+    assert_eq!(inspect["id"], "test.fixture.novel");
+    assert!(inspect["baseUrls"].is_array());
+    assert_eq!(inspect["supportsLatest"], true);
+
+    let installed = rpc_ok(
+        addr,
+        "wasm_install_from_bytes",
+        json!({
+            "wasmBytes": BASE64.encode(&wasm),
+            "approvedOrigins": ["https://fixture.example.test"],
+            "coverOrigins": []
+        }),
+    );
+    assert_eq!(installed["id"], "test.fixture.novel");
+    assert_eq!(
+        installed["approvedOrigins"],
+        json!(["https://fixture.example.test"])
+    );
+    assert_eq!(installed["enabled"], true);
+
+    let sources = rpc_ok(addr, "wasm_list_sources", json!({}));
+    assert_eq!(sources.as_array().map(Vec::len), Some(1));
+    assert_eq!(sources[0]["name"], "Fixture Novel");
+
+    let listings = rpc_ok(
+        addr,
+        "wasm_source_listings",
+        json!({ "sourceId": "test.fixture.novel" }),
+    );
+    let ids: Vec<&str> = listings
+        .as_array()
+        .expect("listings array")
+        .iter()
+        .filter_map(|item| item["id"].as_str())
+        .collect();
+    assert!(ids.contains(&"popular"), "listings: {ids:?}");
+
+    let settings = rpc_ok(
+        addr,
+        "wasm_source_get_settings",
+        json!({ "sourceId": "test.fixture.novel" }),
+    );
+    assert!(settings.is_array());
+
+    let agent = rpc_ok(addr, "wasm_source_user_agent", json!({}));
+    assert!(agent.as_str().is_some_and(|ua| ua.contains("Mozilla/5.0")));
+
+    rpc_ok(
+        addr,
+        "wasm_set_source_enabled",
+        json!({ "sourceId": "test.fixture.novel", "enabled": false }),
+    );
+    let sources = rpc_ok(addr, "wasm_list_sources", json!({}));
+    assert_eq!(sources[0]["enabled"], false);
+
+    let disabled_error = rpc_err(
+        addr,
+        "wasm_source_listings",
+        json!({ "sourceId": "test.fixture.novel" }),
+    );
+    assert!(disabled_error.contains("disabled"), "{disabled_error}");
+
+    rpc_ok(
+        addr,
+        "wasm_uninstall_source",
+        json!({ "sourceId": "test.fixture.novel" }),
+    );
+    assert_eq!(rpc_ok(addr, "wasm_list_sources", json!({})), json!([]));
+}

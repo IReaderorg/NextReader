@@ -7,7 +7,8 @@ use rusqlite::{
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RestoreReport {
     /// Visible books to be added, excluding books with no chapter records.
     pub added: u32,

@@ -5,8 +5,10 @@ use nextreader_source_host::repository::{
     InstalledWasmSource, RepoSourceEntry, SourceInstaller, parse_repository_index,
 };
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_sdk::protocol::ChapterPageContent;
-use std::sync::OnceLock;
+use nextreader_source_host::webview::{WebViewChallengeCache, WebViewResult};
+use nextreader_source_sdk::protocol::{ChapterPageContent, HostHttpResponse};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
@@ -14,16 +16,24 @@ const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 
 static HOST: OnceLock<WasmSourceHost> = OnceLock::new();
 static TRANSPORT: OnceLock<UreqTransport> = OnceLock::new();
+static WEBVIEW_CACHE: OnceLock<Arc<WebViewChallengeCache>> = OnceLock::new();
+
+fn webview_cache() -> &'static Arc<WebViewChallengeCache> {
+    WEBVIEW_CACHE.get_or_init(|| Arc::new(WebViewChallengeCache::default()))
+}
 
 fn host() -> &'static WasmSourceHost {
-    HOST.get_or_init(WasmSourceHost::default)
+    HOST.get_or_init(|| {
+        WasmSourceHost::new(Arc::new(UreqTransport::new()), webview_cache().clone())
+    })
 }
 
 fn transport() -> &'static UreqTransport {
     TRANSPORT.get_or_init(UreqTransport::new)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmRepoEntry {
     pub id: String,
     pub name: String,
@@ -39,14 +49,16 @@ pub struct WasmRepoEntry {
     pub description: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmRepoIndex {
     pub repo_version: u32,
     pub name: String,
     pub sources: Vec<WasmRepoEntry>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmInstalledSource {
     pub id: String,
     pub name: String,
@@ -62,7 +74,8 @@ pub struct WasmInstalledSource {
     pub description: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmSourceInspect {
     pub id: String,
     pub name: String,
@@ -75,13 +88,15 @@ pub struct WasmSourceInspect {
     pub sha256: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmListing {
     pub id: String,
     pub label: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmBookItem {
     pub key: String,
     pub title: String,
@@ -89,13 +104,15 @@ pub struct WasmBookItem {
     pub cover_url: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmBookPage {
     pub books: Vec<WasmBookItem>,
     pub has_next_page: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmBookDetails {
     pub key: String,
     pub title: String,
@@ -106,7 +123,8 @@ pub struct WasmBookDetails {
     pub genres: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmChapterItem {
     pub key: String,
     pub title: String,
@@ -114,13 +132,15 @@ pub struct WasmChapterItem {
     pub date_upload: Option<i64>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmChapterPage {
     pub chapters: Vec<WasmChapterItem>,
     pub has_next_page: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmChapterPageContent {
     pub kind: String,
     pub text: Option<String>,
@@ -129,7 +149,8 @@ pub struct WasmChapterPageContent {
     pub alt: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmCookie {
     pub name: String,
     pub value: String,
@@ -138,7 +159,8 @@ pub struct WasmCookie {
     pub secure: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WasmSettingEntry {
     pub key: String,
     pub value: String,
@@ -491,4 +513,70 @@ pub fn source_merge_cookies(
         });
     }
     installer.save_cookies(source_id, &jar)
+}
+
+/// Stores a page rendered/verified in a native WebView so a retried WASM source
+/// operation can consume it through its `webview_fetch` host import, and merges the
+/// cookies harvested from that WebView session into the source's cookie jar.
+pub fn source_cache_webview(
+    dir: &str,
+    source_id: &str,
+    url: &str,
+    final_url: &str,
+    body: String,
+    cookies: Vec<WasmCookie>,
+) -> Result<(), String> {
+    if url.trim().is_empty() {
+        return Err("webview page URL is empty".into());
+    }
+    let installer = SourceInstaller::new(dir);
+    let installed = installer
+        .list_sources()?
+        .into_iter()
+        .any(|s| s.id == source_id);
+    if !installed {
+        return Err(format!("source '{source_id}' is not installed"));
+    }
+    let stored: Vec<StoredCookie> = cookies
+        .into_iter()
+        .filter(|c| !c.name.is_empty() && !c.domain.is_empty())
+        .map(|c| StoredCookie {
+            name: c.name,
+            value: c.value,
+            domain: c.domain,
+            path: if c.path.is_empty() {
+                "/".into()
+            } else {
+                c.path
+            },
+            secure: c.secure,
+        })
+        .collect();
+    if !stored.is_empty() {
+        let mut jar = installer.load_cookies(source_id);
+        for cookie in &stored {
+            jar.insert(cookie.clone());
+        }
+        installer.save_cookies(source_id, &jar)?;
+    }
+    let mut headers = BTreeMap::new();
+    headers.insert(
+        "content-type".to_string(),
+        "text/html; charset=utf-8".to_string(),
+    );
+    let result = WebViewResult {
+        response: HostHttpResponse {
+            status: 200,
+            final_url: if final_url.trim().is_empty() {
+                url.to_string()
+            } else {
+                final_url.to_string()
+            },
+            headers,
+            body,
+        },
+        cookies: stored,
+    };
+    webview_cache().store(url, result);
+    Ok(())
 }
