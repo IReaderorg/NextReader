@@ -142,6 +142,12 @@ class _QuotesPageState extends State<QuotesPage> {
                         style: quote.style,
                         actions: [
                           IconButton(
+                            tooltip: 'Export quote card',
+                            icon: const Icon(Icons.ios_share_rounded, size: 20),
+                            onPressed: () =>
+                                showQuoteExportSheet(context, quote: quote),
+                          ),
+                          IconButton(
                             tooltip: 'Copy quote',
                             icon: const Icon(Icons.copy_rounded, size: 20),
                             onPressed: () => copyText(
@@ -468,3 +474,78 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     );
   }
 }
+
+/// Export sheet for a styled quote card: plain text, Markdown blockquote, or
+/// self-contained themed SVG card markup.
+Future<void> showQuoteExportSheet(
+  BuildContext context, {
+  required SavedQuote quote,
+}) => sheet<void>(
+  context,
+  SingleChildScrollView(
+    padding: Space.sheet,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.ios_share_rounded),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: Text(
+                'Export quote card',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            const CloseButton(),
+          ],
+        ),
+        const SizedBox(height: Space.md),
+        QuoteCard(
+          text: quote.text,
+          bookTitle: quote.bookTitle,
+          author: quote.author,
+          chapterTitle: quote.chapterTitle,
+          style: quote.style,
+        ),
+        const SizedBox(height: Space.md),
+        SettingsGroup(
+          children: [
+            ActionTile(
+              icon: Icons.copy_rounded,
+              title: 'Copy plain quote',
+              subtitle: 'Formatted text with book & author attribution',
+              onTap: () => copyText(
+                context,
+                quote.formatCopy(),
+                success: 'Quote copied.',
+              ),
+            ),
+            ActionTile(
+              icon: Icons.code_rounded,
+              title: 'Copy Markdown blockquote',
+              subtitle: 'Ready for notes, Obsidian, or Notion',
+              onTap: () => copyText(
+                context,
+                quote.formatMarkdown(),
+                success: 'Markdown quote copied.',
+              ),
+            ),
+            ActionTile(
+              icon: Icons.image_outlined,
+              title: 'Copy styled SVG card',
+              subtitle:
+                  'Self-contained ${quote.style.label} vector card markup',
+              onTap: () => copyText(
+                context,
+                quote.formatSvgCard(),
+                success: 'SVG quote card copied.',
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+);

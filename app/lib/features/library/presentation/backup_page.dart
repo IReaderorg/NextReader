@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../domain/library.dart';
 import '../../../l10n/app_strings.dart';
@@ -169,46 +170,94 @@ class _BackupPageState extends State<BackupPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
+            child: SingleChildScrollView(
               padding: Space.sheet,
-              children: [
-                if (busy && !reviewing) const LinearProgressIndicator(),
-                if (folders)
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (busy && !reviewing) const LinearProgressIndicator(),
+                  if (folders)
+                    ActionTile(
+                      icon: Icons.folder_outlined,
+                      title: 'Backup folder',
+                      subtitle:
+                          storage.label ?? 'Ask where to save each backup',
+                      onTap: busy ? null : () => _folder(storage),
+                    ),
                   ActionTile(
-                    icon: Icons.folder_outlined,
-                    title: 'Backup folder',
-                    subtitle: storage.label ?? 'Ask where to save each backup',
-                    onTap: busy ? null : () => _folder(storage),
+                    icon: Icons.backup_outlined,
+                    title: context.l10n.createBackup,
+                    subtitle: 'Save this library, offline chapters, progress, bookmarks and categories in a NextReader file.',
+                    onTap: busy ? null : () => _run(restore: false),
                   ),
-                ActionTile(
-                  icon: Icons.backup_outlined,
-                  title: context.l10n.createBackup,
-                  subtitle: 'Save this library, offline chapters, progress, bookmarks and categories in a NextReader file.',
-                  onTap: busy ? null : () => _run(restore: false),
-                ),
-                if (folders && storage.label != null)
+                  if (folders && storage.label != null)
+                    ActionTile(
+                      icon: Icons.save_as_outlined,
+                      title: 'Save backup as…',
+                      onTap: busy
+                          ? null
+                          : () => _run(restore: false, saveAs: true),
+                    ),
                   ActionTile(
-                    icon: Icons.save_as_outlined,
-                    title: 'Save backup as…',
-                    onTap: busy
-                        ? null
-                        : () => _run(restore: false, saveAs: true),
+                    icon: Icons.restore_rounded,
+                    title: context.l10n.restoreBackup,
+                    subtitle: 'Choose an IReader backup or a NextReader .nrb file to review.',
+                    onTap: busy ? null : () => _run(restore: true),
                   ),
-                ActionTile(
-                  icon: Icons.restore_rounded,
-                  title: context.l10n.restoreBackup,
-                  subtitle: 'Choose an IReader backup or a NextReader .nrb file to review.',
-                  onTap: busy ? null : () => _run(restore: true),
-                ),
-                const Divider(),
-                Padding(
-                  padding: const EdgeInsets.all(Space.lg),
-                  child: Text(
-                    'The backup contains readable, unencrypted books and reading history. Keep it in a private location. Source packages and account credentials are excluded.',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  const SizedBox(height: Space.lg),
+                  const SectionHeader(
+                    'Local folders & formats',
+                    icon: Icons.folder_special_outlined,
                   ),
-                ),
-              ],
+                  SettingsGroup(
+                    children: [
+                      const ListTile(
+                        leading: Icon(Icons.inventory_2_outlined),
+                        title: Text('Library storage'),
+                        subtitle: Text(
+                          'Private app SQLite database (offline chapters, progress & annotations)',
+                        ),
+                      ),
+                      if (!folders)
+                        ListTile(
+                          leading: const Icon(Icons.folder_outlined),
+                          title: const Text('Backup destination'),
+                          subtitle: Text(
+                            storage?.label ??
+                                'Browser download / private app storage',
+                          ),
+                        ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          Space.lg,
+                          Space.xs,
+                          Space.lg,
+                          Space.md,
+                        ),
+                        child: Wrap(
+                          spacing: Space.xs,
+                          runSpacing: Space.xs,
+                          children: [
+                            Chip(label: Text('EPUB import/export')),
+                            Chip(label: Text('TXT / Markdown')),
+                            Chip(label: Text('Text PDF ≤ 32 MiB')),
+                            Chip(label: Text('NextReader .nrb')),
+                            Chip(label: Text('IReader legacy backup')),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Space.md),
+                  Padding(
+                    padding: const EdgeInsets.all(Space.lg),
+                    child: Text(
+                      'The backup contains readable, unencrypted books and reading history. Keep it in a private location. Source packages and account credentials are excluded.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/achievements.dart';
 import '../domain/quotes.dart';
+import '../domain/reading_profile.dart';
 import '../domain/statistics.dart';
 import '../reading_activity.dart';
 import 'quotes_page.dart';
@@ -147,6 +148,8 @@ class _ReadingHubState extends State<ReadingHub> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _ReadingBuddyCard(value: data),
+                const SizedBox(height: Space.lg),
                 _Summary(value: data),
                 const SizedBox(height: Space.lg),
                 _Goals(value: data, onEdit: _goals),
@@ -155,6 +158,8 @@ class _ReadingHubState extends State<ReadingHub> {
                   _Activity(key: ValueKey(data.today), days: data.days),
                   const SizedBox(height: Space.lg),
                 ],
+                _ReadingMixCard(value: data),
+                const SizedBox(height: Space.lg),
                 _Details(value: data),
                 const SizedBox(height: Space.lg),
                 _BadgesSection(value: data),
@@ -384,6 +389,198 @@ class _BadgesSection extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReadingBuddyCard extends StatelessWidget {
+  const _ReadingBuddyCard({required this.value});
+  final ReadingStatistics value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final profile = buildReadingProfile(value);
+    return Material(
+      color: colors.primaryContainer.withValues(alpha: .42),
+      borderRadius: Space.card,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  child: const Icon(Icons.auto_awesome_rounded, size: 24),
+                ),
+                const SizedBox(width: Space.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Level ${profile.level} · ${profile.rankTitle}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${profile.xp} XP · ${profile.unlockedBadges}/${profile.totalBadges} badges',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton.filledTonal(
+                  tooltip: 'Share reading profile',
+                  icon: const Icon(Icons.ios_share_rounded, size: 18),
+                  onPressed: () => copyText(
+                    context,
+                    profile.formatShareSummary(value),
+                    success: 'Reading profile copied.',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.md),
+            ClipRRect(
+              borderRadius: Space.pill,
+              child: SizedBox(
+                height: 7,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surface.withValues(alpha: .55),
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(
+                      widthFactor: profile.levelProgress,
+                      child: ColoredBox(color: colors.primary),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: Space.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.pets_rounded, size: 16, color: colors.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Reading Buddy: ${profile.buddyMessage}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadingMixCard extends StatelessWidget {
+  const _ReadingMixCard({required this.value});
+  final ReadingStatistics value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final profile = buildReadingProfile(value);
+    final visualPct = (profile.visualShare * 100).round();
+    final listeningPct = 100 - visualPct;
+    final activeDays = value.activeDays;
+    final avgSeconds = activeDays > 0 ? value.totalSeconds ~/ activeDays : 0;
+
+    return _Section(
+      title: 'Reading & listening mix',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: Space.pill,
+            child: SizedBox(
+              height: 12,
+              child: Row(
+                children: [
+                  if (visualPct > 0)
+                    Expanded(
+                      flex: visualPct,
+                      child: ColoredBox(color: colors.primary),
+                    ),
+                  if (listeningPct > 0)
+                    Expanded(
+                      flex: listeningPct,
+                      child: ColoredBox(color: colors.tertiary),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.md),
+          Wrap(
+            spacing: Space.lg,
+            runSpacing: Space.sm,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.menu_book_rounded,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Reading $visualPct% (${_time(profile.visualSeconds)})',
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.headphones_rounded,
+                    size: 16,
+                    color: colors.tertiary,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Listening $listeningPct% (${_time(profile.listeningSeconds)})',
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.speed_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text('Avg/active day: ${_time(avgSeconds)}')),
+                ],
+              ),
+            ],
+          ),
         ],
       ),
     );

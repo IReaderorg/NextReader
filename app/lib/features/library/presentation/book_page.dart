@@ -25,6 +25,7 @@ import 'book_header.dart';
 import 'book_cover.dart';
 import 'chapter_health_sheet.dart';
 import 'collections_sheet.dart';
+import 'epub_transfer_sheet.dart';
 import 'reviews_sheet.dart';
 import 'chapter_actions/chapter_view.dart';
 import 'chapter_actions/chapter_options.dart';
@@ -446,17 +447,22 @@ class _BookPageState extends State<BookPage> {
           await widget.library.favorite(book.id, !book.favorite);
           await _refresh();
         case 'export':
-          if (book.downloaded != null && book.downloaded! < book.count) {
-            if (mounted) {
-              notify(
-                context,
-                'Download the missing chapters before exporting this book.',
-              );
-            }
-            return;
-          }
+          final current = await data;
+          final availableCount = current.rows.where((r) => r.available).length;
+          if (!mounted) return;
+          final options = await showEpubExportSheet(
+            context,
+            book: book,
+            availableChapters: availableCount,
+          );
+          if (!mounted || options == null) return;
           final saved = await widget.library.export(book);
-          if (mounted && saved) notify(context, 'EPUB exported.');
+          if (mounted && saved) {
+            notify(
+              context,
+              'EPUB exported (${book.count} ${book.count == 1 ? 'chapter' : 'chapters'}).',
+            );
+          }
         case 'remove':
           final confirm = await showDialog<bool>(
             context: context,

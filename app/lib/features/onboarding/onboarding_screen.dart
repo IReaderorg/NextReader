@@ -4,6 +4,7 @@ import '../../design/controls.dart';
 import '../../design/theme.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings.dart';
+import '../more/presentation/info_pages.dart';
 import '../preferences/presentation/reader_controls.dart' show savePreference;
 import 'domain/onboarding.dart';
 import 'presentation/setup_frame.dart';
@@ -101,6 +102,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         FilledButton(
           onPressed: () => _move(_flow.start),
           child: Text(strings.getStarted, textAlign: TextAlign.center),
+        ),
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const QuickStartTutorialPage()),
+          ),
+          icon: const Icon(Icons.explore_outlined, size: 18),
+          label: const Text('Quick-Start Guide', textAlign: TextAlign.center),
         ),
       ],
     );

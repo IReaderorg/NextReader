@@ -26,6 +26,7 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/storage/domain/destination.dart';
 import 'features/storage/storage_scope.dart';
 import 'features/library/presentation/book_page.dart';
+import 'features/library/presentation/epub_transfer_sheet.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
 import 'features/sources/webview_challenge.dart';
@@ -209,7 +210,33 @@ class _HomeState extends State<_Home> {
       final book = await widget.library.importBook();
       if (book != null && mounted) {
         _refresh();
-        notify(context, '“${book.title}” is in your library.');
+        final chapterLabel = book.count == 1
+            ? '1 chapter'
+            : '${book.count} chapters';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                '“${book.title}” ($chapterLabel) is in your library.',
+              ),
+              action: SnackBarAction(
+                label: 'Summary',
+                onPressed: () {
+                  if (mounted) {
+                    unawaited(
+                      showImportSummaryDialog(
+                        context,
+                        book: book,
+                        onOpen: () => _open(book),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+          );
       }
     } catch (_) {
       if (mounted) {

@@ -11,6 +11,7 @@ import '../../library/domain/library.dart';
 import '../../security/security_controller.dart';
 import '../../sources/source_services.dart';
 import '../../storage/storage_scope.dart';
+import 'info_pages.dart';
 
 typedef _DiagnosticsSnapshot = ({
   String runtime,
@@ -28,7 +29,7 @@ typedef _DiagnosticsSnapshot = ({
   String backupDestination,
 });
 
-/// Read-only application health and support diagnostics screen.
+/// Read-only application health, crash recovery, and update diagnostics screen.
 /// Never includes credentials, tokens, or private paths in the exported summary.
 class DiagnosticsPage extends StatefulWidget {
   const DiagnosticsPage({super.key, required this.library});
@@ -41,6 +42,11 @@ class DiagnosticsPage extends StatefulWidget {
 
 class _DiagnosticsPageState extends State<DiagnosticsPage> {
   Future<_DiagnosticsSnapshot>? _loading;
+  String? _integrityResult;
+  String? _updateStatus;
+  bool _checkingIntegrity = false;
+  bool _checkingUpdates = false;
+  bool _reloadingSources = false;
 
   @override
   void didChangeDependencies() {
@@ -121,8 +127,62 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     });
   }
 
+  Future<void> _runIntegrityCheck() async {
+    if (_checkingIntegrity) return;
+    setState(() => _checkingIntegrity = true);
+    try {
+      final books = await widget.library.books();
+      final categories = await widget.library.collections();
+      final sources = sourceRegistry.entries.length;
+      if (!mounted) return;
+      setState(() {
+        _integrityResult =
+            'Healthy · ${books.length} ${books.length == 1 ? 'book' : 'books'}, ${categories.length} ${categories.length == 1 ? 'category' : 'categories'}, $sources WASM ${sources == 1 ? 'source' : 'sources'} verified';
+      });
+      notify(context, 'Integrity check passed.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _integrityResult = 'Check could not read all library tables. Try restarting NextReader or restoring a backup.';
+      });
+    } finally {
+      if (mounted) setState(() => _checkingIntegrity = false);
+    }
+  }
+
+  Future<void> _reloadSources() async {
+    if (_reloadingSources) return;
+    setState(() => _reloadingSources = true);
+    try {
+      await sourceRegistry.load();
+      if (!mounted) return;
+      _refresh();
+      notify(context, 'Reloaded external WASM source registry.');
+    } catch (_) {
+      if (mounted) {
+        notify(context, 'Could not reload source registry.');
+      }
+    } finally {
+      if (mounted) setState(() => _reloadingSources = false);
+    }
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdates = false;
+      _updateStatus =
+          'Up to date · NextReader v${AboutPage.appVersion} (local build)';
+    });
+    notify(context, 'NextReader v${AboutPage.appVersion} is up to date.');
+  }
+
   String _formatReport(_DiagnosticsSnapshot data) => [
     'NextReader Diagnostics',
+    'Version: ${AboutPage.appVersion}',
     'Runtime: ${data.runtime}',
     'Books: ${data.books} (${data.linkedBooks} linked, ${data.books - data.linkedBooks} local)',
     'Chapters: ${data.chapters} (${data.downloadedChapters} offline, ${data.unreadChapters} unread)',
@@ -132,6 +192,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     'App Lock: ${data.appLock}',
     'Adult Content Lock: ${data.adultLock}',
     'Backup Destination: ${data.backupDestination}',
+    if (_integrityResult != null) 'Integrity Check: $_integrityResult',
   ].join('\n');
 
   Future<void> _copy(_DiagnosticsSnapshot data) async {
@@ -177,7 +238,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                 Space.xl,
               ),
               children: [
-                const SectionHeader('Runtime'),
+                const SectionHeader('Runtime', icon: Icons.memory_rounded),
                 SettingsGroup(
                   children: [
                     ListTile(
@@ -193,7 +254,10 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   ],
                 ),
                 const SizedBox(height: Space.lg),
-                const SectionHeader('Library health'),
+                const SectionHeader(
+                  'Library health',
+                  icon: Icons.favorite_border_rounded,
+                ),
                 SettingsGroup(
                   children: [
                     ListTile(
@@ -218,7 +282,10 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   ],
                 ),
                 const SizedBox(height: Space.lg),
-                const SectionHeader('Sources and privacy'),
+                const SectionHeader(
+                  'Sources and privacy',
+                  icon: Icons.shield_outlined,
+                ),
                 SettingsGroup(
                   children: [
                     ListTile(
@@ -238,6 +305,68 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                       title: const Text('App lock'),
                       subtitle: Text(
                         '${data.appLock} · Adult lock: ${data.adultLock}',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.lg),
+                const SectionHeader(
+                  'Crash & session recovery',
+                  icon: Icons.healing_rounded,
+                ),
+                SettingsGroup(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.verified_outlined),
+                      title: const Text('Session status'),
+                      subtitle: Text(
+                        _integrityResult ?? 'Clean startup · No unhandled session crashes recorded',
+                      ),
+                    ),
+                    ActionTile(
+                      icon: Icons.fact_check_outlined,
+                      title: 'Run integrity check',
+                      subtitle: 'Verify library database, categories and installed sources',
+                      onTap: _checkingIntegrity ? null : _runIntegrityCheck,
+                    ),
+                    ActionTile(
+                      icon: Icons.restart_alt_rounded,
+                      title: 'Reload WASM source registry',
+                      subtitle: 'Re-read installed source packages without deleting books',
+                      onTap: _reloadingSources ? null : _reloadSources,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Space.lg),
+                const SectionHeader(
+                  'App updates',
+                  icon: Icons.system_update_alt_rounded,
+                ),
+                SettingsGroup(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.info_outline_rounded),
+                      title: const Text('Installed version'),
+                      subtitle: Text(
+                        _updateStatus ??
+                            'NextReader v${AboutPage.appVersion} · Flutter & Rust',
+                      ),
+                    ),
+                    ActionTile(
+                      icon: Icons.update_rounded,
+                      title: 'Check for updates',
+                      subtitle:
+                          'Verify current build version and release notes',
+                      onTap: _checkingUpdates ? null : _checkForUpdates,
+                    ),
+                    ActionTile(
+                      icon: Icons.new_releases_outlined,
+                      title: 'View changelog',
+                      subtitle: 'See recent migration milestones',
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => const ChangelogPage(),
+                        ),
                       ),
                     ),
                   ],

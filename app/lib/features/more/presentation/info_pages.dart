@@ -238,6 +238,22 @@ class HelpPage extends StatelessWidget {
             children: [
               SettingsGroup(
                 children: [
+                  ActionTile(
+                    icon: Icons.explore_outlined,
+                    title: 'Interactive Quick-Start Guide',
+                    subtitle:
+                        '4-step tour of Library, WASM Sources, Reader & TTS',
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const QuickStartTutorialPage(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.lg),
+              SettingsGroup(
+                children: [
                   for (final topic in _topics)
                     ExpansionTile(
                       title: Text(topic.question),
@@ -258,4 +274,190 @@ class HelpPage extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Interactive 4-step Quick-Start tour accessible from Onboarding and Help & FAQ.
+class QuickStartTutorialPage extends StatefulWidget {
+  const QuickStartTutorialPage({super.key});
+
+  @override
+  State<QuickStartTutorialPage> createState() => _QuickStartTutorialPageState();
+}
+
+class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
+  static const _steps =
+      <({IconData icon, String title, String summary, List<String> tips})>[
+        (
+          icon: Icons.auto_stories_rounded,
+          title: 'Organize your Library',
+          summary: 'Keep local EPUB/TXT/PDF imports and linked web novels together in a fast local SQLite library.',
+          tips: [
+            'Use Filter, Sort & Display tabs to switch between Compact Grid, Comfortable Grid, Cover-only, and List layouts.',
+            'Create categories with automatic rules (title, author, favorites, downloaded, finished) and one-tap Smart Categories.',
+          ],
+        ),
+        (
+          icon: Icons.extension_rounded,
+          title: 'External Rust WASM Sources',
+          summary: 'NextReader ships with zero built-in sources. You stay in complete control of which repositories you trust.',
+          tips: [
+            'Add an HTTPS repository index.json or install a local .wasm package from the Sources tab.',
+            'Review SHA-256 checksums and approved origins before installing, and complete site checks in the native WebView window.',
+          ],
+        ),
+        (
+          icon: Icons.tune_rounded,
+          title: 'Reader & Translation Suite',
+          summary: 'Tailor every reading session with 12 WCAG-checked IReader palettes, custom fonts, and built-in translation tools.',
+          tips: [
+            'Open Reader Settings (Reader | General | Colors | Fonts) for one-tap E-Ink / Night Focus presets and Bilingual Mode.',
+            'Strip site watermarks with Content Filters, manage Glossaries, and queue chapter translations in the background.',
+          ],
+        ),
+        (
+          icon: Icons.headphones_rounded,
+          title: 'Audio Studio, Sync & Backups',
+          summary: 'Listen hands-free with system or neural TTS, and protect your progress with portable backups.',
+          tips: [
+            'Open the Listening Player from the Reader for speed/pitch sliders, Sleep Timer, and Piper / Kokoro / Gradio Audio Studio.',
+            'Use Ctrl+K on desktop for the quick Command Palette, and export .nrb or IReader-compatible backups anytime.',
+          ],
+        ),
+      ];
+
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final step = _steps[_index];
+    final isLast = _index == _steps.length - 1;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Quick-Start Guide')),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(Space.page),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: CircleAvatar(
+                            radius: 44,
+                            backgroundColor: colors.primaryContainer,
+                            child: Icon(
+                              step.icon,
+                              size: 42,
+                              color: colors.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: Space.lg),
+                        Text(
+                          'Step ${_index + 1} of ${_steps.length}',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Text(
+                          step.title,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: Space.sm),
+                        Text(
+                          step.summary,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: Space.xl),
+                        SettingsGroup(
+                          children: [
+                            for (final tip in step.tips)
+                              ListTile(
+                                leading: Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  color: colors.primary,
+                                ),
+                                title: Text(tip),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.page,
+                    Space.sm,
+                    Space.page,
+                    Space.lg,
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < _steps.length; i++)
+                            Container(
+                              width: i == _index ? 22 : 8,
+                              height: 8,
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                borderRadius: Space.pill,
+                                color: i == _index
+                                    ? colors.primary
+                                    : colors.outlineVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: Space.md),
+                      Row(
+                        children: [
+                          TextButton(
+                            onPressed: _index == 0
+                                ? null
+                                : () => setState(() => _index--),
+                            child: const Text('Previous'),
+                          ),
+                          const Spacer(),
+                          FilledButton(
+                            onPressed: () {
+                              if (isLast) {
+                                Navigator.pop(context);
+                              } else {
+                                setState(() => _index++);
+                              }
+                            },
+                            child: Text(isLast ? 'Done' : 'Next'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
