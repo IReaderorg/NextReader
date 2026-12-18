@@ -2,21 +2,61 @@
 
 `nextreader-server` (crate `engine/server`) runs the real Rust engine on your
 computer, serves the compiled Flutter web build, and answers JSON RPC calls on
-`POST /rpc`. The browser UI then uses the same library database and installed
-WASM sources as the native app, which makes screens easy to drive, inspect and
-test from a browser.
+`POST /rpc`. The UI then uses the same library database and installed WASM
+sources as the native app. It runs either as a native Windows desktop window
+(the web UI inside an embedded WebView2 window) or as a headless server you
+open in any browser.
 
-## Run it
+## Run it as a native Windows app
 
 From the repository root:
+
+```powershell
+./tool/dev.ps1 app
+```
+
+This builds `app/build/web`, starts the server on a loopback port and opens a
+native **NextReader** window hosting the web UI in WebView2. The window title,
+size, taskbar entry and WebView2 profile are owned by the app, so it behaves
+like a normal desktop application; the only network traffic is the local
+engine RPC. Pass `-Release` to run the optimized build, which also hides the
+console window (`windows_subsystem = "windows"`).
+
+Flags and environment variables for the binary:
+
+| Flag / variable | Effect |
+| --- | --- |
+| `--window` / `--headless` | Force the desktop window or the headless server (default: window on Windows, headless elsewhere) |
+| `NEXTREADER_HEADLESS=1` | Same as `--headless` |
+| `--bind 127.0.0.1:8787` | Listen address (also `NEXTREADER_BIND`); in window mode a busy default port falls back to an ephemeral loopback port |
+| `--data-dir <dir>` | Data directory (also `NEXTREADER_DATA_DIR`) |
+| `--web-root <dir>` | Serve a different web build (also `NEXTREADER_WEB_ROOT`) |
+
+WebView2 keeps its profile under `<data-dir>/webview/main` (main UI) and
+`<data-dir>/webview/challenge` (verification window).
+
+### Browser verification in the desktop window
+
+When a WASM source asks for a Cloudflare/WAF-challenged or JS-rendered page,
+the RPC call blocks while the window mode opens a second native window titled
+**Verify &lt;host&gt;**. Solve the challenge there; the app then captures the
+verified page HTML and cookies, stores them in the engine's WebView cache,
+closes the verification window and retries the original RPC call. The web UI
+receives the successful result without needing any native plugin. Closing the
+verification window cancels the call with a clear error. Pages that are JSON or
+plain text (for example chapter-list AJAX endpoints) are submitted as raw text
+instead of the browser's viewer HTML, so source JSON parsing keeps working.
+
+## Run it headless (browser UI)
 
 ```powershell
 ./tool/dev.ps1 serve
 ```
 
 Then open <http://127.0.0.1:8787>. The task builds `app/build/web`, starts the
-server with your normal data directory (`%APPDATA%\dev.nextreader\NextReader` on
-Windows) and serves both the UI and the API on one origin.
+server with `--headless` and your normal data directory
+(`%APPDATA%\dev.nextreader\NextReader` on Windows), and serves both the UI and
+the API on one origin.
 
 Options:
 
@@ -48,9 +88,11 @@ Its model classes are generated from the FRB bindings with
 
 ## Limitations
 
-- Cloudflare/WAF verification needs the native WebView flow in the Windows or
-  Android app. In the browser the source stays visible and its listings load,
-  but browsing a challenge-protected site reports that verification is only
-  available in the native app.
+- In the headless/browser mode Cloudflare/WAF verification is unavailable: the
+  source stays visible and its listings load, but browsing a challenge-protected
+  site reports that verification is only available in the desktop app. Run
+  `./tool/dev.ps1 app` (or the Windows/Android Flutter app) to complete
+  verification.
 - The server has no authentication and binds to loopback by default. Do not
   expose it on a public interface.
+

@@ -1,11 +1,30 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nextreader_server::{RunningServer, ServerConfig, start};
+use nextreader_server::challenge::{
+    ChallengeCookie, ChallengeRequest, ChallengeSolver, SolvedChallenge,
+};
+use nextreader_server::{RunningServer, ServerConfig, start_with_challenge};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+struct RecordingSolver {
+    page: Option<SolvedChallenge>,
+    requests: Mutex<Vec<ChallengeRequest>>,
+}
+
+impl ChallengeSolver for RecordingSolver {
+    fn solve(&self, request: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+        self.requests
+            .lock()
+            .expect("requests lock")
+            .push(request.clone());
+        Ok(self.page.clone())
+    }
+}
 
 struct TestServer {
     server: RunningServer,
@@ -15,6 +34,10 @@ struct TestServer {
 
 impl TestServer {
     fn start() -> Self {
+        Self::start_with_solver(None)
+    }
+
+    fn start_with_solver(solver: Option<Arc<dyn ChallengeSolver>>) -> Self {
         let data = tempfile::tempdir().expect("temp data dir");
         let web = tempfile::tempdir().expect("temp web root");
         std::fs::write(
@@ -30,7 +53,7 @@ impl TestServer {
             data_dir: data.path().to_path_buf(),
             web_root: Some(web.path().to_path_buf()),
         };
-        let server = start(config).expect("start server");
+        let server = start_with_challenge(config, solver).expect("start server");
         Self {
             server,
             _data: data,
@@ -433,4 +456,99 @@ fn wasm_source_rpc_round_trip_uses_camel_case_wire_shape() {
         json!({ "sourceId": "test.fixture.novel" }),
     );
     assert_eq!(rpc_ok(addr, "wasm_list_sources", json!({})), json!([]));
+}
+
+fn install_fixture_source(addr: SocketAddr) {
+    let wasm = load_fixture_wasm();
+    rpc_ok(
+        addr,
+        "wasm_install_from_bytes",
+        json!({
+            "wasmBytes": BASE64.encode(&wasm),
+            "approvedOrigins": ["https://fixture.example.test", "https://93.184.216.34"],
+            "coverOrigins": []
+        }),
+    );
+}
+
+#[test]
+fn webview_challenge_solver_satisfies_source_call_transparently() {
+    let page = SolvedChallenge {
+        final_url: "https://93.184.216.34/chapter/csr-challenge".into(),
+        html:
+            "<html><body><div id=\"chapter-body\"><p>Verified chapter text.</p></div></body></html>"
+                .into(),
+        cookies: vec![ChallengeCookie {
+            name: "cf_clearance".into(),
+            value: "token".into(),
+            domain: "93.184.216.34".into(),
+            path: "/".into(),
+            secure: true,
+        }],
+    };
+    let solver = Arc::new(RecordingSolver {
+        page: Some(page),
+        requests: Mutex::new(Vec::new()),
+    });
+    let server = TestServer::start_with_solver(Some(solver.clone()));
+    let addr = server.addr();
+    install_fixture_source(addr);
+
+    let pages = rpc_ok(
+        addr,
+        "wasm_source_chapter_content",
+        json!({
+            "sourceId": "test.fixture.novel",
+            "chapterKey": "https://93.184.216.34/chapter/csr-challenge"
+        }),
+    );
+    assert_eq!(pages[0]["kind"], "text");
+    assert_eq!(pages[0]["text"], "Verified chapter text.");
+
+    let requests = solver.requests.lock().expect("requests lock");
+    assert_eq!(
+        requests.len(),
+        1,
+        "solver invoked once for the challenged page"
+    );
+    assert_eq!(
+        requests[0].url,
+        "https://93.184.216.34/chapter/csr-challenge"
+    );
+    drop(requests);
+
+    // The solved page is cached in the engine, so the same call no longer
+    // needs the solver.
+    let again = rpc_ok(
+        addr,
+        "wasm_source_chapter_content",
+        json!({
+            "sourceId": "test.fixture.novel",
+            "chapterKey": "https://93.184.216.34/chapter/csr-challenge"
+        }),
+    );
+    assert_eq!(again[0]["text"], "Verified chapter text.");
+    assert_eq!(solver.requests.lock().expect("requests lock").len(), 1);
+}
+
+#[test]
+fn webview_challenge_cancelled_reports_error_to_web_ui() {
+    let solver = Arc::new(RecordingSolver {
+        page: None,
+        requests: Mutex::new(Vec::new()),
+    });
+    let server = TestServer::start_with_solver(Some(solver.clone()));
+    let addr = server.addr();
+    install_fixture_source(addr);
+
+    let error = rpc_err(
+        addr,
+        "wasm_source_chapter_content",
+        json!({
+            "sourceId": "test.fixture.novel",
+            "chapterKey": "https://93.184.216.34/book/2/csr-challenge"
+        }),
+    );
+    assert!(error.contains("cancelled"), "{error}");
+    assert_eq!(solver.requests.lock().expect("requests lock").len(), 1);
 }

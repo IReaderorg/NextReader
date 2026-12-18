@@ -1,12 +1,13 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','check','generate','native','apk','doctor','serve','web')]
+    [ValidateSet('preview','windows','android','test','check','generate','native','apk','doctor','serve','web','app')]
     [string] $Task = 'preview',
     [string] $Device,
     [string] $TestPath = 'test',
     [string] $Bind = '127.0.0.1:8787',
     [string] $DataDir,
-    [switch] $SkipWebBuild
+    [switch] $SkipWebBuild,
+    [switch] $Release
 )
 $ErrorActionPreference = 'Stop'
 $previousRegistry = $env:PUB_HOSTED_URL
@@ -50,7 +51,22 @@ try {
             if (!$SkipWebBuild) {
                 Invoke-ReaderTool flutter @('build','web','--no-pub')
             }
-            $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--bind',$Bind)
+            $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--headless','--bind',$Bind)
+            if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
+            $webRoot = Join-Path $root 'app/build/web'
+            if (Test-Path (Join-Path $webRoot 'index.html')) {
+                $serverArgs += @('--web-root',$webRoot)
+            }
+            Push-Location $root
+            try { Invoke-ReaderTool cargo $serverArgs } finally { Pop-Location }
+        }
+        app {
+            if (!$SkipWebBuild) {
+                Invoke-ReaderTool flutter @('build','web','--no-pub')
+            }
+            $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')
+            if ($Release) { $serverArgs += @('--release') }
+            $serverArgs += @('--','--window','--bind',$Bind)
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
             if (Test-Path (Join-Path $webRoot 'index.html')) {

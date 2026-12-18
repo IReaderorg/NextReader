@@ -1,6 +1,7 @@
 //! JSON RPC dispatch onto `nextreader_engine::api`.
 
 use crate::ServerState;
+use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse_challenge};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nextreader_engine::api;
@@ -711,9 +712,246 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
 }
 
 /// Builds the JSON envelope returned by `POST /rpc`.
+///
+/// When the server runs with a [`ChallengeSolver`] (desktop window mode) and a
+/// source call fails because it needs a verified browser page, the solver
+/// opens the verification UI, the rendered page and cookies are cached in the
+/// engine, and the call is retried before answering the web UI.
 pub fn envelope(state: &ServerState, method: &str, params: &Value) -> Value {
-    match dispatch(state, method, params) {
+    match run_with_challenge(state, method, params) {
         Ok(result) => json!({ "ok": true, "result": result }),
         Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
+    let Some(solver) = state.challenge_solver.as_deref() else {
+        return dispatch(state, method, params);
+    };
+    let Some(source_id) = params.get("sourceId").and_then(Value::as_str) else {
+        return dispatch(state, method, params);
+    };
+    retry_with_challenge(
+        solver,
+        || dispatch(state, method, params),
+        |request, solved| {
+            let _guard = lock(&state.source_lock);
+            let cookies = solved
+                .cookies
+                .into_iter()
+                .map(|cookie| WasmCookie {
+                    name: cookie.name,
+                    value: cookie.value,
+                    domain: cookie.domain,
+                    path: cookie.path,
+                    secure: cookie.secure,
+                })
+                .collect();
+            api::wasm_source_cache_webview(
+                state.sources_dir(),
+                source_id.to_string(),
+                request.url.clone(),
+                solved.final_url,
+                solved.html,
+                cookies,
+            )
+        },
+    )
+}
+
+/// Number of verification rounds allowed for one RPC call before giving up.
+const MAX_CHALLENGE_ATTEMPTS: usize = 3;
+
+fn retry_with_challenge(
+    solver: &dyn ChallengeSolver,
+    mut run: impl FnMut() -> Result<Value, String>,
+    mut store: impl FnMut(&ChallengeRequest, SolvedChallenge) -> Result<(), String>,
+) -> Result<Value, String> {
+    let mut result = run();
+    for _ in 0..MAX_CHALLENGE_ATTEMPTS {
+        let Err(error) = &result else {
+            return result;
+        };
+        let Some(request) = parse_challenge(error) else {
+            return result;
+        };
+        let Some(solved) = solver.solve(&request)? else {
+            return Err("Browser verification was cancelled.".into());
+        };
+        store(&request, solved)?;
+        result = run();
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::challenge::{ChallengeCookie, SolvedChallenge};
+    use std::sync::Mutex;
+
+    fn marker_error(url: &str) -> String {
+        format!(
+            "Cloudflare challenge on {url} requires WebView verification: NEXTREADER_WEBVIEW_REQUIRED:{{\"url\":\"{url}\",\"wait_selector\":\"#chapter-body\",\"timeout_ms\":15000}}"
+        )
+    }
+
+    fn solved_page() -> SolvedChallenge {
+        SolvedChallenge {
+            final_url: "https://example.org/sort/most-popular".into(),
+            html: "<html><body><div id=\"chapter-body\"><p>Verified text.</p></div></body></html>"
+                .into(),
+            cookies: vec![ChallengeCookie {
+                name: "cf_clearance".into(),
+                value: "token".into(),
+                domain: "example.org".into(),
+                path: "/".into(),
+                secure: true,
+            }],
+        }
+    }
+
+    struct FakeSolver {
+        outcome: Mutex<Result<Option<SolvedChallenge>, String>>,
+        calls: Mutex<Vec<ChallengeRequest>>,
+    }
+
+    impl FakeSolver {
+        fn returning(outcome: Result<Option<SolvedChallenge>, String>) -> Self {
+            Self {
+                outcome: Mutex::new(outcome),
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+
+        fn calls(&self) -> Vec<ChallengeRequest> {
+            self.calls.lock().expect("calls lock").clone()
+        }
+    }
+
+    impl ChallengeSolver for FakeSolver {
+        fn solve(&self, request: &ChallengeRequest) -> Result<Option<SolvedChallenge>, String> {
+            self.calls.lock().expect("calls lock").push(request.clone());
+            self.outcome.lock().expect("outcome lock").clone()
+        }
+    }
+
+    #[test]
+    fn retries_after_solver_returns_page_and_stores_solution() {
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let mut runs = 0;
+        let mut stored: Vec<(ChallengeRequest, SolvedChallenge)> = Vec::new();
+
+        let result = retry_with_challenge(
+            &solver,
+            || {
+                runs += 1;
+                if runs == 1 {
+                    Err(marker_error("https://example.org/sort/most-popular"))
+                } else {
+                    Ok(json!({ "books": [] }))
+                }
+            },
+            |request, solved| {
+                stored.push((request.clone(), solved));
+                Ok(())
+            },
+        )
+        .expect("retry succeeds");
+
+        assert_eq!(result, json!({ "books": [] }));
+        assert_eq!(runs, 2, "initial call plus one retry");
+        let calls = solver.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].url, "https://example.org/sort/most-popular");
+        assert_eq!(calls[0].wait_selector.as_deref(), Some("#chapter-body"));
+        assert_eq!(calls[0].timeout_ms, Some(15_000));
+        assert_eq!(stored.len(), 1);
+        assert_eq!(
+            stored[0].1.final_url,
+            "https://example.org/sort/most-popular"
+        );
+        assert!(stored[0].1.html.contains("Verified text."));
+        assert_eq!(stored[0].1.cookies[0].name, "cf_clearance");
+    }
+
+    #[test]
+    fn cancelled_verification_surfaces_clear_error() {
+        let solver = FakeSolver::returning(Ok(None));
+        let mut runs = 0;
+        let mut stores = 0;
+        let error = retry_with_challenge(
+            &solver,
+            || {
+                runs += 1;
+                Err(marker_error("https://example.org/a"))
+            },
+            |_, _| {
+                stores += 1;
+                Ok(())
+            },
+        )
+        .expect_err("cancel fails the call");
+        assert!(error.contains("cancelled"), "{error}");
+        assert_eq!(runs, 1);
+        assert_eq!(stores, 0);
+        assert_eq!(solver.calls().len(), 1);
+    }
+
+    #[test]
+    fn non_challenge_errors_are_not_sent_to_solver() {
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let error = retry_with_challenge(
+            &solver,
+            || Err("HTTP 404 fetching https://example.org".into()),
+            |_, _| Ok(()),
+        )
+        .expect_err("passthrough error");
+        assert_eq!(error, "HTTP 404 fetching https://example.org");
+        assert!(solver.calls().is_empty());
+    }
+
+    #[test]
+    fn repeated_challenges_stop_after_three_attempts() {
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let mut runs = 0;
+        let mut stores = 0;
+        let error = retry_with_challenge(
+            &solver,
+            || {
+                runs += 1;
+                Err(marker_error("https://example.org/a"))
+            },
+            |_, _| {
+                stores += 1;
+                Ok(())
+            },
+        )
+        .expect_err("still challenged");
+        assert!(error.contains("NEXTREADER_WEBVIEW_REQUIRED:"));
+        assert_eq!(runs, 4, "initial call plus three retries");
+        assert_eq!(stores, 3);
+        assert_eq!(solver.calls().len(), 3);
+    }
+
+    #[test]
+    fn solver_and_store_failures_are_reported() {
+        let failing_solver = FakeSolver::returning(Err("window unavailable".into()));
+        let error = retry_with_challenge(
+            &failing_solver,
+            || Err(marker_error("https://example.org/a")),
+            |_, _| Ok(()),
+        )
+        .expect_err("solver failure");
+        assert_eq!(error, "window unavailable");
+
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let error = retry_with_challenge(
+            &solver,
+            || Err(marker_error("https://example.org/a")),
+            |_, _| Err("disk full".into()),
+        )
+        .expect_err("store failure");
+        assert_eq!(error, "disk full");
     }
 }

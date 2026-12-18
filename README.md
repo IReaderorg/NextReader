@@ -13,6 +13,7 @@ Run these commands from the repository root in PowerShell.
 | Task | Command |
 | --- | --- |
 | Check the local SDKs | `./tool/dev.ps1 doctor` |
+| Run NextReader as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
 | Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
 | Hot reload web screens against the server | `./tool/dev.ps1 web` (with `serve` running) |
 | Iterate on screens with the in-memory preview | `./tool/dev.ps1 preview` |
@@ -23,7 +24,7 @@ Run these commands from the repository root in PowerShell.
 | Test the real Dart-to-Rust library on Windows | `./tool/dev.ps1 native` |
 | Build a debug Android ARM64 APK | `./tool/dev.ps1 apk` |
 
-`./tool/dev.ps1 serve` builds the Flutter web UI, starts `nextreader-server` (the Rust engine exposed over JSON RPC) and serves both on one origin using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
+`./tool/dev.ps1 app` runs `nextreader-server` as a native Windows window: it builds the Flutter web UI, hosts it in an embedded WebView2 window, and still talks to the Rust engine over loopback HTTP. In this mode Cloudflare/WAF verification opens a native verification window and retries the source call automatically. `./tool/dev.ps1 serve` starts the same server headlessly and serves the UI and API on one origin for browsers and tests using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
 
 ## Bring your library
 

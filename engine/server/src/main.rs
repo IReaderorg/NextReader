@@ -1,3 +1,6 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use nextreader_server::window::{DesktopOptions, run_desktop};
 use nextreader_server::{ServerConfig, default_data_dir, default_web_root, start};
 use std::env;
 use std::path::PathBuf;
@@ -7,9 +10,14 @@ use std::time::Duration;
 
 fn usage() {
     eprintln!(
-        "Usage: nextreader-server [--bind 127.0.0.1:8787] [--data-dir <dir>] [--web-root <dir>]\n\
+        "Usage: nextreader-server [--headless | --window] [--bind 127.0.0.1:8787] [--data-dir <dir>] [--web-root <dir>]\n\
          \n\
-         Environment: NEXTREADER_BIND, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT\n\
+         Without flags the Windows build opens the NextReader desktop window (web UI in\n\
+         an embedded WebView2 window); other platforms serve the web UI only.\n\
+         --headless  only serve the web UI on the loopback HTTP port\n\
+         --window    force the native desktop window (Windows only)\n\
+         \n\
+         Environment: NEXTREADER_BIND, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS\n\
          Default data dir: {}",
         default_data_dir().display()
     );
@@ -19,6 +27,7 @@ fn run() -> Result<(), String> {
     let mut config = ServerConfig::new(default_data_dir());
     config.bind = env::var("NEXTREADER_BIND").unwrap_or(config.bind);
     config.web_root = default_web_root();
+    let mut window: Option<bool> = None;
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -34,6 +43,8 @@ fn run() -> Result<(), String> {
                     args.next().ok_or("--web-root needs a value")?,
                 ));
             }
+            "--headless" => window = Some(false),
+            "--window" => window = Some(true),
             "-h" | "--help" => {
                 usage();
                 return Ok(());
@@ -41,6 +52,21 @@ fn run() -> Result<(), String> {
             other => return Err(format!("unknown argument '{other}'")),
         }
     }
+
+    let headless = match window {
+        Some(force_window) => !force_window,
+        None => {
+            let env_headless = env::var("NEXTREADER_HEADLESS")
+                .map(|value| {
+                    matches!(
+                        value.trim().to_ascii_lowercase().as_str(),
+                        "1" | "true" | "yes"
+                    )
+                })
+                .unwrap_or(false);
+            !cfg!(windows) || env_headless
+        }
+    };
 
     if let Some(root) = config.web_root.as_ref()
         && !root.join("index.html").is_file()
@@ -51,6 +77,13 @@ fn run() -> Result<(), String> {
         ));
     }
 
+    if headless {
+        return serve(config);
+    }
+    run_desktop(config.clone(), DesktopOptions::new(config.data_dir))
+}
+
+fn serve(config: ServerConfig) -> Result<(), String> {
     let server = start(config.clone())?;
     println!("NextReader server listening on {}", server.base_url());
     println!("  data dir: {}", config.data_dir.display());

@@ -6,9 +6,12 @@
 //! function with the same snake_case name, except that the server injects the
 //! database path and WASM sources directory.
 
+pub mod challenge;
 pub mod http;
 pub mod rpc;
+pub mod window;
 
+use challenge::ChallengeSolver;
 use std::fs;
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
@@ -39,10 +42,18 @@ pub struct ServerState {
     pub upload_counter: AtomicU64,
     pub db_lock: Mutex<()>,
     pub source_lock: Mutex<()>,
+    pub challenge_solver: Option<Arc<dyn ChallengeSolver>>,
 }
 
 impl ServerState {
     pub fn new(config: ServerConfig) -> Result<Self, String> {
+        Self::with_challenge(config, None)
+    }
+
+    pub fn with_challenge(
+        config: ServerConfig,
+        challenge_solver: Option<Arc<dyn ChallengeSolver>>,
+    ) -> Result<Self, String> {
         fs::create_dir_all(&config.data_dir)
             .map_err(|e| format!("cannot create data directory: {e}"))?;
         Ok(Self {
@@ -50,6 +61,7 @@ impl ServerState {
             upload_counter: AtomicU64::new(0),
             db_lock: Mutex::new(()),
             source_lock: Mutex::new(()),
+            challenge_solver,
         })
     }
 
@@ -108,7 +120,19 @@ impl Drop for RunningServer {
 
 /// Binds the configured address and serves requests on background threads.
 pub fn start(config: ServerConfig) -> Result<RunningServer, String> {
-    let state = Arc::new(ServerState::new(config.clone())?);
+    start_with_challenge(config, None)
+}
+
+/// Like [`start`], but with a [`ChallengeSolver`] that satisfies WASM source
+/// WebView verification requests transparently inside RPC calls.
+pub fn start_with_challenge(
+    config: ServerConfig,
+    challenge_solver: Option<Arc<dyn ChallengeSolver>>,
+) -> Result<RunningServer, String> {
+    let state = Arc::new(ServerState::with_challenge(
+        config.clone(),
+        challenge_solver,
+    )?);
     let listener =
         TcpListener::bind(&config.bind).map_err(|e| format!("cannot bind {}: {e}", config.bind))?;
     listener

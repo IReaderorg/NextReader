@@ -150,8 +150,28 @@ class _InAppChallengeWebView implements ChallengeWebView {
   @override
   Future<String> documentHtml() async {
     final controller = await _ready();
+    // JSON APIs and plain-text endpoints render inside the browser's viewer;
+    // their DOM is a generated <pre> wrapper, so submit the raw rendered text.
     final result = await controller.evaluateJavascript(
-      source: 'document.documentElement.outerHTML',
+      source: '''
+(function () {
+  try {
+    var ct = (document.contentType || '').toLowerCase();
+    var isHtml = ct === '' || ct.indexOf('html') !== -1;
+    if (!isHtml) {
+      var body = document.body;
+      var text = body && typeof body.innerText === 'string' ? body.innerText : '';
+      if (!text && document.documentElement && typeof document.documentElement.textContent === 'string') {
+        text = document.documentElement.textContent;
+      }
+      if (text) return text;
+    }
+    return document.documentElement ? document.documentElement.outerHTML : '';
+  } catch (e) {
+    return '';
+  }
+})()
+''',
     );
     return _asString(result);
   }
