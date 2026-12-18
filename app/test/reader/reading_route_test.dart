@@ -80,6 +80,50 @@ void main() {
   }
 
   testWidgets(
+    'one active clock and text weights follow the current reading mode',
+    (tester) async {
+      final state = await open(tester, paged: false);
+      final clock = find.byKey(const Key('reader-session-clock'));
+      final grip = find.byKey(const Key('reader-scroll-grip'));
+      expect(clock, findsNothing);
+      expect(grip, findsOneWidget);
+      await state.settings.saveReaderOptions(
+        state.settings.readerOptions.copyWith(
+          bionic: true,
+          showReadingTime: true,
+          selectable: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(clock, findsOneWidget);
+      final field = tester.widget<SelectableText>(
+        find.byType(SelectableText).first,
+      );
+      expect(field.enableInteractiveSelection, isTrue);
+      expect(
+        field.textSpan!.children!.cast<TextSpan>().first.style!.fontWeight,
+        FontWeight.w600,
+      );
+      await state.settings.saveReaderOptions(
+        state.settings.readerOptions.copyWith(mode: ReadingMode.paged),
+      );
+      await tester.pumpAndSettle();
+      expect(clock, findsOneWidget);
+      expect(grip, findsNothing);
+      expect(find.byType(PagedChapter), findsOneWidget);
+      await state.settings.saveReaderOptions(
+        state.settings.readerOptions.copyWith(mode: ReadingMode.infinite),
+      );
+      await tester.pumpAndSettle();
+      expect(clock, findsOneWidget);
+      expect(grip, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'auto scroll is opt-in, advances at the chosen rate and releases on interaction',
     (tester) async {
       final state = await open(tester, paged: false);

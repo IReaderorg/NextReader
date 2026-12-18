@@ -4,6 +4,8 @@ enum ReadingMode { continuous, paged, infinite }
 
 enum ProseAlignment { left, center, right, justify }
 
+enum DragMode { full, thumb, disabled }
+
 enum ReadingAction { forward, backward, controls }
 
 final class ReaderOptions {
@@ -17,6 +19,12 @@ final class ReaderOptions {
     this.volumeKeys = false,
     this.invertVolume = false,
     this.transitions = true,
+    this.showScrollbar = true,
+    this.selectable = false,
+    this.bionic = false,
+    this.showReadingTime = false,
+    this.reducedMotion = false,
+    this.dragMode = DragMode.full,
     this.scrollSpeed = 1,
     this.weight = 400,
     this.paragraphGap,
@@ -24,6 +32,9 @@ final class ReaderOptions {
     this.paper,
   });
 
+  final bool showScrollbar, selectable, bionic, showReadingTime, reducedMotion;
+  final DragMode dragMode;
+  bool get animate => transitions && !reducedMotion;
   final int scrollSpeed, weight;
   final int? paragraphGap, ink, paper;
   double spacing(double size) =>
@@ -44,6 +55,12 @@ final class ReaderOptions {
     bool? volumeKeys,
     bool? invertVolume,
     bool? transitions,
+    bool? showScrollbar,
+    bool? selectable,
+    bool? bionic,
+    bool? showReadingTime,
+    bool? reducedMotion,
+    DragMode? dragMode,
     int? scrollSpeed,
     int? weight,
     int? paragraphGap,
@@ -70,6 +87,12 @@ final class ReaderOptions {
     volumeKeys: volumeKeys ?? this.volumeKeys,
     invertVolume: invertVolume ?? this.invertVolume,
     transitions: transitions ?? this.transitions,
+    showScrollbar: showScrollbar ?? this.showScrollbar,
+    selectable: selectable ?? this.selectable,
+    bionic: bionic ?? this.bionic,
+    showReadingTime: showReadingTime ?? this.showReadingTime,
+    reducedMotion: reducedMotion ?? this.reducedMotion,
+    dragMode: dragMode ?? this.dragMode,
     scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, 8),
   );
 
@@ -107,6 +130,12 @@ final class ReaderOptions {
     'volumeKeys': volumeKeys,
     'invertVolume': invertVolume,
     'transitions': transitions,
+    'showScrollbar': showScrollbar,
+    'selectable': selectable,
+    'bionic': bionic,
+    'showReadingTime': showReadingTime,
+    'reducedMotion': reducedMotion,
+    'dragMode': dragMode.name,
     'scrollSpeed': scrollSpeed,
   });
 
@@ -143,6 +172,15 @@ final class ReaderOptions {
         volumeKeys: data['volumeKeys'] as bool,
         invertVolume: data['invertVolume'] as bool,
         transitions: data['transitions'] as bool,
+        showScrollbar: data['showScrollbar'] != false,
+        selectable: data['selectable'] == true,
+        bionic: data['bionic'] == true,
+        showReadingTime: data['showReadingTime'] == true,
+        reducedMotion: data['reducedMotion'] == true,
+        dragMode: DragMode.values.firstWhere(
+          (mode) => mode.name == data['dragMode'],
+          orElse: () => DragMode.full,
+        ),
       );
     } catch (_) {
       return const ReaderOptions();

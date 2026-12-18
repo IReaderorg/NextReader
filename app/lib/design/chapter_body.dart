@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../features/reader/domain/reader_options.dart';
+import '../features/reader/presentation/word_emphasis.dart';
 import '../settings.dart';
 
 class ReaderPaper extends StatelessWidget {
@@ -68,7 +69,9 @@ class ChapterBody extends StatefulWidget {
     this.focusStyle,
     this.onAnnotate,
     this.onTapOffset,
+    this._source,
   });
+  final ({String text, int offset})? _source;
   final String text;
   final List<TextSpan>? spans;
   final TextRange? focus;
@@ -115,6 +118,10 @@ class ChapterBody extends StatefulWidget {
     final tap = onTapOffset;
     return ChapterBody(
       text: text.substring(start, end),
+      source: (
+        text: _source?.text ?? text,
+        offset: (_source?.offset ?? 0) + start,
+      ),
       spans: spans == null ? null : pieces,
       focusStyle: focusStyle,
       focus: target != null && target.start < end && target.end > start
@@ -162,6 +169,56 @@ class ChapterBody extends StatefulWidget {
   static double spacingOf(BuildContext context) =>
       ReadingScope.maybeOf(context)?.paragraphSpace ?? 0;
 
+  static bool bionicOf(BuildContext context) =>
+      ReadingScope.maybeOf(context)?.readerOptions.bionic ?? false;
+
+  /// Intersect note and narration spans with word weights in a single pass.
+  /// Neither whitespace nor text offsets are changed by the presentation.
+  static List<TextSpan>? _emphasize(
+    String text,
+    List<TextSpan>? marks,
+    ({String text, int offset})? source,
+  ) {
+    final start = source?.offset ?? 0;
+    final words = wordEmphasis(
+      source?.text ?? text,
+      start: start,
+      end: start + text.length,
+    );
+    if (words.isEmpty) return marks;
+    final output = <TextSpan>[];
+    var index = 0;
+    var position = 0;
+    for (final span in marks ?? [TextSpan(text: text)]) {
+      final value = span.text ?? '';
+      final end = position + value.length;
+      if (end > text.length) return marks;
+      while (position < end) {
+        while (index < words.length && words[index].end <= position) {
+          index++;
+        }
+        final run = index < words.length ? words[index] : null;
+        int boundary = end;
+        var style = span.style;
+        if (run != null) {
+          if (run.start > position) {
+            boundary = run.start.clamp(position, end);
+          } else {
+            boundary = run.end.clamp(position, end);
+            style = (style ?? const TextStyle()).copyWith(
+              fontWeight: run.strong ? FontWeight.w600 : FontWeight.w300,
+            );
+          }
+        }
+        output.add(
+          TextSpan(text: text.substring(position, boundary), style: style),
+        );
+        position = boundary;
+      }
+    }
+    return position == text.length ? output : marks;
+  }
+
   /// Space existing paragraphs without inserting selectable padding characters.
   /// Pagination and the editable renderer must shape identical spans.
   static List<TextSpan>? layoutSpans(
@@ -170,7 +227,10 @@ class ChapterBody extends StatefulWidget {
     TextScaler scaler,
     double spacing, {
     List<TextSpan>? marks,
+    bool bionic = false,
+    ({String text, int offset})? source,
   }) {
+    if (bionic) marks = _emphasize(text, marks, source);
     if (spacing <= 0 || !text.contains('\n')) return marks;
     final height =
         (style.height ?? 1) + spacing / scaler.scale(style.fontSize ?? 14);
@@ -339,12 +399,19 @@ class _ChapterBodyState extends State<ChapterBody> {
   Widget build(BuildContext context) {
     final style = ChapterBody.styleOf(context);
     final alignment = ChapterBody.alignmentOf(context);
+    // The listening player uses SelectableText's gesture recognizer for
+    // exact offset seeking and keeps its own long-press selection behavior.
+    final selectable =
+        widget.onTapOffset != null ||
+        (ReadingScope.maybeOf(context)?.readerOptions.selectable ?? true);
     final spans = ChapterBody.layoutSpans(
       widget.text,
       style,
       MediaQuery.textScalerOf(context),
       ChapterBody.spacingOf(context),
       marks: widget._visibleMarks,
+      bionic: ChapterBody.bionicOf(context),
+      source: widget._source,
     );
     final child = Align(
       alignment: Alignment.topCenter,
@@ -355,6 +422,7 @@ class _ChapterBodyState extends State<ChapterBody> {
                 widget.text,
                 style: style,
                 textAlign: alignment,
+                enableInteractiveSelection: selectable,
                 onTap: widget.onTapOffset == null ? null : _tap,
                 contextMenuBuilder: _menu,
               )
@@ -362,6 +430,7 @@ class _ChapterBodyState extends State<ChapterBody> {
                 TextSpan(children: spans),
                 style: style,
                 textAlign: alignment,
+                enableInteractiveSelection: selectable,
                 onTap: widget.onTapOffset == null ? null : _tap,
                 contextMenuBuilder: _menu,
               ),

@@ -39,6 +39,7 @@ Future<ChapterPages> paginateChapter({
   required TextAlign alignment,
   Locale? locale,
   double paragraphSpace = 0,
+  bool bionic = false,
   bool Function()? cancelled,
 }) async {
   final edges = <int>[0];
@@ -54,7 +55,14 @@ Future<ChapterPages> paginateChapter({
       end--;
     }
     final chunk = text.substring(start, end);
-    final spans = ChapterBody.layoutSpans(chunk, style, scaler, paragraphSpace);
+    final spans = ChapterBody.layoutSpans(
+      chunk,
+      style,
+      scaler,
+      paragraphSpace,
+      bionic: bionic,
+      source: (text: text, offset: start),
+    );
     final painter = TextPainter(
       text: TextSpan(
         text: spans == null ? chunk : null,

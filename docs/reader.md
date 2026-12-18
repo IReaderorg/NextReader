@@ -18,6 +18,14 @@ Only the validated name, size and SHA-256 digest go into `readerFont.v1`. The ap
 
 `ManagedBlobs` publishes complete, flushed files using a same-directory rename. It keeps separate directory names, record headers, byte limits, errors and validators for fonts and extension scripts. Cleanup checks ownership and content before deleting a record. A failed preference write retains the previous face. Verified copies can be removed from disk immediately, while a previously registered face can stay in the engine until restart. One process registers at most 32 unique local faces and at most 64 MiB of source font data.
 
+## Display settings
+
+- **Selectable Mode** enables long-press selection, copying and passage annotations in the reader. As in IReader, this setting starts off. Existing notes and highlights remain visible either way.
+- **Bionic Reading mode** gives the first half of a word, including the midpoint, a heavier weight. The renderer counts whole grapheme clusters, keeps the exact source text and intersects emphasis with existing highlights. A word split between pages keeps the same weights on both sides. For predictable memory use, words over 256 UTF-16 units keep their normal weight. A single surface over 65,536 units or 8,192 emphasis runs falls back to normal weights. Page mode measures short chunks, so it can apply emphasis throughout a longer chapter.
+- **Show Reading Time** adds a small clock to the active chapter. Its tooltip and accessibility value give elapsed time for this visit to the book. It pauses when the reader is covered or the app leaves the foreground. This in-memory counter is independent of saved reading statistics.
+- **Show Scrollbar** applies to continuous and infinite reading. **Full** accepts taps or drags on the track. **Partial** allows dragging the thumb. **Disable** keeps the indicator visible without taking touch input. The track follows the trailing edge for right-to-left layouts.
+- **Reduced Animations** skips animated page turns and keyboard scrolling while keeping the underlying Page Transitions setting. The system preference for reduced motion also applies.
+
 ## Moving around
 
 | Input | In continuous mode | In page mode |
@@ -76,7 +84,7 @@ The migration follows the behaviors in IReader's `ReaderPreferences.kt`, `Reader
 Run from `app/` with the Flutter SDK on PATH.
 
 ```sh
-flutter test --no-pub test/reader test/sources/script_files test/speech/speech_feed_test.dart test/speech/listening_preferences_test.dart test/speech/chapter_navigation_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
+flutter test --no-pub test/reader test/architecture_test.dart test/sources/script_files test/speech/speech_feed_test.dart test/speech/listening_preferences_test.dart test/speech/chapter_navigation_test.dart test/notebook/chapter_body_test.dart test/notebook_route_test.dart test/preferences/reader_controls_test.dart test/preferences/settings_page_test.dart test/reader_display_test.dart test/reader_rules_test.dart test/activity_test.dart test/downloads/workflow_test.dart test/statistics/activity_route_test.dart
 ```
 
 The widget tests use synthetic books and a simulated Android method channel. Confirm physical key behavior separately on an Android device, including the system volume overlay when the setting is off or the reader is covered.

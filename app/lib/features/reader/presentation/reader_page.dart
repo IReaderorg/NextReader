@@ -96,6 +96,7 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> {
   late int index = widget.start;
   final scroll = ScrollController();
+  final _session = Stopwatch();
   late final _auto = ReaderAutoScroll(
     scroll,
     widget.settings,
@@ -135,6 +136,11 @@ class _ReaderPageState extends State<ReaderPage> {
         !closing &&
         chapter != null &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (active) {
+      _session.start();
+    } else {
+      _session.stop();
+    }
     if (!active || _paged) _auto.stop();
     _display.update(active && widget.settings.keepScreenOn);
     unawaited(_keys.update(active && widget.settings.readerOptions.volumeKeys));
@@ -489,7 +495,7 @@ class _ReaderPageState extends State<ReaderPage> {
         .clamp(0.0, pos.maxScrollExtent);
     if ((pos.pixels - target).abs() < .5) {
       _boundary(action);
-    } else if (widget.settings.readerOptions.transitions &&
+    } else if (widget.settings.readerOptions.animate &&
         !MediaQuery.disableAnimationsOf(context)) {
       unawaited(
         scroll.animateTo(
@@ -540,6 +546,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void dispose() {
     _debounce?.cancel();
     readingRulesChanged.removeListener(_rulesChanged);
+    _session.stop();
     lifecycle.dispose();
     widget.settings.removeListener(_settingsChanged);
     unawaited(_keys.dispose());
@@ -731,6 +738,9 @@ class _ReaderPageState extends State<ReaderPage> {
         pages: _paged ? _pages : null,
         settings: settings,
         onAction: _move,
+        elapsed: settings.readerOptions.showReadingTime
+            ? () => _session.elapsed
+            : null,
         child: NotebookBody(
           notebook: widget.library,
           bookId: widget.book.id,
@@ -745,7 +755,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   key: _pager,
                   content: content,
                   initialFraction: fraction,
-                  transitions: settings.readerOptions.transitions,
+                  transitions: settings.readerOptions.animate,
                   onBoundary: _boundary,
                   onProgress: (progress) {
                     if (!mounted || revision != generation || !_paged) return;

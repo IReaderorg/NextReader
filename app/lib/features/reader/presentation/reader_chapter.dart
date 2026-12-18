@@ -22,8 +22,10 @@ class ReaderChapter extends StatelessWidget {
     required this.onAction,
     required this.child,
     this.pages,
+    this.elapsed,
   });
 
+  final Duration Function()? elapsed;
   final String title;
   final int index, count;
   final bool active;
@@ -50,7 +52,9 @@ class ReaderChapter extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (settings.showPageNumber || settings.showCurrentTime) ...[
+        if (settings.showPageNumber ||
+            settings.showCurrentTime ||
+            elapsed != null) ...[
           DefaultTextStyle(
             style: theme.textTheme.labelLarge!.copyWith(
               color: theme.colorScheme.primary,
@@ -67,6 +71,10 @@ class ReaderChapter extends StatelessWidget {
                           builder: (context, value, _) =>
                               _counter(context, value),
                         ),
+                if (elapsed != null)
+                  active
+                      ? ReaderTime(elapsed: elapsed)
+                      : const SizedBox.square(dimension: 24),
                 if (settings.showCurrentTime) const ReaderTime(),
               ],
             ),

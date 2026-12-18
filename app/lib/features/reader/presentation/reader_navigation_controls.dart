@@ -24,13 +24,18 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
     savePreference(context, () => widget.settings.saveReaderOptions(next));
   }
 
-  Widget _toggle(String title, bool value, ReaderOptions next) =>
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(title),
-        value: value,
-        onChanged: (_) => _save(next),
-      );
+  Widget _toggle(
+    String title,
+    bool value,
+    ReaderOptions next, {
+    String? subtitle,
+  }) => SwitchListTile.adaptive(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    value: value,
+    onChanged: (_) => _save(next),
+  );
 
   Widget _margin(bool horizontal) {
     final settings = widget.settings;
@@ -127,6 +132,56 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
         ),
         _margin(true),
         _margin(false),
+        const SizedBox(height: Space.lg),
+        Text(strings.displaySettings, style: heading),
+        _toggle(
+          strings.bionicReading,
+          options.bionic,
+          options.copyWith(bionic: !options.bionic),
+        ),
+        _toggle(
+          strings.selectableMode,
+          options.selectable,
+          options.copyWith(selectable: !options.selectable),
+        ),
+        _toggle(
+          strings.showReadingTime,
+          options.showReadingTime,
+          options.copyWith(showReadingTime: !options.showReadingTime),
+        ),
+        _toggle(
+          strings.reducedAnimations,
+          options.reducedMotion,
+          options.copyWith(reducedMotion: !options.reducedMotion),
+          subtitle: strings.disableAnimationsForBetterPerformance,
+        ),
+        if (!paged) ...[
+          _toggle(
+            strings.showScrollbar,
+            options.showScrollbar,
+            options.copyWith(showScrollbar: !options.showScrollbar),
+          ),
+          if (options.showScrollbar) ...[
+            Text(strings.scrollbarMode, style: heading),
+            Wrap(
+              spacing: Space.sm,
+              children: [
+                for (final choice in DragMode.values)
+                  ChoiceChip(
+                    label: Text(switch (choice) {
+                      DragMode.full => strings.full,
+                      DragMode.thumb => strings.partial,
+                      DragMode.disabled => strings.disable,
+                    }),
+                    selected: options.dragMode == choice,
+                    onSelected: (selected) {
+                      if (selected) _save(options.copyWith(dragMode: choice));
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ],
         const SizedBox(height: Space.lg),
         Text(strings.navigationControls, style: heading),
         _toggle(

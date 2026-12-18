@@ -6,6 +6,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 
 import '../../preferences/presentation/reader_controls.dart';
+import 'reader_scrollbar.dart';
 
 /// ScrollPosition's linear animation is synchronized to the display. A
 /// cancelled motion must never be mistaken for finishing a chapter.
@@ -97,18 +98,11 @@ class ReaderScrollEvents extends StatelessWidget {
   Widget build(BuildContext context) => Listener(
     onPointerDown: (_) => controller.stop(),
     onPointerSignal: (_) => controller.stop(),
-    child: NotificationListener<ScrollMetricsNotification>(
-      onNotification: (event) {
-        if (event.depth == 0) _report(event.metrics, moved: false);
-        return false;
-      },
-      child: NotificationListener<ScrollUpdateNotification>(
-        onNotification: (event) {
-          if (event.depth == 0) _report(event.metrics, moved: true);
-          return false;
-        },
-        child: child,
-      ),
+    child: ReaderScrollbar(
+      controller: controller.scroll,
+      options: controller.settings.readerOptions,
+      onMetrics: _report,
+      child: child,
     ),
   );
 }
