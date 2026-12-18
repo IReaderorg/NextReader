@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
-import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/server_session.dart';
 import '../domain/voices.dart';
 import '../domain/speech_feed.dart';
+import 'speech_backend_interface.dart';
 
-final class PlatformSpeech implements SpeechRepository, VoiceRepository {
+final class PlatformSpeech implements SpeechBackend {
   PlatformSpeech({this.servers});
   final ServerSession? servers;
   Future<Object?> _synthesis(MethodCall call) async {
@@ -28,6 +28,7 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
 
   static const _channel = MethodChannel('dev.nextreader.app/speech');
   static const _events = EventChannel('dev.nextreader.app/speech/state');
+  @override
   final feed = SpeechFeed(_events.receiveBroadcastStream().map(decode));
 
   @override

@@ -1,0 +1,482 @@
+import 'dart:async';
+
+import '../domain/passage.dart';
+import '../domain/speech.dart';
+import '../domain/speech_feed.dart';
+import '../domain/voices.dart';
+import 'speech_backend_interface.dart';
+
+/// Low-level browser speech synthesis adapter. Separated from
+/// [WebSpeechController] so paragraph progression, pause/resume, seek, sleep
+/// timer, and chapter transitions can be tested deterministically on the VM.
+abstract interface class WebSpeechDriver {
+  bool get isSupported;
+
+  Future<List<DeviceVoice>> listVoices();
+
+  void speak({
+    required String text,
+    required double rate,
+    required double pitch,
+    String? voiceId,
+    required void Function() onStart,
+    required void Function() onEnd,
+    required void Function(String error) onError,
+  });
+
+  void cancel();
+}
+
+/// Pure-Dart Web Speech playback controller that steps through a chapter
+/// paragraph-by-paragraph via [SpeechPassages] and feeds [SpeechFeed].
+final class WebSpeechController implements SpeechBackend {
+  WebSpeechController(this._driver, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  static const _engineId = 'browser';
+  static const _engineName = 'Browser Speech';
+
+  final WebSpeechDriver _driver;
+  final DateTime Function() _clock;
+  final _raw = StreamController<SpeechState>.broadcast(sync: true);
+
+  @override
+  late final SpeechFeed feed = SpeechFeed(
+    Stream.multi((sink) {
+      sink.add(_snapshot());
+      if (!_voicesLoaded && _driver.isSupported) {
+        unawaited(_loadVoicesAndEmit());
+      }
+      final sub = _raw.stream.listen(sink.add, onDone: sink.close);
+      sink.onCancel = sub.cancel;
+    }),
+  );
+
+  @override
+  Stream<SpeechState> get changes => feed.changes;
+
+  Future<void> _loadVoicesAndEmit() async {
+    await _ensureVoicesLoaded();
+    _emit();
+  }
+
+  Narration? _chapter;
+  SpeechPassages? _passages;
+  Narration? _queued;
+  SpokenRange? _range;
+  SpeechPhase _phase = SpeechPhase.idle;
+  double _rate = 1;
+  double _pitch = 1;
+  String _voiceId = '';
+  bool _online = false;
+  Map<String, String> _voices = const {};
+  int _minutes = 0;
+  DateTime? _sleepDeadline;
+  Timer? _sleepTimer;
+  String? _error;
+  int _generation = 0;
+  bool _voicesLoaded = false;
+  final _resumeOffsets = <String, int>{};
+
+  String _resumeKey(Narration chapter) => chapter.bookId != null
+      ? 'book:${chapter.bookId}:${chapter.id}'
+      : chapter.id;
+
+  SpeechState _snapshot() {
+    final passages = _passages;
+    final range = _range;
+    double progress = 0;
+    var canPrevious = false;
+    var canNext = false;
+    if (passages != null && range != null) {
+      final count = passages.progress(range.start);
+      if (count.total > 0) {
+        progress = (count.current / count.total).clamp(0.0, 1.0);
+      }
+      canPrevious = passages.neighbor(range.start, forward: false) != null;
+      canNext = passages.neighbor(range.start, forward: true) != null;
+    }
+    final chapter = _chapter;
+    final hasPosition =
+        chapter != null && _resumeOffsets.containsKey(_resumeKey(chapter));
+    return SpeechState(
+      chapterId: chapter?.id,
+      phase: _phase,
+      progress: progress,
+      offset: range?.start,
+      sleepDeadline: _sleepDeadline,
+      voice: _voiceId,
+      engine: _engineId,
+      online: _online,
+      voices: _voices,
+      rate: _rate,
+      pitch: _pitch,
+      canPrevious: canPrevious,
+      canNext: canNext,
+      hasPosition: hasPosition,
+      minutes: _minutes,
+      error: _error,
+      title: chapter?.title ?? '',
+    );
+  }
+
+  void _emit() {
+    if (!_raw.isClosed) _raw.add(_snapshot());
+  }
+
+  Future<void> _ensureVoicesLoaded() async {
+    if (_voicesLoaded || !_driver.isSupported) return;
+    _voicesLoaded = true;
+    try {
+      final listed = await _driver.listVoices();
+      _voices = {for (final v in listed) v.id: v.label};
+    } catch (_) {
+      // Keep default empty map if voice enumeration is not yet ready.
+    }
+  }
+
+  SpokenRange? _rangeAtOrNear(SpeechPassages passages, int offset) {
+    final text = passages.text;
+    if (text.isEmpty) return null;
+    final clamped = offset.clamp(0, text.length - 1);
+    final direct = passages.at(clamped);
+    if (direct != null) return direct;
+    // Scan forward to the next non-whitespace character, or fall back backward.
+    for (var i = clamped; i < text.length; i++) {
+      final candidate = passages.at(i);
+      if (candidate != null) return candidate;
+    }
+    for (var i = clamped - 1; i >= 0; i--) {
+      final candidate = passages.at(i);
+      if (candidate != null) return candidate;
+    }
+    return passages.first;
+  }
+
+  void _rememberCurrent() {
+    final chapter = _chapter;
+    final range = _range;
+    if (chapter == null || range == null || !chapter.remember) return;
+    _resumeOffsets[_resumeKey(chapter)] = range.start;
+  }
+
+  void _cancelSleepTimer({bool resetMinutes = false}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepDeadline = null;
+    if (resetMinutes) _minutes = 0;
+  }
+
+  void _armSleepTimer(int minutes) {
+    _cancelSleepTimer();
+    _minutes = minutes;
+    if (minutes <= 0) return;
+    final duration = Duration(minutes: minutes);
+    _sleepDeadline = _clock().add(duration);
+    _sleepTimer = Timer(duration, () {
+      _sleepTimer = null;
+      _sleepDeadline = null;
+      if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+        _generation++;
+        _driver.cancel();
+        _phase = SpeechPhase.paused;
+        _rememberCurrent();
+      }
+      _emit();
+    });
+  }
+
+  void _speakCurrent() {
+    final chapter = _chapter;
+    final passages = _passages;
+    final range = _range;
+    if (chapter == null || passages == null || range == null) return;
+    final text = passages.text.substring(range.start, range.end).trim();
+    if (text.isEmpty) {
+      _advanceAfterCurrent(_generation);
+      return;
+    }
+    final generation = ++_generation;
+    _error = null;
+    _phase = SpeechPhase.speaking;
+    _rememberCurrent();
+    _emit();
+
+    _driver.speak(
+      text: text,
+      rate: _rate,
+      pitch: _pitch,
+      voiceId: _voiceId.isEmpty ? null : _voiceId,
+      onStart: () {
+        if (generation != _generation) return;
+        if (_phase != SpeechPhase.speaking) {
+          _phase = SpeechPhase.speaking;
+          _emit();
+        }
+      },
+      onEnd: () => _advanceAfterCurrent(generation),
+      onError: (message) {
+        if (generation != _generation) return;
+        _phase = SpeechPhase.failed;
+        _error = message.isEmpty ? 'Speech synthesis failed.' : message;
+        _emit();
+      },
+    );
+  }
+
+  void _advanceAfterCurrent(int generation) {
+    if (generation != _generation) return;
+    final passages = _passages;
+    final range = _range;
+    if (passages != null && range != null) {
+      final next = passages.neighbor(range.start, forward: true);
+      if (next != null) {
+        _range = next;
+        _speakCurrent();
+        return;
+      }
+    }
+    final queued = _queued;
+    if (queued != null) {
+      final nextPassages = SpeechPassages(queued.text);
+      final first = nextPassages.first;
+      if (first != null) {
+        if (_chapter != null) _resumeOffsets.remove(_resumeKey(_chapter!));
+        _chapter = queued;
+        _passages = nextPassages;
+        _queued = null;
+        _range = first;
+        _speakCurrent();
+        return;
+      }
+    }
+    if (_chapter != null) _resumeOffsets.remove(_resumeKey(_chapter!));
+    _queued = null;
+    _range = null;
+    _phase = SpeechPhase.idle;
+    _cancelSleepTimer();
+    _emit();
+  }
+
+  @override
+  Future<void> play(Narration chapter, {int? offset}) async {
+    if (!_driver.isSupported) {
+      _chapter = chapter;
+      _phase = SpeechPhase.failed;
+      _error = 'Browser speech synthesis is unavailable in this browser.';
+      _emit();
+      return;
+    }
+    final passages = SpeechPassages(chapter.text);
+    final first = passages.first;
+    if (first == null) {
+      throw ArgumentError('Empty chapter');
+    }
+    await _ensureVoicesLoaded();
+    _generation++;
+    _driver.cancel();
+    _chapter = chapter;
+    _passages = passages;
+    _queued = null;
+    final targetOffset =
+        offset ??
+        (chapter.remember ? _resumeOffsets[_resumeKey(chapter)] : null);
+    _range = targetOffset != null
+        ? _rangeAtOrNear(passages, targetOffset) ?? first
+        : first;
+    if (_minutes > 0 && _sleepDeadline == null) {
+      _armSleepTimer(_minutes);
+    }
+    _speakCurrent();
+  }
+
+  @override
+  Future<bool> seekTo(String id, int offset) async {
+    final chapter = _chapter;
+    final passages = _passages;
+    if (chapter == null || passages == null || chapter.id != id) return false;
+    final target = _rangeAtOrNear(passages, offset);
+    if (target == null) return false;
+    _range = target;
+    _rememberCurrent();
+    if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+      _speakCurrent();
+    } else {
+      _emit();
+    }
+    return true;
+  }
+
+  @override
+  Future<void> enqueue(String afterId, Narration? chapter) async {
+    if (_chapter?.id != afterId) return;
+    _queued = chapter;
+  }
+
+  @override
+  Future<bool> switchChapter(String afterId, Narration chapter) async {
+    if (_chapter?.id != afterId) return false;
+    final passages = SpeechPassages(chapter.text);
+    final first = passages.first;
+    if (first == null) return false;
+    final wasSpeaking =
+        _phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing;
+    _generation++;
+    _driver.cancel();
+    _chapter = chapter;
+    _passages = passages;
+    _queued = null;
+    _range = first;
+    _error = null;
+    if (wasSpeaking) {
+      _speakCurrent();
+    } else {
+      _rememberCurrent();
+      _emit();
+    }
+    return true;
+  }
+
+  @override
+  Future<void> command(SpeechAction action) async {
+    switch (action) {
+      case SpeechAction.pause:
+        if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+          _generation++;
+          _driver.cancel();
+          _phase = SpeechPhase.paused;
+          _rememberCurrent();
+          _emit();
+        }
+      case SpeechAction.resume:
+        if (_chapter != null && _range != null) {
+          if (_minutes > 0 && _sleepDeadline == null) {
+            _armSleepTimer(_minutes);
+          }
+          _speakCurrent();
+        }
+      case SpeechAction.stop:
+        _generation++;
+        _driver.cancel();
+        _cancelSleepTimer();
+        _rememberCurrent();
+        _queued = null;
+        _range = null;
+        _phase = SpeechPhase.idle;
+        _error = null;
+        _emit();
+      case SpeechAction.previous:
+        final passages = _passages;
+        final range = _range;
+        if (passages == null || range == null) return;
+        final prev = passages.neighbor(range.start, forward: false);
+        if (prev == null) return;
+        _range = prev;
+        _rememberCurrent();
+        if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+          _speakCurrent();
+        } else {
+          _emit();
+        }
+      case SpeechAction.next:
+        final passages = _passages;
+        final range = _range;
+        if (passages == null || range == null) return;
+        final next = passages.neighbor(range.start, forward: true);
+        if (next == null) return;
+        _range = next;
+        _rememberCurrent();
+        if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+          _speakCurrent();
+        } else {
+          _emit();
+        }
+      case SpeechAction.clearResume:
+        final chapter = _chapter;
+        if (chapter != null) {
+          _resumeOffsets.remove(_resumeKey(chapter));
+          _emit();
+        }
+      case SpeechAction.start:
+        if (_chapter != null) {
+          await play(_chapter!);
+        }
+    }
+  }
+
+  @override
+  Future<void> configure({
+    double? rate,
+    double? pitch,
+    String? voice,
+    int? minutes,
+  }) async {
+    var restartVoice = false;
+    if (rate != null) {
+      final next = rate.clamp(0.5, 2.0).toDouble();
+      if (next != _rate) {
+        _rate = next;
+        restartVoice = true;
+      }
+    }
+    if (pitch != null) {
+      final next = pitch.clamp(0.5, 2.0).toDouble();
+      if (next != _pitch) {
+        _pitch = next;
+        restartVoice = true;
+      }
+    }
+    if (voice != null && voice != _voiceId) {
+      _voiceId = voice;
+      restartVoice = true;
+    }
+    if (minutes != null) {
+      _armSleepTimer(minutes);
+    }
+    if (restartVoice &&
+        (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing)) {
+      _speakCurrent();
+    } else {
+      _emit();
+    }
+  }
+
+  @override
+  Future<VoiceCatalog> voiceCatalog(String engine) async {
+    final voices = _driver.isSupported
+        ? await _driver.listVoices()
+        : const <DeviceVoice>[];
+    _voicesLoaded = true;
+    _voices = {for (final v in voices) v.id: v.label};
+    return VoiceCatalog(
+      engines: const {_engineId: _engineName},
+      engine: _engineId,
+      voices: voices,
+      canInstall: false,
+    );
+  }
+
+  @override
+  Future<void> chooseVoice(String engine, DeviceVoice voice) async {
+    _voiceId = voice.id;
+    _online = voice.online;
+    _voices = {..._voices, voice.id: voice.label};
+    if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+      _speakCurrent();
+    } else {
+      _emit();
+    }
+  }
+
+  @override
+  Future<void> installVoices(String engine) async {
+    throw UnsupportedError('Open your system speech settings to add voices.');
+  }
+
+  Future<void> dispose() async {
+    _generation++;
+    _cancelSleepTimer();
+    _driver.cancel();
+    await _raw.close();
+  }
+}

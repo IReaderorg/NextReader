@@ -106,6 +106,10 @@ Its model classes are generated from the FRB bindings with
   `--no-webview` (or `NEXTREADER_NO_WEBVIEW=1`) on headless CI machines without
   a desktop display. On non-Windows hosts, WebView verification is currently
   unavailable in headless mode.
+- The Listening Player uses the browser's native Web Speech API
+  (`window.speechSynthesis`) for voice selection, rate/pitch, paragraph
+  stepping, sleep timer, and chapter queue progression in Chrome, Edge, and the
+  WebView2 desktop window. Custom PCM speech servers remain native-only.
 - The server has no authentication and binds to loopback by default. Do not
   expose it on a public interface.
 

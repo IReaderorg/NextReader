@@ -1,22 +1,24 @@
 import 'package:flutter/foundation.dart';
 
-import 'data/platform_speech.dart';
-import 'data/server_synthesis.dart';
-import 'domain/server_session.dart';
 import 'data/listening_store.dart';
+import 'data/server_synthesis.dart';
+import 'data/speech_backend.dart';
 import 'domain/listening_preferences.dart';
-import 'domain/playback.dart';
-import 'domain/voices.dart';
-import 'domain/speech.dart';
 import 'domain/narration_sequence.dart';
+import 'domain/playback.dart';
+import 'domain/server_session.dart';
+import 'domain/speech.dart';
+import 'domain/voices.dart';
 
 bool get speechSupported =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.windows);
+    kIsWeb ||
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.windows;
+
+bool get speechServersSupported => !kIsWeb && speechSupported;
 
 final speechServers = ServerSession(ServerSynthesis());
-final _device = PlatformSpeech(servers: speechServers);
+final SpeechBackend _device = createSpeechBackend(speechServers);
 final SpeechRepository speechRepository = _device;
 VoiceRepository? get voiceRepository => speechSupported ? _device : null;
 final speechSequence = NarrationSequence(

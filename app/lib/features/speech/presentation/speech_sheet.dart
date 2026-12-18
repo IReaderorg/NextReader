@@ -68,7 +68,7 @@ Future<void> showListeningPlayer(
         repository: speechRepository,
         sequence: speechSequence,
         voiceManager: voiceRepository,
-        serversEnabled: true,
+        serversEnabled: speechServersSupported,
         activeServer: speechServers.active,
         preferences: listeningPreferences,
         book: source,
