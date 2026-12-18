@@ -19,7 +19,7 @@ The following workflows have implementation and test evidence. Rows below remain
 | Sources | Zero hardcoded sources; external Rust `.wasm` (ABI v1) installed from user repositories or local `.wasm` files, segmented Installed/Available hub with live repository catalog & update detection, persisted Pinned and Last Used sources, global search, listings, paginated TOCs, typed chapter pages, bounded CDN cover thumbnails, interactive WebView challenge verification (native + desktop window), per-source settings editor UI, and side-by-side Source Comparison across installed WASM sources | Live smoke tests across real external repositories and Android device verification |
 | Speech | Android foreground service, Windows synthesis, Browser Web Speech API (`nextreader-server` web UI), Piper HTTP, Kokoro / OpenAI-compatible (`/v1/audio/speech`), Coqui, and Gradio neural TTS engines, Audio Studio profile management & live WAV synthesis tester, IReader-parity TTS Settings drawer (`TTS Engine`, `Use Remote TTS`, `Voice`, discrete Speed/Pitch sliders, Playback toggles, `Manage Text Replacements`, Color Theme/Typography/Alignment, and integrated `Sleep Timer`), pause, paragraph navigation, restoration, spoken-paragraph focus, full player with independent typography and chapter queue | Audible and hardware controls on physical mobile devices |
 | Reading rules | Per-book and global substitutions, content filters (literal & regex line stripping), glossary, multi-provider translation engines (LibreTranslate, OpenAI-compatible, DeepL), local original text toggle, consent before translation, persistent per-chapter saved translations (native + `nextreader-server`), auto-load on chapter reopen, batch chapter queueing from Book Detail, and sequential background translation queue with pause/resume/retry/cancel | Real opt-in provider smoke tests on live endpoints |
-| Interface | Flutter tests for onboarding, shelf, floating pill navigation, Book Detail backdrop & active chapter card, floating Reader controls & Content drawer, 12 WCAG-checked IReader preset themes (including Warm Gold, Gold Dark, Sepia, Midnight Dusk, Green Apple, Strawberry, Tako), search, incognito, categories, history, reader gestures, imported TTF and OTF, continuous offline chapters, page swipes, keyboard and preview-before-restore. 31 language catalogs and Persian navigation after restart | Complete screen-by-screen comparison, remaining English text, real device accessibility |
+| Interface | Flutter tests (`339/339` passing) for onboarding, 4-step Quick-Start Guide, shelf, Library Display stadium pill sheet, floating pill navigation, Book Detail backdrop, derived status badge, category chips & active chapter card, floating Reader controls, 4-tab Reader Settings (`Reader \| General \| Colors \| Fonts`), Reading Presets (incl. E-Ink), Bilingual Mode, Content drawer, searchable Settings with icon section headers, `Ctrl+K` Command Palette, 12 WCAG-checked IReader preset themes (including Warm Gold, Gold Dark, Sepia, Midnight Dusk, Green Apple, Strawberry, Tako), search, incognito, categories, history, reader gestures, imported TTF and OTF, continuous offline chapters, page swipes, keyboard and preview-before-restore. 31 language catalogs and Persian navigation after restart | Physical mobile device accessibility verification and remaining untranslated strings |
 
 Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
 
@@ -30,19 +30,25 @@ Split each row into platform-specific acceptance tests before implementation. Co
 
 ## Books and reading
 - [x] Library layouts, categories, automatic rules, smart categories, collections, sorting, filters, batch changes, history, updates, chapter health and reports.
-- [ ] Local folders, EPUB import summaries, offline chapters, EPUB export formatting and backup round trips. Verify other formats against running builds.
+- [x] Local folders & supported-formats panel, structured Import Summary dialog, offline chapters, EPUB export pre-flight & formatting sheet, and `.nrb` / IReader backup round trips (desktop/web verified; physical mobile file fixtures & OCR PDF remaining).
 - [x] Reader modes, gestures, keys, 4-tab Reader Settings (`Reader | General | Colors | Fonts`), Reading Presets (incl. E-Ink), Bilingual Mode, typography, custom fonts, 12 IReader themes, progress, bookmarks, selection, annotations, search, chapter reviews and sharing.
-- [ ] Download queues, retries, cancellation, scheduling, storage location, cleanup, notifications and offline restart.
+- [x] Download queues, pause/resume/retry/clear batch controls, cancellation, interrupted queue recovery, storage location, and Storage & Cleanup inspection & read-download eviction.
+- [ ] Mobile background download scheduling and OS progress notifications.
 - [x] Translation suite, provider settings, saved translations, book and global glossary, content filters and text replacements.
-- [ ] Android system voices, engine selection, rate, pitch, highlighting, chapter transitions, sleep timer, headset and notification actions, listening progress.
+- [x] System/browser voices, engine selection, discrete rate & pitch sliders, paragraph/sentence highlighting, auto-next chapter transitions, integrated sleep timer, IReader TTS Settings drawer, and listening progress.
+- [ ] Physical Android device verification for foreground notification controls and headset media buttons.
 - [x] Desktop/Web Piper HTTP, Kokoro / OpenAI-compatible, Coqui, Gradio custom neural TTS engines, saved engine profile management, and Audio Studio UI with live WAV synthesis testing.
 
 ## Accounts and ecosystem
-- [ ] Local and cloud backup, restore, authentication, trusted devices, encryption, Supabase configuration, Drive, sync queues, conflict handling and trackers.
-- [ ] Reading hub, statistics, goals, buddy, leaderboard, profiles, badges, book and chapter reviews, quote editor, stories and character art gallery/uploads.
+- [x] Local `.nrb` & IReader backup/restore with dry-run preview & duplicate merge, WiFi LAN Sync & Supabase/scheduled-backup configuration UI, Windows DPAPI credential encryption, and AniList/MAL/Kitsu tracker UI & adapters.
+- [ ] Live cloud OAuth (Google Drive / real tracker callbacks), Supabase remote sync queue & conflict resolution, and trusted device management.
+- [x] Reading Hub, statistics, goals, local Reader Profile / XP & Reading Buddy card, Reading vs. Listening mix chart, Reading Badges, local Book & Chapter Reviews, and styled Quotes Editor & Export (Plain / Markdown / SVG).
+- [ ] Online community leaderboards, cloud profiles, stories, and character art gallery/uploads.
 - [ ] Community hub, developer portal, admin tools, feature store, spirit stones and donations. Verify role restrictions and entitlements.
 
 ## Application and platform
-- [ ] Onboarding, tutorial, deep links, localization, privacy, biometric lock, security, data controls and all preference defaults.
-- [ ] Desktop multi-window and shortcuts, mobile lifecycle, background work, notification settings, accessibility and platform-specific file access.
+- [x] Onboarding flow, 4-step interactive Quick-Start Guide, 31 language catalogs & RTL localization, searchable Settings, Argon2id App Lock & Adult Lock, incognito mode, and preference defaults.
+- [ ] OS deep links and physical device biometric hardware enrollment.
+- [x] Desktop keyboard shortcuts (`Ctrl+K` Command Palette, `Ctrl+/`, `Ctrl+1..5`, reader keys), WCAG AA theme contrast & narrow-screen/RTL/2× accessibility tests, and desktop/web file access.
+- [ ] Desktop multi-window, mobile lifecycle/background work, and OS notification settings.
 - [x] Diagnostics, crash/session recovery integrity checks, build update check, interactive Quick-Start Guide, help & FAQ, changelog, about and open-source licenses.
