@@ -13,15 +13,23 @@ import 'challenge_webview.dart';
 /// loads the URL the source asked for. Once the challenge clears, the rendered HTML
 /// and the browser's cookies are returned to the caller, which feeds them to the Rust
 /// source host and retries the operation.
+typedef ChallengeWebViewOpener = Future<ChallengeWebView> Function({
+  required String url,
+  required String userAgent,
+  required VoidCallback onPageChanged,
+});
+
 class WebViewChallengePage extends StatefulWidget {
   const WebViewChallengePage({
     super.key,
     required this.request,
     required this.userAgent,
+    this.openWebView,
   });
 
   final WebViewChallengeRequest request;
   final String userAgent;
+  final ChallengeWebViewOpener? openWebView;
 
   @override
   State<WebViewChallengePage> createState() => _WebViewChallengePageState();
@@ -49,7 +57,8 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
 
   Future<void> _open() async {
     try {
-      final web = await openChallengeWebView(
+      final opener = widget.openWebView ?? openChallengeWebView;
+      final web = await opener(
         url: widget.request.url,
         userAgent: widget.userAgent,
         onPageChanged: _scheduleCheck,
