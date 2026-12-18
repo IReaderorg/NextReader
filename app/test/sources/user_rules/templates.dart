@@ -30,6 +30,13 @@ Future<void> main() async {
     );
   }
   check(!draft.has(RuleInput.searchList), 'no mutation before apply');
+  final first = SourceTemplate.madara.apply(draft);
+  check(!draft.wouldReplace(first), 'new draft');
+  check(
+    first.wouldReplace(SourceTemplate.generic.apply(first)),
+    'protect previous edits',
+  );
+  check(!first.wouldReplace(SourceTemplate.madara.apply(first)), 'same rules');
   final seen = <String>[];
   final images = <String>[];
   final catalog = HtmlCatalog(

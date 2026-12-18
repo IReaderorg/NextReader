@@ -6,6 +6,34 @@ import org.junit.Test
 
 class SpeechProtocolTest {
     @Test
+    fun onlyOpaqueRendererSessionsAreAccepted() {
+        val valid = mapOf("id" to "one", "title" to "Chapter", "text" to "Read this.")
+        val token = "0123456789abcdef".repeat(2)
+        assertEquals(null, Chapter.from(valid).renderer)
+        assertEquals(token, Chapter.from(valid + ("renderer" to token)).renderer)
+        for (invalid in listOf("", 42, "https://invalid.example", token + "0")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                Chapter.from(valid + ("renderer" to invalid))
+            }
+        }
+    }
+
+    @Test
+    fun inMemoryAudioHonorsReadBoundsAndReleasesBytes() {
+        val bytes = WaveBuffer(byteArrayOf(1, 2, 3, 4))
+        val target = ByteArray(3)
+        assertEquals(4L, bytes.size)
+        assertEquals(2, bytes.readAt(2, target, 1, 2))
+        assertEquals(listOf<Byte>(0, 3, 4), target.toList())
+        assertEquals(-1, bytes.readAt(Long.MAX_VALUE, target, 0, 1))
+        assertEquals(-1, bytes.readAt(-1, target, 0, 1))
+        assertEquals(0, bytes.readAt(1, target, 0, 0))
+        bytes.close()
+        assertEquals(0L, bytes.size)
+        assertEquals(-1, bytes.readAt(0, target, 0, 1))
+    }
+
+    @Test
     fun chapterInputIsBoundedAndBlankMessagesFailBeforeStartingService() {
         val valid = mapOf("id" to "abc", "title" to "Dawn", "text" to "There was light.")
         assertEquals(Chapter("abc", "Dawn", "There was light."), Chapter.from(valid))

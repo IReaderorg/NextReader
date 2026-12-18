@@ -21,6 +21,7 @@ internal object SpeechHost {
     val hasPosition get() = positions.any || legacy != null
     var error: String? = null
     var events: EventChannel.EventSink? = null
+    var synthesis: MethodChannel? = null
 
     fun restore(prefs: SharedPreferences) {
         val saved = prefs.all
@@ -80,10 +81,15 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
         commands = MethodChannel(messenger, "dev.nextreader.app/speech")
         changes = EventChannel(messenger, "dev.nextreader.app/speech/state")
         commands.setMethodCallHandler(::handle)
+        SpeechHost.synthesis = commands
         changes.setStreamHandler(this)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        if (SpeechHost.synthesis === commands) {
+            SpeechHost.service?.detachServer()
+            SpeechHost.synthesis = null
+        }
         catalog.close()
         onCancel(null)
         commands.setMethodCallHandler(null)

@@ -50,6 +50,17 @@ final class RuleDraft {
   String operator [](RuleInput field) => _fields[field] ?? '';
   void operator []=(RuleInput field, String value) => _fields[field] = value;
   bool has(RuleInput field) => this[field].trim().isNotEmpty;
+  bool wouldReplace(RuleDraft next) {
+    final defaults = RuleDraft();
+    return reverse && !next.reverse ||
+        RuleInput.values.any(
+          (field) =>
+              has(field) &&
+              this[field] != next[field] &&
+              this[field] != defaults[field],
+        );
+  }
+
   List<RuleInput> get missing => [
     RuleInput.sourceName,
     RuleInput.sourceUrl,

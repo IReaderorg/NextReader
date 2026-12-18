@@ -7,6 +7,7 @@ import 'narration_sequence.dart';
 import 'passage.dart';
 import 'playback.dart';
 import 'speech.dart';
+import 'speech_server.dart';
 
 enum PlaybackFailure implements Exception { unavailable, stale }
 
@@ -72,14 +73,18 @@ final class PlaybackControls {
 
   void detach() => _detached = true;
 
-  Future<void> toggle() async {
+  Future<void> toggle({SpeechServer? server}) async {
     if (_detached) return;
     final chapter = selected;
     final starting = action == SpeechAction.start;
     final state = _state;
     if (starting) await sequence.disable();
     if (_detached) return;
-    await ToggleNarration(repository)(chapter, state, offset: _requested);
+    await ToggleNarration(repository)(
+      server != null && starting ? chapter.using(server) : chapter,
+      state,
+      offset: _requested,
+    );
     if (!starting) return;
     _requested = null;
     if (load != null && (automatic || offset != 0 || chapter.id != opened.id)) {

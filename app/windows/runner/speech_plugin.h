@@ -11,7 +11,7 @@ namespace nextreader {
 
 class SpeechPlugin {
  public:
-  SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist = true);
+  SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist = true, bool muted = false);
   ~SpeechPlugin();
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) noexcept;
 

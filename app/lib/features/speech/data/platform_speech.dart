@@ -5,10 +5,27 @@ import 'package:flutter/services.dart';
 
 import '../domain/playback.dart';
 import '../domain/speech.dart';
+import '../domain/server_session.dart';
 import '../domain/voices.dart';
 import '../domain/speech_feed.dart';
 
 final class PlatformSpeech implements SpeechRepository, VoiceRepository {
+  PlatformSpeech({this.servers});
+  final ServerSession? servers;
+  Future<Object?> _synthesis(MethodCall call) async {
+    switch (call.method) {
+      case 'synthesize':
+        return servers!.request(call.arguments);
+      case 'cancelSynthesis':
+        servers!.cancel(call.arguments);
+      case 'releaseSynthesis':
+        servers!.release(call.arguments);
+      default:
+        throw MissingPluginException();
+    }
+    return null;
+  }
+
   static const _channel = MethodChannel('dev.nextreader.app/speech');
   static const _events = EventChannel('dev.nextreader.app/speech/state');
   final feed = SpeechFeed(_events.receiveBroadcastStream().map(decode));
@@ -29,8 +46,23 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
   };
 
   @override
-  Future<void> play(Narration chapter, {int? offset}) => _channel
-      .invokeMethod<void>('start', {..._chapter(chapter), 'offset': ?offset});
+  Future<void> play(Narration chapter, {int? offset}) async {
+    if (chapter.server != null && servers == null) {
+      throw const FormatException('Missing speech provider');
+    }
+    final renderer = servers?.start(chapter);
+    try {
+      if (renderer != null) _channel.setMethodCallHandler(_synthesis);
+      await _channel.invokeMethod<void>('start', {
+        ..._chapter(chapter),
+        'offset': ?offset,
+        'renderer': ?renderer,
+      });
+    } on Exception {
+      if (renderer != null) servers!.release({'renderer': renderer});
+      rethrow;
+    }
+  }
 
   @override
   Future<bool> seekTo(String id, int offset) async =>
@@ -41,23 +73,36 @@ final class PlatformSpeech implements SpeechRepository, VoiceRepository {
       false;
 
   @override
-  Future<void> enqueue(String afterId, Narration? chapter) =>
-      _channel.invokeMethod<void>('enqueue', {
-        'afterId': afterId,
-        if (chapter != null) ..._chapter(chapter),
-      });
+  Future<void> enqueue(String afterId, Narration? chapter) {
+    servers?.stage(afterId, chapter);
+    return _channel.invokeMethod<void>('enqueue', {
+      'afterId': afterId,
+      if (chapter != null) ..._chapter(chapter),
+    });
+  }
 
   @override
-  Future<bool> switchChapter(String afterId, Narration chapter) async =>
-      await _channel.invokeMethod<bool>('switchChapter', {
-        'afterId': afterId,
-        ..._chapter(chapter),
-      }) ??
-      false;
+  Future<bool> switchChapter(String afterId, Narration chapter) async {
+    final settle = servers?.replace(afterId, chapter);
+    var accepted = false;
+    try {
+      accepted =
+          await _channel.invokeMethod<bool>('switchChapter', {
+            'afterId': afterId,
+            ..._chapter(chapter),
+          }) ??
+          false;
+      return accepted;
+    } finally {
+      settle?.call(accepted);
+    }
+  }
 
   @override
-  Future<void> command(SpeechAction action) =>
-      _channel.invokeMethod<void>(action.name);
+  Future<void> command(SpeechAction action) {
+    if (action == SpeechAction.stop) servers?.clear();
+    return _channel.invokeMethod<void>(action.name);
+  }
 
   @override
   Future<void> configure({

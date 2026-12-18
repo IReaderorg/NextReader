@@ -178,9 +178,7 @@ class SourceHttp {
         client,
         sourceUrl(uri.toString(), origin: source?.base),
         limit,
-        const bool.fromEnvironment('dart.library.io')
-            ? requestHeaders(source)
-            : const {},
+        source,
         form,
       ).timeout(const Duration(seconds: 18));
       return decode(data, type);
@@ -201,14 +199,18 @@ class SourceHttp {
     http.Client client,
     Uri initial,
     int limit,
-    Map<String, String> headers,
+    Source? source,
     _Form? form,
   ) async {
     var current = initial;
     for (var i = 0; i < 4; i++) {
       final request = http.Request(form == null ? 'GET' : 'POST', current)
         ..followRedirects = false
-        ..headers.addAll(headers);
+        ..headers.addAll(
+          const bool.fromEnvironment('dart.library.io')
+              ? requestHeaders(source, current)
+              : const {},
+        );
       if (form != null) {
         request.bodyFields = form.fields;
         if (const bool.fromEnvironment('dart.library.io')) {

@@ -1,6 +1,6 @@
 # Reviewed IReader reading rules
 
-NextReader recognizes 105 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 67 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 60 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
+NextReader recognizes 108 of the 165 native package editions in the [published snapshot](https://github.com/IReaderorg/IReader-extensions/tree/13c305b18d6061dd185095f1d468b28d2ab76f1e). [MyDramaNovel and NovelDeGlace](extension-compatibility.md#reviewed-editions) have individual rules. Another 36 use a shared Madara adapter and 70 use the [additional text rules](#additional-text-editions) below. Six reviewed editions carry the publisher's adult flag and require an explicit opt-in. The other 57 entries, including six flagged editions, stay in preview. The separate JavaScript catalogs use a different runtime.
 
 The installed rules ship with NextReader. A catalog entry must match the package, exact decimal ID, name, language, version, numeric code, file names and adult flag. Catalog metadata cannot add a host, header, form or selector. NextReader never downloads or runs the APK or JAR. The published ID is authoritative. 21 of the 36 Madara source declarations use a different internal number.
 
@@ -126,6 +126,9 @@ The installed rules ship with NextReader. A catalog entry must match the package
 | `ireader.wuxiaworld.en` | 2.4 | `6540843430852844328` | `www.wuxiaworld.com` | Wuxiaworld |
 | `ireader.novelonline.en` | 2.2 | `8534783734268209516` | `novelsonline.net` | NovelOnline |
 | `ireader.kolnovel.ar` | 2.7 | `1070515268391361388` | `kolnovel.com` | KolNovel |
+| `ireader.mtlarabic.ar` | 2.3 | `773701570674721233` | `mtlarabic.com` | MtlArabic |
+| `ireader.galaxynovels.ar` | 2.11 | `764266148474396018` | `galaxynovels.com` | GalaxyNovels |
+| `ireader.noveltime.ar` | 2.3 | `5671794839356442001` | `novltime.com` | NovelTime |
 
 - **ReadWN** uses the trending archive. Its search sends a single title of at most 512 UTF-16 units and fixed fields. Only a 302 or 303 response on that form can change the request to a same-origin GET. The upstream reader builds numbered links from the book URL and a count. NextReader requires a `.html` URL and a count from 1 through 10,000. The site can still remove a numbered chapter.
 - **FreeWebNovel** uses the latest listing, paged title search and the site's JSON chapter archive, up to 32 pages of 200 entries each. The native edition shares an ID with the publisher's one JavaScript entry in this snapshot. Choosing the native edition uses local reading rules and requires no downloaded script.
@@ -192,11 +195,17 @@ The installed rules ship with NextReader. A catalog entry must match the package
 
 - **KolNovel** supports public listings, search and the all-volumes HTML directory. It uses the public paginated fallback of the publisher's adapter. If the first page has no directory, a book's inline rows can still be read. Repeated or missing subsequent pages stop the request.
 
+- **MtlArabic** sorts the bounded catalogue locally, joins search IDs to titles in hit order, and reads 24 books per page. The adapter checks declared chapter totals and orders numbered entries from the public JSON index. A non-secret `X-App-Request` marker applies only to the three reviewed API route patterns. Redirects are checked again. Only text already present in the chapter HTML is readable.
+
+- **GalaxyNovels** resolves an embedded novel ID or a matching entry in the publisher’s public search index, restricted to JSON files below its fixed cache path. The offline list admits `access=public` chapters belonging to the selected novel. Chapters that need JavaScript to reveal the text remain unavailable.
+
+- **NovelTime** keeps up to 64 continuation tokens for each of eight recent lists per installation in memory. Tokens are query values on fixed public routes. Search, sort orders and separate installations have independent page sequences. Published chapters are read from the public content API by ID, or from the HTML reading page for entries without an ID. The optional profile-page author and genre filtering remain unavailable.
+
 All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS policy. The JSON adapters also bound nesting and collection sizes before decoding. Every result passes through the same link validation and cover policy. Category and region filters remain unavailable.
 
 ## Listing choices
 
-73 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
+76 native editions expose multiple lists. Title search uses the publisher's separate search path. Changing a list leaves the approved installation, source ID and origin intact.
 
 | Rules | Default | Other lists |
 | --- | --- | --- |
@@ -230,6 +239,9 @@ All HTML and JSON requests keep the 2 MiB transport limit and same-origin HTTPS 
 | Novelfire | Popular | Latest |
 | NovelOnline | Top rated | Most viewed |
 | KolNovel | Latest | Popular |
+| MtlArabic | Popular | Completed, latest |
+| GalaxyNovels | Popular | Newest, latest chapters |
+| NovelTime | Latest | Popular, rating |
 
 The upstream Madara template maps New back to Latest and spells its rating value `raing`. Both choices are withheld until the upstream behavior can be verified.
 
@@ -262,7 +274,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.fenrir.en` | 2.11 | `1971001510155696709` | Individual | Reviewed |
 | `ireader.fenrirrealm.en` | 2.1 | `5570959485715163161` | Individual | Reviewed |
 | `ireader.fictionzone.en` | 2.3 | `6938628683888032691` | Individual | Preview |
-| `ireader.galaxynovels.ar` | 2.11 | `764266148474396018` | Individual | Preview |
+| `ireader.galaxynovels.ar` | 2.11 | `764266148474396018` | Individual | Reviewed |
 | `ireader.genesisstudio.en` | 2.2 | `8503963922947879196` | Individual | Preview |
 | `ireader.golden.ar` | 2.3 | `8229659245461031498` | Individual | Preview |
 | `ireader.ixdzs8.zh` | 2.1 | `4971005133293838533` | Individual | Preview |
@@ -275,7 +287,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.lunox.en` | 2.1 | `6459012212363382280` | Individual | Preview |
 | `ireader.markazriwayat.ar` | 2.7 | `1441955874798897327` | Individual | Preview |
 | `ireader.mknov.ar` | 2.2 | `6954602463131438295` | Individual | Preview |
-| `ireader.mtlarabic.ar` | 2.3 | `773701570674721233` | Individual | Preview |
+| `ireader.mtlarabic.ar` | 2.3 | `773701570674721233` | Individual | Reviewed |
 | `ireader.mvlempyr.en` | 2.1 | `1545118809145757900` | Individual | Preview |
 | `ireader.neobook.ru` | 2.1 | `6785142598411740077` | Individual | Preview |
 | `ireader.novebo.tu` | 2.2 | `33619062789468770` | Individual | Reviewed |
@@ -287,7 +299,7 @@ The table follows the 104 remaining editions at commit `16d48e0`. The group reco
 | `ireader.novelonline.en` | 2.2 | `8534783734268209516` | Individual | Reviewed |
 | `ireader.novelparadise.ar` | 2.11 | `7351326936191662005` | Individual | Preview |
 | `ireader.novelsonline.en` | 2.1 | `3828938891924570401` | Individual | Reviewed |
-| `ireader.noveltime.ar` | 2.3 | `5671794839356442001` | Individual | Preview |
+| `ireader.noveltime.ar` | 2.3 | `5671794839356442001` | Individual | Reviewed |
 | `ireader.novelupdates.en` | 2.5 | `1332093254752367666` | Individual | Preview |
 | `ireader.procomicpro.ar` | 2.1 | `4864989315006513282` | Individual | Preview |
 | `ireader.quanben.zh` | 2.1 | `4712328156844803272` | Individual | Reviewed |

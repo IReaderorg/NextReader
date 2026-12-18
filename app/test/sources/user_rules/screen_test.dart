@@ -51,7 +51,20 @@ void main() {
       }
 
       await press(find.textContaining('Create with Wizard'));
+      await tester.enterText(
+        find.byKey(const Key('source-input-sourceName')),
+        'My collection',
+      );
+      await press(find.byKey(const Key('source-template')));
+      await press(find.text('Madara Theme'));
+      expect(find.text('My collection'), findsOneWidget);
+      expect(find.text('Madara'), findsOneWidget);
+      await press(find.byKey(const Key('source-template')));
+      await press(find.text('WordPress Novel'));
+      await press(find.text('Cancel'));
+      expect(find.text('Madara'), findsOneWidget);
       await press(find.text('Next'));
+      expect(find.text('div.row.c-tabs-item__content'), findsOneWidget);
       expect(find.byKey(const Key('source-input-searchList')), findsOneWidget);
       await press(find.byTooltip('Save'));
       expect(find.textContaining('Complete the required'), findsOneWidget);

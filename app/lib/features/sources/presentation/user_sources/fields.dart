@@ -1,12 +1,12 @@
 part of 'list.dart';
 
 extension _Sections on RuleSection {
-  String get label => switch (this) {
+  String label(AppStrings l) => switch (this) {
     RuleSection.basic => 'Basic',
-    RuleSection.search => 'Search',
-    RuleSection.details => 'Book Info',
-    RuleSection.chapters => 'Chapters',
-    RuleSection.content => 'Content',
+    RuleSection.search => l.search,
+    RuleSection.details => l.bookInfo,
+    RuleSection.chapters => l.chapters,
+    RuleSection.content => l.content,
     RuleSection.explore => 'Explore',
   };
 
@@ -60,11 +60,13 @@ class _FormPage extends StatelessWidget {
     required this.section,
     required this.validate,
     required this.refresh,
+    required this.chooseTemplate,
   });
   final RuleDraft draft;
   final RuleSection section;
   final bool validate;
   final VoidCallback refresh;
+  final VoidCallback chooseTemplate;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +78,16 @@ class _FormPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (section == RuleSection.basic)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('source-template'),
+                onPressed: chooseTemplate,
+                icon: const Icon(Icons.copy_all_outlined),
+                label: Text(l.chooseTemplate),
+              ),
+            ),
           Text(section.hint(l), style: Theme.of(context).textTheme.bodyMedium),
           for (final field in RuleInput.values.where(
             (input) => input.section == section,

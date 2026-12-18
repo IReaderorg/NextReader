@@ -65,6 +65,7 @@ class HtmlCatalog implements OrderedCatalog {
   final ChapterPost? postChapters;
   final FetchText load;
   final Worker worker;
+  final _cursors = PortCursors();
 
   @override
   Future<List<RemoteBook>> browse(Source source, String query, int page) async {
@@ -97,6 +98,25 @@ class HtmlCatalog implements OrderedCatalog {
       base: source.base,
       origin: source.base,
     );
+    if (source is StructuredSource) {
+      final cursor = source.usesCursors
+          ? _cursors.begin(source, base, page)
+          : null;
+      if (source.usesCursors && cursor == null) return [];
+      final data = await load(cursor?.url ?? base, source: source);
+      final indexUrl = source.indexFor(rules);
+      final index = indexUrl == null
+          ? null
+          : await load(
+              sourceUrl(indexUrl.toString(), origin: source.base),
+              source: source,
+            );
+      final ((books, covers), next) = await worker(
+        () => source.listing(data, query, rules, page, index),
+      );
+      cursor?.advance(next);
+      return _publish(source, books, covers);
+    }
     final String raw;
     if (source is KaysTranslations &&
         query.isNotEmpty &&
@@ -143,9 +163,6 @@ class HtmlCatalog implements OrderedCatalog {
       raw = await load(base, source: source);
     }
     final (books, candidates) = await worker(() {
-      if (source is StructuredSource) {
-        return source.listing(raw, query);
-      }
       if (source is MtlSource && query.isNotEmpty) {
         return source.searchResults(raw);
       }
@@ -199,6 +216,14 @@ class HtmlCatalog implements OrderedCatalog {
       }
       return (results.values.toList(), candidates);
     });
+    return _publish(source, books, candidates);
+  }
+
+  List<RemoteBook> _publish(
+    Source source,
+    List<RemoteBook> books,
+    Map<Uri, Uri> candidates,
+  ) {
     final callback = onCover;
     if (callback != null) {
       candidates.forEach((book, image) => callback(source, book, image));
@@ -292,6 +317,7 @@ class HtmlCatalog implements OrderedCatalog {
     final info = await worker(() => source.outline(raw, url, _text));
     final entries = {for (final item in info.chapters) item.url: item};
     final pages = info.pages.toList();
+    int? totalChapters;
     for (int i = 0; i < pages.length; i++) {
       if (pages.length > 32) {
         throw const SourceFailure(
@@ -304,6 +330,10 @@ class HtmlCatalog implements OrderedCatalog {
         source: source,
       );
       final result = await worker(() => source.nextChapters(next, url, page));
+      totalChapters ??= result.total;
+      if (result.total != totalChapters) {
+        throw const SourceFailure('The chapter count changed. Try again.');
+      }
       if (result.next case final following?) {
         if (pages.contains(following)) {
           throw const SourceFailure('Repeated chapter page.');
@@ -311,6 +341,9 @@ class HtmlCatalog implements OrderedCatalog {
         pages.add(following);
       }
       final more = result.chapters;
+      if (more.isEmpty && result.next != null && source.metadataPage(page)) {
+        continue;
+      }
       if (more.isEmpty || more.any((item) => entries.containsKey(item.url))) {
         throw const SourceFailure(
           'The requested chapter list changed. Try again.',
@@ -323,6 +356,9 @@ class HtmlCatalog implements OrderedCatalog {
     }
     if (entries.isEmpty) {
       throw const SourceFailure('No public chapters found.');
+    }
+    if (totalChapters != null && entries.length != totalChapters) {
+      throw const SourceFailure('The chapter list was incomplete.');
     }
     final chapters = entries.values.toList();
     source.sort(chapters);
@@ -337,10 +373,14 @@ class HtmlCatalog implements OrderedCatalog {
     if (source is StructuredSource && !source.isChapter(url)) {
       throw const SourceFailure('Invalid public chapter address.');
     }
-    final raw = await load(url, source: source);
+    final target = source is StructuredSource ? source.chapterUrl(url) : url;
+    final raw = await load(
+      sourceUrl(target.toString(), origin: source.base),
+      source: source,
+    );
     return worker(() {
       if (source is StructuredSource) {
-        final text = source.read(raw, _text);
+        final text = source.readAt(url, raw, _text);
         if (text.isEmpty) {
           throw const SourceFailure('No public chapter text found.');
         }

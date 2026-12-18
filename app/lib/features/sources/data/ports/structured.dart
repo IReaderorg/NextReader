@@ -6,15 +6,40 @@ import 'site.dart';
 import 'json.dart';
 
 part 'bright_novels.dart';
+part 'cursor_pages.dart';
 part 'fenrir.dart';
 part 'kakuyomu.dart';
 part 'light_novels.dart';
+part 'mtl_arabic.dart';
+part 'galaxy_novels.dart';
+part 'novel_time.dart';
 part 'sea_novel.dart';
 part 'wattpad.dart';
 part 'wuxia_click.dart';
 part 'wuxiaworld.dart';
 
 const _sites = {
+  'ireader.noveltime.ar': PortSite(
+    '5671794839356442001',
+    'NovelTime',
+    'ar',
+    3,
+    'novltime.com',
+  ),
+  'ireader.galaxynovels.ar': PortSite(
+    '764266148474396018',
+    'GalaxyNovels',
+    'ar',
+    11,
+    'galaxynovels.com',
+  ),
+  'ireader.mtlarabic.ar': PortSite(
+    '773701570674721233',
+    'MtlArabic',
+    'ar',
+    3,
+    'mtlarabic.com',
+  ),
   'ireader.wuxiaworld.en': PortSite(
     '6540843430852844328',
     'Wuxiaworld',
@@ -81,6 +106,7 @@ const _sites = {
 };
 
 typedef PortRow = Map<String, dynamic>;
+typedef PortCards = (List<RemoteBook>, Map<Uri, Uri>);
 typedef ParseMarkup = String Function(Document doc, String selector);
 typedef PortOutline = ({
   RemoteBook book,
@@ -100,6 +126,9 @@ String _nested(Object? value, String key) =>
 String _fallback(Object? value, String other) =>
     _string(value).isEmpty ? other : _string(value);
 bool _slug(String value) => RegExp(r'^[a-zA-Z0-9_-]{1,256}$').hasMatch(value);
+bool _unicodeSlug(String value) =>
+    value.length <= 256 &&
+    RegExp(r'^[\p{L}\p{M}\p{N}_-]+$', unicode: true).hasMatch(value);
 PortRow? _nextProps(Document doc) {
   final text = doc.querySelector('script#__NEXT_DATA__')?.text;
   if (text == null) return null;
@@ -131,6 +160,9 @@ sealed class StructuredSource extends OrderedSource {
     final site = _sites[entry.packageName];
     if (site == null || !site.matches(entry)) return null;
     return switch (site.name) {
+      'NovelTime' => _NovelTime(entry, site),
+      'GalaxyNovels' => _GalaxyNovels(entry, site),
+      'MtlArabic' => _MtlArabic(entry, site),
       'BrightNovels' => _Bright(entry, site),
       'Wattpad' => _Wattpad(entry, site),
       'WuxiaClick' => _Wuxia(entry, site),
@@ -143,9 +175,20 @@ sealed class StructuredSource extends OrderedSource {
     };
   }
 
-  (List<RemoteBook>, Map<Uri, Uri>) listing(String raw, String query) {
+  bool apiMarker(Uri? target) => false;
+  Uri? indexFor(CatalogRules rules) => null;
+  bool get usesCursors => false;
+  (PortCards, String?) listing(
+    String raw,
+    String query,
+    CatalogRules rules,
+    int page,
+    String? index,
+  ) => (cards(rows(raw, query.isNotEmpty), query), null);
+
+  PortCards cards(Iterable<PortRow> input, String query) {
     final books = <Uri, RemoteBook>{}, covers = <Uri, Uri>{};
-    for (final row in rows(raw, query.isNotEmpty).take(250)) {
+    for (final row in input.take(250)) {
       if (unavailableRow(row) || !matches(row, query)) continue;
       final found = book(row);
       if (found == null || found.title.isEmpty) continue;
@@ -172,16 +215,19 @@ sealed class StructuredSource extends OrderedSource {
   Uri? cover(PortRow row);
   Uri detailsUrl(Uri url);
   PortOutline outline(String raw, Uri bookUrl, ParseMarkup markup);
+  bool metadataPage(Uri page) => false;
   ChapterSlice nextChapters(String raw, Uri book, Uri page) =>
       (chapters: additional(raw, book, page), next: null, total: null);
   List<RemoteChapter> additional(String raw, Uri book, Uri page) =>
       throw _invalid;
   void sort(List<RemoteChapter> chapters) {}
   bool isChapter(Uri url);
+  Uri chapterUrl(Uri url) => url;
+  String readAt(Uri url, String raw, ParseMarkup markup) => read(raw, markup);
   String read(String raw, ParseMarkup markup);
 }
 
-final class _Listing extends CatalogRules {
+base class _Listing extends CatalogRules {
   const _Listing(String url, String items)
     : super(url, items, 'title', 'slug', null);
 }

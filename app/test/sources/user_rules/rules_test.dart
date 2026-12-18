@@ -2,12 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'authoring.dart' as authoring;
 import 'compatibility.dart' as compatibility;
+import 'detection.dart' as detection;
 import 'journey.dart' as journey;
 import 'management.dart' as management;
 import 'sharing.dart' as sharing;
 import 'templates.dart' as templates;
 
 void main() {
+  test(
+    'inspect inert HTML and detect only selectors within the active page',
+    detection.main,
+  );
   test(
     'IReader templates preserve site, CSS alternatives and fallback image selectors',
     templates.main,

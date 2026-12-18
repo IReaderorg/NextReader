@@ -15,6 +15,7 @@
 #include <winrt/Windows.Globalization.h>
 
 #include "speech_session.h"
+#include "speech_server.h"
 #include "speech_store.h"
 
 namespace nextreader {
@@ -27,7 +28,7 @@ using winrt::Windows::Media::Playback::MediaPlayer;
 constexpr UINT kSpeechMessage = WM_APP + 0x4e1;
 constexpr UINT_PTR kSleepTimer = 0x4e5101;
 constexpr UINT_PTR kWatchdog = 0x4e5102;
-enum Notice : WPARAM { synthesized, ended, failed, previous, next, play, pause, stop };
+enum Notice : WPARAM { synthesized, rendered, ended, failed, previous, next, play, pause, stop };
 
 bool Valid(double option) {
   return std::isfinite(option) && option >= .5 && option <= 2.0;
@@ -58,13 +59,16 @@ class SpeechEngine::Impl {
 
   ~Impl() {
     CancelAudio();
+    server_.Close();
     KillTimer(window_, kSleepTimer);
     CloseControls();
   }
 
+  void SetRenderer(SpeechRenderer renderer) { server_.Bind(std::move(renderer)); }
+
   void Listen() {
     try {
-      EnsureVoice();
+      if (!server_.Active()) EnsureVoice();
       Publish();
     } catch (const winrt::hresult_error&) {
       Finish("Install a speech voice in Windows language settings.");
@@ -80,13 +84,16 @@ class SpeechEngine::Impl {
   }
 
   void Start(std::string id, std::string title, const std::string& text, std::optional<int> offset,
-             std::string book, bool remember) {
-    EnsureVoice();
+             std::string book, bool remember, std::string renderer) {
+    server_.Validate(renderer);
+    if (renderer.empty()) EnsureVoice();
+    else EnsureStore();
     auto chapter = Prepare(std::move(id), std::move(title), text, !offset, std::move(book), remember);
     if (offset && !chapter.session.SeekTo(*offset)) {
       throw std::invalid_argument("Invalid listening position.");
     }
     queued_.reset();
+    server_.Start(std::move(renderer));
     Begin(std::move(chapter), false);
   }
 
@@ -127,8 +134,8 @@ class SpeechEngine::Impl {
         (minutes && (*minutes < 0 || *minutes > 120))) {
       throw std::invalid_argument("Invalid speech setting.");
     }
-    EnsureVoice();
     if (voice) {
+      EnsureVoice();
       if (!state_.voices.count(*voice)) {
         throw std::invalid_argument("This voice is unavailable.");
       }
@@ -140,13 +147,16 @@ class SpeechEngine::Impl {
         }
       }
     }
+    EnsureStore();
     if (rate) state_.rate = *rate;
     if (pitch) state_.pitch = *pitch;
     if (minutes) {
       state_.minutes = *minutes;
       StartTimer();
     }
-    if (session_ && (voice || rate || pitch)) {
+    if (server_.Active()) {
+      if (rate && player_) player_.PlaybackSession().PlaybackRate(*rate);
+    } else if (session_ && (voice || rate || pitch)) {
       CancelAudio();
       if (!paused_) {
         Synthesize();
@@ -166,6 +176,7 @@ class SpeechEngine::Impl {
       case SpeechCommand::pause:
         paused_ = true;
         KillTimer(window_, kWatchdog);
+        if (server_.Active() && !player_) CancelAudio();
         if (player_) player_.Pause();
         break;
       case SpeechCommand::resume:
@@ -208,6 +219,13 @@ class SpeechEngine::Impl {
     if (message != kSpeechMessage) return false;
     if (lparam != generation_ || !session_) return true;
     switch (wparam) {
+      case rendered:
+        if (auto stream = server_.Take()) {
+          PlayMedia(stream, L"audio/wav");
+        } else {
+          Finish("The speech server did not return playable WAV audio.");
+        }
+        break;
       case synthesized:
         if (pending_) PlayStream();
         break;
@@ -227,7 +245,8 @@ class SpeechEngine::Impl {
         }
         break;
       case failed:
-        Finish("Windows could not play this chapter. Try another voice.");
+        Finish(server_.Active() ? "The speech server could not play this passage. Check the endpoint and WAV output."
+                                : "Windows could not play this chapter. Try another voice.");
         break;
       case play:
         Control(SpeechCommand::resume);
@@ -250,6 +269,7 @@ class SpeechEngine::Impl {
 
   void Finish(std::string error = {}) {
     CancelAudio();
+    server_.Close();
     CloseControls();
     KillTimer(window_, kSleepTimer);
     deadline_ = 0;
@@ -312,12 +332,18 @@ class SpeechEngine::Impl {
     }
   }
 
-  void EnsureVoice() {
-    if (synth_) return;
-    if (!store_) store_ = std::make_unique<SpeechStore>(settings_file_);
+  void EnsureStore() {
+    if (store_) return;
+    store_ = std::make_unique<SpeechStore>(settings_file_);
     const auto& saved = store_->Current();
     state_.rate = saved.rate;
     state_.pitch = saved.pitch;
+  }
+
+  void EnsureVoice() {
+    if (synth_) return;
+    EnsureStore();
+    const auto& saved = store_->Current();
     SpeechSynthesizer synth;
     const auto voice = synth.Voice();
     if (!voice) throw winrt::hresult_error(E_FAIL);
@@ -336,6 +362,15 @@ class SpeechEngine::Impl {
   }
 
   void Synthesize() {
+    if (server_.Active()) {
+      server_.Render(state_.chapter_id, session_->Offset(), static_cast<int>(session_->Current().size()),
+                     std::to_string(generation_), [hwnd = window_, tag = generation_](bool success) {
+        PostMessage(hwnd, kSpeechMessage, success ? rendered : failed, tag);
+      });
+      ArmWatchdog();
+      Publish();
+      return;
+    }
     synth_.Options().SpeakingRate(state_.rate);
     synth_.Options().AudioPitch(state_.pitch);
     pending_ = synth_.SynthesizeTextToStreamAsync(winrt::hstring(session_->Current()));
@@ -355,6 +390,11 @@ class SpeechEngine::Impl {
       Finish("The selected voice did not produce speech.");
       return;
     }
+    PlayMedia(stream, stream.ContentType());
+  }
+
+  void PlayMedia(const winrt::Windows::Storage::Streams::IRandomAccessStream& stream,
+                 const winrt::hstring& content_type) {
     player_ = MediaPlayer();
     player_.IsMuted(muted_);
     player_.CommandManager().IsEnabled(false);
@@ -364,13 +404,18 @@ class SpeechEngine::Impl {
     player_.MediaFailed([hwnd = window_, tag = generation_](const auto&, const auto&) {
       PostMessage(hwnd, kSpeechMessage, failed, tag);
     });
-    player_.Source(Core::MediaSource::CreateFromStream(stream, stream.ContentType()));
+    player_.Source(Core::MediaSource::CreateFromStream(stream, content_type));
+    if (server_.Active()) {
+      player_.PlaybackSession().PlaybackRate(state_.rate);
+      ArmWatchdog();
+    }
     if (!paused_) player_.Play();
     Publish();
   }
 
   void CancelAudio() noexcept {
     ++generation_;
+    server_.Cancel();
     KillTimer(window_, kWatchdog);
     try {
       if (pending_) pending_.Cancel();
@@ -383,7 +428,7 @@ class SpeechEngine::Impl {
   }
 
   void ArmWatchdog() {
-    SetTimer(window_, kWatchdog, 180000, nullptr);
+    SetTimer(window_, kWatchdog, server_.Active() ? 200000 : 180000, nullptr);
   }
 
   void StartTimer() {
@@ -448,7 +493,7 @@ class SpeechEngine::Impl {
       controls_.IsNextEnabled(state_.can_next);
       controls_.IsPreviousEnabled(state_.can_previous);
       controls_.PlaybackStatus(paused_ ? MediaPlaybackStatus::Paused :
-                              pending_ ? MediaPlaybackStatus::Changing : MediaPlaybackStatus::Playing);
+                              (pending_ || server_.Pending()) ? MediaPlaybackStatus::Changing : MediaPlaybackStatus::Playing);
     } catch (const winrt::hresult_error&) {
       CloseControls();
     }
@@ -468,11 +513,9 @@ class SpeechEngine::Impl {
   void Persist() {
     if (!store_) return;
     auto saved = store_->Current();
-    if (synth_) {
-      saved.rate = state_.rate;
-      saved.pitch = state_.pitch;
-      saved.voice = state_.voice;
-    }
+    saved.rate = state_.rate;
+    saved.pitch = state_.pitch;
+    if (synth_) saved.voice = state_.voice;
     if (session_ && !chapter_key_.empty()) {
       saved.Mark(book_key_, chapter_key_, session_->Finished() ? 0 : session_->Offset());
     }
@@ -484,7 +527,7 @@ class SpeechEngine::Impl {
     Persist();
     state_.phase = !state_.error.empty() ? "failed" :
                    !session_ ? "idle" : paused_ ? "paused" :
-                   pending_ ? "preparing" : "speaking";
+                   (pending_ || server_.Pending()) ? "preparing" : "speaking";
     state_.can_previous = session_ && session_->HasPrevious();
     state_.can_next = session_ && session_->HasNext();
     state_.progress = session_ ? session_->Progress() : 0;
@@ -506,6 +549,7 @@ class SpeechEngine::Impl {
   bool paused_ = false;
   LPARAM generation_ = 0;
   SpeechState state_;
+  SpeechServer server_;
   std::optional<SpeechSession> session_;
   std::optional<PreparedChapter> queued_;
   SpeechSynthesizer synth_{nullptr};
@@ -519,10 +563,11 @@ SpeechEngine::SpeechEngine(HWND window, Observer observer, bool muted, std::wstr
     : impl_(std::make_unique<Impl>(window, std::move(observer), muted, std::move(settings_file))) {}
 SpeechEngine::~SpeechEngine() = default;
 void SpeechEngine::Listen() { impl_->Listen(); }
+void SpeechEngine::SetRenderer(SpeechRenderer renderer) { impl_->SetRenderer(std::move(renderer)); }
 void SpeechEngine::ClearResume() { impl_->ClearResume(); }
 void SpeechEngine::Start(std::string id, std::string title, const std::string& text,
-                         std::optional<int> offset, std::string book, bool remember) {
-  impl_->Start(std::move(id), std::move(title), text, offset, std::move(book), remember);
+                         std::optional<int> offset, std::string book, bool remember, std::string renderer) {
+  impl_->Start(std::move(id), std::move(title), text, offset, std::move(book), remember, std::move(renderer));
 }
 bool SpeechEngine::SeekTo(const std::string& id, int offset) {
   return impl_->SeekTo(id, offset);

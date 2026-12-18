@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -20,6 +21,20 @@ struct SpeechChapter {
   std::string book{};
   bool remember = true;
 };
+
+// The engine sends cursor metadata only. The Dart owner selects an explicitly
+// authorized book and returns a checked PCM waveform, never a file or URL.
+struct SpeechRequest {
+  std::string method;
+  std::string renderer;
+  std::string request;
+  std::string id;
+  int start = 0;
+  int length = 0;
+};
+
+using RenderedAudio = std::function<void(std::vector<uint8_t>)>;
+using SpeechRenderer = std::function<void(const SpeechRequest&, RenderedAudio)>;
 
 struct SpeechVoice {
   std::string id;
@@ -58,8 +73,10 @@ class SpeechEngine {
   static std::vector<SpeechVoice> Voices();
   void Listen();
   void ClearResume();
+  void SetRenderer(SpeechRenderer renderer);
   void Start(std::string id, std::string title, const std::string& text,
-             std::optional<int> offset = std::nullopt, std::string book = {}, bool remember = true);
+             std::optional<int> offset = std::nullopt, std::string book = {}, bool remember = true,
+             std::string renderer = {});
   bool SeekTo(const std::string& id, int offset);
   bool SwitchChapter(const std::string& after_id, SpeechChapter chapter);
   void Enqueue(const std::string& after_id, std::optional<SpeechChapter> chapter);

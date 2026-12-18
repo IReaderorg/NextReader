@@ -155,7 +155,7 @@ Source _glace(ExtensionListing entry) {
   );
 }
 
-Map<String, String> requestHeaders(Source? source) {
+Map<String, String> requestHeaders(Source? source, [Uri? target]) {
   final entry = source?.edition;
   if (entry == null) return const {};
   final approved = reviewedPort(entry);
@@ -202,6 +202,8 @@ Map<String, String> requestHeaders(Source? source) {
   const desktop =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36';
   return {
+    if (approved is StructuredSource && approved.apiMarker(target))
+      'X-App-Request': 'true',
     'User-Agent':
         const {
           'ireader.noveldeglace.fr',

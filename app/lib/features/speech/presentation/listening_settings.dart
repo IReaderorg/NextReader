@@ -8,6 +8,8 @@ import 'listening_appearance.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
+import '../domain/speech_server.dart';
+import 'server_picker.dart';
 import '../domain/voices.dart';
 import 'voice_picker.dart';
 
@@ -18,6 +20,8 @@ class ListeningSettings extends StatelessWidget {
     required this.repository,
     required this.run,
     required this.voiceManager,
+    this.server,
+    this.setServer,
     required this.preferences,
     required this.settings,
     required this.paper,
@@ -37,6 +41,8 @@ class ListeningSettings extends StatelessWidget {
   final SpeechRepository repository;
   final Future<void> Function(Future<void> Function()) run;
   final VoiceRepository? voiceManager;
+  final SpeechServer? server;
+  final ValueChanged<SpeechServer?>? setServer;
   final ListeningPreferences? preferences;
   final ReadingPreferences settings, paper;
   final ValueChanged<bool> immersive;
@@ -54,6 +60,11 @@ class ListeningSettings extends StatelessWidget {
     final labels = context.l10n;
     final theme = Theme.of(context);
     final prefs = preferences;
+    final editable =
+        state.phase == SpeechPhase.idle || state.phase == SpeechPhase.failed;
+    final selection = server == null
+        ? (state.engine.isEmpty ? labels.systemDefault : state.engine)
+        : '${engineName(server!.kind)} · ${server!.service.origin}';
     return Drawer(
       width: MediaQuery.sizeOf(context).width.clamp(0, 460).toDouble(),
       child: SafeArea(
@@ -86,29 +97,42 @@ class ListeningSettings extends StatelessWidget {
                         labels.ttsEngine,
                         style: theme.textTheme.titleMedium,
                       ),
-                      ListTile(
-                        title: Text(labels.currentEngine),
-                        subtitle: Text(
-                          state.engine.isEmpty
-                              ? labels.systemDefault
-                              : state.engine,
+                      if (setServer case final select?)
+                        ActionTile(
+                          icon: Icons.settings_voice_outlined,
+                          title: labels.currentEngine,
+                          subtitle: editable
+                              ? selection
+                              : '$selection\nStop playback to change engines.',
+                          onTap: !editable || awaiting
+                              ? null
+                              : () => showServerPicker(
+                                  context,
+                                  current: server,
+                                  onChanged: select,
+                                ),
+                        )
+                      else
+                        ListTile(
+                          title: Text(labels.currentEngine),
+                          subtitle: Text(selection),
                         ),
-                      ),
-                      ActionTile(
-                        icon: Icons.record_voice_over_outlined,
-                        title: labels.selectVoice,
-                        subtitle: state.voice.isEmpty
-                            ? labels.systemDefault
-                            : '${state.voices[state.voice] ?? state.voice} · ${state.online ? labels.online : labels.offline}',
-                        onTap: awaiting
-                            ? null
-                            : () => showVoicePicker(
-                                context,
-                                repository: manager,
-                                engine: state.engine,
-                                voice: state.voice,
-                              ),
-                      ),
+                      if (server == null)
+                        ActionTile(
+                          icon: Icons.record_voice_over_outlined,
+                          title: labels.selectVoice,
+                          subtitle: state.voice.isEmpty
+                              ? labels.systemDefault
+                              : '${state.voices[state.voice] ?? state.voice} · ${state.online ? labels.online : labels.offline}',
+                          onTap: awaiting
+                              ? null
+                              : () => showVoicePicker(
+                                  context,
+                                  repository: manager,
+                                  engine: state.engine,
+                                  voice: state.voice,
+                                ),
+                        ),
                     ],
                     Text(labels.playback, style: theme.textTheme.titleMedium),
                     _VoiceSlider(
@@ -118,13 +142,15 @@ class ListeningSettings extends StatelessWidget {
                           ? null
                           : (v) => run(() => repository.configure(rate: v)),
                     ),
-                    _VoiceSlider(
-                      label: labels.pitch,
-                      value: state.pitch,
-                      onChanged: awaiting
-                          ? null
-                          : (v) => run(() => repository.configure(pitch: v)),
-                    ),
+                    if (server == null ||
+                        Theme.of(context).platform == TargetPlatform.android)
+                      _VoiceSlider(
+                        label: labels.pitch,
+                        value: state.pitch,
+                        onChanged: awaiting
+                            ? null
+                            : (v) => run(() => repository.configure(pitch: v)),
+                      ),
                     if (state.chapterId != null &&
                         state.phase != SpeechPhase.idle &&
                         state.phase != SpeechPhase.failed)

@@ -498,5 +498,34 @@ mixin _Messages {
   String get serverUrl => _text('serverUrl', 'Server URL');
   String get apiName => _text('apiName', 'API Name');
   String get audioOutputIndex => _text('audioOutputIndex', 'Audio Output Index');
+  String get chooseTemplate => _text('chooseTemplate', 'Or choose a template');
+  String get startFromScratch => _text('startFromScratch', 'Start from Scratch');
+  String get autoDetectSelectors => _text('autoDetectSelectors', 'Auto-Detect Selectors');
+  String get pageUrl => _text('pageUrl', 'Page URL');
+  String get analyzePage => _text('analyzePage', 'Analyze Page');
+  String get analyzing => _text('analyzing', 'Analyzing...');
+  String get inspectPageHint => _text('inspectPageHint', 'Enter a page URL and the app will analyze it to suggest CSS selectors automatically.');
+  String get detectedSelectors => _text('detectedSelectors', 'Detected Selectors');
+  String get pageTypePrompt => _text('pageTypePrompt', 'What type of page is this?');
+  String get bookInfo => _text('bookInfo', 'Book Info');
+  String get permissions => _text('permissions', 'Permissions');
+  String get permissionRequired => _text('permissionRequired', 'Permission Required');
+  String get approve => _text('approve', 'Approve');
+  String get revoke => _text('revoke', 'Revoke');
+  String get saveCustomTheme => _text('saveCustomTheme', 'Save custom theme');
+  String get deleteCustomTheme => _text('deleteCustomTheme', 'Delete custom theme');
+  String get themeWasSaved => _text('themeWasSaved', 'Theme was saved');
+  String get themeWasDeleted => _text('themeWasDeleted', 'Theme was deleted');
+  String get customBrightness => _text('customBrightness', 'Custom Brightness');
+  String get enableBilingualMode => _text('enableBilingualMode', 'Enable Bilingual Mode');
+  String get bilingualLayout => _text('bilingualLayout', 'Bilingual Layout');
+  String get paragraphTranslationMenu => _text('paragraphTranslationMenu', 'Paragraph Translation Menu');
+  String get autoTranslateNextChapter => _text('autoTranslateNextChapter', 'Auto-translate next chapter');
+  String get autoTranslateNextChapterSummary => _text('autoTranslateNextChapterSummary', 'Automatically translate the next chapter when navigating using the selected translation engine');
+  String get ttsWithTranslatedText => _text('ttsWithTranslatedText', 'TTS with Translated Text');
+  String get lessBrightness => _text('lessBrightness', 'Less Brightness');
+  String get moreBrightness => _text('moreBrightness', 'More Brightness');
+  String get bilingualMode => _text('bilingualMode', 'Bilingual Mode');
+  String get useTranslatedTextForText => _text('useTranslatedTextForText', 'Use translated text for text-to-speech when available');
 }
 // dart format on

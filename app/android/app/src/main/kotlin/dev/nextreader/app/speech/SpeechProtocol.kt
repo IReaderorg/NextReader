@@ -7,6 +7,7 @@ internal data class Chapter(
     val offset: Int? = null,
     val book: String = "",
     val remember: Boolean = true,
+    val renderer: String? = null,
 ) {
     companion object {
         fun from(args: Map<*, *>): Chapter {
@@ -23,7 +24,9 @@ internal data class Chapter(
             val book = if ("book" in args) requireNotNull(args["book"] as? String) else ""
             val remember = if ("remember" in args) requireNotNull(args["remember"] as? Boolean) else true
             require(ListeningPositions.validBook(book))
-            return Chapter(id, title.take(256), text, offset, book, remember)
+            val renderer = if ("renderer" in args) requireNotNull(args["renderer"] as? String) else null
+            require(renderer == null || renderer.matches(Regex("[0-9a-f]{32}")))
+            return Chapter(id, title.take(256), text, offset, book, remember, renderer)
         }
     }
 }

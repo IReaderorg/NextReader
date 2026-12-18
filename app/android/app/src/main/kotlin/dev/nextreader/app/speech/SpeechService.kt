@@ -26,6 +26,7 @@ class SpeechService : MediaSessionService() {
     private val focus = FocusPolicy()
     private val main = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
+    private var server: ServerAudio? = null
     private var playback: PlaybackSession? = null
     private var voices = emptyMap<String, String>()
     private var generation = 0L
@@ -95,7 +96,16 @@ class SpeechService : MediaSessionService() {
         savePosition()
         playback?.pause()
         main.removeCallbacks(stalled)
-        engine?.stop()
+        haltAudio()
+        if (server != null || chapter.renderer != null) disconnect()
+        val token = chapter.renderer
+        if (token != null) {
+            server = ServerAudio(
+                token, { SpeechHost.synthesis }, audio.attributes, { SpeechHost.options },
+                ::onAudioPrepared, listener::onDone, ::onAudioFailure,
+            )
+            initialized = true
+        }
         val saved = SpeechHost.saved(chapter)
         playback = PlaybackSession(chapter, saved).apply {
             ready = initialized
@@ -112,7 +122,18 @@ class SpeechService : MediaSessionService() {
         return START_NOT_STICKY
     }
 
+    internal fun detachServer() {
+        if (server != null) end("The speech server session closed. Reopen the player to reconnect.")
+    }
+
+    private fun haltAudio() {
+        server?.cancel()
+        engine?.stop()
+    }
+
     private fun disconnect() {
+        server?.release()
+        server = null
         generation++
         main.removeCallbacks(timeout)
         main.removeCallbacks(stalled)
@@ -187,6 +208,10 @@ class SpeechService : MediaSessionService() {
         val next = SpeechHost.options
         if (resetTimer) scheduleTimer()
         if (previous.copy(minutes = next.minutes) == next) return
+        server?.let {
+            it.configure()
+            return
+        }
         if (previous.engine != next.engine) {
             val session = playback ?: return
             val resume = session.playWhenReady
@@ -220,7 +245,7 @@ class SpeechService : MediaSessionService() {
     internal fun switchChapter(after: String, chapter: Chapter): Boolean {
         val next = playback?.replace(after, chapter) ?: return false
         main.removeCallbacks(stalled)
-        engine?.stop()
+        haltAudio()
         SpeechHost.store(prefs, chapter, null)
         playback = next
         update()
@@ -245,7 +270,7 @@ class SpeechService : MediaSessionService() {
 
     private fun afterSeek() {
         main.removeCallbacks(stalled)
-        engine?.stop()
+        haltAudio()
         savePosition()
         update()
         speak()
@@ -264,7 +289,7 @@ class SpeechService : MediaSessionService() {
         session.pause()
         main.removeCallbacks(stalled)
         savePosition()
-        engine?.stop()
+        haltAudio()
         if (!transient) audio.abandon()
         update()
     }
@@ -280,7 +305,7 @@ class SpeechService : MediaSessionService() {
             session.pause()
             main.removeCallbacks(stalled)
             savePosition()
-            engine?.stop()
+            haltAudio()
             audio.abandon()
             update()
         }
@@ -288,7 +313,6 @@ class SpeechService : MediaSessionService() {
 
     private fun speak() {
         val session = playback ?: return
-        val tts = engine ?: return
         if (timerEnd != 0L && SystemClock.elapsedRealtime() >= timerEnd) {
             timer.run()
             return
@@ -300,8 +324,28 @@ class SpeechService : MediaSessionService() {
         }
         main.removeCallbacks(stalled)
         main.postDelayed(stalled, 180_000)
-        if (tts.speak(part.text, TextToSpeech.QUEUE_FLUSH, null, part.id) != TextToSpeech.SUCCESS) {
+        server?.let {
+            session.preparingAudio = true
+            update()
+            it.play(session.chapter.id, part)
+            return
+        }
+        if (engine?.speak(part.text, TextToSpeech.QUEUE_FLUSH, null, part.id) != TextToSpeech.SUCCESS) {
             end("Android could not speak this text. Check the selected voice.")
+        }
+    }
+
+    private fun onAudioPrepared(id: String) {
+        val current = playback?.takeIf { it.active(id) } ?: return
+        main.removeCallbacks(stalled)
+        main.postDelayed(stalled, 200_000)
+        current.preparingAudio = false
+        update()
+    }
+
+    private fun onAudioFailure(id: String) {
+        if (playback?.active(id) == true) {
+            end("The speech server could not play this passage. Check the endpoint and WAV output.")
         }
     }
 

@@ -22,6 +22,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     val canNext get() = queue.canNext
     private var queued: Chapter? = null
     private var currentId: String? = null
+    var preparingAudio: Boolean = false
     var ready: Boolean = false
     var playWhenReady = true
         private set
@@ -29,7 +30,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
         get() = when {
             queue.finished -> "idle"
             !playWhenReady -> "paused"
-            !ready -> "preparing"
+            !ready || preparingAudio -> "preparing"
             else -> "speaking"
         }
     val progress: Double get() = queue.offset.toDouble() / chapter.text.length
@@ -55,6 +56,7 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     fun pause() {
         playWhenReady = false
         currentId = null
+        preparingAudio = false
         queue.interrupt()
     }
 
@@ -70,18 +72,21 @@ internal class PlaybackSession(val chapter: Chapter, resume: Bookmark? = null) {
     fun complete(id: String): Boolean {
         if (!queue.complete(id)) return false
         currentId = null
+        preparingAudio = false
         return true
     }
 
     fun seekTo(id: String, offset: Int): Boolean {
         if (chapter.id != id || !queue.seekTo(offset)) return false
         currentId = null
+        preparingAudio = false
         return true
     }
 
     fun seek(forward: Boolean): Boolean {
         if (!queue.seek(forward)) return false
         currentId = null
+        preparingAudio = false
         return true
     }
 

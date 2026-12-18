@@ -9,6 +9,18 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/ar/novltime/build.gradle.kts':
+      'c311b6d67a54b88bb7119410fb3741cdb3cc73a4',
+  'sources/ar/novltime/main/src/ireader/novltime/NovelTime.kt':
+      '1d41c44c61293c4a4383f39d16a860cb411c66c4',
+  'sources/ar/galaxynovels/build.gradle.kts':
+      'dbd833136aba280513c0bd19f4a4f833570fa36e',
+  'sources/ar/galaxynovels/main/src/ireader/galaxynovels/GalaxyNovels.kt':
+      'c4a4600a95f34624777c2f41eff63e2443da7ed9',
+  'sources/ar/mtlarabic/build.gradle.kts':
+      '7fa987576531eee648b7c9b48835bf990d4ff8ba',
+  'sources/ar/mtlarabic/main/src/ireader/mtlarabic/MtlArabic.kt':
+      '86f96fa24baccbd9e5673bc31254cb1ae4af26cd',
   'sources/ar/kolnovel/build.gradle.kts':
       'c2ae267e59ce83794247acf8a3db463b9816f523',
   'sources/ar/kolnovel/main/src/ireader/kolnovel/KolNovel.kt':
@@ -404,6 +416,9 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.noveltime.ar': 0,
+  'ireader.galaxynovels.ar': 0,
+  'ireader.mtlarabic.ar': 0,
   'ireader.kolnovel.ar': 0,
   'ireader.novelonline.en': 0,
   'ireader.wuxiaworld.en': 0,
@@ -615,7 +630,7 @@ Future<void> main(List<String> arguments) async {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 73 ||
+  if (ordered.length != 76 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {

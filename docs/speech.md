@@ -30,9 +30,27 @@ Android reports network requirements and installation status through [Voice](htt
 
 Windows uses the same searchable picker with [installed Windows voices and language tags](https://learn.microsoft.com/en-us/uwp/api/windows.media.speechsynthesis.voiceinformation). The app must remain open. The web preview does not include system speech. No bundled neural models or remote speech service credentials are included.
 
+## Optional speech servers
+
+Open **TTS Settings → Current Engine** while stopped. The default uses your device's speech settings. Pick **Coqui** or **Gradio** only if you run or trust the selected service. Enter its base address. NextReader accepts an HTTPS origin with an optional port, or an HTTP loopback address on the same device where device policy permits it. On a phone, `localhost` refers to the phone. Credentials, access keys, queries and redirects are unsupported. This choice lives in memory while the player or playback session remains open.
+
+Saving a choice makes no requests. **Play** shows the full destination and asks for confirmation. The approved session can send text from this book, including selected translations, replacements, chapter jumps and automatic playback. Each request carries only the active passage, up to 320 UTF-16 code units, plus the configured synthesis inputs. A queued chapter stays local until its audio is needed. Selecting **Stop** revokes the session. Pausing or seeking cancels requests in progress. Data already received by a server is outside the app’s control.
+
+### Coqui
+
+NextReader submits a form to [Coqui’s `/api/tts` endpoint](https://coqui-tts.readthedocs.io/en/latest/server.html). The app supplies the `text` field. Use the optional `speaker_id` and `language_id` fields only if your model requires them. You can use your own offline model through a local server.
+
+### Gradio
+
+Enter the API name and an ordered JSON array of inputs. Include `"{text}"` exactly once. For example, `["{text}", "en", 1.0]` suits an endpoint that accepts text, language and speed in that order. Use only strings, numbers, booleans and nulls. Pick the zero-based audio output index. NextReader submits to [Gradio’s call API](https://github.com/gradio-app/gradio/blob/main/gradio/routes.py) at `/gradio_api/call/{name}`. Enable **Legacy Gradio endpoint** only for servers using [`/call/{name}`](https://github.com/gradio-app/gradio/blob/main/guides/09_gradio-clients-and-lite/03_querying-gradio-apps-with-curl.md). The server must return an event ID, a complete event with an array of outputs and a same-origin Gradio audio file. NextReader never probes other endpoints when a request fails.
+
+### Limits and playback
+
+The app accepts uncompressed 16-bit PCM WAV, mono or stereo at 8–96 kHz, up to 6 MiB and 90 seconds per passage. A synthesis request times out after 45 seconds. Audio stays in memory. Pausing, seeking and resuming can repeat a short passage, and slow servers can introduce gaps. Speed works on both platforms. Android also supports pitch for server audio. Windows pitch remains a system voice option. If the Flutter session or server becomes unavailable, playback stops. NextReader does not forward the text to another provider.
+
 ## State and ownership
 
-- `SpeechRepository` is the playback port. `VoiceRepository` handles voice discovery and selection. The native Android service and Windows runner own audio, media controls, timers and the pending chapter.
+- `SpeechRepository` is the playback port. `VoiceRepository` handles voice discovery and selection. The native Android service and Windows runner own audio, media controls, timers and the pending chapter. `SpeechSynthesis` isolates HTTP details. `ServerSession` limits server access to the approved book, validates requested ranges and discards late responses. Speech and translation share the `trustedEndpoint` address policy.
 - The device remembers one listening position for each of up to 64 recently updated books. Resume requires an exact match to the previously narrated chapter text and title. A changed chapter starts from its beginning. The private record contains book and chapter fingerprints and a UTF-16 offset. It does not contain titles or prose. A new incognito session neither reads nor updates positions. **Clear listening position** asks before clearing saved positions for every book and suppresses further saves for the active chapter.
 - `SpeechFeed` shares a single native event stream. Passive readers receive the current paragraph only when the title and displayed text match the narration identity. Reopening the player during playback reuses the current state. Opening a book alone does not start a speech engine.
 - Foreground Android playback uses Media3, audio focus and headset disconnect handling. An engine change invalidates pending callbacks before the replacement client starts. Playback preserves the queued chapter and timer while changing voices.
@@ -41,4 +59,4 @@ Continuous playback mounts nearby text windows only. Each window contains at mos
 
 ## Verification
 
-From `app`, run `dart test/speech/window_checks.dart`, `flutter test --no-pub --concurrency=1 test/architecture_test.dart test/speech test/l10n` and `dart analyze lib/features/speech test/speech`. After a Windows debug build, run `./windows/runner/tests/run.ps1` from `app` to check muted WinRT playback, storage, voice discovery and the Flutter channels. From `app/android`, run `./gradlew --offline :app:testDebugUnitTest`. These tests exercise synthetic text and fake voice catalogs without uploading prose or playing audio. Actual engine availability, voice-data installation, calls, Bluetooth disconnects and lock-screen audio require separate device checks.
+From `app`, run `dart test/speech/window_checks.dart`, `dart test/speech/remote_checks.dart`, `dart test/speech/session_checks.dart`, `flutter test --no-pub --concurrency=1 test/architecture_test.dart test/speech test/l10n` and `dart analyze lib/features/speech test/speech`. After a Windows debug build, run `./windows/runner/tests/run.ps1` from `app` to check muted WinRT playback, storage, voice discovery and the Flutter channels. From `app/android`, run `./gradlew --offline :app:testDebugUnitTest`. The speech server tests use simulated HTTP responses. Windows exercises the media player with muted system speech and a synthetic silent waveform. No external account, server or real reading data is required. Actual engine availability, voice-data installation, calls, Bluetooth disconnects and lock-screen audio require separate device checks.

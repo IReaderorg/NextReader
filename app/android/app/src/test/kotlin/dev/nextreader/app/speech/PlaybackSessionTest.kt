@@ -7,6 +7,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackSessionTest {
+    @Test
+    fun pendingServerAudioDoesNotAccrueListeningTime() {
+        val session = PlaybackSession(Chapter("one", "Read", "First\nLater"))
+        session.ready = true
+        val part = requireNotNull(session.next())
+        session.preparingAudio = true
+        assertEquals("preparing", session.phase)
+        session.pause()
+        assertEquals("paused", session.phase)
+        session.resume()
+        assertEquals("speaking", session.phase)
+        assertEquals(false, session.complete(part.id))
+        session.next()
+        session.preparingAudio = true
+        session.seek(true)
+        assertEquals("speaking", session.phase)
+    }
+
     private val chapter = Chapter("a", "Morning", "One sentence.\nNext line.")
 
     @Test

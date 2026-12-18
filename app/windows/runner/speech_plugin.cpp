@@ -3,6 +3,7 @@
 #include "speech_store.h"
 
 #include <flutter/event_stream_handler_functions.h>
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 
 #include <stdexcept>
@@ -39,13 +40,32 @@ SpeechChapter Chapter(const Map& args) {
 }
 }  // namespace
 
-SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist)
+SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist, bool muted)
     : commands_(messenger, "dev.nextreader.app/speech",
                 &flutter::StandardMethodCodec::GetInstance()),
       events_(messenger, "dev.nextreader.app/speech/state",
               &flutter::StandardMethodCodec::GetInstance()),
       engine_(window, [this](const SpeechState& state) { Publish(state); },
-              false, persist ? SpeechStore::LocalFile().wstring() : std::wstring{}) {
+              muted, persist ? SpeechStore::LocalFile().wstring() : std::wstring{}) {
+  engine_.SetRenderer([this](const SpeechRequest& request, RenderedAudio reply) {
+    Map args{{Value("renderer"), Value(request.renderer)}, {Value("request"), Value(request.request)}};
+    if (!reply) {
+      commands_.InvokeMethod(request.method, std::make_unique<Value>(std::move(args)));
+      return;
+    }
+    args.emplace(Value("id"), Value(request.id));
+    args.emplace(Value("start"), Value(request.start));
+    args.emplace(Value("length"), Value(request.length));
+    commands_.InvokeMethod(request.method, std::make_unique<Value>(std::move(args)),
+        std::make_unique<flutter::MethodResultFunctions<Value>>(
+            [reply](const Value* response) {
+              const auto* bytes = response ? std::get_if<std::vector<uint8_t>>(response) : nullptr;
+              if (bytes && bytes->size() <= 6 * 1024 * 1024) reply(*bytes);
+              else reply({});
+            },
+            [reply](const std::string&, const std::string&, const Value*) { reply({}); },
+            [reply]() { reply({}); }));
+  });
   commands_.SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
@@ -103,6 +123,7 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
 }
 
 SpeechPlugin::~SpeechPlugin() {
+  engine_.SetRenderer({});
   events_.SetStreamHandler(nullptr);
   commands_.SetMethodCallHandler(nullptr);
 }
@@ -124,7 +145,8 @@ bool SpeechPlugin::Dispatch(const flutter::MethodCall<Value>& call) {
       engine_.Start(Required(*options, "id"), Required(*options, "title"),
                     Required(*options, "text"), Option<int>(*options, "offset"),
                     Option<std::string>(*options, "book").value_or(""),
-                    Option<bool>(*options, "remember").value_or(true));
+                    Option<bool>(*options, "remember").value_or(true),
+                    Option<std::string>(*options, "renderer").value_or(""));
     } else if (name == "enqueue") {
       const auto& after = Required(*options, "afterId");
       const auto* id = Find<std::string>(*options, "id");

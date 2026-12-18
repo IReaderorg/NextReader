@@ -87,6 +87,59 @@ int main() {
     assert(state.phase == "idle" && state.chapter_id.empty() && state.remaining_ms == 0);
     speech = nullptr;
   }
+  {
+    nextreader::SpeechState state;
+    nextreader::SpeechEngine engine(window, [&](const auto& update) { state = update; }, true);
+    speech = &engine;
+    std::vector<nextreader::RenderedAudio> pending;
+    int cancelled = 0, released = 0;
+    const std::string key(32, 'a');
+    engine.SetRenderer([&](const nextreader::SpeechRequest& request, nextreader::RenderedAudio reply) {
+      assert(request.renderer == key);
+      if (request.method == "synthesize") {
+        assert(request.id == "narration" && request.length == 5);
+        assert(request.start == 0 || request.start == 6);
+        pending.emplace_back(std::move(reply));
+      } else if (request.method == "cancelSynthesis") {
+        ++cancelled;
+      } else if (request.method == "releaseSynthesis") {
+        ++released;
+      } else { assert(false); }
+    });
+    engine.Start("narration", "Read", "First\nLater", std::nullopt, {}, false, key);
+    assert(state.phase == "preparing" && pending.size() == 1);
+    engine.Control(nextreader::SpeechCommand::pause);
+    assert(state.phase == "paused" && cancelled == 1);
+    pending[0]({});
+    assert(state.phase == "paused");
+    engine.Control(nextreader::SpeechCommand::resume);
+    assert(pending.size() == 2);
+    engine.Control(nextreader::SpeechCommand::next);
+    assert(pending.size() == 3 && state.offset == 6 && cancelled == 2);
+    pending[1]({});
+    assert(state.phase == "preparing");
+    // A tenth-second of silence, 16-bit PCM at 16 kHz.
+    std::vector<uint8_t> bytes = {'R','I','F','F',0xa4,12,0,0,'W','A','V','E',
+      'f','m','t',' ',16,0,0,0,1,0,1,0,0x80,0x3e,0,0,0,0x7d,0,0,2,0,16,0,
+      'd','a','t','a',0x80,12,0,0};
+    bytes.resize(3244);
+    pending[2](bytes);
+    MSG event;
+    const auto deadline = GetTickCount64() + 8000;
+    while (state.phase != "idle" && state.phase != "failed" && GetTickCount64() < deadline) {
+      if (PeekMessage(&event, nullptr, 0, 0, PM_REMOVE)) DispatchMessage(&event);
+      else MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+    }
+    if (!state.error.empty()) std::cerr << state.error << '\n';
+    assert(state.phase == "idle" && released == 1);
+    engine.Start("narration", "Read", "First", std::nullopt, {}, false, key);
+    pending.back()({});
+    while (state.phase != "failed" && PeekMessage(&event, nullptr, 0, 0, PM_REMOVE)) {
+      DispatchMessage(&event);
+    }
+    assert(state.phase == "failed" && released == 2);
+    speech = nullptr;
+  }
   nextreader::SpeechState snapshot;
   auto capture = [&](const auto& state) { snapshot = state; };
   const auto file = L"private-test/engine.v1";

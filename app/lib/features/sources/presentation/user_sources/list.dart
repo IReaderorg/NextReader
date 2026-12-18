@@ -8,6 +8,7 @@ import '../../domain/author_sources.dart';
 import '../../domain/registry.dart';
 import '../../domain/source.dart';
 import '../../domain/user_source.dart';
+import '../../domain/source_templates.dart';
 import '../../source_services.dart' show pickSource;
 import '../shared.dart' show message, SourceMessage, SourceBody;
 

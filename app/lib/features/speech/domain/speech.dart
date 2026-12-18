@@ -1,3 +1,5 @@
+import 'speech_server.dart';
+
 enum SpeechPhase { idle, preparing, speaking, paused, failed }
 
 enum SpeechAction { start, pause, resume, stop, previous, next, clearResume }
@@ -11,10 +13,20 @@ class Narration {
     required this.text,
     this.bookId,
     this.remember = true,
+    this.server,
   });
 
   final int? bookId;
   final bool remember;
+  final SpeechServer? server;
+
+  Narration using(SpeechServer destination) => Narration(
+    title: title,
+    text: text,
+    bookId: bookId,
+    remember: remember,
+    server: destination,
+  );
 
   final String title;
   final String text;

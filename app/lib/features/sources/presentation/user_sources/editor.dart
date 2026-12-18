@@ -29,6 +29,51 @@ class _SourceEditorState extends State<_SourceEditor>
     super.dispose();
   }
 
+  Future<void> _template() async {
+    final l = context.l10n;
+    final selected = await showDialog<SourceTemplate>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text(l.chooseTemplate),
+        children: [
+          for (final template in SourceTemplate.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, template),
+              child: Text(template.title),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final updated = selected.apply(_draft);
+    if (_draft.wouldReplace(updated)) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(selected.title),
+          content: const Text(
+            'Replace the current rules with this template? The source name, website and comment will stay.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(l.apply),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || yes != true) return;
+    }
+    setState(() {
+      _draft = updated;
+      _error = null;
+    });
+  }
+
   Future<void> _json() async {
     final result = await _importRules(context, widget.editor, draft: _draft);
     if (!mounted || result == null) return;
@@ -101,7 +146,7 @@ class _SourceEditorState extends State<_SourceEditor>
                 controller: _tabs,
                 tabs: [
                   for (final section in RuleSection.values)
-                    Tab(text: section.label),
+                    Tab(text: section.label(l)),
                 ],
               ),
               Expanded(
@@ -115,6 +160,7 @@ class _SourceEditorState extends State<_SourceEditor>
                         _FormPage(
                           draft: _draft,
                           section: section,
+                          chooseTemplate: _template,
                           validate: _error != null,
                           refresh: () => setState(() {}),
                         ),

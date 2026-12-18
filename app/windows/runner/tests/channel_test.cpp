@@ -28,7 +28,26 @@ class Messenger : public flutter::BinaryMessenger {
   }
 
   void Send(const std::string& name, const uint8_t* bytes, size_t size,
-            flutter::BinaryReply) const override {
+            flutter::BinaryReply reply) const override {
+    if (name == kCommands) {
+      auto request = codec.DecodeMethodCall(bytes, size);
+      assert(request && request->arguments());
+      const auto& data = std::get<Map>(*request->arguments());
+      assert(std::get<std::string>(data.at(Value("renderer"))) == std::string(32, 'a'));
+      assert(!data.count(Value("title")) && !data.count(Value("text")));
+      if (request->method_name() == "synthesize") {
+        assert(std::get<int>(data.at(Value("length"))) == 4);
+        assert(std::get<int>(data.at(Value("start"))) == 0);
+        assert(std::get<std::string>(data.at(Value("id"))) == "remote");
+        assert(reply);
+        pending = std::move(reply);
+      } else {
+        assert(request->method_name() == "cancelSynthesis" ||
+               request->method_name() == "releaseSynthesis");
+      }
+      requests.push_back(request->method_name());
+      return;
+    }
     assert(name == kEvents);
     flutter::MethodResultFunctions<> response(
         [&](const Value* event) {
@@ -67,6 +86,8 @@ class Messenger : public flutter::BinaryMessenger {
   std::map<std::string, flutter::BinaryMessageHandler> handlers;
   Map response_data;
   mutable Map state;
+  mutable flutter::BinaryReply pending;
+  mutable std::vector<std::string> requests;
   mutable int received = 0;
 };
 }  // namespace
@@ -77,7 +98,7 @@ int main() {
   assert(SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED)));
   Messenger host;
   {
-    nextreader::SpeechPlugin plugin(nullptr, &host, false);
+    nextreader::SpeechPlugin plugin(nullptr, &host, false, true);
     assert(host.Call(kEvents, "listen") == "ok");
     assert(host.received == 1);
     assert(std::get<std::string>(host.state.at(Value("phase"))) == "idle");
@@ -119,6 +140,19 @@ int main() {
       {Value("afterId"), Value("wrong")}, {Value("id"), Value("other")},
       {Value("title"), Value("Other")}, {Value("text"), Value("Example")}}) == "ok");
     assert(host.Call(kCommands, "unknown") == "unknown");
+    Map chapter{{Value("id"), Value("remote")}, {Value("title"), Value("Private")},
+                {Value("text"), Value("Test")}, {Value("renderer"), Value("https://example.org")}};
+    assert(host.Call(kCommands, "start", chapter) == "invalid_argument");
+    assert(host.requests.empty());
+    chapter[Value("renderer")] = Value(std::string(32, 'a'));
+    assert(host.Call(kCommands, "start", chapter) == "ok");
+    assert(host.pending && host.requests.size() == 1 && host.requests.front() == "synthesize");
+    assert(host.Call(kCommands, "stop") == "ok");
+    assert(host.requests.size() == 3 && host.requests[1] == "cancelSynthesis");
+    assert(host.requests[2] == "releaseSynthesis");
+    auto response = codec.EncodeSuccessEnvelope(nullptr);
+    host.pending(response->data(), response->size());
+    assert(std::get<std::string>(host.state.at(Value("phase"))) == "idle");
     assert(host.Call(kEvents, "cancel") == "ok");
     const int delivered = host.received;
     assert(host.Call(kCommands, "stop") == "ok");

@@ -16,6 +16,8 @@ import '../domain/listening_preferences.dart';
 import '../domain/narration_sequence.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
+import '../domain/speech_server.dart';
+import 'server_picker.dart';
 import '../domain/voices.dart';
 import '../speech_services.dart';
 import 'listening_settings.dart';
@@ -66,6 +68,8 @@ Future<void> showListeningPlayer(
         repository: speechRepository,
         sequence: speechSequence,
         voiceManager: voiceRepository,
+        serversEnabled: true,
+        activeServer: speechServers.active,
         preferences: listeningPreferences,
         book: source,
         settings: settings,
@@ -87,6 +91,8 @@ class SpeechSheet extends StatefulWidget {
     this.book,
     this.settings,
     this.voiceManager,
+    this.serversEnabled = false,
+    this.activeServer,
     this.preferences,
   });
   final Narration chapter;
@@ -97,6 +103,8 @@ class SpeechSheet extends StatefulWidget {
   final bool Function(int offset)? chapterAvailable;
   final NarrationSequence? sequence;
   final VoiceRepository? voiceManager;
+  final bool serversEnabled;
+  final SpeechServer? activeServer;
   final ListeningPreferences? preferences;
 
   @override
@@ -123,6 +131,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
   bool _leaving = false;
   String? _failure;
   bool _busy = false;
+  late SpeechServer? _server = widget.activeServer;
   late final StreamSubscription<void> _updates;
 
   @override
@@ -213,6 +222,20 @@ class _SpeechSheetState extends State<SpeechSheet> {
       added: added,
       rulesChanged: rules,
     );
+  }
+
+  Future<void> _toggle() async {
+    final target = _server;
+    if (target != null && _controls.action == SpeechAction.start) {
+      final approved = await confirmSynthesis(context, target);
+      if (!approved ||
+          !mounted ||
+          _leaving ||
+          _controls.action != SpeechAction.start) {
+        return;
+      }
+    }
+    await _controls.toggle(server: target);
   }
 
   Future<void> _run(Future<void> Function() command) async {
@@ -332,6 +355,10 @@ class _SpeechSheetState extends State<SpeechSheet> {
           repository: widget.repository,
           run: _run,
           voiceManager: widget.voiceManager,
+          server: _server,
+          setServer: widget.serversEnabled
+              ? (value) => setState(() => _server = value)
+              : null,
           preferences: prefs,
           settings: _settings,
           paper: _paper,
@@ -457,7 +484,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
             : PlaybackBar(
                 label: label,
                 playing: playing,
-                toggle: awaiting ? null : () => _run(_controls.toggle),
+                toggle: awaiting ? null : () => _run(_toggle),
                 previousChapter: jump(-1),
                 nextChapter: jump(1),
                 previousParagraph: step(false),
