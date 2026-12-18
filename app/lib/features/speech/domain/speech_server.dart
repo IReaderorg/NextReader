@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import '../../../shared/domain/trusted_endpoint.dart';
 
-enum ServerKind { coqui, gradio }
+enum ServerKind { coqui, gradio, piper, openai }
 
 /// A user-supplied, anonymous endpoint. Parsing and selecting never make a
 /// request. Caller separately authorizes a session when tapping Play.
@@ -13,16 +13,26 @@ final class SpeechServer {
     this.service, {
     this.speaker = '',
     this.language = '',
+    this.model = '',
+    this.speed = 1.0,
     this.parameters = const [],
     this.output = 0,
     this.legacy = false,
   });
   final ServerKind kind;
   final Uri service;
-  final String speaker, language;
+  final String speaker, language, model;
+  final double speed;
   final List<Object?> parameters;
   final int output;
   final bool legacy;
+
+  static void _validateIdentifier(String value, String message) {
+    if (!RegExp(r'^[a-zA-Z0-9_.: -]{0,96}$').hasMatch(value) ||
+        value.contains('..')) {
+      throw FormatException(message);
+    }
+  }
 
   factory SpeechServer.coqui(
     String address, {
@@ -30,17 +40,44 @@ final class SpeechServer {
     String language = '',
   }) {
     final service = trustedEndpoint(address, '/api/tts').endpoint;
-    for (final id in [speaker.trim(), language.trim()]) {
-      if (!RegExp(r'^[a-zA-Z0-9_. -]{0,96}$').hasMatch(id) ||
-          id.contains('..')) {
-        throw const FormatException('Use a speaker ID or language code.');
-      }
-    }
+    _validateIdentifier(speaker.trim(), 'Use a speaker ID or language code.');
+    _validateIdentifier(language.trim(), 'Use a speaker ID or language code.');
     return SpeechServer._(
       ServerKind.coqui,
       service,
       speaker: speaker.trim(),
       language: language.trim(),
+    );
+  }
+
+  /// Piper HTTP TTS server (`POST /` JSON `{"text": ..., "voice": ...}`).
+  factory SpeechServer.piper(String address, {String voice = ''}) {
+    final service = trustedEndpoint(address, '/').endpoint;
+    _validateIdentifier(voice.trim(), 'Use a valid Piper voice name.');
+    return SpeechServer._(ServerKind.piper, service, speaker: voice.trim());
+  }
+
+  /// OpenAI-compatible / Kokoro-FastAPI TTS (`POST /v1/audio/speech` returning WAV).
+  factory SpeechServer.openai(
+    String address, {
+    String model = 'kokoro',
+    String voice = 'af_heart',
+    double speed = 1.0,
+  }) {
+    final service = trustedEndpoint(address, '/v1/audio/speech').endpoint;
+    final cleanModel = model.trim().isEmpty ? 'kokoro' : model.trim();
+    final cleanVoice = voice.trim().isEmpty ? 'af_heart' : voice.trim();
+    _validateIdentifier(cleanModel, 'Use a valid TTS model name.');
+    _validateIdentifier(cleanVoice, 'Use a valid TTS voice name.');
+    if (!speed.isFinite || speed < 0.25 || speed > 4.0) {
+      throw const FormatException('Speed must be between 0.25 and 4.0.');
+    }
+    return SpeechServer._(
+      ServerKind.openai,
+      service,
+      model: cleanModel,
+      speaker: cleanVoice,
+      speed: speed,
     );
   }
 

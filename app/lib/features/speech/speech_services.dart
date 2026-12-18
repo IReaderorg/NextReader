@@ -1,14 +1,18 @@
 import 'package:flutter/foundation.dart';
 
+import 'data/audio_studio_store.dart';
 import 'data/listening_store.dart';
 import 'data/server_synthesis.dart';
 import 'data/speech_backend.dart';
+import 'domain/audio_studio.dart';
 import 'domain/listening_preferences.dart';
 import 'domain/narration_sequence.dart';
 import 'domain/playback.dart';
 import 'domain/server_session.dart';
 import 'domain/speech.dart';
 import 'domain/voices.dart';
+
+export 'domain/audio_studio.dart';
 
 bool get speechSupported =>
     kIsWeb ||
@@ -17,7 +21,9 @@ bool get speechSupported =>
 
 bool get speechServersSupported => !kIsWeb && speechSupported;
 
-final speechServers = ServerSession(ServerSynthesis());
+final speechSynthesis = ServerSynthesis();
+final speechServers = ServerSession(speechSynthesis);
+final AudioStudioStore audioStudioStore = SharedPreferencesAudioStudioStore();
 final SpeechBackend _device = createSpeechBackend(speechServers);
 final SpeechRepository speechRepository = _device;
 VoiceRepository? get voiceRepository => speechSupported ? _device : null;

@@ -62,19 +62,19 @@ final class _Request {
   Future<Uint8List> _read(
     Uri target, {
     Map<String, String>? form,
-    List<Object?>? data,
+    Object? jsonBody,
     int limit = 128 * 1024,
   }) async {
     if (cancelled.isCompleted) throw _failure;
     final request = http.AbortableRequest(
-      form == null && data == null ? 'GET' : 'POST',
+      form == null && jsonBody == null ? 'GET' : 'POST',
       target,
       abortTrigger: cancelled.future,
     )..followRedirects = false;
     if (form != null) request.bodyFields = form;
-    if (data != null) {
+    if (jsonBody != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
-      request.bodyBytes = utf8.encode(jsonEncode({'data': data}));
+      request.bodyBytes = utf8.encode(jsonEncode(jsonBody));
     }
     final response = await client.send(request);
     if (response.statusCode != 200 ||
@@ -92,31 +92,59 @@ final class _Request {
 
   Future<Uint8List> render(SpeechServer server, String passage) async {
     final endpoint = server.service;
-    if (server.kind == ServerKind.coqui) {
-      return _read(
-        endpoint,
-        form: {
-          'text': passage,
-          if (server.speaker.isNotEmpty) 'speaker_id': server.speaker,
-          if (server.language.isNotEmpty) 'language_id': server.language,
-        },
-        limit: _audio,
-      );
+    switch (server.kind) {
+      case ServerKind.coqui:
+        return _read(
+          endpoint,
+          form: {
+            'text': passage,
+            if (server.speaker.isNotEmpty) 'speaker_id': server.speaker,
+            if (server.language.isNotEmpty) 'language_id': server.language,
+          },
+          limit: _audio,
+        );
+      case ServerKind.piper:
+        return _read(
+          endpoint,
+          jsonBody: {
+            'text': passage,
+            if (server.speaker.isNotEmpty) 'voice': server.speaker,
+          },
+          limit: _audio,
+        );
+      case ServerKind.openai:
+        return _read(
+          endpoint,
+          jsonBody: {
+            'model': server.model,
+            'input': passage,
+            'voice': server.speaker,
+            'response_format': 'wav',
+            'speed': server.speed,
+          },
+          limit: _audio,
+        );
+      case ServerKind.gradio:
+        final bytes = await _read(
+          endpoint,
+          jsonBody: {
+            'data': [
+              for (final item in server.parameters)
+                item == '{text}' ? passage : item,
+            ],
+          },
+        );
+        final job = jsonDecode(utf8.decode(bytes));
+        final id = job is Map ? job['event_id'] : null;
+        if (id is! String || !RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(id)) {
+          throw _failure;
+        }
+        final event = await _read(
+          endpoint.replace(path: '${endpoint.path}/$id'),
+        );
+        final file = _result(utf8.decode(event), server.output);
+        return _read(_fileUri(server, file), limit: _audio);
     }
-    final bytes = await _read(
-      endpoint,
-      data: [
-        for (final item in server.parameters) item == '{text}' ? passage : item,
-      ],
-    );
-    final job = jsonDecode(utf8.decode(bytes));
-    final id = job is Map ? job['event_id'] : null;
-    if (id is! String || !RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(id)) {
-      throw _failure;
-    }
-    final event = await _read(endpoint.replace(path: '${endpoint.path}/$id'));
-    final file = _result(utf8.decode(event), server.output);
-    return _read(_fileUri(server, file), limit: _audio);
   }
 
   Map<Object?, Object?> _result(String events, int index) {

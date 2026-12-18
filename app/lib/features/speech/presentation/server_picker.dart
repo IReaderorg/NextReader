@@ -10,6 +10,8 @@ import '../domain/speech_server.dart';
 String engineName(ServerKind kind) => switch (kind) {
   ServerKind.gradio => 'Gradio',
   ServerKind.coqui => 'Coqui',
+  ServerKind.piper => 'Piper',
+  ServerKind.openai => 'Kokoro / OpenAI',
 };
 
 Future<bool> confirmSynthesis(BuildContext context, SpeechServer server) async {
@@ -72,6 +74,14 @@ class _ServerPickerState extends State<_ServerPicker> {
   );
   late final _speaker = TextEditingController(text: widget.current?.speaker);
   late final _language = TextEditingController(text: widget.current?.language);
+  late final _model = TextEditingController(
+    text: widget.current?.model.isNotEmpty == true
+        ? widget.current!.model
+        : 'kokoro',
+  );
+  late final _speed = TextEditingController(
+    text: '${widget.current?.speed ?? 1.0}',
+  );
   late final _api = TextEditingController(
     text: widget.current?.kind == ServerKind.gradio
         ? widget.current!.service.pathSegments.last
@@ -95,6 +105,8 @@ class _ServerPickerState extends State<_ServerPicker> {
       _address,
       _speaker,
       _language,
+      _model,
+      _speed,
       _api,
       _parameters,
       _index,
@@ -112,6 +124,16 @@ class _ServerPickerState extends State<_ServerPicker> {
           _address.text,
           speaker: _speaker.text,
           language: _language.text,
+        ),
+        ServerKind.piper => SpeechServer.piper(
+          _address.text,
+          voice: _speaker.text,
+        ),
+        ServerKind.openai => SpeechServer.openai(
+          _address.text,
+          model: _model.text,
+          voice: _speaker.text,
+          speed: double.tryParse(_speed.text.trim()) ?? -1,
         ),
         ServerKind.gradio => SpeechServer.gradio(
           _address.text,
@@ -209,6 +231,25 @@ class _ServerPickerState extends State<_ServerPicker> {
                 _language,
                 labels.language,
                 hint: 'Optional language code',
+              ),
+            ] else if (_kind == ServerKind.piper) ...[
+              _field(
+                _speaker,
+                'Voice name',
+                hint: 'Optional Piper voice (e.g. en_US-lessac-medium)',
+              ),
+            ] else if (_kind == ServerKind.openai) ...[
+              _field(
+                _model,
+                'Model',
+                hint: 'kokoro, tts-1, or your server model ID',
+              ),
+              _field(_speaker, 'Voice', hint: 'e.g. af_heart, af_bella, alloy'),
+              _field(
+                _speed,
+                'Speed (0.25–4.0)',
+                type: const TextInputType.numberWithOptions(decimal: true),
+                hint: '1.0 for normal speed',
               ),
             ] else ...[
               _field(_api, labels.apiName),

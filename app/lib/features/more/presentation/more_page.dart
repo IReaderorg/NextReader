@@ -7,6 +7,7 @@ import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../downloads/presentation/downloads_page.dart';
 import '../../downloads/presentation/storage_cleanup_page.dart';
+import '../../speech/presentation/audio_studio_page.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
 import '../../preferences/settings_page.dart';
@@ -159,6 +160,12 @@ class MorePage extends StatelessWidget {
                         subtitle:
                             '${strings.textReplacement} · ${strings.glossary}',
                         onTap: () => showTranslationSettings(context),
+                      ),
+                      ActionTile(
+                        icon: Icons.graphic_eq_rounded,
+                        title: 'Audio Studio',
+                        subtitle: 'Piper, Kokoro / OpenAI, Coqui & Gradio TTS',
+                        onTap: () => showAudioStudio(context),
                       ),
                     ],
                   ),
