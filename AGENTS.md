@@ -4,7 +4,7 @@ This is the independent Flutter + Rust project. Use README.md for launch command
 
 ## Reference and parity
 
-- Preserve the original IReader UI, fonts, screen structure, workflows and behavior unless a user requests a change. Keep NextReader branding and package identity. Trace the active screen and its actual default preferences first. Record differences in PARITY.md. Never mark a feature complete merely because a route, setting or index entry exists.
+- Preserve the original IReader UI, fonts, screen structure, workflows and behavior unless a user requests a change. Keep NextReader branding and package identity. Trace the active screen and its actual default preferences first. Consult `docs/ireader-ui-reference/` (screenshots + `README.md` index) when designing or updating UI screens, components, sheets, and themes. Record differences in PARITY.md. Never mark a feature complete merely because a route, setting or index entry exists.
 - Use the checked-in dependency locks and official Pub registry. Run tool/dev.ps1 for consistent SDK setup. Keep user-specific mirrors and machine paths outside the repository.
 
 ## Development loop
