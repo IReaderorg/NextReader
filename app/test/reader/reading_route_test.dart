@@ -249,6 +249,8 @@ void main() {
             )
             .first,
       );
+      await tester.ensureVisible(find.text('Scroll Mode'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Scroll Mode'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();

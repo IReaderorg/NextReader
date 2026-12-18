@@ -20,6 +20,7 @@ import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
 import 'paged_chapter.dart';
 import 'infinite_reader.dart';
+import '../domain/bilingual.dart';
 import '../domain/chapter_stream.dart';
 import 'volume_keys.dart';
 import '../domain/reader_options.dart';
@@ -192,7 +193,12 @@ class _ReaderPageState extends State<ReaderPage> {
   Chapter? get displayed {
     final raw = original;
     if (raw == null || showOriginal) return raw;
-    if (translated != null) return (title: raw.title, text: translated!);
+    if (translated != null) {
+      final text = widget.settings.bilingualMode
+          ? interleaveBilingualText(chapter?.text ?? raw.text, translated!)
+          : translated!;
+      return (title: raw.title, text: text);
+    }
     return chapter;
   }
 

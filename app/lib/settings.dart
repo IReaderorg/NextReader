@@ -6,8 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
 import 'features/preferences/presentation/reader_controls.dart';
+import 'features/reader/domain/bilingual.dart';
 import 'features/reader/domain/reader_options.dart';
 import 'features/reader/fonts.dart';
+import 'features/reader/presentation/reader_appearance_controls.dart';
+import 'features/reader/presentation/reader_font_choice.dart';
+import 'features/translation/translation.dart';
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
@@ -124,6 +128,8 @@ class ReadingPreferences extends ChangeNotifier {
   late bool keepScreenOn = _store?.getBool('keepScreenOn') ?? false;
   late bool incognito = _store?.getBool('incognito') ?? false;
   late bool serif = _store?.getBool('serif') ?? true;
+  late bool bilingualMode = _store?.getBool('bilingualMode') ?? false;
+  late bool autoTranslateNext = _store?.getBool('autoTranslateNext') ?? false;
   late ShelfLayout layout = ShelfLayout.values.firstWhere(
     (v) => v.name == _store?.getString('layout'),
     orElse: () => _store?.getBool('grid') == false
@@ -145,6 +151,8 @@ class ReadingPreferences extends ChangeNotifier {
     bool? showCurrentTime,
     bool? keepScreenOn,
     bool? incognito,
+    bool? bilingualMode,
+    bool? autoTranslateNext,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
@@ -205,6 +213,18 @@ class ReadingPreferences extends ChangeNotifier {
       this.serif = serif;
       if (store != null) writes.add(store.setBool('serif', serif));
     }
+    if (bilingualMode != null) {
+      this.bilingualMode = bilingualMode;
+      if (store != null) {
+        writes.add(store.setBool('bilingualMode', bilingualMode));
+      }
+    }
+    if (autoTranslateNext != null) {
+      this.autoTranslateNext = autoTranslateNext;
+      if (store != null) {
+        writes.add(store.setBool('autoTranslateNext', autoTranslateNext));
+      }
+    }
     if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;
     if (layout != null) {
       this.layout = layout;
@@ -217,44 +237,415 @@ class ReadingPreferences extends ChangeNotifier {
     notifyListeners();
     await Future.wait(writes);
   }
+
+  Future<void> applyPreset(ReaderPreset preset) async {
+    await update(
+      size: preset.fontSize,
+      leading: preset.lineHeight,
+      serif: preset.serif,
+      palette: preset.eInk
+          ? Palette.ink
+          : preset.oled
+          ? Palette.oled
+          : null,
+    );
+    await saveReaderOptions(
+      readerOptions.copyWith(
+        margin: preset.margin,
+        reducedMotion: preset.eInk ? true : null,
+        resetPaper: preset.eInk || preset.oled,
+      ),
+    );
+  }
 }
 
-class PreferencesSheet extends StatelessWidget {
+/// IReader 4-tab Reader Settings bottom sheet (`Reader | General | Colors | Fonts`)
+/// with horizontal Reading Presets, Bilingual translation toggles, circular
+/// background color swatches, and searchable live-preview Fonts list.
+class PreferencesSheet extends StatefulWidget {
   const PreferencesSheet({super.key, required this.settings, this.navigation});
   final ReadingPreferences settings;
   final WidgetBuilder? navigation;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: settings,
-    builder: (context, _) {
-      final type = Theme.of(context).textTheme;
-      return ListView(
-        shrinkWrap: true,
-        padding: Space.sheet,
-        children: [
-          Text('Reading preferences', style: type.titleLarge),
-          const SizedBox(height: Space.xl),
-          Text(context.l10n.appearance, style: type.titleMedium),
-          const SizedBox(height: Space.sm),
-          AppearanceChoices(
-            value: settings.palette,
-            onChanged: (v) => settings.update(palette: v),
-          ),
-          const SizedBox(height: Space.lg),
-          settings.typeControls,
-          if (navigation != null) ...[
-            const SizedBox(height: Space.lg),
-            navigation!(context),
+  State<PreferencesSheet> createState() => _PreferencesSheetState();
+}
+
+class _PreferencesSheetState extends State<PreferencesSheet> {
+  int _tab = 0;
+  final _fontSearch = TextEditingController();
+
+  @override
+  void dispose() {
+    _fontSearch.dispose();
+    super.dispose();
+  }
+
+  bool _matchesPreset(ReaderPreset preset) {
+    final s = widget.settings;
+    if ((s.size - preset.fontSize).abs() > 0.5) return false;
+    if ((s.leading - preset.lineHeight).abs() > 0.05) return false;
+    if (preset.eInk && s.palette != Palette.ink) return false;
+    if (preset.oled && s.palette != Palette.oled) return false;
+    return true;
+  }
+
+  Widget _tabBar(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    const labels = ['Reader', 'General', 'Colors', 'Fonts'];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: .72),
+        borderRadius: Space.pill,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: InkWell(
+                  borderRadius: Space.pill,
+                  onTap: () => setState(() => _tab = i),
+                  child: AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _tab == i ? colors.surface : Colors.transparent,
+                      borderRadius: Space.pill,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      labels[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: _tab == i
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: _tab == i
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
-          const SizedBox(height: Space.lg),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _readerTab(BuildContext context) {
+    final settings = widget.settings;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return [
+      Text(
+        'Reading Presets',
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: Space.sm),
+      SizedBox(
+        height: 92,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: ReaderPreset.all.length,
+          separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+          itemBuilder: (context, i) {
+            final preset = ReaderPreset.all[i];
+            final selected = _matchesPreset(preset);
+            return SizedBox(
+              width: 176,
+              child: Material(
+                color: selected
+                    ? colors.primaryContainer.withValues(alpha: .62)
+                    : colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: Key('reader-preset-${preset.id.name}'),
+                  onTap: () => settings.applyPreset(preset),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Aa',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontFamily: preset.serif ? 'Lora' : null,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                preset.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (selected)
+                              Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: colors.primary,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          preset.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: Space.sm),
+      settings.typeControls,
+      if (widget.navigation != null) ...[
+        const SizedBox(height: Space.sm),
+        widget.navigation!(context),
+      ],
+    ];
+  }
+
+  List<Widget> _generalTab(BuildContext context) {
+    final settings = widget.settings;
+    final strings = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return [
+      Text(
+        'Translation Settings',
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: colors.primary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: Space.sm),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Bilingual Mode'),
+        subtitle: const Text('Show original and translated text together'),
+        value: settings.bilingualMode,
+        onChanged: (v) => settings.update(bilingualMode: v),
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Auto-translate next chapter'),
+        subtitle: const Text(
+          'Automatically load saved translations as you move forward',
+        ),
+        value: settings.autoTranslateNext,
+        onChanged: (v) => settings.update(autoTranslateNext: v),
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: OutlinedButton.icon(
+          onPressed: () => showTranslationSettings(context),
+          icon: const Icon(Icons.translate_rounded, size: 18),
+          label: const Text('Manage translation providers & glossary'),
+        ),
+      ),
+      const Divider(height: 28),
+      Text(
+        strings.displaySettings,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: colors.primary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: Space.xs),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.showPageNumber),
+        value: settings.showPageNumber,
+        onChanged: (v) => settings.update(showPageNumber: v),
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.showCurrentTime),
+        value: settings.showCurrentTime,
+        onChanged: (v) => settings.update(showCurrentTime: v),
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: Text(strings.keepScreenOn),
+        value: settings.keepScreenOn,
+        onChanged: (v) => settings.update(keepScreenOn: v),
+      ),
+    ];
+  }
+
+  List<Widget> _colorsTab(BuildContext context) {
+    final settings = widget.settings;
+    final theme = Theme.of(context);
+    return [
+      ReaderAppearanceControls(settings: settings),
+      const Divider(height: 28),
+      Text(context.l10n.theme, style: theme.textTheme.titleSmall),
+      const SizedBox(height: Space.sm),
+      AppearanceChoices(
+        value: settings.palette,
+        onChanged: (v) => settings.update(palette: v),
+      ),
+    ];
+  }
+
+  List<Widget> _fontsTab(BuildContext context) {
+    final settings = widget.settings;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final query = _fontSearch.text.trim().toLowerCase();
+    final builtins = [
+      (name: 'Lora', family: 'Lora', serif: true),
+      (name: 'Roboto', family: 'Roboto', serif: false),
+    ];
+    final filteredBuiltins = [
+      for (final f in builtins)
+        if (query.isEmpty || f.name.toLowerCase().contains(query)) f,
+    ];
+    final activeCustom = settings.fonts?.active;
+    return [
+      TextField(
+        controller: _fontSearch,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search_rounded),
+          hintText: 'Search fonts…',
+          isDense: true,
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: Space.md),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Popular Fonts',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Text(
+            '${filteredBuiltins.length}',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.primary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
-      );
-    },
+      ),
+      const SizedBox(height: Space.sm),
+      for (final font in filteredBuiltins)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Material(
+            color: activeCustom == null && settings.serif == font.serif
+                ? colors.primaryContainer.withValues(alpha: .55)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              title: Text(
+                font.name,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontFamily: font.family,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                'The quick brown fox jumps over the lazy dog',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: font.family,
+                ),
+              ),
+              trailing: activeCustom == null && settings.serif == font.serif
+                  ? Icon(Icons.check_rounded, color: colors.primary)
+                  : null,
+              onTap: () async {
+                if (activeCustom != null) {
+                  await settings.fonts?.remove();
+                }
+                await settings.update(serif: font.serif);
+              },
+            ),
+          ),
+        ),
+      if (settings.fonts case final fonts?) ...[
+        const Divider(height: 24),
+        ReaderFontChoice(fonts: fonts),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.settings,
+    builder: (context, _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.page,
+            Space.sm,
+            Space.page,
+            Space.md,
+          ),
+          child: _tabBar(context),
+        ),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(
+              Space.page,
+              0,
+              Space.page,
+              Space.xl,
+            ),
+            children: [
+              ...switch (_tab) {
+                0 => _readerTab(context),
+                1 => _generalTab(context),
+                2 => _colorsTab(context),
+                _ => _fontsTab(context),
+              },
+              const SizedBox(height: Space.lg),
+              FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }
 

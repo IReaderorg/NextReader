@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../../design/command_palette.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
@@ -183,6 +184,12 @@ class MorePage extends StatelessWidget {
                             builder: (_) => DiagnosticsPage(library: library),
                           ),
                         ),
+                      ),
+                      ActionTile(
+                        icon: Icons.keyboard_rounded,
+                        title: 'Keyboard shortcuts',
+                        subtitle: 'Ctrl+K command palette · Ctrl+1..5 tabs',
+                        onTap: () => showKeyboardShortcutsDialog(context),
                       ),
                       ActionTile(
                         icon: Icons.help_outline_rounded,

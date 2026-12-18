@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,7 +8,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
 import 'features/downloads/download_services.dart';
+import 'features/downloads/presentation/downloads_page.dart';
+import 'features/downloads/presentation/storage_cleanup_page.dart';
+import 'features/preferences/settings_page.dart';
+import 'features/speech/presentation/audio_studio_page.dart';
+import 'features/translation/translation.dart';
 import 'design/chapter_body.dart';
+import 'design/command_palette.dart';
 import 'design/controls.dart';
 import 'design/theme.dart';
 import 'design/navigation.dart';
@@ -309,60 +316,210 @@ class _HomeState extends State<_Home> {
     );
   }
 
+  Future<void> _openCommandPalette() async {
+    final books = await shelf.catchError((_) => const <Book>[]);
+    if (!mounted) return;
+    final actions = <CommandAction>[
+      CommandAction(
+        title: 'Library',
+        icon: Icons.menu_book_rounded,
+        shortcut: 'Ctrl+1',
+        category: 'Navigate',
+        onSelected: () => _select(ReaderTab.library),
+      ),
+      CommandAction(
+        title: 'Updates',
+        icon: Icons.notifications_outlined,
+        shortcut: 'Ctrl+2',
+        category: 'Navigate',
+        onSelected: () => _select(ReaderTab.updates),
+      ),
+      CommandAction(
+        title: 'History',
+        icon: Icons.history_rounded,
+        shortcut: 'Ctrl+3',
+        category: 'Navigate',
+        onSelected: () => _select(ReaderTab.history),
+      ),
+      CommandAction(
+        title: 'Sources',
+        icon: Icons.explore_outlined,
+        shortcut: 'Ctrl+4',
+        category: 'Navigate',
+        onSelected: () => _select(ReaderTab.sources),
+      ),
+      CommandAction(
+        title: 'More',
+        icon: Icons.more_horiz_rounded,
+        shortcut: 'Ctrl+5',
+        category: 'Navigate',
+        onSelected: () => _select(ReaderTab.more),
+      ),
+      CommandAction(
+        title: 'Settings',
+        icon: Icons.settings_outlined,
+        category: 'Tools',
+        onSelected: () => showSettings(
+          context,
+          settings: widget.settings,
+          library: widget.library,
+          onChanged: _refresh,
+        ),
+      ),
+      CommandAction(
+        title: 'Audio Studio',
+        subtitle: 'Piper, Kokoro / OpenAI, Coqui & Gradio TTS',
+        icon: Icons.graphic_eq_rounded,
+        category: 'Tools',
+        onSelected: () => showAudioStudio(context),
+      ),
+      CommandAction(
+        title: 'Storage & cleanup',
+        subtitle: 'Inspect offline chapters and clean read downloads',
+        icon: Icons.cleaning_services_outlined,
+        category: 'Tools',
+        onSelected: () => showStorageCleanup(context),
+      ),
+      CommandAction(
+        title: 'Downloads',
+        icon: Icons.download_outlined,
+        category: 'Tools',
+        onSelected: () => showDownloads(context),
+      ),
+      CommandAction(
+        title: 'Text & translation',
+        icon: Icons.translate_rounded,
+        category: 'Tools',
+        onSelected: () => showTranslationSettings(context),
+      ),
+      CommandAction(
+        title: 'Repositories',
+        icon: Icons.dns_outlined,
+        category: 'Tools',
+        onSelected: () => showRepositories(context),
+      ),
+      CommandAction(
+        title: 'Keyboard shortcuts',
+        icon: Icons.keyboard_rounded,
+        shortcut: 'Ctrl+/',
+        category: 'Help',
+        onSelected: () => showKeyboardShortcutsDialog(context),
+      ),
+      CommandAction(
+        title: 'Switch theme: Warm Gold',
+        icon: Icons.palette_outlined,
+        category: 'Theme',
+        onSelected: () => widget.settings.update(palette: Palette.gold),
+      ),
+      CommandAction(
+        title: 'Switch theme: E-Ink',
+        icon: Icons.contrast_rounded,
+        category: 'Theme',
+        onSelected: () => widget.settings.update(palette: Palette.ink),
+      ),
+      CommandAction(
+        title: 'Switch theme: Dark',
+        icon: Icons.dark_mode_outlined,
+        category: 'Theme',
+        onSelected: () => widget.settings.update(palette: Palette.night),
+      ),
+      for (final book in books)
+        CommandAction(
+          title: book.title,
+          subtitle: book.author.isEmpty
+              ? '${book.count} chapters'
+              : book.author,
+          icon: Icons.auto_stories_outlined,
+          category: 'Book',
+          onSelected: () => _open(book),
+        ),
+    ];
+    await showCommandPalette(context, actions: actions);
+  }
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);
     final floatingNav = !wide && !selecting;
-    return Scaffold(
-      extendBody: floatingNav,
-      body: SafeArea(
-        bottom: !floatingNav,
-        child: Row(
-          children: [
-            if (wide && !selecting) ...[
-              ReaderNavigation(selected: tab, onSelect: _select, rail: true),
-              const VerticalDivider(width: 1),
-            ],
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: Space.maxWidth),
-                  child: Column(
-                    children: [
-                      if (importing) const LinearProgressIndicator(),
-                      if (updating)
-                        Padding(
-                          padding: Space.gutter,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: LinearProgressIndicator(
-                                  value: updateProgress,
-                                ),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _openCommandPalette,
+        const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
+            showKeyboardShortcutsDialog(context),
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
+            _select(ReaderTab.library),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
+            _select(ReaderTab.updates),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
+            _select(ReaderTab.history),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
+            _select(ReaderTab.sources),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () =>
+            _select(ReaderTab.more),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          extendBody: floatingNav,
+          body: SafeArea(
+            bottom: !floatingNav,
+            child: Row(
+              children: [
+                if (wide && !selecting) ...[
+                  ReaderNavigation(
+                    selected: tab,
+                    onSelect: _select,
+                    rail: true,
+                  ),
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: Space.maxWidth,
+                      ),
+                      child: Column(
+                        children: [
+                          if (importing) const LinearProgressIndicator(),
+                          if (updating)
+                            Padding(
+                              padding: Space.gutter,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: LinearProgressIndicator(
+                                      value: updateProgress,
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _stopUpdate
+                                        ? null
+                                        : () => setState(
+                                            () => _stopUpdate = true,
+                                          ),
+                                    child: const Text('Stop update'),
+                                  ),
+                                ],
                               ),
-                              TextButton(
-                                onPressed: _stopUpdate
-                                    ? null
-                                    : () => setState(() => _stopUpdate = true),
-                                child: const Text('Stop update'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      Expanded(child: _body()),
-                    ],
+                            ),
+                          Expanded(child: _body()),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
+          bottomNavigationBar: wide || selecting
+              ? null
+              : ReaderNavigation(selected: tab, onSelect: _select),
         ),
       ),
-      bottomNavigationBar: wide || selecting
-          ? null
-          : ReaderNavigation(selected: tab, onSelect: _select),
     );
   }
 }
