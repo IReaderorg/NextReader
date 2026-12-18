@@ -12,6 +12,8 @@ import 'domain/registry.dart';
 import 'domain/source.dart';
 import 'domain/wasm_backend.dart';
 
+export 'data/source_pins_store.dart' show SourcePinsStore, sourcePins;
+
 final SourceCovers sourceCovers = SourceCovers(
   (source, uri) => wasmBackend.fetchCover(source, uri),
 );

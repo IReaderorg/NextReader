@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,7 +22,11 @@ import 'features/library/presentation/book_page.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
 import 'features/sources/webview_challenge.dart';
+import 'features/sources/presentation/add_source_page.dart';
+import 'features/sources/presentation/available_sources_view.dart';
 import 'features/sources/presentation/sources_page.dart';
+import 'features/sources/repositories.dart';
+import 'features/sources/source_services.dart';
 import 'features/statistics/domain/statistics.dart';
 import 'features/statistics/reading_activity.dart';
 import 'settings.dart';
@@ -361,8 +367,8 @@ class _HomeState extends State<_Home> {
   }
 }
 
-/// IReader-style segmented Sources / Extensions hub with pill toggle and
-/// top-right Search, Refresh, and Repositories actions.
+/// IReader-style segmented Installed / Available Sources hub with pill toggle,
+/// count badges, and top-right Search, Refresh, and More actions.
 class _SourcesHub extends StatefulWidget {
   const _SourcesHub({required this.onSave});
   final SaveSelection onSave;
@@ -373,6 +379,45 @@ class _SourcesHub extends StatefulWidget {
 
 class _SourcesHubState extends State<_SourcesHub> {
   int _tab = 0;
+  bool _searching = false;
+  final _search = TextEditingController();
+  int _refreshTick = 0;
+  int? _availableCount;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      sourceRegistry.load().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openAddSource() async {
+    final ok = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
+    if (mounted && ok == true) {
+      notify(context, 'Source installed');
+      setState(() => _refreshTick++);
+    }
+  }
+
+  Future<void> _openRepositories() async {
+    await showRepositories(context);
+    if (mounted) setState(() => _refreshTick++);
+  }
+
+  void _refresh() {
+    unawaited(sourceRegistry.reload());
+    setState(() => _refreshTick++);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +425,7 @@ class _SourcesHubState extends State<_SourcesHub> {
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
 
-    Widget segment(int index, String label) {
+    Widget segment(int index, String label, int? count) {
       final active = _tab == index;
       return Expanded(
         child: InkWell(
@@ -405,55 +450,158 @@ class _SourcesHubState extends State<_SourcesHub> {
                   : null,
             ),
             alignment: Alignment.center,
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                color: active ? colors.primary : colors.onSurfaceVariant,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      color: active ? colors.primary : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (count != null) ...[
+                  const SizedBox(width: 6),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: active
+                          ? colors.primary.withValues(alpha: .16)
+                          : colors.onSurfaceVariant.withValues(alpha: .14),
+                      borderRadius: Space.pill,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 1,
+                      ),
+                      child: Text(
+                        '$count',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: active
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
       );
     }
 
-    return Column(
-      children: [
-        HomeToolbar(strings.sources),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest.withValues(alpha: .72),
-              borderRadius: Space.pill,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Row(
-                children: [
-                  segment(0, strings.sources),
-                  segment(1, strings.extensions),
+    return StreamBuilder<void>(
+      stream: sourceRegistry.changes,
+      builder: (context, _) {
+        final installedCount = sourceRegistry.entries
+            .where((e) => e.enabled)
+            .length;
+        return Column(
+          children: [
+            if (_searching)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: TextField(
+                  controller: _search,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: _tab == 0
+                        ? 'Search installed sources'
+                        : 'Search available sources',
+                    suffixIcon: IconButton(
+                      tooltip: 'Close search',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _searching = false);
+                      },
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              )
+            else
+              HomeToolbar(
+                strings.sources,
+                actions: [
+                  IconButton(
+                    tooltip: 'Search sources',
+                    icon: const Icon(Icons.search_rounded),
+                    onPressed: () => setState(() => _searching = true),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh sources',
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: _refresh,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'More source options',
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onSelected: (value) {
+                      if (value == 'repos') unawaited(_openRepositories());
+                      if (value == 'add') unawaited(_openAddSource());
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'repos',
+                        child: Text('Repositories'),
+                      ),
+                      PopupMenuItem(
+                        value: 'add',
+                        child: Text('Add source / .wasm file'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: _tab == 0
-              ? SourcesPage(
-                  key: const ValueKey('sources-discover'),
-                  discover: true,
-                  onSave: widget.onSave,
-                )
-              : SourcesPage(
-                  key: const ValueKey('sources-extensions'),
-                  discover: false,
-                  onSave: widget.onSave,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(alpha: .72),
+                  borderRadius: Space.pill,
                 ),
-        ),
-      ],
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    children: [
+                      segment(0, 'Installed', installedCount),
+                      segment(1, 'Available', _availableCount),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _tab == 0
+                  ? SourcesPage(
+                      key: const ValueKey('sources-discover'),
+                      discover: true,
+                      searchQuery: _search.text,
+                      onSave: widget.onSave,
+                    )
+                  : AvailableSourcesView(
+                      key: const ValueKey('sources-available'),
+                      searchQuery: _search.text,
+                      refreshSignal: _refreshTick,
+                      onCountChanged: (n) {
+                        if (mounted && _availableCount != n) {
+                          setState(() => _availableCount = n);
+                        }
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

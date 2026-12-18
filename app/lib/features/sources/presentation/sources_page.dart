@@ -13,21 +13,52 @@ import 'shared.dart';
 import 'source_settings_page.dart';
 
 class SourcesPage extends StatefulWidget {
-  const SourcesPage({super.key, required this.discover, required this.onSave});
+  const SourcesPage({
+    super.key,
+    required this.discover,
+    required this.onSave,
+    this.searchQuery = '',
+    this.pinsStore,
+    this.registry,
+  });
   final bool discover;
   final SaveSelection onSave;
+  final String searchQuery;
+  final SourcePinsStore? pinsStore;
+  final SourceRegistry? registry;
 
   @override
   State<SourcesPage> createState() => _SourcesPageState();
 }
 
 class _SourcesPageState extends State<SourcesPage> {
-  static final _pinned = <String>{};
+  late final SourcePinsStore _pinsStore = widget.pinsStore ?? sourcePins;
+  late final SourceRegistry _registry = widget.registry ?? sourceRegistry;
+  Set<String> _pinned = <String>{};
+  String? _lastUsed;
   late Future<void> _loading = _init();
 
   Future<void> _init() async {
-    await sourceRegistry.load();
-    await syncInstalledRepositories();
+    await _registry.load();
+    if (widget.registry == null) {
+      await syncInstalledRepositories();
+    }
+    final pinned = await _pinsStore.loadPinned();
+    final lastUsed = await _pinsStore.loadLastUsed();
+    if (mounted) {
+      setState(() {
+        _pinned = pinned;
+        _lastUsed = lastUsed;
+      });
+    } else {
+      _pinned = pinned;
+      _lastUsed = lastUsed;
+    }
+  }
+
+  Future<void> _togglePin(String sourceId) async {
+    final next = await _pinsStore.togglePin(sourceId);
+    if (mounted) setState(() => _pinned = next);
   }
 
   static String _languageLabel(String code) => switch (code.toLowerCase()) {
@@ -57,6 +88,11 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   void _open(List<Source> sources) {
+    if (sources.length == 1) {
+      final id = sources.first.id;
+      setState(() => _lastUsed = id);
+      _pinsStore.recordLastUsed(id);
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => BrowsePage(sources: sources, onSave: widget.onSave),
@@ -77,7 +113,7 @@ class _SourcesPageState extends State<SourcesPage> {
     final action = await sheet<String>(
       context,
       sourceAccess(
-        sourceRegistry,
+        _registry,
         source.adult,
         (dialog) => SingleChildScrollView(
           child: Column(
@@ -154,7 +190,7 @@ class _SourcesPageState extends State<SourcesPage> {
           ],
         ),
       );
-      if (accepted == true) await _apply(sourceRegistry.remove(source.id));
+      if (accepted == true) await _apply(_registry.remove(source.id));
     }
   }
 
@@ -175,7 +211,7 @@ class _SourcesPageState extends State<SourcesPage> {
           return const LinearProgressIndicator();
         }
         return StreamBuilder<void>(
-          stream: sourceRegistry.changes,
+          stream: _registry.changes,
           builder: (context, _) => _content(context),
         );
       },
@@ -185,11 +221,20 @@ class _SourcesPageState extends State<SourcesPage> {
   Widget _content(BuildContext context) {
     final theme = Theme.of(context);
     final discover = widget.discover;
-    final entries = sourceRegistry.entries
+    final query = widget.searchQuery.trim().toLowerCase();
+    final allEntries = _registry.entries
         .where((item) => !discover || item.enabled)
         .toList();
+    final entries = [
+      for (final item in allEntries)
+        if (query.isEmpty ||
+            item.source.name.toLowerCase().contains(query) ||
+            item.source.language.toLowerCase().contains(query) ||
+            item.source.base.host.toLowerCase().contains(query))
+          item,
+    ];
     final searchable = [
-      for (final e in entries)
+      for (final e in allEntries)
         if (e.source.canSearch) e.source,
     ];
     final addSource = FilledButton.icon(
@@ -203,7 +248,7 @@ class _SourcesPageState extends State<SourcesPage> {
       alignment: WrapAlignment.center,
       children: [
         addSource,
-        if (sourceRegistry.showAdult) const AdultAccessButton(),
+        if (_registry.showAdult) const AdultAccessButton(),
         if (!discover)
           OutlinedButton.icon(
             icon: const Icon(Icons.dns_outlined),
@@ -212,8 +257,8 @@ class _SourcesPageState extends State<SourcesPage> {
           ),
       ],
     );
-    if (entries.isEmpty) {
-      final disabled = discover && sourceRegistry.entries.isNotEmpty;
+    if (allEntries.isEmpty) {
+      final disabled = discover && _registry.entries.isNotEmpty;
       return EmptyPanel(
         title: disabled
             ? 'Sources are paused'
@@ -226,6 +271,12 @@ class _SourcesPageState extends State<SourcesPage> {
       );
     }
     final colors = theme.colorScheme;
+    final lastUsedEntry = _lastUsed == null
+        ? null
+        : entries
+              .where((e) => e.source.id == _lastUsed)
+              .cast<InstalledSource?>()
+              .firstOrNull;
     final pinnedEntries = [
       for (final e in entries)
         if (_pinned.contains(e.source.id)) e,
@@ -352,14 +403,12 @@ class _SourcesPageState extends State<SourcesPage> {
                   isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                   color: isPinned ? colors.primary : colors.onSurfaceVariant,
                 ),
-                onPressed: () => setState(() {
-                  if (!_pinned.remove(source.id)) _pinned.add(source.id);
-                }),
+                onPressed: () => _togglePin(source.id),
               )
             : Switch(
                 value: item.enabled,
                 onChanged: (value) =>
-                    _apply(sourceRegistry.enable(source.id, value)),
+                    _apply(_registry.enable(source.id, value)),
               ),
         onTap: () => discover ? _open([source]) : _manage(item),
         onLongPress: () => _manage(item),
@@ -375,7 +424,7 @@ class _SourcesPageState extends State<SourcesPage> {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (sourceRegistry.showAdult) const AdultAccessButton(),
+                    if (_registry.showAdult) const AdultAccessButton(),
                     if (searchable.length > 1)
                       OutlinedButton.icon(
                         onPressed: () => _open(searchable),
@@ -386,6 +435,32 @@ class _SourcesPageState extends State<SourcesPage> {
                 )
               : Align(alignment: AlignmentDirectional.centerStart, child: add),
         ),
+        if (entries.isEmpty && query.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.xl),
+            child: Center(
+              child: Text(
+                'No sources match “$query”.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        if (discover && lastUsedEntry != null) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+            child: Text(
+              'Last Used',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          sourceRow(lastUsedEntry),
+          const SizedBox(height: Space.sm),
+        ],
         if (discover && pinnedEntries.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),

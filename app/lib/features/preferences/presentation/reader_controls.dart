@@ -13,6 +13,13 @@ String paletteLabel(BuildContext context, Palette choice) => switch (choice) {
   Palette.night => context.l10n.dark,
   Palette.oled => 'OLED',
   Palette.ink => 'E-Ink',
+  Palette.gold => 'Warm Gold',
+  Palette.goldDark => 'Gold Dark',
+  Palette.sepia => 'Sepia',
+  Palette.midnight => 'Midnight Dusk',
+  Palette.greenApple => 'Green Apple',
+  Palette.strawberry => 'Strawberry',
+  Palette.tako => 'Tako',
 };
 
 Future<void> savePreference(
@@ -38,20 +45,49 @@ class AppearanceChoices extends StatelessWidget {
   final Future<void> Function(Palette) onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: Space.sm,
-    runSpacing: Space.xs,
-    children: [
-      for (final choice in Palette.values)
-        ChoiceChip(
-          label: Text(paletteLabel(context, choice)),
-          selected: choice == value,
-          onSelected: (selected) {
-            if (selected) savePreference(context, () => onChanged(choice));
-          },
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final platform = MediaQuery.platformBrightnessOf(context);
+    final outline = Theme.of(context).colorScheme.outlineVariant;
+    return Wrap(
+      spacing: Space.sm,
+      runSpacing: Space.sm,
+      children: [
+        for (final choice in Palette.values)
+          Builder(
+            builder: (context) {
+              final swatch = ReaderDesign.swatch(choice, platform);
+              return ChoiceChip(
+                avatar: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: swatch.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: outline),
+                  ),
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: swatch.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                label: Text(paletteLabel(context, choice)),
+                selected: choice == value,
+                onSelected: (selected) {
+                  if (selected) {
+                    savePreference(context, () => onChanged(choice));
+                  }
+                },
+              );
+            },
+          ),
+      ],
+    );
+  }
 }
 
 /// The reader's quick sheet and the full preferences route use the same
