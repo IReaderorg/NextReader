@@ -6,6 +6,7 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
+import '../../tracking/tracking.dart';
 import '../storage_scope.dart';
 
 Future<void> showSyncAndBackupConfig(
@@ -24,18 +25,21 @@ Future<void> showSyncAndBackupConfig(
   ),
 );
 
-/// Unified Sync, Supabase Cloud Backup, Automatic Local Backup, and WiFi Sync
-/// configuration screen modeled after IReader's Settings layout.
+/// Unified Sync, Supabase Cloud Backup & Remote Sync Queue, Conflict
+/// Resolution, Cloud OAuth (Google Drive & Trackers), Trusted Devices,
+/// Automatic Local Backup, and WiFi Sync configuration screen.
 class SyncAndBackupPage extends StatefulWidget {
   const SyncAndBackupPage({
     super.key,
     this.store,
+    this.cloudStore,
     this.library,
     this.onChanged,
     this.focusWifi = false,
   });
 
   final SyncConfigStore? store;
+  final CloudSyncStore? cloudStore;
   final LibraryRepository? library;
   final VoidCallback? onChanged;
   final bool focusWifi;
@@ -46,12 +50,16 @@ class SyncAndBackupPage extends StatefulWidget {
 
 class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   late final SyncConfigStore _store = widget.store ?? syncConfigStore;
+  late final CloudSyncStore _cloud = widget.cloudStore ?? cloudSyncStore;
   final _supabaseUrl = TextEditingController();
   final _supabaseKey = TextEditingController();
   final _wifiPort = TextEditingController();
+  final _googleClientId = TextEditingController();
 
   SyncConfig _config = const SyncConfig();
+  CloudSyncState _cloudState = const CloudSyncState();
   bool _loading = true;
+  bool _syncing = false;
   bool _obscureKey = true;
   String? _error;
 
@@ -66,17 +74,21 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     _supabaseUrl.dispose();
     _supabaseKey.dispose();
     _wifiPort.dispose();
+    _googleClientId.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     final loaded = await _store.load();
+    final cloud = await _cloud.load();
     if (!mounted) return;
     _supabaseUrl.text = loaded.supabaseUrl;
     _supabaseKey.text = loaded.supabaseAnonKey;
     _wifiPort.text = '${loaded.wifiSyncPort}';
+    _googleClientId.text = cloud.oauth.googleClientId;
     setState(() {
       _config = loaded;
+      _cloudState = cloud;
       _loading = false;
     });
   }
@@ -127,6 +139,223 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     final cmd = './tool/dev.ps1 serve -Bind 0.0.0.0:${_config.wifiSyncPort}';
     await Clipboard.setData(ClipboardData(text: cmd));
     if (mounted) notify(context, 'WiFi LAN server command copied.');
+  }
+
+  Future<void> _queueLibrarySnapshot() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final count = widget.library != null
+        ? (await widget.library!.books()).length
+        : 0;
+    final next = await _cloud.enqueue(
+      SyncQueueItem(
+        id: 'sync-$now',
+        entityType: 'library_snapshot',
+        entityId: 'library',
+        summary: '$count books & reading progress snapshot',
+        updatedAtMs: now,
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _cloudState = next);
+    notify(context, 'Queued library snapshot for remote sync.');
+  }
+
+  Future<void> _runSyncNow() async {
+    if (_syncing) return;
+    setState(() {
+      _syncing = true;
+      _error = null;
+    });
+    try {
+      final next = await _cloud.runSupabaseSync(
+        supabaseUrl: _config.supabaseUrl,
+        supabaseAnonKey: _config.supabaseAnonKey,
+      );
+      if (!mounted) return;
+      setState(() => _cloudState = next);
+      notify(context, next.lastResultMessage);
+    } catch (err) {
+      if (mounted) {
+        setState(
+          () => _error = err is FormatException
+              ? err.message
+              : 'Could not reach Supabase sync endpoint.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _setConflictStrategy(ConflictStrategy strategy) async {
+    final next = await _cloud.setConflictStrategy(strategy);
+    if (mounted) setState(() => _cloudState = next);
+  }
+
+  Future<void> _resolveConflict(SyncConflict conflict, String choice) async {
+    final next = await _cloud.resolveConflict(conflict.id, choice);
+    if (!mounted) return;
+    setState(() => _cloudState = next);
+    notify(context, 'Conflict resolved ($choice).');
+  }
+
+  Future<void> _saveGoogleClientId() async {
+    final next = await _cloud.saveGoogleOAuthConfig(
+      clientId: _googleClientId.text,
+    );
+    if (!mounted) return;
+    setState(() => _cloudState = next);
+    notify(context, 'Google Drive OAuth Client ID saved.');
+  }
+
+  Future<void> _startGoogleOAuth() async {
+    try {
+      final saved = await _cloud.saveGoogleOAuthConfig(
+        clientId: _googleClientId.text,
+      );
+      if (saved.oauth.googleClientId.isEmpty) {
+        if (mounted) {
+          setState(
+            () => _error = 'Enter your Google OAuth Client ID before starting authorization.',
+          );
+        }
+        return;
+      }
+      final next = await _cloud.beginGoogleOAuth();
+      final authUri = next.oauth.buildGoogleDriveAuthUri();
+      if (!mounted) return;
+      setState(() {
+        _cloudState = next;
+        _error = null;
+      });
+      if (authUri != null) {
+        await Clipboard.setData(ClipboardData(text: authUri.toString()));
+        if (mounted) {
+          notify(
+            context,
+            'Google OAuth URL copied. Open in browser and paste the nextreader://oauth/callback redirect.',
+          );
+        }
+      }
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    }
+  }
+
+  Future<void> _verifyOAuthCallbackDialog() async {
+    final ctrl = TextEditingController();
+    try {
+      final submitted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Verify OAuth callback'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Paste the redirected nextreader://oauth/callback?code=...&state=... URI to verify the CSRF state token and connect.',
+              ),
+              const SizedBox(height: Space.md),
+              TextField(
+                key: const ValueKey('oauth-callback-input'),
+                controller: ctrl,
+                decoration: const InputDecoration(
+                  labelText: 'Callback URI',
+                  hintText: 'nextreader://oauth/callback?code=...&state=...',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Verify'),
+            ),
+          ],
+        ),
+      );
+      if (submitted != true || !mounted) return;
+      final next = await _cloud.completeOAuthCallback(ctrl.text);
+      if (!mounted) return;
+      setState(() {
+        _cloudState = next;
+        _error = null;
+      });
+      notify(context, 'Google Drive OAuth callback verified.');
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } finally {
+      ctrl.dispose();
+    }
+  }
+
+  Future<void> _registerCompanionDevice() async {
+    final nameCtrl = TextEditingController();
+    final platformCtrl = TextEditingController(text: 'Android Phone');
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Register trusted device'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const ValueKey('device-name-input'),
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Device name'),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: platformCtrl,
+                decoration: const InputDecoration(labelText: 'Platform'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Add device'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final next = await _cloud.registerDevice(
+        name: nameCtrl.text,
+        platform: platformCtrl.text,
+      );
+      if (!mounted) return;
+      setState(() => _cloudState = next);
+      notify(context, 'Trusted device registered.');
+    } on FormatException catch (err) {
+      if (mounted) notify(context, err.message);
+    } finally {
+      nameCtrl.dispose();
+      platformCtrl.dispose();
+    }
+  }
+
+  Future<void> _revokeDevice(TrustedDevice device) async {
+    try {
+      final next = await _cloud.revokeDevice(device.id);
+      if (!mounted) return;
+      setState(() => _cloudState = next);
+      notify(context, 'Revoked "${device.name}".');
+    } on FormatException catch (err) {
+      if (mounted) notify(context, err.message);
+    }
   }
 
   @override
@@ -295,6 +524,244 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             ],
                           ),
                         ),
+                      ),
+                      const SizedBox(height: Space.lg),
+                      SectionHeader(
+                        'Remote Sync Queue & Conflicts',
+                        icon: Icons.sync_problem_outlined,
+                        count: _cloudState.queue.length,
+                      ),
+                      Card(
+                        color: colors.surfaceContainerLow,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Conflict resolution policy',
+                                style: theme.textTheme.labelLarge,
+                              ),
+                              const SizedBox(height: Space.xs),
+                              Wrap(
+                                spacing: Space.xs,
+                                runSpacing: Space.xs,
+                                children: [
+                                  for (final strategy
+                                      in ConflictStrategy.values)
+                                    ChoiceChip(
+                                      label: Text(strategy.label),
+                                      selected:
+                                          _cloudState.conflictStrategy ==
+                                          strategy,
+                                      onSelected: (_) =>
+                                          _setConflictStrategy(strategy),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: Space.sm),
+                              Text(
+                                '${_cloudState.queue.length} queued · ${_cloudState.conflicts.length} conflicts'
+                                '${_cloudState.lastResultMessage.isNotEmpty ? ' · ${_cloudState.lastResultMessage}' : ''}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: Space.md),
+                              Wrap(
+                                spacing: Space.sm,
+                                runSpacing: Space.xs,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: _queueLibrarySnapshot,
+                                    icon: const Icon(
+                                      Icons.playlist_add_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Queue snapshot'),
+                                  ),
+                                  FilledButton.tonalIcon(
+                                    onPressed: _syncing ? null : _runSyncNow,
+                                    icon: const Icon(
+                                      Icons.cloud_upload_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      _syncing ? 'Syncing…' : 'Sync now',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              for (final conflict in _cloudState.conflicts) ...[
+                                const Divider(height: Space.lg),
+                                Text(
+                                  'Conflict: ${conflict.title}',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.error,
+                                  ),
+                                ),
+                                Text(
+                                  'Local: ${conflict.localSummary}\nRemote: ${conflict.remoteSummary}',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                const SizedBox(height: Space.xs),
+                                Wrap(
+                                  spacing: Space.xs,
+                                  children: [
+                                    OutlinedButton(
+                                      onPressed: () =>
+                                          _resolveConflict(conflict, 'local'),
+                                      child: const Text('Keep local'),
+                                    ),
+                                    OutlinedButton(
+                                      onPressed: () =>
+                                          _resolveConflict(conflict, 'remote'),
+                                      child: const Text('Keep remote'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: Space.lg),
+                      const SectionHeader(
+                        'Cloud OAuth (Google Drive & Trackers)',
+                        icon: Icons.vpn_key_outlined,
+                      ),
+                      Card(
+                        color: colors.surfaceContainerLow,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Redirect callback: ${CloudOAuthState.callbackUri}',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: colors.primary,
+                                ),
+                              ),
+                              const SizedBox(height: Space.xs),
+                              Text(
+                                _cloudState.oauth.googleConnected
+                                    ? 'Google Drive appDataFolder OAuth connected.'
+                                    : 'Configure your Google OAuth Client ID (zero embedded secrets) to authorize Drive backups.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: Space.md),
+                              TextField(
+                                key: const ValueKey('google-client-id'),
+                                controller: _googleClientId,
+                                decoration: const InputDecoration(
+                                  labelText: 'Google OAuth Client ID',
+                                  hintText: 'xxxx.apps.googleusercontent.com',
+                                ),
+                              ),
+                              const SizedBox(height: Space.md),
+                              Wrap(
+                                spacing: Space.sm,
+                                runSpacing: Space.xs,
+                                children: [
+                                  FilledButton.tonal(
+                                    onPressed: _saveGoogleClientId,
+                                    child: const Text('Save Client ID'),
+                                  ),
+                                  FilledButton.icon(
+                                    onPressed: _startGoogleOAuth,
+                                    icon: const Icon(
+                                      Icons.open_in_new_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Copy OAuth URL'),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: _verifyOAuthCallbackDialog,
+                                    child: const Text('Verify callback'),
+                                  ),
+                                  if (_cloudState.oauth.googleConnected)
+                                    TextButton(
+                                      onPressed: () async {
+                                        final next = await _cloud
+                                            .disconnectGoogleDrive();
+                                        if (mounted) {
+                                          setState(() => _cloudState = next);
+                                        }
+                                      },
+                                      child: const Text('Disconnect'),
+                                    ),
+                                  if (trackingSupported)
+                                    TextButton.icon(
+                                      onPressed: () =>
+                                          showTrackingSettings(context),
+                                      icon: const Icon(
+                                        Icons.sync_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Tracker OAuth'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: Space.lg),
+                      SectionHeader(
+                        'Trusted Devices',
+                        icon: Icons.devices_other_rounded,
+                        count: _cloudState.activeDeviceCount,
+                      ),
+                      SettingsGroup(
+                        children: [
+                          for (final device in _cloudState.devices)
+                            ListTile(
+                              leading: Icon(
+                                device.revoked
+                                    ? Icons.block_rounded
+                                    : device.isCurrent
+                                    ? Icons.verified_user_rounded
+                                    : Icons.devices_rounded,
+                                color: device.revoked
+                                    ? colors.error
+                                    : device.isCurrent
+                                    ? colors.primary
+                                    : null,
+                              ),
+                              title: Text(
+                                device.isCurrent
+                                    ? '${device.name} (This device)'
+                                    : device.name,
+                              ),
+                              subtitle: Text(
+                                '${device.platform} · #${device.fingerprint}'
+                                '${device.revoked ? ' · Revoked' : ' · Trusted'}',
+                              ),
+                              trailing: device.isCurrent || device.revoked
+                                  ? null
+                                  : TextButton(
+                                      onPressed: () => _revokeDevice(device),
+                                      child: const Text('Revoke'),
+                                    ),
+                            ),
+                          ActionTile(
+                            icon: Icons.add_to_home_screen_rounded,
+                            title: 'Register companion device',
+                            subtitle: 'Track and revoke authorized desktop or mobile sync devices',
+                            onTap: _registerCompanionDevice,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: Space.lg),
                       const SectionHeader('Automatic Local Backup'),

@@ -19,6 +19,7 @@ import '../domain/library.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
 import '../../downloads/presentation/downloads_page.dart';
+import '../../platform/platform_services.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/source_comparison_page.dart';
 import 'book_header.dart';
@@ -463,6 +464,13 @@ class _BookPageState extends State<BookPage> {
               'EPUB exported (${book.count} ${book.count == 1 ? 'chapter' : 'chapters'}).',
             );
           }
+        case 'new_window':
+          final opened = await multiWindowOpener.openBookWindow(
+            bookId: book.id,
+          );
+          if (mounted && !opened) {
+            notify(context, 'Could not open a new window on this platform.');
+          }
         case 'remove':
           final confirm = await showDialog<bool>(
             context: context,
@@ -625,28 +633,33 @@ class _BookPageState extends State<BookPage> {
                               tooltip: 'Book actions',
                               enabled: !busy,
                               onSelected: _action,
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(
                                   value: 'search',
                                   child: Text('Search in book'),
                                 ),
-                                PopupMenuItem(
+                                const PopupMenuItem(
                                   value: 'notes',
                                   child: Text('Notes'),
                                 ),
-                                PopupMenuItem(
+                                const PopupMenuItem(
                                   value: 'health',
                                   child: Text('Check chapter health'),
                                 ),
-                                PopupMenuItem(
+                                const PopupMenuItem(
                                   value: 'compare',
                                   child: Text('Compare sources'),
                                 ),
-                                PopupMenuItem(
+                                const PopupMenuItem(
                                   value: 'export',
                                   child: Text('Export EPUB'),
                                 ),
-                                PopupMenuItem(
+                                if (multiWindowOpener.supported)
+                                  const PopupMenuItem(
+                                    value: 'new_window',
+                                    child: Text('Open in new window'),
+                                  ),
+                                const PopupMenuItem(
                                   value: 'remove',
                                   child: Text('Remove from library'),
                                 ),

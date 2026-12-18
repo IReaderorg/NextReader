@@ -1,0 +1,271 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/platform/data/platform_services_impl.dart';
+import 'package:nextreader/features/platform/platform_services.dart';
+import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
+import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
+import 'package:nextreader/features/storage/data/sync_config_store.dart';
+import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
+import 'package:nextreader/features/storage/storage_scope.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'AppDeepLink parses nextreader:// schemes and web multi-window URIs',
+    () {
+      final book = AppDeepLink.parse('nextreader://book/42');
+      expect(book.kind, DeepLinkKind.book);
+      expect(book.bookId, 42);
+
+      final reader = AppDeepLink.parse('nextreader://reader/42/5');
+      expect(reader.kind, DeepLinkKind.reader);
+      expect(reader.bookId, 42);
+      expect(reader.chapterIndex, 5);
+
+      final oauth = AppDeepLink.parse(
+        'nextreader://oauth/callback?provider=gdrive&code=xyz&state=abc',
+      );
+      expect(oauth.kind, DeepLinkKind.oauthCallback);
+      expect(oauth.oauthProvider, 'gdrive');
+      expect(oauth.oauthCode, 'xyz');
+      expect(oauth.oauthState, 'abc');
+
+      final repoOk = AppDeepLink.parse(
+        'nextreader://source/add?repo=https://sources.example.org/index.json',
+      );
+      expect(repoOk.kind, DeepLinkKind.addRepository);
+      expect(repoOk.repoUrl?.host, 'sources.example.org');
+
+      final repoInsecure = AppDeepLink.parse(
+        'nextreader://source/add?repo=http://sources.example.org/index.json',
+      );
+      expect(repoInsecure.isValid, isFalse);
+
+      final webUri = AppDeepLink.buildWebWindowUri(
+        Uri.parse('http://127.0.0.1:18799/'),
+        bookId: 9,
+        chapter: 3,
+      );
+      final webParsed = AppDeepLink.parse(webUri.toString());
+      expect(webParsed.kind, DeepLinkKind.reader);
+      expect(webParsed.bookId, 9);
+      expect(webParsed.chapterIndex, 3);
+    },
+  );
+
+  test(
+    'PlatformAutomationSettings quiet hours and persistence work cleanly',
+    () async {
+      const settings = PlatformAutomationSettings(
+        quietHoursEnabled: true,
+        quietStartHour: 22,
+        quietEndHour: 7,
+        backgroundUpdateIntervalHours: 24,
+        openBooksInNewWindow: true,
+      );
+      expect(settings.isQuietAt(23), isTrue);
+      expect(settings.isQuietAt(3), isTrue);
+      expect(settings.isQuietAt(14), isFalse);
+
+      final store = SharedPreferencesPlatformSettingsStore();
+      await store.save(settings);
+      final reloaded = await SharedPreferencesPlatformSettingsStore().load();
+      expect(reloaded.quietHoursEnabled, isTrue);
+      expect(reloaded.backgroundUpdateIntervalHours, 24);
+      expect(reloaded.openBooksInNewWindow, isTrue);
+    },
+  );
+
+  test(
+    'Supabase sync queue pushes updates, detects conflicts, and resolves them',
+    () async {
+      final pushed = <Map<String, Object?>>[];
+      final client = MockClient((request) async {
+        expect(request.headers['apikey'], 'anon-secret');
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode([
+              {
+                'entity_type': 'book',
+                'entity_id': '2',
+                'summary': 'Remote ch 15',
+                'updated_at_ms': 9000,
+              },
+            ]),
+            200,
+          );
+        }
+        if (request.method == 'POST') {
+          pushed.add(jsonDecode(request.body) as Map<String, Object?>);
+          return http.Response('[]', 201);
+        }
+        return http.Response('Method not allowed', 405);
+      });
+
+      final store = SharedPreferencesCloudSyncStore(
+        client: client,
+        nowMs: () => 5000,
+      );
+      await store.enqueue(
+        const SyncQueueItem(
+          id: 'q1',
+          entityType: 'book',
+          entityId: '1',
+          summary: 'Local ch 4',
+          updatedAtMs: 5000,
+        ),
+      );
+      await store.enqueue(
+        const SyncQueueItem(
+          id: 'q2',
+          entityType: 'book',
+          entityId: '2',
+          summary: 'Local ch 10',
+          updatedAtMs:
+              4000, // older than remote 9000 -> conflict under mergeLatest!
+        ),
+      );
+
+      final synced = await store.runSupabaseSync(
+        supabaseUrl: 'https://demo.supabase.co',
+        supabaseAnonKey: 'anon-secret',
+      );
+      expect(pushed, hasLength(1));
+      expect(pushed.single['entity_id'], '1');
+      expect(synced.conflicts, hasLength(1));
+      expect(synced.conflicts.single.entityId, '2');
+
+      final resolved = await store.resolveConflict(
+        synced.conflicts.single.id,
+        'remote',
+      );
+      expect(resolved.conflicts, isEmpty);
+    },
+  );
+
+  test('Google Drive OAuth CSRF verification, Drive HTTP client, and Trusted Devices work', () async {
+    final store = SharedPreferencesCloudSyncStore(nowMs: () => 10000);
+    final initial = await store.load();
+    expect(initial.devices, hasLength(1));
+    expect(initial.devices.single.isCurrent, isTrue);
+
+    // Register & revoke companion device; active device cannot self-revoke.
+    final withCompanion = await store.registerDevice(
+      name: 'Pixel 9',
+      platform: 'Android',
+    );
+    expect(withCompanion.activeDeviceCount, 2);
+    await expectLater(
+      () => store.revokeDevice(initial.devices.single.id),
+      throwsA(isA<FormatException>()),
+    );
+    final revoked = await store.revokeDevice(withCompanion.devices.last.id);
+    expect(revoked.activeDeviceCount, 1);
+
+    // Google Drive OAuth CSRF state validation.
+    await store.saveGoogleOAuthConfig(
+      clientId: 'client-123.apps.googleusercontent.com',
+    );
+    final started = await store.beginGoogleOAuth();
+    final stateToken = started.oauth.pendingStateToken;
+    expect(stateToken, isNotEmpty);
+    expect(
+      started.oauth.buildGoogleDriveAuthUri()?.host,
+      'accounts.google.com',
+    );
+
+    await expectLater(
+      () => store.completeOAuthCallback(
+        'nextreader://oauth/callback?code=ok&state=wrong',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    final connected = await store.completeOAuthCallback(
+      'nextreader://oauth/callback?code=authcode&state=$stateToken',
+    );
+    expect(connected.oauth.googleConnected, isTrue);
+
+    // Google Drive appDataFolder list client.
+    final driveClient = GoogleDriveBackupClient(
+      client: MockClient((req) async {
+        expect(req.url.queryParameters['spaces'], 'appDataFolder');
+        return http.Response(
+          jsonEncode({
+            'files': [
+              {'id': 'file-1', 'name': 'NextReader-2026.nrb'},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final files = await driveClient.listAppDataBackups('token-xyz');
+    expect(files.single.name, 'NextReader-2026.nrb');
+  });
+
+  testWidgets(
+    'PlatformSettingsPage and SyncAndBackupPage render and persist new controls',
+    (tester) async {
+      final platformStore = SharedPreferencesPlatformSettingsStore();
+      AppDeepLink? received;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlatformSettingsPage(
+            store: platformStore,
+            onDeepLink: (link) => received = link,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('OS Notification Settings'), findsOneWidget);
+      expect(find.text('Background Downloads & Lifecycle'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Dispatch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dispatch'));
+      await tester.pumpAndSettle();
+      expect(received?.kind, DeepLinkKind.book);
+      expect(received?.bookId, 1);
+
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: SyncAndBackupPage(
+            store: SharedPreferencesSyncConfigStore(prefs),
+            cloudStore: SharedPreferencesCloudSyncStore(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Queue snapshot'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Queue snapshot'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Queue snapshot'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 queued'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Trusted Devices'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Trusted Devices'), findsOneWidget);
+    },
+  );
+}

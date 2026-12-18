@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
 import 'features/downloads/download_services.dart';
 import 'features/downloads/presentation/downloads_page.dart';
 import 'features/downloads/presentation/storage_cleanup_page.dart';
+import 'features/platform/platform_services.dart';
 import 'features/preferences/settings_page.dart';
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
@@ -152,11 +154,76 @@ class _Home extends StatefulWidget {
 class _HomeState extends State<_Home> {
   ReaderTab tab = ReaderTab.library;
   late Future<List<Book>> shelf = widget.library.books();
+  StreamSubscription<AppDeepLink>? _deepLinkSub;
   bool selecting = false;
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
   double? updateProgress;
+
+  @override
+  void initState() {
+    super.initState();
+    _deepLinkSub = deepLinkChannel.links.listen((link) {
+      unawaited(_handleDeepLink(link));
+    });
+    unawaited(
+      deepLinkChannel.initialLink().then((link) {
+        if (link != null && mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_handleDeepLink(link));
+          });
+        }
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_deepLinkSub?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _handleDeepLink(AppDeepLink link) async {
+    if (!mounted || !link.isValid) return;
+    switch (link.kind) {
+      case DeepLinkKind.book:
+      case DeepLinkKind.reader:
+        final books = await widget.library.books();
+        final match = books.where((b) => b.id == link.bookId).firstOrNull;
+        if (!mounted) return;
+        if (match == null) {
+          notify(
+            context,
+            'Book #${link.bookId} was not found in your library.',
+          );
+          return;
+        }
+        await _open(match, link.chapterIndex);
+      case DeepLinkKind.settings:
+        await showSettings(
+          context,
+          settings: widget.settings,
+          library: widget.library,
+          onChanged: _refresh,
+        );
+      case DeepLinkKind.community:
+        await showCommunityHubPage(context);
+      case DeepLinkKind.addRepository:
+        await showRepositories(context);
+      case DeepLinkKind.oauthCallback:
+        try {
+          await cloudSyncStore.completeOAuthCallback(link.raw);
+          if (mounted) {
+            notify(context, 'Verified OAuth callback (${link.oauthProvider}).');
+          }
+        } on FormatException catch (err) {
+          if (mounted) notify(context, err.message);
+        }
+      case DeepLinkKind.unknown:
+        break;
+    }
+  }
 
   Future<void> _checkSources() async {
     if (updating) return;

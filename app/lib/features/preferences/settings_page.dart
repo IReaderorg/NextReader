@@ -12,6 +12,7 @@ import '../downloads/presentation/downloads_page.dart';
 import '../downloads/presentation/storage_cleanup_page.dart';
 import '../library/domain/library.dart';
 import '../library/presentation/backup_page.dart';
+import '../platform/presentation/platform_settings_page.dart';
 import '../sources/presentation/sources_page.dart';
 import '../sources/repositories.dart';
 import '../speech/presentation/audio_studio_page.dart';
@@ -316,6 +317,13 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: 'App lock, incognito mode & reading privacy',
             keywords: 'lock pin biometric incognito adult 18+',
             onTap: () => showPrivacyPreferences(context, widget.settings),
+          ),
+          _SettingEntry(
+            icon: Icons.notifications_active_outlined,
+            title: 'Notifications & Platform',
+            subtitle: 'OS notifications, background scheduling, deep links & multi-window',
+            keywords: 'notifications background schedule deep links multi window biometric wifi battery',
+            onTap: () => showPlatformSettingsPage(context),
           ),
           if (activity != null)
             _SettingEntry(

@@ -48,8 +48,14 @@ internal class SpeechPlayer(
                 .build()
         }
         commands = defaults.buildUpon().apply {
-            if (playback?.canPrevious == true) add(Player.COMMAND_SEEK_TO_PREVIOUS)
-            if (playback?.canNext == true) add(Player.COMMAND_SEEK_TO_NEXT)
+            if (playback?.canPrevious == true) {
+                add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            }
+            if (playback?.canNext == true) {
+                add(Player.COMMAND_SEEK_TO_NEXT)
+                add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            }
         }.build()
         status = playback?.phase ?: "idle"
         invalidateState()
@@ -82,8 +88,10 @@ internal class SpeechPlayer(
         seekCommand: Int,
     ): ListenableFuture<*> {
         when (seekCommand) {
-            Player.COMMAND_SEEK_TO_PREVIOUS -> seek(false)
-            Player.COMMAND_SEEK_TO_NEXT -> seek(true)
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> seek(false)
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> seek(true)
         }
         return Futures.immediateVoidFuture()
     }
