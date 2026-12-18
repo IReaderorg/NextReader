@@ -123,6 +123,73 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     );
   }
 
+  Future<void> _importIReaderConfigDialog() async {
+    final ctrl = TextEditingController();
+    try {
+      final submitted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Import IReader Supabase Config'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Paste IReader JSON ({"url":"...","key":"..."}) or local.properties / config.properties lines (single or 7-project supabase.*.url / supabase.*.key).',
+              ),
+              const SizedBox(height: Space.md),
+              TextField(
+                key: const ValueKey('supabase-import-input'),
+                controller: ctrl,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Config JSON or properties',
+                  hintText: 'supabase.auth.url=https://xxx.supabase.co\nsupabase.auth.key=eyJ...',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Import'),
+            ),
+          ],
+        ),
+      );
+      if (submitted != true || !mounted) return;
+      final imported = _config.importIReaderConfig(ctrl.text);
+      if (imported == null) {
+        setState(
+          () => _error = 'Could not parse Supabase URL and anon key from the pasted config.',
+        );
+        return;
+      }
+      _supabaseUrl.text = imported.effectiveAuth.url;
+      _supabaseKey.text = imported.effectiveAuth.anonKey;
+      await _persist(
+        imported,
+        toast: imported.hasMultiProjectOverrides
+            ? 'Imported multi-project IReader Supabase configuration.'
+            : 'Imported IReader Supabase configuration.',
+      );
+    } finally {
+      ctrl.dispose();
+    }
+  }
+
+  Future<void> _exportIReaderConfig() async {
+    await Clipboard.setData(ClipboardData(text: _config.exportIReaderJson()));
+    if (mounted) {
+      notify(context, 'Copied IReader-compatible Supabase JSON config.');
+    }
+  }
+
   Future<void> _saveWifiPort() async {
     final parsed = int.tryParse(_wifiPort.text.trim());
     if (parsed == null || parsed < 1024 || parsed > 65535) {
@@ -502,19 +569,56 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                 ),
                               ),
                               const SizedBox(height: Space.md),
-                              Row(
+                              Wrap(
+                                spacing: Space.sm,
+                                runSpacing: Space.xs,
                                 children: [
                                   FilledButton(
                                     onPressed: _saveSupabase,
                                     child: const Text('Save Supabase'),
                                   ),
+                                  OutlinedButton.icon(
+                                    onPressed: _importIReaderConfigDialog,
+                                    icon: const Icon(
+                                      Icons.file_download_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Import config'),
+                                  ),
                                   if (_config.hasSupabase) ...[
-                                    const SizedBox(width: Space.sm),
+                                    OutlinedButton.icon(
+                                      onPressed: _exportIReaderConfig,
+                                      icon: const Icon(
+                                        Icons.copy_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Export JSON'),
+                                    ),
                                     TextButton(
                                       onPressed: () {
                                         _supabaseUrl.clear();
                                         _supabaseKey.clear();
-                                        _saveSupabase();
+                                        _persist(
+                                          _config.copyWith(
+                                            supabaseUrl: '',
+                                            supabaseAnonKey: '',
+                                            authUrl: '',
+                                            authKey: '',
+                                            readingUrl: '',
+                                            readingKey: '',
+                                            libraryUrl: '',
+                                            libraryKey: '',
+                                            bookReviewsUrl: '',
+                                            bookReviewsKey: '',
+                                            chapterReviewsUrl: '',
+                                            chapterReviewsKey: '',
+                                            badgesUrl: '',
+                                            badgesKey: '',
+                                            analyticsUrl: '',
+                                            analyticsKey: '',
+                                          ),
+                                          toast: 'Supabase sync cleared.',
+                                        );
                                       },
                                       child: const Text('Clear'),
                                     ),

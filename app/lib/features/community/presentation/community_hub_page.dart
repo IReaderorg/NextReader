@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
-import '../../statistics/domain/statistics.dart';
+import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 import 'developer_admin_page.dart';
 import 'feature_store_page.dart';
@@ -20,9 +20,9 @@ Future<void> showCommunityHubPage(
   ),
 );
 
-/// Unified IReader-style Community Hub linking Cloud Profiles, Leaderboards,
-/// Stories, Character Art Gallery, Feature Store, Spirit Stones & Donations,
-/// Developer Portal, and Admin & Moderation Tools.
+/// Live IReader-compatible Community Hub backed strictly by real Supabase
+/// endpoints, the official IReader GitHub plugin repository, and public
+/// Discord guild presence — zero local demo or seeded rows.
 class CommunityHubPage extends StatefulWidget {
   const CommunityHubPage({super.key, required this.repository});
 
@@ -33,7 +33,8 @@ class CommunityHubPage extends StatefulWidget {
 }
 
 class _CommunityHubPageState extends State<CommunityHubPage> {
-  CommunityState? _state;
+  CommunityHubSnapshot? _snapshot;
+  bool _loading = true;
   bool _busy = false;
 
   @override
@@ -43,8 +44,25 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   }
 
   Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
+    setState(() => _loading = true);
+    try {
+      final snap = await widget.repository.loadHubOverview();
+      if (!mounted) return;
+      setState(() {
+        _snapshot = snap;
+        _loading = false;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _snapshot = CommunityHubSnapshot(
+          supabaseConfigured: false,
+          supabaseUrl: '',
+          errorMessage: '$err',
+        );
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _open(Future<void> Function() route) async {
@@ -56,60 +74,46 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final next = await widget.repository.claimDailyCheckIn(
-        readingDay(DateTime.now()),
-      );
+      final result = await widget.repository.claimDailyCheckIn();
       if (!mounted) return;
-      setState(() => _state = next);
-      notify(context, 'Claimed +25 Spirit Stones.');
-    } on CommunityAccessException catch (err) {
+      if (result.alreadyClaimed) {
+        notify(
+          context,
+          'Already checked in today (streak: day ${result.streakDay}).',
+        );
+      } else {
+        notify(
+          context,
+          'Claimed +${result.reward} Spirit Stones (streak: day ${result.streakDay}).',
+        );
+      }
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _choosePreviewRole(CommunityRole current) async {
-    final picked = await showDialog<CommunityRole>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Switch local role (testing)'),
-        children: [
-          for (final role in CommunityRole.values)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, role),
-              child: Row(
-                children: [
-                  Icon(
-                    role == current
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 18,
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Text(role.label),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-    if (picked == null || picked == current || !mounted) return;
-    final next = await widget.repository.setRole(picked, adminOverride: true);
-    if (!mounted) return;
-    setState(() => _state = next);
-    notify(context, 'Switched local role to ${picked.label}.');
-  }
-
   @override
   Widget build(BuildContext context) {
-    final state = _state;
+    final snap = _snapshot;
+    final profile = snap?.profile;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Community Hub')),
-      body: state == null
+      appBar: AppBar(
+        title: const Text('Community Hub'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
+          ),
+        ],
+      ),
+      body: _loading && snap == null
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: Align(
@@ -126,96 +130,226 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Material(
-                          color: colors.primaryContainer.withValues(alpha: .42),
-                          borderRadius: Space.card,
-                          child: Padding(
-                            padding: const EdgeInsets.all(Space.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 26,
-                                      backgroundColor: colors.primary,
-                                      foregroundColor: colors.onPrimary,
-                                      child: Text(
-                                        state.profile.displayName
-                                            .trim()
-                                            .characters
-                                            .first
-                                            .toUpperCase(),
-                                        style: theme.textTheme.titleLarge
-                                            ?.copyWith(color: colors.onPrimary),
+                        if (snap != null && !snap.supabaseConfigured)
+                          Material(
+                            color: colors.secondaryContainer.withValues(
+                              alpha: .55,
+                            ),
+                            borderRadius: Space.card,
+                            child: Padding(
+                              padding: const EdgeInsets.all(Space.lg),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.cloud_off_rounded,
+                                        color: colors.onSecondaryContainer,
                                       ),
-                                    ),
-                                    const SizedBox(width: Space.md),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            state.profile.displayName,
-                                            style: theme.textTheme.titleMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          Text(
-                                            '${state.profile.handle} · ${state.profile.role.label} · ${state.spiritStones} Spirit Stones',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    FilledButton.tonal(
-                                      onPressed: _busy ? null : _checkIn,
-                                      child: const Text('Daily +25'),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: Space.sm),
-                                Wrap(
-                                  spacing: Space.sm,
-                                  runSpacing: Space.xs,
-                                  children: [
-                                    ActionChip(
-                                      avatar: const Icon(
-                                        Icons.person_outline_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Cloud Profile'),
-                                      onPressed: () => _open(
-                                        () => showCloudProfilePage(
-                                          context,
-                                          repository: widget.repository,
+                                      const SizedBox(width: Space.sm),
+                                      Expanded(
+                                        child: Text(
+                                          'Supabase backend not configured',
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                         ),
                                       ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: Space.xs),
+                                  Text(
+                                    'Configure your IReader-compatible Supabase project URL and anon key (or paste local.properties / JSON) to load live profiles, leaderboards, stories, character art, and badges. The Feature Store and Discord live status work immediately without Supabase.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSecondaryContainer,
                                     ),
-                                    ActionChip(
-                                      avatar: const Icon(
-                                        Icons.badge_outlined,
-                                        size: 16,
+                                  ),
+                                  const SizedBox(height: Space.md),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: FilledButton.icon(
+                                      onPressed: () => _open(
+                                        () => showSyncAndBackupConfig(context),
                                       ),
-                                      label: Text(
-                                        'Role: ${state.profile.role.label}',
+                                      icon: const Icon(Icons.tune_rounded),
+                                      label: const Text('Configure Supabase'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          Material(
+                            color: colors.primaryContainer.withValues(
+                              alpha: .42,
+                            ),
+                            borderRadius: Space.card,
+                            child: Padding(
+                              padding: const EdgeInsets.all(Space.lg),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 26,
+                                        backgroundColor: colors.primary,
+                                        foregroundColor: colors.onPrimary,
+                                        child: profile == null
+                                            ? const Icon(
+                                                Icons.person_outline_rounded,
+                                              )
+                                            : Text(
+                                                profile
+                                                    .effectiveName
+                                                    .characters
+                                                    .first
+                                                    .toUpperCase(),
+                                                style: theme
+                                                    .textTheme
+                                                    .titleLarge
+                                                    ?.copyWith(
+                                                      color: colors.onPrimary,
+                                                    ),
+                                              ),
                                       ),
-                                      onPressed: () => _choosePreviewRole(
-                                        state.profile.role,
+                                      const SizedBox(width: Space.md),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              profile?.effectiveName ??
+                                                  'Sign in to Supabase',
+                                              style: theme.textTheme.titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            Text(
+                                              profile == null
+                                                  ? (snap?.supabaseUrl ?? '')
+                                                  : 'Lv.${profile.level} ${profile.levelTitle} · ${profile.spiritStones} Spirit Stones'
+                                                        '${profile.isAdmin ? ' · Admin' : ''}',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
+                                      if (profile != null)
+                                        FilledButton.tonal(
+                                          onPressed: _busy ? null : _checkIn,
+                                          child: const Text('Check-in'),
+                                        )
+                                      else
+                                        FilledButton(
+                                          onPressed: () => _open(
+                                            () => showCloudProfilePage(
+                                              context,
+                                              repository: widget.repository,
+                                            ),
+                                          ),
+                                          child: const Text('Sign in'),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: Space.sm),
+                                  Wrap(
+                                    spacing: Space.sm,
+                                    runSpacing: Space.xs,
+                                    children: [
+                                      ActionChip(
+                                        avatar: const Icon(
+                                          Icons.person_outline_rounded,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          profile == null
+                                              ? 'Sign in / Register'
+                                              : 'Cloud Profile',
+                                        ),
+                                        onPressed: () => _open(
+                                          () => showCloudProfilePage(
+                                            context,
+                                            repository: widget.repository,
+                                          ),
+                                        ),
+                                      ),
+                                      ActionChip(
+                                        avatar: const Icon(
+                                          Icons.cloud_sync_outlined,
+                                          size: 16,
+                                        ),
+                                        label: const Text('Supabase settings'),
+                                        onPressed: () => _open(
+                                          () =>
+                                              showSyncAndBackupConfig(context),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (snap?.errorMessage != null) ...[
+                                    const SizedBox(height: Space.sm),
+                                    Text(
+                                      snap!.errorMessage!,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(color: colors.error),
                                     ),
                                   ],
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
+                        if (snap?.discordStatus != null) ...[
+                          const SizedBox(height: Space.md),
+                          Material(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: Space.card,
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: colors.tertiaryContainer,
+                                foregroundColor: colors.onTertiaryContainer,
+                                child: const Icon(Icons.forum_outlined),
+                              ),
+                              title: Text(snap!.discordStatus!.guildName),
+                              subtitle: Text(
+                                '${snap.discordStatus!.onlineCount} members online right now (live Discord widget)',
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (snap != null && snap.announcements.isNotEmpty) ...[
+                          const SizedBox(height: Space.lg),
+                          SectionHeader(
+                            'Announcements',
+                            icon: Icons.campaign_rounded,
+                            count: snap.announcements.length,
+                          ),
+                          SettingsGroup(
+                            children: [
+                              for (final item in snap.announcements)
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.notifications_active_outlined,
+                                  ),
+                                  title: Text(item.title),
+                                  subtitle: item.body.isEmpty
+                                      ? null
+                                      : Text(item.body),
+                                ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: Space.lg),
                         const SectionHeader(
                           'Community & discovery',
@@ -227,7 +361,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                               icon: Icons.leaderboard_outlined,
                               title: 'Online Leaderboards',
                               subtitle:
-                                  'Weekly, monthly & all-time reading rankings',
+                                  'Live Supabase reading & donation rankings',
                               onTap: () => _open(
                                 () => showCommunityLeaderboardPage(
                                   context,
@@ -238,8 +372,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.auto_stories_outlined,
                               title: 'Community Stories',
-                              subtitle:
-                                  '${state.stories.length} stories · read & publish original chapters',
+                              subtitle: 'Browse & publish real community_books & chapters',
                               onTap: () => _open(
                                 () => showCommunityStoriesPage(
                                   context,
@@ -250,8 +383,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.palette_outlined,
                               title: 'Character Art Gallery',
-                              subtitle:
-                                  '${state.artItems.length} artworks · browse & upload character portraits',
+                              subtitle: 'Live character_art submissions & community likes',
                               onTap: () => _open(
                                 () => showCharacterArtGalleryPage(
                                   context,
@@ -271,8 +403,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.shopping_bag_outlined,
                               title: 'Feature Store',
-                              subtitle:
-                                  'Themes, typography & audio packs · ${state.profile.entitlements.length} owned',
+                              subtitle: 'Live official IReader plugin index & Supabase badges',
                               onTap: () => _open(
                                 () => showFeatureStorePage(
                                   context,
@@ -283,8 +414,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.diamond_outlined,
                               title: 'Spirit Stones & Donations',
-                              subtitle:
-                                  '${state.spiritStones} Spirit Stones · daily rewards & supporter pledges',
+                              subtitle: profile != null
+                                  ? '${profile.spiritStones} Spirit Stones · server check-in & payment proofs'
+                                  : 'Server-backed Spirit Stones ledger & IReader donations',
                               onTap: () => _open(
                                 () => showSpiritStonesPage(
                                   context,
@@ -304,10 +436,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.code_rounded,
                               title: 'Developer Portal',
-                              subtitle:
-                                  state.profile.role.canAccessDeveloperPortal
-                                  ? 'WASM ABI v1 package validator & release queue'
-                                  : 'Restricted · requires Developer or Admin role',
+                              subtitle: profile?.hasDeveloperAccess == true
+                                  ? 'Manage developer_plugins & releases on Supabase'
+                                  : 'Restricted · requires server developer badge or admin account',
                               onTap: () => _open(
                                 () => showDeveloperPortalPage(
                                   context,
@@ -318,9 +449,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.gavel_rounded,
                               title: 'Admin & Moderation Tools',
-                              subtitle: state.profile.role.canModerateContent
-                                  ? '${state.pendingModerationCount} pending review · entitlements & audit log'
-                                  : 'Restricted · requires Moderator or Admin role',
+                              subtitle: profile?.isAdmin == true
+                                  ? 'Review payment_proofs, character_art & users'
+                                  : 'Restricted · requires Supabase is_user_admin privilege',
                               onTap: () => _open(
                                 () => showAdminToolsPage(
                                   context,

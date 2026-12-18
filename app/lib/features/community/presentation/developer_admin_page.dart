@@ -35,13 +35,16 @@ class DeveloperPortalPage extends StatefulWidget {
 }
 
 class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
-  CommunityState? _state;
-  final _pkgCtrl = TextEditingController();
+  final _pluginIdCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _versionCtrl = TextEditingController(text: '1.0.0');
-  final _shaCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
+  final _descCtrl = TextEditingController();
+
+  CloudProfile? _profile;
+  List<DeveloperPluginItem> _plugins = const [];
+  bool _loading = true;
   bool _submitting = false;
+  String? _error;
 
   @override
   void initState() {
@@ -51,41 +54,62 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
 
   @override
   void dispose() {
-    _pkgCtrl.dispose();
+    _pluginIdCtrl.dispose();
     _nameCtrl.dispose();
     _versionCtrl.dispose();
-    _shaCtrl.dispose();
-    _notesCtrl.dispose();
+    _descCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final profile = await widget.repository.getCurrentProfile(
+        forceRefresh: true,
+      );
+      List<DeveloperPluginItem> plugins = const [];
+      if (profile != null && profile.hasDeveloperAccess) {
+        try {
+          plugins = await widget.repository.fetchDeveloperPlugins();
+        } on CommunityBackendException catch (err) {
+          _error = err.message;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _plugins = plugins;
+        _loading = false;
+      });
+    } on CommunityBackendException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.message;
+        _loading = false;
+      });
+    }
   }
 
-  Future<void> _submit() async {
+  Future<void> _registerPlugin() async {
     if (_submitting) return;
     setState(() => _submitting = true);
     try {
-      final next = await widget.repository.submitDeveloperPackage(
-        packageId: _pkgCtrl.text,
-        name: _nameCtrl.text,
-        version: _versionCtrl.text,
-        abiVersion: 1,
-        sha256: _shaCtrl.text,
-        notes: _notesCtrl.text,
+      await widget.repository.registerDeveloperPlugin(
+        pluginId: _pluginIdCtrl.text,
+        pluginName: _nameCtrl.text,
+        pluginVersion: _versionCtrl.text,
+        description: _descCtrl.text,
       );
       if (!mounted) return;
-      _pkgCtrl.clear();
+      _pluginIdCtrl.clear();
       _nameCtrl.clear();
-      _shaCtrl.clear();
-      _notesCtrl.clear();
-      setState(() => _state = next);
-      notify(context, 'WASM ABI v1 submission queued for review.');
-    } on CommunityAccessException catch (err) {
-      if (mounted) notify(context, err.message);
-    } on FormatException catch (err) {
+      _descCtrl.clear();
+      notify(context, 'Plugin registered on Supabase developer_plugins.');
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -94,20 +118,34 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final profile = _profile;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Developer Portal')),
-      body: state == null
+      appBar: AppBar(
+        title: const Text('Developer Portal'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
+          ),
+        ],
+      ),
+      body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : !state.profile.role.canAccessDeveloperPortal
+          : profile == null
+          ? const EmptyPanel(
+              icon: Icons.lock_outline_rounded,
+              title: 'Sign in required',
+              message: 'Sign in with a Supabase account that has a developer badge or admin privileges.',
+            )
+          : !profile.hasDeveloperAccess
           ? EmptyPanel(
               icon: Icons.lock_outline_rounded,
-              title: 'Developer role required',
+              title: 'Developer access required',
               message:
-                  'Your current role is ${state.profile.role.label}. Developer Portal tools require the Developer or Admin role.',
+                  'Signed in as ${profile.email}. Developer Portal access is enforced by Supabase (requires an admin flag or developer/contributor badge).',
             )
           : SafeArea(
               child: Align(
@@ -118,7 +156,7 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                     padding: const EdgeInsets.all(Space.page),
                     children: [
                       const SectionHeader(
-                        'WASM ABI v1 package submission',
+                        'Register plugin on Supabase',
                         icon: Icons.code_rounded,
                       ),
                       Material(
@@ -131,10 +169,9 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                             children: [
                               TextField(
                                 key: const ValueKey('dev-package-id'),
-                                controller: _pkgCtrl,
+                                controller: _pluginIdCtrl,
                                 decoration: const InputDecoration(
-                                  labelText:
-                                      'Package ID (e.g. dev.reader.pack)',
+                                  labelText: 'Plugin ID (e.g. dev.reader.pack)',
                                 ),
                               ),
                               const SizedBox(height: Space.sm),
@@ -142,7 +179,7 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                                 key: const ValueKey('dev-package-name'),
                                 controller: _nameCtrl,
                                 decoration: const InputDecoration(
-                                  labelText: 'Package display name',
+                                  labelText: 'Plugin display name',
                                 ),
                               ),
                               const SizedBox(height: Space.sm),
@@ -155,25 +192,25 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                               ),
                               const SizedBox(height: Space.sm),
                               TextField(
-                                key: const ValueKey('dev-package-sha'),
-                                controller: _shaCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: '64-hex SHA-256 digest',
-                                ),
-                              ),
-                              const SizedBox(height: Space.sm),
-                              TextField(
-                                controller: _notesCtrl,
+                                controller: _descCtrl,
                                 maxLines: 2,
                                 decoration: const InputDecoration(
-                                  labelText: 'Release notes (optional)',
+                                  labelText: 'Description',
                                 ),
                               ),
+                              if (_error != null) ...[
+                                const SizedBox(height: Space.sm),
+                                Text(
+                                  _error!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colors.error),
+                                ),
+                              ],
                               const SizedBox(height: Space.md),
                               FilledButton.icon(
-                                onPressed: _submitting ? null : _submit,
+                                onPressed: _submitting ? null : _registerPlugin,
                                 icon: const Icon(Icons.publish_rounded),
-                                label: const Text('Submit ABI v1 release'),
+                                label: const Text('Register plugin'),
                               ),
                             ],
                           ),
@@ -181,32 +218,30 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                       ),
                       const SizedBox(height: Space.lg),
                       SectionHeader(
-                        'Package submissions',
+                        'Your developer_plugins',
                         icon: Icons.inventory_2_outlined,
-                        count: state.submissions.length,
+                        count: _plugins.length,
                       ),
                       SettingsGroup(
                         children: [
-                          if (state.submissions.isEmpty)
+                          if (_plugins.isEmpty)
                             const ListTile(
-                              title: Text('No submissions yet'),
-                              subtitle: Text(
-                                'Validate and submit a WASM ABI v1 package manifest above.',
-                              ),
+                              title: Text('No plugins registered yet'),
                             )
                           else
-                            for (final sub in state.submissions)
+                            for (final plugin in _plugins)
                               ListTile(
                                 leading: const Icon(Icons.extension_outlined),
-                                title: Text('${sub.name} · v${sub.version}'),
+                                title: Text(
+                                  '${plugin.pluginName} · v${plugin.pluginVersion}',
+                                ),
                                 subtitle: Text(
-                                  '${sub.packageId} · ABI v${sub.abiVersion} · ${sub.status.label}',
+                                  '${plugin.pluginId} · ${plugin.monetizationType}',
                                 ),
                                 trailing: Chip(
                                   visualDensity: VisualDensity.compact,
                                   label: Text(
-                                    sub.status.label,
-                                    style: theme.textTheme.labelSmall,
+                                    plugin.isPublished ? 'Published' : 'Draft',
                                   ),
                                 ),
                               ),
@@ -231,8 +266,17 @@ class AdminToolsPage extends StatefulWidget {
 }
 
 class _AdminToolsPageState extends State<AdminToolsPage> {
-  CommunityState? _state;
+  final _userSearchCtrl = TextEditingController();
+  final _annTitleCtrl = TextEditingController();
+  final _annBodyCtrl = TextEditingController();
+
+  CloudProfile? _profile;
+  List<PaymentProofItem> _pendingProofs = const [];
+  List<CharacterArtItem> _pendingArt = const [];
+  List<AdminUserItem> _users = const [];
+  bool _loading = true;
   bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -240,40 +284,146 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
     _load();
   }
 
-  Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
+  @override
+  void dispose() {
+    _userSearchCtrl.dispose();
+    _annTitleCtrl.dispose();
+    _annBodyCtrl.dispose();
+    super.dispose();
   }
 
-  Future<void> _run(Future<CommunityState> Function() op, String ok) async {
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final profile = await widget.repository.getCurrentProfile(
+        forceRefresh: true,
+      );
+      if (profile == null || !profile.isAdmin) {
+        if (!mounted) return;
+        setState(() {
+          _profile = profile;
+          _loading = false;
+        });
+        return;
+      }
+
+      List<PaymentProofItem> proofs = const [];
+      List<CharacterArtItem> art = const [];
+      List<AdminUserItem> users = const [];
+      try {
+        proofs = await widget.repository.fetchPendingPaymentProofs();
+      } catch (_) {}
+      try {
+        art = await widget.repository.fetchPendingCharacterArt();
+      } catch (_) {}
+      try {
+        users = await widget.repository.fetchAdminUsers(
+          search: _userSearchCtrl.text,
+        );
+      } catch (_) {}
+
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _pendingProofs = proofs;
+        _pendingArt = art;
+        _users = users;
+        _loading = false;
+      });
+    } on CommunityBackendException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _run(Future<void> Function() op, String ok) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final next = await op();
+      await op();
       if (!mounted) return;
-      setState(() => _state = next);
       notify(context, ok);
-    } on CommunityAccessException catch (err) {
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  Future<void> _assignBadgeDialog(AdminUserItem user) async {
+    final badgeCtrl = TextEditingController();
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            'Assign badge to ${user.username.isEmpty ? user.email : user.username}',
+          ),
+          content: TextField(
+            controller: badgeCtrl,
+            decoration: const InputDecoration(labelText: 'Badge ID'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Assign'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || badgeCtrl.text.trim().isEmpty || !mounted) {
+        return;
+      }
+      await _run(
+        () => widget.repository.adminAssignBadge(
+          userId: user.id,
+          badgeId: badgeCtrl.text.trim(),
+        ),
+        'Badge assigned via admin_assign_badge_to_user.',
+      );
+    } finally {
+      badgeCtrl.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final state = _state;
+    final profile = _profile;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin & Moderation Tools')),
-      body: state == null
+      appBar: AppBar(
+        title: const Text('Admin & Moderation Tools'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
+          ),
+        ],
+      ),
+      body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : !state.profile.role.canModerateContent
+          : _error != null
+          ? EmptyPanel(title: 'Admin tools unavailable', message: _error!)
+          : profile == null || !profile.isAdmin
           ? EmptyPanel(
               icon: Icons.admin_panel_settings_outlined,
-              title: 'Moderator or Admin role required',
-              message:
-                  'Your current role is ${state.profile.role.label}. Moderation queues and admin controls require Moderator or Admin access.',
+              title: 'Supabase Admin privilege required',
+              message: profile == null
+                  ? 'Sign in with an account where public.users.is_admin = TRUE.'
+                  : 'Signed in as ${profile.email}. Admin tools are verified server-side via Supabase is_user_admin().',
             )
           : SafeArea(
               child: Align(
@@ -284,37 +434,30 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                     padding: const EdgeInsets.all(Space.page),
                     children: [
                       SectionHeader(
-                        'Pending moderation queue',
-                        icon: Icons.gavel_rounded,
-                        count: state.pendingModerationCount,
+                        'Pending payment proofs',
+                        icon: Icons.receipt_long_outlined,
+                        count: _pendingProofs.length,
                       ),
                       SettingsGroup(
                         children: [
-                          if (state.pendingModerationCount == 0)
+                          if (_pendingProofs.isEmpty)
                             const ListTile(
-                              leading: Icon(Icons.verified_outlined),
-                              title: Text('Moderation queue is clear'),
-                              subtitle: Text(
-                                'All community stories, character art, and developer packages have been reviewed.',
-                              ),
+                              title: Text('No pending payment proofs'),
                             )
-                          else ...[
-                            for (final story in state.stories.where(
-                              (s) => s.status == ModerationStatus.pending,
-                            ))
+                          else
+                            for (final proof in _pendingProofs)
                               ListTile(
-                                leading: const Icon(
-                                  Icons.auto_stories_outlined,
+                                title: Text(
+                                  'Badge: ${proof.badgeId} · ${proof.paymentMethod}',
                                 ),
-                                title: Text('Story: ${story.title}'),
                                 subtitle: Text(
-                                  'By ${story.authorHandle} · ${story.genre}',
+                                  'Tx: ${proof.transactionId} · User: ${proof.userId}',
                                 ),
                                 trailing: Wrap(
                                   spacing: Space.xs,
                                   children: [
                                     IconButton(
-                                      tooltip: 'Approve story',
+                                      tooltip: 'Approve payment proof',
                                       icon: const Icon(
                                         Icons.check_circle_outline_rounded,
                                       ),
@@ -322,40 +465,52 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                                           ? null
                                           : () => _run(
                                               () => widget.repository
-                                                  .moderateStory(
-                                                    storyId: story.id,
-                                                    status: ModerationStatus
+                                                  .reviewPaymentProof(
+                                                    proofId: proof.id,
+                                                    decision: ModerationStatus
                                                         .approved,
                                                   ),
-                                              'Approved "${story.title}".',
+                                              'Approved proof and granted badge.',
                                             ),
                                     ),
                                     IconButton(
-                                      tooltip: 'Reject story',
+                                      tooltip: 'Reject payment proof',
                                       icon: const Icon(Icons.cancel_outlined),
                                       onPressed: _busy
                                           ? null
                                           : () => _run(
                                               () => widget.repository
-                                                  .moderateStory(
-                                                    storyId: story.id,
-                                                    status: ModerationStatus
+                                                  .reviewPaymentProof(
+                                                    proofId: proof.id,
+                                                    decision: ModerationStatus
                                                         .rejected,
                                                   ),
-                                              'Rejected "${story.title}".',
+                                              'Rejected payment proof.',
                                             ),
                                     ),
                                   ],
                                 ),
                               ),
-                            for (final art in state.artItems.where(
-                              (a) => a.status == ModerationStatus.pending,
-                            ))
+                        ],
+                      ),
+                      const SizedBox(height: Space.lg),
+                      SectionHeader(
+                        'Pending character art',
+                        icon: Icons.palette_outlined,
+                        count: _pendingArt.length,
+                      ),
+                      SettingsGroup(
+                        children: [
+                          if (_pendingArt.isEmpty)
+                            const ListTile(
+                              title: Text('No pending character art'),
+                            )
+                          else
+                            for (final art in _pendingArt)
                               ListTile(
-                                leading: const Icon(Icons.palette_outlined),
-                                title: Text('Art: ${art.characterName}'),
+                                title: Text(art.characterName),
                                 subtitle: Text(
-                                  '${art.novelTitle} · ${art.artistHandle}',
+                                  '${art.bookTitle} · ${art.submitterUsername}',
                                 ),
                                 trailing: Wrap(
                                   spacing: Space.xs,
@@ -368,10 +523,10 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                                       onPressed: _busy
                                           ? null
                                           : () => _run(
-                                              () =>
-                                                  widget.repository.moderateArt(
+                                              () => widget.repository
+                                                  .reviewCharacterArt(
                                                     artId: art.id,
-                                                    status: ModerationStatus
+                                                    decision: ModerationStatus
                                                         .approved,
                                                   ),
                                               'Approved "${art.characterName}".',
@@ -383,10 +538,10 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                                       onPressed: _busy
                                           ? null
                                           : () => _run(
-                                              () =>
-                                                  widget.repository.moderateArt(
+                                              () => widget.repository
+                                                  .reviewCharacterArt(
                                                     artId: art.id,
-                                                    status: ModerationStatus
+                                                    decision: ModerationStatus
                                                         .rejected,
                                                   ),
                                               'Rejected "${art.characterName}".',
@@ -395,115 +550,92 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                                   ],
                                 ),
                               ),
-                            for (final sub in state.submissions.where(
-                              (d) => d.status == ModerationStatus.pending,
-                            ))
-                              ListTile(
-                                leading: const Icon(Icons.extension_outlined),
-                                title: Text(
-                                  'Package: ${sub.name} v${sub.version}',
-                                ),
-                                subtitle: Text(
-                                  '${sub.packageId} · ${sub.authorHandle}',
-                                ),
-                                trailing: Wrap(
-                                  spacing: Space.xs,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Approve package',
-                                      icon: const Icon(
-                                        Icons.check_circle_outline_rounded,
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                              () => widget.repository
-                                                  .moderateSubmission(
-                                                    submissionId: sub.id,
-                                                    status: ModerationStatus
-                                                        .approved,
-                                                  ),
-                                              'Approved ${sub.name}.',
-                                            ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Reject package',
-                                      icon: const Icon(Icons.cancel_outlined),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                              () => widget.repository
-                                                  .moderateSubmission(
-                                                    submissionId: sub.id,
-                                                    status: ModerationStatus
-                                                        .rejected,
-                                                  ),
-                                              'Rejected ${sub.name}.',
-                                            ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: Space.lg),
                       const SectionHeader(
-                        'Entitlement management',
-                        icon: Icons.verified_user_outlined,
+                        'Post community announcement',
+                        icon: Icons.campaign_outlined,
                       ),
-                      SettingsGroup(
-                        children: [
-                          if (!state.profile.role.canManageRoles)
-                            const ListTile(
-                              leading: Icon(Icons.lock_outline_rounded),
-                              title: Text('Admin role required'),
-                              subtitle: Text(
-                                'Moderators can review content, but only Admins can grant or revoke entitlements.',
+                      Material(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: Space.card,
+                        child: Padding(
+                          padding: const EdgeInsets.all(Space.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                controller: _annTitleCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Announcement title',
+                                ),
                               ),
-                            )
-                          else
-                            for (final item in communityFeatureCatalog)
-                              SwitchListTile.adaptive(
-                                title: Text(item.name),
-                                subtitle: Text(item.id),
-                                value: state.profile.hasEntitlement(item.id),
-                                onChanged: _busy
+                              const SizedBox(height: Space.sm),
+                              TextField(
+                                controller: _annBodyCtrl,
+                                maxLines: 2,
+                                decoration: const InputDecoration(
+                                  labelText: 'Announcement body',
+                                ),
+                              ),
+                              const SizedBox(height: Space.md),
+                              FilledButton.tonal(
+                                onPressed: _busy
                                     ? null
-                                    : (grant) => _run(
-                                        () => widget.repository
-                                            .adminGrantEntitlement(
-                                              featureId: item.id,
-                                              grant: grant,
-                                            ),
-                                        grant
-                                            ? 'Granted ${item.name}.'
-                                            : 'Revoked ${item.name}.',
-                                      ),
+                                    : () => _run(() async {
+                                        await widget.repository
+                                            .postAnnouncement(
+                                              title: _annTitleCtrl.text,
+                                              body: _annBodyCtrl.text,
+                                            );
+                                        _annTitleCtrl.clear();
+                                        _annBodyCtrl.clear();
+                                      }, 'Announcement posted.'),
+                                child: const Text('Publish announcement'),
                               ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: Space.lg),
                       SectionHeader(
-                        'Moderation audit log',
-                        icon: Icons.history_rounded,
-                        count: state.auditLog.length,
+                        'Users directory',
+                        icon: Icons.manage_accounts_outlined,
+                        count: _users.length,
                       ),
+                      TextField(
+                        controller: _userSearchCtrl,
+                        onSubmitted: (_) => _load(),
+                        decoration: InputDecoration(
+                          hintText: 'Search users via admin_get_all_users…',
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.search_rounded),
+                            onPressed: _load,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: Space.sm),
                       SettingsGroup(
                         children: [
-                          if (state.auditLog.isEmpty)
-                            const ListTile(
-                              title: Text('No moderation actions recorded yet'),
-                            )
+                          if (_users.isEmpty)
+                            const ListTile(title: Text('No users returned'))
                           else
-                            for (final entry in state.auditLog)
+                            for (final u in _users)
                               ListTile(
-                                leading: const Icon(Icons.event_note_outlined),
                                 title: Text(
-                                  '${entry.action} · ${entry.targetLabel}',
+                                  u.username.isEmpty ? u.email : u.username,
                                 ),
                                 subtitle: Text(
-                                  'By ${entry.actorHandle} (${entry.actorRole.label})',
+                                  '${u.email}'
+                                  '${u.isAdmin ? ' · Admin' : ''}'
+                                  '${u.isSupporter ? ' · Supporter' : ''}',
+                                ),
+                                trailing: TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _assignBadgeDialog(u),
+                                  child: const Text('Assign badge'),
                                 ),
                               ),
                         ],

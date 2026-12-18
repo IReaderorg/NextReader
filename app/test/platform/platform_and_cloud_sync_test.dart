@@ -89,14 +89,16 @@ void main() {
       final pushed = <Map<String, Object?>>[];
       final client = MockClient((request) async {
         expect(request.headers['apikey'], 'anon-secret');
+        expect(request.url.path, '/rest/v1/reading_progress');
         if (request.method == 'GET') {
           return http.Response(
             jsonEncode([
               {
-                'entity_type': 'book',
-                'entity_id': '2',
-                'summary': 'Remote ch 15',
-                'updated_at_ms': 9000,
+                'user_id': 'device-current',
+                'book_id': '2',
+                'last_chapter_slug': 'Remote ch 15',
+                'last_scroll_position': 0.5,
+                'updated_at': 9000,
               },
             ]),
             200,
@@ -138,7 +140,7 @@ void main() {
         supabaseAnonKey: 'anon-secret',
       );
       expect(pushed, hasLength(1));
-      expect(pushed.single['entity_id'], '1');
+      expect(pushed.single['book_id'], '1');
       expect(synced.conflicts, hasLength(1));
       expect(synced.conflicts.single.entityId, '2');
 

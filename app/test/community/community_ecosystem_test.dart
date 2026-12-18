@@ -1,193 +1,424 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/community/community_services.dart';
-import 'package:nextreader/features/community/data/local_community_store.dart';
+import 'package:nextreader/features/community/data/supabase_community_repository.dart';
 import 'package:nextreader/features/community/presentation/community_hub_page.dart';
 import 'package:nextreader/features/community/presentation/developer_admin_page.dart';
+import 'package:nextreader/features/community/presentation/feature_store_page.dart';
+import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
+import 'package:nextreader/features/storage/data/sync_config_store.dart';
+import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
-    'Role restrictions and entitlements are strictly enforced in repository',
-    () async {
-      final store = LocalCommunityStore();
-      final initial = await store.load();
-      expect(initial.profile.role, CommunityRole.reader);
-      expect(initial.spiritStones, 200);
+    'SyncConfig parses IReader single-project JSON and 7-project properties',
+    () {
+      const base = SyncConfig();
+      final fromJson = base.importIReaderConfig(
+        '{"url":"https://single.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.realkey"}',
+      );
+      expect(fromJson, isNotNull);
+      expect(fromJson!.effectiveAuth.url, 'https://single.supabase.co');
+      expect(fromJson.effectiveAnalytics.url, 'https://single.supabase.co');
 
-      // Reader cannot submit developer packages, moderate, or manage entitlements.
-      await expectLater(
-        () => store.submitDeveloperPackage(
-          packageId: 'dev.test.pack',
-          name: 'Test Pack',
-          version: '1.0.0',
-          abiVersion: 1,
-          sha256: 'a' * 64,
-          notes: '',
-        ),
-        throwsA(isA<CommunityAccessException>()),
-      );
-      await expectLater(
-        () => store.moderateStory(
-          storyId: initial.stories.first.id,
-          status: ModerationStatus.rejected,
-        ),
-        throwsA(isA<CommunityAccessException>()),
-      );
-      await expectLater(
-        () => store.adminGrantEntitlement(
-          featureId: 'pack.amber_eink_theme',
-          grant: true,
-        ),
-        throwsA(isA<CommunityAccessException>()),
-      );
-
-      // Reader cannot unlock a Developer-only feature store item.
-      final devPack = communityFeatureCatalog.firstWhere(
-        (i) => i.id == 'pack.dev_sdk_inspector',
-      );
-      await expectLater(
-        () => store.unlockFeature(devPack),
-        throwsA(isA<CommunityAccessException>()),
-      );
-
-      // Daily check-in rewards +25 stones once per day.
-      final afterCheckIn = await store.claimDailyCheckIn(20500);
-      expect(afterCheckIn.spiritStones, 225);
-      await expectLater(
-        () => store.claimDailyCheckIn(20500),
-        throwsA(isA<CommunityAccessException>()),
-      );
-
-      // Unlocking a paid Feature Store pack deducts stones and grants entitlement.
-      final einkPack = communityFeatureCatalog.firstWhere(
-        (i) => i.id == 'pack.amber_eink_theme',
-      );
-      final afterUnlock = await store.unlockFeature(einkPack);
-      expect(afterUnlock.spiritStones, 165);
-      expect(afterUnlock.profile.hasEntitlement(einkPack.id), isTrue);
-
-      // Supporter donation deducts stones and sets supporter tier.
-      final afterDonate = await store.donateSpiritStones(
-        tierId: 'supporter.lantern',
-        badgeTitle: 'Lantern Supporter',
-        stones: 50,
-      );
-      expect(afterDonate.spiritStones, 115);
-      expect(afterDonate.profile.supporterTier, 'Lantern Supporter');
-      expect(afterDonate.totalDonatedStones, 50);
-
-      // Reader publishes a story & uploads art -> both enter pending moderation queue.
-      await store.publishStory(
-        title: 'Tide of Stars',
-        genre: 'Fantasy',
-        synopsis: 'A harbor beacon awakens.',
-        body: 'The lantern swung gently above the dark sea.',
-      );
-      final withPending = await store.submitCharacterArt(
-        characterName: 'Captain Lyra',
-        novelTitle: 'Tide of Stars',
-        styleTag: 'Painterly',
-        caption: 'Standing on the bow.',
-        accentHex: 0xFF1F4E79,
-      );
-      expect(withPending.pendingModerationCount, 2);
-
-      // Promote to Developer -> can unlock dev pack and submit ABI v1 package,
-      // still cannot moderate or grant admin entitlements.
-      await store.setRole(CommunityRole.developer, adminOverride: true);
-      await store.unlockFeature(devPack);
-      final withSub = await store.submitDeveloperPackage(
-        packageId: 'dev.reader.sample',
-        name: 'Sample Extension',
-        version: '1.0.0',
-        abiVersion: 1,
-        sha256: 'b' * 64,
-        notes: 'Initial release',
-      );
-      expect(withSub.pendingModerationCount, 3);
-      await expectLater(
-        () => store.adminGrantEntitlement(
-          featureId: 'pack.audio_studio_presets',
-          grant: true,
-        ),
-        throwsA(isA<CommunityAccessException>()),
-      );
-
-      // Promote to Moderator -> can approve pending items, still blocked from Admin grants.
-      await store.setRole(CommunityRole.moderator, adminOverride: true);
-      await store.moderateStory(
-        storyId: withPending.stories.first.id,
-        status: ModerationStatus.approved,
-      );
-      await expectLater(
-        () => store.adminGrantEntitlement(
-          featureId: 'pack.audio_studio_presets',
-          grant: true,
-        ),
-        throwsA(isA<CommunityAccessException>()),
-      );
-
-      // Promote to Admin -> full moderation + entitlement control + audit log + persistence.
-      await store.setRole(CommunityRole.admin, adminOverride: true);
-      await store.moderateArt(
-        artId: withPending.artItems.first.id,
-        status: ModerationStatus.approved,
-      );
-      await store.moderateSubmission(
-        submissionId: withSub.submissions.first.id,
-        status: ModerationStatus.approved,
-      );
-      final finalState = await store.adminGrantEntitlement(
-        featureId: 'pack.audio_studio_presets',
-        grant: true,
-      );
-      expect(finalState.pendingModerationCount, 0);
+      final fromProps = base.importIReaderConfig('''
+# IReader local.properties
+supabase.auth.url=https://auth-proj.supabase.co
+supabase.auth.key=auth-key-123
+supabase.library.url=https://lib-proj.supabase.co
+supabase.library.key=lib-key-456
+supabase.badges.url=https://badges-proj.supabase.co
+supabase.badges.key=badges-key-789
+supabase.analytics.url=https://analytics-proj.supabase.co
+supabase.analytics.key=analytics-key-000
+''');
+      expect(fromProps, isNotNull);
+      expect(fromProps!.hasMultiProjectOverrides, isTrue);
+      expect(fromProps.effectiveAuth.url, 'https://auth-proj.supabase.co');
+      expect(fromProps.effectiveLibrary.url, 'https://lib-proj.supabase.co');
+      expect(fromProps.effectiveBadges.url, 'https://badges-proj.supabase.co');
       expect(
-        finalState.profile.hasEntitlement('pack.audio_studio_presets'),
-        isTrue,
-      );
-      expect(finalState.auditLog, isNotEmpty);
-
-      // Reload from fresh store instance to verify persistence.
-      final reloaded = await LocalCommunityStore().load();
-      expect(reloaded.spiritStones, 115);
-      expect(reloaded.profile.role, CommunityRole.admin);
-      expect(
-        reloaded.profile.hasEntitlement('pack.audio_studio_presets'),
-        isTrue,
+        fromProps.effectiveAnalytics.url,
+        'https://analytics-proj.supabase.co',
       );
     },
   );
 
+  test(
+    'Unconfigured Supabase returns zero demo data and rejects queries',
+    () async {
+      final configStore = SharedPreferencesSyncConfigStore();
+      final repo = SupabaseCommunityRepository(
+        syncConfigStore: configStore,
+        client: MockClient((req) async {
+          if (req.url.host == 'discord.com') {
+            return http.Response(
+              jsonEncode({'name': 'IReader', 'presence_count': 412}),
+              200,
+            );
+          }
+          return http.Response('Not found', 404);
+        }),
+      );
+
+      final overview = await repo.loadHubOverview();
+      expect(overview.supabaseConfigured, isFalse);
+      expect(overview.profile, isNull);
+      expect(overview.announcements, isEmpty);
+      expect(overview.discordStatus?.onlineCount, 412);
+
+      await expectLater(
+        repo.fetchReadingLeaderboard,
+        throwsA(isA<CommunityBackendException>()),
+      );
+      await expectLater(
+        repo.fetchCommunityBooks,
+        throwsA(isA<CommunityBackendException>()),
+      );
+      await expectLater(
+        repo.fetchApprovedCharacterArt,
+        throwsA(isA<CommunityBackendException>()),
+      );
+    },
+  );
+
+  test('SupabaseCommunityRepository talks to real IReader Supabase REST, Auth, RPC, and Plugin Repo endpoints', () async {
+    final configStore = SharedPreferencesSyncConfigStore();
+    await configStore.save(
+      const SyncConfig(
+        supabaseUrl: 'https://auth.supabase.co',
+        supabaseAnonKey: 'anon-auth',
+        libraryUrl: 'https://library.supabase.co',
+        libraryKey: 'anon-library',
+        badgesUrl: 'https://badges.supabase.co',
+        badgesKey: 'anon-badges',
+        analyticsUrl: 'https://analytics.supabase.co',
+        analyticsKey: 'anon-analytics',
+      ),
+    );
+
+    final calls = <String>[];
+    var isAdminFlag = false;
+
+    final client = MockClient((req) async {
+      calls.add('${req.method} ${req.url.host}${req.url.path}');
+
+      // Official IReader GitHub Plugin Repo
+      if (req.url.host == 'raw.githubusercontent.com') {
+        return http.Response(
+          jsonEncode({
+            'version': 1,
+            'plugins': [
+              {
+                'id': 'org.ireader.theme.oled',
+                'name': 'OLED Pure Dark',
+                'version': '1.2.0',
+                'versionCode': 2,
+                'description': 'Official OLED theme plugin',
+                'author': {'name': 'IReader Team'},
+                'type': 'THEME',
+                'platforms': ['ANDROID', 'DESKTOP'],
+                'monetization': {'type': 'FREE'},
+                'downloadUrl': 'https://example.org/oled.iplugin',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+
+      // Auth sign-in
+      if (req.url.path == '/auth/v1/token') {
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['apikey'], 'anon-auth');
+        return http.Response(
+          jsonEncode({
+            'access_token': 'jwt-user-token',
+            'refresh_token': 'refresh-tok',
+            'expires_in': 3600,
+            'user': {'id': 'uid-1', 'email': 'reader@example.org'},
+          }),
+          200,
+        );
+      }
+
+      // Users profile
+      if (req.url.path == '/rest/v1/users') {
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['Authorization'], 'Bearer jwt-user-token');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'uid-1',
+              'email': 'reader@example.org',
+              'username': 'real_reader',
+              'display_name': 'Real Reader',
+              'level': 7,
+              'xp': 2400,
+              'level_title': 'Adept Reader',
+              'spirit_stones': 120,
+              'checkin_streak': 4,
+              'is_admin': isAdminFlag,
+              'is_supporter': true,
+            },
+          ]),
+          200,
+        );
+      }
+
+      // RPCs
+      if (req.url.path == '/rest/v1/rpc/is_user_admin') {
+        return http.Response(jsonEncode(isAdminFlag), 200);
+      }
+      if (req.url.path == '/rest/v1/rpc/get_user_badges') {
+        expect(req.url.host, 'badges.supabase.co');
+        return http.Response(jsonEncode([]), 200);
+      }
+      if (req.url.path == '/rest/v1/rpc/checkin_daily') {
+        return http.Response(
+          jsonEncode({'already': false, 'streak_day': 5, 'reward': 10}),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/rpc/get_donation_leaderboard') {
+        expect(req.url.host, 'analytics.supabase.co');
+        return http.Response(
+          jsonEncode([
+            {
+              'user_id': 'uid-1',
+              'username': 'real_reader',
+              'total_donation_amount': 25.0,
+              'badge_count': 2,
+              'highest_badge_rarity': 'EPIC',
+            },
+          ]),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/rpc/grant_badge_to_user') {
+        expect(req.url.host, 'badges.supabase.co');
+        return http.Response('true', 200);
+      }
+
+      // Analytics project tables
+      if (req.url.path == '/rest/v1/leaderboard') {
+        expect(req.url.host, 'analytics.supabase.co');
+        return http.Response(
+          jsonEncode([
+            {
+              'user_id': 'uid-1',
+              'username': 'real_reader',
+              'total_reading_time_minutes': 540,
+              'total_chapters_read': 42,
+              'books_completed': 3,
+              'reading_streak': 5,
+              'has_badge': true,
+              'badge_type': 'supporter',
+            },
+          ]),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/community_books') {
+        expect(req.url.host, 'analytics.supabase.co');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'book-uuid-1',
+              'title': 'Server Real Novel',
+              'author': 'Actual Author',
+              'description': 'Fetched from Supabase.',
+              'genres': ['Fantasy'],
+              'status': 'Ongoing',
+              'chapter_count': 12,
+              'view_count': 88,
+            },
+          ]),
+          200,
+        );
+      }
+
+      // Library project tables (character art)
+      if (req.url.path == '/rest/v1/character_art') {
+        expect(req.url.host, 'library.supabase.co');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'art-uuid-1',
+              'character_name': 'Real Hero',
+              'book_title': 'Server Real Novel',
+              'image_url': 'https://cdn.example.org/hero.png',
+              'submitter_username': 'real_reader',
+              'likes_count': 9,
+              'status': 'APPROVED',
+            },
+          ]),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/character_art_likes') {
+        expect(req.url.host, 'library.supabase.co');
+        return http.Response(jsonEncode([]), 200);
+      }
+
+      // Badges project payment proofs
+      if (req.url.path == '/rest/v1/payment_proofs') {
+        expect(req.url.host, 'badges.supabase.co');
+        if (req.method == 'PATCH') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'proof-1',
+                'user_id': 'uid-2',
+                'badge_id': 'supporter_gold',
+                'transaction_id': 'TX-99',
+                'payment_method': 'PayPal',
+                'status': 'APPROVED',
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'proof-1',
+              'user_id': 'uid-2',
+              'badge_id': 'supporter_gold',
+              'transaction_id': 'TX-99',
+              'payment_method': 'PayPal',
+              'status': 'PENDING',
+            },
+          ]),
+          200,
+        );
+      }
+
+      return http.Response('[]', 200);
+    });
+
+    final repo = SupabaseCommunityRepository(
+      syncConfigStore: configStore,
+      client: client,
+    );
+
+    final plugins = await repo.fetchOfficialPlugins();
+    expect(plugins, hasLength(1));
+    expect(plugins.single.name, 'OLED Pure Dark');
+
+    final profile = await repo.signIn(
+      email: 'reader@example.org',
+      password: 'password123',
+    );
+    expect(profile.effectiveName, 'Real Reader');
+    expect(profile.spiritStones, 120);
+    expect(profile.isAdmin, isFalse);
+
+    // Non-admin is rejected from admin endpoints.
+    await expectLater(
+      repo.fetchPendingPaymentProofs,
+      throwsA(isA<CommunityBackendException>()),
+    );
+
+    final checkin = await repo.claimDailyCheckIn();
+    expect(checkin.alreadyClaimed, isFalse);
+    expect(checkin.reward, 10);
+
+    final board = await repo.fetchReadingLeaderboard();
+    expect(board, hasLength(1));
+    expect(board.single.username, 'real_reader');
+    expect(board.single.isCurrentUser, isTrue);
+
+    final donors = await repo.fetchDonationLeaderboard();
+    expect(donors, hasLength(1));
+    expect(donors.single.totalDonationAmount, 25.0);
+
+    final books = await repo.fetchCommunityBooks();
+    expect(books.single.title, 'Server Real Novel');
+
+    final art = await repo.fetchApprovedCharacterArt();
+    expect(art.single.characterName, 'Real Hero');
+
+    // Server-verified admin unlocks moderation and calls grant_badge_to_user RPC.
+    isAdminFlag = true;
+    final pending = await repo.fetchPendingPaymentProofs();
+    expect(pending, hasLength(1));
+    await repo.reviewPaymentProof(
+      proofId: 'proof-1',
+      decision: ModerationStatus.approved,
+    );
+    expect(
+      calls,
+      contains('POST badges.supabase.co/rest/v1/rpc/grant_badge_to_user'),
+    );
+  });
+
   testWidgets(
-    'CommunityHub enforces Developer/Admin gates in UI and navigates all modules',
+    'CommunityHub shows honest unconfigured state (zero demo rows) and loads live official plugins',
     (tester) async {
-      final store = LocalCommunityStore();
+      final configStore = SharedPreferencesSyncConfigStore();
+      final repo = SupabaseCommunityRepository(
+        syncConfigStore: configStore,
+        client: MockClient((req) async {
+          if (req.url.host == 'discord.com') {
+            return http.Response(
+              jsonEncode({'name': 'IReader', 'presence_count': 285}),
+              200,
+            );
+          }
+          if (req.url.host == 'raw.githubusercontent.com') {
+            return http.Response(
+              jsonEncode({
+                'version': 1,
+                'plugins': [
+                  {
+                    'id': 'org.ireader.tts.gradio',
+                    'name': 'Gradio Neural TTS',
+                    'version': '2.0.0',
+                    'versionCode': 4,
+                    'description': 'Live repository plugin',
+                    'author': {'name': 'IReader'},
+                    'type': 'TTS',
+                    'downloadUrl': 'https://example.org/gradio.iplugin',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        }),
+      );
 
       await tester.pumpWidget(
-        MaterialApp(home: CommunityHubPage(repository: store)),
+        MaterialApp(home: CommunityHubPage(repository: repo)),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Community Hub'), findsOneWidget);
-      expect(find.text('Online Leaderboards'), findsOneWidget);
-      expect(find.text('Feature Store'), findsOneWidget);
-      expect(find.text('Spirit Stones & Donations'), findsOneWidget);
+      expect(find.text('Supabase backend not configured'), findsOneWidget);
+      expect(find.textContaining('285 members online'), findsOneWidget);
+      // Verify zero fake demo names or fake role-switchers exist.
+      expect(find.textContaining('Linnea Sol'), findsNothing);
+      expect(find.textContaining('Role: Reader'), findsNothing);
 
-      // Reader tapping Developer Portal sees role restriction panel.
-      await tester.scrollUntilVisible(find.text('Developer Portal'), 200);
-      await tester.tap(find.text('Developer Portal'));
+      // Feature Store renders real live plugin from official repo index.
+      await tester.scrollUntilVisible(find.text('Feature Store'), 200);
+      await tester.tap(find.text('Feature Store'));
       await tester.pumpAndSettle();
-      expect(find.byType(DeveloperPortalPage), findsOneWidget);
-      expect(find.text('Developer role required'), findsOneWidget);
+      expect(find.byType(FeatureStorePage), findsOneWidget);
+      expect(find.text('Gradio Neural TTS'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Reader tapping Admin Tools sees Moderator/Admin restriction panel.
+      // Admin Tools strictly enforces server admin privilege.
       await tester.scrollUntilVisible(
         find.text('Admin & Moderation Tools'),
         200,
@@ -195,26 +426,18 @@ void main() {
       await tester.tap(find.text('Admin & Moderation Tools'));
       await tester.pumpAndSettle();
       expect(find.byType(AdminToolsPage), findsOneWidget);
-      expect(find.text('Moderator or Admin role required'), findsOneWidget);
+      expect(find.text('Supabase Admin privilege required'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Switch local role to Admin via role chip and verify Admin Tools unlocks.
-      await tester.scrollUntilVisible(find.text('Role: Reader'), -200);
-      await tester.tap(find.text('Role: Reader'));
+      // Leaderboard shows honest unconfigured state, zero fake entries.
+      await tester.scrollUntilVisible(find.text('Online Leaderboards'), -200);
+      await tester.tap(find.text('Online Leaderboards'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Admin'));
-      await tester.pumpAndSettle();
-
-      await tester.scrollUntilVisible(
-        find.text('Admin & Moderation Tools'),
-        200,
-      );
-      await tester.tap(find.text('Admin & Moderation Tools'));
-      await tester.pumpAndSettle();
-      expect(find.text('Pending moderation queue'), findsOneWidget);
-      expect(find.text('Entitlement management'), findsOneWidget);
+      expect(find.byType(CommunityLeaderboardPage), findsOneWidget);
+      expect(find.text('Could not load leaderboard'), findsOneWidget);
+      expect(find.textContaining('Linnea'), findsNothing);
     },
   );
 }

@@ -170,13 +170,34 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
       );
     }
 
+    final prefs = await SharedPreferences.getInstance();
+    String? accessToken;
+    String userId = activeDevice?.id ?? 'device-current';
+    final rawSession = prefs.getString('community.supabaseSession.v1');
+    if (rawSession != null && rawSession.trim().isNotEmpty) {
+      try {
+        final decodedSession = jsonDecode(rawSession);
+        if (decodedSession is Map) {
+          final tok = decodedSession['accessToken'];
+          final uid = decodedSession['userId'];
+          if (tok is String && tok.isNotEmpty) accessToken = tok;
+          if (uid is String && uid.isNotEmpty) userId = uid;
+        }
+      } catch (_) {}
+    }
+
     final httpClient = client ?? http.Client();
     final ownedClient = client == null;
     try {
-      final endpoint = Uri.parse('$baseUrl/rest/v1/nextreader_sync_items');
+      // Matches IReader's real Supabase `public.reading_progress` schema
+      // (columns: user_id, book_id, last_chapter_slug, last_scroll_position, updated_at).
+      final pullUri = Uri.parse('$baseUrl/rest/v1/reading_progress')
+          .replace(queryParameters: {'user_id': 'eq.$userId', 'select': '*'});
+      final pushUri = Uri.parse('$baseUrl/rest/v1/reading_progress')
+          .replace(queryParameters: const {'on_conflict': 'user_id,book_id'});
       final headers = <String, String>{
         'apikey': key,
-        'Authorization': 'Bearer $key',
+        'Authorization': 'Bearer ${accessToken ?? key}',
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         'Prefer': 'resolution=merge-duplicates',
@@ -184,23 +205,22 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
 
       // 1. Pull remote state to detect conflicts against queued local mutations.
       final pullResponse = await httpClient
-          .get(endpoint, headers: headers)
+          .get(pullUri, headers: headers)
           .timeout(const Duration(seconds: 12));
       if (pullResponse.statusCode < 200 || pullResponse.statusCode >= 300) {
         throw FormatException(
-          'Supabase sync failed (HTTP ${pullResponse.statusCode}).',
+          'Supabase sync failed (HTTP ${pullResponse.statusCode}). Sign in to your Supabase account in Community Hub if RLS is enabled.',
         );
       }
 
-      final remoteByKey = <String, Map<String, Object?>>{};
+      final remoteByBook = <String, Map<String, Object?>>{};
       final decoded = jsonDecode(pullResponse.body);
       if (decoded is List) {
         for (final row in decoded) {
           if (row is Map) {
-            final type = row['entity_type'];
-            final id = row['entity_id'];
-            if (type is String && id is String) {
-              remoteByKey['$type:$id'] = Map<String, Object?>.from(row);
+            final bookId = row['book_id'];
+            if (bookId is String && bookId.isNotEmpty) {
+              remoteByBook[bookId] = Map<String, Object?>.from(row);
             }
           }
         }
@@ -212,13 +232,12 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
 
       // 2. Compare queued mutations against remote timestamps & push winners.
       for (final item in current.queue) {
-        final keyId = '${item.entityType}:${item.entityId}';
-        final remote = remoteByKey[keyId];
-        final remoteTs = remote?['updated_at_ms'] is int
-            ? remote!['updated_at_ms'] as int
+        final remote = remoteByBook[item.entityId];
+        final remoteTs = remote?['updated_at'] is num
+            ? (remote!['updated_at'] as num).toInt()
             : 0;
-        final remoteSummary = remote?['summary'] is String
-            ? remote!['summary'] as String
+        final remoteSummary = remote?['last_chapter_slug'] is String
+            ? remote!['last_chapter_slug'] as String
             : '';
 
         if (remote != null &&
@@ -245,14 +264,16 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
 
         final pushResponse = await httpClient
             .post(
-              endpoint,
+              pushUri,
               headers: headers,
               body: jsonEncode({
-                'entity_type': item.entityType,
-                'entity_id': item.entityId,
-                'summary': item.summary,
-                'updated_at_ms': item.updatedAtMs,
-                'device_id': activeDevice?.id ?? 'device-current',
+                'user_id': userId,
+                'book_id': item.entityId,
+                'last_chapter_slug': item.summary.isNotEmpty
+                    ? item.summary
+                    : item.entityType,
+                'last_scroll_position': 0.0,
+                'updated_at': item.updatedAtMs,
               }),
             )
             .timeout(const Duration(seconds: 12));
@@ -280,7 +301,7 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
           devices: updatedDevices,
           lastSyncedAtMs: now,
           lastResultMessage:
-              'Synced $pushedCount item(s), pulled ${remoteByKey.length} remote record(s), ${nextConflicts.length} conflict(s).',
+              'Synced $pushedCount item(s), pulled ${remoteByBook.length} remote record(s), ${nextConflicts.length} conflict(s).',
         ),
       );
     } finally {

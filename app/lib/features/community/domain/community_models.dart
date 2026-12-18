@@ -1,41 +1,7 @@
-// Pure-Dart domain models for NextReader's Community Hub, Cloud Profiles,
-// Leaderboards, Stories, Character Art Gallery, Feature Store, Spirit Stones,
-// Donations, Developer Portal, and Admin/Moderation Tools.
+// Pure-Dart domain models matching IReader's real Supabase SQL schema,
+// official GitHub plugin repository index, and public Discord guild widget.
 //
-// Zero hardcoded novel sources or remote backend credentials exist here.
-
-enum CommunityRole {
-  reader,
-  translator,
-  developer,
-  moderator,
-  admin;
-
-  String get label => switch (this) {
-    CommunityRole.reader => 'Reader',
-    CommunityRole.translator => 'Translator',
-    CommunityRole.developer => 'Developer',
-    CommunityRole.moderator => 'Moderator',
-    CommunityRole.admin => 'Admin',
-  };
-
-  bool get canAccessDeveloperPortal =>
-      this == CommunityRole.developer || this == CommunityRole.admin;
-
-  bool get canModerateContent =>
-      this == CommunityRole.moderator || this == CommunityRole.admin;
-
-  bool get canManageRoles => this == CommunityRole.admin;
-
-  static CommunityRole parse(Object? raw) {
-    if (raw is String) {
-      for (final role in CommunityRole.values) {
-        if (role.name == raw) return role;
-      }
-    }
-    return CommunityRole.reader;
-  }
-}
+// Zero demo/placeholder rows or hardcoded secrets exist here.
 
 enum ModerationStatus {
   pending,
@@ -48,274 +14,528 @@ enum ModerationStatus {
     ModerationStatus.rejected => 'Rejected',
   };
 
+  String get apiValue => switch (this) {
+    ModerationStatus.pending => 'PENDING',
+    ModerationStatus.approved => 'APPROVED',
+    ModerationStatus.rejected => 'REJECTED',
+  };
+
   static ModerationStatus parse(Object? raw) {
     if (raw is String) {
-      for (final status in ModerationStatus.values) {
-        if (status.name == raw) return status;
+      switch (raw.trim().toUpperCase()) {
+        case 'APPROVED':
+          return ModerationStatus.approved;
+        case 'REJECTED':
+          return ModerationStatus.rejected;
+        case 'PENDING':
+          return ModerationStatus.pending;
       }
     }
     return ModerationStatus.pending;
   }
 }
 
-enum LeaderboardWindow {
-  weekly,
-  monthly,
-  allTime;
+enum LeaderboardKind {
+  reading,
+  donations;
 
   String get label => switch (this) {
-    LeaderboardWindow.weekly => 'Weekly',
-    LeaderboardWindow.monthly => 'Monthly',
-    LeaderboardWindow.allTime => 'All-Time',
+    LeaderboardKind.reading => 'Reading',
+    LeaderboardKind.donations => 'Donations',
   };
 }
 
-enum FeatureCategory {
-  themes,
-  readerTools,
-  audioPacks,
-  supporterPerks;
+final class SupabaseAuthSession {
+  const SupabaseAuthSession({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.userId,
+    required this.email,
+    required this.expiresAtMs,
+  });
 
-  String get label => switch (this) {
-    FeatureCategory.themes => 'Themes',
-    FeatureCategory.readerTools => 'Reader Tools',
-    FeatureCategory.audioPacks => 'Audio Packs',
-    FeatureCategory.supporterPerks => 'Supporter Perks',
+  final String accessToken;
+  final String refreshToken;
+  final String userId;
+  final String email;
+  final int expiresAtMs;
+
+  bool isExpiredAt(int nowMs) =>
+      expiresAtMs > 0 && nowMs >= expiresAtMs - 30000;
+
+  Map<String, Object?> toJson() => {
+    'accessToken': accessToken,
+    'refreshToken': refreshToken,
+    'userId': userId,
+    'email': email,
+    'expiresAtMs': expiresAtMs,
   };
 
-  static FeatureCategory parse(Object? raw) {
-    if (raw is String) {
-      for (final cat in FeatureCategory.values) {
-        if (cat.name == raw) return cat;
-      }
+  static SupabaseAuthSession? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final token = raw['accessToken'];
+    final uid = raw['userId'];
+    if (token is! String || token.isEmpty || uid is! String || uid.isEmpty) {
+      return null;
     }
-    return FeatureCategory.readerTools;
+    return SupabaseAuthSession(
+      accessToken: token,
+      refreshToken: raw['refreshToken'] is String
+          ? raw['refreshToken'] as String
+          : '',
+      userId: uid,
+      email: raw['email'] is String ? raw['email'] as String : '',
+      expiresAtMs: raw['expiresAtMs'] is int ? raw['expiresAtMs'] as int : 0,
+    );
   }
 }
 
-final class CloudProfile {
-  const CloudProfile({
+final class UserBadgeItem {
+  const UserBadgeItem({
+    required this.badgeId,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.category,
+    required this.rarity,
+    this.imageUrl = '',
+    this.type = 'ACHIEVEMENT',
+    this.earnedAt = '',
+    this.isPrimary = false,
+    this.isFeatured = false,
+  });
+
+  final String badgeId;
+  final String name;
+  final String description;
+  final String icon;
+  final String category;
+  final String rarity;
+  final String imageUrl;
+  final String type;
+  final String earnedAt;
+  final bool isPrimary;
+  final bool isFeatured;
+
+  static UserBadgeItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final nested = raw['badges'];
+    if (nested is Map) {
+      final id = _str(nested['id']);
+      if (id.isEmpty) return null;
+      return UserBadgeItem(
+        badgeId: id,
+        name: _str(nested['name'], id),
+        description: _str(nested['description']),
+        icon: _str(nested['icon']),
+        category: _str(nested['category'], 'general'),
+        rarity: _str(nested['rarity'], 'common'),
+        imageUrl: _str(nested['image_url']),
+        type: _str(nested['type'], 'ACHIEVEMENT'),
+        earnedAt: _str(raw['earned_at']),
+        isPrimary: raw['is_primary'] == true,
+        isFeatured: raw['is_featured'] == true,
+      );
+    }
+    final id = _str(raw['badge_id'], _str(raw['id']));
+    if (id.isEmpty) return null;
+    return UserBadgeItem(
+      badgeId: id,
+      name: _str(raw['badge_name'], _str(raw['name'], id)),
+      description: _str(raw['badge_description'], _str(raw['description'])),
+      icon: _str(raw['badge_icon'], _str(raw['icon'])),
+      category: _str(raw['badge_category'], _str(raw['category'], 'general')),
+      rarity: _str(raw['badge_rarity'], _str(raw['rarity'], 'common')),
+      imageUrl: _str(raw['badge_image_url'], _str(raw['image_url'])),
+      type: _str(raw['badge_type'], _str(raw['type'], 'ACHIEVEMENT')),
+      earnedAt: _str(raw['earned_at']),
+      isPrimary: raw['is_primary'] == true,
+      isFeatured: raw['is_featured'] == true,
+    );
+  }
+}
+
+final class BadgeCatalogItem {
+  const BadgeCatalogItem({
     required this.id,
-    required this.handle,
-    required this.displayName,
-    this.bio = '',
-    this.role = CommunityRole.reader,
-    this.signedIn = false,
-    this.supporterTier = '',
-    this.avatarSeed = 0,
-    this.entitlements = const <String>{},
-    this.lastCheckInDay = 0,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.category,
+    required this.rarity,
+    required this.type,
+    this.imageUrl = '',
+    this.price,
+    this.costSpiritStones,
+    this.isAvailable = true,
   });
 
   final String id;
-  final String handle;
+  final String name;
+  final String description;
+  final String icon;
+  final String category;
+  final String rarity;
+  final String type;
+  final String imageUrl;
+  final double? price;
+  final int? costSpiritStones;
+  final bool isAvailable;
+
+  bool get isCosmetic =>
+      type.toUpperCase() == 'COSMETIC' || (costSpiritStones ?? 0) > 0;
+
+  static BadgeCatalogItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id']);
+    final name = _str(raw['name']);
+    if (id.isEmpty || name.isEmpty) return null;
+    final rawPrice = raw['price'];
+    final rawStones = raw['cost_spirit_stones'];
+    return BadgeCatalogItem(
+      id: id,
+      name: name,
+      description: _str(raw['description']),
+      icon: _str(raw['icon']),
+      category: _str(raw['category'], 'general'),
+      rarity: _str(raw['rarity'], 'common'),
+      type: _str(raw['type'], 'ACHIEVEMENT'),
+      imageUrl: _str(raw['image_url']),
+      price: rawPrice is num ? rawPrice.toDouble() : null,
+      costSpiritStones: rawStones is num ? rawStones.toInt() : null,
+      isAvailable: raw['is_available'] != false,
+    );
+  }
+}
+
+/// Real authenticated user profile hydrated from Supabase `public.users` +
+/// `public.user_badges` + `is_user_admin` RPC.
+final class CloudProfile {
+  const CloudProfile({
+    required this.id,
+    required this.email,
+    required this.username,
+    this.displayName = '',
+    this.bio = '',
+    this.avatarUrl = '',
+    this.coverUrl = '',
+    this.ethWalletAddress = '',
+    this.level = 1,
+    this.xp = 0,
+    this.levelTitle = 'Novice Reader',
+    this.spiritStones = 0,
+    this.checkinStreak = 0,
+    this.lastCheckinDate = '',
+    this.isSupporter = false,
+    this.isAdmin = false,
+    this.badges = const [],
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String email;
+  final String username;
   final String displayName;
   final String bio;
-  final CommunityRole role;
-  final bool signedIn;
-  final String supporterTier;
-  final int avatarSeed;
-  final Set<String> entitlements;
-  final int lastCheckInDay;
+  final String avatarUrl;
+  final String coverUrl;
+  final String ethWalletAddress;
+  final int level;
+  final int xp;
+  final String levelTitle;
+  final int spiritStones;
+  final int checkinStreak;
+  final String lastCheckinDate;
+  final bool isSupporter;
+  final bool isAdmin;
+  final List<UserBadgeItem> badges;
+  final String createdAt;
 
-  bool hasEntitlement(String featureId) => entitlements.contains(featureId);
+  String get effectiveName {
+    if (displayName.trim().isNotEmpty) return displayName.trim();
+    if (username.trim().isNotEmpty) return username.trim();
+    if (email.trim().isNotEmpty) return email.split('@').first;
+    return 'Reader';
+  }
+
+  /// Developer access requires either an admin account or a server-granted
+  /// developer/contributor badge on Supabase.
+  bool get hasDeveloperAccess =>
+      isAdmin ||
+      badges.any(
+        (b) =>
+            b.badgeId.toLowerCase().contains('dev') ||
+            b.category.toLowerCase() == 'contributor',
+      );
+
+  bool ownsBadge(String badgeId) => badges.any((b) => b.badgeId == badgeId);
 
   CloudProfile copyWith({
-    String? id,
-    String? handle,
+    String? username,
     String? displayName,
     String? bio,
-    CommunityRole? role,
-    bool? signedIn,
-    String? supporterTier,
-    int? avatarSeed,
-    Set<String>? entitlements,
-    int? lastCheckInDay,
+    String? avatarUrl,
+    String? coverUrl,
+    String? ethWalletAddress,
+    int? level,
+    int? xp,
+    String? levelTitle,
+    int? spiritStones,
+    int? checkinStreak,
+    String? lastCheckinDate,
+    bool? isSupporter,
+    bool? isAdmin,
+    List<UserBadgeItem>? badges,
   }) => CloudProfile(
-    id: id ?? this.id,
-    handle: handle ?? this.handle,
+    id: id,
+    email: email,
+    username: username ?? this.username,
     displayName: displayName ?? this.displayName,
     bio: bio ?? this.bio,
-    role: role ?? this.role,
-    signedIn: signedIn ?? this.signedIn,
-    supporterTier: supporterTier ?? this.supporterTier,
-    avatarSeed: avatarSeed ?? this.avatarSeed,
-    entitlements: entitlements ?? this.entitlements,
-    lastCheckInDay: lastCheckInDay ?? this.lastCheckInDay,
+    avatarUrl: avatarUrl ?? this.avatarUrl,
+    coverUrl: coverUrl ?? this.coverUrl,
+    ethWalletAddress: ethWalletAddress ?? this.ethWalletAddress,
+    level: level ?? this.level,
+    xp: xp ?? this.xp,
+    levelTitle: levelTitle ?? this.levelTitle,
+    spiritStones: spiritStones ?? this.spiritStones,
+    checkinStreak: checkinStreak ?? this.checkinStreak,
+    lastCheckinDate: lastCheckinDate ?? this.lastCheckinDate,
+    isSupporter: isSupporter ?? this.isSupporter,
+    isAdmin: isAdmin ?? this.isAdmin,
+    badges: badges ?? this.badges,
+    createdAt: createdAt,
   );
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'handle': handle,
-    'displayName': displayName,
-    'bio': bio,
-    'role': role.name,
-    'signedIn': signedIn,
-    'supporterTier': supporterTier,
-    'avatarSeed': avatarSeed,
-    'entitlements': entitlements.toList()..sort(),
-    'lastCheckInDay': lastCheckInDay,
-  };
-
-  static CloudProfile fromJson(Object? raw) {
-    if (raw is! Map) {
-      return const CloudProfile(
-        id: 'local-reader',
-        handle: '@reader',
-        displayName: 'Local Reader',
-      );
-    }
-    final rawEntitlements = raw['entitlements'];
-    final entitlements = <String>{
-      if (rawEntitlements is List)
-        for (final item in rawEntitlements)
-          if (item is String && item.trim().isNotEmpty) item.trim(),
-    };
+  static CloudProfile? fromSupabaseJson(
+    Object? raw, {
+    bool? adminOverride,
+    List<UserBadgeItem> badges = const [],
+  }) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id']);
+    if (id.isEmpty) return null;
+    final email = _str(raw['email']);
     return CloudProfile(
-      id: raw['id'] is String && (raw['id'] as String).isNotEmpty
-          ? raw['id'] as String
-          : 'local-reader',
-      handle: raw['handle'] is String && (raw['handle'] as String).isNotEmpty
-          ? raw['handle'] as String
-          : '@reader',
-      displayName:
-          raw['displayName'] is String &&
-              (raw['displayName'] as String).isNotEmpty
-          ? raw['displayName'] as String
-          : 'Local Reader',
-      bio: raw['bio'] is String ? raw['bio'] as String : '',
-      role: CommunityRole.parse(raw['role']),
-      signedIn: raw['signedIn'] == true,
-      supporterTier: raw['supporterTier'] is String
-          ? raw['supporterTier'] as String
-          : '',
-      avatarSeed: raw['avatarSeed'] is int ? raw['avatarSeed'] as int : 0,
-      entitlements: entitlements,
-      lastCheckInDay: raw['lastCheckInDay'] is int
-          ? raw['lastCheckInDay'] as int
-          : 0,
+      id: id,
+      email: email,
+      username: _str(raw['username']),
+      displayName: _str(raw['display_name']),
+      bio: _str(raw['bio']),
+      avatarUrl: _str(raw['avatar_url']),
+      coverUrl: _str(raw['cover_image_url']),
+      ethWalletAddress: _str(raw['eth_wallet_address']),
+      level: _int(raw['level'], 1),
+      xp: _int(raw['xp'], 0),
+      levelTitle: _str(raw['level_title'], 'Novice Reader'),
+      spiritStones: _int(raw['spirit_stones'], 0),
+      checkinStreak: _int(raw['checkin_streak'], 0),
+      lastCheckinDate: _str(raw['last_checkin_date']),
+      isSupporter: raw['is_supporter'] == true,
+      isAdmin: adminOverride ?? (raw['is_admin'] == true),
+      badges: badges,
+      createdAt: _str(raw['created_at']),
     );
   }
 }
 
 final class LeaderboardEntry {
   const LeaderboardEntry({
-    required this.profileId,
-    required this.displayName,
-    required this.handle,
-    required this.role,
-    required this.readingMinutes,
-    required this.chaptersRead,
-    required this.streakDays,
-    required this.xp,
+    required this.userId,
+    required this.username,
+    required this.totalReadingTimeMinutes,
+    required this.totalChaptersRead,
+    required this.booksCompleted,
+    required this.readingStreak,
+    required this.rank,
+    this.hasBadge = false,
+    this.badgeType = '',
     this.isCurrentUser = false,
   });
 
-  final String profileId;
-  final String displayName;
-  final String handle;
-  final CommunityRole role;
-  final int readingMinutes;
-  final int chaptersRead;
-  final int streakDays;
-  final int xp;
+  final String userId;
+  final String username;
+  final int totalReadingTimeMinutes;
+  final int totalChaptersRead;
+  final int booksCompleted;
+  final int readingStreak;
+  final int rank;
+  final bool hasBadge;
+  final String badgeType;
   final bool isCurrentUser;
+
+  static LeaderboardEntry? fromSupabaseJson(
+    Object? raw, {
+    required int rank,
+    String? currentUserId,
+  }) {
+    if (raw is! Map) return null;
+    final uid = _str(raw['user_id']);
+    if (uid.isEmpty) return null;
+    return LeaderboardEntry(
+      userId: uid,
+      username: _str(raw['username'], 'Reader'),
+      totalReadingTimeMinutes: _int(raw['total_reading_time_minutes'], 0),
+      totalChaptersRead: _int(raw['total_chapters_read'], 0),
+      booksCompleted: _int(raw['books_completed'], 0),
+      readingStreak: _int(raw['reading_streak'], 0),
+      rank: rank,
+      hasBadge: raw['has_badge'] == true,
+      badgeType: _str(raw['badge_type']),
+      isCurrentUser: currentUserId != null && uid == currentUserId,
+    );
+  }
 }
 
-final class CommunityStory {
-  const CommunityStory({
+final class DonationLeaderboardEntry {
+  const DonationLeaderboardEntry({
+    required this.userId,
+    required this.username,
+    required this.totalDonationAmount,
+    required this.badgeCount,
+    required this.rank,
+    this.highestBadgeRarity = '',
+    this.avatarUrl = '',
+    this.isCurrentUser = false,
+  });
+
+  final String userId;
+  final String username;
+  final double totalDonationAmount;
+  final int badgeCount;
+  final int rank;
+  final String highestBadgeRarity;
+  final String avatarUrl;
+  final bool isCurrentUser;
+
+  static DonationLeaderboardEntry? fromSupabaseJson(
+    Object? raw, {
+    required int rank,
+    String? currentUserId,
+  }) {
+    if (raw is! Map) return null;
+    final uid = _str(raw['user_id']);
+    if (uid.isEmpty) return null;
+    final amount = raw['total_donation_amount'];
+    return DonationLeaderboardEntry(
+      userId: uid,
+      username: _str(raw['username'], 'Supporter'),
+      totalDonationAmount: amount is num ? amount.toDouble() : 0,
+      badgeCount: _int(raw['badge_count'], 0),
+      rank: rank,
+      highestBadgeRarity: _str(raw['highest_badge_rarity']),
+      avatarUrl: _str(raw['avatar_url']),
+      isCurrentUser: currentUserId != null && uid == currentUserId,
+    );
+  }
+}
+
+final class CommunityBookItem {
+  const CommunityBookItem({
     required this.id,
     required this.title,
-    required this.authorName,
-    required this.authorHandle,
-    required this.genre,
-    required this.synopsis,
-    required this.body,
-    required this.createdAtMs,
-    this.likes = 0,
-    this.likedByMe = false,
-    this.status = ModerationStatus.approved,
-    this.moderationNote = '',
+    this.author = '',
+    this.description = '',
+    this.cover = '',
+    this.genres = const [],
+    this.status = 'Ongoing',
+    this.originalLanguage = 'en',
+    this.availableLanguages = const [],
+    this.contributorId = '',
+    this.contributorName = '',
+    this.viewCount = 0,
+    this.chapterCount = 0,
+    this.lastUpdatedMs = 0,
+    this.createdAtMs = 0,
+    this.isApproved = true,
   });
 
   final String id;
   final String title;
-  final String authorName;
-  final String authorHandle;
-  final String genre;
-  final String synopsis;
-  final String body;
+  final String author;
+  final String description;
+  final String cover;
+  final List<String> genres;
+  final String status;
+  final String originalLanguage;
+  final List<String> availableLanguages;
+  final String contributorId;
+  final String contributorName;
+  final int viewCount;
+  final int chapterCount;
+  final int lastUpdatedMs;
   final int createdAtMs;
-  final int likes;
-  final bool likedByMe;
-  final ModerationStatus status;
-  final String moderationNote;
+  final bool isApproved;
 
-  CommunityStory copyWith({
-    String? title,
-    String? genre,
-    String? synopsis,
-    String? body,
-    int? likes,
-    bool? likedByMe,
-    ModerationStatus? status,
-    String? moderationNote,
-  }) => CommunityStory(
-    id: id,
-    title: title ?? this.title,
-    authorName: authorName,
-    authorHandle: authorHandle,
-    genre: genre ?? this.genre,
-    synopsis: synopsis ?? this.synopsis,
-    body: body ?? this.body,
-    createdAtMs: createdAtMs,
-    likes: likes ?? this.likes,
-    likedByMe: likedByMe ?? this.likedByMe,
-    status: status ?? this.status,
-    moderationNote: moderationNote ?? this.moderationNote,
-  );
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'title': title,
-    'authorName': authorName,
-    'authorHandle': authorHandle,
-    'genre': genre,
-    'synopsis': synopsis,
-    'body': body,
-    'createdAtMs': createdAtMs,
-    'likes': likes,
-    'likedByMe': likedByMe,
-    'status': status.name,
-    'moderationNote': moderationNote,
-  };
-
-  static CommunityStory? fromJson(Object? raw) {
+  static CommunityBookItem? fromSupabaseJson(Object? raw) {
     if (raw is! Map) return null;
-    final id = raw['id'];
-    final title = raw['title'];
-    if (id is! String || title is! String || id.isEmpty || title.isEmpty) {
-      return null;
-    }
-    return CommunityStory(
+    final id = _str(raw['id']);
+    final title = _str(raw['title']);
+    if (id.isEmpty || title.isEmpty) return null;
+    return CommunityBookItem(
       id: id,
       title: title,
-      authorName: raw['authorName'] is String
-          ? raw['authorName'] as String
-          : 'Reader',
-      authorHandle: raw['authorHandle'] is String
-          ? raw['authorHandle'] as String
-          : '@reader',
-      genre: raw['genre'] is String ? raw['genre'] as String : 'Fantasy',
-      synopsis: raw['synopsis'] is String ? raw['synopsis'] as String : '',
-      body: raw['body'] is String ? raw['body'] as String : '',
-      createdAtMs: raw['createdAtMs'] is int ? raw['createdAtMs'] as int : 0,
-      likes: raw['likes'] is int ? raw['likes'] as int : 0,
-      likedByMe: raw['likedByMe'] == true,
-      status: ModerationStatus.parse(raw['status']),
-      moderationNote: raw['moderationNote'] is String
-          ? raw['moderationNote'] as String
-          : '',
+      author: _str(raw['author']),
+      description: _str(raw['description']),
+      cover: _str(raw['cover']),
+      genres: _stringList(raw['genres']),
+      status: _str(raw['status'], 'Ongoing'),
+      originalLanguage: _str(raw['original_language'], 'en'),
+      availableLanguages: _stringList(raw['available_languages']),
+      contributorId: _str(raw['contributor_id']),
+      contributorName: _str(raw['contributor_name']),
+      viewCount: _int(raw['view_count'], 0),
+      chapterCount: _int(raw['chapter_count'], 0),
+      lastUpdatedMs: _int(raw['last_updated'], 0),
+      createdAtMs: _int(raw['created_at'], 0),
+      isApproved: raw['is_approved'] != false,
+    );
+  }
+}
+
+final class CommunityChapterItem {
+  const CommunityChapterItem({
+    required this.id,
+    required this.bookId,
+    required this.name,
+    this.number = -1,
+    this.content = '',
+    this.language = 'en',
+    this.translatorName = '',
+    this.rating = 0,
+    this.ratingCount = 0,
+    this.createdAtMs = 0,
+  });
+
+  final String id;
+  final String bookId;
+  final String name;
+  final double number;
+  final String content;
+  final String language;
+  final String translatorName;
+  final double rating;
+  final int ratingCount;
+  final int createdAtMs;
+
+  static CommunityChapterItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id']);
+    final name = _str(raw['name']);
+    if (id.isEmpty || name.isEmpty) return null;
+    final numVal = raw['number'];
+    final ratingVal = raw['rating'];
+    return CommunityChapterItem(
+      id: id,
+      bookId: _str(raw['book_id']),
+      name: name,
+      number: numVal is num ? numVal.toDouble() : -1,
+      content: _str(raw['content']),
+      language: _str(raw['language'], 'en'),
+      translatorName: _str(raw['translator_name']),
+      rating: ratingVal is num ? ratingVal.toDouble() : 0,
+      ratingCount: _int(raw['rating_count'], 0),
+      createdAtMs: _int(raw['created_at'], 0),
     );
   }
 }
@@ -324,344 +544,405 @@ final class CharacterArtItem {
   const CharacterArtItem({
     required this.id,
     required this.characterName,
-    required this.novelTitle,
-    required this.artistName,
-    required this.artistHandle,
-    required this.styleTag,
-    required this.caption,
-    required this.accentHex,
-    required this.createdAtMs,
-    this.imageUrl = '',
-    this.likes = 0,
-    this.likedByMe = false,
+    required this.bookTitle,
+    this.bookAuthor = '',
+    this.description = '',
+    required this.imageUrl,
+    this.thumbnailUrl = '',
+    this.submitterId = '',
+    this.submitterUsername = '',
+    this.aiModel = '',
+    this.prompt = '',
+    this.likesCount = 0,
     this.status = ModerationStatus.approved,
-    this.moderationNote = '',
+    this.submittedAtMs = 0,
+    this.isFeatured = false,
+    this.tags = const [],
+    this.rejectionReason = '',
+    this.likedByMe = false,
   });
 
   final String id;
   final String characterName;
-  final String novelTitle;
-  final String artistName;
-  final String artistHandle;
-  final String styleTag;
-  final String caption;
-  final int accentHex;
-  final int createdAtMs;
+  final String bookTitle;
+  final String bookAuthor;
+  final String description;
   final String imageUrl;
-  final int likes;
-  final bool likedByMe;
+  final String thumbnailUrl;
+  final String submitterId;
+  final String submitterUsername;
+  final String aiModel;
+  final String prompt;
+  final int likesCount;
   final ModerationStatus status;
-  final String moderationNote;
+  final int submittedAtMs;
+  final bool isFeatured;
+  final List<String> tags;
+  final String rejectionReason;
+  final bool likedByMe;
 
-  CharacterArtItem copyWith({
-    int? likes,
-    bool? likedByMe,
-    ModerationStatus? status,
-    String? moderationNote,
-  }) => CharacterArtItem(
-    id: id,
-    characterName: characterName,
-    novelTitle: novelTitle,
-    artistName: artistName,
-    artistHandle: artistHandle,
-    styleTag: styleTag,
-    caption: caption,
-    accentHex: accentHex,
-    createdAtMs: createdAtMs,
-    imageUrl: imageUrl,
-    likes: likes ?? this.likes,
-    likedByMe: likedByMe ?? this.likedByMe,
-    status: status ?? this.status,
-    moderationNote: moderationNote ?? this.moderationNote,
-  );
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'characterName': characterName,
-    'novelTitle': novelTitle,
-    'artistName': artistName,
-    'artistHandle': artistHandle,
-    'styleTag': styleTag,
-    'caption': caption,
-    'accentHex': accentHex,
-    'createdAtMs': createdAtMs,
-    'imageUrl': imageUrl,
-    'likes': likes,
-    'likedByMe': likedByMe,
-    'status': status.name,
-    'moderationNote': moderationNote,
-  };
-
-  static CharacterArtItem? fromJson(Object? raw) {
+  static CharacterArtItem? fromSupabaseJson(
+    Object? raw, {
+    Set<String> likedIds = const {},
+  }) {
     if (raw is! Map) return null;
-    final id = raw['id'];
-    final characterName = raw['characterName'];
-    if (id is! String ||
-        characterName is! String ||
-        id.isEmpty ||
-        characterName.isEmpty) {
-      return null;
-    }
+    final id = _str(raw['id']);
+    final name = _str(raw['character_name']);
+    if (id.isEmpty || name.isEmpty) return null;
     return CharacterArtItem(
       id: id,
-      characterName: characterName,
-      novelTitle: raw['novelTitle'] is String
-          ? raw['novelTitle'] as String
-          : 'Original',
-      artistName: raw['artistName'] is String
-          ? raw['artistName'] as String
-          : 'Artist',
-      artistHandle: raw['artistHandle'] is String
-          ? raw['artistHandle'] as String
-          : '@artist',
-      styleTag: raw['styleTag'] is String
-          ? raw['styleTag'] as String
-          : 'Illustration',
-      caption: raw['caption'] is String ? raw['caption'] as String : '',
-      accentHex: raw['accentHex'] is int ? raw['accentHex'] as int : 0xFF28559A,
-      createdAtMs: raw['createdAtMs'] is int ? raw['createdAtMs'] as int : 0,
-      imageUrl: raw['imageUrl'] is String ? raw['imageUrl'] as String : '',
-      likes: raw['likes'] is int ? raw['likes'] as int : 0,
-      likedByMe: raw['likedByMe'] == true,
+      characterName: name,
+      bookTitle: _str(raw['book_title']),
+      bookAuthor: _str(raw['book_author']),
+      description: _str(raw['description']),
+      imageUrl: _str(raw['image_url']),
+      thumbnailUrl: _str(raw['thumbnail_url']),
+      submitterId: _str(raw['submitter_id']),
+      submitterUsername: _str(raw['submitter_username']),
+      aiModel: _str(raw['ai_model']),
+      prompt: _str(raw['prompt']),
+      likesCount: _int(raw['likes_count'], 0),
       status: ModerationStatus.parse(raw['status']),
-      moderationNote: raw['moderationNote'] is String
-          ? raw['moderationNote'] as String
-          : '',
+      submittedAtMs: _int(raw['submitted_at'], 0),
+      isFeatured: raw['is_featured'] == true,
+      tags: _stringList(raw['tags']),
+      rejectionReason: _str(raw['rejection_reason']),
+      likedByMe: likedIds.contains(id),
     );
   }
 }
 
-final class FeatureStoreItem {
-  const FeatureStoreItem({
+/// Real plugin entry fetched from IReader's official plugin repository
+/// `repo/index.json` (or user-configured plugin index URL).
+final class FeaturePluginItem {
+  const FeaturePluginItem({
     required this.id,
     required this.name,
-    required this.description,
-    required this.category,
-    required this.costStones,
     required this.version,
-    this.requiresRole,
+    required this.versionCode,
+    required this.description,
+    required this.authorName,
+    required this.type,
+    required this.downloadUrl,
+    this.iconUrl = '',
+    this.minIReaderVersion = '1.0.0',
+    this.platforms = const [],
+    this.monetizationType = 'FREE',
+    this.price,
+    this.currency = 'USD',
+    this.featured = false,
+    this.tags = const [],
+    this.fileSize = 0,
+    this.checksum = '',
   });
 
   final String id;
   final String name;
-  final String description;
-  final FeatureCategory category;
-  final int costStones;
   final String version;
-  final CommunityRole? requiresRole;
+  final int versionCode;
+  final String description;
+  final String authorName;
+  final String type;
+  final String downloadUrl;
+  final String iconUrl;
+  final String minIReaderVersion;
+  final List<String> platforms;
+  final String monetizationType;
+  final double? price;
+  final String currency;
+  final bool featured;
+  final List<String> tags;
+  final int fileSize;
+  final String checksum;
 
-  bool get isFree => costStones <= 0;
+  bool get isFree =>
+      monetizationType.toUpperCase() == 'FREE' || (price ?? 0) <= 0;
+
+  static FeaturePluginItem? fromIndexJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id']);
+    final name = _str(raw['name']);
+    if (id.isEmpty || name.isEmpty) return null;
+    final author = raw['author'];
+    final authorName = author is Map
+        ? _str(author['name'], 'IReader')
+        : _str(author, 'IReader');
+    final monetization = raw['monetization'];
+    final monType = monetization is Map
+        ? _str(monetization['type'], 'FREE')
+        : 'FREE';
+    final rawPrice = monetization is Map ? monetization['price'] : null;
+    final monCurrency = monetization is Map
+        ? _str(monetization['currency'], 'USD')
+        : 'USD';
+    return FeaturePluginItem(
+      id: id,
+      name: name,
+      version: _str(raw['version'], '1.0.0'),
+      versionCode: _int(raw['versionCode'], 1),
+      description: _str(raw['description']),
+      authorName: authorName,
+      type: _str(raw['type'], 'FEATURE'),
+      downloadUrl: _str(raw['downloadUrl']),
+      iconUrl: _str(raw['iconUrl']),
+      minIReaderVersion: _str(raw['minIReaderVersion'], '1.0.0'),
+      platforms: _stringList(raw['platforms']),
+      monetizationType: monType,
+      price: rawPrice is num ? rawPrice.toDouble() : null,
+      currency: monCurrency,
+      featured: raw['featured'] == true,
+      tags: _stringList(raw['tags']),
+      fileSize: _int(raw['fileSize'], 0),
+      checksum: _str(raw['checksum']),
+    );
+  }
 }
 
 final class SpiritStoneTransaction {
   const SpiritStoneTransaction({
     required this.id,
-    required this.delta,
-    required this.reason,
-    required this.timestampMs,
+    required this.amount,
+    required this.type,
+    required this.description,
+    this.referenceId = '',
+    this.createdAt = '',
   });
 
   final String id;
-  final int delta;
-  final String reason;
-  final int timestampMs;
+  final int amount;
+  final String type;
+  final String description;
+  final String referenceId;
+  final String createdAt;
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'delta': delta,
-    'reason': reason,
-    'timestampMs': timestampMs,
-  };
-
-  static SpiritStoneTransaction? fromJson(Object? raw) {
+  static SpiritStoneTransaction? fromSupabaseJson(Object? raw) {
     if (raw is! Map) return null;
-    final id = raw['id'];
-    final delta = raw['delta'];
-    final reason = raw['reason'];
-    if (id is! String || delta is! int || reason is! String) return null;
+    final amount = raw['amount'];
+    if (amount is! num) return null;
     return SpiritStoneTransaction(
-      id: id,
-      delta: delta,
-      reason: reason,
-      timestampMs: raw['timestampMs'] is int ? raw['timestampMs'] as int : 0,
+      id: _str(raw['id'], '${raw['created_at'] ?? ''}-${amount.toInt()}'),
+      amount: amount.toInt(),
+      type: _str(raw['type'], 'TRANSACTION'),
+      description: _str(raw['description']),
+      referenceId: _str(raw['reference_id']),
+      createdAt: _str(raw['created_at']),
     );
   }
 }
 
-final class DeveloperSubmission {
-  const DeveloperSubmission({
+final class DailyCheckinResult {
+  const DailyCheckinResult({
+    required this.alreadyClaimed,
+    required this.streakDay,
+    required this.reward,
+  });
+
+  final bool alreadyClaimed;
+  final int streakDay;
+  final int reward;
+}
+
+final class PaymentProofItem {
+  const PaymentProofItem({
     required this.id,
-    required this.packageId,
-    required this.name,
-    required this.version,
-    required this.abiVersion,
-    required this.sha256,
-    required this.authorHandle,
-    required this.notes,
-    required this.createdAtMs,
-    this.status = ModerationStatus.pending,
-    this.moderationNote = '',
+    required this.userId,
+    required this.badgeId,
+    required this.transactionId,
+    required this.paymentMethod,
+    this.proofImageUrl = '',
+    required this.status,
+    this.submittedAt = '',
+    this.reviewedAt = '',
+    this.reviewedBy = '',
   });
 
   final String id;
-  final String packageId;
-  final String name;
-  final String version;
-  final int abiVersion;
-  final String sha256;
-  final String authorHandle;
-  final String notes;
-  final int createdAtMs;
+  final String userId;
+  final String badgeId;
+  final String transactionId;
+  final String paymentMethod;
+  final String proofImageUrl;
   final ModerationStatus status;
-  final String moderationNote;
+  final String submittedAt;
+  final String reviewedAt;
+  final String reviewedBy;
 
-  DeveloperSubmission copyWith({
-    ModerationStatus? status,
-    String? moderationNote,
-  }) => DeveloperSubmission(
-    id: id,
-    packageId: packageId,
-    name: name,
-    version: version,
-    abiVersion: abiVersion,
-    sha256: sha256,
-    authorHandle: authorHandle,
-    notes: notes,
-    createdAtMs: createdAtMs,
-    status: status ?? this.status,
-    moderationNote: moderationNote ?? this.moderationNote,
-  );
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'packageId': packageId,
-    'name': name,
-    'version': version,
-    'abiVersion': abiVersion,
-    'sha256': sha256,
-    'authorHandle': authorHandle,
-    'notes': notes,
-    'createdAtMs': createdAtMs,
-    'status': status.name,
-    'moderationNote': moderationNote,
-  };
-
-  static DeveloperSubmission? fromJson(Object? raw) {
+  static PaymentProofItem? fromSupabaseJson(Object? raw) {
     if (raw is! Map) return null;
-    final id = raw['id'];
-    final packageId = raw['packageId'];
-    final name = raw['name'];
-    if (id is! String || packageId is! String || name is! String) return null;
-    return DeveloperSubmission(
+    final id = _str(raw['id']);
+    if (id.isEmpty) return null;
+    return PaymentProofItem(
       id: id,
-      packageId: packageId,
-      name: name,
-      version: raw['version'] is String ? raw['version'] as String : '1.0.0',
-      abiVersion: raw['abiVersion'] is int ? raw['abiVersion'] as int : 1,
-      sha256: raw['sha256'] is String ? raw['sha256'] as String : '',
-      authorHandle: raw['authorHandle'] is String
-          ? raw['authorHandle'] as String
-          : '@dev',
-      notes: raw['notes'] is String ? raw['notes'] as String : '',
-      createdAtMs: raw['createdAtMs'] is int ? raw['createdAtMs'] as int : 0,
+      userId: _str(raw['user_id']),
+      badgeId: _str(raw['badge_id']),
+      transactionId: _str(raw['transaction_id']),
+      paymentMethod: _str(raw['payment_method']),
+      proofImageUrl: _str(raw['proof_image_url']),
       status: ModerationStatus.parse(raw['status']),
-      moderationNote: raw['moderationNote'] is String
-          ? raw['moderationNote'] as String
-          : '',
+      submittedAt: _str(raw['submitted_at']),
+      reviewedAt: _str(raw['reviewed_at']),
+      reviewedBy: _str(raw['reviewed_by']),
     );
   }
 }
 
-final class ModerationAuditEntry {
-  const ModerationAuditEntry({
+final class DeveloperPluginItem {
+  const DeveloperPluginItem({
     required this.id,
-    required this.actorHandle,
-    required this.actorRole,
-    required this.action,
-    required this.targetLabel,
-    required this.timestampMs,
+    required this.developerId,
+    required this.pluginId,
+    required this.pluginName,
+    required this.pluginVersion,
+    this.description = '',
+    this.monetizationType = 'FREE',
+    this.price,
+    this.currency = 'USD',
+    this.maxGrants = 10,
+    this.isPublished = false,
+    this.createdAt = '',
   });
 
   final String id;
-  final String actorHandle;
-  final CommunityRole actorRole;
-  final String action;
-  final String targetLabel;
-  final int timestampMs;
+  final String developerId;
+  final String pluginId;
+  final String pluginName;
+  final String pluginVersion;
+  final String description;
+  final String monetizationType;
+  final double? price;
+  final String currency;
+  final int maxGrants;
+  final bool isPublished;
+  final String createdAt;
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'actorHandle': actorHandle,
-    'actorRole': actorRole.name,
-    'action': action,
-    'targetLabel': targetLabel,
-    'timestampMs': timestampMs,
-  };
-
-  static ModerationAuditEntry? fromJson(Object? raw) {
+  static DeveloperPluginItem? fromSupabaseJson(Object? raw) {
     if (raw is! Map) return null;
-    final id = raw['id'];
-    final action = raw['action'];
-    final targetLabel = raw['targetLabel'];
-    if (id is! String || action is! String || targetLabel is! String) {
-      return null;
-    }
-    return ModerationAuditEntry(
-      id: id,
-      actorHandle: raw['actorHandle'] is String
-          ? raw['actorHandle'] as String
-          : '@mod',
-      actorRole: CommunityRole.parse(raw['actorRole']),
-      action: action,
-      targetLabel: targetLabel,
-      timestampMs: raw['timestampMs'] is int ? raw['timestampMs'] as int : 0,
+    final pluginId = _str(raw['plugin_id']);
+    final pluginName = _str(raw['plugin_name']);
+    if (pluginId.isEmpty || pluginName.isEmpty) return null;
+    final rawPrice = raw['price'];
+    return DeveloperPluginItem(
+      id: _str(raw['id'], pluginId),
+      developerId: _str(raw['developer_id']),
+      pluginId: pluginId,
+      pluginName: pluginName,
+      pluginVersion: _str(raw['plugin_version'], '1.0.0'),
+      description: _str(raw['description']),
+      monetizationType: _str(raw['monetization_type'], 'FREE'),
+      price: rawPrice is num ? rawPrice.toDouble() : null,
+      currency: _str(raw['currency'], 'USD'),
+      maxGrants: _int(raw['max_grants'], 10),
+      isPublished: raw['is_published'] == true,
+      createdAt: _str(raw['created_at']),
     );
   }
 }
 
-final class CommunityState {
-  const CommunityState({
-    required this.profile,
-    required this.spiritStones,
-    required this.transactions,
-    required this.stories,
-    required this.artItems,
-    required this.submissions,
-    required this.auditLog,
-    this.totalDonatedStones = 0,
+final class AdminUserItem {
+  const AdminUserItem({
+    required this.id,
+    required this.email,
+    this.username = '',
+    this.createdAt = '',
+    this.isAdmin = false,
+    this.isSupporter = false,
   });
 
-  final CloudProfile profile;
-  final int spiritStones;
-  final List<SpiritStoneTransaction> transactions;
-  final List<CommunityStory> stories;
-  final List<CharacterArtItem> artItems;
-  final List<DeveloperSubmission> submissions;
-  final List<ModerationAuditEntry> auditLog;
-  final int totalDonatedStones;
+  final String id;
+  final String email;
+  final String username;
+  final String createdAt;
+  final bool isAdmin;
+  final bool isSupporter;
 
-  int get pendingModerationCount =>
-      stories.where((s) => s.status == ModerationStatus.pending).length +
-      artItems.where((a) => a.status == ModerationStatus.pending).length +
-      submissions.where((d) => d.status == ModerationStatus.pending).length;
+  static AdminUserItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id']);
+    if (id.isEmpty) return null;
+    return AdminUserItem(
+      id: id,
+      email: _str(raw['email']),
+      username: _str(raw['username']),
+      createdAt: _str(raw['created_at']),
+      isAdmin: raw['is_admin'] == true,
+      isSupporter: raw['is_supporter'] == true,
+    );
+  }
+}
 
-  CommunityState copyWith({
-    CloudProfile? profile,
-    int? spiritStones,
-    List<SpiritStoneTransaction>? transactions,
-    List<CommunityStory>? stories,
-    List<CharacterArtItem>? artItems,
-    List<DeveloperSubmission>? submissions,
-    List<ModerationAuditEntry>? auditLog,
-    int? totalDonatedStones,
-  }) => CommunityState(
-    profile: profile ?? this.profile,
-    spiritStones: spiritStones ?? this.spiritStones,
-    transactions: transactions ?? this.transactions,
-    stories: stories ?? this.stories,
-    artItems: artItems ?? this.artItems,
-    submissions: submissions ?? this.submissions,
-    auditLog: auditLog ?? this.auditLog,
-    totalDonatedStones: totalDonatedStones ?? this.totalDonatedStones,
-  );
+final class CommunityAnnouncementItem {
+  const CommunityAnnouncementItem({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.discordMessageUrl = '',
+    this.postedAt = '',
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final String discordMessageUrl;
+  final String postedAt;
+
+  static CommunityAnnouncementItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id']);
+    final title = _str(raw['title']);
+    final body = _str(raw['body']);
+    if (id.isEmpty || (title.isEmpty && body.isEmpty)) return null;
+    return CommunityAnnouncementItem(
+      id: id,
+      title: title.isNotEmpty ? title : 'Announcement',
+      body: body,
+      discordMessageUrl: _str(raw['discord_message_url']),
+      postedAt: _str(raw['posted_at']),
+    );
+  }
+}
+
+final class DiscordLiveStatus {
+  const DiscordLiveStatus({
+    required this.guildName,
+    required this.onlineCount,
+    this.inviteUrl = '',
+  });
+
+  final String guildName;
+  final int onlineCount;
+  final String inviteUrl;
+}
+
+final class CommunityHubSnapshot {
+  const CommunityHubSnapshot({
+    required this.supabaseConfigured,
+    required this.supabaseUrl,
+    this.profile,
+    this.discordStatus,
+    this.announcements = const [],
+    this.errorMessage,
+  });
+
+  final bool supabaseConfigured;
+  final String supabaseUrl;
+  final CloudProfile? profile;
+  final DiscordLiveStatus? discordStatus;
+  final List<CommunityAnnouncementItem> announcements;
+  final String? errorMessage;
+
+  bool get signedIn => profile != null;
+}
+
+String _str(Object? v, [String fallback = '']) =>
+    v is String && v.isNotEmpty ? v : fallback;
+
+int _int(Object? v, [int fallback = 0]) =>
+    v is num ? v.toInt() : int.tryParse('$v') ?? fallback;
+
+List<String> _stringList(Object? v) {
+  if (v is! List) return const [];
+  return [
+    for (final item in v)
+      if (item is String && item.trim().isNotEmpty) item.trim(),
+  ];
 }

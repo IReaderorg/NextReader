@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 
 Future<void> showCommunityStoriesPage(
@@ -34,8 +35,10 @@ class CommunityStoriesPage extends StatefulWidget {
 }
 
 class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
-  CommunityState? _state;
-  String _genre = 'All';
+  final _searchCtrl = TextEditingController();
+  List<CommunityBookItem> _books = const [];
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -43,21 +46,53 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final books = await widget.repository.fetchCommunityBooks(
+        query: _searchCtrl.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _books = books;
+        _loading = false;
+      });
+    } on CommunityBackendException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.message;
+        _loading = false;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$err';
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _publish() async {
     final titleCtrl = TextEditingController();
-    final genreCtrl = TextEditingController(text: 'Fantasy');
-    final synopsisCtrl = TextEditingController();
-    final bodyCtrl = TextEditingController();
+    final authorCtrl = TextEditingController();
+    final genresCtrl = TextEditingController(text: 'Fantasy');
+    final descCtrl = TextEditingController();
+    final chapTitleCtrl = TextEditingController(text: 'Chapter 1');
+    final chapBodyCtrl = TextEditingController();
     try {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Publish Community Story'),
+          title: const Text('Publish Community Book'),
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -65,27 +100,37 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
               TextField(
                 key: const ValueKey('story-title'),
                 controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Story title'),
+                decoration: const InputDecoration(labelText: 'Title'),
               ),
               const SizedBox(height: Space.sm),
               TextField(
-                key: const ValueKey('story-genre'),
-                controller: genreCtrl,
-                decoration: const InputDecoration(labelText: 'Genre'),
+                controller: authorCtrl,
+                decoration: const InputDecoration(labelText: 'Author'),
               ),
               const SizedBox(height: Space.sm),
               TextField(
-                key: const ValueKey('story-synopsis'),
-                controller: synopsisCtrl,
+                controller: genresCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Genres (comma-separated)',
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: descCtrl,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Short synopsis'),
+                decoration: const InputDecoration(labelText: 'Description'),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: chapTitleCtrl,
+                decoration: const InputDecoration(labelText: 'First chapter'),
               ),
               const SizedBox(height: Space.sm),
               TextField(
                 key: const ValueKey('story-body'),
-                controller: bodyCtrl,
+                controller: chapBodyCtrl,
                 maxLines: 5,
-                decoration: const InputDecoration(labelText: 'Story chapter'),
+                decoration: const InputDecoration(labelText: 'Chapter text'),
               ),
             ],
           ),
@@ -102,81 +147,39 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
         ),
       );
       if (confirmed != true || !mounted) return;
-      final next = await widget.repository.publishStory(
+      final genres = [
+        for (final g in genresCtrl.text.split(','))
+          if (g.trim().isNotEmpty) g.trim(),
+      ];
+      await widget.repository.publishCommunityBook(
         title: titleCtrl.text,
-        genre: genreCtrl.text,
-        synopsis: synopsisCtrl.text,
-        body: bodyCtrl.text,
+        author: authorCtrl.text,
+        description: descCtrl.text,
+        genres: genres,
+        chapterTitle: chapTitleCtrl.text,
+        chapterContent: chapBodyCtrl.text,
       );
       if (!mounted) return;
-      setState(() => _state = next);
-      final latest = next.stories.first;
-      notify(
-        context,
-        latest.status == ModerationStatus.approved
-            ? 'Story published live.'
-            : 'Story submitted for moderation review.',
-      );
-    } on FormatException catch (err) {
+      notify(context, 'Published to Supabase community_books.');
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       titleCtrl.dispose();
-      genreCtrl.dispose();
-      synopsisCtrl.dispose();
-      bodyCtrl.dispose();
+      authorCtrl.dispose();
+      genresCtrl.dispose();
+      descCtrl.dispose();
+      chapTitleCtrl.dispose();
+      chapBodyCtrl.dispose();
     }
   }
 
-  Future<void> _toggleLike(String id) async {
-    final next = await widget.repository.toggleStoryLike(id);
-    if (mounted) setState(() => _state = next);
-  }
-
-  void _openReader(CommunityStory story) {
-    Navigator.of(context).push<void>(
+  Future<void> _openBook(CommunityBookItem book) async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (context) => Scaffold(
-          appBar: AppBar(title: Text(story.title)),
-          body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(Space.page),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '${story.authorName} (${story.authorHandle}) · ${story.genre}',
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                      if (story.synopsis.isNotEmpty) ...[
-                        const SizedBox(height: Space.sm),
-                        Text(
-                          story.synopsis,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
-                      ],
-                      const Divider(height: Space.xl),
-                      SelectableText(
-                        story.body,
-                        style: Theme.of(context).textTheme.bodyLarge
-                            ?.copyWith(fontFamily: 'Lora', height: 1.7),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+        builder: (_) => _CommunityBookChaptersPage(
+          book: book,
+          repository: widget.repository,
         ),
       ),
     );
@@ -184,7 +187,6 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -193,157 +195,269 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
         title: const Text('Community Stories'),
         actions: [
           IconButton(
-            tooltip: 'Publish story',
-            icon: const Icon(Icons.edit_note_rounded),
-            onPressed: state == null ? null : _publish,
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
           ),
         ],
       ),
-      floatingActionButton: state == null
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _publish,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Publish story'),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _publish,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Publish'),
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                Space.page,
+                Space.sm,
+                Space.page,
+                96,
+              ),
+              children: [
+                TextField(
+                  controller: _searchCtrl,
+                  onSubmitted: (_) => _load(),
+                  decoration: InputDecoration(
+                    hintText: 'Search community_books by title or author…',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: 'Search',
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      onPressed: _load,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Space.md),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(Space.xl),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_error != null)
+                  Column(
+                    children: [
+                      EmptyPanel(
+                        icon: Icons.cloud_off_rounded,
+                        title: 'Could not load community stories',
+                        message: _error!,
+                      ),
+                      const SizedBox(height: Space.md),
+                      Wrap(
+                        spacing: Space.sm,
+                        children: [
+                          FilledButton.tonal(
+                            onPressed: _load,
+                            child: const Text('Retry'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () async {
+                              await showSyncAndBackupConfig(context);
+                              if (mounted) await _load();
+                            },
+                            child: const Text('Configure Supabase'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  )
+                else if (_books.isEmpty)
+                  const EmptyPanel(
+                    icon: Icons.auto_stories_outlined,
+                    title: 'No community stories found',
+                    message: 'Your Supabase community_books table currently has no matching entries.',
+                  )
+                else
+                  for (final book in _books) ...[
+                    Material(
+                      color: colors.surfaceContainerLow,
+                      borderRadius: Space.card,
+                      child: InkWell(
+                        borderRadius: Space.card,
+                        onTap: () => _openBook(book),
+                        child: Padding(
+                          padding: const EdgeInsets.all(Space.lg),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      book.title,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                  Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(book.status),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${book.author.isEmpty ? 'Unknown author' : book.author} · ${book.chapterCount} chapters · ${book.viewCount} views',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              if (book.description.isNotEmpty) ...[
+                                const SizedBox(height: Space.sm),
+                                Text(
+                                  book.description,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                              if (book.genres.isNotEmpty) ...[
+                                const SizedBox(height: Space.sm),
+                                Wrap(
+                                  spacing: Space.xs,
+                                  runSpacing: Space.xs,
+                                  children: [
+                                    for (final g in book.genres.take(4))
+                                      Chip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(g),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.md),
+                  ],
+              ],
             ),
-      body: state == null
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CommunityBookChaptersPage extends StatefulWidget {
+  const _CommunityBookChaptersPage({
+    required this.book,
+    required this.repository,
+  });
+
+  final CommunityBookItem book;
+  final CommunityRepository repository;
+
+  @override
+  State<_CommunityBookChaptersPage> createState() =>
+      _CommunityBookChaptersPageState();
+}
+
+class _CommunityBookChaptersPageState
+    extends State<_CommunityBookChaptersPage> {
+  List<CommunityChapterItem> _chapters = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await widget.repository.fetchCommunityChapters(
+        widget.book.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _chapters = rows;
+        _loading = false;
+      });
+    } on CommunityBackendException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openChapter(CommunityChapterItem chapter) async {
+    try {
+      final content = await widget.repository.fetchCommunityChapterContent(
+        chapter.id,
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => Scaffold(
+            appBar: AppBar(title: Text(chapter.name)),
+            body: SafeArea(
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Builder(
-                    builder: (context) {
-                      final visible = [
-                        for (final story in state.stories)
-                          if (story.status == ModerationStatus.approved ||
-                              story.authorHandle == state.profile.handle ||
-                              state.profile.role.canModerateContent)
-                            story,
-                      ];
-                      final genres = <String>{
-                        'All',
-                        for (final s in visible) s.genre,
-                      };
-                      final filtered = _genre == 'All'
-                          ? visible
-                          : visible.where((s) => s.genre == _genre).toList();
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.page,
-                          Space.sm,
-                          Space.page,
-                          96,
-                        ),
-                        children: [
-                          Wrap(
-                            spacing: Space.xs,
-                            runSpacing: Space.xs,
-                            children: [
-                              for (final g in genres)
-                                ChoiceChip(
-                                  label: Text(g),
-                                  selected: _genre == g,
-                                  onSelected: (_) => setState(() => _genre = g),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: Space.md),
-                          if (filtered.isEmpty)
-                            const EmptyPanel(
-                              title: 'No community stories yet',
-                              message: 'Publish a short story to share it with the community.',
-                            )
-                          else
-                            for (final story in filtered) ...[
-                              Material(
-                                color: colors.surfaceContainerLow,
-                                borderRadius: Space.card,
-                                child: InkWell(
-                                  borderRadius: Space.card,
-                                  onTap: () => _openReader(story),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(Space.lg),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                story.title,
-                                                style: theme
-                                                    .textTheme
-                                                    .titleMedium
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                              ),
-                                            ),
-                                            Chip(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              label: Text(story.genre),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${story.authorName} · ${story.authorHandle}'
-                                          '${story.status != ModerationStatus.approved ? ' · ${story.status.label}' : ''}',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                        if (story.synopsis.isNotEmpty) ...[
-                                          const SizedBox(height: Space.sm),
-                                          Text(
-                                            story.synopsis,
-                                            maxLines: 3,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodyMedium,
-                                          ),
-                                        ],
-                                        const SizedBox(height: Space.sm),
-                                        Row(
-                                          children: [
-                                            TextButton.icon(
-                                              onPressed: () =>
-                                                  _toggleLike(story.id),
-                                              icon: Icon(
-                                                story.likedByMe
-                                                    ? Icons.favorite_rounded
-                                                    : Icons
-                                                          .favorite_border_rounded,
-                                                size: 18,
-                                              ),
-                                              label: Text('${story.likes}'),
-                                            ),
-                                            const Spacer(),
-                                            FilledButton.tonal(
-                                              onPressed: () =>
-                                                  _openReader(story),
-                                              child: const Text('Read'),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: Space.md),
-                            ],
-                        ],
-                      );
-                    },
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(Space.page),
+                    child: SelectableText(
+                      content,
+                      style: Theme.of(context).textTheme.bodyLarge
+                          ?.copyWith(fontFamily: 'Lora', height: 1.7),
+                    ),
                   ),
                 ),
               ),
+            ),
+          ),
+        ),
+      );
+    } on CommunityBackendException catch (err) {
+      if (mounted) notify(context, err.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.book.title)),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? EmptyPanel(title: 'Could not load chapters', message: _error!)
+          : _chapters.isEmpty
+          ? const EmptyPanel(
+              title: 'No chapters yet',
+              message:
+                  'No translated chapters have been submitted for this book.',
+            )
+          : ListView.builder(
+              itemCount: _chapters.length,
+              itemBuilder: (context, i) {
+                final ch = _chapters[i];
+                return ListTile(
+                  title: Text(ch.name),
+                  subtitle: Text(
+                    '${ch.language}'
+                    '${ch.translatorName.isNotEmpty ? ' · ${ch.translatorName}' : ''}'
+                    '${ch.ratingCount > 0 ? ' · ★ ${ch.rating.toStringAsFixed(1)}' : ''}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openChapter(ch),
+                );
+              },
             ),
     );
   }
@@ -360,15 +474,9 @@ class CharacterArtGalleryPage extends StatefulWidget {
 }
 
 class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
-  static const _swatches = <({String label, int hex})>[
-    (label: 'Harbor Blue', hex: 0xFF1F4E79),
-    (label: 'Warm Gold', hex: 0xFF7A561A),
-    (label: 'Forest Ink', hex: 0xFF1F513A),
-    (label: 'Crimson Dusk', hex: 0xFF7D243A),
-    (label: 'Midnight Violet', hex: 0xFF3A2E6E),
-  ];
-
-  CommunityState? _state;
+  List<CharacterArtItem> _items = const [];
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -377,129 +485,126 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   }
 
   Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await widget.repository.fetchApprovedCharacterArt();
+      if (!mounted) return;
+      setState(() {
+        _items = rows;
+        _loading = false;
+      });
+    } on CommunityBackendException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.message;
+        _loading = false;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$err';
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _uploadArt() async {
     final characterCtrl = TextEditingController();
-    final novelCtrl = TextEditingController();
-    final styleCtrl = TextEditingController(text: 'Painterly');
-    final captionCtrl = TextEditingController();
+    final bookCtrl = TextEditingController();
     final urlCtrl = TextEditingController();
-    var accentHex = _swatches.first.hex;
-
+    final descCtrl = TextEditingController();
+    final modelCtrl = TextEditingController();
     try {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Upload Character Art'),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  key: const ValueKey('art-character'),
-                  controller: characterCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Character name',
-                  ),
-                ),
-                const SizedBox(height: Space.sm),
-                TextField(
-                  key: const ValueKey('art-novel'),
-                  controller: novelCtrl,
-                  decoration: const InputDecoration(labelText: 'Novel title'),
-                ),
-                const SizedBox(height: Space.sm),
-                TextField(
-                  controller: styleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Art style (e.g. Painterly, Ink & Gold)',
-                  ),
-                ),
-                const SizedBox(height: Space.sm),
-                TextField(
-                  controller: captionCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Caption'),
-                ),
-                const SizedBox(height: Space.sm),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'HTTPS artwork URL (optional)',
-                    hintText: 'Leave blank for styled portrait card',
-                  ),
-                ),
-                const SizedBox(height: Space.md),
-                Wrap(
-                  spacing: Space.xs,
-                  runSpacing: Space.xs,
-                  children: [
-                    for (final swatch in _swatches)
-                      ChoiceChip(
-                        label: Text(swatch.label),
-                        selected: accentHex == swatch.hex,
-                        onSelected: (_) =>
-                            setDialogState(() => accentHex = swatch.hex),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+        builder: (context) => AlertDialog(
+          title: const Text('Submit Character Art'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const ValueKey('art-character'),
+                controller: characterCtrl,
+                decoration: const InputDecoration(labelText: 'Character name'),
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Submit art'),
+              const SizedBox(height: Space.sm),
+              TextField(
+                key: const ValueKey('art-novel'),
+                controller: bookCtrl,
+                decoration: const InputDecoration(labelText: 'Book title'),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                key: const ValueKey('art-image-url'),
+                controller: urlCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'HTTPS image URL (required)',
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: modelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'AI model / artist tool (optional)',
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Description'),
               ),
             ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Submit'),
+            ),
+          ],
         ),
       );
       if (confirmed != true || !mounted) return;
-      final next = await widget.repository.submitCharacterArt(
+      await widget.repository.submitCharacterArt(
         characterName: characterCtrl.text,
-        novelTitle: novelCtrl.text,
-        styleTag: styleCtrl.text,
-        caption: captionCtrl.text,
-        accentHex: accentHex,
+        bookTitle: bookCtrl.text,
         imageUrl: urlCtrl.text,
+        description: descCtrl.text,
+        aiModel: modelCtrl.text,
       );
       if (!mounted) return;
-      setState(() => _state = next);
-      final latest = next.artItems.first;
-      notify(
-        context,
-        latest.status == ModerationStatus.approved
-            ? 'Character art added to gallery.'
-            : 'Character art submitted for moderation review.',
-      );
-    } on FormatException catch (err) {
+      notify(context, 'Character art submitted to Supabase (pending review).');
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       characterCtrl.dispose();
-      novelCtrl.dispose();
-      styleCtrl.dispose();
-      captionCtrl.dispose();
+      bookCtrl.dispose();
       urlCtrl.dispose();
+      descCtrl.dispose();
+      modelCtrl.dispose();
     }
   }
 
-  Future<void> _toggleLike(String id) async {
-    final next = await widget.repository.toggleArtLike(id);
-    if (mounted) setState(() => _state = next);
+  Future<void> _toggleLike(String artId) async {
+    try {
+      await widget.repository.toggleCharacterArtLike(artId);
+      if (mounted) await _load();
+    } on CommunityBackendException catch (err) {
+      if (mounted) notify(context, err.message);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -508,182 +613,157 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
         title: const Text('Character Art Gallery'),
         actions: [
           IconButton(
-            tooltip: 'Upload art',
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            onPressed: state == null ? null : _uploadArt,
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
           ),
         ],
       ),
-      floatingActionButton: state == null
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _uploadArt,
-              icon: const Icon(Icons.upload_rounded),
-              label: const Text('Upload art'),
-            ),
-      body: state == null
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Builder(
-                    builder: (context) {
-                      final visible = [
-                        for (final art in state.artItems)
-                          if (art.status == ModerationStatus.approved ||
-                              art.artistHandle == state.profile.handle ||
-                              state.profile.role.canModerateContent)
-                            art,
-                      ];
-                      if (visible.isEmpty) {
-                        return const EmptyPanel(
-                          title: 'Gallery is empty',
-                          message: 'Upload character artwork to start the community gallery.',
-                        );
-                      }
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.page,
-                          Space.sm,
-                          Space.page,
-                          96,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _uploadArt,
+        icon: const Icon(Icons.upload_rounded),
+        label: const Text('Submit art'),
+      ),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? Padding(
+                    padding: const EdgeInsets.all(Space.page),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        EmptyPanel(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Could not load gallery',
+                          message: _error!,
                         ),
-                        children: [
-                          for (final art in visible) ...[
-                            Material(
-                              color: colors.surfaceContainerLow,
-                              borderRadius: Space.card,
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Container(
-                                    height: 148,
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          Color(art.accentHex),
-                                          Color(art.accentHex)
-                                              .withValues(alpha: .65),
-                                        ],
+                        const SizedBox(height: Space.md),
+                        Wrap(
+                          spacing: Space.sm,
+                          children: [
+                            FilledButton.tonal(
+                              onPressed: _load,
+                              child: const Text('Retry'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () async {
+                                await showSyncAndBackupConfig(context);
+                                if (mounted) await _load();
+                              },
+                              child: const Text('Configure Supabase'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                : _items.isEmpty
+                ? const EmptyPanel(
+                    icon: Icons.palette_outlined,
+                    title: 'No approved character art yet',
+                    message: 'Your Supabase character_art gallery has no approved submissions yet.',
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.page,
+                      Space.sm,
+                      Space.page,
+                      96,
+                    ),
+                    children: [
+                      for (final art in _items) ...[
+                        Material(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: Space.card,
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (art.imageUrl.isNotEmpty)
+                                SizedBox(
+                                  height: 220,
+                                  child: Image.network(
+                                    art.imageUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => ColoredBox(
+                                      color: colors.surfaceContainerHighest,
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.broken_image_outlined,
+                                          size: 40,
+                                        ),
                                       ),
                                     ),
-                                    padding: const EdgeInsets.all(Space.lg),
-                                    child: Row(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 34,
-                                          backgroundColor: Colors.white
-                                              .withValues(alpha: .18),
-                                          foregroundColor: Colors.white,
-                                          child: Text(
-                                            art.characterName
-                                                .trim()
-                                                .characters
-                                                .first
-                                                .toUpperCase(),
-                                            style: theme
-                                                .textTheme
-                                                .headlineMedium
-                                                ?.copyWith(color: Colors.white),
+                                  ),
+                                ),
+                              Padding(
+                                padding: const EdgeInsets.all(Space.md),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      art.characterName,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                        ),
-                                        const SizedBox(width: Space.md),
+                                    ),
+                                    Text(
+                                      art.bookTitle,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    if (art.description.isNotEmpty) ...[
+                                      const SizedBox(height: Space.xs),
+                                      Text(art.description),
+                                    ],
+                                    const SizedBox(height: Space.xs),
+                                    Row(
+                                      children: [
                                         Expanded(
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                art.characterName,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme
-                                                    .textTheme
-                                                    .titleLarge
-                                                    ?.copyWith(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                              ),
-                                              Text(
-                                                art.novelTitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme
-                                                    .textTheme
-                                                    .bodyMedium
-                                                    ?.copyWith(
-                                                      color: Colors.white70,
-                                                    ),
-                                              ),
-                                            ],
+                                          child: Text(
+                                            'By ${art.submitterUsername.isEmpty ? 'Community' : art.submitterUsername}'
+                                            '${art.aiModel.isNotEmpty ? ' · ${art.aiModel}' : ''}',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
                                           ),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: () => _toggleLike(art.id),
+                                          icon: Icon(
+                                            art.likedByMe
+                                                ? Icons.favorite_rounded
+                                                : Icons.favorite_border_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text('${art.likesCount}'),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(Space.md),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        if (art.caption.isNotEmpty)
-                                          Text(
-                                            art.caption,
-                                            style: theme.textTheme.bodyMedium,
-                                          ),
-                                        const SizedBox(height: Space.xs),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                'By ${art.artistName} (${art.artistHandle}) · ${art.styleTag}'
-                                                '${art.status != ModerationStatus.approved ? ' · ${art.status.label}' : ''}',
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: colors
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                            ),
-                                            TextButton.icon(
-                                              onPressed: () =>
-                                                  _toggleLike(art.id),
-                                              icon: Icon(
-                                                art.likedByMe
-                                                    ? Icons.favorite_rounded
-                                                    : Icons
-                                                          .favorite_border_rounded,
-                                                size: 18,
-                                              ),
-                                              label: Text('${art.likes}'),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: Space.md),
-                          ],
-                        ],
-                      );
-                    },
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: Space.md),
+                      ],
+                    ],
                   ),
-                ),
-              ),
-            ),
+          ),
+        ),
+      ),
     );
   }
 }

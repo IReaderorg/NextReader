@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
-import '../../statistics/domain/statistics.dart';
+import '../../storage/presentation/sync_backup_page.dart';
+import '../../storage/storage_scope.dart';
 import '../community_services.dart';
 
 Future<void> showFeatureStorePage(
@@ -36,9 +38,13 @@ class FeatureStorePage extends StatefulWidget {
 }
 
 class _FeatureStorePageState extends State<FeatureStorePage> {
-  CommunityState? _state;
-  FeatureCategory? _category;
+  List<FeaturePluginItem> _plugins = const [];
+  List<BadgeCatalogItem> _badges = const [];
+  CloudProfile? _profile;
+  String _selectedType = 'All';
+  bool _loading = true;
   bool _busy = false;
+  String? _pluginError;
 
   @override
   void initState() {
@@ -47,36 +53,55 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
   }
 
   Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
-  }
+    setState(() {
+      _loading = true;
+      _pluginError = null;
+    });
+    List<FeaturePluginItem> plugins = const [];
+    List<BadgeCatalogItem> badges = const [];
+    CloudProfile? profile;
+    String? pluginError;
 
-  Future<void> _unlock(FeatureStoreItem item) async {
-    if (_busy) return;
-    setState(() => _busy = true);
     try {
-      final next = await widget.repository.unlockFeature(item);
-      if (!mounted) return;
-      setState(() => _state = next);
-      notify(context, 'Unlocked ${item.name}.');
-    } on CommunityAccessException catch (err) {
-      if (mounted) notify(context, err.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      plugins = await widget.repository.fetchOfficialPlugins();
+    } on CommunityBackendException catch (err) {
+      pluginError = err.message;
+    } catch (err) {
+      pluginError = '$err';
     }
+
+    try {
+      profile = await widget.repository.getCurrentProfile();
+    } catch (_) {}
+
+    try {
+      badges = await widget.repository.fetchAvailableBadges();
+    } catch (_) {}
+
+    if (!mounted) return;
+    setState(() {
+      _plugins = plugins;
+      _badges = badges;
+      _profile = profile;
+      _pluginError = pluginError;
+      _loading = false;
+    });
   }
 
-  Future<void> _checkIn() async {
-    if (_busy) return;
+  Future<void> _redeemBadge(BadgeCatalogItem badge) async {
+    final cost = badge.costSpiritStones ?? 0;
+    if (_busy || cost <= 0) return;
     setState(() => _busy = true);
     try {
-      final next = await widget.repository.claimDailyCheckIn(
-        readingDay(DateTime.now()),
+      final balance = await widget.repository.spendSpiritStones(
+        itemType: 'BADGE',
+        itemId: badge.id,
+        cost: cost,
       );
       if (!mounted) return;
-      setState(() => _state = next);
-      notify(context, 'Claimed +25 Spirit Stones.');
-    } on CommunityAccessException catch (err) {
+      notify(context, 'Unlocked ${badge.name}. Remaining balance: $balance.');
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -85,34 +110,28 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final types = <String>{
+      'All',
+      for (final p in _plugins) p.type.toUpperCase(),
+    };
+    final filtered = _selectedType == 'All'
+        ? _plugins
+        : _plugins.where((p) => p.type.toUpperCase() == _selectedType).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Feature Store'),
         actions: [
-          if (state != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: Space.md),
-              child: Center(
-                child: ActionChip(
-                  avatar: const Icon(Icons.diamond_outlined, size: 16),
-                  label: Text('${state.spiritStones}'),
-                  onPressed: () async {
-                    await showSpiritStonesPage(
-                      context,
-                      repository: widget.repository,
-                    );
-                    if (mounted) await _load();
-                  },
-                ),
-              ),
-            ),
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
+          ),
         ],
       ),
-      body: state == null
+      body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: Align(
@@ -122,173 +141,156 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                   child: ListView(
                     padding: const EdgeInsets.all(Space.page),
                     children: [
-                      Material(
-                        color: colors.primaryContainer.withValues(alpha: .42),
-                        borderRadius: Space.card,
-                        child: Padding(
-                          padding: const EdgeInsets.all(Space.lg),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                backgroundColor: colors.primary,
-                                foregroundColor: colors.onPrimary,
-                                child: const Icon(Icons.diamond_rounded),
-                              ),
-                              const SizedBox(width: Space.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${state.spiritStones} Spirit Stones',
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    Text(
-                                      'Role: ${state.profile.role.label} · ${state.profile.entitlements.length} unlocked',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              FilledButton.tonal(
-                                onPressed: _busy ? null : _checkIn,
-                                child: const Text('Daily +25'),
-                              ),
-                            ],
-                          ),
-                        ),
+                      SectionHeader(
+                        'Official IReader plugin catalog',
+                        icon: Icons.extension_rounded,
+                        count: _plugins.length,
                       ),
-                      const SizedBox(height: Space.md),
-                      Wrap(
-                        spacing: Space.xs,
-                        runSpacing: Space.xs,
-                        children: [
-                          ChoiceChip(
-                            label: const Text('All'),
-                            selected: _category == null,
-                            onSelected: (_) => setState(() => _category = null),
-                          ),
-                          for (final cat in FeatureCategory.values)
-                            ChoiceChip(
-                              label: Text(cat.label),
-                              selected: _category == cat,
-                              onSelected: (_) =>
-                                  setState(() => _category = cat),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: Space.md),
-                      for (final item in communityFeatureCatalog.where(
-                        (i) => _category == null || i.category == _category,
-                      )) ...[
-                        Builder(
-                          builder: (context) {
-                            final owned = state.profile.hasEntitlement(item.id);
-                            final roleBlocked =
-                                item.requiresRole != null &&
-                                state.profile.role != item.requiresRole &&
-                                state.profile.role != CommunityRole.admin;
-                            return Material(
-                              color: colors.surfaceContainerLow,
-                              borderRadius: Space.card,
-                              child: Padding(
-                                padding: const EdgeInsets.all(Space.lg),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            item.name,
-                                            style: theme.textTheme.titleMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                        ),
-                                        Chip(
-                                          visualDensity: VisualDensity.compact,
-                                          label: Text(item.category.label),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      item.description,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                    const SizedBox(height: Space.md),
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'v${item.version}'
-                                          '${item.requiresRole != null ? ' · ${item.requiresRole!.label} only' : ''}',
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                        const Spacer(),
-                                        if (owned)
-                                          Chip(
-                                            avatar: Icon(
-                                              Icons.check_circle_rounded,
-                                              size: 16,
-                                              color: colors.primary,
-                                            ),
-                                            label: const Text('Owned'),
-                                          )
-                                        else if (roleBlocked)
-                                          OutlinedButton.icon(
-                                            onPressed: () => notify(
-                                              context,
-                                              'Requires the ${item.requiresRole!.label} or Admin role.',
-                                            ),
-                                            icon: const Icon(
-                                              Icons.lock_outline_rounded,
-                                              size: 16,
-                                            ),
-                                            label: Text(
-                                              '${item.requiresRole!.label} role',
-                                            ),
-                                          )
-                                        else
-                                          FilledButton.icon(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _unlock(item),
-                                            icon: Icon(
-                                              item.isFree
-                                                  ? Icons.download_rounded
-                                                  : Icons.diamond_outlined,
-                                              size: 16,
-                                            ),
-                                            label: Text(
-                                              item.isFree
-                                                  ? 'Unlock free'
-                                                  : '${item.costStones} Stones',
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                      if (_pluginError != null)
+                        EmptyPanel(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Could not load plugin repository',
+                          message: _pluginError!,
+                        )
+                      else if (_plugins.isEmpty)
+                        const EmptyPanel(
+                          icon: Icons.extension_off_outlined,
+                          title: 'No plugins listed in repository',
+                          message: 'The configured plugin index returned zero plugins.',
+                        )
+                      else ...[
+                        Wrap(
+                          spacing: Space.xs,
+                          runSpacing: Space.xs,
+                          children: [
+                            for (final type in types)
+                              ChoiceChip(
+                                label: Text(type),
+                                selected: _selectedType == type,
+                                onSelected: (_) =>
+                                    setState(() => _selectedType = type),
                               ),
-                            );
-                          },
+                          ],
                         ),
                         const SizedBox(height: Space.md),
+                        for (final plugin in filtered) ...[
+                          Material(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: Space.card,
+                            child: Padding(
+                              padding: const EdgeInsets.all(Space.lg),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          plugin.name,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                      Chip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(plugin.type),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'v${plugin.version} · by ${plugin.authorName}'
+                                    '${plugin.platforms.isNotEmpty ? ' · ${plugin.platforms.join(', ')}' : ''}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  if (plugin.description.isNotEmpty) ...[
+                                    const SizedBox(height: Space.sm),
+                                    Text(plugin.description),
+                                  ],
+                                  const SizedBox(height: Space.md),
+                                  Row(
+                                    children: [
+                                      Chip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(
+                                          plugin.isFree
+                                              ? 'FREE'
+                                              : '${plugin.monetizationType} · ${plugin.price?.toStringAsFixed(2) ?? ''} ${plugin.currency}',
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      if (plugin.downloadUrl.isNotEmpty)
+                                        FilledButton.tonalIcon(
+                                          onPressed: () async {
+                                            await Clipboard.setData(
+                                              ClipboardData(
+                                                text: plugin.downloadUrl,
+                                              ),
+                                            );
+                                            if (context.mounted) {
+                                              notify(
+                                                context,
+                                                'Copied plugin package URL for ${plugin.name}.',
+                                              );
+                                            }
+                                          },
+                                          icon: const Icon(
+                                            Icons.link_rounded,
+                                            size: 16,
+                                          ),
+                                          label: const Text('Copy URL'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: Space.md),
+                        ],
+                      ],
+                      if (_badges.isNotEmpty) ...[
+                        const SizedBox(height: Space.lg),
+                        SectionHeader(
+                          'Supabase badges & cosmetics',
+                          icon: Icons.workspace_premium_rounded,
+                          count: _badges.length,
+                        ),
+                        SettingsGroup(
+                          children: [
+                            for (final badge in _badges)
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.military_tech_outlined,
+                                ),
+                                title: Text(badge.name),
+                                subtitle: Text(
+                                  '${badge.rarity} · ${badge.description}',
+                                ),
+                                trailing: _profile?.ownsBadge(badge.id) == true
+                                    ? const Chip(label: Text('Owned'))
+                                    : badge.isCosmetic &&
+                                          (badge.costSpiritStones ?? 0) > 0
+                                    ? FilledButton.tonal(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _redeemBadge(badge),
+                                        child: Text(
+                                          '${badge.costSpiritStones} Stones',
+                                        ),
+                                      )
+                                    : badge.price != null
+                                    ? Text(
+                                        '\$${badge.price!.toStringAsFixed(2)}',
+                                      )
+                                    : Text(badge.type),
+                              ),
+                          ],
+                        ),
                       ],
                     ],
                   ),
@@ -309,8 +311,12 @@ class SpiritStonesWalletPage extends StatefulWidget {
 }
 
 class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
-  CommunityState? _state;
+  CloudProfile? _profile;
+  List<SpiritStoneTransaction> _transactions = const [];
+  List<BadgeCatalogItem> _purchasableBadges = const [];
+  bool _loading = true;
   bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -319,57 +325,160 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
   }
 
   Future<void> _load() async {
-    final next = await widget.repository.load();
-    if (mounted) setState(() => _state = next);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final profile = await widget.repository.getCurrentProfile(
+        forceRefresh: true,
+      );
+      List<SpiritStoneTransaction> txns = const [];
+      List<BadgeCatalogItem> badges = const [];
+      if (profile != null) {
+        try {
+          txns = await widget.repository.fetchSpiritStoneTransactions();
+        } catch (_) {}
+      }
+      try {
+        final allBadges = await widget.repository.fetchAvailableBadges();
+        badges = allBadges
+            .where((b) => b.type.toUpperCase() == 'PURCHASABLE')
+            .toList();
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _transactions = txns;
+        _purchasableBadges = badges;
+        _loading = false;
+      });
+    } on CommunityBackendException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.message;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _checkIn() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final next = await widget.repository.claimDailyCheckIn(
-        readingDay(DateTime.now()),
-      );
+      final result = await widget.repository.claimDailyCheckIn();
       if (!mounted) return;
-      setState(() => _state = next);
-      notify(context, 'Claimed +25 Spirit Stones.');
-    } on CommunityAccessException catch (err) {
+      if (result.alreadyClaimed) {
+        notify(
+          context,
+          'Already checked in today (streak: day ${result.streakDay}).',
+        );
+      } else {
+        notify(
+          context,
+          'Claimed +${result.reward} Spirit Stones (streak: day ${result.streakDay}).',
+        );
+      }
+      await _load();
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _donate(
-    ({String id, String title, int stones, String badge, String summary}) tier,
-  ) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+  Future<void> _submitProofDialog() async {
+    final badgeCtrl = TextEditingController(
+      text: _purchasableBadges.isNotEmpty ? _purchasableBadges.first.id : '',
+    );
+    final txCtrl = TextEditingController();
+    final methodCtrl = TextEditingController(text: 'PayPal / Crypto');
+    final proofUrlCtrl = TextEditingController();
     try {
-      final next = await widget.repository.donateSpiritStones(
-        tierId: tier.id,
-        badgeTitle: tier.badge,
-        stones: tier.stones,
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Submit Badge Payment Proof'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: badgeCtrl,
+                decoration: const InputDecoration(labelText: 'Badge ID'),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: methodCtrl,
+                decoration: const InputDecoration(labelText: 'Payment method'),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: txCtrl,
+                decoration: const InputDecoration(labelText: 'Transaction ID'),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: proofUrlCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Proof screenshot HTTPS URL (optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Submit proof'),
+            ),
+          ],
+        ),
       );
-      if (!mounted) return;
-      setState(() => _state = next);
-      notify(context, 'Thank you! Unlocked supporter tier: ${tier.badge}.');
-    } on CommunityAccessException catch (err) {
+      if (confirmed != true || !mounted) return;
+      await widget.repository.submitPaymentProof(
+        badgeId: badgeCtrl.text,
+        transactionId: txCtrl.text,
+        paymentMethod: methodCtrl.text,
+        proofImageUrl: proofUrlCtrl.text,
+      );
+      if (mounted) {
+        notify(
+          context,
+          'Payment proof submitted to Supabase payment_proofs for admin review.',
+        );
+      }
+    } on CommunityBackendException catch (err) {
       if (mounted) notify(context, err.message);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      badgeCtrl.dispose();
+      txCtrl.dispose();
+      methodCtrl.dispose();
+      proofUrlCtrl.dispose();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
+    final profile = _profile;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Spirit Stones & Donations')),
-      body: state == null
+      appBar: AppBar(
+        title: const Text('Spirit Stones & Donations'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
+          ),
+        ],
+      ),
+      body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: Align(
@@ -379,126 +488,190 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                   child: ListView(
                     padding: const EdgeInsets.all(Space.page),
                     children: [
-                      Material(
-                        color: colors.primaryContainer.withValues(alpha: .42),
-                        borderRadius: Space.card,
-                        child: Padding(
-                          padding: const EdgeInsets.all(Space.lg),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 26,
-                                    backgroundColor: colors.primary,
-                                    foregroundColor: colors.onPrimary,
-                                    child: const Icon(
-                                      Icons.diamond_rounded,
-                                      size: 26,
-                                    ),
+                      if (_error != null)
+                        EmptyPanel(
+                          icon: Icons.cloud_off_rounded,
+                          title: 'Could not reach Supabase',
+                          message: _error!,
+                        )
+                      else if (profile == null)
+                        Material(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: Space.card,
+                          child: Padding(
+                            padding: const EdgeInsets.all(Space.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Sign in to view your Spirit Stones wallet',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  const SizedBox(width: Space.md),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${state.spiritStones} Spirit Stones',
-                                          style: theme.textTheme.headlineSmall
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                        Text(
-                                          state.profile.supporterTier.isEmpty
-                                              ? 'Total pledged: ${state.totalDonatedStones} Stones'
-                                              : '${state.profile.supporterTier} · ${state.totalDonatedStones} Stones pledged',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: Space.md),
-                              FilledButton.icon(
-                                onPressed: _busy ? null : _checkIn,
-                                icon: const Icon(Icons.bolt_rounded),
-                                label: const Text(
-                                  'Claim daily check-in (+25 Spirit Stones)',
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: Space.xs),
+                                Text(
+                                  'Spirit Stones balances and daily check-in rewards are strictly server-authoritative on Supabase (public.users + checkin_daily RPC).',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: Space.md),
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: FilledButton.tonal(
+                                    onPressed: () async {
+                                      await showSyncAndBackupConfig(context);
+                                      if (mounted) await _load();
+                                    },
+                                    child: const Text('Configure Supabase'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        Material(
+                          color: colors.primaryContainer.withValues(alpha: .42),
+                          borderRadius: Space.card,
+                          child: Padding(
+                            padding: const EdgeInsets.all(Space.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 26,
+                                      backgroundColor: colors.primary,
+                                      foregroundColor: colors.onPrimary,
+                                      child: const Icon(
+                                        Icons.diamond_rounded,
+                                        size: 26,
+                                      ),
+                                    ),
+                                    const SizedBox(width: Space.md),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${profile.spiritStones} Spirit Stones',
+                                            style: theme.textTheme.headlineSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          Text(
+                                            'Check-in streak: ${profile.checkinStreak} day(s)',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: Space.md),
+                                FilledButton.icon(
+                                  onPressed: _busy ? null : _checkIn,
+                                  icon: const Icon(Icons.bolt_rounded),
+                                  label: const Text('Claim daily check-in'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
                       const SizedBox(height: Space.lg),
                       const SectionHeader(
-                        'Supporter donations',
+                        'Support IReader & badge proofs',
                         icon: Icons.volunteer_activism_rounded,
                       ),
                       SettingsGroup(
                         children: [
-                          for (final tier in supporterDonationTiers)
-                            ListTile(
-                              leading: const Icon(
-                                Icons.favorite_outline_rounded,
-                              ),
-                              title: Text(
-                                '${tier.title} · ${tier.stones} Stones',
-                              ),
-                              subtitle: Text(tier.summary),
-                              trailing: FilledButton.tonal(
-                                onPressed: _busy ? null : () => _donate(tier),
-                                child: Text(
-                                  state.profile.hasEntitlement(tier.id)
-                                      ? 'Pledge again'
-                                      : 'Pledge',
-                                ),
-                              ),
+                          ListTile(
+                            leading: const Icon(Icons.open_in_new_rounded),
+                            title: const Text('Official donation link'),
+                            subtitle: const Text(SyncConfig.defaultDonationUrl),
+                            trailing: FilledButton.tonal(
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  const ClipboardData(
+                                    text: SyncConfig.defaultDonationUrl,
+                                  ),
+                                );
+                                if (context.mounted) {
+                                  notify(context, 'Donation link copied.');
+                                }
+                              },
+                              child: const Text('Copy link'),
                             ),
+                          ),
+                          ListTile(
+                            leading: const Icon(Icons.receipt_long_outlined),
+                            title: const Text('Submit badge payment proof'),
+                            subtitle: const Text(
+                              'Submit transaction proof to Supabase payment_proofs for admin verification',
+                            ),
+                            trailing: FilledButton.tonal(
+                              onPressed: profile == null
+                                  ? null
+                                  : _submitProofDialog,
+                              child: const Text('Submit'),
+                            ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: Space.lg),
-                      const SectionHeader(
-                        'Spirit Stones ledger',
-                        icon: Icons.receipt_long_rounded,
-                      ),
-                      SettingsGroup(
-                        children: [
-                          if (state.transactions.isEmpty)
-                            const ListTile(title: Text('No transactions yet'))
-                          else
-                            for (final tx in state.transactions)
-                              ListTile(
-                                leading: Icon(
-                                  tx.delta >= 0
-                                      ? Icons.add_circle_outline_rounded
-                                      : Icons.remove_circle_outline_rounded,
-                                  color: tx.delta >= 0
-                                      ? colors.primary
-                                      : colors.error,
-                                ),
-                                title: Text(tx.reason),
-                                trailing: Text(
-                                  tx.delta >= 0
-                                      ? '+${tx.delta}'
-                                      : '${tx.delta}',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: tx.delta >= 0
+                      if (profile != null) ...[
+                        const SizedBox(height: Space.lg),
+                        SectionHeader(
+                          'Spirit Stones ledger',
+                          icon: Icons.history_rounded,
+                          count: _transactions.length,
+                        ),
+                        SettingsGroup(
+                          children: [
+                            if (_transactions.isEmpty)
+                              const ListTile(
+                                title: Text('No transactions recorded yet'),
+                              )
+                            else
+                              for (final tx in _transactions)
+                                ListTile(
+                                  leading: Icon(
+                                    tx.amount >= 0
+                                        ? Icons.add_circle_outline_rounded
+                                        : Icons.remove_circle_outline_rounded,
+                                    color: tx.amount >= 0
                                         ? colors.primary
                                         : colors.error,
-                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  title: Text(
+                                    tx.description.isNotEmpty
+                                        ? tx.description
+                                        : tx.type,
+                                  ),
+                                  subtitle: Text(tx.type),
+                                  trailing: Text(
+                                    tx.amount >= 0
+                                        ? '+${tx.amount}'
+                                        : '${tx.amount}',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color: tx.amount >= 0
+                                          ? colors.primary
+                                          : colors.error,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                              ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
