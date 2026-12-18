@@ -98,11 +98,12 @@ Its model classes are generated from the FRB bindings with
 
 ## Limitations
 
-- In the headless/browser mode Cloudflare/WAF verification is unavailable: the
-  source stays visible and its listings load, but browsing a challenge-protected
-  site reports that verification is only available in the desktop app. Run
-  `./tool/dev.ps1 app` (or the Windows/Android Flutter app) to complete
-  verification.
+- On Windows, both `--window` (`./tool/dev.ps1 app`) and `--headless`
+  (`./tool/dev.ps1 serve`) run the native WebView2 verification window on demand
+  when a WASM source needs Cloudflare/WAF verification or JS rendering. Pass
+  `--no-webview` (or `NEXTREADER_NO_WEBVIEW=1`) on headless CI machines without
+  a desktop display. On non-Windows hosts, WebView verification is currently
+  unavailable in headless mode.
 - The server has no authentication and binds to loopback by default. Do not
   expose it on a public interface.
 

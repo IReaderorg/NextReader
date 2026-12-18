@@ -10,14 +10,16 @@ use std::time::Duration;
 
 fn usage() {
     eprintln!(
-        "Usage: nextreader-server [--headless | --window] [--bind 127.0.0.1:8787] [--data-dir <dir>] [--web-root <dir>]\n\
+        "Usage: nextreader-server [--headless | --window] [--no-webview] [--bind 127.0.0.1:8787] [--data-dir <dir>] [--web-root <dir>]\n\
          \n\
          Without flags the Windows build opens the NextReader desktop window (web UI in\n\
          an embedded WebView2 window); other platforms serve the web UI only.\n\
-         --headless  only serve the web UI on the loopback HTTP port\n\
-         --window    force the native desktop window (Windows only)\n\
+         --headless    serve the web UI on the loopback HTTP port (on Windows, still opens\n\
+                       a native WebView2 verification window on demand for WASM sources)\n\
+         --no-webview  disable the native WebView2 verification window in --headless mode\n\
+         --window      force the native desktop window (Windows only)\n\
          \n\
-         Environment: NEXTREADER_BIND, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS\n\
+         Environment: NEXTREADER_BIND, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS, NEXTREADER_NO_WEBVIEW\n\
          Default data dir: {}",
         default_data_dir().display()
     );
@@ -28,6 +30,14 @@ fn run() -> Result<(), String> {
     config.bind = env::var("NEXTREADER_BIND").unwrap_or(config.bind);
     config.web_root = default_web_root();
     let mut window: Option<bool> = None;
+    let mut no_webview = env::var("NEXTREADER_NO_WEBVIEW")
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
+        .unwrap_or(false);
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -44,6 +54,7 @@ fn run() -> Result<(), String> {
                 ));
             }
             "--headless" => window = Some(false),
+            "--no-webview" => no_webview = true,
             "--window" => window = Some(true),
             "-h" | "--help" => {
                 usage();
@@ -78,6 +89,9 @@ fn run() -> Result<(), String> {
     }
 
     if headless {
+        if cfg!(target_os = "windows") && !no_webview {
+            return run_desktop(config.clone(), DesktopOptions::headless(config.data_dir));
+        }
         return serve(config);
     }
     run_desktop(config.clone(), DesktopOptions::new(config.data_dir))

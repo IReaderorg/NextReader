@@ -16,6 +16,11 @@ use std::path::PathBuf;
 pub struct DesktopOptions {
     pub title: String,
     pub data_dir: PathBuf,
+    /// When `true`, opens the embedded WebView2 main app window (`--window`).
+    /// When `false`, serves over loopback HTTP only (`--headless`) while still
+    /// running the native Windows event loop so WASM sources can open a
+    /// native WebView2 verification window on demand.
+    pub show_main_window: bool,
 }
 
 impl DesktopOptions {
@@ -23,6 +28,15 @@ impl DesktopOptions {
         Self {
             title: "NextReader".into(),
             data_dir: data_dir.into(),
+            show_main_window: true,
+        }
+    }
+
+    pub fn headless(data_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            title: "NextReader".into(),
+            data_dir: data_dir.into(),
+            show_main_window: false,
         }
     }
 }
@@ -167,51 +181,70 @@ mod imp {
             next_id: AtomicU64::new(0),
         });
 
-        let server = start_desktop_server(&mut config, solver)?;
+        let server = start_desktop_server(&mut config, solver, options.show_main_window)?;
         let base_url = server.base_url();
-        println!(
-            "NextReader window on {base_url} (data: {})",
-            options.data_dir.display()
-        );
+        if options.show_main_window {
+            println!(
+                "NextReader window on {base_url} (data: {})",
+                options.data_dir.display()
+            );
+        } else {
+            println!("NextReader server listening on {base_url}");
+            println!("  data dir: {}", options.data_dir.display());
+            match config.web_root.as_ref() {
+                Some(root) => println!("  web root: {}", root.display()),
+                None => println!(
+                    "  web root: not found (build the web UI with `flutter build web` in app/ or pass --web-root)"
+                ),
+            }
+            println!("  webview:  enabled (native WebView2 verification window)");
+        }
 
-        let main_window = WindowBuilder::new()
-            .with_title(&options.title)
-            .with_inner_size(LogicalSize::new(1280.0, 820.0))
-            .with_min_inner_size(LogicalSize::new(960.0, 600.0))
-            .build(&event_loop)
-            .map_err(|e| format!("cannot create the NextReader window: {e}"))?;
-        let main_id = main_window.id();
+        let mut main_id = None;
+        let mut _main_window = None;
+        let mut _main_webview = None;
+        let mut _main_context = None;
 
-        let webview_dir = options.data_dir.join("webview");
-        let mut main_context = WebContext::new(Some(webview_dir.join("main")));
-        let navigation_base = base_url.clone();
-        let main_webview = WebViewBuilder::new_with_web_context(&mut main_context)
-            .with_url(&base_url)
-            .with_theme(Theme::Auto)
-            .with_navigation_handler(move |url| {
-                if url.starts_with(&navigation_base)
-                    || url.starts_with("about:")
-                    || url.starts_with("data:")
-                    || url.starts_with("blob:")
-                {
-                    true
-                } else {
+        if options.show_main_window {
+            let main_window = WindowBuilder::new()
+                .with_title(&options.title)
+                .with_inner_size(LogicalSize::new(1280.0, 820.0))
+                .with_min_inner_size(LogicalSize::new(960.0, 600.0))
+                .build(&event_loop)
+                .map_err(|e| format!("cannot create the NextReader window: {e}"))?;
+            main_id = Some(main_window.id());
+
+            let webview_dir = options.data_dir.join("webview");
+            let mut main_context = WebContext::new(Some(webview_dir.join("main")));
+            let navigation_base = base_url.clone();
+            let main_webview = WebViewBuilder::new_with_web_context(&mut main_context)
+                .with_url(&base_url)
+                .with_theme(Theme::Auto)
+                .with_navigation_handler(move |url| {
+                    if url.starts_with(&navigation_base)
+                        || url.starts_with("about:")
+                        || url.starts_with("data:")
+                        || url.starts_with("blob:")
+                    {
+                        true
+                    } else {
+                        open_external(&url);
+                        false
+                    }
+                })
+                .with_new_window_req_handler(|url, _| {
                     open_external(&url);
-                    false
-                }
-            })
-            .with_new_window_req_handler(|url, _| {
-                open_external(&url);
-                NewWindowResponse::Deny
-            })
-            .build(&main_window)
-            .map_err(|e| format!("cannot start the embedded browser (WebView2): {e}"))?;
-        main_window.set_focus();
+                    NewWindowResponse::Deny
+                })
+                .build(&main_window)
+                .map_err(|e| format!("cannot start the embedded browser (WebView2): {e}"))?;
+            main_window.set_focus();
+            _main_window = Some(main_window);
+            _main_webview = Some(main_webview);
+            _main_context = Some(main_context);
+        }
 
         let data_dir = options.data_dir.clone();
-        let _main_window = Some(main_window);
-        let _main_webview = Some(main_webview);
-        let _main_context = Some(main_context);
         let mut server = Some(server);
         let mut active: Option<ActiveChallenge> = None;
         let mut queue: VecDeque<ChallengeJob> = VecDeque::new();
@@ -255,7 +288,7 @@ mod imp {
                     event: WindowEvent::CloseRequested,
                     ..
                 } => {
-                    if window_id == main_id {
+                    if main_id == Some(window_id) {
                         if let Some(server) = server.take() {
                             server.stop();
                         }
@@ -314,11 +347,12 @@ mod imp {
     fn start_desktop_server(
         config: &mut ServerConfig,
         solver: Arc<WindowChallengeSolver>,
+        allow_fallback_port: bool,
     ) -> Result<RunningServer, String> {
         let solver: Arc<dyn ChallengeSolver> = solver;
         match start_with_challenge(config.clone(), Some(solver.clone())) {
             Ok(server) => Ok(server),
-            Err(error) if config.bind == DEFAULT_BIND => {
+            Err(error) if allow_fallback_port && config.bind == DEFAULT_BIND => {
                 // Another instance (or an older dev server) holds the default
                 // port; fall back to an ephemeral loopback port for this window.
                 config.bind = "127.0.0.1:0".into();
