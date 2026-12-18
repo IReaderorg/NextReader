@@ -87,7 +87,7 @@ Server-backed platform methods (`vault_read`, `vault_replace`,
 also persist **all** app preferences (`<data-dir>/preferences.json` — onboarding,
 theme, language, shelf view, repositories, download queue, translation rules),
 saved chapter translations (`<data-dir>/translations/<book-id>/<chapter>.json`),
-Security & Privacy (Argon2id app lock and adult lock in `vault.json`), Tracking
+Security & Privacy (Argon2id app lock and adult lock in DPAPI-encrypted `vault.json` on Windows), Tracking
 credentials, Backup & Restore, EPUB export, backup folder writes, and custom
 TTF/OTF reader fonts on the Windows server so state is shared identically across
 WebView2 (`./tool/dev.ps1 app`), Chrome (`./tool/dev.ps1 serve`), and test

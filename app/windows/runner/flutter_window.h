@@ -12,6 +12,7 @@
 
 namespace nextreader {
 class SpeechPlugin;
+class VaultPlugin;
 }
 
 // Native window hosting the Flutter view and the system speech adapter.
@@ -35,6 +36,7 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<nextreader::SpeechPlugin> speech_;
+  std::unique_ptr<nextreader::VaultPlugin> vault_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> display_;
   bool display_requested_ = false;
 };

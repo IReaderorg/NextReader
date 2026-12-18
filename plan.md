@@ -26,7 +26,7 @@
 
 - [x] **Persistent SQLite connection pool** (`engine/src/data/sqlite.rs`, `engine/tests/sqlite_pool.rs`): stopped reopening `SqliteLibrary::open(&db)` on every FFI call; added bounded idle connection pool with autocommit validation, `evict_path`, reuse tracking, and multi-threaded reader/writer concurrency tests.
 - [x] **AGENTS.md guardrail:** prohibited reading/hand-editing generated `frb_generated.rs` / `frb_generated*.dart`, prohibited hardcoded sources/repos, and required real end-to-end verification alongside synthetic tests.
-- [ ] *(Optional follow-up)* Replace `flutter_secure_storage` on Windows with native Rust DPAPI/Credential Manager to drop the C++ ATL Visual Studio prerequisite.
+- [x] Replaced `flutter_secure_storage_windows` (which required Visual Studio C++ ATL) with a native Win32 DPAPI (`crypt32.lib`) vault in `app/windows/runner/vault_store.cpp` + `vault_plugin.cpp` (with pure-Dart package override in `app/packages/flutter_secure_storage_windows/`) and encrypted `nextreader-server`'s Windows vault with Rust DPAPI (`engine/server/src/dpapi.rs`).
 
 ---
 

@@ -24,8 +24,8 @@ try {
                '/DUNICODE', '/D_UNICODE', '/DNOMINMAX', "/I$runner", "/I$flutter",
                "/I$flutter\cpp_client_wrapper\include")
     # Compile from the working tree so a stale app library can't mask changes.
-    & cl.exe @flags /c "$runner\speech_engine.cpp" "$runner\speech_plugin.cpp" "$runner\speech_store.cpp"
-    if ($LASTEXITCODE) { throw 'Failed to compile Windows speech.' }
+    & cl.exe @flags /c "$runner\speech_engine.cpp" "$runner\speech_plugin.cpp" "$runner\speech_store.cpp" "$runner\vault_store.cpp"
+    if ($LASTEXITCODE) { throw 'Failed to compile Windows speech/vault.' }
 
     foreach ($name in 'speech', 'store', 'engine', 'channel') {
         $case = "${name}_test"
@@ -34,6 +34,11 @@ try {
         & ".\$case.exe"
         if ($LASTEXITCODE) { throw "$case failed (exit code $LASTEXITCODE)." }
     }
+
+    & cl.exe @flags "$PSScriptRoot\vault_test.cpp" vault_store.obj /Fe:vault_test.exe /link crypt32.lib shell32.lib ole32.lib
+    if ($LASTEXITCODE) { throw 'Failed to compile vault_test.' }
+    & .\vault_test.exe
+    if ($LASTEXITCODE) { throw "vault_test failed (exit code $LASTEXITCODE)." }
 } finally {
     Pop-Location
 }

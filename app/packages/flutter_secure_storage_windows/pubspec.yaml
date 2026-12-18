@@ -1,0 +1,20 @@
+name: flutter_secure_storage_windows
+description: Native Windows DPAPI vault implementation for NextReader (no Visual Studio C++ ATL dependency).
+version: 4.2.2
+publish_to: none
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage_platform_interface: ^2.1.0
+
+flutter:
+  plugin:
+    implements: flutter_secure_storage
+    platforms:
+      windows:
+        dartPluginClass: FlutterSecureStorageWindows

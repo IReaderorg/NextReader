@@ -13,8 +13,6 @@ $ErrorActionPreference = 'Stop'
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
 $previousClang = $env:LIBCLANG_PATH
-$previousCl = $env:CL
-$previousLink = $env:_LINK_
 $root = Split-Path $PSScriptRoot -Parent
 $localFlutter = @(
     (Join-Path $HOME 'flutter/bin'),
@@ -37,11 +35,6 @@ function Invoke-ReaderTool {
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
-    $atl = Join-Path $root '.local/atl'
-    if ($Task -in @('native','windows') -and (Test-Path "$atl/include/atlstr.h")) {
-        $env:CL = '/I"' + $atl + '/include" ' + $env:CL
-        $env:_LINK_ = '/LIBPATH:"' + $atl + '/lib/x64" ' + $env:_LINK_
-    }
     if ($Task -notin @('doctor','check')) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }
@@ -142,6 +135,4 @@ try {
     $env:PUB_HOSTED_URL = $previousRegistry
     $env:PATH = $previousPath
     $env:LIBCLANG_PATH = $previousClang
-    $env:CL = $previousCl
-    $env:_LINK_ = $previousLink
 }

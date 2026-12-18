@@ -7,6 +7,7 @@
 //! database path and WASM sources directory.
 
 pub mod challenge;
+pub mod dpapi;
 pub mod http;
 pub mod platform;
 pub mod rpc;

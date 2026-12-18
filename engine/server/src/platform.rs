@@ -125,11 +125,16 @@ fn read_vault(path: &Path) -> Result<VaultMap, String> {
     if !path.exists() {
         return Ok(BTreeMap::new());
     }
-    let raw = fs::read_to_string(path).map_err(|e| format!("cannot read vault: {e}"))?;
-    if raw.trim().is_empty() {
+    let raw = fs::read(path).map_err(|e| format!("cannot read vault: {e}"))?;
+    if raw.is_empty() {
         return Ok(BTreeMap::new());
     }
-    serde_json::from_str(&raw).map_err(|e| format!("corrupt vault: {e}"))
+    let decrypted = crate::dpapi::unprotect_vault_bytes(&raw)?;
+    let text = String::from_utf8(decrypted).map_err(|e| format!("corrupt vault utf8: {e}"))?;
+    if text.trim().is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    serde_json::from_str(&text).map_err(|e| format!("corrupt vault: {e}"))
 }
 
 pub fn vault_read(
@@ -183,7 +188,8 @@ pub fn vault_replace(
     }
     let encoded =
         serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode vault: {e}"))?;
-    write_atomic_replace(&path, &encoded, state.next_upload_id())
+    let sealed = crate::dpapi::protect_vault_bytes(&encoded)?;
+    write_atomic_replace(&path, &sealed, state.next_upload_id())
 }
 
 pub fn storage_backup_dir(state: &ServerState) -> Result<(String, String), String> {

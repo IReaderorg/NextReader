@@ -592,6 +592,20 @@ fn vault_storage_and_fonts_work_across_rpc() {
         ),
         json!("other-ns")
     );
+    #[cfg(target_os = "windows")]
+    {
+        let on_disk = std::fs::read(server.data_dir().join("vault.json")).expect("vault file");
+        assert!(
+            on_disk.starts_with(b"NRDPAPI1"),
+            "Windows server vault must be DPAPI-encrypted on disk"
+        );
+        assert!(
+            !on_disk
+                .windows(b"argon2id-hash".len())
+                .any(|w| w == b"argon2id-hash"),
+            "Windows server vault must not leak plaintext secrets on disk"
+        );
+    }
     rpc_ok(
         addr,
         "vault_replace",

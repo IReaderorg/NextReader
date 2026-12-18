@@ -5,6 +5,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "speech_plugin.h"
+#include "vault_plugin.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -29,6 +30,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   speech_ = std::make_unique<nextreader::SpeechPlugin>(
       GetHandle(), flutter_controller_->engine()->messenger());
+  vault_ = std::make_unique<nextreader::VaultPlugin>(
+      flutter_controller_->engine()->messenger());
   using Value = flutter::EncodableValue;
   display_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "dev.nextreader.app/display",
@@ -78,6 +81,7 @@ void FlutterWindow::OnDestroy() {
   }
   if (display_) display_->SetMethodCallHandler(nullptr);
   display_.reset();
+  vault_.reset();
   speech_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

@@ -28,6 +28,14 @@ target_compile_definitions(nextreader_speech PRIVATE NOMINMAX)
 target_link_libraries(nextreader_speech PRIVATE flutter flutter_wrapper_app windowsapp.lib bcrypt.lib shell32.lib ole32.lib)
 target_link_libraries(${BINARY_NAME} PRIVATE nextreader_speech)
 
+# Native Windows DPAPI vault (pure Win32 crypt32.lib, zero C++ ATL dependency).
+add_library(nextreader_vault STATIC "vault_store.cpp" "vault_plugin.cpp")
+target_compile_features(nextreader_vault PRIVATE cxx_std_20)
+target_compile_options(nextreader_vault PRIVATE /W4 /WX /wd4100 /EHsc /utf-8)
+target_compile_definitions(nextreader_vault PRIVATE NOMINMAX)
+target_link_libraries(nextreader_vault PRIVATE flutter flutter_wrapper_app crypt32.lib shell32.lib ole32.lib)
+target_link_libraries(${BINARY_NAME} PRIVATE nextreader_vault)
+
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")
