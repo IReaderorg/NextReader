@@ -131,6 +131,9 @@ impl SqliteLibrary {
             && let Some(bucket) = guard.get_mut(lookup)
             && let Some(conn) = bucket.pop()
             && conn.is_autocommit()
+            && conn
+                .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+                .is_ok_and(|v| v == SCHEMA_VERSION)
         {
             POOL_REUSES.fetch_add(1, Ordering::Relaxed);
             return Ok(Self {

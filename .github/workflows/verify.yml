@@ -45,12 +45,10 @@ jobs:
           Set-Location engine
           cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release --jobs 3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($crate in 'source_sdk','source_host','source_cli') {
-            cargo test --manifest-path "$crate/Cargo.toml" --jobs 3
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            cargo clippy --manifest-path "$crate/Cargo.toml" --all-targets --jobs 3 -- -D warnings
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+          cargo test --workspace --locked --jobs 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --workspace --locked --all-targets --jobs 3 -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build web preview
         if: "matrix.target == 'desktop'"
         working-directory: app

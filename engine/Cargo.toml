@@ -1,3 +1,13 @@
+[workspace]
+resolver = "3"
+members = [
+    ".",
+    "source_sdk",
+    "source_host",
+    "source_cli",
+]
+exclude = ["source_examples/fixture_novel"]
+
 [package]
 name = "nextreader_engine"
 version = "0.1.0"

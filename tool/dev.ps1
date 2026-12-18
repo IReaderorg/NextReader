@@ -88,9 +88,9 @@ try {
         }
         check {
             Set-Location (Join-Path $root engine)
-            Invoke-ReaderTool cargo @('fmt','--check')
-            Invoke-ReaderTool cargo @('test','--locked','--jobs','3')
-            Invoke-ReaderTool cargo @('clippy','--locked','--jobs','3','--all-targets','--','-D','warnings')
+            Invoke-ReaderTool cargo @('fmt','--all','--','--check')
+            Invoke-ReaderTool cargo @('test','--workspace','--locked','--jobs','3')
+            Invoke-ReaderTool cargo @('clippy','--workspace','--locked','--jobs','3','--all-targets','--','-D','warnings')
             Set-Location (Join-Path $root app)
             Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
             Invoke-ReaderTool dart @('format','--output=none','--set-exit-if-changed','lib','hook','test','integration_test')
