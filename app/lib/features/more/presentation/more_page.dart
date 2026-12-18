@@ -6,6 +6,7 @@ import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
+import '../../community/presentation/community_hub_page.dart';
 import '../../downloads/presentation/downloads_page.dart';
 import '../../downloads/presentation/storage_cleanup_page.dart';
 import '../../speech/presentation/audio_studio_page.dart';
@@ -149,6 +150,12 @@ class MorePage extends StatelessWidget {
                               repository: activity.clock,
                             ),
                           ),
+                        ActionTile(
+                          icon: Icons.groups_outlined,
+                          title: 'Community Hub',
+                          subtitle: 'Leaderboards, stories, art gallery, Feature Store & Spirit Stones',
+                          onTap: () => showCommunityHubPage(context),
+                        ),
                         if (trackingSupported)
                           ActionTile(
                             icon: Icons.sync_outlined,

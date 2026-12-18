@@ -5,6 +5,8 @@ import '../../design/navigation.dart';
 import '../../design/theme.dart';
 import '../../l10n/app_strings.dart';
 import '../../settings.dart';
+import '../community/presentation/community_hub_page.dart';
+import '../community/presentation/feature_store_page.dart';
 import '../downloads/download_services.dart';
 import '../downloads/presentation/downloads_page.dart';
 import '../downloads/presentation/storage_cleanup_page.dart';
@@ -287,6 +289,20 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ),
+            ),
+            _SettingEntry(
+              icon: Icons.storefront_outlined,
+              title: 'Feature Store',
+              subtitle: 'Discover themes, audio packs & supporter perks',
+              keywords: 'store plugins spirit stones themes perks entitlements',
+              onTap: () => showFeatureStorePage(context),
+            ),
+            _SettingEntry(
+              icon: Icons.groups_outlined,
+              title: 'Community Hub',
+              subtitle: 'Leaderboards, cloud profile, stories, art, dev & admin portals',
+              keywords: 'community leaderboard profile stories art gallery developer admin donations',
+              onTap: () => showCommunityHubPage(context),
             ),
           ],
         ),
