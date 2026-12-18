@@ -5,8 +5,12 @@ import 'package:flutter/widgets.dart';
 import '../../settings.dart';
 import '../speech/domain/speech.dart';
 import '../speech/speech_services.dart';
+import 'data/quotes_store.dart';
+import 'domain/quotes.dart';
 import 'domain/reading_clock.dart';
 import 'domain/statistics.dart';
+
+final QuoteRepository quoteRepository = LocalQuoteStore();
 
 /// The visual reader and Android/Windows narration share one active interval.
 /// Only associate speech from this app session with a book, never a title match.

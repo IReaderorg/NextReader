@@ -15,6 +15,7 @@ import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../library/presentation/collections_sheet.dart';
 import 'diagnostics_page.dart';
+import 'info_pages.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
@@ -164,18 +165,23 @@ class MorePage extends StatelessWidget {
                         ),
                       ),
                       ActionTile(
+                        icon: Icons.help_outline_rounded,
+                        title: 'Help & FAQ',
+                        subtitle:
+                            'WASM sources, backups, translation and speech',
+                        onTap: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(builder: (_) => const HelpPage()),
+                        ),
+                      ),
+                      ActionTile(
                         icon: Icons.info_outline_rounded,
                         title: strings.about,
-                        subtitle: 'NextReader',
-                        onTap: () => showAboutDialog(
-                          context: context,
-                          applicationName: 'NextReader',
-                          applicationIcon: const BrandMark(size: 48),
-                          children: [
-                            const Text(
-                              'Built on IReader with Flutter and Rust.',
-                            ),
-                          ],
+                        subtitle:
+                            'NextReader ${AboutPage.appVersion} · Changelog & licenses',
+                        onTap: () => Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(builder: (_) => const AboutPage()),
                         ),
                       ),
                     ],

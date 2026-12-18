@@ -6,7 +6,11 @@ import '../../../design/controls.dart';
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../domain/achievements.dart';
+import '../domain/quotes.dart';
 import '../domain/statistics.dart';
+import '../reading_activity.dart';
+import 'quotes_page.dart';
 
 part 'activity.dart';
 part 'goals.dart';
@@ -15,13 +19,18 @@ part 'summary.dart';
 Future<void> showReadingHub(
   BuildContext context, {
   required StatisticsRepository repository,
+  QuoteRepository? quotes,
 }) => Navigator.of(context).push<void>(
-  MaterialPageRoute(builder: (_) => ReadingHub(repository: repository)),
+  MaterialPageRoute(
+    builder: (_) =>
+        ReadingHub(repository: repository, quotes: quotes ?? quoteRepository),
+  ),
 );
 
 class ReadingHub extends StatefulWidget {
-  const ReadingHub({super.key, required this.repository});
+  const ReadingHub({super.key, required this.repository, this.quotes});
   final StatisticsRepository repository;
+  final QuoteRepository? quotes;
   @override
   State<ReadingHub> createState() => _ReadingHubState();
 }
@@ -30,6 +39,7 @@ class _ReadingHubState extends State<ReadingHub> {
   late final AppLifecycleListener _lifecycle;
   int _revision = 0;
   ReadingStatistics? _value;
+  int _quoteCount = 0;
   bool _failed = false;
   bool _resetting = false;
 
@@ -52,9 +62,13 @@ class _ReadingHubState extends State<ReadingHub> {
       final next = await widget.repository.readingStatistics(
         readingDay(DateTime.now()),
       );
+      final savedQuotes = widget.quotes != null
+          ? await widget.quotes!.load()
+          : const <SavedQuote>[];
       if (!mounted || revision != _revision) return;
       setState(() {
         _value = next;
+        _quoteCount = savedQuotes.length;
         _failed = false;
       });
     } catch (_) {
@@ -142,6 +156,55 @@ class _ReadingHubState extends State<ReadingHub> {
                   const SizedBox(height: Space.lg),
                 ],
                 _Details(value: data),
+                const SizedBox(height: Space.lg),
+                _BadgesSection(value: data),
+                if (widget.quotes != null) ...[
+                  const SizedBox(height: Space.lg),
+                  _Section(
+                    title: 'Saved quotes',
+                    action: TextButton.icon(
+                      onPressed: () async {
+                        await showQuotesPage(
+                          context,
+                          repository: widget.quotes!,
+                        );
+                        if (mounted) await _load();
+                      },
+                      icon: const Icon(Icons.format_quote_rounded),
+                      label: const Text('Open'),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _quoteCount == 0
+                              ? 'Capture favorite passages and style literary quote cards.'
+                              : _quoteCount == 1
+                              ? '1 saved quote card'
+                              : '$_quoteCount saved quote cards',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: Space.sm),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilledButton.tonalIcon(
+                            onPressed: () async {
+                              if (await showQuoteEditor(
+                                    context,
+                                    repository: widget.quotes!,
+                                  ) &&
+                                  mounted) {
+                                await _load();
+                              }
+                            },
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('New quote'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -211,6 +274,117 @@ class _Section extends StatelessWidget {
             child,
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BadgesSection extends StatelessWidget {
+  const _BadgesSection({required this.value});
+  final ReadingStatistics value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final badges = evaluateBadges(value);
+    final unlocked = badges.where((b) => b.unlocked).length;
+    return _Section(
+      title: 'Reading badges',
+      action: Text(
+        '$unlocked / ${badges.length}',
+        style: theme.textTheme.labelLarge?.copyWith(color: colors.primary),
+      ),
+      child: Wrap(
+        spacing: Space.sm,
+        runSpacing: Space.sm,
+        children: [
+          for (final badge in badges)
+            SizedBox(
+              width: 196,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: badge.unlocked
+                      ? colors.primaryContainer.withValues(alpha: 0.65)
+                      : colors.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            badge.unlocked
+                                ? Icons.workspace_premium_rounded
+                                : Icons.lock_outline_rounded,
+                            size: 18,
+                            color: badge.unlocked
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              badge.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        badge.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: Space.pill,
+                        child: SizedBox(
+                          height: 5,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.outlineVariant.withValues(
+                                alpha: 0.45,
+                              ),
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: FractionallySizedBox(
+                                widthFactor: badge.progress,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: badge.unlocked
+                                        ? colors.primary
+                                        : colors.secondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${badge.clampedCurrent}/${badge.target} ${badge.unit}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

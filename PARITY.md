@@ -12,7 +12,7 @@ The following workflows have implementation and test evidence. Rows below remain
 | External WASM sources | Pure-Rust `wasmi` (no JIT) runtime, ABI v1 `nextreader_source_sdk`, compiled `wasm32-unknown-unknown` fixture + CLI, Rust HTTP/cookie/redirect/gzip/SSRF/CDN-cover broker, host `scraper` HTML handle table, SHA-256 external repository & local `.wasm` installer, Flutter empty-state UI with zero hardcoded sources | Interactive native WebView challenge screen (Android/Windows/iOS) and live smoke tests against published external repositories |
 | Device privacy | Native Argon2id checks on Samsung and Windows, simulated app lock and delayed resume, authenticated source visibility with immediate background revocation, cover blur and system screen protection requests | Device-owner enrollment, real unlock prompts, capture checks and device transfer |
 | Repository management | Add, edit, reorder, pause, refresh and remove user-configured external HTTPS repositories (`index.json` v1), ABI/SHA-256 verification, 18+ visibility and explicit origin approvals | Live repository update checks across real external `.wasm` repos |
-| Activity and statistics | Rust session storage, local goals, reading history, reading time and reading hub. Privacy switches and device tests with temporary records | Complete reference comparison, community statistics and sync |
+| Activity and statistics | Rust session storage, local goals, reading history, reading time, reading hub, Reading Badges, and local styled Quotes & Quote Card Editor. Privacy switches and device tests with temporary records | Complete reference comparison, community statistics and sync |
 | Trackers | Settings and selected-book routes, mock account, search, link, manual update, automatic progression and incognito tests for the [tracking adapters](docs/tracking.md) | Real provider opt-in, browser auth callbacks, device credential store and account recovery |
 | NextReader backup | Native .nrb round trip, duplicate merge, read-state preservation and no-overwrite publication. Folder picker and Android persisted document access | User-selected Android document providers and very large libraries |
 | EPUB, TXT, Markdown and PDF | Offline engine tests for import, EPUB export and text PDF extraction | Real fixtures on devices, OCR and visual PDF layout |
@@ -45,4 +45,4 @@ Split each row into platform-specific acceptance tests before implementation. Co
 ## Application and platform
 - [ ] Onboarding, tutorial, deep links, localization, privacy, biometric lock, security, data controls and all preference defaults.
 - [ ] Desktop multi-window and shortcuts, mobile lifecycle, background work, notification settings, accessibility and platform-specific file access.
-- [ ] Updates, changelog, help, diagnostics, crash recovery, about and licenses.
+- [x] Diagnostics, help & FAQ, changelog, about and open-source licenses (updates and crash recovery remaining).
