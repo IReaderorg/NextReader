@@ -10,6 +10,7 @@ import '../source_services.dart';
 import 'add_source_page.dart';
 import 'browse_page.dart';
 import 'shared.dart';
+import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
 
 class SourcesPage extends StatefulWidget {
@@ -145,6 +146,12 @@ class _SourcesPageState extends State<SourcesPage> {
                 subtitle: 'Configure per-source preferences',
                 onTap: () => Navigator.pop(dialog, 'settings'),
               ),
+              ActionTile(
+                icon: Icons.assignment_outlined,
+                title: 'Source report & recovery',
+                subtitle: 'Diagnostics, origins, SHA-256 and reinstall',
+                onTap: () => Navigator.pop(dialog, 'report'),
+              ),
               if (item.repository != null)
                 ActionTile(
                   icon: Icons.sync_rounded,
@@ -169,6 +176,10 @@ class _SourcesPageState extends State<SourcesPage> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => SourceSettingsPage(source: source)),
       );
+      return;
+    }
+    if (action == 'report') {
+      await showSourceReportSheet(context, item);
       return;
     }
     if (action == 'refresh') return _install(item.repository);

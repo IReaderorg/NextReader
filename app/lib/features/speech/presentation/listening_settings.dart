@@ -4,6 +4,7 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
+import 'audio_studio_page.dart';
 import 'listening_appearance.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/playback.dart';
@@ -133,6 +134,22 @@ class ListeningSettings extends StatelessWidget {
                                   voice: state.voice,
                                 ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Space.sm),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: OutlinedButton.icon(
+                            onPressed: awaiting
+                                ? null
+                                : () => showAudioStudio(context),
+                            icon: const Icon(
+                              Icons.graphic_eq_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Audio Studio'),
+                          ),
+                        ),
+                      ),
                     ],
                     Text(labels.playback, style: theme.textTheme.titleMedium),
                     _VoiceSlider(

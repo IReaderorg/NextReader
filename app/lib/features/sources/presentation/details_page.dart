@@ -7,8 +7,11 @@ import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
+import 'browse_page.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
+import 'source_comparison_page.dart';
+import 'source_report_sheet.dart';
 
 class DetailsPage extends StatefulWidget {
   const DetailsPage({super.key, required this.match, required this.onSave});
@@ -121,21 +124,82 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        icon: Icon(
-                          _saved
-                              ? Icons.library_add_check_outlined
-                              : Icons.library_add_outlined,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            icon: Icon(
+                              _saved
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                            ),
+                            label: Text(
+                              _saved ? 'In Library' : 'Add to Library',
+                            ),
+                            onPressed: _busy || chapters.isEmpty || _saved
+                                ? null
+                                : () => _save(detail, const []),
+                          ),
                         ),
-                        label: Text(_saved ? 'In library' : 'Add to library'),
-                        onPressed: _busy || chapters.isEmpty || _saved
-                            ? null
-                            : () => _save(detail, const []),
-                      ),
+                        const SizedBox(width: Space.sm),
+                        IconButton.filledTonal(
+                          tooltip: 'Compare across sources',
+                          icon: const Icon(Icons.compare_arrows_rounded),
+                          onPressed: () {
+                            final downloads = DownloadScope.of(context);
+                            final enabled = [
+                              for (final item in downloads.registry.entries)
+                                if (item.enabled) item.source,
+                            ];
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => SourceComparisonPage(
+                                  bookTitle: book.title,
+                                  currentChapters: chapters.length,
+                                  sources: enabled,
+                                  catalog: downloads.catalog,
+                                  currentSourceId: widget.match.source.id,
+                                  onSave: widget.onSave,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(width: Space.xs),
+                        IconButton.filledTonal(
+                          tooltip: 'Source report',
+                          icon: const Icon(Icons.public_rounded),
+                          onPressed: () {
+                            final installed = DownloadScope.of(context).registry
+                                .find(widget.match.source.id);
+                            if (installed != null) {
+                              showSourceReportSheet(context, installed);
+                            }
+                          },
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: Space.sm),
                     BookSynopsis(text: detail.summary),
+                    if (widget.match.source.canSearch)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => BrowsePage(
+                                sources: [widget.match.source],
+                                onSave: widget.onSave,
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.auto_awesome_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Find related titles'),
+                        ),
+                      ),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,

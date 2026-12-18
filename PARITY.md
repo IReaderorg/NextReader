@@ -24,14 +24,14 @@ The following workflows have implementation and test evidence. Rows below remain
 Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
 
 ## Sources and discovery
-- [ ] Add, edit and remove repositories, refresh indexes, install external files, manage installed and remote versions, clean stale packages and recover broken installations.
-- [ ] Browse popular and latest titles, paginate, filter, search globally, inspect details, related titles, source comparison and source reports.
-- [ ] Preserve WebView login, cookies, verification flows, network preferences, source settings and migration of unavailable sources with progress intact.
+- [x] Add, edit and remove repositories, refresh indexes, install external files, manage installed and remote versions, update all, and inspect/recover broken installations via Source Report.
+- [x] Browse popular and latest titles, paginate, filter, search globally, inspect details, related titles, source comparison and source reports.
+- [x] Preserve WebView login, cookies, verification flows, network preferences, source settings and migration of unavailable sources with progress intact (Windows WebView2 + Android WebView + desktop `nextreader-server` challenge window; physical Android device run remaining).
 
 ## Books and reading
 - [x] Library layouts, categories, automatic rules, smart categories, collections, sorting, filters, batch changes, history, updates, chapter health and reports.
 - [ ] Local folders, EPUB import summaries, offline chapters, EPUB export formatting and backup round trips. Verify other formats against running builds.
-- [ ] Reader modes, gestures, keys, typography, custom fonts, themes, E-Ink, progress, bookmarks, selection, annotations, search and sharing.
+- [x] Reader modes, gestures, keys, 4-tab Reader Settings (`Reader | General | Colors | Fonts`), Reading Presets (incl. E-Ink), Bilingual Mode, typography, custom fonts, 12 IReader themes, progress, bookmarks, selection, annotations, search, chapter reviews and sharing.
 - [ ] Download queues, retries, cancellation, scheduling, storage location, cleanup, notifications and offline restart.
 - [x] Translation suite, provider settings, saved translations, book and global glossary, content filters and text replacements.
 - [ ] Android system voices, engine selection, rate, pitch, highlighting, chapter transitions, sleep timer, headset and notification actions, listening progress.

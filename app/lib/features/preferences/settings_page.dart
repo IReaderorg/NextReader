@@ -7,11 +7,15 @@ import '../../l10n/app_strings.dart';
 import '../../settings.dart';
 import '../downloads/download_services.dart';
 import '../downloads/presentation/downloads_page.dart';
+import '../downloads/presentation/storage_cleanup_page.dart';
 import '../library/domain/library.dart';
 import '../library/presentation/backup_page.dart';
 import '../sources/presentation/sources_page.dart';
+import '../sources/repositories.dart';
+import '../speech/presentation/audio_studio_page.dart';
 import '../statistics/presentation/reading_hub.dart';
 import '../statistics/reading_activity.dart';
+import '../storage/presentation/sync_backup_page.dart';
 import '../tracking/tracking.dart';
 import '../translation/translation.dart';
 import 'presentation/preference_pages.dart';
@@ -59,6 +63,12 @@ Future<void> showSettings(
             subtitle: '${strings.textReplacement} · ${strings.glossary}',
             onTap: () => showTranslationSettings(context),
           ),
+          ActionTile(
+            icon: Icons.graphic_eq_rounded,
+            title: 'Audio & Voice Studio',
+            subtitle: 'Piper, Kokoro / OpenAI, Coqui & Gradio TTS',
+            onTap: () => showAudioStudio(context),
+          ),
         ],
       ),
       const SizedBox(height: Space.lg),
@@ -72,7 +82,7 @@ Future<void> showSettings(
             onTap: () =>
                 showLibraryPreferences(context, settings, library, onChanged),
           ),
-          if (downloads != null)
+          if (downloads != null) ...[
             ActionTile(
               icon: Icons.download_outlined,
               title: strings.downloads,
@@ -82,10 +92,21 @@ Future<void> showSettings(
                 if (context.mounted) onChanged();
               },
             ),
+            ActionTile(
+              icon: Icons.cleaning_services_outlined,
+              title: 'Storage & cleanup',
+              subtitle: 'Inspect offline chapters and clean read downloads',
+              onTap: () async {
+                await showStorageCleanup(context);
+                if (context.mounted) onChanged();
+              },
+            ),
+          ],
           if (trackingSupported)
             ActionTile(
               icon: Icons.sync_outlined,
               title: strings.tracking,
+              subtitle: 'Sync reading progress with AniList & MAL',
               onTap: () => showTrackingSettings(context),
             ),
         ],
@@ -94,6 +115,27 @@ Future<void> showSettings(
       SectionHeader(strings.dataBackup),
       SettingsGroup(
         children: [
+          ActionTile(
+            icon: Icons.cloud_sync_outlined,
+            title: 'Sync & Cloud Backup',
+            subtitle: 'Supabase configuration & automatic local backups',
+            onTap: () => showSyncAndBackupConfig(
+              context,
+              library: library,
+              onChanged: onChanged,
+            ),
+          ),
+          ActionTile(
+            icon: Icons.wifi_rounded,
+            title: 'WiFi Sync',
+            subtitle: 'Access your NextReader server across your local network',
+            onTap: () => showSyncAndBackupConfig(
+              context,
+              library: library,
+              onChanged: onChanged,
+              focusWifi: true,
+            ),
+          ),
           ActionTile(
             icon: Icons.settings_backup_restore_rounded,
             title: strings.backupAndRestore,
@@ -113,6 +155,12 @@ Future<void> showSettings(
         SectionHeader(strings.extensionsSources),
         SettingsGroup(
           children: [
+            ActionTile(
+              icon: Icons.dns_outlined,
+              title: 'Repositories',
+              subtitle: 'Manage external WASM source repositories',
+              onTap: () => showRepositories(context),
+            ),
             ActionTile(
               icon: Icons.extension_outlined,
               title: strings.extensions,

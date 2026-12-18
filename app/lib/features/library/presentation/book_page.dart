@@ -644,17 +644,20 @@ class _BookPageState extends State<BookPage> {
                 ),
           floatingActionButton:
               !selecting && current != null && startChapter >= 0
-              ? FloatingActionButton(
+              ? FloatingActionButton.extended(
                   tooltip: book.started
                       ? context.l10n.resume
                       : context.l10n.read,
-                  shape: const CircleBorder(),
+                  shape: const StadiumBorder(),
                   backgroundColor: colors.primary,
                   foregroundColor: colors.onPrimary,
                   onPressed: busy
                       ? null
                       : () => _open(current.rows, startChapter),
-                  child: const Icon(Icons.play_arrow_rounded, size: 28),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                  label: Text(
+                    book.started ? context.l10n.resume : context.l10n.read,
+                  ),
                 )
               : null,
           bottomNavigationBar: selecting

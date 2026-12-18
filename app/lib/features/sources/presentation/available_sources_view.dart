@@ -209,6 +209,52 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     }
   }
 
+  Future<void> _updateAll(List<AvailableSourceItem> updates) async {
+    if (updates.isEmpty || _busyId != null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Update ${updates.length} source(s)?'),
+        content: Text(
+          'Install latest verified WASM packages for: ${updates.map((u) => u.entry.name).join(', ')}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Approve & Update all'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    var updatedCount = 0;
+    for (final item in updates) {
+      if (!mounted) return;
+      if (item.entry.abi != supportedWasmAbi) continue;
+      setState(() => _busyId = item.entry.id);
+      try {
+        await _backend.installFromRepo(
+          item.entry,
+          approvedOrigins: item.entry.origins,
+          coverOrigins: item.entry.coverOrigins,
+          repository: item.repository.url,
+        );
+        updatedCount++;
+      } catch (_) {
+        // Continue remaining updates even if one fails.
+      }
+    }
+    await _registry.reload();
+    if (mounted) {
+      setState(() => _busyId = null);
+      notify(context, 'Updated $updatedCount source(s).');
+    }
+  }
+
   Future<void> _openAddSource() async {
     final ok = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
@@ -462,12 +508,25 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               if (updates.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
-                  child: Text(
-                    'Updates available',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Updates available',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (updates.length > 1)
+                        TextButton(
+                          onPressed: _busyId == null
+                              ? () => _updateAll(updates)
+                              : null,
+                          child: Text('Update all (${updates.length})'),
+                        ),
+                    ],
                   ),
                 ),
                 for (final item in updates) row(item),
