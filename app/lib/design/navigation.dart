@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -53,33 +55,44 @@ class ReaderNavigation extends StatelessWidget {
         ),
       );
     }
+    final simple = MediaQuery.disableAnimationsOf(context);
+    final pill = Material(
+      shape: StadiumBorder(
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .42)),
+      ),
+      color: simple
+          ? colors.surface
+          : colors.surfaceContainerHigh.withValues(alpha: .84),
+      shadowColor: colors.shadow.withValues(alpha: .28),
+      elevation: simple ? 0 : 8,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        child: Row(
+          children: [
+            for (final item in ReaderTab.values)
+              Expanded(child: _destination(context, item)),
+          ],
+        ),
+      ),
+    );
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       child: Align(
         alignment: Alignment.bottomCenter,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Material(
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: colors.outlineVariant.withValues(alpha: .58),
-              ),
-            ),
-            color: colors.surface,
-            shadowColor: colors.shadow.withValues(alpha: .25),
-            elevation: MediaQuery.disableAnimationsOf(context) ? 0 : 5,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Row(
-                children: [
-                  for (final item in ReaderTab.values)
-                    Expanded(child: _destination(context, item)),
-                ],
-              ),
-            ),
-          ),
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: simple
+              ? pill
+              : ClipRRect(
+                  borderRadius: Space.pill,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: pill,
+                  ),
+                ),
         ),
       ),
     );
@@ -89,9 +102,7 @@ class ReaderNavigation extends StatelessWidget {
     final active = selected == item;
     final name = item.title(context.l10n);
     final palette = Theme.of(context).colorScheme;
-    final color = active
-        ? palette.onPrimaryContainer
-        : palette.onSurfaceVariant;
+    final color = active ? palette.onPrimary : palette.onSurfaceVariant;
     final label = Theme.of(context).textTheme.labelMedium?.copyWith(
       color: color,
       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
@@ -106,10 +117,10 @@ class ReaderNavigation extends StatelessWidget {
         child: AnimatedContainer(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 150),
+              : const Duration(milliseconds: 160),
           decoration: BoxDecoration(
             borderRadius: Space.pill,
-            color: active ? palette.primaryContainer : Colors.transparent,
+            color: active ? palette.primary : Colors.transparent,
           ),
           child: Material(
             type: MaterialType.transparency,

@@ -254,28 +254,7 @@ class _HomeState extends State<_Home> {
       );
     }
     if (tab == ReaderTab.sources) {
-      return DefaultTabController(
-        length: 2,
-        child: Column(
-          children: [
-            HomeToolbar(context.l10n.sources),
-            TabBar(
-              tabs: [
-                Tab(text: context.l10n.sources),
-                Tab(text: context.l10n.extensions),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  SourcesPage(discover: true, onSave: _save),
-                  SourcesPage(discover: false, onSave: _save),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
+      return _SourcesHub(onSave: _save);
     }
     return FutureBuilder<List<Book>>(
       future: shelf,
@@ -329,8 +308,11 @@ class _HomeState extends State<_Home> {
     final size = MediaQuery.sizeOf(context);
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);
+    final floatingNav = !wide && !selecting;
     return Scaffold(
+      extendBody: floatingNav,
       body: SafeArea(
+        bottom: !floatingNav,
         child: Row(
           children: [
             if (wide && !selecting) ...[
@@ -375,6 +357,103 @@ class _HomeState extends State<_Home> {
       bottomNavigationBar: wide || selecting
           ? null
           : ReaderNavigation(selected: tab, onSelect: _select),
+    );
+  }
+}
+
+/// IReader-style segmented Sources / Extensions hub with pill toggle and
+/// top-right Search, Refresh, and Repositories actions.
+class _SourcesHub extends StatefulWidget {
+  const _SourcesHub({required this.onSave});
+  final SaveSelection onSave;
+
+  @override
+  State<_SourcesHub> createState() => _SourcesHubState();
+}
+
+class _SourcesHubState extends State<_SourcesHub> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    Widget segment(int index, String label) {
+      final active = _tab == index;
+      return Expanded(
+        child: InkWell(
+          borderRadius: Space.pill,
+          onTap: () => setState(() => _tab = index),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            decoration: BoxDecoration(
+              color: active ? colors.surface : Colors.transparent,
+              borderRadius: Space.pill,
+              boxShadow: active
+                  ? [
+                      BoxShadow(
+                        color: colors.shadow.withValues(alpha: .10),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                color: active ? colors.primary : colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        HomeToolbar(strings.sources),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: .72),
+              borderRadius: Space.pill,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(
+                children: [
+                  segment(0, strings.sources),
+                  segment(1, strings.extensions),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: _tab == 0
+              ? SourcesPage(
+                  key: const ValueKey('sources-discover'),
+                  discover: true,
+                  onSave: widget.onSave,
+                )
+              : SourcesPage(
+                  key: const ValueKey('sources-extensions'),
+                  discover: false,
+                  onSave: widget.onSave,
+                ),
+        ),
+      ],
     );
   }
 }

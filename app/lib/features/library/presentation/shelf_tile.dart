@@ -39,8 +39,15 @@ class ShelfTile extends StatelessWidget {
       onPressed: resume,
       icon: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surface.withValues(alpha: .95),
+          color: colors.surface.withValues(alpha: .94),
           shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .18),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Padding(
           padding: const EdgeInsets.all(6),
@@ -95,10 +102,10 @@ class _BookBadges extends StatelessWidget {
           excludeSemantics: true,
           child: Container(
             decoration: BoxDecoration(
-              color: inline ? fill.withValues(alpha: .1) : fill,
-              borderRadius: BorderRadius.circular(7),
+              color: inline ? fill.withValues(alpha: .12) : fill,
+              borderRadius: BorderRadius.circular(10),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             child: Text(
               inline
                   ? '$label ${strings.formatNumber(value)}'

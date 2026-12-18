@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -490,12 +491,33 @@ class _BookPageState extends State<BookPage> {
       final selected = _selection.indices;
       final selecting = current != null && selected.isNotEmpty;
       void clear() => setState(selected.clear);
+      final colors = Theme.of(context).colorScheme;
+      final simple = MediaQuery.disableAnimationsOf(context);
+      final resume = book.finished ? 0 : book.chapter;
+      final startChapter = current == null
+          ? -1
+          : (resume >= 0 &&
+                    resume < current.rows.length &&
+                    (current.rows[resume].available ||
+                        current.link?.byIndex.containsKey(resume) == true)
+                ? resume
+                : current.rows.indexed
+                          .where(
+                            (r) =>
+                                r.$2.available ||
+                                current.link?.byIndex.containsKey(r.$1) == true,
+                          )
+                          .firstOrNull
+                          ?.$1 ??
+                      -1);
+      final pillBg = colors.surfaceContainerHighest.withValues(alpha: .86);
       return PopScope(
         canPop: !selecting,
         onPopInvokedWithResult: (popped, _) {
           if (!popped && selecting && !busy) clear();
         },
         child: Scaffold(
+          extendBodyBehindAppBar: !selecting,
           appBar: selecting
               ? chapterSelectionBar(
                   context,
@@ -507,59 +529,133 @@ class _BookPageState extends State<BookPage> {
                   between: () => setState(() => _selection.between(visible)),
                 )
               : AppBar(
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  leadingWidth: 60,
+                  leading: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 10,
+                      top: 6,
+                      bottom: 6,
+                    ),
+                    child: Material(
+                      color: pillBg,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .backButtonTooltip,
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        onPressed: () => Navigator.maybePop(context),
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    book.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
                   actions: [
-                    IconButton(
-                      tooltip: 'Organize book',
-                      icon: const Icon(Icons.category_outlined),
-                      onPressed: () => sheet<void>(
-                        context,
-                        CollectionsSheet(
-                          library: widget.library,
-                          bookId: book.id,
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        end: 10,
+                        top: 6,
+                        bottom: 6,
+                      ),
+                      child: Material(
+                        color: pillBg,
+                        borderRadius: BorderRadius.circular(12),
+                        clipBehavior: Clip.antiAlias,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Organize book',
+                              icon: const Icon(Icons.category_outlined),
+                              onPressed: () => sheet<void>(
+                                context,
+                                CollectionsSheet(
+                                  library: widget.library,
+                                  bookId: book.id,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: book.favorite
+                                  ? 'Remove favorite'
+                                  : 'Add to favorites',
+                              onPressed: busy
+                                  ? null
+                                  : () => _action('favorite'),
+                              icon: Icon(
+                                book.favorite
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                              ),
+                            ),
+                            if (current?.link != null)
+                              IconButton(
+                                tooltip: context.l10n.update,
+                                onPressed: busy
+                                    ? null
+                                    : () => _action('refresh'),
+                                icon: const Icon(Icons.sync_rounded),
+                              ),
+                            PopupMenuButton<String>(
+                              tooltip: 'Book actions',
+                              enabled: !busy,
+                              onSelected: _action,
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'search',
+                                  child: Text('Search in book'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'notes',
+                                  child: Text('Notes'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'health',
+                                  child: Text('Check chapter health'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'compare',
+                                  child: Text('Compare sources'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'export',
+                                  child: Text('Export EPUB'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'remove',
+                                  child: Text('Remove from library'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: book.favorite
-                          ? 'Remove favorite'
-                          : 'Add to favorites',
-                      onPressed: busy ? null : () => _action('favorite'),
-                      icon: Icon(
-                        book.favorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Book actions',
-                      enabled: !busy,
-                      onSelected: _action,
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: 'search',
-                          child: Text('Search in book'),
-                        ),
-                        PopupMenuItem(value: 'notes', child: Text('Notes')),
-                        PopupMenuItem(
-                          value: 'health',
-                          child: Text('Check chapter health'),
-                        ),
-                        PopupMenuItem(
-                          value: 'compare',
-                          child: Text('Compare sources'),
-                        ),
-                        PopupMenuItem(
-                          value: 'export',
-                          child: Text('Export EPUB'),
-                        ),
-                        PopupMenuItem(
-                          value: 'remove',
-                          child: Text('Remove from library'),
-                        ),
-                      ],
                     ),
                   ],
                 ),
+          floatingActionButton:
+              !selecting && current != null && startChapter >= 0
+              ? FloatingActionButton(
+                  tooltip: book.started
+                      ? context.l10n.resume
+                      : context.l10n.read,
+                  shape: const CircleBorder(),
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  onPressed: busy
+                      ? null
+                      : () => _open(current.rows, startChapter),
+                  child: const Icon(Icons.play_arrow_rounded, size: 28),
+                )
+              : null,
           bottomNavigationBar: selecting
               ? ChapterActionBar(
                   rows: current.rows,
@@ -568,24 +664,74 @@ class _BookPageState extends State<BookPage> {
                   onAction: busy ? null : (action) => _change(current, action),
                 )
               : null,
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: snapshot.hasError
-                    ? EmptyPanel(
-                        title: 'Chapters unavailable',
-                        message: 'Try reading the library again.',
-                        action: FilledButton(
-                          onPressed: _refresh,
-                          child: Text(context.l10n.retry),
-                        ),
-                      )
-                    : current == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : _chapters(current, visible),
+          body: Stack(
+            children: [
+              if (!simple && book.hasCover)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 340,
+                  child: IgnorePointer(
+                    child: ClipRect(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Opacity(
+                            opacity: .24,
+                            child: ImageFiltered(
+                              imageFilter: ImageFilter.blur(
+                                sigmaX: 16,
+                                sigmaY: 16,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: BookCover(
+                                  book: book,
+                                  library: widget.library,
+                                  width: 240,
+                                ),
+                              ),
+                            ),
+                          ),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  colors.surface.withValues(alpha: .18),
+                                  colors.surface.withValues(alpha: .78),
+                                  colors.surface,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: snapshot.hasError
+                        ? EmptyPanel(
+                            title: 'Chapters unavailable',
+                            message: 'Try reading the library again.',
+                            action: FilledButton(
+                              onPressed: _refresh,
+                              child: Text(context.l10n.retry),
+                            ),
+                          )
+                        : current == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : _chapters(current, visible),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       );

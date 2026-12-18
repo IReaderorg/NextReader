@@ -176,41 +176,100 @@ class ChapterRow extends StatelessWidget {
         strings.noChapters,
     ];
     final label = numbersOnly ? '${strings.chapter} $number' : info.title;
-    return ListTile(
-      contentPadding: const EdgeInsetsDirectional.only(start: Space.sm),
-      shape: const RoundedRectangleBorder(borderRadius: Space.control),
-      selected: selecting ? selected : current,
-      selectedTileColor: selecting ? colors.secondaryContainer : null,
-      selectedColor: selecting ? colors.onSecondaryContainer : colors.primary,
-      title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(status.join(' · ')),
-      leading: selecting
-          ? Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined)
-          : numbersOnly
-          ? null
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 44),
-              child: FittedBox(fit: BoxFit.scaleDown, child: Text(number)),
-            ),
-      trailing: selecting
-          ? null
-          : mapped
-          ? IconButton(
-              tooltip: info.available
-                  ? strings.deleteContent
-                  : strings.download,
-              icon: Icon(
-                info.available
-                    ? Icons.download_done_rounded
-                    : Icons.download_outlined,
+    final activeCurrent = !selecting && current;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: ListTile(
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(10, 2, 4, 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        tileColor: activeCurrent
+            ? colors.primaryContainer.withValues(alpha: .42)
+            : null,
+        selected: selecting ? selected : current,
+        selectedTileColor: selecting
+            ? colors.secondaryContainer
+            : colors.primaryContainer.withValues(alpha: .42),
+        selectedColor: selecting ? colors.onSecondaryContainer : colors.primary,
+        title: Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: activeCurrent
+              ? Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                )
+              : null,
+        ),
+        subtitle: Row(
+          children: [
+            if (info.available) ...[
+              Icon(
+                Icons.check_circle_rounded,
+                size: 14,
+                color: colors.primary,
+                semanticLabel: strings.offline,
               ),
-              onPressed: transfer,
-            )
-          : info.bookmarked
-          ? const Icon(Icons.bookmark_rounded)
-          : null,
-      onTap: selecting ? select : open,
-      onLongPress: select,
+              const SizedBox(width: 5),
+            ],
+            Expanded(
+              child: Text(
+                status.join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        leading: selecting
+            ? Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+              )
+            : activeCurrent
+            ? Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.menu_book_rounded,
+                  size: 20,
+                  color: colors.onPrimary,
+                ),
+              )
+            : numbersOnly
+            ? null
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 44),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(number)),
+              ),
+        trailing: selecting
+            ? null
+            : mapped
+            ? IconButton(
+                tooltip: info.available
+                    ? strings.deleteContent
+                    : strings.download,
+                icon: Icon(
+                  info.available
+                      ? Icons.download_done_rounded
+                      : Icons.download_outlined,
+                ),
+                onPressed: transfer,
+              )
+            : info.bookmarked
+            ? Icon(
+                Icons.bookmark_rounded,
+                color: colors.primary,
+                semanticLabel: strings.bookmarked,
+              )
+            : null,
+        onTap: selecting ? select : open,
+        onLongPress: select,
+      ),
     );
   }
 }

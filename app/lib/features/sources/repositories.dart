@@ -11,18 +11,58 @@ final _directory = RepositoryDirectory(
   fetchIndex: wasmBackend.fetchRepositoryIndex,
 );
 
-Future<void> showRepositories(BuildContext context) =>
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => RepositoriesPage(
-          directory: _directory,
-          registry: sourceRegistry,
-          review: (context, url, index) => Navigator.of(context).push<bool>(
-            MaterialPageRoute(
-              builder: (_) =>
-                  AddSourcePage(repository: url, initialIndex: index),
-            ),
+RepositoryDirectory get sourceRepositories => _directory;
+
+/// Ensures a repository URL used to install a source is persisted in the user's
+/// saved repository list so it survives restarts.
+Future<void> rememberSourceRepository(Uri url, {String? name}) async {
+  try {
+    await _directory.load();
+    final canonical = url.toString();
+    if (_directory.pins.any((pin) => pin.url.toString() == canonical)) return;
+    final label = (name != null && name.trim().isNotEmpty)
+        ? name.trim()
+        : url.host;
+    await _directory.save(label, canonical);
+  } catch (_) {
+    // Do not block source installation if repository pinning fails.
+  }
+}
+
+/// Recovers repository pins from installed WASM sources whose `repository_url`
+/// was saved in `registry.json` before server-side preference persistence.
+Future<void> syncInstalledRepositories() async {
+  try {
+    await sourceRegistry.load();
+    await _directory.load();
+    final existing = {for (final pin in _directory.pins) pin.url.toString()};
+    for (final entry in sourceRegistry.entries) {
+      final repo = entry.repository;
+      if (repo == null) continue;
+      final canonical = repo.toString();
+      if (existing.add(canonical)) {
+        await _directory.save(repo.host, canonical);
+      }
+    }
+  } catch (_) {
+    // Best-effort sync; keep existing sources visible.
+  }
+}
+
+Future<void> showRepositories(BuildContext context) async {
+  await syncInstalledRepositories();
+  if (!context.mounted) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => RepositoriesPage(
+        directory: _directory,
+        registry: sourceRegistry,
+        review: (context, url, index) => Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => AddSourcePage(repository: url, initialIndex: index),
           ),
         ),
       ),
-    );
+    ),
+  );
+}

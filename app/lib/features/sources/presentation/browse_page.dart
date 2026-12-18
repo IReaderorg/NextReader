@@ -19,6 +19,7 @@ import '../domain/use_cases.dart';
 import 'details_page.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
+import 'source_settings_page.dart';
 
 class BrowsePage extends StatefulWidget {
   const BrowsePage({super.key, required this.sources, required this.onSave});
@@ -181,6 +182,13 @@ class _BrowsePageState extends State<BrowsePage> {
         if (!didPop && mounted) _close();
       },
       child: Scaffold(
+        floatingActionButton: !_expired && !_multi && orders.isNotEmpty
+            ? FloatingActionButton.extended(
+                onPressed: () => _showFilterSheet(orders, strings),
+                icon: const Icon(Icons.filter_list_rounded),
+                label: const Text('Filter'),
+              )
+            : null,
         body: SourceBody(
           child: Column(
             children: [
@@ -206,6 +214,18 @@ class _BrowsePageState extends State<BrowsePage> {
                             tooltip: strings.search,
                             icon: const Icon(Icons.search_rounded),
                             onPressed: () => setState(() => _searching = true),
+                          ),
+                        if (!_multi)
+                          IconButton(
+                            tooltip: 'Source settings',
+                            icon: const Icon(Icons.public_rounded),
+                            onPressed: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => SourceSettingsPage(
+                                  source: widget.sources.single,
+                                ),
+                              ),
+                            ),
                           ),
                         PopupMenuButton<ShelfLayout>(
                           tooltip: strings.layout,
@@ -257,6 +277,41 @@ class _BrowsePageState extends State<BrowsePage> {
         ),
       ),
     );
+  }
+
+  Future<void> _showFilterSheet(
+    List<SourceOrder> orders,
+    AppStrings strings,
+  ) async {
+    final chosen = await showModalBottomSheet<SourceOrder>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Browse filter', style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              for (final order in orders)
+                ListTile(
+                  leading: Icon(
+                    _feed.order == order
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                  ),
+                  title: Text(_title(order, strings)),
+                  onTap: () => Navigator.pop(ctx, order),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && chosen != null && _feed.order != chosen) {
+      unawaited(_load(order: chosen));
+    }
   }
 
   Widget _content(ShelfLayout layout, int columns) {

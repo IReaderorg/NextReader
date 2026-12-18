@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import '../../speech/presentation/speech_sheet.dart';
 import '../../translation/translation.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../../design/theme.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
 import 'notebook/notebook.dart';
@@ -392,11 +394,13 @@ class _ReaderPageState extends State<ReaderPage> {
         translated = cached;
       });
       _syncActivity();
+      if (focus == null) {
+        unawaited(_save());
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || revision != generation || !scroll.hasClients) return;
         if (focus == null) {
           _seek(fraction);
-          unawaited(_save());
         }
       });
     } catch (e) {
@@ -583,7 +587,6 @@ class _ReaderPageState extends State<ReaderPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final last = index == marks.length - 1;
     final part = displayed;
     final settings = widget.settings;
@@ -625,119 +628,177 @@ class _ReaderPageState extends State<ReaderPage> {
         child: Focus(
           autofocus: true,
           child: Scaffold(
-            appBar: chrome
-                ? AppBar(
-                    title: Text(
-                      widget.book.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    actions: [
-                      if (speechSupported && part != null)
-                        IconButton(
-                          tooltip: "Listen",
-                          icon: const Icon(Icons.headphones_rounded),
-                          onPressed: () => _listen(part),
-                        ),
-                      IconButton(
-                        onPressed: marking ? null : _mark,
-                        tooltip: marks[index]
-                            ? 'Remove bookmark'
-                            : 'Bookmark chapter',
-                        icon: Icon(
-                          marks[index]
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => sheet<void>(
-                          context,
-                          PreferencesSheet(
+            body: Stack(
+              children: [
+                Positioned.fill(
+                  child: SafeArea(
+                    child: part == null
+                        ? error == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : EmptyPanel(
+                                  title: 'Couldn’t open chapter',
+                                  message: error is SourceFailure
+                                      ? (error! as SourceFailure).message
+                                      : 'Try opening this chapter again.',
+                                  action: FilledButton(
+                                    onPressed: () => _open(index),
+                                    child: Text(context.l10n.retry),
+                                  ),
+                                )
+                        : ReaderPaper(
                             settings: settings,
-                            navigation: (_) =>
-                                ReaderNavigationControls(settings: settings),
+                            child: _content(part, last),
                           ),
+                  ),
+                ),
+                if (chrome)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: _floatingTopBar(context, part),
+                  ),
+                if (chrome)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: ReaderNavigationBar(
+                      index: index,
+                      count: marks.length,
+                      chapterTitle: part?.title ?? widget.chapters[index].title,
+                      progress: _position,
+                      autoScroll: _paged ? null : _auto,
+                      seek: part == null ? null : _seek,
+                      previous: index == 0 ? null : () => _open(index - 1),
+                      next: last ? null : () => _open(index + 1),
+                      chapters: _chooseChapter,
+                      onListen: speechSupported && part != null
+                          ? () => _listen(part)
+                          : null,
+                      onSettings: () => sheet<void>(
+                        context,
+                        PreferencesSheet(
+                          settings: settings,
+                          navigation: (_) =>
+                              ReaderNavigationControls(settings: settings),
                         ),
-                        icon: const Icon(Icons.text_fields_rounded),
-                        tooltip: 'Reading preferences',
                       ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Reader actions',
-                        enabled: part != null,
-                        onSelected: _readerAction,
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'search',
-                            child: Text('Search in chapter'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'notes',
-                            child: Text('Notes'),
-                          ),
-                          if (translated != null ||
-                              original?.text != chapter?.text)
-                            PopupMenuItem(
-                              value: 'original',
-                              child: Text(
-                                !showOriginal
-                                    ? context.l10n.showOriginal
-                                    : translated == null
-                                    ? 'Apply replacements'
-                                    : context.l10n.showTranslation,
-                              ),
-                            ),
-                          PopupMenuItem(
-                            value: 'translate',
-                            child: Text(context.l10n.translate),
-                          ),
-                          if (translated != null)
-                            const PopupMenuItem(
-                              value: 'clear_translation',
-                              child: Text('Clear saved translation'),
-                            ),
-                          const PopupMenuItem(
-                            value: 'rules',
-                            child: Text('Text & translation'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  )
-                : null,
-            body: SafeArea(
-              child: part == null
-                  ? error == null
-                        ? const Center(child: CircularProgressIndicator())
-                        : EmptyPanel(
-                            title: 'Couldn’t open chapter',
-                            message: error is SourceFailure
-                                ? (error! as SourceFailure).message
-                                : 'Try opening this chapter again.',
-                            action: FilledButton(
-                              onPressed: () => _open(index),
-                              child: Text(context.l10n.retry),
-                            ),
-                          )
-                  : ReaderPaper(
-                      settings: settings,
-                      child: _content(part, last),
                     ),
+                  ),
+              ],
             ),
-            bottomNavigationBar: chrome
-                ? ReaderNavigationBar(
-                    index: index,
-                    count: marks.length,
-                    progress: _position,
-                    autoScroll: _paged ? null : _auto,
-                    seek: part == null ? null : _seek,
-                    previous: index == 0 ? null : () => _open(index - 1),
-                    next: last ? null : () => _open(index + 1),
-                    chapters: _chooseChapter,
-                  )
-                : null,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _floatingTopBar(BuildContext context, Chapter? part) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final simple = MediaQuery.disableAnimationsOf(context);
+    final pill = Material(
+      shape: StadiumBorder(
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .42)),
+      ),
+      color: simple
+          ? colors.surfaceContainerLow
+          : colors.surfaceContainerHigh.withValues(alpha: .90),
+      elevation: simple ? 0 : 6,
+      shadowColor: colors.shadow.withValues(alpha: .25),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            Expanded(
+              child: Text(
+                widget.book.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: marking ? null : _mark,
+              tooltip: marks[index] ? 'Remove bookmark' : 'Bookmark chapter',
+              icon: Icon(
+                marks[index]
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+              ),
+            ),
+            IconButton(
+              onPressed: part == null ? null : () => _open(index),
+              tooltip: 'Reload chapter',
+              icon: const Icon(Icons.sync_rounded),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Reader actions',
+              enabled: part != null,
+              icon: const Icon(Icons.more_horiz_rounded),
+              onSelected: _readerAction,
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'search',
+                  child: Text('Search in chapter'),
+                ),
+                const PopupMenuItem(value: 'notes', child: Text('Notes')),
+                if (translated != null || original?.text != chapter?.text)
+                  PopupMenuItem(
+                    value: 'original',
+                    child: Text(
+                      !showOriginal
+                          ? context.l10n.showOriginal
+                          : translated == null
+                          ? 'Apply replacements'
+                          : context.l10n.showTranslation,
+                    ),
+                  ),
+                PopupMenuItem(
+                  value: 'translate',
+                  child: Text(context.l10n.translate),
+                ),
+                if (translated != null)
+                  const PopupMenuItem(
+                    value: 'clear_translation',
+                    child: Text('Clear saved translation'),
+                  ),
+                const PopupMenuItem(
+                  value: 'rules',
+                  child: Text('Text & translation'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return SafeArea(
+      bottom: false,
+      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: simple
+              ? pill
+              : ClipRRect(
+                  borderRadius: Space.pill,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: pill,
+                  ),
+                ),
         ),
       ),
     );
@@ -823,7 +884,8 @@ class _ReaderPageState extends State<ReaderPage> {
               padding: EdgeInsetsDirectional.only(
                 start: settings.sideMargin,
                 end: settings.sideMargin,
-                top: settings.verticalMargin,
+                top: settings.verticalMargin + 56,
+                bottom: 140,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

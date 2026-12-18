@@ -7,6 +7,7 @@ import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
+import '../repositories.dart';
 import '../source_services.dart';
 import 'shared.dart';
 
@@ -165,6 +166,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
         coverOrigins: entry.coverOrigins,
         repository: _origin,
       );
+      if (_origin != null) {
+        await rememberSourceRepository(_origin!, name: _index?.name);
+      }
       await _registry.reload();
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {

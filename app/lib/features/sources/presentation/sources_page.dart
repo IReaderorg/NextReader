@@ -22,7 +22,32 @@ class SourcesPage extends StatefulWidget {
 }
 
 class _SourcesPageState extends State<SourcesPage> {
-  late Future<void> _loading = sourceRegistry.load();
+  static final _pinned = <String>{};
+  late Future<void> _loading = _init();
+
+  Future<void> _init() async {
+    await sourceRegistry.load();
+    await syncInstalledRepositories();
+  }
+
+  static String _languageLabel(String code) => switch (code.toLowerCase()) {
+    'en' => 'English',
+    'fa' => 'Persian',
+    'ja' => 'Japanese',
+    'zh' || 'zh-cn' || 'zh-tw' => 'Chinese',
+    'ko' => 'Korean',
+    'es' => 'Spanish',
+    'fr' => 'French',
+    'de' => 'German',
+    'ru' => 'Russian',
+    'pt' || 'pt-br' => 'Portuguese',
+    'ar' => 'Arabic',
+    'tr' => 'Turkish',
+    'id' => 'Indonesian',
+    'vi' => 'Vietnamese',
+    'all' || 'multi' => 'Multi-language',
+    _ => code.toUpperCase(),
+  };
 
   Future<void> _install([Uri? repository]) async {
     final ok = await Navigator.of(context).push<bool>(
@@ -142,7 +167,7 @@ class _SourcesPageState extends State<SourcesPage> {
           return SourceMessage(
             message(snapshot.error),
             retry: () => setState(() {
-              _loading = sourceRegistry.load();
+              _loading = _init();
             }),
           );
         }
@@ -200,56 +225,195 @@ class _SourcesPageState extends State<SourcesPage> {
         icon: discover ? Icons.explore_outlined : Icons.extension_outlined,
       );
     }
-    return ListView.builder(
-      padding: Space.sheet,
-      itemCount: entries.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: discover
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (sourceRegistry.showAdult) const AdultAccessButton(),
-                      searchable.length > 1
-                          ? OutlinedButton.icon(
-                              onPressed: () => _open(searchable),
-                              icon: const Icon(Icons.search),
-                              label: const Text('Search all sources'),
-                            )
-                          : Text(
-                              'Browse by source',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                    ],
-                  )
-                : Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: add,
-                  ),
-          );
-        }
-        final item = entries[index - 1];
-        final source = item.source;
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(source.name),
-          subtitle: Text(sourceSubtitle(source)),
-          leading: Icon(
-            discover ? Icons.public_rounded : Icons.extension_outlined,
-            color: theme.colorScheme.primary,
+    final colors = theme.colorScheme;
+    final pinnedEntries = [
+      for (final e in entries)
+        if (_pinned.contains(e.source.id)) e,
+    ];
+    final byLanguage = <String, List<InstalledSource>>{};
+    for (final e in entries) {
+      final group = _languageLabel(e.source.language);
+      byLanguage.putIfAbsent(group, () => []).add(e);
+    }
+    final langKeys = byLanguage.keys.toList()..sort();
+
+    Widget sourceRow(InstalledSource item) {
+      final source = item.source;
+      final isPinned = _pinned.contains(source.id);
+      final monogram = source.name.trim().isEmpty
+          ? '?'
+          : source.name.trim().substring(0, 1).toUpperCase();
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(12),
           ),
-          trailing: discover
-              ? const Icon(Icons.chevron_right_rounded)
-              : Switch(
-                  value: item.enabled,
-                  onChanged: (value) =>
-                      _apply(sourceRegistry.enable(source.id, value)),
+          alignment: Alignment.center,
+          child: Text(
+            monogram,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: colors.onPrimaryContainer,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                source.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-          onTap: () => discover ? _open([source]) : _manage(item),
-        );
-      },
+              ),
+            ),
+            if (item.enabled) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 16,
+                color: Color(0xFF2E7D32),
+              ),
+            ],
+          ],
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                source.language.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                'v${source.versionLabel}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  child: Text(
+                    'WASM',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (source.adult)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    child: Text(
+                      '18+',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        trailing: discover
+            ? IconButton(
+                tooltip: isPinned ? 'Unpin source' : 'Pin source',
+                icon: Icon(
+                  isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  color: isPinned ? colors.primary : colors.onSurfaceVariant,
+                ),
+                onPressed: () => setState(() {
+                  if (!_pinned.remove(source.id)) _pinned.add(source.id);
+                }),
+              )
+            : Switch(
+                value: item.enabled,
+                onChanged: (value) =>
+                    _apply(sourceRegistry.enable(source.id, value)),
+              ),
+        onTap: () => discover ? _open([source]) : _manage(item),
+        onLongPress: () => _manage(item),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: discover
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (sourceRegistry.showAdult) const AdultAccessButton(),
+                    if (searchable.length > 1)
+                      OutlinedButton.icon(
+                        onPressed: () => _open(searchable),
+                        icon: const Icon(Icons.search_rounded),
+                        label: const Text('Search all sources'),
+                      ),
+                  ],
+                )
+              : Align(alignment: AlignmentDirectional.centerStart, child: add),
+        ),
+        if (discover && pinnedEntries.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+            child: Text(
+              'Pinned',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          for (final item in pinnedEntries) sourceRow(item),
+          const SizedBox(height: Space.sm),
+        ],
+        for (final lang in langKeys) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+            child: Text(
+              lang,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          for (final item in byLanguage[lang]!) sourceRow(item),
+        ],
+      ],
     );
   }
 }

@@ -53,6 +53,9 @@ class BookViewport extends StatelessWidget {
               ),
             ),
           if (footer != null) SliverToBoxAdapter(child: footer),
+          SliverToBoxAdapter(
+            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+          ),
         ],
       );
     },
