@@ -707,4 +707,48 @@ fn vault_storage_and_fonts_work_across_rpc() {
     let after_clear = rpc_ok(addr, "prefs_get_all", json!({}));
     assert!(after_clear.get("flutter.theme").is_none());
     assert!(after_clear.get("flutter.incognito").is_some());
+
+    // 5. Persistent saved chapter translations
+    rpc_ok(
+        addr,
+        "translation_save",
+        json!({
+            "entry": {
+                "bookId": 7,
+                "chapterIndex": 2,
+                "title": "Chapter 3",
+                "sourceLang": "auto",
+                "targetLang": "en",
+                "sourceHash": "abc123",
+                "text": "Translated chapter text.",
+                "updatedAtMs": 1700000000
+            }
+        }),
+    );
+    let loaded = rpc_ok(
+        addr,
+        "translation_get",
+        json!({ "bookId": 7, "chapterIndex": 2 }),
+    );
+    assert_eq!(loaded["text"], "Translated chapter text.");
+    assert_eq!(loaded["targetLang"], "en");
+
+    let list = rpc_ok(addr, "translation_list", json!({ "bookId": 7 }));
+    assert_eq!(list.as_array().expect("list").len(), 1);
+    assert_eq!(list[0]["title"], "Chapter 3");
+    assert_eq!(list[0]["charCount"], 24);
+
+    rpc_ok(
+        addr,
+        "translation_delete",
+        json!({ "bookId": 7, "chapterIndex": 2 }),
+    );
+    assert!(
+        rpc_ok(
+            addr,
+            "translation_get",
+            json!({ "bookId": 7, "chapterIndex": 2 }),
+        )
+        .is_null()
+    );
 }

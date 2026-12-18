@@ -5,14 +5,30 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
 import 'data/libre_translate.dart';
+import 'data/saved_translations_store.dart';
 import 'data/settings_store.dart';
-import 'domain/translation_job.dart';
 import 'domain/reading_rules.dart';
+import 'domain/saved_translation.dart';
+import 'domain/translation_job.dart';
+import 'domain/translation_queue.dart';
 import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
 
 final _revision = ValueNotifier<int>(0);
 final _settings = SettingsStore(onChanged: () => _revision.value++);
+final SavedTranslationRepository savedTranslations =
+    createSavedTranslationRepository();
+
+PrepareTranslation _prepareRunner() => PrepareTranslation(
+  kIsWeb ? (task) => Future.sync(task) : (task) => Isolate.run(task),
+);
+
+final TranslationQueue translationQueue = TranslationQueue(
+  settingsRepository: _settings,
+  savedRepository: savedTranslations,
+  provider: LibreTranslate(),
+  prepare: _prepareRunner(),
+);
 
 Listenable get readingRulesChanged => _revision;
 
@@ -24,6 +40,8 @@ Future<void> showTranslationSettings(
   MaterialPageRoute(
     builder: (_) => TranslationSettingsPage(
       repository: _settings,
+      savedRepository: savedTranslations,
+      queue: translationQueue,
       bookId: bookId,
       bookTitle: bookTitle,
     ),
@@ -50,25 +68,85 @@ Future<String> _prepare(ReadingRules rules, int bookId, String text) async {
       : transform();
 }
 
+/// Loads a previously saved translation if its stored original-text fingerprint
+/// still matches [originalText]. Returns `null` on miss or error.
+Future<String?> loadSavedTranslation({
+  required int bookId,
+  required int chapterIndex,
+  required String originalText,
+}) async {
+  try {
+    final saved = await savedTranslations.load(bookId, chapterIndex);
+    if (saved == null) return null;
+    if (saved.sourceHash.isNotEmpty &&
+        saved.sourceHash != chapterTextHash(originalText)) {
+      return null;
+    }
+    return saved.text;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> deleteSavedTranslation({
+  required int bookId,
+  required int chapterIndex,
+}) async {
+  try {
+    await savedTranslations.delete(bookId, chapterIndex: chapterIndex);
+  } catch (_) {
+    // Deleting a cached translation must never disrupt reading.
+  }
+}
+
 Future<String?> showChapterTranslation(
   BuildContext context, {
   required int bookId,
   required String title,
   required String text,
+  int? chapterIndex,
 }) async {
-  if (kIsWeb) {
-    notify(context, 'Open the Android or Windows app to translate a chapter.');
-    return null;
-  }
-  return sheet<String>(
+  final result = await sheet<String>(
     context,
     TranslationSheet(
       repository: _settings,
       provider: LibreTranslate(),
-      prepare: PrepareTranslation((task) => Isolate.run(task)),
+      prepare: _prepareRunner(),
       bookId: bookId,
       title: title,
       text: text,
+      onQueue: chapterIndex == null
+          ? null
+          : ({required bool useGlossary, required String apiKey}) {
+              translationQueue.enqueue(
+                bookId: bookId,
+                chapterIndex: chapterIndex,
+                title: title,
+                text: text,
+                useGlossary: useGlossary,
+                apiKey: apiKey,
+              );
+            },
     ),
   );
+  if (result != null && chapterIndex != null) {
+    try {
+      final server = (await _settings.load()).server;
+      await savedTranslations.save(
+        SavedTranslation(
+          bookId: bookId,
+          chapterIndex: chapterIndex,
+          title: title,
+          sourceLang: server?.source ?? 'auto',
+          targetLang: server?.target ?? '',
+          sourceHash: chapterTextHash(text),
+          text: result,
+          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    } catch (_) {
+      // Keep the freshly translated text visible even if saving fails.
+    }
+  }
+  return result;
 }

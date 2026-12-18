@@ -460,6 +460,76 @@ void main() {
     await api.prefsClear(prefix: 'flutter.');
     expect(await api.prefsGetAll(), isEmpty);
   });
+
+  test(
+    'server translation RPCs round-trip save, get, list, and delete',
+    () async {
+      final stored = <String, Map<String, dynamic>>{};
+      api.configureHttpApi(
+        api.HttpApiClient(
+          baseUrl: 'http://127.0.0.1:8787',
+          client: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final method = body['method'] as String;
+            final params = body['params'] as Map<String, dynamic>;
+            Object? result;
+            switch (method) {
+              case 'translation_save':
+                final entry = Map<String, dynamic>.from(params['entry'] as Map);
+                final key = '${entry['bookId']}:${entry['chapterIndex']}';
+                stored[key] = entry;
+              case 'translation_get':
+                result =
+                    stored['${params['bookId']}:${params['chapterIndex']}'];
+              case 'translation_list':
+                result = stored.values
+                    .map(
+                      (e) => {
+                        'bookId': e['bookId'],
+                        'chapterIndex': e['chapterIndex'],
+                        'title': e['title'],
+                        'sourceLang': e['sourceLang'],
+                        'targetLang': e['targetLang'],
+                        'sourceHash': e['sourceHash'],
+                        'updatedAtMs': e['updatedAtMs'],
+                      },
+                    )
+                    .toList();
+              case 'translation_delete':
+                stored.remove('${params['bookId']}:${params['chapterIndex']}');
+              default:
+                throw StateError('unexpected $method');
+            }
+            return http.Response(
+              jsonEncode({'ok': true, 'result': result}),
+              200,
+            );
+          }),
+        ),
+      );
+
+      await api.translationSave({
+        'bookId': 42,
+        'chapterIndex': 1,
+        'title': 'Chapter 2',
+        'sourceLang': 'auto',
+        'targetLang': 'en',
+        'sourceHash': 'abc123',
+        'text': 'Translated text',
+        'updatedAtMs': 1700000000,
+      });
+      final loaded = await api.translationGet(bookId: 42, chapterIndex: 1);
+      expect(loaded, isNotNull);
+      expect(loaded!['text'], 'Translated text');
+
+      final list = await api.translationList(bookId: 42);
+      expect(list, hasLength(1));
+      expect(list.single['sourceHash'], 'abc123');
+
+      await api.translationDelete(bookId: 42, chapterIndex: 1);
+      expect(await api.translationGet(bookId: 42, chapterIndex: 1), isNull);
+    },
+  );
 }
 
 final class SocketFailure implements Exception {

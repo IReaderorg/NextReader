@@ -16,6 +16,7 @@ class TranslationSheet extends StatefulWidget {
     required this.bookId,
     required this.title,
     required this.text,
+    this.onQueue,
   });
   final TranslationRepository repository;
   final TranslationProvider provider;
@@ -23,6 +24,8 @@ class TranslationSheet extends StatefulWidget {
   final int bookId;
   final String title;
   final String text;
+  final void Function({required bool useGlossary, required String apiKey})?
+  onQueue;
 
   @override
   State<TranslationSheet> createState() => _TranslationSheetState();
@@ -215,6 +218,18 @@ class _TranslationSheetState extends State<TranslationSheet> {
                     },
                     child: const Text('Cancel'),
                   ),
+                  if (!_busy && ready && widget.onQueue != null)
+                    FilledButton.tonal(
+                      onPressed: () {
+                        widget.onQueue!(
+                          useGlossary: _useGlossary,
+                          apiKey: _key.text.trim(),
+                        );
+                        notify(context, 'Queued chapter for translation');
+                        Navigator.pop(context);
+                      },
+                      child: const Text('Queue'),
+                    ),
                   if (!_busy && ready)
                     FilledButton(
                       onPressed: () => _translate(data!),

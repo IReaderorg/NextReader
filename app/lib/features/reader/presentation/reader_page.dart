@@ -240,6 +240,7 @@ class _ReaderPageState extends State<ReaderPage> {
         final result = await showChapterTranslation(
           context,
           bookId: widget.book.id,
+          chapterIndex: index,
           title: raw.title,
           text: raw.text,
         );
@@ -249,6 +250,17 @@ class _ReaderPageState extends State<ReaderPage> {
             original == raw) {
           setState(() {
             translated = result;
+            showOriginal = false;
+          });
+        }
+      case 'clear_translation':
+        await deleteSavedTranslation(
+          bookId: widget.book.id,
+          chapterIndex: index,
+        );
+        if (mounted && original == raw) {
+          setState(() {
+            translated = null;
             showOriginal = false;
           });
         }
@@ -363,6 +375,12 @@ class _ReaderPageState extends State<ReaderPage> {
       }
       final section = await _readSection(target);
       if (!mounted || revision != generation) return;
+      final cached = await loadSavedTranslation(
+        bookId: widget.book.id,
+        chapterIndex: target,
+        originalText: section.original.text,
+      );
+      if (!mounted || revision != generation) return;
       fraction = initial && target == widget.book.chapter
           ? widget.book.progress
           : 0;
@@ -371,6 +389,7 @@ class _ReaderPageState extends State<ReaderPage> {
         _position.value = fraction;
         original = section.original;
         chapter = section.prepared;
+        translated = cached;
       });
       _syncActivity();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -673,6 +692,11 @@ class _ReaderPageState extends State<ReaderPage> {
                             value: 'translate',
                             child: Text(context.l10n.translate),
                           ),
+                          if (translated != null)
+                            const PopupMenuItem(
+                              value: 'clear_translation',
+                              child: Text('Clear saved translation'),
+                            ),
                           const PopupMenuItem(
                             value: 'rules',
                             child: Text('Text & translation'),

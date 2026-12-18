@@ -3,17 +3,24 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../domain/reading_rules.dart';
+import '../domain/saved_translation.dart';
+import '../domain/translation_queue.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
+import 'saved_translations_page.dart';
 
 class TranslationSettingsPage extends StatefulWidget {
   const TranslationSettingsPage({
     super.key,
     required this.repository,
+    this.savedRepository,
+    this.queue,
     this.bookId,
     this.bookTitle,
   });
   final TranslationRepository repository;
+  final SavedTranslationRepository? savedRepository;
+  final TranslationQueue? queue;
   final int? bookId;
   final String? bookTitle;
 
@@ -142,6 +149,24 @@ class _SettingsState extends State<TranslationSettingsPage> {
                           }
                         },
                       ),
+                      if (widget.savedRepository != null &&
+                          widget.queue != null)
+                        ActionTile(
+                          icon: Icons.bookmarks_outlined,
+                          title: 'Saved translations & queue',
+                          subtitle: widget.queue!.pendingCount == 0
+                              ? 'View saved chapters and background queue'
+                              : '${widget.queue!.pendingCount} chapter(s) queued',
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => SavedTranslationsPage(
+                                savedRepository: widget.savedRepository!,
+                                queue: widget.queue!,
+                                bookId: widget.bookId,
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: Space.md),

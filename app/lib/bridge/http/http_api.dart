@@ -938,3 +938,30 @@ Future<void> prefsClear({
     'allowList': allowList?.toList(),
   });
 }
+
+Future<void> translationSave(Map<String, dynamic> entry) async {
+  await httpApiClient.call('translation_save', {'entry': entry});
+}
+
+Future<Map<String, dynamic>?> translationGet({
+  required int bookId,
+  required int chapterIndex,
+}) async {
+  final raw = await httpApiClient.call('translation_get', {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+  });
+  return raw as Map<String, dynamic>?;
+}
+
+Future<List<Map<String, dynamic>>> translationList({int? bookId}) async {
+  final raw = await httpApiClient.call('translation_list', {'bookId': bookId});
+  return [for (final item in raw as List) item as Map<String, dynamic>];
+}
+
+Future<void> translationDelete({required int bookId, int? chapterIndex}) async {
+  await httpApiClient.call('translation_delete', {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+  });
+}
