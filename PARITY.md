@@ -4,7 +4,7 @@ The following workflows have implementation and test evidence. Rows below remain
 
 | Workflow | Verified coverage | Remaining checks |
 | --- | --- | --- |
-| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages, clearing history, layout controls, multi-select, bulk changes and undo, automatic smart categories, started/unread/downloaded/finished/favorite filters, and Book Detail chapter health scan with copyable report and one-tap re-download repair | Long-library performance benchmarks |
+| Library and chapter storage | SQLite migrations, deduplication, bookmark and progress, category transactions, unavailable chapters, activity pages, clearing history, layout controls, multi-select, bulk changes and undo, automatic smart categories, user-defined automatic category rules (`title/author/favorites/downloaded/finished/min-chapters`) with one-tap apply, started/unread/downloaded/finished/favorite filters, and Book Detail chapter health scan with copyable report and one-tap re-download repair | Long-library performance benchmarks |
 | Linked books | Shared book details, per-URL offline copies, chapter updates and revocation during a fetch, partial refresh, pause/resume/retry/clear batch queue controls, cancellation, interrupted queue recovery, and Storage & Cleanup inspection & read-download eviction UI | Platform background scheduling and notifications |
 | Highlights, notes and search | Native Windows round trip for UTF-16 ranges, stale writes, case-insensitive search, and atomic chapter changes. Portable annotation archives, reader selection, search, note editor, notebook navigation and filtering | Cross-device anchor behavior and complete editor comparison |
 | IReader backup | Bounded legacy decode, dry-run, category and identity mapping, rollback and concurrent merge | Consented real backup compatibility and device storage providers |
@@ -29,7 +29,7 @@ Split each row into platform-specific acceptance tests before implementation. Co
 - [ ] Preserve WebView login, cookies, verification flows, network preferences, source settings and migration of unavailable sources with progress intact.
 
 ## Books and reading
-- [ ] Library layouts, categories, automatic rules, collections, sorting, filters, batch changes, history, updates, chapter health and reports.
+- [x] Library layouts, categories, automatic rules, smart categories, collections, sorting, filters, batch changes, history, updates, chapter health and reports.
 - [ ] Local folders, EPUB import summaries, offline chapters, EPUB export formatting and backup round trips. Verify other formats against running builds.
 - [ ] Reader modes, gestures, keys, typography, custom fonts, themes, E-Ink, progress, bookmarks, selection, annotations, search and sharing.
 - [ ] Download queues, retries, cancellation, scheduling, storage location, cleanup, notifications and offline restart.
