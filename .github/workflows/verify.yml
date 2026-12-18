@@ -14,6 +14,11 @@ concurrency:
 
 jobs:
   verify:
+    name: "Verify ${{ matrix.target }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [desktop, android]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -29,10 +34,13 @@ jobs:
           cache-path: '${{ runner.temp }}/flutter-sdk'
           pub-cache-path: '${{ runner.temp }}/pub-cache'
       - name: Verify engine, boundaries, widget tests and formatting
+        if: "matrix.target == 'desktop'"
         run: ./tool/dev.ps1 check
       - name: Test native library on Windows
+        if: "matrix.target == 'desktop'"
         run: ./tool/dev.ps1 native
       - name: Check Windows extension host and isolation
+        if: "matrix.target == 'desktop'"
         run: |
           ./tool/check-source-package.ps1 windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -42,9 +50,11 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Build web preview
+        if: "matrix.target == 'desktop'"
         working-directory: app
         run: flutter build web --debug --no-pub --no-wasm-dry-run
       - name: Build Android ARM64
+        if: "matrix.target == 'android'"
         run: |
           if (!(Test-Path "$env:ANDROID_HOME/ndk/29.0.13846066")) {
             & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" 'ndk;29.0.13846066'
@@ -53,5 +63,6 @@ jobs:
           ./tool/dev.ps1 apk
           ./tool/check-source-package.ps1 android
       - name: Android playback tests
+        if: "matrix.target == 'android'"
         working-directory: app/android
         run: ./gradlew.bat :app:testDebugUnitTest --no-daemon
