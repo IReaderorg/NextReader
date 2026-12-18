@@ -41,6 +41,13 @@ void main() {
       }
 
       expect(find.text('Tap Zones'), findsNothing);
+      expect(find.text('Infinite'), findsOneWidget);
+      await tap(find.byKey(const Key('reader-mode-infinite')));
+      expect(settings.readerOptions.mode, ReadingMode.infinite);
+      expect(
+        ReaderOptions.restore(settings.readerOptions.encode()).mode,
+        ReadingMode.infinite,
+      );
       await tap(find.text('Page Mode'));
       expect(settings.readerOptions.mode, ReadingMode.paged);
       await tap(find.text('Tap Zones'));

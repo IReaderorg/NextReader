@@ -10,7 +10,8 @@ import '../../preferences/presentation/reader_controls.dart';
 /// ScrollPosition's linear animation is synchronized to the display. A
 /// cancelled motion must never be mistaken for finishing a chapter.
 final class ReaderAutoScroll extends ChangeNotifier {
-  ReaderAutoScroll(this.scroll, this.settings, this.onEnd);
+  ReaderAutoScroll(this.scroll, this.settings, this.onEnd, {this.sectionEnd});
+  final double? Function()? sectionEnd;
 
   final ScrollController scroll;
   final ReadingPreferences settings;
@@ -30,8 +31,10 @@ final class ReaderAutoScroll extends ChangeNotifier {
     if (!scroll.hasClients) return;
     final pos = scroll.position;
     if (!pos.hasContentDimensions || pos.extentAfter <= .5) return;
+    final limit = sectionEnd?.call();
+    final end = limit?.clamp(0.0, pos.maxScrollExtent) ?? pos.maxScrollExtent;
+    if (end - pos.pixels <= .01) return;
     final current = ++_request;
-    final end = pos.maxScrollExtent;
     running = true;
     notifyListeners();
     await pos.animateTo(
@@ -42,7 +45,8 @@ final class ReaderAutoScroll extends ChangeNotifier {
     if (current != _request) return;
     running = false;
     notifyListeners();
-    if (scroll.hasClients &&
+    if (limit == null &&
+        scroll.hasClients &&
         scroll.position == pos &&
         (pos.maxScrollExtent - end).abs() < .5 &&
         pos.extentAfter <= .5) {
@@ -63,6 +67,50 @@ final class ReaderAutoScroll extends ChangeNotifier {
     ++_request;
     super.dispose();
   }
+}
+
+/// Observe each movement once for both scrolling modes. Neither nested
+/// selection menus nor inner scrollables move the reader's progress.
+class ReaderScrollEvents extends StatelessWidget {
+  const ReaderScrollEvents({
+    super.key,
+    required this.controller,
+    required this.child,
+    this.onFraction,
+    this.onViewport,
+  }) : assert((onFraction == null) != (onViewport == null));
+
+  final ReaderAutoScroll controller;
+  final Widget child;
+  final ValueChanged<double>? onFraction;
+  final VoidCallback? onViewport;
+
+  void _report(ScrollMetrics metrics, {required bool moved}) {
+    controller.report(metrics);
+    onViewport?.call();
+    if (moved && metrics.maxScrollExtent > 0) {
+      onFraction?.call(metrics.pixels / metrics.maxScrollExtent);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => controller.stop(),
+    onPointerSignal: (_) => controller.stop(),
+    child: NotificationListener<ScrollMetricsNotification>(
+      onNotification: (event) {
+        if (event.depth == 0) _report(event.metrics, moved: false);
+        return false;
+      },
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (event) {
+          if (event.depth == 0) _report(event.metrics, moved: true);
+          return false;
+        },
+        child: child,
+      ),
+    ),
+  );
 }
 
 class AutomaticScrollBar extends StatelessWidget {

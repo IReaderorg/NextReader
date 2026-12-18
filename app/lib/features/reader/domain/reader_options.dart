@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-enum ReadingMode { continuous, paged }
+enum ReadingMode { continuous, paged, infinite }
 
 enum ProseAlignment { left, center, right, justify }
 

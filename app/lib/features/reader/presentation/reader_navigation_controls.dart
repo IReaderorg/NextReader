@@ -89,11 +89,19 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
           children: [
             for (final mode in ReadingMode.values)
               ChoiceChip(
-                label: Text(
-                  mode == ReadingMode.paged
-                      ? strings.pageMode
-                      : strings.scrollMode,
-                ),
+                key: Key('reader-mode-${mode.name}'),
+                label: switch (mode) {
+                  ReadingMode.paged => Text(strings.pageMode),
+                  ReadingMode.continuous => Text(strings.scrollMode),
+                  ReadingMode.infinite => Text(
+                    'Infinite',
+                    semanticsLabel:
+                        '${strings.scrollMode} · ${strings.allChapters}',
+                  ),
+                },
+                tooltip: mode == ReadingMode.infinite
+                    ? strings.allChapters
+                    : null,
                 selected: mode == options.mode,
                 onSelected: (selected) {
                   if (selected) _save(options.copyWith(mode: mode));

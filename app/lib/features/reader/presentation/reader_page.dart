@@ -12,17 +12,18 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
 import 'notebook/notebook.dart';
-import 'reader_time.dart';
+import 'reader_chapter.dart';
 import 'reader_navigation.dart';
 import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
 import 'paged_chapter.dart';
+import 'infinite_reader.dart';
+import '../domain/chapter_stream.dart';
 import 'volume_keys.dart';
 import '../domain/reader_options.dart';
 import '../display.dart';
 import '../../../design/controls.dart';
 import '../../../design/chapter_body.dart';
-import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
 import '../../../settings.dart';
 
@@ -95,21 +96,31 @@ class ReaderPage extends StatefulWidget {
 class _ReaderPageState extends State<ReaderPage> {
   late int index = widget.start;
   final scroll = ScrollController();
-  late final _auto = ReaderAutoScroll(scroll, widget.settings, () {
-    if (!mounted || closing || !_visible || _paged || chapter == null) return;
-    final next = index + 1;
-    // Auto-scroll can advance one local chapter. Remote chapters still need
-    // explicit user action before any network request.
-    if (next < widget.chapters.length && widget.chapters[next].available) {
-      _boundary(ReadingAction.forward);
-    } else {
-      unawaited(_save());
-    }
-  });
+  late final _auto = ReaderAutoScroll(
+    scroll,
+    widget.settings,
+    () {
+      if (!mounted || closing || !_visible || _paged || chapter == null) return;
+      final next = index + 1;
+      // Auto-scroll can advance one local chapter. Remote chapters still need
+      // explicit user action before any network request.
+      if (next < widget.chapters.length && widget.chapters[next].available) {
+        _boundary(ReadingAction.forward);
+      } else {
+        unawaited(_save());
+      }
+    },
+    sectionEnd: () =>
+        _infinite ? _stream.currentState?.sectionEnd ?? scroll.offset : null,
+  );
   ReadingActivity? activity;
   bool _visible = false;
   final _display = DisplayRequest();
   final _pager = GlobalKey<PagedChapterState>();
+  var _stream = GlobalKey<InfiniteReaderState>();
+  bool get _infinite =>
+      widget.settings.readerOptions.mode == ReadingMode.infinite &&
+      translated == null;
   final _position = ValueNotifier<double>(0);
   final _pages = ValueNotifier<PageProgress?>(null);
   late final _keys = ReaderVolumeKeys((up) {
@@ -187,6 +198,7 @@ class _ReaderPageState extends State<ReaderPage> {
     );
     if (!mounted || request != generation || key != _rulesVersion) return;
     setState(() {
+      _stream = GlobalKey<InfiniteReaderState>();
       chapter = (title: raw.title, text: next);
       translated = null;
       showOriginal = false;
@@ -225,7 +237,10 @@ class _ReaderPageState extends State<ReaderPage> {
           title: raw.title,
           text: raw.text,
         );
-        if (mounted && request == generation && result != null) {
+        if (mounted &&
+            request == generation &&
+            result != null &&
+            original == raw) {
           setState(() {
             translated = result;
             showOriginal = false;
@@ -310,6 +325,7 @@ class _ReaderPageState extends State<ReaderPage> {
     final revision = ++generation;
     _debounce?.cancel();
     setState(() {
+      _stream = GlobalKey<InfiniteReaderState>();
       index = target;
       _spoken = null;
       chapter = null;
@@ -339,11 +355,7 @@ class _ReaderPageState extends State<ReaderPage> {
         }
         if (!mounted || revision != generation) return;
       }
-      final part = await widget.library.read(widget.book.id, target);
-      final text = await applyReadingRules(
-        bookId: widget.book.id,
-        text: part.text,
-      );
+      final section = await _readSection(target);
       if (!mounted || revision != generation) return;
       fraction = initial && target == widget.book.chapter
           ? widget.book.progress
@@ -351,20 +363,52 @@ class _ReaderPageState extends State<ReaderPage> {
       setState(() {
         _pages.value = null;
         _position.value = fraction;
-        original = part;
-        chapter = (title: part.title, text: text);
+        original = section.original;
+        chapter = section.prepared;
       });
       _syncActivity();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || revision != generation || !scroll.hasClients) return;
         if (focus == null) {
-          scroll.jumpTo(fraction * scroll.position.maxScrollExtent);
+          _seek(fraction);
           unawaited(_save());
         }
       });
     } catch (e) {
       if (mounted && revision == generation) setState(() => error = e);
     }
+  }
+
+  Future<ReaderSection> _readSection(int target) async {
+    final book = widget.book.id;
+    final raw = await widget.library.read(book, target);
+    final text = await applyReadingRules(bookId: book, text: raw.text);
+    return (
+      index: target,
+      original: raw,
+      prepared: (title: raw.title, text: text),
+    );
+  }
+
+  void _visibleSection(ReaderSection section, double next) {
+    if (!mounted || closing || !_infinite || chapter == null) return;
+    if (section.index != index) {
+      _auto.stop();
+      _debounce?.cancel();
+      if (section.index > index) fraction = 1;
+      activity?.clock.progress(fraction);
+      unawaited(_save());
+      setState(() {
+        index = section.index;
+        original = section.original;
+        chapter = section.prepared;
+        _focus = null;
+        _spoken = null;
+        fraction = next;
+      });
+      _syncActivity();
+    }
+    _record(next);
   }
 
   Future<void> _save() {
@@ -420,6 +464,8 @@ class _ReaderPageState extends State<ReaderPage> {
     _auto.stop();
     if (_paged) {
       _pager.currentState?.seek(value);
+    } else if (_infinite) {
+      _stream.currentState?.seek(value);
     } else if (scroll.hasClients) {
       scroll.jumpTo(value * scroll.position.maxScrollExtent);
     }
@@ -645,9 +691,7 @@ class _ReaderPageState extends State<ReaderPage> {
                           )
                   : ReaderPaper(
                       settings: settings,
-                      child: Builder(
-                        builder: (context) => _content(context, part, last),
-                      ),
+                      child: _content(part, last),
                     ),
             ),
             bottomNavigationBar: chrome
@@ -668,149 +712,100 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Widget _content(BuildContext context, Chapter part, bool last) {
-    final theme = Theme.of(context);
+  Widget _content(Chapter part, bool last) {
     final settings = widget.settings;
-    final options = settings.readerOptions;
-    final labels = context.l10n;
     final revision = generation;
-    final body = NotebookBody(
-      notebook: widget.library,
-      bookId: widget.book.id,
-      index: index,
-      text: part.text,
-      original: original!.text,
-      target: _focus,
-      spoken: _paragraphs(part),
-      compose: !_paged
-          ? null
-          : (content) => PagedChapter(
-              key: _pager,
-              content: content,
-              initialFraction: fraction,
-              transitions: options.transitions,
-              onBoundary: _boundary,
-              onProgress: (progress) {
-                if (!mounted || revision != generation || !_paged) return;
-                _pages.value = progress;
-                _record(progress.fraction);
-              },
-            ),
-    );
-    final header = <Widget>[
-      if (settings.showPageNumber || settings.showCurrentTime) ...[
-        DefaultTextStyle(
-          style: theme.textTheme.labelLarge!.copyWith(
-            color: theme.colorScheme.primary,
-          ),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: Space.sm,
-            children: [
-              if (settings.showPageNumber)
-                ValueListenableBuilder<PageProgress?>(
-                  valueListenable: _pages,
-                  builder: (context, value, _) {
-                    final page = _paged ? value : null;
-                    final current = labels.formatNumber(
-                      (page?.page ?? index) + 1,
-                    );
-                    final total = labels.formatNumber(
-                      page?.count ?? marks.length,
-                    );
-                    return Text(
-                      '$current / $total',
-                      key: const Key('reader-position'),
-                    );
+    final anchor = (index: index, original: original!, prepared: chapter!);
+    Widget section(ReaderSection data) {
+      final active = data.index == index;
+      final shown = active
+          ? part
+          : showOriginal
+          ? data.original
+          : data.prepared;
+      return ReaderChapter(
+        title: shown.title,
+        index: data.index,
+        count: marks.length,
+        active: active,
+        pages: _paged ? _pages : null,
+        settings: settings,
+        onAction: _move,
+        child: NotebookBody(
+          notebook: widget.library,
+          bookId: widget.book.id,
+          index: data.index,
+          text: shown.text,
+          original: data.original.text,
+          target: active ? _focus : null,
+          spoken: active ? _paragraphs(shown) : null,
+          compose: !_paged
+              ? null
+              : (content) => PagedChapter(
+                  key: _pager,
+                  content: content,
+                  initialFraction: fraction,
+                  transitions: settings.readerOptions.transitions,
+                  onBoundary: _boundary,
+                  onProgress: (progress) {
+                    if (!mounted || revision != generation || !_paged) return;
+                    _pages.value = progress;
+                    _record(progress.fraction);
                   },
                 ),
-              if (settings.showCurrentTime) const ReaderTime(),
-            ],
-          ),
         ),
-        const SizedBox(height: Space.sm),
-      ],
-      Text(
-        part.title,
-        style: _paged
-            ? theme.textTheme.titleMedium
-            : theme.textTheme.headlineMedium,
-        maxLines: _paged ? 1 : null,
-        overflow: _paged ? TextOverflow.ellipsis : null,
-      ),
-      SizedBox(height: _paged ? Space.sm : Space.section),
-    ];
-    Widget surface(Widget child) =>
-        ReaderTouchSurface(options: options, onAction: _move, child: child);
+      );
+    }
+
+    void advance() {
+      if (revision == generation) _boundary(ReadingAction.forward);
+    }
+
+    Widget flow() => ReaderScrollEvents(
+      controller: _auto,
+      onFraction: _infinite ? null : _record,
+      onViewport: _infinite
+          ? () => _stream.currentState?.viewportChanged()
+          : null,
+      child: _infinite
+          ? InfiniteReader(
+              key: _stream,
+              controller: scroll,
+              anchor: anchor,
+              count: marks.length,
+              available: (next) => widget.chapters[next].available,
+              read: _readSection,
+              body: section,
+              progress: (data, next) {
+                if (revision == generation) _visibleSection(data, next);
+              },
+              horizontal: settings.sideMargin,
+              vertical: settings.verticalMargin,
+              onBoundary: advance,
+            )
+          : SingleChildScrollView(
+              key: const Key('reader-scroll'),
+              controller: scroll,
+              padding: EdgeInsetsDirectional.only(
+                start: settings.sideMargin,
+                end: settings.sideMargin,
+                top: settings.verticalMargin,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  section(anchor),
+                  ReaderChapterEnd(complete: last, onPressed: advance),
+                ],
+              ),
+            ),
+    );
+
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: _paged
-            ? surface(
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: settings.sideMargin,
-                    vertical: settings.verticalMargin,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ...header,
-                      Expanded(child: body),
-                    ],
-                  ),
-                ),
-              )
-            : Listener(
-                onPointerDown: (_) => _auto.stop(),
-                onPointerSignal: (_) => _auto.stop(),
-                child: NotificationListener<ScrollMetricsNotification>(
-                  onNotification: (event) {
-                    if (event.depth == 0) _auto.report(event.metrics);
-                    return false;
-                  },
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (event) {
-                      if (event.depth == 0 &&
-                          event is ScrollUpdateNotification &&
-                          event.metrics.maxScrollExtent > 0) {
-                        _auto.report(event.metrics);
-                        _record(
-                          event.metrics.pixels / event.metrics.maxScrollExtent,
-                        );
-                      }
-                      return false;
-                    },
-                    child: SingleChildScrollView(
-                      key: const Key('reader-scroll'),
-                      controller: scroll,
-                      padding: EdgeInsets.fromLTRB(
-                        settings.sideMargin,
-                        settings.verticalMargin,
-                        settings.sideMargin,
-                        64,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          surface(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [...header, body],
-                            ),
-                          ),
-                          const SizedBox(height: Space.section),
-                          FilledButton.tonal(
-                            onPressed: () => _boundary(ReadingAction.forward),
-                            child: Text(last ? 'Finish book' : 'Next chapter'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+        child: _paged ? section(anchor) : flow(),
       ),
     );
   }
