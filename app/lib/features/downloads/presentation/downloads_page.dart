@@ -7,6 +7,7 @@ import '../../library/presentation/book_cover.dart';
 import '../domain/downloads.dart';
 import '../domain/source_library.dart';
 import '../download_services.dart';
+import 'storage_cleanup_page.dart';
 
 Future<void> showDownloads(BuildContext context) => Navigator.push<void>(
   context,
@@ -29,89 +30,177 @@ class _DownloadsPageState extends State<DownloadsPage> {
     return {for (final book in await service.library.books()) book.id: book};
   }
 
+  Future<void> _batch(Future<void> Function() action, String ok) async {
+    try {
+      await action();
+      if (mounted) notify(context, ok);
+    } catch (_) {
+      if (mounted) notify(context, 'Could not update the download queue.');
+    }
+  }
+
+  Future<void> _clearAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Clear download queue?'),
+        content: const Text(
+          'Cancel all queued, paused, and failed chapter downloads? Already downloaded chapters stay offline.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Clear all'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _batch(service.queue.clearAll, 'Download queue cleared.');
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Downloads')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: FutureBuilder<Map<int, Book>>(
-            future: books,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return EmptyPanel(
-                  title: 'Downloads unavailable',
-                  message: 'Could not read your download queue.',
-                  action: FilledButton(
-                    onPressed: () => setState(() {
-                      books = _load();
-                    }),
-                    child: const Text('Retry'),
+  Widget build(BuildContext context) {
+    final queue = service.queue;
+    return StreamBuilder<void>(
+      stream: queue.changes,
+      builder: (context, _) {
+        final jobs = queue.jobs;
+        final hasQueued = jobs.any((e) => e.state == DownloadState.queued);
+        final hasPaused = jobs.any((e) => e.state == DownloadState.paused);
+        final hasFailed = jobs.any((e) => e.state == DownloadState.failed);
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Downloads'),
+            actions: [
+              if (jobs.isNotEmpty)
+                IconButton(
+                  tooltip: hasQueued ? 'Pause all' : 'Resume all',
+                  icon: Icon(
+                    hasQueued ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   ),
-                );
-              }
-              if (!snapshot.hasData) return const CircularProgressIndicator();
-              final queue = service.queue;
-              return StreamBuilder<void>(
-                stream: queue.changes,
-                builder: (context, _) {
-                  final jobs = queue.jobs;
-                  if (jobs.isEmpty) {
-                    return const EmptyPanel(
-                      title: 'No downloads',
-                      message:
-                          'Select chapters in a book to read them offline.',
-                      icon: Icons.download_outlined,
-                    );
-                  }
-                  final active = jobs
-                      .where((e) => e.state == DownloadState.queued)
-                      .firstOrNull;
-                  final current = active ?? jobs.first;
-                  Widget row(DownloadJob job, {bool player = false}) =>
-                      _DownloadRow(
-                        service: service,
-                        job: job,
-                        book: snapshot.requireData[job.bookId],
-                        active: identical(job, active),
-                        player: player,
+                  onPressed: hasQueued
+                      ? () => _batch(queue.pauseAll, 'All downloads paused.')
+                      : hasPaused || hasFailed
+                      ? () => _batch(queue.resumeAll, 'Resumed all downloads.')
+                      : null,
+                ),
+              IconButton(
+                tooltip: 'Storage & cleanup',
+                icon: const Icon(Icons.cleaning_services_outlined),
+                onPressed: () => showStorageCleanup(context),
+              ),
+              if (jobs.isNotEmpty)
+                PopupMenuButton<String>(
+                  tooltip: 'Queue actions',
+                  onSelected: (value) {
+                    if (value == 'retry') {
+                      _batch(queue.retryFailed, 'Retrying failed downloads.');
+                    }
+                    if (value == 'clear') _clearAll();
+                  },
+                  itemBuilder: (_) => [
+                    if (hasFailed)
+                      const PopupMenuItem(
+                        value: 'retry',
+                        child: Text('Retry failed'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'clear',
+                      child: Text('Clear queue'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: FutureBuilder<Map<int, Book>>(
+                  future: books,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return EmptyPanel(
+                        title: 'Downloads unavailable',
+                        message: 'Could not read your download queue.',
+                        action: FilledButton(
+                          onPressed: () => setState(() {
+                            books = _load();
+                          }),
+                          child: const Text('Retry'),
+                        ),
                       );
-                  return Column(
-                    children: [
-                      if (queue.storageFailed)
-                        const Padding(
-                          padding: Space.sheet,
-                          child: Text(
-                            'Could not save progress. Free space and retry.',
+                    }
+                    if (!snapshot.hasData) {
+                      return const CircularProgressIndicator();
+                    }
+                    if (jobs.isEmpty) {
+                      return EmptyPanel(
+                        title: 'No downloads',
+                        message:
+                            'Select chapters in a book to read them offline.',
+                        icon: Icons.download_outlined,
+                        action: OutlinedButton.icon(
+                          onPressed: () => showStorageCleanup(context),
+                          icon: const Icon(Icons.cleaning_services_outlined),
+                          label: const Text('Storage & cleanup'),
+                        ),
+                      );
+                    }
+                    final active = jobs
+                        .where((e) => e.state == DownloadState.queued)
+                        .firstOrNull;
+                    final current = active ?? jobs.first;
+                    Widget row(DownloadJob job, {bool player = false}) =>
+                        _DownloadRow(
+                          service: service,
+                          job: job,
+                          book: snapshot.requireData[job.bookId],
+                          active: identical(job, active),
+                          player: player,
+                        );
+                    return Column(
+                      children: [
+                        if (queue.storageFailed)
+                          const Padding(
+                            padding: Space.sheet,
+                            child: Text(
+                              'Could not save progress. Free space and retry.',
+                            ),
+                          ),
+                        Expanded(
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                            itemCount: jobs.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: Space.sm),
+                            itemBuilder: (_, i) => row(jobs[i]),
                           ),
                         ),
-                      Expanded(
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-                          itemCount: jobs.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: Space.sm),
-                          itemBuilder: (_, i) => row(jobs[i]),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Space.md,
+                            vertical: Space.sm,
+                          ),
+                          child: row(current, player: true),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Space.md,
-                          vertical: Space.sm,
-                        ),
-                        child: row(current, player: true),
-                      ),
-                    ],
-                  );
-                },
-              );
-            },
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
+      },
+    );
+  }
 }
 
 class _DownloadRow extends StatelessWidget {

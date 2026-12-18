@@ -27,6 +27,7 @@ import '../display.dart';
 import '../../../design/controls.dart';
 import '../../../design/chapter_body.dart';
 import '../../library/domain/library.dart';
+import '../../library/presentation/reviews_sheet.dart';
 import '../../../settings.dart';
 
 /// Opens only readable chapters and keeps all callers on one navigation path.
@@ -266,6 +267,26 @@ class _ReaderPageState extends State<ReaderPage> {
             showOriginal = false;
           });
         }
+      case 'review':
+        await showChapterReviewDialog(
+          context,
+          bookId: widget.book.id,
+          chapterIndex: index,
+          chapterTitle: raw.title,
+        );
+      case 'share':
+        final shareTitle = (chapter ?? raw).title;
+        final shareText =
+            (translated != null && !showOriginal
+                    ? translated!
+                    : (chapter ?? raw).text)
+                .trim();
+        final excerpt = shareText.length > 600
+            ? '${shareText.substring(0, 600).trimRight()}…'
+            : shareText;
+        final payload = '${widget.book.title} — $shareTitle\n\n$excerpt';
+        await Clipboard.setData(ClipboardData(text: payload));
+        if (mounted) notify(context, 'Chapter excerpt copied to share.');
     }
   }
 
@@ -775,6 +796,14 @@ class _ReaderPageState extends State<ReaderPage> {
                 const PopupMenuItem(
                   value: 'rules',
                   child: Text('Text & translation'),
+                ),
+                const PopupMenuItem(
+                  value: 'review',
+                  child: Text('Chapter review'),
+                ),
+                const PopupMenuItem(
+                  value: 'share',
+                  child: Text('Share chapter'),
                 ),
               ],
             ),

@@ -6,6 +6,7 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../downloads/presentation/downloads_page.dart';
+import '../../downloads/presentation/storage_cleanup_page.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
 import '../../preferences/settings_page.dart';
@@ -41,9 +42,11 @@ class MorePage extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Space.lg,
-                  vertical: Space.sm,
+                padding: const EdgeInsets.fromLTRB(
+                  Space.lg,
+                  Space.sm,
+                  Space.lg,
+                  96,
                 ),
                 children: [
                   SettingsGroup(
@@ -101,6 +104,16 @@ class MorePage extends StatelessWidget {
                         subtitle: 'Manage your download queue',
                         onTap: () async {
                           await showDownloads(context);
+                          if (context.mounted) onChanged();
+                        },
+                      ),
+                      ActionTile(
+                        icon: Icons.cleaning_services_outlined,
+                        title: 'Storage & cleanup',
+                        subtitle:
+                            'Inspect offline chapters and clean read downloads',
+                        onTap: () async {
+                          await showStorageCleanup(context);
                           if (context.mounted) onChanged();
                         },
                       ),

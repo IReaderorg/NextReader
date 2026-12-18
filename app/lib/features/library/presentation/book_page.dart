@@ -25,6 +25,7 @@ import 'book_header.dart';
 import 'book_cover.dart';
 import 'chapter_health_sheet.dart';
 import 'collections_sheet.dart';
+import 'reviews_sheet.dart';
 import 'chapter_actions/chapter_view.dart';
 import 'chapter_actions/chapter_options.dart';
 import 'chapter_actions/chapter_bar.dart';
@@ -902,10 +903,12 @@ class _BookPageState extends State<BookPage> {
                   ),
                 ),
               ),
+              const SizedBox(height: Space.md),
+              BookReviewStrip(bookId: book.id, bookTitle: book.title),
             ],
           ),
         ),
-        const SizedBox(height: Space.xl),
+        const SizedBox(height: Space.md),
         ChapterTools(
           view: _view,
           search: _searching ? _search : null,

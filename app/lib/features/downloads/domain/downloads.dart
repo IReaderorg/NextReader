@@ -108,6 +108,53 @@ class DownloadQueue {
       _edit(bookId, (job) => job?.status(DownloadState.queued));
   Future<void> cancel(int bookId) => _edit(bookId, (_) => null);
 
+  Future<void> pauseAll() => _editAll(
+    (jobs) => [
+      for (final job in jobs)
+        job.state == DownloadState.queued
+            ? job.status(DownloadState.paused)
+            : job,
+    ],
+  );
+
+  Future<void> resumeAll() => _editAll(
+    (jobs) => [
+      for (final job in jobs)
+        job.state != DownloadState.queued
+            ? job.status(DownloadState.queued)
+            : job,
+    ],
+  );
+
+  Future<void> retryFailed() => _editAll(
+    (jobs) => [
+      for (final job in jobs)
+        job.state == DownloadState.failed
+            ? job.status(DownloadState.queued)
+            : job,
+    ],
+  );
+
+  Future<void> clearAll() => _editAll((_) => const []);
+
+  Future<void> _editAll(
+    List<DownloadJob> Function(List<DownloadJob>) transform,
+  ) {
+    final action = _writes.then((_) async {
+      await load();
+      if (_disposed) return;
+      final updated = List<DownloadJob>.unmodifiable(transform(_jobs));
+      await store.save(updated);
+      if (_disposed) return;
+      _jobs = updated;
+      storageFailed = false;
+      _events.add(null);
+      _kick();
+    });
+    _writes = action.catchError((Object _) {});
+    return action;
+  }
+
   Future<void> exclude(int bookId, Set<int> chapters) => _edit(bookId, (job) {
     if (job == null) return null;
     final pending = job.chapters.skip(job.completed);
