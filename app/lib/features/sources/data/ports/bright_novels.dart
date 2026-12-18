@@ -41,7 +41,7 @@ final class _Bright extends StructuredSource {
   }
 
   @override
-  Uri? cover(PortRow row) => image(_nested(row['cover'], 'url'));
+  Uri? cover(PortRow row) => publicLink(_nested(row['cover'], 'url'));
   @override
   Uri detailsUrl(Uri url) {
     if (url.hasQuery ||

@@ -37,7 +37,7 @@ final class _Fenrir extends StructuredSource {
   }
 
   @override
-  Uri? cover(PortRow row) => image(_string(row['cover']));
+  Uri? cover(PortRow row) => publicLink(_string(row['cover']));
   @override
   Uri detailsUrl(Uri url) {
     if (url.hasQuery ||
@@ -58,7 +58,7 @@ final class _Fenrir extends StructuredSource {
     return (
       book: (title: title, author: author, url: bookUrl),
       summary: markup(doc, 'div.overflow-hidden.transition-all p'),
-      cover: image(
+      cover: publicLink(
         doc.querySelector('img.rounded-md')?.attributes['src'] ?? '',
       ),
       chapters: const [],

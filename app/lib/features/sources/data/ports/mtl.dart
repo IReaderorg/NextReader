@@ -101,7 +101,7 @@ final class MtlSource extends OrderedSource {
           'permalink': final String link,
         }) {
           if (label.length > 4096) throw invalid;
-          final url = _url(link);
+          final url = publicLink(link, rejectFragments: true);
           if (url == null || books.containsKey(url)) continue;
           final title = html.parseFragment(label).text?.trim() ?? '';
           if (title.isEmpty) continue;
@@ -111,21 +111,15 @@ final class MtlSource extends OrderedSource {
             author: author is String ? author.trim() : '',
             url: url,
           );
-          if (_url(row['thumbnail']) case final cover?) covers[url] = cover;
+          if (publicLink(row['thumbnail'], rejectFragments: true)
+              case final cover?) {
+            covers[url] = cover;
+          }
         }
       }
       return (books.values.toList(), covers);
     }
     throw invalid;
-  }
-
-  Uri? _url(Object? raw) {
-    if (raw is! String || raw.trim().isEmpty || raw.contains('#')) return null;
-    try {
-      return sourceUrl(raw.trim(), base: base, origin: base);
-    } on FormatException {
-      return null;
-    }
   }
 }
 

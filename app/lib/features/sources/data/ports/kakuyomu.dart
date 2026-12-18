@@ -85,8 +85,9 @@ final class _Kakuyomu extends StructuredSource {
   }
 
   @override
-  Uri? cover(PortRow row) =>
-      image(_fallback(row['adminCoverImageUrl'], _string(row['ogImageUrl'])));
+  Uri? cover(PortRow row) => publicLink(
+    _fallback(row['adminCoverImageUrl'], _string(row['ogImageUrl'])),
+  );
 
   @override
   Uri detailsUrl(Uri url) {

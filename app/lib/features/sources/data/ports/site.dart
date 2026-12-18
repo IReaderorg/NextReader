@@ -91,6 +91,23 @@ abstract base class OrderedSource extends Source {
          orders: List.unmodifiable(listings.keys),
        );
   final Map<SourceOrder, CatalogRules> listings;
+
+  /// Resolve optional publisher fields. A placeholder such as "#cover" must
+  /// not turn into a network request to the installation's home page.
+  Uri? publicLink(Object? value, {Uri? current, bool rejectFragments = false}) {
+    if (value is! String) return null;
+    final raw = value.trim();
+    if (raw.isEmpty ||
+        raw.startsWith('#') ||
+        rejectFragments && raw.contains('#')) {
+      return null;
+    }
+    try {
+      return sourceUrl(raw, base: current ?? base, origin: base);
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 bool validBookId(String value) => RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value);

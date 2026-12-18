@@ -50,7 +50,7 @@ final class _LightNovels extends StructuredSource {
   }
 
   @override
-  Uri? cover(PortRow row) => image(_string(row['novel_image']));
+  Uri? cover(PortRow row) => publicLink(_string(row['novel_image']));
 
   @override
   Uri detailsUrl(Uri url) {
@@ -99,7 +99,7 @@ final class _LightNovels extends StructuredSource {
       final row = _map(value);
       if (unavailableRow(row)) continue;
       final path = _string(row['slug']);
-      final key = image(path);
+      final key = publicLink(path);
       final title = _string(row['chapter_name']);
       if (key == null ||
           key.path != path ||

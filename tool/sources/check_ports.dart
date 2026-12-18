@@ -9,6 +9,26 @@ import '../../app/lib/features/sources/data/source_http.dart';
 import '../../app/lib/features/sources/domain/source.dart';
 
 const _blobs = {
+  'sources/ar/kolnovel/build.gradle.kts':
+      'c2ae267e59ce83794247acf8a3db463b9816f523',
+  'sources/ar/kolnovel/main/src/ireader/kolnovel/KolNovel.kt':
+      '158d94bd20cd01f58f8b939afe9340ce2673ca39',
+  'sources/en/novelonline/build.gradle.kts':
+      '55eef4dc124636b54956e09d1c896b107ace3b78',
+  'sources/en/novelonline/main/src/ireader/novelonline/NovelOnline.kt':
+      '6f2bbc1c20880b47b8a4f78dbfc14e90df3768d4',
+  'sources/en/wuxiaworld/build.gradle.kts':
+      'c2f7e1f3f846279db76caa682f04531bfd9d40d1',
+  'sources/en/wuxiaworld/main/src/ireader/wuxiaworld/Item.kt':
+      '3f11bdc145ca75332dadd0bf1ef479cfb8074bd4',
+  'sources/en/wuxiaworld/main/src/ireader/wuxiaworld/PopularDTO.kt':
+      '6941c57e6cc07cc67f5f7bedb3e79ae0d1d67541',
+  'sources/en/wuxiaworld/main/src/ireader/wuxiaworld/Wuxiaworld.kt':
+      'ac8b4f6eb4cd582a80eb460f3a1348eae9fffe25',
+  'sources/en/novelfire/build.gradle.kts':
+      '486abb8fb3ceb6bc136ced5b335f01da2e47d77b',
+  'sources/en/novelfire/main/src/ireader/novelfire/Novelfire.kt':
+      '6bba731f4a2dabaebfc7bf4bb99eeb9b0a3a7e28',
   'sources/ar/arabnovels/build.gradle.kts':
       '60bd5d2b1378be669f21a3294a1910f889b58e58',
   'sources/ar/arabnovels/main/src/ireader/arabnovels/ArabNovels.kt':
@@ -384,6 +404,10 @@ const _blobs = {
 };
 const _indexRevision = '13c305b18d6061dd185095f1d468b28d2ab76f1e';
 const _samples = {
+  'ireader.kolnovel.ar': 0,
+  'ireader.novelonline.en': 0,
+  'ireader.wuxiaworld.en': 0,
+  'ireader.novelfire.en': 0,
   'ireader.arabnovels.ar': 0,
   'ireader.seanovel.ar': 0,
   'ireader.kaystranslations.en': 0,
@@ -591,7 +615,7 @@ Future<void> main(List<String> arguments) async {
     throw StateError('Recheck the reviewed opt-in editions.');
   }
   final ordered = review.sources.where((source) => source.orders.length > 1);
-  if (ordered.length != 70 ||
+  if (ordered.length != 73 ||
       ordered.any(
         (source) => source.orders.toSet().length != source.orders.length,
       )) {

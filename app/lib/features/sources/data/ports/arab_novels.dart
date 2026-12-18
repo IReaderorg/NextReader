@@ -119,7 +119,7 @@ final class ArabNovels extends ArchiveSource {
   @override
   bool replacesInitialLinks(ChapterSlice directory) => directory.total != null;
   @override
-  bool get requireNewChapters => false;
+  bool requireNewChapters(ChapterSlice directory) => false;
 
   @override
   ChapterSlice first(Document doc, Uri book) {

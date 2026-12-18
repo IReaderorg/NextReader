@@ -12,8 +12,16 @@ part 'light_novels.dart';
 part 'sea_novel.dart';
 part 'wattpad.dart';
 part 'wuxia_click.dart';
+part 'wuxiaworld.dart';
 
 const _sites = {
+  'ireader.wuxiaworld.en': PortSite(
+    '6540843430852844328',
+    'Wuxiaworld',
+    'en',
+    4,
+    'www.wuxiaworld.com',
+  ),
   'ireader.seanovel.ar': PortSite(
     '7953088418839296694',
     'SeaNovel',
@@ -126,6 +134,7 @@ sealed class StructuredSource extends OrderedSource {
       'BrightNovels' => _Bright(entry, site),
       'Wattpad' => _Wattpad(entry, site),
       'WuxiaClick' => _Wuxia(entry, site),
+      'Wuxiaworld' => _Wuxiaworld(entry, site),
       'Kakuyomu' => _Kakuyomu(entry, site),
       'LightNovelsMe' => _LightNovels(entry, site),
       'SeaNovel' => _SeaNovel(entry, site),
@@ -144,15 +153,6 @@ sealed class StructuredSource extends OrderedSource {
       if (cover(row) case final image?) covers[found.url] = image;
     }
     return (books.values.toList(), covers);
-  }
-
-  Uri? image(String path) {
-    if (path.isEmpty) return null;
-    try {
-      return sourceUrl(path, base: base, origin: base);
-    } on FormatException {
-      return null;
-    }
   }
 
   RemoteBook verified(PortRow row, Uri url) {

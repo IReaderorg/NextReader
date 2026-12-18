@@ -162,7 +162,7 @@ Future<List<RemoteChapter>> _collectChapters(
       throw const SourceFailure('The chapter list exceeds 10,000 entries.');
     }
     if (source is ArchiveSource &&
-        source.requireNewChapters &&
+        source.requireNewChapters(page) &&
         previous == chapters.length) {
       throw const SourceFailure('No new entries on the expected chapter page.');
     }

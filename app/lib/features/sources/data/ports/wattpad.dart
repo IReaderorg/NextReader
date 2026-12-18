@@ -58,7 +58,7 @@ final class _Wattpad extends StructuredSource {
   }
 
   @override
-  Uri? cover(PortRow row) => image(_string(row['cover']));
+  Uri? cover(PortRow row) => publicLink(_string(row['cover']));
   @override
   Uri detailsUrl(Uri url) {
     final id = _id(url, _story);

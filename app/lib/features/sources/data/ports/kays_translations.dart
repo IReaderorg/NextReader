@@ -104,27 +104,16 @@ final class KaysTranslations extends ArchiveSource {
     return cards;
   }
 
-  Uri? _link(Object? path) {
-    if (path is! String || path.trim().isEmpty || path.startsWith('#')) {
-      return null;
-    }
-    try {
-      return sourceUrl(path, base: base, origin: base);
-    } on FormatException {
-      return null;
-    }
-  }
-
   (List<RemoteBook>, Map<Uri, Uri>) searchResults(String raw) {
     final books = <Uri, RemoteBook>{}, covers = <Uri, Uri>{};
     for (final row in portArray(
       raw,
     ).take(250).whereType<Map<String, dynamic>>()) {
-      final url = bookLink(_link(row['url']));
+      final url = bookLink(publicLink(row['url']));
       final title = row['title'];
       if (url == null || title is! String || title.trim().isEmpty) continue;
       books[url] = (title: title.trim(), url: url, author: '');
-      if (_link(row['image']) case final cover?) {
+      if (publicLink(row['image']) case final cover?) {
         covers[url] = cover;
       }
     }
@@ -181,7 +170,7 @@ final class KaysTranslations extends ArchiveSource {
     final volume = RegExp(r'/v(\d+)c\d+', caseSensitive: false);
     for (final item in ordered.take(ordered.length - locked)) {
       final row = item.row;
-      final url = _link(row['href']);
+      final url = publicLink(row['href']);
       final title = row['title'];
       if (url == null ||
           title is! String ||

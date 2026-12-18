@@ -40,7 +40,7 @@ final class _Wuxia extends StructuredSource {
   }
 
   @override
-  Uri? cover(PortRow row) => image(_string(row['coverOriginal']));
+  Uri? cover(PortRow row) => publicLink(_string(row['coverOriginal']));
   @override
   Uri detailsUrl(Uri url) {
     if (url.hasQuery ||

@@ -1,5 +1,7 @@
 import '../domain/source.dart';
 import 'ports/madara.dart';
+import 'ports/kolnovel.dart';
+import 'ports/novelfire.dart';
 import 'ports/arab_novels.dart';
 import 'ports/kays_translations.dart';
 import 'ports/wuxia_site_co.dart';
@@ -76,7 +78,9 @@ Source? reviewedPort(ExtensionListing entry) {
           ChineseSource.reviewed(entry) ??
           Sunovels.reviewed(entry) ??
           WebnovelSource.reviewed(entry) ??
-          NovelsOnline.reviewed(entry) ??
+          OnlineNovels.reviewed(entry) ??
+          Novelfire.reviewed(entry) ??
+          KolNovel.reviewed(entry) ??
           ArabNovels.reviewed(entry) ??
           KaysTranslations.reviewed(entry) ??
           WuxiaSiteCo.reviewed(entry) ??
@@ -178,6 +182,7 @@ Map<String, String> requestHeaders(Source? source) {
     };
   }
   if (approved is WebnovelSource ||
+      approved is KolNovel ||
       approved is Sunovels ||
       approved is PagedSource && approved.name == 'NovelGecesi') {
     return const {

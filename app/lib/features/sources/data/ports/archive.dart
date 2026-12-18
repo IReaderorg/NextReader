@@ -49,17 +49,10 @@ abstract base class ArchiveSource extends OrderedSource {
   ChapterSlice following(Document doc, Uri book, ArchiveCursor cursor) =>
       throw const SourceFailure('Unexpected chapter page.');
   bool replacesInitialLinks(ChapterSlice directory) => false;
-  bool get requireNewChapters => true;
+  bool requireNewChapters(ChapterSlice directory) => true;
   bool get separateDirectory => true;
   void sortChapters(List<RemoteChapter> entries) {}
 
-  Uri? link(Element? node, Uri current) {
-    final value = node?.attributes['href']?.trim();
-    if (value == null || value.isEmpty || value.startsWith('#')) return null;
-    try {
-      return sourceUrl(value, base: current, origin: base);
-    } on FormatException {
-      return null;
-    }
-  }
+  Uri? link(Element? node, Uri current) =>
+      publicLink(node?.attributes['href'], current: current);
 }

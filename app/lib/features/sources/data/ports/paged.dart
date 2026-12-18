@@ -65,7 +65,7 @@ sealed class PagedSource extends ArchiveSource {
 
   bool accepts(String path);
   @override
-  bool get requireNewChapters => false;
+  bool requireNewChapters(ChapterSlice directory) => false;
   @override
   bool get separateDirectory => false;
   @override
@@ -252,7 +252,7 @@ final class _Gecesi extends PagedSource {
   }
 
   @override
-  bool get requireNewChapters => true;
+  bool requireNewChapters(ChapterSlice directory) => true;
 }
 
 final class _Realm extends PagedSource {
