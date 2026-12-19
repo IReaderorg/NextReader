@@ -4,16 +4,19 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
-**Batch 1, phase 2.** The [development baseline](development-baseline.md) is measured. [Affected checks](smart-tests.md) run from PowerShell or Python. Finish the web reuse checks and integrate the isolated fixture, CLI and agent workspace drafts.
+**Batch 2, phases 3–5.** The [development baseline](development-baseline.md) is measured. [Affected checks](smart-tests.md) run from PowerShell or Python. The [workspace helper](workspaces.md) reserves explicit files and shared resources in this checkout. Keep one owner for schema, contracts and generated bindings. Use a separate Cargo target for independent Windows builds when two suites would relink an active executable.
 
 The downloads comparison passed 11 focused checks. The expanded run passed the Rust workspace, tooling, web build, Flutter suite and isolated Android probe. The Windows step failed during concurrent workspace edits. Both direct Windows integration (63 passed, 2 platform-specific skips) and the portable runner's native step (22.65 s) passed on retry. The combined comparison needs a repeat against the integrated tree. The 142 affected Flutter tests took 119.22 s serially and 83.09 s with three workers. Warmup and other compiler loads differed, so these numbers are indicative.
 
-The next batch adds the Rust CLI, generated completion, profile ownership, fixture presets and worker isolation. The CLI, developer tools and HTTP server must build headlessly. Keep the default native and web package paths working. The remaining phases follow the [execution plan](productivity-roadmap.md). Treat each as pending until its evidence is recorded.
+Workspace verification completed a disposable create, status, verify preview, verification and guarded cleanup with an independent loopback port. All five planned tooling, architecture and localization steps passed. The Python tool suite ran 71 tests with one skip. Reservations are cooperative. Cleanup preserves uncommitted changes and refuses nonempty runtime folders.
+
+The CLI, profile isolation, service simulator and benchmark commands are undergoing process tests. Repeat the combined comparison once these are integrated. The library, sources, downloads and component playground are separate work streams. The remaining phases follow the [execution plan](productivity-roadmap.md). Treat each as pending until its evidence is recorded.
 
 ## Verified starting point
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| 132c640 | Web build reuse | Checked input manifest, invalidation, rebuild and repeat launch. A 44.3 s rebuild became an 85–90 ms cache check. The Windows-backed server and Spanish library filtering passed in Chrome. |
 | 85f6f0b | Smart verification and comparison | Planner and wrapper tests including file moves, fallback and argument redaction. Downloads and full results above. All 142 affected Flutter tests passed with bounded parallelism. |
 | 93a5f69 | Permanent guidance | Three project guides validated. Added CLI and performance decisions to the shared architecture and agent rules. |
 | f0f994c | Build metrics and dependency measurements | 7 unit tests and cold SDK cleanup passed. Single engine edit took 6.699 s with incremental and 18.271 s without. Keep the existing linker and incremental builds. |

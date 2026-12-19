@@ -59,6 +59,20 @@ class DevEntryPoints(unittest.TestCase):
             self.ps("verify", "-Feature", "secret-marker", expected=2)["status"], "error"
         )
 
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_workspace_entry_points_match_and_reject_unused_arguments(self):
+        self.assertEqual(
+            self.ps("workspace", "-Create", "-Name", "test-dev-wrapper", "-Feature",
+                    "downloads", "-Scope", "engine/tests/wrapper_demo.rs"),
+            self.portable("workspace", "create", "--name", "test-dev-wrapper", "--feature",
+                          "downloads", "--scope", "engine/tests/wrapper_demo.rs"),
+        )
+        self.assertEqual(self.ps("workspace", "-Status"), self.portable("workspace", "status"))
+        for args in (["-Status", "-Create"], ["-Status", "-Invalidate"],
+                     ["-Verify", "-Device", "secret-marker"], ["-Status", "-Full"]):
+            report = self.ps("workspace", *args, expected=2)
+            self.assertEqual(report["status"], "error")
+
 
 if __name__ == "__main__":
     unittest.main()

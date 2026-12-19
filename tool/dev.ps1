@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache')]
+    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace')]
     [string] $Task = 'preview',
     [string] $Device,
     [string] $TestPath = 'test',
@@ -23,7 +23,17 @@ param(
     [switch] $DryRun,
     [switch] $Json,
     [switch] $Status,
-    [switch] $Invalidate
+    [switch] $Invalidate,
+    [switch] $Create,
+    [switch] $Verify,
+    [switch] $Cleanup,
+    [string] $Name,
+    [string[]] $Scope,
+    [switch] $ReserveDevice,
+    [switch] $Server,
+    [switch] $Browser,
+    [switch] $IsolatedBuild,
+    [switch] $Yes
 )
 $ErrorActionPreference = 'Stop'
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
@@ -52,6 +62,35 @@ function Invoke-ReaderTool {
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
+    $workspaceFlags = @('Create','Verify','Cleanup','Name','Scope','ReserveDevice','Server','Browser','IsolatedBuild','Yes')
+    if ($Task -eq 'workspace') {
+        $action = @('Create','Status','Verify','Cleanup') | Where-Object { $PSBoundParameters[$_] }
+        $supported = $workspaceFlags + @('Task','Status','Feature','Json','DryRun','Verbose','Debug','ErrorAction')
+        $unknown = $PSBoundParameters.Keys | Where-Object { $_ -notin $supported }
+        if (@($action).Count -ne 1 -or $unknown -or @($Feature).Count -gt 1) {
+            $message = 'Choose one workspace action and use only its documented options.'
+            if ($Json) {
+                @{ schemaVersion = 1; status = 'error'; code = 'arguments'; message = $message } | ConvertTo-Json -Compress
+            } else { [Console]::Error.WriteLine($message) }
+            exit 2
+        }
+        $options = @('-B', (Join-Path $PSScriptRoot 'dev.py'), 'workspace', $action.ToLowerInvariant())
+        if ($Name) { $options += "--name=$Name" }
+        foreach ($item in $Scope) { $options += "--scope=$item" }
+        foreach ($item in $Feature) { $options += "--feature=$item" }
+        if ($ReserveDevice) { $options += '--device' }
+        if ($IsolatedBuild) { $options += '--isolated-build' }
+        if ($Server) { $options += '--server' }
+        if ($Browser) { $options += '--browser' }
+        if ($DryRun) { $options += '--dry-run' }
+        if ($Yes) { $options += '--yes' }
+        if ($Json) { $options += '--json' }
+        & python @options
+        exit $LASTEXITCODE
+    }
+    if ($workspaceFlags | Where-Object { $PSBoundParameters.ContainsKey($_) }) {
+        throw 'Workspace options require the workspace task.'
+    }
     if ($Task -eq 'cache') {
         if ($Invalidate -and $Status) { throw 'Choose either -Invalidate or -Status.' }
         $action = if ($Invalidate -and !$DryRun) { 'invalidate' } else { 'status' }

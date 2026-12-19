@@ -24,6 +24,9 @@ def configure_sdk():
 
 def main(args):
     configure_sdk()
+    if args and args[0] == "workspace":
+        from workspaces import main as workspace
+        return workspace(args[1:])
     if args and args[0] == "cache":
         from web_build import main as web_build
         return web_build(args[1:] or ["status"])
