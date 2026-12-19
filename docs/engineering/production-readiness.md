@@ -25,6 +25,8 @@ Record whether each result came from static inspection, automated fixture, debug
 
 ## Phase 22 inventory
 
+The [workflow inventory](workflow-inventory.md) records 33 comparisons with the [reference evidence](phase-22-evidence.md), including 19 checked-in UI states. The initial comparison inspected source and existing captures. It leaves runtime gates open. Track the browser voice consent path (T4), unenforced network preferences (D3), scheduled backups (B2), linked catalog completeness (S4) and Android Back (N2) as immediate decision points.
+
 Trace the active default route, preferences and behavior before comparing a screenshot. Preserve the reference installation, app IDs, files, data and signing keys. Record expected result, observed result, platform, test or screenshot, severity, owner and follow-up for every workflow. Use separate states for verified, partial, missing, deliberate difference, platform limitation and blocked. A navigation entry alone proves only that it opens.
 
 | Area | Workflows to exercise |

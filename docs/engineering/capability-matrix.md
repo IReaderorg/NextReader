@@ -1,6 +1,6 @@
 # Application capability matrix
 
-[Release evidence](production-readiness.md) · [Workflow details](../../PARITY.md) · [CLI reference](cli-reference.md) · [Current owners and tests](progress.md)
+[Release evidence](production-readiness.md) · [Reference comparison](workflow-inventory.md) · [Workflow details](../../PARITY.md) · [CLI reference](cli-reference.md) · [Current owners and tests](progress.md)
 
 Use this matrix to select the shared operation and the next checks. Entries describe the integrated development build. “Pending” means that a capability or its coverage remains open. Retest the candidate on each release platform. Never infer support from a route or command name.
 

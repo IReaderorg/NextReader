@@ -42,6 +42,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| f556193 | Parallel CLI and product readiness | Phase IDs 0–32 and all acceptance text matched the prior roadmap. The active handoff and release matrix distinguish code review from live evidence. |
 | 5ec8d45 | Playground, shared navigation, server readiness and compression | All 18 verification steps passed on stable inputs in 321.038 s including the Samsung probe, Windows, Flutter, Rust and rebuilt web client. Chrome and WebView2 checks above. The five-file shell transferred 1,510,702 of 5,289,742 bytes with gzip. The 17 benchmark comparisons passed on two release runs. |
 | dfa0223 | Warm resources, private reproduction, fixture snapshots, HTTP benchmarks and localized application workflows | All 18 fresh checks passed in 306.451 s using two jobs. The tested inputs were unchanged. Physical Samsung took 112.425 s and Windows took 22.550 s. Per-step times totalled 469.549 s with overlap. Cache state and build cost changed from the earlier run, so the wall time difference does not isolate a scheduler effect. |
 | ecc2853 | Faster clean Git discovery | Five tooling checks passed. Synthetic planning and validation fell from 28 to 16 Git launches with complete independent before and after checks. |
