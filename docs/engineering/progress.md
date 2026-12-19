@@ -4,18 +4,21 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
-**Batch 2, phases 3–5.** The [development baseline](development-baseline.md) is measured. [Affected checks](smart-tests.md) run from PowerShell or Python. The [workspace helper](workspaces.md) reserves explicit files and shared resources in this checkout. Keep one owner for schema, contracts and generated bindings. Use a separate Cargo target for independent Windows builds when two suites would relink an active executable.
+**Batch 3, phases 6–8.** The [CLI foundation](cli-reference.md), [fixtures](fixtures.md), [workspace helper](workspaces.md) and [local simulations](services.md) are integrated. The first eight headless scenarios and 13 benchmark cases are available early for later phases. Next integrate paged library operations and profile lock checks. Follow with diagnostic tracing and the component playground. Keep one owner for shared contracts, schemas and generation. Use a separate Cargo target for independent Windows builds when two suites would relink an active executable.
 
-The downloads comparison passed 11 focused checks. The expanded run passed the Rust workspace, tooling, web build, Flutter suite and isolated Android probe. The Windows step failed during concurrent workspace edits. Both direct Windows integration (63 passed, 2 platform-specific skips) and the portable runner's native step (22.65 s) passed on retry. The combined comparison needs a repeat against the integrated tree. The 142 affected Flutter tests took 119.22 s serially and 83.09 s with three workers. Warmup and other compiler loads differed, so these numbers are indicative.
+The integrated `verify -Feature downloads -CompareFull` rerun passed all 11 feature and 18 milestone checks including Flutter, HTTP, web, native Windows and the isolated API 34 probe. No missed failures were reported. The plans took 248.538 s and 351.955 s with shared setup and other builds running. A separate CLI-only plan ran 7 steps in 38.957 s without Flutter. An earlier Windows run during concurrent edits failed and passed on retry. The earlier 142 affected Flutter tests took 119.22 s serially and 83.09 s with three workers. Warmup and other compiler loads differed, so these numbers are indicative.
 
 Workspace verification completed a disposable create, status, verify preview, verification and guarded cleanup with an independent loopback port. All five planned tooling, architecture and localization steps passed. The Python tool suite ran 71 tests with one skip. Reservations are cooperative. Cleanup preserves uncommitted changes and refuses nonempty runtime folders.
 
-The CLI, profile isolation, service simulator and benchmark commands are undergoing process tests. Repeat the combined comparison once these are integrated. The library, sources, downloads and component playground are separate work streams. The remaining phases follow the [execution plan](productivity-roadmap.md). Treat each as pending until its evidence is recorded.
+The Windows Rust workspace ran 580 passing tests plus one DNS-dependent case verified separately. Mutual TLS passed. Tests exercised the guarded process registration, a conflicting hard link, stale registration, independent profile generations, real console interruption, deadline, rollback, retry and active SQLite ownership. The installed binary ran outside the checkout. The real loopback server and CLI agreed on the isolated three-book, 73-chapter library using auto, server and local modes. Chrome displayed the Spanish library with one category selected and then all three titles.
+
+See the [performance report](performance-baselines.md) for the comparable 15-sample release runs and the noisy earlier run. The ordinary CI and packaging workflows still require real hosted runners for Linux and macOS verification. The remaining phases follow the [execution plan](productivity-roadmap.md). Treat drafts as pending until their evidence is recorded.
 
 ## Verified starting point
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| f43467e | Coordinated workspaces | Creation, status, overlap, isolated verification and confirmation-aware cleanup exercised locally. 70 Python tests passed and one skipped in this batch. |
 | 132c640 | Web build reuse | Checked input manifest, invalidation, rebuild and repeat launch. A 44.3 s rebuild became an 85–90 ms cache check. The Windows-backed server and Spanish library filtering passed in Chrome. |
 | 85f6f0b | Smart verification and comparison | Planner and wrapper tests including file moves, fallback and argument redaction. Downloads and full results above. All 142 affected Flutter tests passed with bounded parallelism. |
 | 93a5f69 | Permanent guidance | Three project guides validated. Added CLI and performance decisions to the shared architecture and agent rules. |

@@ -9,6 +9,7 @@
 pub mod challenge;
 pub mod dpapi;
 pub mod http;
+pub mod instance;
 mod lan;
 pub use lan::LanIdentity;
 mod origin;
@@ -50,6 +51,7 @@ impl ServerConfig {
 
 pub struct ServerState {
     pub config: ServerConfig,
+    registration: Option<instance::Registration>,
     lan_tls: Option<lan::LanTls>,
     pub upload_counter: AtomicU64,
     pub db_lock: Mutex<()>,
@@ -83,6 +85,7 @@ impl ServerState {
             .map_err(|e| format!("cannot create data directory: {e}"))?;
         Ok(Self {
             config,
+            registration: None,
             lan_tls,
             upload_counter: AtomicU64::new(0),
             db_lock: Mutex::new(()),
@@ -178,7 +181,7 @@ pub fn start_with_challenge(
     } else {
         origin::bind_address(&config.bind)?
     };
-    let state = Arc::new(ServerState::with_challenge(config, challenge_solver)?);
+    let mut state = ServerState::with_challenge(config, challenge_solver)?;
     let listener = TcpListener::bind(address).map_err(|e| format!("cannot bind {address}: {e}"))?;
     listener
         .set_nonblocking(true)
@@ -186,6 +189,12 @@ pub fn start_with_challenge(
     let addr = listener
         .local_addr()
         .map_err(|e| format!("cannot read listener address: {e}"))?;
+    state.registration = Some(instance::Registration::new(
+        &state.config.data_dir,
+        addr,
+        secure,
+    )?);
+    let state = Arc::new(state);
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
     let join = thread::spawn(move || {

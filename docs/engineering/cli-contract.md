@@ -1,0 +1,41 @@
+# NextReader automation contract v1
+
+Use the [terminal guide](cli-reference.md) for installation and arguments. Invoke a specific executable with an argument array and `--json`. Pass `--quiet` to suppress progress. Read exactly one UTF-8 JSON object from stdout. Stderr is for human progress, build messages and timings. Keep streams separate and check both the process status and the document. An OS failure, hard kill, broken pipe or failed launcher may leave no complete document.
+
+```json
+{"version":1,"command":"config get","ok":true,"result":{"key":"page-size","value":64}}
+```
+
+```json
+{"version":1,"command":"parse","ok":false,"error":{"code":"invalid_input","message":"Invalid arguments.","hint":"Use --help on the command to check values and required options."}}
+```
+
+The integer `version` identifies the envelope. `command` contains canonical subcommand names separated by spaces. Arguments, filenames, search terms and flags never form this identifier. Special identifiers include `parse`, `help`, `version`, `completion` and `internal`. Successful commands return `ok: true` and a command-specific `result`. Failures return `ok: false` and an `error` object with a stable `code`, human `message`, remediation `hint` and optional safe `details`. Localized prose may change. Match codes, tolerate unknown fields and reject unsupported contract versions. Maintain additive changes within a version. Breaking changes require a version increment and compatibility tests.
+
+| Exit | Code | Automation response |
+| --- | --- | --- |
+| 0 | success | Check any returned state, such as database health or a preview. |
+| 1 | `engine` | Inspect diagnostics before retrying. |
+| 2 | `invalid_input`, `limit` | Correct arguments or use a smaller workload. |
+| 3 | `not_found` | Check the profile, file or identifier. |
+| 4 | `permission`, `confirmation_required`, `consent_required`, `verification_required` | Obtain the specific authorization or interactive verification. |
+| 5 | `busy`, `conflict` | Check ownership and current revision before retrying. |
+| 6 | `damaged`, `storage` | Keep the original data. Check space, integrity and recovery options. |
+| 7 | `unavailable` | Check platform support, provider and selected mode. |
+| 8 | `incompatible`, `regression` | Review the format, schema or benchmark comparison details. |
+| 9 | `contract` | Investigate client and server agreement. |
+| 124 | `timeout` | Check for completed changes before adjusting the deadline. |
+| 130 | `interrupted` | Preserve any checkpoint and inspect current state before resuming. |
+
+## Selected payloads
+
+- `doctor` returns the CLI version, target platform, operating mode, developer-profile flag, offline diagnostic capability, target schema and a `database` summary. `diagnostics` adds build information, available threads and executable size when available.
+- `database info` and `database verify` return `schemaVersion`, `targetSchema`, `status` and nullable `counts`. The latter runs integrity and relational checks. `migration-status` omits counts. A zero schema number means the version was unavailable. Known statuses are `counted`, `healthy`, `missing`, `busy`, `timedOut`, `unavailable`, `needsUpgrade`, `newerSchema`, `damaged` and `inconsistent`.
+- `config list` returns the allowlisted keys as a dictionary. `get` and `set` return `key` and typed `value`. A set also returns `dryRun`. The timeout value has an explicit duration suffix.
+- `dev profile inspect` returns a synthetic recipe, its version and aggregate database checks. `dev scenario run` returns the scenario names and number passed. `dev migration test` reports historical versions, current version, rollback and repeat-open checks. See [fixtures](fixtures.md).
+- `benchmark` reports use a separate `reportVersion`, an environment and fixture `identity` and an ordered `cases` array. The immutable baseline file contains the report itself. A regression returns the current report and comparison in `error.details`. See [measurement definitions](benchmarking.md).
+- Service simulations return only their public state. Private activation material never belongs in the JSON envelope. See [lifecycle and faults](services.md).
+
+## Privacy and retries
+
+Diagnostics, errors and progress omit provider bodies, source text, personal paths, database records and secret values. Application results can contain explicitly requested library information. Treat those results and exported files as private. Never pass credentials as command arguments, record unfiltered application output in CI logs or attach diagnostic data to a remote report without consent. Validate the response before replacing a downstream artifact. A timeout or interrupted network connection does not establish that the server rolled back a completed transaction.

@@ -85,7 +85,7 @@ fn run() -> Result<(), String> {
                     )
                 })
                 .unwrap_or(false);
-            !cfg!(windows) || env_headless
+            !cfg!(all(windows, feature = "desktop")) || env_headless
         }
     };
 
@@ -116,7 +116,7 @@ fn run() -> Result<(), String> {
     }
 
     if headless {
-        if cfg!(target_os = "windows") && !no_webview {
+        if cfg!(all(target_os = "windows", feature = "desktop")) && !no_webview {
             return run_desktop(config.clone(), DesktopOptions::headless(config.data_dir));
         }
         return serve(config);

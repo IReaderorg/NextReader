@@ -6,6 +6,8 @@ mod comparison;
 mod downloads;
 mod speech;
 mod sync_config;
+mod terminal;
+pub use terminal::terminal;
 mod tracking;
 mod translation;
 

@@ -12,9 +12,15 @@ path = "src/lib.rs"
 name = "nextreader-server"
 path = "src/main.rs"
 
+[features]
+default = ["desktop"]
+desktop = ["dep:tao", "dep:wry"]
+
 [dependencies]
 base64 = "0.23"
-nextreader_engine = { path = ".." }
+getrandom = "0.4"
+tempfile = "3.27.0"
+nextreader_engine = { path = "..", default-features = false }
 nextreader_source_host = { path = "../source_host" }
 rustls.workspace = true
 zeroize = "1"
@@ -22,8 +28,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-tao = { version = "0.35", default-features = false, features = ["rwh_06"] }
-wry = { version = "0.55", default-features = false }
-
-[dev-dependencies]
-tempfile = "3.27.0"
+tao = { version = "0.35", optional = true, default-features = false, features = ["rwh_06"] }
+wry = { version = "0.55", optional = true, default-features = false }

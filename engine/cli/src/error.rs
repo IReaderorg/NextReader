@@ -1,0 +1,92 @@
+use serde_json::{Value, json};
+use std::io;
+
+pub(crate) type CliResult<T> = Result<T, CliError>;
+
+#[derive(Debug)]
+pub(crate) struct CliError {
+    pub(crate) code: &'static str,
+    details: Option<Value>,
+}
+
+impl CliError {
+    pub(crate) fn new(code: &'static str) -> Self {
+        Self {
+            code,
+            details: None,
+        }
+    }
+    pub(crate) fn with_details(mut self, details: Value) -> Self {
+        self.details = Some(details);
+        self
+    }
+    pub(crate) fn io(error: io::Error) -> Self {
+        Self::new(match error.kind() {
+            io::ErrorKind::AlreadyExists => "conflict",
+            io::ErrorKind::NotFound => "not_found",
+            io::ErrorKind::PermissionDenied => "permission",
+            io::ErrorKind::TimedOut => "timeout",
+            io::ErrorKind::WouldBlock => "busy",
+            io::ErrorKind::InvalidInput => "invalid_input",
+            _ => "storage",
+        })
+    }
+
+    /// The engine also has older free-form failures. They can include paths,
+    /// text or responses. Preserve only known categories on this boundary.
+    pub(crate) fn engine(cause: String) -> Self {
+        let code = match cause.as_str() {
+            "profile.busy" | "database is locked" => "busy",
+            "profile.storage" | "cloud.storage" => "storage",
+            "profile.unsafe" | "profile.locked" => "permission",
+            "diagnostics.limit" => "limit",
+            "diagnostics.unavailable" | "platform.unavailable" => "unavailable",
+            _ if cause.contains("verification_required") => "verification_required",
+            _ if cause.ends_with(".cancelled") => "interrupted",
+            _ if cause.ends_with(".stale") || cause.ends_with(".conflict") => "conflict",
+            _ if cause.ends_with(".missing") || cause.ends_with(".not_found") => "not_found",
+            _ if cause.ends_with(".consent") => "consent_required",
+            _ if cause.ends_with(".timeout") => "timeout",
+            _ if cause.ends_with(".limit") => "limit",
+            _ => "engine",
+        };
+        Self::new(code)
+    }
+    pub(crate) fn exit(&self) -> u8 {
+        match self.code {
+            "invalid_input" | "limit" => 2,
+            "not_found" => 3,
+            "permission"
+            | "confirmation_required"
+            | "consent_required"
+            | "verification_required" => 4,
+            "conflict" | "busy" => 5,
+            "damaged" | "storage" => 6,
+            "unavailable" => 7,
+            "incompatible" | "regression" => 8,
+            "contract" => 9,
+            "timeout" => 124,
+            "interrupted" => 130,
+            _ => 1,
+        }
+    }
+
+    pub(crate) fn body(&self, spanish: bool) -> Value {
+        let (message, hint) = crate::messages::failure(self.code, spanish);
+        let mut body = json!({"code":self.code,"message":message,"hint":hint});
+        if let Some(details) = &self.details {
+            body["details"] = details.clone()
+        }
+        body
+    }
+}
+impl From<io::Error> for CliError {
+    fn from(error: io::Error) -> Self {
+        Self::io(error)
+    }
+}
+impl From<serde_json::Error> for CliError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::new(if error.is_io() { "storage" } else { "contract" })
+    }
+}

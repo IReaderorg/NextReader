@@ -1,0 +1,37 @@
+[package]
+name = "nextreader_cli"
+description = "NextReader headless application and developer tools"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "nextreader"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23"
+clap = { version = "4.6", features = ["derive"] }
+clap_complete = "4.6"
+ctrlc = "3.5"
+getrandom = "0.4"
+httparse = "1"
+nextreader_engine = { path = "..", default-features = false, features = ["cli-dev"] }
+nextreader_server = { path = "../server", default-features = false }
+nextreader_source_host = { path = "../source_host" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3.27.0"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_ProcessStatus"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[lints.clippy]
+unwrap_used = "deny"

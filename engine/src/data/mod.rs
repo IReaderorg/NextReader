@@ -7,6 +7,8 @@ pub mod cloud_sync;
 pub mod community;
 pub(crate) mod cover;
 pub mod credentials;
+#[cfg(feature = "cli-dev")]
+pub mod dev_fixture;
 pub mod diagnostics;
 pub mod downloads;
 pub mod drive;
@@ -20,6 +22,7 @@ pub(crate) mod local;
 pub(crate) mod lock;
 pub mod migration;
 mod oauth_callback;
+pub mod ownership;
 pub mod pdf;
 pub(crate) mod quote_export;
 pub mod quotes;

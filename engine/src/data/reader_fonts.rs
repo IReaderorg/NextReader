@@ -25,15 +25,7 @@ fn valid_digest(digest: &str) -> bool {
 }
 
 fn plain(meta: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return false;
-        }
-    }
-    !meta.is_symlink()
+    !super::ownership::link(meta)
 }
 
 fn metadata(path: &Path) -> Result<Option<Metadata>, String> {
@@ -75,25 +67,8 @@ fn directory(db: &str, create: bool) -> Result<Option<PathBuf>, String> {
 }
 
 fn open_regular(path: &Path, lock: bool) -> Result<File, String> {
-    let mut opts = OpenOptions::new();
-    opts.read(true).write(lock).create(lock);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x00200000;
-        opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let file = opts.open(path).map_err(|_| IO)?;
-    let opened = file.metadata().map_err(|_| IO)?;
-    if !plain(&opened) || !opened.is_file() {
-        return Err(IO.into());
-    }
-    Ok(file)
+    super::ownership::open_guarded(path, OpenOptions::new().read(true).write(lock).create(lock))
+        .map_err(|_| IO.into())
 }
 
 // The server and native app can own this library in different processes.

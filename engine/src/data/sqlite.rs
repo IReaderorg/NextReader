@@ -8,10 +8,12 @@ use std::sync::{Mutex, OnceLock};
 const MAX_IDLE_PER_DB: usize = 4;
 const MAX_CACHED_DBS: usize = 8;
 
-static SQLITE_POOL: OnceLock<Mutex<HashMap<PathBuf, Vec<Connection>>>> = OnceLock::new();
+type ProfileLease = Option<std::sync::Arc<std::fs::File>>;
+type Pool = Mutex<HashMap<PathBuf, Vec<(Connection, ProfileLease)>>>;
+static SQLITE_POOL: OnceLock<Pool> = OnceLock::new();
 static POOL_REUSES: AtomicU64 = AtomicU64::new(0);
 
-fn pool() -> &'static Mutex<HashMap<PathBuf, Vec<Connection>>> {
+fn pool() -> &'static Pool {
     SQLITE_POOL.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -40,6 +42,7 @@ pub fn evict_path(path: &str) {
 pub(crate) struct SqliteLibrary {
     key: Option<PathBuf>,
     conn: Option<Connection>,
+    lease: ProfileLease,
 }
 
 impl Drop for SqliteLibrary {
@@ -62,7 +65,7 @@ impl Drop for SqliteLibrary {
             }
             let bucket = guard.entry(key).or_default();
             if bucket.len() < MAX_IDLE_PER_DB {
-                bucket.push(conn);
+                bucket.push((conn, self.lease.take()));
             }
         }
     }
@@ -143,7 +146,7 @@ impl SqliteLibrary {
             && Path::new(path).exists()
             && let Ok(mut guard) = pool().lock()
             && let Some(bucket) = guard.get_mut(lookup)
-            && let Some(conn) = bucket.pop()
+            && let Some((conn, lease)) = bucket.pop()
             && conn.is_autocommit()
             && conn
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
@@ -153,9 +156,11 @@ impl SqliteLibrary {
             return Ok(Self {
                 key,
                 conn: Some(conn),
+                lease,
             });
         }
 
+        let lease = super::ownership::database(path)?;
         let mut conn = Connection::open(path).map_err(db_error)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(db_error)?;
@@ -316,6 +321,7 @@ impl SqliteLibrary {
         Ok(Self {
             key,
             conn: Some(conn),
+            lease,
         })
     }
 

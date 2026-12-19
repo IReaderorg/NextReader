@@ -42,21 +42,21 @@ impl DesktopOptions {
 }
 
 /// Runs the server inside a native desktop window. Only returns on failure.
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop"))]
 pub fn run_desktop(config: ServerConfig, options: DesktopOptions) -> Result<(), String> {
     imp::run(config, options)
 }
 
 /// Runs the server inside a native desktop window. Only supported on Windows.
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(all(target_os = "windows", feature = "desktop")))]
 pub fn run_desktop(_config: ServerConfig, _options: DesktopOptions) -> Result<(), String> {
     Err(
-        "desktop window mode is currently only supported on Windows; pass --headless to serve the web UI"
+        "desktop window mode requires the Windows desktop feature. Pass --headless to serve the web UI"
             .into(),
     )
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop"))]
 mod imp {
     use super::{DesktopOptions, ServerConfig};
     use crate::challenge::{

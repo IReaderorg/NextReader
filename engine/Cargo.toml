@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     ".",
     "server",
+    "cli",
     "source_sdk",
     "source_host",
     "source_cli",
@@ -22,13 +23,18 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["flutter"]
+flutter = ["dep:flutter_rust_bridge"]
+cli-dev = []
+
 [dependencies]
 argon2 = { version = "0.5.3", features = ["zeroize"] }
 base64 = "0.23"
 getrandom = "0.4"
 zeroize = "1"
 flate2 = "1"
-flutter_rust_bridge = "=2.13.0"
+flutter_rust_bridge = { version = "=2.13.0", optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg","png"] }
 lopdf = { version = "0.48", default-features = false }
 nextreader_source_host = { path = "source_host" }
@@ -60,3 +66,6 @@ unwrap_used = "deny"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

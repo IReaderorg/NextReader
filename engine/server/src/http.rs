@@ -105,6 +105,29 @@ pub(super) fn exchange(
         }
     };
     socket.set_read_timeout(Some(Duration::from_secs(120)))?;
+    if let Some(expectation) = &headers.expect {
+        if !expectation.eq_ignore_ascii_case("100-continue")
+            || request.method != "POST"
+            || request.path != "/rpc"
+        {
+            return write_response(
+                &mut stream,
+                &Response::text(417, "Expectation Failed", "unsupported expectation"),
+                head_only,
+                origin,
+            );
+        }
+        write!(stream, "HTTP/1.1 100 Continue\r\n")?;
+        if let Some(endpoint) = state
+            .registration
+            .as_ref()
+            .and_then(|r| r.endpoint.as_ref())
+        {
+            write!(stream, "NextReader-Instance: {}\r\n", endpoint.instance)?;
+        }
+        write!(stream, "\r\n")?;
+        stream.flush()?;
+    }
     if let Err(message) = read_body(&mut stream, &headers, &mut request.body) {
         return write_response(
             &mut stream,
@@ -254,7 +277,21 @@ fn route_post(state: &ServerState, request: &Request) -> Response {
         }
     };
     let params = payload.get("params").cloned().unwrap_or(Value::Null);
-    let response = rpc::envelope(state, &method, &params);
+    let response = if payload.get("terminal").is_some() {
+        let expected = state
+            .registration
+            .as_ref()
+            .and_then(|r| r.endpoint.as_ref());
+        if expected.is_none_or(|e| payload["terminal"].as_str() != Some(&e.instance)) {
+            return Response::text(403, "Forbidden", "unknown local instance");
+        }
+        match rpc::terminal(state, &method, &params) {
+            Ok(value) => json!({"ok":true,"result":value}),
+            Err(error) => json!({"ok":false,"error":error}),
+        }
+    } else {
+        rpc::envelope(state, &method, &params)
+    };
     Response::json(200, "OK", response)
 }
 

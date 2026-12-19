@@ -50,6 +50,7 @@ pub enum Rejection {
 #[derive(Default)]
 pub struct Headers {
     pub length: Option<String>,
+    pub expect: Option<String>,
     host: Option<String>,
     origin: Option<String>,
     content_type: Option<String>,
@@ -77,6 +78,7 @@ impl Headers {
                 "host" => &mut headers.host,
                 "origin" => &mut headers.origin,
                 "content-length" => &mut headers.length,
+                "expect" => &mut headers.expect,
                 "content-type" => &mut headers.content_type,
                 "sec-fetch-site" => &mut headers.fetch_site,
                 "sec-fetch-mode" => &mut headers.fetch_mode,
