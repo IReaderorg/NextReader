@@ -1,0 +1,49 @@
+# Production readiness and release evidence
+
+[Phase order](productivity-roadmap.md#product-readiness-after-phase-21) · [Progress](progress.md) · [Workflow parity](../../PARITY.md) · [UI references](../ireader-ui-reference/README.md) · [Engine contracts](../../ARCHITECTURE.md)
+
+**Decision pending. No platform is approved for release.** This guide records the gates for phases 22–32. A verified development workflow can support a gate. A release decision requires direct evidence on the candidate, including its distribution and upgrade path. Keep a separate row for each release target, OS version and browser family. If the supported set changes, record the scope decision explicitly.
+
+## Platform record
+
+| Candidate target | Existing development evidence | Missing release evidence |
+| --- | --- | --- |
+| Android | Isolated API 34 emulator, native probes and synthetic document flows | Physical phones including lower-end hardware, actual storage providers, notifications, audio controls, background behavior, performance, signed upgrade, stability and beta |
+| Windows desktop | Local native integration, engine and storage checks | Packaged install and upgrade, maintenance, system lifecycle, accessibility, long-running profiling and beta |
+| Browser backed by Windows | Chrome against the real local server, HTTP and persistence exercises | Supported browser/version matrix, production serving setup, remote behavior, keyboard and screen reader checks, upgrade and beta |
+| Windows WebView2 | Local app mode, controlled source and export workflows | Supported runtime versions, approved real verification challenges, lifecycle, packaged install/upgrade and beta |
+| Headless server and CLI | Windows installation and real process tests, controlled WASM, HTTP and engine measurements | Supported OS builds and package checks, version compatibility, sustained load, live use and upgrade evidence |
+| Additional desktop, browser and mobile targets | Determine from reviewed support commitments in phase 22 | Actual platform build, functional, accessibility, lifecycle, performance, recovery and rollout checks for each supported target. Hosted CI configuration alone cannot close these rows. |
+
+## Phase 22 inventory
+
+Trace the active default route, preferences and behavior before comparing a screenshot. Preserve the reference installation, app IDs, files, data and signing keys. Record expected result, observed result, platform, test or screenshot, severity, owner and follow-up for every workflow. Use separate states for verified, partial, missing, deliberate difference, platform limitation and blocked. A navigation entry alone proves only that it opens.
+
+| Area | Workflows to exercise |
+| --- | --- |
+| Library and organization | First run, existing and empty shelves, categories, rules, sorting, filters, search, selection, bulk changes, removal and restart |
+| Reading | Details, chapters, navigation, progress, text and layout preferences, typography, themes, E-Ink, gestures, keys, accessibility, localization and RTL |
+| Sources and jobs | Existing approved repositories and modules, upgrades, challenge and permission handling, downloads, refresh, retries, interruption, recovery and offline reading |
+| Language and speech | Translation, queue, glossary, replacement rules, profiles, playback, audio focus, service lifecycle and hardware controls |
+| Data portability | Supported file formats, exports, user-selected storage, old and current backups, preview, restore, rollback and device transfer |
+| Personal library | History, statistics, achievements, annotations, bookmarks, notes, quotes and their behavior across restore or source replacement |
+| Accounts and privacy | Tracking, sync, conflicts, sign-out, permission denial, credentials, lock, consent, diagnostics, community and moderation where applicable |
+
+## Evidence for phases 23–32
+
+Use a row per platform and workflow, keyed by reviewed revision and package digest. Record fixture version, build mode, device class, prerequisites, steps, expected and actual outcome, evidence location, known limits, test owner and local fix commit. Keep private materials outside version control. Recheck affected rows against the candidate after a change.
+
+| Phase | Evidence required to close the gate | External dependency to record if missing |
+| --- | --- | --- |
+| 23 | Every confirmed gap resolved or explicitly accepted with scope and impact. Representative success, denial, offline, cancellation and retry tests on applicable clients. No inert production actions. | Product decisions for intentional divergences |
+| 24 | Complete screen × locale checklist, no app-authored literal labels, reviewed visual changes, focus and interaction tests, real assistive technology pass. | Native screen readers, devices and language reviewers |
+| 25 | One approved end-to-end success and failure/recovery record per supported service. Verify policy isolation using authorized roles and two-device reconciliation. Use synthetic content or specific consent. | Explicit account and action authorization, test roles and devices. No unrequested messages, charges or moderation actions |
+| 26 | Repeated comparable cold and warm runs with median, tails, frame misses, power, thermal and memory samples. Record duration, target, workload, before/after and exceptions by platform. | Representative lower-end hardware, measurement tools and controlled conditions |
+| 27 | Expected and recovered counts and sampled content agree after restart. Preview matches apply. Damaged originals and local edits survive. Zero unresolved critical privacy or data-loss issues. Dependency and license report reviewed. | Consented backup copies, storage providers, transfer pair and privacy review |
+| 28 | Each supported combination built and exercised. Restart, loss of network, OS rejection, worker and audio lifecycle outcomes documented. | Hardware, OS/browser matrix, notifications and physical controls |
+| 29 | Record soak duration, queue and library sizes, memory trend, crash count, restart outcomes and post-run integrity. No unexplained growth or release-blocking failures. Use isolated low-storage fixtures. | Long-running devices and dedicated temporary storage |
+| 30 | Package inventory and checksums, size, dependency notices, privacy/store review, opt-in and disabled reporting tests, clean install and all supported upgrades with rollback proof. Validate CI on real runners. | Authorized signing environment, prior signed builds and review owners |
+| 31 | Approved cohort and channel, anonymized participation and workflow coverage, triage log, fixed build and successful retest per blocker. Require genuine private alpha and public beta feedback. | Authorization to distribute and contact, consenting participants and a feedback channel |
+| 32 | Explicit per-platform decision, completed rows, linked evidence and unresolved risks. Any unmet required gate keeps that platform on hold. | Release owner review and separate authorization for any external release |
+
+For release triage, block on known security exposure, lost or overwritten data, an unusable core path or a release-blocking crash. Reproduce in a safe profile, fix the owning layer, verify recovery, add a regression test and retest the package. Keep emulator, loopback and synthetic service results clearly labeled. Allow no external transmission of raw reports, credentials, account identifiers, private books, screenshots or backups.

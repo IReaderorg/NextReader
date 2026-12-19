@@ -4,10 +4,13 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
+**Long-term resume point.** Keep phases 0–21 and the acceleration work below in progress. Then complete [phases 22–32 in order](productivity-roadmap.md#product-readiness-after-phase-21). The [release evidence record](production-readiness.md) lists workflow coverage, acceptance tests, platform blockers and required authorizations. Current decision is pending for every platform. Keep [parity](../../PARITY.md) accurate, record partial evidence separately, and continue all independent work while external prerequisites remain outstanding.
+
 **Immediate sequence.** Follow [the priority update](productivity-roadmap.md#priority-update-for-the-current-work) while continuing the numbered phases. A1 starts with equivalent serial and resource-bounded parallel runs. A2–A3 reserve independent scopes and freeze verification inputs. A4–A6 check warm services, compatible batches and exact evidence. A7 adds sanitized replay. Deeper work proceeds through automated integration, immutable snapshots, contract generation, metrics, generated knowledge and the optional dashboard last.
 
 | Owner | In progress or ready | Handoff and next verification |
 | --- | --- | --- |
+| b19c293 | Ordered acceleration work | Preserved phases 0–21 and recorded the seven immediate priorities, task specialties, verification levels and follow-on work. |
 | 80f9b72 | Localized reader and configurable EPUB exports | Chrome, CLI and WebView2 exports matched. The reimport retained both chapters. Rust, Flutter, Windows and Android results are recorded above. |
 | Coordinator and shared contracts | Diagnostic trace transport, CLI, native and HTTP registrations, verification runner | Local and server trace process tests, data tests and 36 Flutter HTTP tests passed. Measure scheduling and integrate each frozen candidate before committing. |
 | Rust engine | Worker trace coverage, then private replay | Coordinate source and translation patches with the appropriate engine revisions. Replay uses only synthetic profiles. |

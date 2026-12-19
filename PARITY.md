@@ -1,5 +1,7 @@
 # Feature migration checklist
 
+Use the [workflow inventory and platform release gates](docs/engineering/production-readiness.md) for the full parity audit. The entries here record individual development workflows. A production decision also requires the remaining release and field evidence.
+
 ## Rust engine migrations
 
 - Rust derives [reading profiles and badges](docs/reading-insights.md) from saved activity. Both transports use the same snapshot. Older servers can omit the profile and still show activity and goals.

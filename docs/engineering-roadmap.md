@@ -4,6 +4,8 @@
 
 ## Priorities
 
+After developer phases 0–21, follow [product phases 22–32](engineering/productivity-roadmap.md#product-readiness-after-phase-21) and the [production readiness record](engineering/production-readiness.md). Preserve a separate release decision per platform. Record externally blocked evidence and continue independent verification.
+
 The [developer productivity plan](engineering/productivity-roadmap.md) puts faster checks, build measurement, the headless CLI and isolated agent environments first. See the [progress log](engineering/progress.md) for verified milestones, measurements and the next integration step. The [CLI design and initial baseline](cli-roadmap.md) identifies reusable operations and missing application APIs.
 
 Carry automated architecture checks, data recovery tests and privacy-safe diagnostics into each migration where they apply. Preserve the reading experience on low-memory and E-Ink devices. Keep the core reader usable offline without accounts, external sources or model providers.
