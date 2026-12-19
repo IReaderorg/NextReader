@@ -4,7 +4,7 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
-**Batch 1, phases 0–2.** Record the pre-CLI development baseline and compare it with focused runs. Affected-test selection and the Rust build audit run in parallel. Draft isolated fixture support separately. Integrate the command wrapper and tests before switching workspaces or proposing release changes.
+**Batch 1, phases 1–2.** The [development baseline](development-baseline.md) is measured. Affected-test selection and build cache validation are in progress. Draft isolated fixture support separately. Integrate the command wrapper and tests before switching workspaces or proposing release changes.
 
 The next batch adds the Rust CLI, generated completion, profile ownership, fixture presets and worker isolation. The CLI, developer tools and HTTP server must build headlessly. Keep the default native and web package paths working. The remaining phases follow the [execution plan](productivity-roadmap.md). Treat each as pending until its evidence is recorded.
 
@@ -16,6 +16,7 @@ The next batch adds the Rust CLI, generated completion, profile ownership, fixtu
 | 795b9a8 | Rust shelf download selection with paused-work protection | 500-volume workload moved from 4,034 to 404 ms and from 11,879,529 to 120,420 JSON bytes. |
 | 0a3ca0e | Rust streams configured backups and hands off a private Android file | 538 Rust tests, separate DNS and mutual TLS tests, 560 Flutter tests, 63 Windows and 63 emulator integration tests, 31 Android unit tests and 28 Python checks. Chrome, WebView2 and Android document-provider flows verified. |
 | 4374da5 | Separate test package and preinstall identity check | Both package mismatches refused. Standalone probe passed on API 34. Saved 5,531-byte archive from restored three-book test library after probe, no staging files left. |
+| 86238af | Phase plan and engine baseline | All 22 phases and local links checked. Synthetic shelf, backup, rules, import, startup and diagnostics measured. |
 
 ## Baselines and limitations
 
