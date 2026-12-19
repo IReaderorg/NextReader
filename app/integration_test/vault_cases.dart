@@ -7,7 +7,7 @@ import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:nextreader/platform/domain/secure_vault.dart';
 import 'package:nextreader/platform/secure_vault.dart';
-import 'package:nextreader/platform/windows_cloud_vault.dart';
+import 'package:nextreader/platform/engine_vault_io.dart';
 
 class _TestVault implements SecureVault {
   final _vault = PlatformVault('integration_cloud_$pid');
@@ -65,12 +65,12 @@ void vaultTests() {
       final db = '${dir.path}/library.sqlite3';
       final library = NativeLibrary(database: db);
       addTearDown(library.releaseIdleConnections);
-      final vault = WindowsCloudVault(database: db);
+      final vault = NativeCloudVault(database: db);
       const key = supabaseCredentialKey;
       const sample = 'synthetic session for a disposable library';
       await vault.importLegacy(key, sample);
       await library.releaseIdleConnections();
-      final reopened = WindowsCloudVault(database: db);
+      final reopened = NativeCloudVault(database: db);
       expect(await reopened.read(key), sample);
       expect(
         latin1.decode(await File(db).readAsBytes()),

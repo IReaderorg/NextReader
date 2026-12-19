@@ -14,63 +14,43 @@ enum DeepLinkKind {
 final class AppDeepLink {
   const AppDeepLink({
     required this.kind,
-    required this.raw,
     this.bookId,
     this.chapterIndex,
-    this.oauthProvider,
-    this.oauthCode,
-    this.oauthState,
-    this.oauthError,
     this.repoUrl,
   });
 
   final DeepLinkKind kind;
-  final String raw;
   final int? bookId;
   final int? chapterIndex;
-  final String? oauthProvider;
-  final String? oauthCode;
-  final String? oauthState;
-  final String? oauthError;
   final Uri? repoUrl;
 
   bool get isValid => kind != DeepLinkKind.unknown;
-
-  String get summary => switch (kind) {
-    DeepLinkKind.book => 'Open book #$bookId',
-    DeepLinkKind.reader =>
-      'Open book #$bookId · chapter ${(chapterIndex ?? 0) + 1}',
-    DeepLinkKind.oauthCallback =>
-      oauthError != null
-          ? 'OAuth error ($oauthProvider): $oauthError'
-          : 'OAuth callback for ${oauthProvider ?? 'provider'}',
-    DeepLinkKind.addRepository => 'Add repository: ${repoUrl ?? ''}',
-    DeepLinkKind.settings => 'Open Settings',
-    DeepLinkKind.community => 'Open Community Hub',
-    DeepLinkKind.unknown => 'Unsupported link',
-  };
 
   /// Parses `nextreader://...` deep links or web query URLs (`/?book=2&chapter=0`).
   static AppDeepLink parse(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
-      return AppDeepLink(kind: DeepLinkKind.unknown, raw: trimmed);
+      return const AppDeepLink(kind: DeepLinkKind.unknown);
     }
     final uri = Uri.tryParse(trimmed);
     if (uri == null) {
-      return AppDeepLink(kind: DeepLinkKind.unknown, raw: trimmed);
+      return const AppDeepLink(kind: DeepLinkKind.unknown);
     }
 
     if (uri.scheme == 'nextreader') {
-      return _parseCustomScheme(uri, trimmed);
+      return _parseCustomScheme(uri);
     }
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return _parseWebQuery(uri, trimmed);
+      return _parseWebQuery(uri);
     }
-    return AppDeepLink(kind: DeepLinkKind.unknown, raw: trimmed);
+    return const AppDeepLink(kind: DeepLinkKind.unknown);
   }
 
-  static AppDeepLink _parseCustomScheme(Uri uri, String raw) {
+  static bool _isCallback(Map<String, String> params) =>
+      (params['code']?.isNotEmpty ?? false) ||
+      (params['error']?.isNotEmpty ?? false);
+
+  static AppDeepLink _parseCustomScheme(Uri uri) {
     final host = uri.host.toLowerCase();
     final segments = [
       for (final seg in uri.pathSegments)
@@ -82,9 +62,9 @@ final class AppDeepLink {
             ? int.tryParse(segments.first)
             : int.tryParse(uri.queryParameters['id'] ?? '');
         if (id == null || id <= 0) {
-          return AppDeepLink(kind: DeepLinkKind.unknown, raw: raw);
+          return const AppDeepLink(kind: DeepLinkKind.unknown);
         }
-        return AppDeepLink(kind: DeepLinkKind.book, raw: raw, bookId: id);
+        return AppDeepLink(kind: DeepLinkKind.book, bookId: id);
       case 'reader':
         final id = segments.isNotEmpty
             ? int.tryParse(segments.first)
@@ -93,33 +73,19 @@ final class AppDeepLink {
             ? int.tryParse(segments[1])
             : int.tryParse(uri.queryParameters['chapter'] ?? '0');
         if (id == null || id <= 0 || chapter == null || chapter < 0) {
-          return AppDeepLink(kind: DeepLinkKind.unknown, raw: raw);
+          return const AppDeepLink(kind: DeepLinkKind.unknown);
         }
         return AppDeepLink(
           kind: DeepLinkKind.reader,
-          raw: raw,
           bookId: id,
           chapterIndex: chapter,
         );
       case 'oauth':
-        final provider =
-            uri.queryParameters['provider'] ??
-            (segments.length >= 2 ? segments[1] : 'tracker');
-        final code = uri.queryParameters['code'];
-        final state = uri.queryParameters['state'];
-        final error = uri.queryParameters['error'];
-        if ((code == null || code.isEmpty) &&
-            (error == null || error.isEmpty)) {
-          return AppDeepLink(kind: DeepLinkKind.unknown, raw: raw);
-        }
-        return AppDeepLink(
-          kind: DeepLinkKind.oauthCallback,
-          raw: raw,
-          oauthProvider: provider,
-          oauthCode: code,
-          oauthState: state,
-          oauthError: error,
-        );
+        // Recognize legacy callbacks so the shell can explain how to sign in.
+        // Never keep the URL, its error fields, or authorization credentials.
+        return _isCallback(uri.queryParameters)
+            ? const AppDeepLink(kind: DeepLinkKind.oauthCallback)
+            : const AppDeepLink(kind: DeepLinkKind.unknown);
       case 'source':
         final repoRaw = uri.queryParameters['repo']?.trim() ?? '';
         final repoUri = Uri.tryParse(repoRaw);
@@ -127,50 +93,36 @@ final class AppDeepLink {
             repoUri.scheme != 'https' ||
             repoUri.host.isEmpty ||
             repoUri.userInfo.isNotEmpty) {
-          return AppDeepLink(kind: DeepLinkKind.unknown, raw: raw);
+          return const AppDeepLink(kind: DeepLinkKind.unknown);
         }
-        return AppDeepLink(
-          kind: DeepLinkKind.addRepository,
-          raw: raw,
-          repoUrl: repoUri,
-        );
+        return AppDeepLink(kind: DeepLinkKind.addRepository, repoUrl: repoUri);
       case 'settings':
-        return AppDeepLink(kind: DeepLinkKind.settings, raw: raw);
+        return const AppDeepLink(kind: DeepLinkKind.settings);
       case 'community':
-        return AppDeepLink(kind: DeepLinkKind.community, raw: raw);
+        return const AppDeepLink(kind: DeepLinkKind.community);
       default:
-        return AppDeepLink(kind: DeepLinkKind.unknown, raw: raw);
+        return const AppDeepLink(kind: DeepLinkKind.unknown);
     }
   }
 
-  static AppDeepLink _parseWebQuery(Uri uri, String raw) {
+  static AppDeepLink _parseWebQuery(Uri uri) {
     final params = uri.queryParameters;
+    if (params.containsKey('oauth') && _isCallback(params)) {
+      return const AppDeepLink(kind: DeepLinkKind.oauthCallback);
+    }
     final bookId = int.tryParse(params['book'] ?? '');
     if (bookId != null && bookId > 0) {
       final chapter = int.tryParse(params['chapter'] ?? '');
       if (chapter != null && chapter >= 0) {
         return AppDeepLink(
           kind: DeepLinkKind.reader,
-          raw: raw,
           bookId: bookId,
           chapterIndex: chapter,
         );
       }
-      return AppDeepLink(kind: DeepLinkKind.book, raw: raw, bookId: bookId);
+      return AppDeepLink(kind: DeepLinkKind.book, bookId: bookId);
     }
-    if (params.containsKey('oauth') &&
-        ((params['code']?.isNotEmpty ?? false) ||
-            (params['error']?.isNotEmpty ?? false))) {
-      return AppDeepLink(
-        kind: DeepLinkKind.oauthCallback,
-        raw: raw,
-        oauthProvider: params['oauth'],
-        oauthCode: params['code'],
-        oauthState: params['state'],
-        oauthError: params['error'],
-      );
-    }
-    return AppDeepLink(kind: DeepLinkKind.unknown, raw: raw);
+    return const AppDeepLink(kind: DeepLinkKind.unknown);
   }
 
   /// Builds a multi-window web URL pointing at a specific book/chapter.
@@ -179,6 +131,6 @@ final class AppDeepLink {
       'book': '$bookId',
       if (chapter != null && chapter >= 0) 'chapter': '$chapter',
     };
-    return base.replace(queryParameters: query);
+    return base.removeFragment().replace(queryParameters: query);
   }
 }

@@ -11,6 +11,7 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'cloud_sync_strings.dart';
 part 'reader_font_strings.dart';
 part 'download_strings.dart';
 part 'reading_rule_strings.dart';

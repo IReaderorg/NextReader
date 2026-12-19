@@ -1,5 +1,6 @@
 //! JSON RPC dispatch onto `nextreader_engine::api`.
 
+mod cloud;
 mod downloads;
 
 use crate::ServerState;
@@ -209,6 +210,32 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 encode(api::import_file(path.clone(), file.to_string())?)
             })
         }
+        "cloud_load"
+        | "cloud_revision"
+        | "cloud_enqueue_snapshot"
+        | "cloud_set_strategy"
+        | "cloud_resolve"
+        | "cloud_register_device"
+        | "cloud_rename_device"
+        | "cloud_revoke_device"
+        | "cloud_sync_queue"
+        | "cloud_sync_library"
+        | "cloud_reset"
+        | "drive_configure"
+        | "drive_begin"
+        | "drive_cancel_authorization"
+        | "drive_exchange"
+        | "drive_save_token"
+        | "drive_refresh"
+        | "drive_disconnect"
+        | "drive_list"
+        | "drive_upload"
+        | "drive_preview"
+        | "drive_apply"
+        | "drive_discard"
+        | "drive_delete"
+        | "drive_cancel"
+        | "drive_progress" => cloud::dispatch(state, method, params),
         "downloads_load" | "downloads_poll" | "downloads_add" | "downloads_control"
         | "downloads_exclude" | "downloads_work" | "downloads_verify" => {
             downloads::dispatch(state, method, params)

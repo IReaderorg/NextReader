@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:url_launcher/url_launcher.dart';
-
+import '../../../shared/data/external_browser.dart';
 import '../domain/tracking.dart';
 import 'loopback_stub.dart' if (dart.library.io) 'loopback_io.dart';
 import 'tracker_http.dart';
@@ -15,12 +14,9 @@ typedef BrowserCallback = Future<Uri> Function(
   Future<void> stopped,
 );
 
-Future<bool> _external(Uri url) =>
-    launchUrl(url, mode: LaunchMode.externalApplication);
-
 final class TrackerAuthorization implements SignIn {
   TrackerAuthorization({
-    this.open = _external,
+    this.open = openExternalBrowser,
     this.callback = listenForAuthorization,
     this.http = const TrackerHttp(),
   });

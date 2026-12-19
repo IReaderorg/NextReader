@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
@@ -8,14 +7,14 @@ import '../bridge/api_client_io.dart' as api;
 import '../bridge/engine.dart';
 import '../bridge/generated/data/kv.dart' show KvEntry;
 import 'cloud_credentials.dart';
-import 'windows_cloud_vault.dart';
+import 'engine_vault_io.dart';
 
 /// Migrate the native OS snapshot once, after SQLite establishes whether
 /// this installation already has settings or a signed-out cloud account.
 void configureServerPreferences() {
   final legacy = SharedPreferencesStorePlatform.instance;
   if (legacy is SqlitePreferencesStore) return;
-  if (Platform.isWindows) cloudVault = CloudVault(WindowsCloudVault());
+  configureEngineVault();
   SharedPreferencesStorePlatform.instance = SqlitePreferencesStore(legacy);
 }
 

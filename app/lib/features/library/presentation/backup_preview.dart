@@ -41,6 +41,7 @@ String _noticeText(
   BackupNoticeKind.categoryRules => strings.backupCategoryRules(notice.count),
   BackupNoticeKind.readingRules => strings.backupReadingRules(notice.count),
   BackupNoticeKind.downloads => strings.backupDownloads(notice.count),
+  BackupNoticeKind.cloudStrategy => strings.backupCloudStrategy,
 };
 
 /// Both the file picker and Google Drive require approval of the same plan.

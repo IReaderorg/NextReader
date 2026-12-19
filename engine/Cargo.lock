@@ -2063,6 +2063,7 @@ name = "nextreader_engine"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "base64 0.23.1",
  "flate2",
  "flutter_rust_bridge",
  "getrandom 0.4.4",
@@ -2073,6 +2074,8 @@ dependencies = [
  "nextreader_source_sdk",
  "prost",
  "regex",
+ "reqwest",
+ "ring",
  "roxmltree",
  "rusqlite",
  "scraper",
@@ -2081,6 +2084,7 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "time",
+ "tokio",
  "unicode-bidi",
  "unicode-segmentation",
  "unicode-width",
@@ -2096,11 +2100,13 @@ dependencies = [
  "base64 0.23.1",
  "nextreader_engine",
  "nextreader_source_host",
+ "rustls",
  "serde",
  "serde_json",
  "tao",
  "tempfile",
  "wry",
+ "zeroize",
 ]
 
 [[package]]

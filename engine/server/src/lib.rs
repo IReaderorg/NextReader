@@ -9,6 +9,9 @@
 pub mod challenge;
 pub mod dpapi;
 pub mod http;
+mod lan;
+pub use lan::LanIdentity;
+mod origin;
 pub mod platform;
 pub mod rpc;
 pub mod window;
@@ -25,6 +28,10 @@ use std::time::Duration;
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub bind: String,
+    /// Optional exact origin for a separately served development UI.
+    pub allowed_origin: Option<String>,
+    /// Only explicit mutual TLS mode accepts private network connections.
+    pub lan: Option<LanIdentity>,
     pub data_dir: PathBuf,
     pub web_root: Option<PathBuf>,
 }
@@ -33,6 +40,8 @@ impl ServerConfig {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
             bind: "127.0.0.1:8787".into(),
+            allowed_origin: None,
+            lan: None,
             data_dir: data_dir.into(),
             web_root: None,
         }
@@ -41,6 +50,7 @@ impl ServerConfig {
 
 pub struct ServerState {
     pub config: ServerConfig,
+    lan_tls: Option<lan::LanTls>,
     pub upload_counter: AtomicU64,
     pub db_lock: Mutex<()>,
     pub source_lock: Mutex<()>,
@@ -59,10 +69,20 @@ impl ServerState {
         config: ServerConfig,
         challenge_solver: Option<Arc<dyn ChallengeSolver>>,
     ) -> Result<Self, String> {
+        origin::validate_setting(config.allowed_origin.as_deref())?;
+        if config.lan.is_some() && config.allowed_origin.is_some() {
+            return Err("LAN mode only supports the built-in same-origin web UI.".into());
+        }
+        let lan_tls = config
+            .lan
+            .as_ref()
+            .map(|identity| lan::LanTls::new(identity, config.web_root.as_deref()))
+            .transpose()?;
         fs::create_dir_all(&config.data_dir)
             .map_err(|e| format!("cannot create data directory: {e}"))?;
         Ok(Self {
             config,
+            lan_tls,
             upload_counter: AtomicU64::new(0),
             db_lock: Mutex::new(()),
             source_lock: Mutex::new(()),
@@ -111,13 +131,15 @@ impl ServerState {
 
 pub struct RunningServer {
     pub addr: SocketAddr,
+    secure: bool,
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
 
 impl RunningServer {
     pub fn base_url(&self) -> String {
-        format!("http://{}", self.addr)
+        let scheme = if self.secure { "https" } else { "http" };
+        format!("{scheme}://{}", self.addr)
     }
 
     pub fn stop(mut self) {
@@ -148,12 +170,14 @@ pub fn start_with_challenge(
     config: ServerConfig,
     challenge_solver: Option<Arc<dyn ChallengeSolver>>,
 ) -> Result<RunningServer, String> {
-    let state = Arc::new(ServerState::with_challenge(
-        config.clone(),
-        challenge_solver,
-    )?);
-    let listener =
-        TcpListener::bind(&config.bind).map_err(|e| format!("cannot bind {}: {e}", config.bind))?;
+    let secure = config.lan.is_some();
+    let address = if secure {
+        lan::bind_address(&config.bind)?
+    } else {
+        origin::bind_address(&config.bind)?
+    };
+    let state = Arc::new(ServerState::with_challenge(config, challenge_solver)?);
+    let listener = TcpListener::bind(address).map_err(|e| format!("cannot bind {address}: {e}"))?;
     listener
         .set_nonblocking(true)
         .map_err(|e| format!("cannot configure listener: {e}"))?;
@@ -163,16 +187,31 @@ pub fn start_with_challenge(
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
     let join = thread::spawn(move || {
+        let mut workers = Vec::<JoinHandle<()>>::new();
         while !stop_flag.load(Ordering::Relaxed) {
             match listener.accept() {
-                Ok((stream, _)) => {
+                Ok((stream, peer)) => {
+                    if secure
+                        && (!lan::local_ip(peer.ip())
+                            || !stream
+                                .local_addr()
+                                .is_ok_and(|addr| lan::local_ip(addr.ip())))
+                    {
+                        continue;
+                    }
+                    workers.retain(|worker| !worker.is_finished());
+                    if workers.len() >= 32 {
+                        continue;
+                    }
                     let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
                     let state = Arc::clone(&state);
-                    thread::spawn(move || {
+                    if let Ok(worker) = thread::Builder::new().spawn(move || {
                         let _ = http::handle_connection(stream, &state);
-                    });
+                    }) {
+                        workers.push(worker);
+                    }
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(5));
@@ -183,6 +222,7 @@ pub fn start_with_challenge(
     });
     Ok(RunningServer {
         addr,
+        secure,
         stop,
         join: Some(join),
     })

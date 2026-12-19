@@ -47,6 +47,7 @@ enum LeaderboardKind {
 
 final class SupabaseAuthSession {
   const SupabaseAuthSession({
+    this.projectUrl = '',
     required this.accessToken,
     required this.refreshToken,
     required this.userId,
@@ -54,6 +55,7 @@ final class SupabaseAuthSession {
     required this.expiresAtMs,
   });
 
+  final String projectUrl;
   final String accessToken;
   final String refreshToken;
   final String userId;
@@ -64,6 +66,7 @@ final class SupabaseAuthSession {
       expiresAtMs > 0 && nowMs >= expiresAtMs - 30000;
 
   Map<String, Object?> toJson() => {
+    'projectUrl': projectUrl,
     'accessToken': accessToken,
     'refreshToken': refreshToken,
     'userId': userId,
@@ -79,6 +82,9 @@ final class SupabaseAuthSession {
       return null;
     }
     return SupabaseAuthSession(
+      projectUrl: raw['projectUrl'] is String
+          ? raw['projectUrl'] as String
+          : '',
       accessToken: token,
       refreshToken: raw['refreshToken'] is String
           ? raw['refreshToken'] as String

@@ -1,0 +1,307 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/storage/data/sync_config_store.dart';
+import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
+import 'package:nextreader/features/storage/storage_scope.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'cloud_fixture.dart';
+
+const _connected = CloudSyncState(
+  drive: CloudDrive(connected: true, hasAccessToken: true),
+);
+
+class _LocalBackup extends PreviewLibrary {
+  _LocalBackup(this.cloud);
+  final CloudFixture cloud;
+  @override
+  Future<BackupReport?> restore(
+    Future<bool> Function(BackupReport) approve,
+  ) async {
+    if (!await approve(CloudFixture.report)) return null;
+    cloud.state = const CloudSyncState(
+      revision: 4,
+      strategy: CloudStrategy.keepLocal,
+    );
+    return CloudFixture.report;
+  }
+}
+
+Future<void> _show(
+  WidgetTester tester,
+  CloudFixture cloud, {
+  VoidCallback? changed,
+  String language = 'en',
+  double scale = 1,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final settings = SharedPreferencesSyncConfigStore(prefs);
+  await settings.save(
+    const SyncConfig(
+      supabaseUrl: 'https://reader.supabase.co',
+      supabaseAnonKey: 'example-key',
+    ),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      locale: Locale(language),
+      localizationsDelegates: AppStrings.delegates,
+      supportedLocales: AppStrings.supportedLocales,
+      home: SyncAndBackupPage(
+        store: settings,
+        cloudStore: cloud,
+        library: _LocalBackup(cloud),
+        onChanged: changed,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _press(WidgetTester tester, Finder target) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      target,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('returning from a local restore shows the new conflict policy', (
+    tester,
+  ) async {
+    final cloud = CloudFixture();
+    await _show(tester, cloud);
+    await _press(tester, find.text('Create or restore backup now'));
+    await _press(tester, find.text('Restore Backup'));
+    await _press(tester, find.text('Restore'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Keep local'))
+          .selected,
+      isTrue,
+    );
+  });
+
+  testWidgets(
+    'unbound legacy updates require a new snapshot or a confirmed reset',
+    (tester) async {
+      final cloud = CloudFixture();
+      await _show(tester, cloud);
+      cloud.failure = const CloudException(CloudIssue.requeue);
+      await _press(tester, find.byKey(const ValueKey('cloud-sync-queue')));
+      await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      expect(find.textContaining('Queue a new snapshot'), findsOneWidget);
+      expect(find.text('Reset sync queue'), findsOneWidget);
+      expect(cloud.resetRevision, isNull);
+      await _press(tester, find.text('Queue snapshot'));
+      expect(find.text('Reset sync queue'), findsNothing);
+      expect(find.textContaining('1 queued'), findsOneWidget);
+    },
+  );
+
+  testWidgets('library metadata consent leaves the optional manifest off', (
+    tester,
+  ) async {
+    final cloud = CloudFixture();
+    await _show(tester, cloud);
+    await _press(tester, find.text('Sync library').first);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('reader.supabase.co'),
+      ),
+      findsOneWidget,
+    );
+    expect(cloud.manifests, isEmpty);
+    await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+    expect(cloud.manifests, [false]);
+    await _press(tester, find.text('Sync library').first);
+    await _press(tester, find.textContaining('versioned list'));
+    await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+    expect(cloud.manifests, [false, true]);
+  });
+
+  testWidgets(
+    'browser handoff consumes the existing loopback callback without exposing codes',
+    (tester) async {
+      final cloud = CloudFixture(
+        state: const CloudSyncState(drive: CloudDrive(clientId: 'client-ui')),
+      );
+      await _show(tester, cloud);
+      await _press(tester, find.text('Sign in with Google'));
+      expect(cloud.browserOpened, isTrue);
+      expect(find.textContaining('example.invalid'), findsNothing);
+      await _press(tester, find.text('Finish connecting'));
+      expect(cloud.callbackReceived, isFalse);
+      await _press(tester, find.text('Continue'));
+      expect(cloud.callbackReceived, isTrue);
+      expect(find.text('Google Drive connected'), findsOneWidget);
+      expect(find.text('Copy sign-in link'), findsNothing);
+    },
+  );
+
+  testWidgets('mobile token handoff is masked in a narrow RTL layout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final cloud = CloudFixture()..supportsBrowserAuthorization = false;
+    await _show(tester, cloud, language: 'ar', scale: 1.35);
+    expect(find.text('تسجيل الدخول باستخدام Google'), findsNothing);
+    await _press(
+      tester,
+      find.byKey(const ValueKey('google-connect-token-btn')),
+    );
+    final input = find.byKey(const ValueKey('google-access-token-input'));
+    final field = find.descendant(of: input, matching: find.byType(TextField));
+    expect(tester.widget<TextField>(field).obscureText, isTrue);
+    await tester.enterText(input, 'manual-test-value');
+    final button = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    );
+    await _press(tester, button);
+    expect(cloud.tokenReceived, isTrue);
+    expect(input, findsNothing);
+    expect(find.textContaining('manual-test-value'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Drive upload, restore and delete require explicit approval', (
+    tester,
+  ) async {
+    final cloud = CloudFixture(state: _connected);
+    var changed = 0;
+    await _show(tester, cloud, changed: () => changed++);
+    await _press(tester, find.byKey(const ValueKey('drive-upload-nrb-btn')));
+    expect(cloud.uploaded, 0);
+    await _press(tester, find.text('Upload').last);
+    expect(cloud.uploaded, 1);
+    await _press(tester, find.byKey(const ValueKey('drive-list-nrb-btn')));
+    expect(find.text(CloudFixture.file.name), findsOneWidget);
+    await _press(tester, find.text('Restore').first);
+    expect(find.text('Restore Google Drive backup?'), findsOneWidget);
+    expect(find.textContaining('4 reading rules'), findsOneWidget);
+    await _press(tester, find.text('Cancel').last);
+    expect(cloud.discarded, 1);
+    expect(changed, 0);
+    await _press(tester, find.text('Restore').first);
+    await _press(tester, find.text('Restore').last);
+    expect(cloud.applied, 1);
+    expect(changed, 1);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Keep remote'))
+          .selected,
+      isTrue,
+    );
+    await _press(tester, find.byTooltip('Delete backup'));
+    expect(cloud.deleted, isFalse);
+    await _press(tester, find.text('Delete').last);
+    expect(cloud.deleted, isTrue);
+    expect(find.text(CloudFixture.file.name), findsNothing);
+  });
+
+  testWidgets('a transfer can be cancelled while waiting for Rust', (
+    tester,
+  ) async {
+    final cloud = CloudFixture(state: _connected)..pauseUpload = true;
+    await _show(tester, cloud);
+    await _press(tester, find.byKey(const ValueKey('drive-upload-nrb-btn')));
+    await tester.tap(find.text('Upload').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    final cancel = find.byKey(const ValueKey('drive-transfer-cancel'));
+    await tester.ensureVisible(cancel);
+    await tester.pump();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(cloud.cancelled, 1);
+    expect(cancel, findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'new positions stay local until consent and raw errors stay private',
+    (tester) async {
+      final cloud = CloudFixture();
+      await _show(tester, cloud);
+      await _press(tester, find.text('Queue snapshot'));
+      expect(find.textContaining('Redwood'), findsWidgets);
+      expect(cloud.requested, 0);
+      await _press(tester, find.byKey(const ValueKey('cloud-sync-queue')));
+      expect(find.textContaining('reading positions'), findsWidgets);
+      await _press(tester, find.text('Cancel').last);
+      expect(cloud.requested, 0);
+      await _press(tester, find.byKey(const ValueKey('cloud-sync-queue')));
+      cloud.failure = StateError('example-key + raw provider error');
+      await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      expect(cloud.requested, 1);
+      expect(find.textContaining('raw provider'), findsNothing);
+      expect(find.textContaining('Could not complete'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a corrupted queue can only be reset after an explicit, revision-bound approval',
+    (tester) async {
+      final cloud = CloudFixture()
+        ..failure = const CloudException(CloudIssue.storage);
+      await _show(tester, cloud);
+      await _press(tester, find.text('Reset sync queue'));
+      expect(
+        find.textContaining('trusted devices and sign-in'),
+        findsOneWidget,
+      );
+      await _press(tester, find.text('Cancel').last);
+      expect(cloud.resetRevision, isNull);
+      await _press(tester, find.text('Reset sync queue'));
+      await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      expect(cloud.resetRevision, 17);
+      expect(find.text('Queue snapshot'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'localized cloud errors keep WiFi settings usable and retry reloads',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final cloud = CloudFixture()
+        ..failure = const CloudException(CloudIssue.storage);
+      await _show(tester, cloud, language: 'es');
+      expect(find.text('Sincronización y copia en la nube'), findsOneWidget);
+      await _press(tester, find.text('Activar el acceso por WiFi local'));
+      final retry = find.byKey(const ValueKey('cloud-retry'));
+      cloud.failure = null;
+      await _press(tester, retry);
+      expect(retry, findsNothing);
+      expect(find.text('Añadir a la cola'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

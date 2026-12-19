@@ -3,7 +3,7 @@ import 'secure_vault.dart';
 
 const driveCredentialKey = 'storage.googleDriveTokens.v1';
 const supabaseCredentialKey = 'community.supabaseSession.v1';
-const _keys = [driveCredentialKey, supabaseCredentialKey];
+const cloudCredentialKeys = [driveCredentialKey, supabaseCredentialKey];
 
 CloudVault cloudVault = CloudVault(PlatformVault('nextreader_cloud'));
 
@@ -68,8 +68,9 @@ final class CloudVault implements ConditionalVault {
 }
 
 bool isCloudCredential(String key) =>
-    _keys.contains(key) ||
-    (key.startsWith('flutter.') && _keys.contains(key.substring(8)));
+    cloudCredentialKeys.contains(key) ||
+    (key.startsWith('flutter.') &&
+        cloudCredentialKeys.contains(key.substring(8)));
 
 /// Import secrets from the native SQLite and pre-SQLite stores, in that order.
 /// Existing vault entries always win, including on an interrupted upgrade.
@@ -79,7 +80,7 @@ Future<void> importCloudCredentials({
   required Future<void> Function(String) remove,
   bool superseded = false,
 }) async {
-  for (final key in _keys) {
+  for (final key in cloudCredentialKeys) {
     for (final oldKey in ['flutter.$key', key]) {
       final old = values[oldKey];
       if (old == null) continue;

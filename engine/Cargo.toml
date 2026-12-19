@@ -9,6 +9,10 @@ members = [
 ]
 exclude = ["source_examples/fixture_novel"]
 
+[workspace.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "http2", "rustls-tls", "gzip", "brotli", "deflate"] }
+
 [package]
 name = "nextreader_engine"
 version = "0.1.0"
@@ -20,6 +24,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 argon2 = { version = "0.5.3", features = ["zeroize"] }
+base64 = "0.23"
 getrandom = "0.4"
 zeroize = "1"
 flate2 = "1"
@@ -30,6 +35,8 @@ nextreader_source_host = { path = "source_host" }
 nextreader_source_sdk = { path = "source_sdk" }
 prost = "0.14"
 regex = "1"
+reqwest.workspace = true
+ring = "0.17"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 scraper = "0.29"
@@ -38,6 +45,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 tempfile = "3.27.0"
 time = { version = "0.3.55", features = ["parsing"] }
+tokio = { version = "1", features = ["net"] }
 unicode-bidi = "0.3.18"
 unicode-segmentation = "1"
 unicode-width = "0.2.3"

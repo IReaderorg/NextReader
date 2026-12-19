@@ -34,6 +34,17 @@ pub trait HttpTransport: Send + Sync {
     ) -> Result<RawHttpResponse, String>;
 }
 
+/// Shared choice for the native HTTP adapters and the headless HTTPS listener.
+/// Keep one TLS backend in the Windows and Android builds. Revisit when all
+/// supported targets can use the same replacement without a second TLS stack.
+#[expect(
+    deprecated,
+    reason = "The pinned ring backend lacks post-quantum suites"
+)]
+pub fn tls_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// Pure-Rust HTTP/2 + `rustls` (ring) transport using `reqwest::blocking::Client`
 /// with gzip/brotli/deflate, pooled keep-alive, and bounded streaming read.
 /// Redirects are disabled so `HttpBroker` validates every hop against `NetworkPolicy`
@@ -52,7 +63,7 @@ impl BrowserTransport {
     pub fn new() -> Self {
         // Ensure rustls has the ring crypto provider installed (idempotent).
         #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = tls_provider().install_default();
         let client = reqwest::blocking::Client::builder()
             .use_rustls_tls()
             .redirect(reqwest::redirect::Policy::none())
@@ -139,8 +150,7 @@ impl Default for UreqTransport {
 
 impl UreqTransport {
     pub fn new() -> Self {
-        #[allow(deprecated)]
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(tls_provider());
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::Rustls)
             .unversioned_rustls_crypto_provider(provider)

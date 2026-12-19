@@ -220,8 +220,8 @@ class _SettingsPageState extends State<SettingsPage> {
         entries: [
           _SettingEntry(
             icon: Icons.cloud_sync_outlined,
-            title: 'Sync & Cloud Backup',
-            subtitle: 'Supabase configuration & automatic local backups',
+            title: strings.cloudTitle,
+            subtitle: strings.cloudSettingsHint,
             keywords: 'supabase cloud schedule automatic backup sync',
             onTap: () => showSyncAndBackupConfig(
               context,
@@ -231,8 +231,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _SettingEntry(
             icon: Icons.wifi_rounded,
-            title: 'WiFi Sync',
-            subtitle: 'Access your NextReader server across your local network',
+            title: strings.cloudWifi,
+            subtitle: strings.cloudWifiHint,
             keywords: 'lan local network server port phone browser',
             onTap: () => showSyncAndBackupConfig(
               context,

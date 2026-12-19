@@ -1,473 +1,189 @@
-import 'dart:typed_data';
+import '../../library/domain/library.dart';
+import 'sync_config.dart';
 
-// Pure-Dart domain models for Supabase Remote Sync Queue, Conflict Resolution,
-// Cloud OAuth (Google Drive & Trackers), and Trusted Device Management.
+enum CloudStrategy { keepLocal, keepRemote, mergeLatest }
 
-enum ConflictStrategy {
-  keepLocal,
-  keepRemote,
-  mergeLatest;
+enum CloudChoice { local, remote }
 
-  String get label => switch (this) {
-    ConflictStrategy.keepLocal => 'Keep Local',
-    ConflictStrategy.keepRemote => 'Keep Remote',
-    ConflictStrategy.mergeLatest => 'Merge Latest',
-  };
+enum CloudEntity { librarySnapshot, book }
 
-  static ConflictStrategy parse(Object? raw) {
-    if (raw is String) {
-      for (final s in ConflictStrategy.values) {
-        if (s.name == raw) return s;
-      }
-    }
-    return ConflictStrategy.mergeLatest;
-  }
+enum CloudFailure { network, rejected }
+
+enum CloudOperation { queue, library, keptLocal, keptRemote }
+
+enum CloudIssue {
+  invalid,
+  empty,
+  limit,
+  stale,
+  storage,
+  config,
+  account,
+  requeue,
+  network,
+  rejected,
+  remote,
+  device,
+  currentDevice,
+  busy,
+  authorization,
+  expired,
+  denied,
+  callback,
+  pending,
+  unavailable,
+  chapterUnavailable,
+  preview,
+  cancelled,
+  disconnect,
+  unknown,
 }
 
-final class SyncQueueItem {
-  const SyncQueueItem({
-    required this.id,
-    required this.entityType,
-    required this.entityId,
-    required this.summary,
-    required this.updatedAtMs,
+final class CloudException implements Exception {
+  const CloudException(this.issue);
+  final CloudIssue issue;
+
+  @override
+  String toString() => 'CloudException(${issue.name})';
+}
+
+/// Only UI data leaves the engine. In particular, a book's sync identifier
+/// and any opaque legacy summary never become a visible book title.
+final class CloudMutation {
+  const CloudMutation({
+    this.kind = CloudEntity.book,
+    this.title = '',
+    this.chapter,
+    this.progress,
+    this.bookCount,
     this.attempts = 0,
-    this.lastError = '',
+    this.failure,
   });
-
-  final String id;
-  final String entityType;
-  final String entityId;
-  final String summary;
-  final int updatedAtMs;
-  final int attempts;
-  final String lastError;
-
-  SyncQueueItem copyWith({int? attempts, String? lastError}) => SyncQueueItem(
-    id: id,
-    entityType: entityType,
-    entityId: entityId,
-    summary: summary,
-    updatedAtMs: updatedAtMs,
-    attempts: attempts ?? this.attempts,
-    lastError: lastError ?? this.lastError,
-  );
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'entityType': entityType,
-    'entityId': entityId,
-    'summary': summary,
-    'updatedAtMs': updatedAtMs,
-    'attempts': attempts,
-    'lastError': lastError,
-  };
-
-  static SyncQueueItem? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'];
-    final entityType = raw['entityType'];
-    final entityId = raw['entityId'];
-    if (id is! String || entityType is! String || entityId is! String) {
-      return null;
-    }
-    return SyncQueueItem(
-      id: id,
-      entityType: entityType,
-      entityId: entityId,
-      summary: raw['summary'] is String ? raw['summary'] as String : entityId,
-      updatedAtMs: raw['updatedAtMs'] is int ? raw['updatedAtMs'] as int : 0,
-      attempts: raw['attempts'] is int ? raw['attempts'] as int : 0,
-      lastError: raw['lastError'] is String ? raw['lastError'] as String : '',
-    );
-  }
-}
-
-final class SyncConflict {
-  const SyncConflict({
-    required this.id,
-    required this.entityType,
-    required this.entityId,
-    required this.title,
-    required this.localSummary,
-    required this.remoteSummary,
-    required this.localUpdatedAtMs,
-    required this.remoteUpdatedAtMs,
-  });
-
-  final String id;
-  final String entityType;
-  final String entityId;
+  final CloudEntity kind;
   final String title;
-  final String localSummary;
-  final String remoteSummary;
-  final int localUpdatedAtMs;
-  final int remoteUpdatedAtMs;
-
-  /// Pure resolution decision under [strategy]. Returns `'local'` or `'remote'`.
-  String winner(ConflictStrategy strategy) => switch (strategy) {
-    ConflictStrategy.keepLocal => 'local',
-    ConflictStrategy.keepRemote => 'remote',
-    ConflictStrategy.mergeLatest =>
-      localUpdatedAtMs >= remoteUpdatedAtMs ? 'local' : 'remote',
-  };
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'entityType': entityType,
-    'entityId': entityId,
-    'title': title,
-    'localSummary': localSummary,
-    'remoteSummary': remoteSummary,
-    'localUpdatedAtMs': localUpdatedAtMs,
-    'remoteUpdatedAtMs': remoteUpdatedAtMs,
-  };
-
-  static SyncConflict? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'];
-    final entityType = raw['entityType'];
-    final entityId = raw['entityId'];
-    final title = raw['title'];
-    if (id is! String ||
-        entityType is! String ||
-        entityId is! String ||
-        title is! String) {
-      return null;
-    }
-    return SyncConflict(
-      id: id,
-      entityType: entityType,
-      entityId: entityId,
-      title: title,
-      localSummary: raw['localSummary'] is String
-          ? raw['localSummary'] as String
-          : '',
-      remoteSummary: raw['remoteSummary'] is String
-          ? raw['remoteSummary'] as String
-          : '',
-      localUpdatedAtMs: raw['localUpdatedAtMs'] is int
-          ? raw['localUpdatedAtMs'] as int
-          : 0,
-      remoteUpdatedAtMs: raw['remoteUpdatedAtMs'] is int
-          ? raw['remoteUpdatedAtMs'] as int
-          : 0,
-    );
-  }
+  final int? chapter;
+  final double? progress;
+  final int? bookCount;
+  final int attempts;
+  final CloudFailure? failure;
 }
 
-final class TrustedDevice {
-  const TrustedDevice({
-    required this.id,
-    required this.name,
-    required this.platform,
-    required this.fingerprint,
-    required this.addedAtMs,
-    required this.lastActiveAtMs,
-    this.isCurrent = false,
-    this.revoked = false,
+typedef CloudPosition = ({int? chapter, double? progress, int updatedAtMs});
+typedef CloudConflict = ({
+  String id,
+  CloudEntity kind,
+  String title,
+  CloudPosition local,
+  CloudPosition remote,
+});
+typedef CloudDevice = ({
+  String id,
+  String name,
+  String platform,
+  String fingerprint,
+  bool isCurrent,
+  bool revoked,
+});
+typedef CloudReport = ({
+  CloudOperation operation,
+  int pushed,
+  int pulled,
+  int failed,
+});
+
+final class CloudDrive {
+  const CloudDrive({
+    this.clientId = '',
+    this.accountLabel = '',
+    this.connected = false,
+    this.hasAccessToken = false,
+    this.hasRefreshToken = false,
+    this.pending = false,
   });
-
-  final String id;
-  final String name;
-  final String platform;
-  final String fingerprint;
-  final int addedAtMs;
-  final int lastActiveAtMs;
-  final bool isCurrent;
-  final bool revoked;
-
-  TrustedDevice copyWith({String? name, int? lastActiveAtMs, bool? revoked}) =>
-      TrustedDevice(
-        id: id,
-        name: name ?? this.name,
-        platform: platform,
-        fingerprint: fingerprint,
-        addedAtMs: addedAtMs,
-        lastActiveAtMs: lastActiveAtMs ?? this.lastActiveAtMs,
-        isCurrent: isCurrent,
-        revoked: revoked ?? this.revoked,
-      );
-
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'name': name,
-    'platform': platform,
-    'fingerprint': fingerprint,
-    'addedAtMs': addedAtMs,
-    'lastActiveAtMs': lastActiveAtMs,
-    'isCurrent': isCurrent,
-    'revoked': revoked,
-  };
-
-  static TrustedDevice? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'];
-    final name = raw['name'];
-    if (id is! String || name is! String || id.isEmpty || name.isEmpty) {
-      return null;
-    }
-    return TrustedDevice(
-      id: id,
-      name: name,
-      platform: raw['platform'] is String
-          ? raw['platform'] as String
-          : 'Desktop',
-      fingerprint: raw['fingerprint'] is String
-          ? raw['fingerprint'] as String
-          : 'device',
-      addedAtMs: raw['addedAtMs'] is int ? raw['addedAtMs'] as int : 0,
-      lastActiveAtMs: raw['lastActiveAtMs'] is int
-          ? raw['lastActiveAtMs'] as int
-          : 0,
-      isCurrent: raw['isCurrent'] == true,
-      revoked: raw['revoked'] == true,
-    );
-  }
-}
-
-final class CloudOAuthState {
-  const CloudOAuthState({
-    this.googleClientId = '',
-    this.googleAccountLabel = '',
-    this.googleConnected = false,
-    this.hasGoogleAccessToken = false,
-    this.hasGoogleRefreshToken = false,
-    this.pendingStateToken = '',
-    this.lastCallbackSummary = '',
-  });
-
-  static const callbackUri = 'nextreader://oauth/callback';
-
-  final String googleClientId;
-  final String googleAccountLabel;
-  final bool googleConnected;
-  final bool hasGoogleAccessToken;
-  final bool hasGoogleRefreshToken;
-  final String pendingStateToken;
-  final String lastCallbackSummary;
-
-  Uri? buildGoogleDriveAuthUri() {
-    final clientId = googleClientId.trim();
-    if (clientId.isEmpty || pendingStateToken.isEmpty) return null;
-    return Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': clientId,
-      'redirect_uri': callbackUri,
-      'response_type': 'code',
-      'scope': 'https://www.googleapis.com/auth/drive.appdata',
-      'access_type': 'offline',
-      'state': pendingStateToken,
-    });
-  }
-
-  /// Validates an OAuth redirect callback URI against [pendingStateToken].
-  ({bool ok, String message, String? code}) verifyCallbackUri(String rawUri) {
-    final uri = Uri.tryParse(rawUri.trim());
-    if (uri == null || uri.scheme != 'nextreader' || uri.host != 'oauth') {
-      return (
-        ok: false,
-        message: 'Expected a nextreader://oauth/callback redirect URI.',
-        code: null,
-      );
-    }
-    final error = uri.queryParameters['error'];
-    if (error != null && error.isNotEmpty) {
-      return (ok: false, message: 'Provider denied OAuth: $error', code: null);
-    }
-    final state = uri.queryParameters['state'] ?? '';
-    if (pendingStateToken.isNotEmpty && state != pendingStateToken) {
-      return (
-        ok: false,
-        message:
-            'OAuth state mismatch (CSRF check failed). Start a fresh flow.',
-        code: null,
-      );
-    }
-    final code = uri.queryParameters['code'] ?? '';
-    if (code.isEmpty) {
-      return (
-        ok: false,
-        message: 'Missing authorization code in callback URI.',
-        code: null,
-      );
-    }
-    return (
-      ok: true,
-      message: 'Verified OAuth authorization callback.',
-      code: code,
-    );
-  }
-
-  CloudOAuthState copyWith({
-    String? googleClientId,
-    String? googleAccountLabel,
-    bool? googleConnected,
-    bool? hasGoogleAccessToken,
-    bool? hasGoogleRefreshToken,
-    String? pendingStateToken,
-    String? lastCallbackSummary,
-  }) => CloudOAuthState(
-    googleClientId: googleClientId ?? this.googleClientId,
-    googleAccountLabel: googleAccountLabel ?? this.googleAccountLabel,
-    googleConnected: googleConnected ?? this.googleConnected,
-    hasGoogleAccessToken: hasGoogleAccessToken ?? this.hasGoogleAccessToken,
-    hasGoogleRefreshToken: hasGoogleRefreshToken ?? this.hasGoogleRefreshToken,
-    pendingStateToken: pendingStateToken ?? this.pendingStateToken,
-    lastCallbackSummary: lastCallbackSummary ?? this.lastCallbackSummary,
-  );
-
-  Map<String, Object?> toJson() => {
-    'googleClientId': googleClientId,
-    'googleAccountLabel': googleAccountLabel,
-    'googleConnected': googleConnected,
-    'hasGoogleAccessToken': hasGoogleAccessToken,
-    'hasGoogleRefreshToken': hasGoogleRefreshToken,
-    'pendingStateToken': pendingStateToken,
-    'lastCallbackSummary': lastCallbackSummary,
-  };
-
-  static CloudOAuthState fromJson(Object? raw) {
-    if (raw is! Map) return const CloudOAuthState();
-    return CloudOAuthState(
-      googleClientId: raw['googleClientId'] is String
-          ? raw['googleClientId'] as String
-          : '',
-      googleAccountLabel: raw['googleAccountLabel'] is String
-          ? raw['googleAccountLabel'] as String
-          : '',
-      googleConnected: raw['googleConnected'] == true,
-      hasGoogleAccessToken: raw['hasGoogleAccessToken'] == true,
-      hasGoogleRefreshToken: raw['hasGoogleRefreshToken'] == true,
-      pendingStateToken: raw['pendingStateToken'] is String
-          ? raw['pendingStateToken'] as String
-          : '',
-      lastCallbackSummary: raw['lastCallbackSummary'] is String
-          ? raw['lastCallbackSummary'] as String
-          : '',
-    );
-  }
-}
-
-final class GoogleDriveBackupFile {
-  const GoogleDriveBackupFile({required this.id, required this.name});
-
-  final String id;
-  final String name;
+  final String clientId;
+  final String accountLabel;
+  final bool connected;
+  final bool hasAccessToken;
+  final bool hasRefreshToken;
+  final bool pending;
 }
 
 final class CloudSyncState {
   const CloudSyncState({
+    this.revision = 0,
     this.queue = const [],
     this.conflicts = const [],
     this.devices = const [],
-    this.conflictStrategy = ConflictStrategy.mergeLatest,
+    this.strategy = CloudStrategy.mergeLatest,
     this.lastSyncedAtMs = 0,
-    this.lastResultMessage = '',
-    this.oauth = const CloudOAuthState(),
+    this.report,
+    this.drive = const CloudDrive(),
   });
-
-  final List<SyncQueueItem> queue;
-  final List<SyncConflict> conflicts;
-  final List<TrustedDevice> devices;
-  final ConflictStrategy conflictStrategy;
+  final int revision;
+  final List<CloudMutation> queue;
+  final List<CloudConflict> conflicts;
+  final List<CloudDevice> devices;
+  final CloudStrategy strategy;
   final int lastSyncedAtMs;
-  final String lastResultMessage;
-  final CloudOAuthState oauth;
-
-  int get activeDeviceCount => devices.where((d) => !d.revoked).length;
-
-  CloudSyncState copyWith({
-    List<SyncQueueItem>? queue,
-    List<SyncConflict>? conflicts,
-    List<TrustedDevice>? devices,
-    ConflictStrategy? conflictStrategy,
-    int? lastSyncedAtMs,
-    String? lastResultMessage,
-    CloudOAuthState? oauth,
-  }) => CloudSyncState(
-    queue: queue ?? this.queue,
-    conflicts: conflicts ?? this.conflicts,
-    devices: devices ?? this.devices,
-    conflictStrategy: conflictStrategy ?? this.conflictStrategy,
-    lastSyncedAtMs: lastSyncedAtMs ?? this.lastSyncedAtMs,
-    lastResultMessage: lastResultMessage ?? this.lastResultMessage,
-    oauth: oauth ?? this.oauth,
-  );
+  final CloudReport? report;
+  final CloudDrive drive;
 }
 
-/// Pure-Dart payload matching IReader's `public.synced_books` Supabase schema.
-final class SyncedBookPayload {
-  const SyncedBookPayload({
-    required this.bookId,
-    required this.sourceId,
-    required this.title,
-    required this.bookUrl,
-    this.lastRead = 0,
-    this.coverUrl = '',
-    this.sourceName = '',
-    this.author = '',
-    this.description = '',
-    this.genres = '',
-    this.status = 0,
-    this.favorite = true,
-  });
-
-  final String bookId;
-  final int sourceId;
-  final String title;
-  final String bookUrl;
-  final int lastRead;
-  final String coverUrl;
-  final String sourceName;
-  final String author;
-  final String description;
-  final String genres;
-  final int status;
-  final bool favorite;
-}
+typedef DriveFile = ({String id, String name});
+typedef DriveProgress = ({int bytes, int? total});
+typedef DriveAuthorization = ({CloudSyncState state, Uri url});
 
 abstract interface class CloudSyncStore {
   Future<CloudSyncState> load();
-  Future<CloudSyncState> enqueue(SyncQueueItem item);
-  Future<CloudSyncState> setConflictStrategy(ConflictStrategy strategy);
-  Future<CloudSyncState> resolveConflict(String conflictId, String choice);
-  Future<CloudSyncState> runSupabaseSync({
-    required String supabaseUrl,
-    required String supabaseAnonKey,
+  Future<int> recoveryRevision();
+  Future<CloudSyncState> reset(int revision);
+  Future<CloudSyncState> enqueueSnapshot(int revision);
+  Future<CloudSyncState> setStrategy(int revision, CloudStrategy strategy);
+  Future<CloudSyncState> resolve(int revision, String id, CloudChoice choice);
+  Future<CloudSyncState> syncQueue(int revision, SyncConfig config);
+  Future<CloudSyncState> syncLibrary(
+    int revision,
+    SyncConfig config, {
+    required bool includeManifest,
   });
-  Future<CloudSyncState> syncLibraryToSupabase({
-    required String supabaseUrl,
-    required String supabaseAnonKey,
-    required List<SyncedBookPayload> books,
-    String? manifestJson,
-  });
-  Future<CloudSyncState> registerDevice({
-    required String name,
-    required String platform,
-  });
-  Future<CloudSyncState> renameDevice(String deviceId, String newName);
-  Future<CloudSyncState> revokeDevice(String deviceId);
-  Future<CloudSyncState> saveGoogleOAuthConfig({
-    required String clientId,
-    String? accountLabel,
-  });
-  Future<CloudSyncState> beginGoogleOAuth();
-  Future<CloudSyncState> completeOAuthCallback(String rawCallbackUri);
-  Future<CloudSyncState> exchangeGoogleOAuthCode({
-    required String code,
+  Future<CloudSyncState> registerDevice(
+    int revision,
+    String name,
+    String platform,
+  );
+  Future<CloudSyncState> renameDevice(int revision, String id, String name);
+  Future<CloudSyncState> revokeDevice(int revision, String id);
+
+  bool get supportsBrowserAuthorization;
+  Future<CloudSyncState> configureDrive(
+    int revision,
+    String clientId,
+    String accountLabel,
+  );
+  Future<DriveAuthorization> beginAuthorization(int revision, String reply);
+  Future<bool> openAuthorization(Uri url);
+  Future<CloudSyncState> cancelAuthorization(int revision);
+  Future<CloudSyncState> exchange(
+    int revision,
+    String callback, {
     String? clientSecret,
   });
-  Future<CloudSyncState> saveGoogleAccessToken({
-    required String accessToken,
+  Future<CloudSyncState> saveToken(
+    int revision,
+    String accessToken, {
     String? refreshToken,
   });
-  Future<CloudSyncState> refreshGoogleDriveToken({String? clientSecret});
-  Future<List<GoogleDriveBackupFile>> listGoogleDriveBackups();
-  Future<String> uploadGoogleDriveBackup({
-    required String fileName,
-    required List<int> bytes,
-  });
-  Future<Uint8List> downloadGoogleDriveBackup(String fileId);
-  Future<void> deleteGoogleDriveBackup(String fileId);
-  Future<CloudSyncState> disconnectGoogleDrive();
+  Future<CloudSyncState> refresh(int revision, {String? clientSecret});
+  Future<CloudSyncState> disconnect(int revision);
+
+  Future<List<DriveFile>> listBackups();
+  Future<DriveFile> upload(String transfer);
+  Future<BackupReport?> restore(
+    DriveFile file,
+    String transfer,
+    Future<bool> Function(BackupReport) approve,
+  );
+  Future<void> deleteBackup(DriveFile file);
+  Future<DriveProgress?> progress(String transfer);
+  Future<void> cancel(String transfer);
 }

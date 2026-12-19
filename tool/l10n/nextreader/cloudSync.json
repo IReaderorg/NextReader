@@ -1,0 +1,800 @@
+{
+  "cloudSync.legacyLink": {
+    "en": "This sign-in link is no longer supported. Start again in Sync & Cloud Backup.",
+    "es": "Este enlace de acceso ya no se admite. Vuelve a empezar en Sincronización y copia en la nube.",
+    "fa": "این پیوند ورود دیگر پشتیبانی نمی‌شود. از بخش همگام‌سازی و پشتیبان‌گیری ابری دوباره شروع کنید.",
+    "ar": "لم يعد رابط الدخول هذا مدعومًا. ابدأ مجددًا من المزامنة والنسخ الاحتياطي السحابي."
+  },
+  "cloudSync.linkTitle": {
+    "en": "OS Deep Links (nextreader://)",
+    "es": "Enlaces del sistema (nextreader://)",
+    "fa": "پیوندهای سیستم (nextreader://)",
+    "ar": "روابط النظام (nextreader://)"
+  },
+  "cloudSync.linkHint": {
+    "en": "Try nextreader://book/1, nextreader://reader/1/0, nextreader://settings or nextreader://community. To add a repository, use nextreader://source/add?repo=<https>.",
+    "es": "Prueba nextreader://book/1, nextreader://reader/1/0, nextreader://settings o nextreader://community. Para añadir un repositorio, usa nextreader://source/add?repo=<https>.",
+    "fa": "پیوندهای nextreader://book/1، ‏nextreader://reader/1/0، ‏nextreader://settings یا nextreader://community را امتحان کنید. برای افزودن مخزن از nextreader://source/add?repo=<https> استفاده کنید.",
+    "ar": "جرّب nextreader://book/1 أو nextreader://reader/1/0 أو nextreader://settings أو nextreader://community. لإضافة مستودع استخدم nextreader://source/add?repo=<https>."
+  },
+  "cloudSync.linkInput": {
+    "en": "Test deep link URI",
+    "es": "Probar enlace del sistema",
+    "fa": "آزمایش نشانی پیوند",
+    "ar": "تجربة رابط النظام"
+  },
+  "cloudSync.dispatch": {
+    "en": "Dispatch",
+    "es": "Abrir",
+    "fa": "باز کردن",
+    "ar": "فتح"
+  },
+  "cloudSync.linkInvalid": {
+    "en": "Enter a valid NextReader link.",
+    "es": "Introduce un enlace de NextReader válido.",
+    "fa": "یک پیوند معتبر NextReader وارد کنید.",
+    "ar": "أدخل رابط NextReader صالحًا."
+  },
+  "cloudSync.linkBook": {
+    "en": "Open book #{0}",
+    "es": "Abrir libro n.º {0}",
+    "fa": "باز کردن کتاب شمارهٔ {0}",
+    "ar": "فتح الكتاب رقم {0}"
+  },
+  "cloudSync.linkReader": {
+    "en": "Open book #{0} · Chapter {1}",
+    "es": "Abrir libro n.º {0} · Capítulo {1}",
+    "fa": "باز کردن کتاب شمارهٔ {0} · فصل {1}",
+    "ar": "فتح الكتاب رقم {0} · الفصل {1}"
+  },
+  "cloudSync.linkRepo": {
+    "en": "Add repository from {0}",
+    "es": "Añadir repositorio de {0}",
+    "fa": "افزودن مخزن از {0}",
+    "ar": "إضافة مستودع من {0}"
+  },
+  "cloudSync.title": {
+    "en": "Sync & Cloud Backup",
+    "es": "Sincronización y copia en la nube",
+    "fa": "همگام‌سازی و پشتیبان‌گیری ابری",
+    "ar": "المزامنة والنسخ الاحتياطي السحابي"
+  },
+  "cloudSync.wifi": {
+    "en": "WiFi Sync",
+    "es": "Sincronización WiFi",
+    "fa": "همگام‌سازی با وای‌فای",
+    "ar": "مزامنة WiFi"
+  },
+  "cloudSync.networkTitle": {
+    "en": "WiFi / Local Network Sync",
+    "es": "Sincronización por WiFi o red local",
+    "fa": "همگام‌سازی با وای‌فای یا شبکهٔ محلی",
+    "ar": "المزامنة عبر WiFi أو الشبكة المحلية"
+  },
+  "cloudSync.enableLan": {
+    "en": "Enable LAN WiFi access",
+    "es": "Activar el acceso por WiFi local",
+    "fa": "فعال‌سازی دسترسی از شبکهٔ وای‌فای محلی",
+    "ar": "السماح بالوصول عبر شبكة WiFi المحلية"
+  },
+  "cloudSync.settingsHint": {
+    "en": "Configure Supabase, Google Drive and automatic local backups",
+    "es": "Configura Supabase, Google Drive y las copias de seguridad locales automáticas",
+    "fa": "تنظیم Supabase، ‏Google Drive و پشتیبان‌گیری خودکار محلی",
+    "ar": "إعداد Supabase وGoogle Drive والنسخ الاحتياطي المحلي التلقائي"
+  },
+  "cloudSync.wifiHint": {
+    "en": "Use NextReader on trusted devices over your local network",
+    "es": "Usa NextReader en dispositivos de confianza a través de tu red local",
+    "fa": "از NextReader در دستگاه‌های مورداعتماد در شبکهٔ محلی خود استفاده کنید",
+    "ar": "استخدم NextReader على أجهزة موثوقة عبر شبكتك المحلية"
+  },
+  "cloudSync.lanHint": {
+    "en": "Set up server and device certificates using docs/web-server.md. Run the command on your computer to start sharing. Stop the server to end access.",
+    "es": "Configura los certificados del servidor y los dispositivos según docs/web-server.md. Ejecuta el comando en el equipo para compartir. Detén el servidor para finalizar el acceso.",
+    "fa": "گواهی‌های سرور و دستگاه را طبق docs/web-server.md تنظیم کنید. برای اشتراک‌گذاری، فرمان را در رایانه اجرا کنید. برای قطع دسترسی، سرور را متوقف کنید.",
+    "ar": "أعدّ شهادات الخادم والأجهزة وفقًا لملف docs/web-server.md. شغّل الأمر على حاسوبك لبدء المشاركة. أوقف الخادم لإنهاء الوصول."
+  },
+  "cloudSync.port": {
+    "en": "Server port",
+    "es": "Puerto del servidor",
+    "fa": "درگاه سرور",
+    "ar": "منفذ الخادم"
+  },
+  "cloudSync.savePort": {
+    "en": "Save port",
+    "es": "Guardar puerto",
+    "fa": "ذخیرهٔ درگاه",
+    "ar": "حفظ المنفذ"
+  },
+  "cloudSync.portRange": {
+    "en": "Choose a port between 1024 and 65535.",
+    "es": "Elige un puerto entre 1024 y 65535.",
+    "fa": "درگاهی بین ۱۰۲۴ تا ۶۵۵۳۵ انتخاب کنید.",
+    "ar": "اختر منفذًا بين ١٠٢٤ و٦٥٥٣٥."
+  },
+  "cloudSync.copyCommand": {
+    "en": "Copy LAN command (0.0.0.0:{0})",
+    "es": "Copiar comando de red local (0.0.0.0:{0})",
+    "fa": "کپی فرمان شبکهٔ محلی (0.0.0.0:{0})",
+    "ar": "نسخ أمر الشبكة المحلية (0.0.0.0:{0})"
+  },
+  "cloudSync.configured": {
+    "en": "Your Supabase project is configured.",
+    "es": "Tu proyecto de Supabase está configurado.",
+    "fa": "پروژهٔ Supabase شما پیکربندی شده است.",
+    "ar": "تم إعداد مشروع Supabase."
+  },
+  "cloudSync.projectHint": {
+    "en": "Connect your Supabase project to sync across devices.",
+    "es": "Conecta tu proyecto de Supabase para sincronizar entre dispositivos.",
+    "fa": "برای همگام‌سازی بین دستگاه‌ها، پروژهٔ Supabase خود را متصل کنید.",
+    "ar": "اربط مشروع Supabase للمزامنة بين الأجهزة."
+  },
+  "cloudSync.projectUrl": {
+    "en": "Supabase project URL",
+    "es": "URL del proyecto de Supabase",
+    "fa": "نشانی پروژهٔ Supabase",
+    "ar": "رابط مشروع Supabase"
+  },
+  "cloudSync.anonKey": {
+    "en": "Supabase anon key",
+    "es": "Clave anónima de Supabase",
+    "fa": "کلید ناشناس Supabase",
+    "ar": "مفتاح Supabase المجهول"
+  },
+  "cloudSync.showKey": {
+    "en": "Show key",
+    "es": "Mostrar clave",
+    "fa": "نمایش کلید",
+    "ar": "عرض المفتاح"
+  },
+  "cloudSync.hideKey": {
+    "en": "Hide key",
+    "es": "Ocultar clave",
+    "fa": "پنهان کردن کلید",
+    "ar": "إخفاء المفتاح"
+  },
+  "cloudSync.saveProject": {
+    "en": "Save Supabase",
+    "es": "Guardar Supabase",
+    "fa": "ذخیرهٔ Supabase",
+    "ar": "حفظ Supabase"
+  },
+  "cloudSync.importConfig": {
+    "en": "Import config",
+    "es": "Importar configuración",
+    "fa": "درون‌ریزی پیکربندی",
+    "ar": "استيراد الإعدادات"
+  },
+  "cloudSync.exportConfig": {
+    "en": "Export JSON",
+    "es": "Exportar JSON",
+    "fa": "برون‌بری JSON",
+    "ar": "تصدير JSON"
+  },
+  "cloudSync.copyConfig": {
+    "en": "Copy the project URLs and public keys to the clipboard?",
+    "es": "¿Copiar las URL y las claves públicas al portapapeles?",
+    "fa": "نشانی پروژه‌ها و کلیدهای عمومی در کلیپ‌بورد کپی شوند؟",
+    "ar": "هل تريد نسخ روابط المشاريع والمفاتيح العامة إلى الحافظة؟"
+  },
+  "cloudSync.importHint": {
+    "en": "Paste IReader JSON or properties for a single project or multiple projects.",
+    "es": "Pega la configuración JSON o las propiedades de IReader para uno o varios proyectos.",
+    "fa": "پیکربندی JSON یا مشخصات یک یا چند پروژهٔ IReader را بچسبانید.",
+    "ar": "ألصق إعدادات IReader بصيغة JSON أو خصائص مشروع واحد أو عدة مشاريع."
+  },
+  "cloudSync.configInput": {
+    "en": "JSON or properties",
+    "es": "JSON o propiedades",
+    "fa": "JSON یا مشخصات",
+    "ar": "JSON أو الخصائص"
+  },
+  "cloudSync.configError": {
+    "en": "Check the Supabase project URL and public key.",
+    "es": "Comprueba la URL del proyecto de Supabase y la clave pública.",
+    "fa": "نشانی پروژهٔ Supabase و کلید عمومی را بررسی کنید.",
+    "ar": "تحقق من رابط مشروع Supabase والمفتاح العام."
+  },
+  "cloudSync.clearProject": {
+    "en": "Clear all saved Supabase projects on this device?",
+    "es": "¿Borrar todos los proyectos de Supabase guardados en este dispositivo?",
+    "fa": "همهٔ پروژه‌های Supabase ذخیره‌شده در این دستگاه پاک شوند؟",
+    "ar": "هل تريد مسح جميع مشاريع Supabase المحفوظة على هذا الجهاز؟"
+  },
+  "cloudSync.settingsSaved": {
+    "en": "Settings saved.",
+    "es": "Se guardó la configuración.",
+    "fa": "تنظیمات ذخیره شد.",
+    "ar": "تم حفظ الإعدادات."
+  },
+  "cloudSync.localTitle": {
+    "en": "Automatic Local Backup",
+    "es": "Copia local automática",
+    "fa": "پشتیبان‌گیری خودکار محلی",
+    "ar": "النسخ الاحتياطي المحلي التلقائي"
+  },
+  "cloudSync.schedule": {
+    "en": "Scheduled local backups",
+    "es": "Copias locales programadas",
+    "fa": "پشتیبان‌گیری محلی زمان‌بندی‌شده",
+    "ar": "نسخ محلية مجدولة"
+  },
+  "cloudSync.scheduleHint": {
+    "en": "Keep recent .nrb backups of your library.",
+    "es": "Conserva copias .nrb recientes de tu biblioteca.",
+    "fa": "نسخه‌های پشتیبان اخیر کتابخانه را با پسوند ‎.nrb نگه دارید.",
+    "ar": "احتفظ بنسخ ‎.nrb حديثة من المكتبة."
+  },
+  "cloudSync.threeDays": {
+    "en": "Every 3 days",
+    "es": "Cada 3 días",
+    "fa": "هر ۳ روز",
+    "ar": "كل ٣ أيام"
+  },
+  "cloudSync.covers": {
+    "en": "Include book covers",
+    "es": "Incluir portadas",
+    "fa": "شامل جلد کتاب‌ها",
+    "ar": "تضمين أغلفة الكتب"
+  },
+  "cloudSync.queueTitle": {
+    "en": "Remote Sync Queue & Conflicts",
+    "es": "Cola de sincronización y conflictos",
+    "fa": "صف همگام‌سازی و تداخل‌ها",
+    "ar": "قائمة المزامنة والتعارضات"
+  },
+  "cloudSync.policy": {
+    "en": "Conflict resolution policy",
+    "es": "Resolución de conflictos",
+    "fa": "شیوهٔ رفع تداخل",
+    "ar": "سياسة حل التعارضات"
+  },
+  "cloudSync.local": {
+    "en": "Keep local",
+    "es": "Conservar local",
+    "fa": "نگه‌داشتن نسخهٔ محلی",
+    "ar": "الاحتفاظ بالنسخة المحلية"
+  },
+  "cloudSync.remoteChoice": {
+    "en": "Keep remote",
+    "es": "Conservar remota",
+    "fa": "نگه‌داشتن نسخهٔ سرور",
+    "ar": "الاحتفاظ بنسخة الخادم"
+  },
+  "cloudSync.latest": {
+    "en": "Merge latest",
+    "es": "Combinar las más recientes",
+    "fa": "ادغام جدیدترین‌ها",
+    "ar": "دمج الأحدث"
+  },
+  "cloudSync.queueTotals": {
+    "en": "{0} queued · Conflicts {1}",
+    "es": "En cola {0} · Conflictos {1}",
+    "fa": "در صف {0} · تداخل‌ها {1}",
+    "ar": "في الانتظار {0} · التعارضات {1}"
+  },
+  "cloudSync.enqueue": {
+    "en": "Queue snapshot",
+    "es": "Añadir a la cola",
+    "fa": "افزودن به صف",
+    "ar": "إضافة إلى قائمة الانتظار"
+  },
+  "cloudSync.enqueueHint": {
+    "en": "Queue saved reading positions on this device. Choose Sync Now to send them.",
+    "es": "Añade a la cola las posiciones de lectura de este dispositivo. Pulsa Sincronizar para enviarlas.",
+    "fa": "موقعیت‌های مطالعه روی این دستگاه به صف می‌روند. برای ارسال، همگام‌سازی را بزنید.",
+    "ar": "أضف مواضع القراءة المحفوظة على هذا الجهاز إلى القائمة. اختر المزامنة الآن لإرسالها."
+  },
+  "cloudSync.syncLibrary": {
+    "en": "Sync library",
+    "es": "Sincronizar biblioteca",
+    "fa": "همگام‌سازی کتابخانه",
+    "ar": "مزامنة المكتبة"
+  },
+  "cloudSync.queueConsent": {
+    "en": "Sync reading positions with {0}? This sends book and chapter identifiers, positions and reading times. Incoming changes may update your progress.",
+    "es": "¿Sincronizar las posiciones de lectura con {0}? Se enviarán identificadores de libros y capítulos, posiciones y horas de lectura. Los cambios recibidos pueden actualizar tu progreso.",
+    "fa": "موقعیت‌های مطالعه با {0} همگام شوند؟ شناسهٔ کتاب و فصل، موقعیت و زمان مطالعه ارسال می‌شوند. تغییرات دریافتی ممکن است پیشرفت شما را به‌روز کنند.",
+    "ar": "هل تريد مزامنة مواضع القراءة مع {0}؟ ستُرسل معرّفات الكتب والفصول والمواضع وأوقات القراءة. قد تغيّر البيانات الواردة تقدمك."
+  },
+  "cloudSync.libraryConsent": {
+    "en": "Send your library to {0}? This includes book identifiers, titles, authors, favorites, last read times and local NextReader links. Chapter text and covers stay on this device.",
+    "es": "¿Enviar tu biblioteca a {0}? Se incluyen identificadores, títulos, autores, favoritos, horas de lectura y enlaces locales de NextReader. Los textos y las portadas se quedan en el dispositivo.",
+    "fa": "کتابخانه به {0} ارسال شود؟ شناسه، عنوان، نویسنده، علاقه‌مندی‌ها، زمان آخرین مطالعه و پیوندهای محلی NextReader ارسال می‌شوند. متن فصل‌ها و جلدها روی دستگاه می‌مانند.",
+    "ar": "هل تريد إرسال المكتبة إلى {0}؟ يشمل ذلك معرّفات الكتب والعناوين والمؤلفين والمفضلة وآخر أوقات القراءة وروابط NextReader المحلية. ستبقى نصوص الفصول والأغلفة على الجهاز."
+  },
+  "cloudSync.manifest": {
+    "en": "Also send a versioned list of book identifiers",
+    "es": "Enviar también una lista de identificadores de libros con versión",
+    "fa": "فهرست نسخه‌دار شناسه‌های کتاب‌ها هم ارسال شود",
+    "ar": "إرسال قائمة بمعرّفات الكتب ورقم الإصدار أيضًا"
+  },
+  "cloudSync.position": {
+    "en": "Chapter {0} · {1}%",
+    "es": "Capítulo {0} · {1} %",
+    "fa": "فصل {0} · {1}٪",
+    "ar": "الفصل {0} · {1}٪"
+  },
+  "cloudSync.summary": {
+    "en": "Sent {0} · Received {1} · Failed {2}",
+    "es": "Enviados {0} · Recibidos {1} · Fallidos {2}",
+    "fa": "ارسالی {0} · دریافتی {1} · ناموفق {2}",
+    "ar": "المرسلة {0} · المستلمة {1} · المتعثرة {2}"
+  },
+  "cloudSync.librarySummary": {
+    "en": "Books sent {0} · Failed {1}",
+    "es": "Libros enviados {0} · Fallidos {1}",
+    "fa": "کتاب‌های ارسالی {0} · ناموفق {1}",
+    "ar": "الكتب المرسلة {0} · المتعثرة {1}"
+  },
+  "cloudSync.lastSync": {
+    "en": "Last sync {0}",
+    "es": "Última sincronización {0}",
+    "fa": "آخرین همگام‌سازی {0}",
+    "ar": "آخر مزامنة {0}"
+  },
+  "cloudSync.attempts": {
+    "en": "Attempts {0} · {1}",
+    "es": "Intentos {0} · {1}",
+    "fa": "تلاش‌ها {0} · {1}",
+    "ar": "المحاولات {0} · {1}"
+  },
+  "cloudSync.snapshot": {
+    "en": "Library snapshot",
+    "es": "Instantánea de la biblioteca",
+    "fa": "نسخهٔ کتابخانه",
+    "ar": "لقطة المكتبة"
+  },
+  "cloudSync.snapshotCount": {
+    "en": "Books in snapshot {0}",
+    "es": "Libros en la instantánea {0}",
+    "fa": "کتاب‌های نسخهٔ کتابخانه {0}",
+    "ar": "الكتب في اللقطة {0}"
+  },
+  "cloudSync.legacyBook": {
+    "en": "Saved reading progress",
+    "es": "Progreso de lectura guardado",
+    "fa": "پیشرفت ذخیره‌شدهٔ مطالعه",
+    "ar": "تقدم القراءة المحفوظ"
+  },
+  "cloudSync.legacyConflict": {
+    "en": "This older record has no reading position. Your choice only dismisses the conflict.",
+    "es": "Este registro antiguo no contiene la posición de lectura. Tu elección solo descarta el conflicto.",
+    "fa": "این رکورد قدیمی موقعیت مطالعه ندارد. انتخاب شما فقط تداخل را حذف می‌کند.",
+    "ar": "لا يتضمن هذا السجل القديم موضع قراءة. اختيارك يزيل التعارض فقط."
+  },
+  "cloudSync.localPosition": {
+    "en": "On this device · {0}",
+    "es": "En este dispositivo · {0}",
+    "fa": "روی این دستگاه · {0}",
+    "ar": "على هذا الجهاز · {0}"
+  },
+  "cloudSync.remotePosition": {
+    "en": "On the server · {0}",
+    "es": "En el servidor · {0}",
+    "fa": "روی سرور · {0}",
+    "ar": "على الخادم · {0}"
+  },
+  "cloudSync.localChosen": {
+    "en": "Local version kept.",
+    "es": "Se conservó la versión local.",
+    "fa": "نسخهٔ محلی نگه داشته شد.",
+    "ar": "تم الاحتفاظ بالنسخة المحلية."
+  },
+  "cloudSync.remoteChosen": {
+    "en": "Remote version kept.",
+    "es": "Se conservó la versión remota.",
+    "fa": "نسخهٔ سرور نگه داشته شد.",
+    "ar": "تم الاحتفاظ بنسخة الخادم."
+  },
+  "cloudSync.conflictNote": {
+    "en": "Keeping local queues this position for the next sync. Keeping remote updates your position now.",
+    "es": "Conservar la local pone la posición en cola. Conservar la remota la actualiza ahora.",
+    "fa": "گزینهٔ محلی، موقعیت را برای همگام‌سازی بعدی به صف می‌افزاید. گزینهٔ سرور آن را اکنون به‌روز می‌کند.",
+    "ar": "الاحتفاظ بالموضع المحلي يضيفه إلى قائمة المزامنة التالية. اختيار موضع الخادم يحدّث موضعك الآن."
+  },
+  "cloudSync.driveTitle": {
+    "en": "Cloud OAuth (Google Drive & Trackers)",
+    "es": "OAuth en la nube (Google Drive y seguimiento)",
+    "fa": "اتصال OAuth به Google Drive و سرویس‌های پیگیری",
+    "ar": "اتصال OAuth بخدمات Google Drive والتتبّع"
+  },
+  "cloudSync.driveHint": {
+    "en": "Use your Google desktop OAuth client ID to connect the private app folder in Drive.",
+    "es": "Usa el ID de cliente OAuth de escritorio de Google para conectar la carpeta privada de la aplicación en Drive.",
+    "fa": "برای اتصال به پوشهٔ خصوصی برنامه در Drive از شناسهٔ کارخواه OAuth دسکتاپ Google استفاده کنید.",
+    "ar": "استخدم معرّف عميل OAuth لسطح المكتب من Google لربط مجلد التطبيق الخاص في Drive."
+  },
+  "cloudSync.tokenHint": {
+    "en": "Connect with a Google Drive access token for the private app folder.",
+    "es": "Conecta con un token de acceso a la carpeta privada de la aplicación en Google Drive.",
+    "fa": "با توکن دسترسی به پوشهٔ خصوصی برنامه در Google Drive متصل شوید.",
+    "ar": "اربط مجلد التطبيق الخاص في Google Drive برمز وصول."
+  },
+  "cloudSync.driveConnected": {
+    "en": "Google Drive connected",
+    "es": "Google Drive conectado",
+    "fa": "اتصال به Google Drive برقرار شد",
+    "ar": "تم الاتصال بـ Google Drive"
+  },
+  "cloudSync.clientId": {
+    "en": "Google OAuth client ID",
+    "es": "ID de cliente OAuth de Google",
+    "fa": "شناسهٔ کارخواه OAuth گوگل",
+    "ar": "معرّف عميل Google OAuth"
+  },
+  "cloudSync.saveClient": {
+    "en": "Save client ID",
+    "es": "Guardar ID de cliente",
+    "fa": "ذخیرهٔ شناسهٔ کارخواه",
+    "ar": "حفظ معرّف العميل"
+  },
+  "cloudSync.start": {
+    "en": "Sign in with Google",
+    "es": "Iniciar sesión con Google",
+    "fa": "ورود با گوگل",
+    "ar": "تسجيل الدخول باستخدام Google"
+  },
+  "cloudSync.reply": {
+    "en": "Return to NextReader to finish connecting your account.",
+    "es": "Vuelve a NextReader para terminar de conectar tu cuenta.",
+    "fa": "برای تکمیل اتصال حساب به NextReader برگردید.",
+    "ar": "عُد إلى NextReader لإكمال ربط حسابك."
+  },
+  "cloudSync.finish": {
+    "en": "Finish connecting",
+    "es": "Completar conexión",
+    "fa": "تکمیل اتصال",
+    "ar": "إكمال الربط"
+  },
+  "cloudSync.finishHint": {
+    "en": "Finish signing in on this computer, then continue. If the browser did not return, paste the full callback URL or authorization code.",
+    "es": "Termina de iniciar sesión en este equipo y continúa. Si el navegador no volvió, pega la URL de retorno completa o el código de autorización.",
+    "fa": "پس از ورود روی این رایانه ادامه دهید. اگر مرورگر بازنگشت، نشانی کامل بازگشت یا کد مجوز را بچسبانید.",
+    "ar": "أكمل تسجيل الدخول على هذا الحاسوب ثم تابع. إن لم يعد المتصفح، ألصق رابط العودة الكامل أو رمز التفويض."
+  },
+  "cloudSync.copyUrl": {
+    "en": "Copy sign-in link",
+    "es": "Copiar enlace de acceso",
+    "fa": "کپی پیوند ورود",
+    "ar": "نسخ رابط تسجيل الدخول"
+  },
+  "cloudSync.browserFailed": {
+    "en": "Could not open the browser. Copy the sign-in link and open it on this computer.",
+    "es": "No se pudo abrir el navegador. Copia el enlace de acceso y ábrelo en este equipo.",
+    "fa": "مرورگر باز نشد. پیوند ورود را کپی و روی این رایانه باز کنید.",
+    "ar": "تعذّر فتح المتصفح. انسخ رابط تسجيل الدخول وافتحه على هذا الحاسوب."
+  },
+  "cloudSync.callback": {
+    "en": "Callback URL or code (optional)",
+    "es": "URL de retorno o código (opcional)",
+    "fa": "نشانی بازگشت یا کد (اختیاری)",
+    "ar": "رابط العودة أو الرمز (اختياري)"
+  },
+  "cloudSync.secret": {
+    "en": "Client secret (optional)",
+    "es": "Secreto de cliente (opcional)",
+    "fa": "کلید محرمانهٔ کارخواه (اختیاری)",
+    "ar": "سرّ العميل (اختياري)"
+  },
+  "cloudSync.useToken": {
+    "en": "Use an access token",
+    "es": "Usar un token de acceso",
+    "fa": "استفاده از توکن دسترسی",
+    "ar": "استخدام رمز وصول"
+  },
+  "cloudSync.accessToken": {
+    "en": "Access token",
+    "es": "Token de acceso",
+    "fa": "توکن دسترسی",
+    "ar": "رمز الوصول"
+  },
+  "cloudSync.refreshInput": {
+    "en": "Refresh token (optional)",
+    "es": "Token de actualización (opcional)",
+    "fa": "توکن نوسازی (اختیاری)",
+    "ar": "رمز التجديد (اختياري)"
+  },
+  "cloudSync.refreshToken": {
+    "en": "Refresh token",
+    "es": "Renovar token",
+    "fa": "نوسازی توکن",
+    "ar": "تجديد الرمز"
+  },
+  "cloudSync.forgetDrive": {
+    "en": "Disconnect Google Drive and remove the saved credentials from this device?",
+    "es": "¿Desconectar Google Drive y quitar las credenciales de este dispositivo?",
+    "fa": "اتصال به Google Drive قطع و اطلاعات ورود از این دستگاه حذف شود؟",
+    "ar": "هل تريد قطع اتصال Google Drive وإزالة بيانات الدخول المحفوظة على هذا الجهاز؟"
+  },
+  "cloudSync.tracker": {
+    "en": "Tracker OAuth",
+    "es": "OAuth de seguimiento",
+    "fa": "اتصال OAuth سرویس‌های پیگیری",
+    "ar": "تفويض خدمات التتبّع"
+  },
+  "cloudSync.backups": {
+    "en": "Google Drive backups (.nrb)",
+    "es": "Copias de Google Drive (.nrb)",
+    "fa": "نسخه‌های پشتیبان Google Drive ‏(.nrb)",
+    "ar": "نُسخ Google Drive الاحتياطية ‎(.nrb)"
+  },
+  "cloudSync.uploadBackup": {
+    "en": "Upload .nrb backup",
+    "es": "Subir copia .nrb",
+    "fa": "بارگذاری پشتیبان ‎.nrb",
+    "ar": "رفع نسخة ‎.nrb"
+  },
+  "cloudSync.upload": {
+    "en": "Upload",
+    "es": "Subir",
+    "fa": "بارگذاری",
+    "ar": "رفع"
+  },
+  "cloudSync.uploadConsent": {
+    "en": "Upload a library backup to Google Drive? It may contain offline chapters, notes, reading history and personal settings.",
+    "es": "¿Subir una copia a Google Drive? Puede incluir capítulos sin conexión, notas, historial de lectura y ajustes personales.",
+    "fa": "نسخهٔ پشتیبان کتابخانه به Google Drive ارسال شود؟ ممکن است شامل فصل‌های آفلاین، یادداشت‌ها، تاریخچهٔ مطالعه و تنظیمات شخصی باشد.",
+    "ar": "هل تريد رفع نسخة من المكتبة إلى Google Drive؟ قد تحتوي على فصول محفوظة وملاحظات وسجل القراءة وإعدادات شخصية."
+  },
+  "cloudSync.uploaded": {
+    "en": "Uploaded {0} to Google Drive.",
+    "es": "Se subió {0} a Google Drive.",
+    "fa": "‏{0} در Google Drive بارگذاری شد.",
+    "ar": "رُفع {0} إلى Google Drive."
+  },
+  "cloudSync.list": {
+    "en": "List Drive backups",
+    "es": "Ver copias en Drive",
+    "fa": "نمایش پشتیبان‌های Drive",
+    "ar": "عرض نُسخ Drive"
+  },
+  "cloudSync.noBackups": {
+    "en": "No .nrb backups found in Google Drive.",
+    "es": "No hay copias .nrb en Google Drive.",
+    "fa": "پشتیبان ‎.nrb در Google Drive پیدا نشد.",
+    "ar": "لا توجد نُسخ ‎.nrb في Google Drive."
+  },
+  "cloudSync.deleteBackup": {
+    "en": "Delete {0} from Google Drive?",
+    "es": "¿Eliminar {0} de Google Drive?",
+    "fa": "‏{0} از Google Drive حذف شود؟",
+    "ar": "هل تريد حذف {0} من Google Drive؟"
+  },
+  "cloudSync.transfer": {
+    "en": "Bytes transferred {0}",
+    "es": "Bytes transferidos {0}",
+    "fa": "بایت‌های منتقل‌شده {0}",
+    "ar": "البايتات المنقولة {0}"
+  },
+  "cloudSync.transferOf": {
+    "en": "Transferred {0} of {1} bytes",
+    "es": "Se transfirieron {0} de {1} bytes",
+    "fa": "‏{0} از {1} بایت منتقل شد",
+    "ar": "نُقل {0} من {1} بايت"
+  },
+  "cloudSync.devices": {
+    "en": "Trusted Devices",
+    "es": "Dispositivos de confianza",
+    "fa": "دستگاه‌های مورد اعتماد",
+    "ar": "الأجهزة الموثوقة"
+  },
+  "cloudSync.thisDevice": {
+    "en": "This device",
+    "es": "Este dispositivo",
+    "fa": "این دستگاه",
+    "ar": "هذا الجهاز"
+  },
+  "cloudSync.currentName": {
+    "en": "{0} (this device)",
+    "es": "{0} (este dispositivo)",
+    "fa": "‏{0} (این دستگاه)",
+    "ar": "‏{0} (هذا الجهاز)"
+  },
+  "cloudSync.companion": {
+    "en": "Companion",
+    "es": "Dispositivo asociado",
+    "fa": "دستگاه همراه",
+    "ar": "جهاز مرافق"
+  },
+  "cloudSync.trusted": {
+    "en": "{0} · #{1} · Trusted",
+    "es": "{0} · #{1} · De confianza",
+    "fa": "‏{0} · #{1} · مورد اعتماد",
+    "ar": "‏{0} · #{1} · موثوق"
+  },
+  "cloudSync.revoked": {
+    "en": "{0} · #{1} · Revoked",
+    "es": "{0} · #{1} · Revocado",
+    "fa": "‏{0} · #{1} · لغوشده",
+    "ar": "‏{0} · #{1} · أُلغي التفويض"
+  },
+  "cloudSync.addDevice": {
+    "en": "Register companion device",
+    "es": "Registrar dispositivo asociado",
+    "fa": "ثبت دستگاه همراه",
+    "ar": "تسجيل جهاز مرافق"
+  },
+  "cloudSync.deviceName": {
+    "en": "Device name",
+    "es": "Nombre del dispositivo",
+    "fa": "نام دستگاه",
+    "ar": "اسم الجهاز"
+  },
+  "cloudSync.platform": {
+    "en": "Platform",
+    "es": "Plataforma",
+    "fa": "پلتفرم",
+    "ar": "النظام"
+  },
+  "cloudSync.rename": {
+    "en": "Rename device",
+    "es": "Cambiar nombre del dispositivo",
+    "fa": "تغییر نام دستگاه",
+    "ar": "إعادة تسمية الجهاز"
+  },
+  "cloudSync.revoke": {
+    "en": "Revoke trust for {0} on this device?",
+    "es": "¿Retirar la confianza de {0} en este dispositivo?",
+    "fa": "اعتماد به {0} روی این دستگاه لغو شود؟",
+    "ar": "هل تريد إلغاء الثقة في {0} على هذا الجهاز؟"
+  },
+  "cloudSync.invalid": {
+    "en": "Check the values and try again.",
+    "es": "Comprueba los datos e inténtalo de nuevo.",
+    "fa": "مقادیر را بررسی و دوباره تلاش کنید.",
+    "ar": "تحقّق من القيم وأعِد المحاولة."
+  },
+  "cloudSync.empty": {
+    "en": "Read an offline chapter to save a position before queuing a snapshot.",
+    "es": "Lee un capítulo sin conexión para guardar una posición antes de añadirla a la cola.",
+    "fa": "پیش از افزودن به صف، یک فصل آفلاین بخوانید تا موقعیت مطالعه ذخیره شود.",
+    "ar": "اقرأ فصلًا محفوظًا لتسجيل موضع القراءة قبل إضافته إلى قائمة الانتظار."
+  },
+  "cloudSync.limit": {
+    "en": "The request exceeds the supported size. Try a smaller selection.",
+    "es": "La solicitud supera el tamaño permitido. Prueba con una selección menor.",
+    "fa": "درخواست بیش از حد بزرگ است. انتخاب کوچک‌تری را امتحان کنید.",
+    "ar": "يتجاوز الطلب الحجم المسموح. اختر حجمًا أصغر."
+  },
+  "cloudSync.stale": {
+    "en": "Sync data changed elsewhere. Review the latest values and try again.",
+    "es": "Los datos cambiaron en otro lugar. Revisa los valores actuales e inténtalo de nuevo.",
+    "fa": "داده‌های همگام‌سازی جای دیگری تغییر کردند. مقادیر جدید را بررسی و دوباره تلاش کنید.",
+    "ar": "تغيّرت البيانات في مكان آخر. راجع أحدث القيم وأعِد المحاولة."
+  },
+  "cloudSync.storage": {
+    "en": "Could not access local sync data. Check your storage and try again.",
+    "es": "No se pudo acceder a los datos locales. Comprueba el almacenamiento y vuelve a intentarlo.",
+    "fa": "دسترسی به داده‌های محلی ممکن نشد. فضای ذخیره‌سازی را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر الوصول إلى بيانات المزامنة المحلية. تحقّق من التخزين وأعِد المحاولة."
+  },
+  "cloudSync.account": {
+    "en": "Sign out and sign in again to connect to the selected Supabase project.",
+    "es": "Cierra sesión y vuelve a entrar para conectar con el proyecto de Supabase seleccionado.",
+    "fa": "برای اتصال به پروژهٔ انتخاب‌شدهٔ Supabase، خارج شوید و دوباره وارد شوید.",
+    "ar": "سجّل الخروج ثم الدخول مجددًا للاتصال بمشروع Supabase المحدد."
+  },
+  "cloudSync.network": {
+    "en": "Check the connection and try again.",
+    "es": "Comprueba la conexión e inténtalo de nuevo.",
+    "fa": "اتصال را بررسی و دوباره تلاش کنید.",
+    "ar": "تحقّق من الاتصال وأعِد المحاولة."
+  },
+  "cloudSync.rejected": {
+    "en": "The server rejected the request. Check your account permissions.",
+    "es": "El servidor rechazó la solicitud. Comprueba los permisos de tu cuenta.",
+    "fa": "سرور درخواست را رد کرد. مجوزهای حساب خود را بررسی کنید.",
+    "ar": "رفض الخادم الطلب. تحقّق من أذونات حسابك."
+  },
+  "cloudSync.remote": {
+    "en": "The server returned an unexpected response.",
+    "es": "El servidor devolvió una respuesta inesperada.",
+    "fa": "پاسخ سرور غیرمنتظره بود.",
+    "ar": "أرسل الخادم ردًا غير متوقع."
+  },
+  "cloudSync.device": {
+    "en": "Check the device name and platform.",
+    "es": "Revisa el nombre y la plataforma del dispositivo.",
+    "fa": "نام و پلتفرم دستگاه را بررسی کنید.",
+    "ar": "تحقّق من اسم الجهاز ونظامه."
+  },
+  "cloudSync.currentDevice": {
+    "en": "You cannot revoke this device.",
+    "es": "No puedes revocar este dispositivo.",
+    "fa": "نمی‌توانید اعتماد به این دستگاه را لغو کنید.",
+    "ar": "لا يمكنك إلغاء الثقة في هذا الجهاز."
+  },
+  "cloudSync.busy": {
+    "en": "A sync operation is in progress. Try again shortly.",
+    "es": "Hay una sincronización en curso. Inténtalo de nuevo en un momento.",
+    "fa": "همگام‌سازی در جریان است. کمی بعد دوباره تلاش کنید.",
+    "ar": "المزامنة جارية. أعِد المحاولة بعد قليل."
+  },
+  "cloudSync.authorization": {
+    "en": "Connect Google Drive again to authorize access.",
+    "es": "Vuelve a conectar Google Drive para autorizar el acceso.",
+    "fa": "برای صدور مجوز دسترسی، دوباره به Google Drive متصل شوید.",
+    "ar": "أعِد ربط Google Drive للسماح بالوصول."
+  },
+  "cloudSync.expired": {
+    "en": "Sign-in expired. Start again.",
+    "es": "La sesión de acceso caducó. Vuelve a empezar.",
+    "fa": "مهلت ورود به پایان رسید. دوباره آغاز کنید.",
+    "ar": "انتهت مهلة تسجيل الدخول. ابدأ من جديد."
+  },
+  "cloudSync.denied": {
+    "en": "Google Drive access was denied.",
+    "es": "Se denegó el acceso a Google Drive.",
+    "fa": "دسترسی به Google Drive رد شد.",
+    "ar": "رُفض الوصول إلى Google Drive."
+  },
+  "cloudSync.badCallback": {
+    "en": "Check the return URL or code for this sign-in attempt.",
+    "es": "Comprueba la URL de retorno o el código de este inicio de sesión.",
+    "fa": "نشانی بازگشت یا کد این تلاش برای ورود را بررسی کنید.",
+    "ar": "تحقّق من رابط العودة أو رمز محاولة الدخول الحالية."
+  },
+  "cloudSync.pending": {
+    "en": "Complete sign-in in your browser, then try again.",
+    "es": "Termina de iniciar sesión en el navegador y vuelve a intentarlo.",
+    "fa": "ورود را در مرورگر کامل کنید و دوباره تلاش کنید.",
+    "ar": "أكمل تسجيل الدخول في المتصفح ثم أعِد المحاولة."
+  },
+  "cloudSync.unavailable": {
+    "en": "Google Drive is unavailable here. Check the app and server settings.",
+    "es": "Google Drive no está disponible. Revisa la configuración de la aplicación y del servidor.",
+    "fa": "Google Drive در دسترس نیست. تنظیمات برنامه و سرور را بررسی کنید.",
+    "ar": "يتعذّر استخدام Google Drive هنا. تحقّق من إعدادات التطبيق والخادم."
+  },
+  "cloudSync.chapterUnavailable": {
+    "en": "Download the matching chapter, then try again.",
+    "es": "Descarga el capítulo correspondiente y vuelve a intentarlo.",
+    "fa": "فصل مربوط را دانلود و دوباره تلاش کنید.",
+    "ar": "نزّل الفصل المطابق ثم أعِد المحاولة."
+  },
+  "cloudSync.preview": {
+    "en": "This preview is no longer valid. Download the backup again to review it.",
+    "es": "Esta vista previa ya no es válida. Descarga la copia de nuevo para revisarla.",
+    "fa": "پیش‌نمایش دیگر معتبر نیست. پشتیبان را برای بررسی دوباره دانلود کنید.",
+    "ar": "لم تعد المعاينة صالحة. نزّل النسخة مجددًا لمراجعتها."
+  },
+  "cloudSync.disconnectFirst": {
+    "en": "Disconnect Google Drive before changing the client ID.",
+    "es": "Desconecta Google Drive antes de cambiar el ID de cliente.",
+    "fa": "پیش از تغییر شناسهٔ کارخواه، اتصال به Google Drive را قطع کنید.",
+    "ar": "افصل Google Drive قبل تغيير معرّف العميل."
+  },
+  "cloudSync.requeue": {
+    "en": "These changes cannot be sent with this account. Queue a new snapshot to replace them with your current reading positions.",
+    "es": "No se pueden enviar estos cambios con esta cuenta. Añade una nueva instantánea a la cola para sustituirlos por tus posiciones de lectura actuales.",
+    "fa": "این تغییرات با این حساب قابل ارسال نیستند. نسخهٔ تازه‌ای به صف بیفزایید تا موقعیت‌های فعلی مطالعه جایگزین آن‌ها شوند.",
+    "ar": "يتعذّر إرسال هذه التغييرات باستخدام هذا الحساب. أضف لقطة جديدة إلى القائمة لاستبدالها بمواضع قراءتك الحالية."
+  },
+  "cloudSync.reset": {
+    "en": "Reset sync queue",
+    "es": "Restablecer la cola de sincronización",
+    "fa": "بازنشانی صف همگام‌سازی",
+    "ar": "إعادة ضبط قائمة المزامنة"
+  },
+  "cloudSync.resetConsent": {
+    "en": "Clear queued changes, conflicts and sync history on this device and restore the default conflict policy? Your books, trusted devices and sign-in will stay unchanged.",
+    "es": "¿Borrar los cambios en cola, los conflictos y el historial de sincronización de este dispositivo y restablecer la resolución de conflictos predeterminada? Se conservarán tus libros, dispositivos de confianza y sesión.",
+    "fa": "تغییرات در صف، تداخل‌ها و تاریخچهٔ همگام‌سازی این دستگاه پاک و شیوهٔ پیش‌فرض رفع تداخل بازیابی شود؟ کتاب‌ها، دستگاه‌های مورد اعتماد و وضعیت ورود شما تغییری نمی‌کنند.",
+    "ar": "هل تريد مسح التغييرات المنتظرة والتعارضات وسجل المزامنة على هذا الجهاز واستعادة السياسة الافتراضية لحل التعارضات؟ ستبقى كتبك وأجهزتك الموثوقة وجلسة الدخول دون تغيير."
+  },
+  "cloudSync.stamp": {
+    "en": "{0} · {1}",
+    "es": "{0} · {1}",
+    "fa": "{0} · {1}",
+    "ar": "{0} · {1}"
+  },
+  "cloudSync.unknown": {
+    "en": "Could not complete the operation. Try again.",
+    "es": "No se pudo completar la operación. Inténtalo de nuevo.",
+    "fa": "عملیات کامل نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر إكمال العملية. أعِد المحاولة."
+  }
+}

@@ -15,6 +15,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 - Collections, including empty collections, book memberships and category rules
 - Linked source IDs, book and chapter URLs, synopsis and any downloaded chapters
 - Pending chapter selections for linked books, restored in the paused state
+- Your explicitly chosen strategy for resolving sync conflicts
 - IReader source IDs, book and chapter keys, descriptions, saved URL references, original category names, chapter metadata and pending books without chapter records
 
 The exporter reads one committed SQLite snapshot. Reading or editing the library later leaves the backup unchanged. It omits account credentials, extension code, source installations, app settings and the database file. Stored URLs stay inert during import. A chapter missing its offline text remains unavailable. Cleared history stays cleared, even when a book has a saved resume position. Libraries upgraded from v1 or v2 keep the known visit for each book. Older chapters without an addition date stay out of recent additions.
@@ -52,6 +53,12 @@ Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an
 Restore finds categories by name, even if they have different internal IDs on another device. A rule retains its identity, enabled state and last edit time. A newer edit of the same rule in the same category wins. A tie or an ID collision with a different category leaves the local rule unchanged.
 
 The preview reports the number of rules in the file. Restoring rules does not run them. Use **Apply** in **Categories** to add matching books to their categories. Applying a rule again keeps existing memberships and adds only new matches.
+
+## Sync settings
+
+Version 12 adds one optional record for your conflict preference. Preview reports the incoming preference only if this library has no explicit choice. Restore keeps any existing choice. Older backups leave it unchanged.
+
+Accounts, tokens, pending sign-ins, trusted devices, sync queues, conflicts and remote activity stay on their original device. Restoring never contacts a provider or resumes pending work. See [Drive backup and restore](drive.md) for private file handling and approval.
 
 ## Pending downloads
 
@@ -104,8 +111,9 @@ The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte
 | 9 | Category rules |
 | 10 | Ordered reading rules, including book-specific rules |
 | 11 | Pending chapter selections for linked books |
+| 12 | Explicit sync conflict preference |
 
-A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards, category rules, reading rules and pending downloads, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
+A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards, category rules, reading rules, pending downloads and the optional conflict preference, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 

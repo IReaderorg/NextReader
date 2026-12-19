@@ -115,13 +115,17 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     return _SupabaseProject.auth;
   }
 
-  Future<SupabaseAuthSession?> _loadSession() async =>
-      _decodeSession(await cloudVault.read(supabaseCredentialKey));
+  Future<SupabaseAuthSession?> _loadSession(SyncConfig config) async =>
+      _decodeSession(await cloudVault.read(supabaseCredentialKey), config);
 
-  SupabaseAuthSession? _decodeSession(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
+  SupabaseAuthSession? _decodeSession(String? raw, SyncConfig config) {
+    if (raw == null || raw.trim().isEmpty || !config.hasSupabase) return null;
     try {
-      return SupabaseAuthSession.fromJson(jsonDecode(raw));
+      final session = SupabaseAuthSession.fromJson(jsonDecode(raw));
+      // A legacy or changed project needs a new sign-in. Never send its
+      // refresh token to the newly configured authentication endpoint.
+      final auth = _endpoint(config, _SupabaseProject.auth);
+      return session?.projectUrl == auth.url ? session : null;
     } catch (_) {
       return null;
     }
@@ -142,7 +146,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     if (!config.hasSupabase) return null;
     final raw = await cloudVault.read(supabaseCredentialKey);
     if (raw == null) return null;
-    final current = _decodeSession(raw);
+    final current = _decodeSession(raw, config);
     if (current == null) return null;
     if (!current.isExpiredAt(_nowMs())) return current;
     if (current.refreshToken.isEmpty) return null;
@@ -187,6 +191,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       } else if (response.statusCode >= 200 && response.statusCode < 300) {
         refreshed = _parseAuthSession(
           response.body,
+          projectUrl: auth.url,
           fallbackRefreshToken: current.refreshToken,
         );
         if (refreshed == null || refreshed.userId != current.userId) {
@@ -211,6 +216,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   SupabaseAuthSession? _parseAuthSession(
     String body, {
+    required String projectUrl,
     String fallbackRefreshToken = '',
   }) {
     final decoded = jsonDecode(body);
@@ -229,6 +235,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
         : (expiresIn is num ? _nowMs() + expiresIn.toInt() * 1000 : 0);
     final refreshToken = decoded['refresh_token'];
     return SupabaseAuthSession(
+      projectUrl: projectUrl,
       accessToken: accessToken,
       refreshToken: refreshToken is String && refreshToken.isNotEmpty
           ? refreshToken
@@ -617,7 +624,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     }
 
     try {
-      final session = await _loadSession();
+      final session = await _loadSession(config);
       final rows = await _select(
         config,
         'community_announcements',
@@ -691,7 +698,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
           statusCode: response.statusCode,
         );
       }
-      final parsed = _parseAuthSession(response.body);
+      final parsed = _parseAuthSession(response.body, projectUrl: auth.url);
       if (parsed == null) {
         throw const CommunityBackendException(
           'Sign-in succeeded but Supabase returned no active session.',
@@ -737,7 +744,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
           statusCode: response.statusCode,
         );
       }
-      return _parseAuthSession(response.body);
+      return _parseAuthSession(response.body, projectUrl: auth.url);
     });
 
     // If email confirmation is required, Supabase returns a user without a session.
@@ -764,7 +771,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   @override
   Future<void> signOut() async {
     final config = await syncConfigStore.load();
-    final session = await _loadSession();
+    final session = await _loadSession(config);
     _profileCache = null;
     await _saveSession(null);
     if (session == null || !config.hasSupabase) return;

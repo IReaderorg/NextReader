@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 
+import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
 import 'data/wasm_sources.dart';
@@ -16,7 +17,9 @@ import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
+import 'domain/cloud_sync.dart';
 import 'domain/downloads.dart';
+import 'domain/drive.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
@@ -68,6 +71,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
 
   @protected
+  CloudFailure dco_decode_box_autoadd_cloud_failure(dynamic raw);
+
+  @protected
+  CloudReport dco_decode_box_autoadd_cloud_report(dynamic raw);
+
+  @protected
   DownloadChallenge dco_decode_box_autoadd_download_challenge(dynamic raw);
 
   @protected
@@ -77,7 +86,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DownloadQueue dco_decode_box_autoadd_download_queue(dynamic raw);
 
   @protected
+  DriveProgress dco_decode_box_autoadd_drive_progress(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
@@ -152,6 +167,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
+  CloudChoice dco_decode_cloud_choice(dynamic raw);
+
+  @protected
+  CloudConflict dco_decode_cloud_conflict(dynamic raw);
+
+  @protected
+  CloudDevice dco_decode_cloud_device(dynamic raw);
+
+  @protected
+  CloudDrive dco_decode_cloud_drive(dynamic raw);
+
+  @protected
+  CloudEntity dco_decode_cloud_entity(dynamic raw);
+
+  @protected
+  CloudFailure dco_decode_cloud_failure(dynamic raw);
+
+  @protected
+  CloudMutation dco_decode_cloud_mutation(dynamic raw);
+
+  @protected
+  CloudOperation dco_decode_cloud_operation(dynamic raw);
+
+  @protected
+  CloudReport dco_decode_cloud_report(dynamic raw);
+
+  @protected
+  CloudStrategy dco_decode_cloud_strategy(dynamic raw);
+
+  @protected
+  CloudSyncState dco_decode_cloud_sync_state(dynamic raw);
+
+  @protected
   DownloadAction dco_decode_download_action(dynamic raw);
 
   @protected
@@ -168,6 +216,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DownloadState dco_decode_download_state(dynamic raw);
+
+  @protected
+  DriveAuthorization dco_decode_drive_authorization(dynamic raw);
+
+  @protected
+  DriveFile dco_decode_drive_file(dynamic raw);
+
+  @protected
+  DrivePreview dco_decode_drive_preview(dynamic raw);
+
+  @protected
+  DriveProgress dco_decode_drive_progress(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -223,7 +283,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
 
   @protected
+  List<CloudConflict> dco_decode_list_cloud_conflict(dynamic raw);
+
+  @protected
+  List<CloudDevice> dco_decode_list_cloud_device(dynamic raw);
+
+  @protected
+  List<CloudMutation> dco_decode_list_cloud_mutation(dynamic raw);
+
+  @protected
   List<DownloadJob> dco_decode_list_download_job(dynamic raw);
+
+  @protected
+  List<DriveFile> dco_decode_list_drive_file(dynamic raw);
 
   @protected
   List<KvEntry> dco_decode_list_kv_entry(dynamic raw);
@@ -330,6 +402,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  CloudFailure? dco_decode_opt_box_autoadd_cloud_failure(dynamic raw);
+
+  @protected
+  CloudReport? dco_decode_opt_box_autoadd_cloud_report(dynamic raw);
+
+  @protected
   DownloadChallenge? dco_decode_opt_box_autoadd_download_challenge(dynamic raw);
 
   @protected
@@ -339,7 +417,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DownloadQueue? dco_decode_opt_box_autoadd_download_queue(dynamic raw);
 
   @protected
+  DriveProgress? dco_decode_opt_box_autoadd_drive_progress(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -544,6 +628,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudFailure sse_decode_box_autoadd_cloud_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudReport sse_decode_box_autoadd_cloud_report(SseDeserializer deserializer);
+
+  @protected
   DownloadChallenge sse_decode_box_autoadd_download_challenge(
     SseDeserializer deserializer,
   );
@@ -559,7 +651,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DriveProgress sse_decode_box_autoadd_drive_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
@@ -658,6 +758,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
+  CloudChoice sse_decode_cloud_choice(SseDeserializer deserializer);
+
+  @protected
+  CloudConflict sse_decode_cloud_conflict(SseDeserializer deserializer);
+
+  @protected
+  CloudDevice sse_decode_cloud_device(SseDeserializer deserializer);
+
+  @protected
+  CloudDrive sse_decode_cloud_drive(SseDeserializer deserializer);
+
+  @protected
+  CloudEntity sse_decode_cloud_entity(SseDeserializer deserializer);
+
+  @protected
+  CloudFailure sse_decode_cloud_failure(SseDeserializer deserializer);
+
+  @protected
+  CloudMutation sse_decode_cloud_mutation(SseDeserializer deserializer);
+
+  @protected
+  CloudOperation sse_decode_cloud_operation(SseDeserializer deserializer);
+
+  @protected
+  CloudReport sse_decode_cloud_report(SseDeserializer deserializer);
+
+  @protected
+  CloudStrategy sse_decode_cloud_strategy(SseDeserializer deserializer);
+
+  @protected
+  CloudSyncState sse_decode_cloud_sync_state(SseDeserializer deserializer);
+
+  @protected
   DownloadAction sse_decode_download_action(SseDeserializer deserializer);
 
   @protected
@@ -674,6 +807,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DownloadState sse_decode_download_state(SseDeserializer deserializer);
+
+  @protected
+  DriveAuthorization sse_decode_drive_authorization(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DriveFile sse_decode_drive_file(SseDeserializer deserializer);
+
+  @protected
+  DrivePreview sse_decode_drive_preview(SseDeserializer deserializer);
+
+  @protected
+  DriveProgress sse_decode_drive_progress(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -733,7 +880,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
 
   @protected
+  List<CloudConflict> sse_decode_list_cloud_conflict(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CloudDevice> sse_decode_list_cloud_device(SseDeserializer deserializer);
+
+  @protected
+  List<CloudMutation> sse_decode_list_cloud_mutation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DownloadJob> sse_decode_list_download_job(SseDeserializer deserializer);
+
+  @protected
+  List<DriveFile> sse_decode_list_drive_file(SseDeserializer deserializer);
 
   @protected
   List<KvEntry> sse_decode_list_kv_entry(SseDeserializer deserializer);
@@ -868,6 +1031,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CloudFailure? sse_decode_opt_box_autoadd_cloud_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudReport? sse_decode_opt_box_autoadd_cloud_report(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DownloadChallenge? sse_decode_opt_box_autoadd_download_challenge(
     SseDeserializer deserializer,
   );
@@ -883,7 +1056,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DriveProgress? sse_decode_opt_box_autoadd_drive_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
@@ -1120,6 +1301,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_cloud_failure(
+    CloudFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cloud_report(
+    CloudReport self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_download_challenge(
     DownloadChallenge self,
     SseSerializer serializer,
@@ -1138,7 +1331,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_drive_progress(
+    DriveProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_i_64(
@@ -1270,6 +1472,45 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_cloud_choice(CloudChoice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_conflict(CloudConflict self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_device(CloudDevice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_drive(CloudDrive self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_entity(CloudEntity self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_failure(CloudFailure self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_mutation(CloudMutation self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_operation(
+    CloudOperation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_report(CloudReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_strategy(CloudStrategy self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_sync_state(
+    CloudSyncState self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_download_action(
     DownloadAction self,
     SseSerializer serializer,
@@ -1295,6 +1536,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_download_state(DownloadState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_drive_authorization(
+    DriveAuthorization self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_drive_file(DriveFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_drive_preview(DrivePreview self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_drive_progress(DriveProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -1363,8 +1619,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_cloud_conflict(
+    List<CloudConflict> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cloud_device(
+    List<CloudDevice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cloud_mutation(
+    List<CloudMutation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_download_job(
     List<DownloadJob> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_drive_file(
+    List<DriveFile> self,
     SseSerializer serializer,
   );
 
@@ -1549,6 +1829,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_cloud_failure(
+    CloudFailure? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_cloud_report(
+    CloudReport? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_download_challenge(
     DownloadChallenge? self,
     SseSerializer serializer,
@@ -1567,7 +1859,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_drive_progress(
+    DriveProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(

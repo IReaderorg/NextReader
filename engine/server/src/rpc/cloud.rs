@@ -1,0 +1,132 @@
+//! Cloud operations always use the server's own library and vault. No database
+//! path, archive bytes or provider responses need to travel through the browser.
+use super::{
+    ServerState, api, bool_of, collection_lock, encode, invalid, opt_string, platform, string,
+    typed,
+};
+use serde_json::{Map, Value};
+
+pub(super) fn dispatch(
+    state: &ServerState,
+    method: &str,
+    params: &Map<String, Value>,
+) -> Result<Value, String> {
+    let db = state.db_path();
+    // Progress and cancellation never wait behind a migration or network call.
+    if !matches!(method, "drive_progress" | "drive_cancel" | "drive_discard") {
+        if method.starts_with("drive_")
+            || matches!(
+                method,
+                "cloud_sync_queue" | "cloud_sync_library" | "cloud_enqueue_snapshot"
+            )
+        {
+            platform::prepare_cloud_service(state)?;
+        } else {
+            drop(collection_lock(state)?);
+        }
+    }
+    match method {
+        "cloud_load" => encode(api::cloud_load(db, string(params, "platform")?)?),
+        "cloud_revision" => encode(api::cloud_revision(db)?),
+        "cloud_enqueue_snapshot" => {
+            encode(api::cloud_enqueue_snapshot(db, typed(params, "revision")?)?)
+        }
+        "cloud_set_strategy" => encode(api::cloud_set_strategy(
+            db,
+            typed(params, "strategy").map_err(|_| invalid("strategy"))?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_resolve" => encode(api::cloud_resolve(
+            db,
+            string(params, "id")?,
+            typed(params, "choice").map_err(|_| invalid("choice"))?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_register_device" => encode(api::cloud_register_device(
+            db,
+            string(params, "name")?,
+            string(params, "platform")?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_rename_device" => encode(api::cloud_rename_device(
+            db,
+            string(params, "id")?,
+            string(params, "name")?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_revoke_device" => encode(api::cloud_revoke_device(
+            db,
+            string(params, "id")?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_sync_queue" => encode(api::cloud_sync_queue(
+            db,
+            string(params, "url")?,
+            string(params, "anonKey")?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_sync_library" => encode(api::cloud_sync_library(
+            db,
+            string(params, "url")?,
+            string(params, "anonKey")?,
+            bool_of(params, "includeManifest")?,
+            typed(params, "revision")?,
+        )?),
+        "cloud_reset" => encode(api::cloud_reset(db, typed(params, "revision")?)?),
+        "drive_configure" => encode(api::drive_configure(
+            db,
+            string(params, "clientId")?,
+            string(params, "accountLabel")?,
+            typed(params, "revision")?,
+        )?),
+        "drive_begin" => encode(api::drive_begin(
+            db,
+            typed(params, "revision")?,
+            string(params, "reply")?,
+        )?),
+        "drive_cancel_authorization" => encode(api::drive_cancel_authorization(
+            db,
+            typed(params, "revision")?,
+        )?),
+        "drive_exchange" => encode(api::drive_exchange(
+            db,
+            string(params, "callback")?,
+            opt_string(params, "clientSecret")?,
+            typed(params, "revision")?,
+        )?),
+        "drive_save_token" => encode(api::drive_save_token(
+            db,
+            string(params, "accessToken")?,
+            opt_string(params, "refreshToken")?,
+            typed(params, "revision")?,
+        )?),
+        "drive_refresh" => encode(api::drive_refresh(
+            db,
+            opt_string(params, "clientSecret")?,
+            typed(params, "revision")?,
+        )?),
+        "drive_disconnect" => encode(api::drive_disconnect(db, typed(params, "revision")?)?),
+        "drive_list" => encode(api::drive_list(db)?),
+        "drive_upload" => encode(api::drive_upload(db, string(params, "transfer")?)?),
+        "drive_preview" => encode(api::drive_preview(
+            db,
+            string(params, "fileId")?,
+            string(params, "transfer")?,
+        )?),
+        "drive_apply" => encode(api::drive_apply(db, string(params, "token")?)?),
+        "drive_discard" => {
+            api::drive_discard(db, string(params, "token")?)?;
+            Ok(Value::Null)
+        }
+        "drive_delete" => {
+            api::drive_delete(db, string(params, "fileId")?)?;
+            Ok(Value::Null)
+        }
+        "drive_cancel" => {
+            api::drive_cancel(db, string(params, "transfer")?)?;
+            Ok(Value::Null)
+        }
+        "drive_progress" => encode(api::drive_progress(db, string(params, "transfer")?)?),
+        _ => Err("Unknown cloud operation.".into()),
+    }
+}

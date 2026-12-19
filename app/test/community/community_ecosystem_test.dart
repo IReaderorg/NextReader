@@ -97,6 +97,7 @@ supabase.analytics.key=analytics-key-000
   );
 
   final expired = jsonEncode({
+    'projectUrl': 'https://auth.supabase.co',
     'accessToken': 'expired',
     'refreshToken': 'retryable',
     'userId': 'reader',
@@ -114,6 +115,37 @@ supabase.analytics.key=analytics-key-000
     await cloudVault.replace(supabaseCredentialKey, expired);
     return config;
   }
+
+  test(
+    'unbound and changed projects never receive saved credentials',
+    () async {
+      for (final project in [null, 'https://other.supabase.co']) {
+        final config = await expiredReader();
+        await cloudVault.replace(
+          supabaseCredentialKey,
+          jsonEncode({
+            'projectUrl': ?project,
+            'accessToken': 'expired',
+            'refreshToken': 'old-refresh',
+            'userId': 'reader',
+            'expiresAtMs': 1,
+          }),
+        );
+        var calls = 0;
+        final repo = SupabaseCommunityRepository(
+          syncConfigStore: config,
+          client: MockClient((request) async {
+            calls++;
+            return http.Response('{}', 401);
+          }),
+        );
+        expect(await repo.getCurrentProfile(), isNull);
+        await repo.signOut();
+        expect(calls, 0);
+        expect(await cloudVault.read(supabaseCredentialKey), isNull);
+      }
+    },
+  );
 
   test(
     'failed refresh leaves a retryable session in the secure vault',
@@ -167,7 +199,10 @@ supabase.analytics.key=analytics-key-000
     ]);
     expect(renewals, 1);
     expect(profiles.map((profile) => profile?.id), ['reader', 'reader']);
-    final updated = jsonDecode((await cloudVault.read(supabaseCredentialKey))!);
+    final updated = jsonDecode(
+      (await cloudVault.read(supabaseCredentialKey))!,
+    ) as Map<String, dynamic>;
+    expect(updated['projectUrl'], 'https://auth.supabase.co');
     expect(updated, containsPair('accessToken', 'rotated'));
     expect(updated, containsPair('refreshToken', 'retryable'));
   });

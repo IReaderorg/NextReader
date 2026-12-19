@@ -48,6 +48,7 @@ enum RestoreNoticeKind {
   categoryRules,
   readingRules,
   downloads,
+  cloudStrategy,
 }
 
 class RestoreReport {

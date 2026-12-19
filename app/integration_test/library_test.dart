@@ -19,6 +19,7 @@ import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
 import 'category_rule_cases.dart';
+import 'cloud_cases.dart';
 import 'health_cases.dart';
 import 'preference_cases.dart';
 import 'quote_cases.dart';
@@ -48,6 +49,7 @@ void main() {
   readingRuleTests();
   readerMediaTests();
   downloadQueueTests();
+  cloudTests();
   categoryRuleTests();
   quoteTests();
   reviewTests();

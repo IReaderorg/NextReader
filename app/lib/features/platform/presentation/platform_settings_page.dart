@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../platform_services.dart';
 
@@ -37,7 +38,7 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
   final _deepLinkCtrl = TextEditingController(text: 'nextreader://book/1');
   PlatformAutomationSettings _settings = const PlatformAutomationSettings();
   bool _loading = true;
-  String? _deepLinkPreview;
+  AppDeepLink? _deepLinkPreview;
 
   @override
   void initState() {
@@ -69,14 +70,27 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
 
   void _handleTestDeepLink() {
     final parsed = deepLinkChannel.dispatchRaw(_deepLinkCtrl.text);
-    setState(() => _deepLinkPreview = parsed.summary);
-    if (parsed.isValid) {
+    if (parsed.kind == DeepLinkKind.oauthCallback) _deepLinkCtrl.clear();
+    setState(() => _deepLinkPreview = parsed);
+    if (parsed.isValid && parsed.kind != DeepLinkKind.oauthCallback) {
       widget.onDeepLink?.call(parsed);
-      notify(context, 'Deep link parsed: ${parsed.summary}');
-    } else {
-      notify(context, 'Enter a valid nextreader:// or ?book= link.');
     }
+    notify(context, _destination(context.l10n, parsed));
   }
+
+  String _destination(AppStrings strings, AppDeepLink link) =>
+      switch (link.kind) {
+        DeepLinkKind.book => strings.cloudLinkBook(link.bookId!),
+        DeepLinkKind.reader => strings.cloudLinkReader(
+          link.bookId!,
+          (link.chapterIndex ?? 0) + 1,
+        ),
+        DeepLinkKind.addRepository => strings.cloudLinkRepo(link.repoUrl!.host),
+        DeepLinkKind.settings => strings.settings,
+        DeepLinkKind.community => strings.community,
+        DeepLinkKind.oauthCallback => strings.cloudLegacyLink,
+        DeepLinkKind.unknown => strings.cloudLinkInvalid,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -322,8 +336,8 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                           ],
                         ),
                         const SizedBox(height: Space.lg),
-                        const SectionHeader(
-                          'OS Deep Links (nextreader://)',
+                        SectionHeader(
+                          context.l10n.cloudLinkTitle,
                           icon: Icons.link_rounded,
                         ),
                         Material(
@@ -335,7 +349,7 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Supported URI routes: nextreader://book/<id>, nextreader://reader/<id>/<ch>, nextreader://oauth/callback, nextreader://source/add?repo=<https>, nextreader://community',
+                                  context.l10n.cloudLinkHint,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colors.onSurfaceVariant,
                                   ),
@@ -347,8 +361,12 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                                       child: TextField(
                                         key: const ValueKey('deeplink-input'),
                                         controller: _deepLinkCtrl,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Test deep link URI',
+                                        autocorrect: false,
+                                        enableSuggestions: false,
+                                        textDirection: TextDirection.ltr,
+                                        decoration: InputDecoration(
+                                          labelText:
+                                              context.l10n.cloudLinkInput,
                                           isDense: true,
                                         ),
                                       ),
@@ -356,14 +374,17 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                                     const SizedBox(width: Space.sm),
                                     FilledButton.tonal(
                                       onPressed: _handleTestDeepLink,
-                                      child: const Text('Dispatch'),
+                                      child: Text(context.l10n.cloudDispatch),
                                     ),
                                   ],
                                 ),
                                 if (_deepLinkPreview != null) ...[
                                   const SizedBox(height: Space.sm),
                                   Text(
-                                    'Parsed: $_deepLinkPreview',
+                                    _destination(
+                                      context.l10n,
+                                      _deepLinkPreview!,
+                                    ),
                                     style: theme.textTheme.labelMedium
                                         ?.copyWith(color: colors.primary),
                                   ),

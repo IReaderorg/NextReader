@@ -6,10 +6,12 @@ param(
     [string] $TestPath = 'test',
     [string] $Bind = '127.0.0.1:8787',
     [string] $DataDir,
+    [switch] $Lan,
     [switch] $SkipWebBuild,
     [switch] $Release
 )
 $ErrorActionPreference = 'Stop'
+if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
 $previousClang = $env:LIBCLANG_PATH
@@ -45,6 +47,7 @@ try {
                 Invoke-ReaderTool flutter @('build','web','--no-pub')
             }
             $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--headless','--bind',$Bind)
+            if ($Lan) { $serverArgs += '--lan' }
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
             if (Test-Path (Join-Path $webRoot 'index.html')) {

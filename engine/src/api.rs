@@ -542,6 +542,7 @@ pub fn wasm_source_cache_webview(
 
 /// Windows native and nextreader-server share the same device-bound store.
 pub fn cloud_credential_read(db: String, key: String) -> Result<Option<String>, String> {
+    crate::data::credentials::validate_client_key(&key)?;
     crate::data::credentials::read(&db, &key)
 }
 
@@ -550,6 +551,7 @@ pub fn cloud_credential_replace(
     key: String,
     value: Option<String>,
 ) -> Result<(), String> {
+    crate::data::credentials::validate_client_key(&key)?;
     crate::data::credentials::replace(&db, &key, value)
 }
 
@@ -563,6 +565,7 @@ pub fn cloud_replace_if_unchanged(
     expected: Option<String>,
     value: Option<String>,
 ) -> Result<bool, String> {
+    crate::data::credentials::validate_client_key(&key)?;
     crate::data::credentials::replace_if_unchanged(&db, &key, expected, value)
 }
 
@@ -869,4 +872,183 @@ pub fn reader_font_collect(db: String, keep: Vec<String>) -> Result<(), String> 
 
 pub fn validate_wave(header: Vec<u8>, size: u32) -> Result<(), String> {
     crate::domain::waveform::validate(&header, size)
+}
+
+use crate::data::{cloud_sync, drive, drive::DrivePreview};
+use crate::domain::cloud_sync::{CloudChoice, CloudStrategy, CloudSyncState};
+use crate::domain::drive::{DriveAuthorization, DriveFile, DriveProgress};
+
+pub fn cloud_load(db: String, platform: String) -> Result<CloudSyncState, String> {
+    cloud_sync::load(&db, platform)
+}
+
+pub fn cloud_revision(db: String) -> Result<i64, String> {
+    cloud_sync::revision(&db)
+}
+
+pub fn cloud_enqueue_snapshot(db: String, revision: i64) -> Result<CloudSyncState, String> {
+    cloud_sync::enqueue_snapshot(&db, revision)
+}
+
+pub fn cloud_set_strategy(
+    db: String,
+    strategy: CloudStrategy,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::set_strategy(&db, strategy, revision)
+}
+
+pub fn cloud_resolve(
+    db: String,
+    id: String,
+    choice: CloudChoice,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::resolve(&db, id, choice, revision)
+}
+
+pub fn cloud_register_device(
+    db: String,
+    name: String,
+    platform: String,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::register_device(&db, name, platform, revision)
+}
+
+pub fn cloud_rename_device(
+    db: String,
+    id: String,
+    name: String,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::rename_device(&db, id, name, revision)
+}
+
+pub fn cloud_revoke_device(
+    db: String,
+    id: String,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::revoke_device(&db, id, revision)
+}
+
+pub fn cloud_sync_queue(
+    db: String,
+    url: String,
+    anon_key: String,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::sync_queue(&db, url, anon_key, revision)
+}
+
+pub fn cloud_sync_library(
+    db: String,
+    url: String,
+    anon_key: String,
+    include_manifest: bool,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::sync_library(&db, url, anon_key, include_manifest, revision)
+}
+
+pub fn cloud_reset(db: String, revision: i64) -> Result<CloudSyncState, String> {
+    cloud_sync::reset(&db, revision)
+}
+
+pub fn drive_configure(
+    db: String,
+    client_id: String,
+    account_label: String,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    drive::configure(&db, &client_id, &account_label, revision)
+}
+
+pub fn drive_begin(db: String, revision: i64, reply: String) -> Result<DriveAuthorization, String> {
+    drive::begin(&db, revision, &reply)
+}
+
+pub fn drive_cancel_authorization(db: String, revision: i64) -> Result<CloudSyncState, String> {
+    drive::cancel_authorization(&db, revision)
+}
+
+pub fn drive_exchange(
+    db: String,
+    callback: String,
+    client_secret: Option<String>,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    drive::exchange(&db, &callback, client_secret.as_deref(), revision)
+}
+
+pub fn drive_save_token(
+    db: String,
+    access_token: String,
+    refresh_token: Option<String>,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    drive::save_token(&db, &access_token, refresh_token.as_deref(), revision)
+}
+
+pub fn drive_refresh(
+    db: String,
+    client_secret: Option<String>,
+    revision: i64,
+) -> Result<CloudSyncState, String> {
+    drive::refresh(&db, client_secret.as_deref(), revision)
+}
+
+pub fn drive_disconnect(db: String, revision: i64) -> Result<CloudSyncState, String> {
+    drive::disconnect(&db, revision)
+}
+
+pub fn drive_list(db: String) -> Result<Vec<DriveFile>, String> {
+    drive::list(&db)
+}
+
+pub fn drive_upload(db: String, transfer: String) -> Result<DriveFile, String> {
+    drive::upload(&db, &transfer)
+}
+
+pub fn drive_preview(
+    db: String,
+    file_id: String,
+    transfer: String,
+) -> Result<DrivePreview, String> {
+    drive::preview(&db, &file_id, &transfer)
+}
+
+pub fn drive_apply(db: String, token: String) -> Result<RestoreReport, String> {
+    drive::apply(&db, &token)
+}
+
+pub fn drive_discard(db: String, token: String) -> Result<(), String> {
+    drive::discard(&db, &token)
+}
+
+pub fn drive_delete(db: String, file_id: String) -> Result<(), String> {
+    drive::delete(&db, &file_id)
+}
+
+pub fn drive_cancel(db: String, transfer: String) -> Result<(), String> {
+    drive::cancel(&db, &transfer)
+}
+
+pub fn drive_progress(db: String, transfer: String) -> Result<Option<DriveProgress>, String> {
+    drive::progress(&db, &transfer)
+}
+
+// The mobile OS vault holds this opaque key, never a provider credential.
+// These three functions are native-only and have no web RPC equivalent.
+pub fn device_vault_slot(db: String) -> Result<String, String> {
+    crate::data::credentials::device::slot(&db)
+}
+
+pub fn device_vault_create(db: String) -> Result<String, String> {
+    crate::data::credentials::device::create(&db)
+}
+
+pub fn device_vault_unlock(db: String, encoded: String) -> Result<(), String> {
+    crate::data::credentials::device::unlock(&db, encoded)
 }

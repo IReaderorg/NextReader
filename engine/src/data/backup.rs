@@ -1,6 +1,7 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
 mod category_rules;
+mod cloud_sync;
 mod downloads;
 mod quotes;
 mod reading_rules;
@@ -18,6 +19,7 @@ use super::restore::{
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::book_digest;
 use crate::domain::category_rules::{CategoryRuleRecord, MAX_RULES};
+use crate::domain::cloud_sync::CloudStrategy;
 use crate::domain::linked::{chapter_key, validate_book, validate_text};
 use crate::domain::quotes::{MAX_QUOTES, QuoteRecord};
 use crate::domain::reading_rules::{MAX_RULES as MAX_TEXT_RULES, TextRule};
@@ -28,7 +30,7 @@ use prost::Message;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Seek, Write};
 
 const MAGIC: &[u8] = b"NextReader\x1a\x01";
 const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
@@ -41,9 +43,10 @@ const QUOTED_MAGIC: &[u8] = b"NextReader\x1a\x08";
 const RULES_MAGIC: &[u8] = b"NextReader\x1a\x09";
 const TEXT_RULES_MAGIC: &[u8] = b"NextReader\x1a\x0a";
 const DOWNLOADS_MAGIC: &[u8] = b"NextReader\x1a\x0b";
+const CLOUD_MAGIC: &[u8] = b"NextReader\x1a\x0c";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
-const MAX_FILE: usize = 128 * MIB;
+pub(crate) const MAX_FILE: usize = 128 * MIB;
 const MAX_EXPANDED: usize = 160 * MIB;
 const MAX_BOOKS: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
@@ -51,6 +54,26 @@ const MAX_COLLECTIONS: usize = 10_000;
 pub(super) const MAX_MEMBERSHIPS: usize = 250_000;
 const INVALID: &str = "The NextReader backup is incomplete or damaged.";
 const LIMIT: &str = "This library exceeds NextReader backup limits.";
+
+#[cfg(test)]
+#[test]
+fn transfer_streams_are_rewindable_and_use_the_portable_backup_format() {
+    let dir = tempfile::tempdir().expect("temporary library");
+    let db = dir.path().join("library.db").display().to_string();
+    let mut file = export_file(&db).expect("export");
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).expect("read");
+    assert_eq!(export(&db).expect("portable archive"), bytes);
+    let target = dir.path().join("restored.db").display().to_string();
+    restore_file(&target, file.try_clone().expect("handle"), false).expect("preview");
+    restore_file(&target, file, true).expect("apply");
+    let mut output = LimitedWriter {
+        inner: Vec::new(),
+        remaining: 2,
+    };
+    assert!(output.write_all(b"bad").is_err());
+    assert!(output.inner.is_empty());
+}
 
 #[derive(Message)]
 struct BackupHeader {
@@ -72,6 +95,8 @@ struct BackupHeader {
     text_rules: u32,
     #[prost(uint32, tag = "9")]
     downloads: u32,
+    #[prost(uint32, tag = "10")]
+    cloud: u32,
 }
 impl BackupHeader {
     fn validate(&self) -> Result<(), String> {
@@ -82,6 +107,7 @@ impl BackupHeader {
             || self.rules as usize > MAX_RULES
             || self.text_rules as usize > MAX_TEXT_RULES
             || self.downloads as usize > crate::domain::downloads::MAX_JOBS
+            || self.cloud > 1
         {
             return Err(LIMIT.into());
         }
@@ -449,6 +475,7 @@ struct LibraryCounts {
     rules: u32,
     text_rules: u32,
     downloads: u32,
+    cloud: u32,
 }
 
 fn version(
@@ -460,7 +487,9 @@ fn version(
     reviewed: bool,
     counts: LibraryCounts,
 ) -> &'static [u8] {
-    if counts.downloads > 0 {
+    if counts.cloud > 0 {
+        CLOUD_MAGIC
+    } else if counts.downloads > 0 {
         DOWNLOADS_MAGIC
     } else if counts.text_rules > 0 {
         TEXT_RULES_MAGIC
@@ -491,6 +520,7 @@ struct Snapshot {
     rules: Vec<CategoryRuleRecord>,
     text_rules: Vec<TextRule>,
     downloads: Vec<downloads::Intent>,
+    strategy: Option<CloudStrategy>,
 }
 
 struct Shelf {
@@ -499,8 +529,41 @@ struct Shelf {
     pending: Vec<SourceBook>,
 }
 
-/// The read transaction spans the entire snapshot, including every chapter body.
 pub fn export(db: &str) -> Result<Vec<u8>, String> {
+    export_to(db, Vec::new())
+}
+
+/// Keep Drive transfers off the bridge and in the app's private directory.
+pub(crate) fn export_file(db: &str) -> Result<File, String> {
+    let parent = std::path::Path::new(db).parent().ok_or(INVALID)?;
+    let file = tempfile::tempfile_in(parent).map_err(|_| "Cannot create a NextReader backup.")?;
+    let mut file = export_to(db, file)?;
+    file.rewind().map_err(|_| INVALID)?;
+    Ok(file)
+}
+
+struct LimitedWriter<W> {
+    inner: W,
+    remaining: usize,
+}
+
+impl<W: Write> Write for LimitedWriter<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() > self.remaining {
+            return Err(std::io::Error::other(LIMIT));
+        }
+        let written = self.inner.write(bytes)?;
+        self.remaining -= written;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// The read transaction spans the entire snapshot, including every chapter body.
+fn export_to<W: Write>(db: &str, inner: W) -> Result<W, String> {
     super::translations::migrate(db)?;
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
@@ -510,6 +573,7 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
         rules: super::category_rules::count_in(&txn)?,
         text_rules: text_rules.len() as u32,
         downloads: downloads::count(&txn)?,
+        cloud: cloud_sync::count(&txn)?,
     };
     // Old readers must reject features they cannot preserve.
     let magic = txn
@@ -522,8 +586,15 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
             |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,counts)),
         )
         .map_err(db_error)?;
+    let mut writer = LimitedWriter {
+        inner,
+        remaining: MAX_FILE,
+    };
+    writer
+        .write_all(magic)
+        .map_err(|_| "Cannot create a NextReader backup.")?;
     let mut out = Frames {
-        stream: GzEncoder::new(magic.to_vec(), Compression::fast()),
+        stream: GzEncoder::new(writer, Compression::fast()),
         remaining: MAX_EXPANDED,
     };
     write_snapshot(&txn, &mut out, counts)?;
@@ -532,15 +603,13 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     category_rules::write(&txn, &mut out, counts.rules)?;
     reading_rules::write(&txn, &mut out, text_rules)?;
     downloads::write(&txn, &mut out, counts.downloads)?;
+    cloud_sync::write(&txn, &mut out, counts.cloud)?;
     txn.commit().map_err(db_error)?;
     let data = out
         .stream
         .finish()
         .map_err(|_| "Cannot finish writing the backup.")?;
-    if data.len() > MAX_FILE {
-        return Err(LIMIT.into());
-    }
-    Ok(data)
+    Ok(data.inner)
 }
 
 const SOURCES: &str =
@@ -578,6 +647,7 @@ fn write_catalog(
                     rules: counts.rules,
                     text_rules: counts.text_rules,
                     downloads: counts.downloads,
+                    cloud: counts.cloud,
                 })
             },
         )
@@ -776,12 +846,12 @@ fn write_snapshot(
     Ok(())
 }
 
-fn read_snapshot(path: &str) -> Result<Snapshot, String> {
-    let mut file = File::open(path).map_err(|_| "Cannot open the selected backup.")?;
+fn read_snapshot(mut file: File) -> Result<Snapshot, String> {
     let info = file.metadata().map_err(|_| INVALID)?;
     if !info.is_file() || info.len() > MAX_FILE as u64 {
         return Err(LIMIT.into());
     }
+    file.rewind().map_err(|_| INVALID)?;
     let mut magic = [0u8; MAGIC.len()];
     file.read_exact(&mut magic).map_err(|_| INVALID)?;
     if magic != MAGIC
@@ -795,6 +865,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         && magic != RULES_MAGIC
         && magic != TEXT_RULES_MAGIC
         && magic != DOWNLOADS_MAGIC
+        && magic != CLOUD_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -887,6 +958,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         rules: header.rules,
         text_rules: header.text_rules,
         downloads: header.downloads,
+        cloud: header.cloud,
     };
     if magic
         != version(
@@ -906,6 +978,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     let rules = category_rules::read(&mut frames, counts.rules, &collections)?;
     let text_rules = reading_rules::read(&mut frames, counts.text_rules, books.len())?;
     let downloads = downloads::read(&mut frames, counts.downloads, &books)?;
+    let strategy = cloud_sync::read(&mut frames, counts.cloud)?;
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || frames.stream.get_ref().get_ref().limit() == 0
@@ -929,6 +1002,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         rules,
         text_rules,
         downloads,
+        strategy,
     })
 }
 
@@ -1201,7 +1275,12 @@ fn merge(
 
 /// Always verify the complete archive before opening the destination library.
 pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
-    let snapshot = read_snapshot(path)?;
+    let file = File::open(path).map_err(|_| "Cannot open the selected backup.")?;
+    restore_file(db, file, apply)
+}
+
+pub(crate) fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, String> {
+    let snapshot = read_snapshot(file)?;
     if apply {
         // Resolve legacy files against the original library before any archive
         // can reuse a missing book's numeric ID, including pre-v6 backups.
@@ -1236,6 +1315,7 @@ fn merge_snapshot(
         mut rules,
         text_rules,
         downloads,
+        strategy,
     } = snapshot;
     let mut resolved_books = Vec::with_capacity(shelf.books.len());
     let (mut report, saved) =
@@ -1250,6 +1330,7 @@ fn merge_snapshot(
     quotes::merge(conn, quotes, apply, &mut report)?;
     category_rules::merge(conn, rules, apply, &mut report)?;
     downloads::merge(conn, downloads, &resolved_books, apply, &mut report)?;
+    cloud_sync::merge(conn, strategy, apply, &mut report)?;
     reading_rules::merge(conn, text_rules, resolved_books, apply, &mut report)?;
     Ok(report)
 }

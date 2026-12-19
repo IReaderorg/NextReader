@@ -1,8 +1,5 @@
-import 'dart:convert';
-
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
 import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:nextreader/platform/domain/secure_vault.dart';
 import 'package:nextreader/platform/secure_vault.dart';
@@ -84,28 +81,30 @@ void main() {
     expect(legacy, {'flutter.setting': true});
   });
 
-  test(
-    'Drive stores both tokens in the vault and removes them on disconnect',
-    () async {
-      final store = SharedPreferencesCloudSyncStore();
-      final vault = PlatformVault('nextreader_cloud');
-      await store.saveGoogleAccessToken(
-        accessToken: 'access-one',
-        refreshToken: 'refresh-one',
-      );
-      await store.saveGoogleAccessToken(accessToken: 'access-two');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.containsKey(driveKey), isFalse);
-      expect(
-        prefs.getString('storage.cloudSync.v1'),
-        isNot(contains('access-two')),
-      );
-      expect(jsonDecode((await vault.read(driveKey))!), {
-        'accessToken': 'access-two',
-        'refreshToken': 'refresh-one',
-      });
-      await SharedPreferencesCloudSyncStore().disconnectGoogleDrive();
-      expect(await vault.read(driveKey), isNull);
-    },
-  );
+  test('a partial OS transfer only retries unfinished keys', () async {
+    final legacy = <String, Object>{
+      driveCredentialKey: 'synthetic drive',
+      supabaseCredentialKey: 'synthetic session',
+    };
+    var locked = true;
+    final wrapped = CloudVault(PlatformVault('nextreader_cloud'));
+    await wrapped.upgrade(
+      (vault) => importCloudCredentials(
+        vault: vault,
+        values: legacy,
+        remove: (key) async {
+          if (locked && key == supabaseCredentialKey) {
+            throw StateError('locked');
+          }
+          legacy.remove(key);
+        },
+      ),
+    );
+    expect(legacy.keys, [supabaseCredentialKey]);
+    locked = false;
+    await wrapped.retryPending();
+    expect(legacy, isEmpty);
+    expect(await wrapped.read(driveCredentialKey), 'synthetic drive');
+    expect(await wrapped.read(supabaseCredentialKey), 'synthetic session');
+  });
 }

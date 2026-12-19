@@ -61,6 +61,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --workspace --locked --jobs 3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked -p nextreader_server --jobs 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B ../tool/test_lan.py target/debug/nextreader-server.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # The public DNS preflight stays separate from offline tests.
           cargo test --locked -p nextreader_server --test server download_worker_opens_verification -- --ignored
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

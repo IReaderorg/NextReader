@@ -63,14 +63,62 @@ Options:
 | Flag / variable | Effect |
 | --- | --- |
 | `-Bind 127.0.0.1:9000` | Listen address (also `NEXTREADER_BIND`) |
+| `-Lan` | Use HTTPS and require a client certificate on every connection. See the setup below. |
 | `-DataDir <dir>` | Use another data directory (also `NEXTREADER_DATA_DIR`) |
 | `-SkipWebBuild` | Reuse the existing `app/build/web` output |
 | `NEXTREADER_WEB_ROOT` | Serve a different web build directory |
+| `NEXTREADER_ALLOWED_ORIGIN` or server flag `--allow-origin` | Allow one exact local development origin, including its port and without a trailing slash |
 | `--dart-define=NEXTREADER_SERVER=http://127.0.0.1:8787` | Point a separately served UI (for example `./tool/dev.ps1 web`) at the server |
 
-`./tool/dev.ps1 web` runs `flutter run -d web-server` on port 8080 with hot
-restart and talks to a `serve` instance in another terminal. The server sends
-CORS headers for that case.
+For the normal app, open the URL printed by `serve`. The built UI and the API share an origin. Browser requests from other origins are blocked by default.
+
+For hot restart with a separate development server, set `$env:NEXTREADER_ALLOWED_ORIGIN = 'http://localhost:8080'` in the terminal launching `./tool/dev.ps1 serve`. Run `./tool/dev.ps1 web` in a second terminal and open that exact origin. If you browse with `127.0.0.1`, set the matching origin instead. Only grant this access to a trusted local development server. Clear the variable after testing.
+
+## WiFi access on a trusted network
+
+The default server only accepts loopback connections. WiFi access is a
+separate headless mode. The switch under **Settings → WiFi Sync** enables
+copying a command for the saved port. The server runs only after you start
+that command on your computer. Each authorized device can read and change the
+entire shared library and use its connected services. Only authorize devices
+you control.
+
+1. Prepare a server certificate for the computer's private IP address. Its
+   subject alternative name must contain that IP. Use a certificate authority
+   trusted by your devices. Keep the unencrypted server key readable only by
+   the account running the server, outside the web build and the repository.
+2. Use a dedicated private certificate authority for client access. Give
+   each device its own client certificate and key in its browser or operating
+   system certificate store. The client certificate needs client authentication
+   usage. Keep the signing key offline. Every certificate issued for client
+   authentication by a configured authority grants access.
+3. Set the three paths below to existing PEM files in your terminal. Clear any
+   development origin override. Start the server on the computer's private IP.
+
+```powershell
+Remove-Item Env:NEXTREADER_ALLOWED_ORIGIN -ErrorAction SilentlyContinue
+$env:NEXTREADER_LAN_CERT = 'C:\private\server-chain.pem'
+$env:NEXTREADER_LAN_KEY = 'C:\private\server-key.pem'
+$env:NEXTREADER_LAN_CLIENT_CA = 'C:\private\trusted-client-ca.pem'
+./tool/dev.ps1 serve -Lan -Bind 192.168.1.20:18787
+```
+
+4. Open `https://192.168.1.20:18787` on your device, substituting the actual
+   IP and port. Select its client certificate. Stop if the browser reports a
+   certificate error. The copied command uses `0.0.0.0` to listen across local
+   IPv4 interfaces. Always browse to the actual private IP. Both endpoints
+   must use loopback, private IPv4 or unique-local IPv6 addresses. Avoid port
+   forwarding. Keep firewall access limited to your trusted network.
+5. Stop the process to end sharing. Changing the switch or port in the app
+   only affects the next copied command. If a device is lost, stop the server
+   and replace the trusted client authority and remaining device certificates
+   before restarting. There is no per-device certificate revocation list.
+
+The CLI equivalent is `--headless --lan`. A missing identity, a development
+origin override or a mismatched private key fails startup. Plain HTTP is never
+used as a fallback. Run `python -B tool/test_lan.py engine/target/debug/nextreader-server.exe`
+after a debug server build on Windows to exercise the protocol on loopback.
+The test uses temporary OpenSSL certificates and a disposable library.
 
 ## API
 
@@ -92,6 +140,14 @@ credentials, Backup & Restore, EPUB export, backup folder writes, and custom
 TTF/OTF reader fonts on the Windows server so state is shared identically across
 WebView2 (`./tool/dev.ps1 app`), Chrome (`./tool/dev.ps1 serve`), and test
 browsers.
+
+### Sync and Drive
+
+Schema 19 moves the old `storage.cloudSync.v1` collection into SQLite. Use `cloud_load` to get local state and its revision. Edits include the revision they started from. After a stale result, reload before editing again. `cloud_enqueue_snapshot` captures the current positions locally. `cloud_sync_queue` and `cloud_sync_library` are explicit network operations. The latter batches up to 100 books per request and sends the optional manifest only when requested.
+
+Credentials belong to the configured project. A session saved without a project needs a fresh sign-in. Legacy queue summaries remain local. Capture a new snapshot to sync current positions. Local device registration does not grant remote access or revoke a provider session.
+
+The [Drive workflow](drive.md) uses the engine for authorization and file transfers. `drive_preview` returns the restore report and a short-lived approval token. Use it exactly once with `drive_apply` or release it with `drive_discard`. Transfer IDs support cancellation and progress. Drive access and refresh tokens cannot be read through generic vault RPCs. Changing the account invalidates pending transfers and approvals.
 
 ### Download queue
 
@@ -236,6 +292,5 @@ error. See [pattern compatibility and limits](translation.md#compatibility-and-r
   (`window.speechSynthesis`) for voice selection, rate/pitch, paragraph
   stepping, sleep timer, and chapter queue progression in Chrome, Edge, and the
   WebView2 desktop window. Custom PCM speech servers remain native-only.
-- The server has no authentication and binds to loopback by default. Do not
-  expose it on a public interface.
+- The default server accepts loopback connections only. Host and origin checks protect browser requests. Other programs running locally can still call the default API. LAN mode also requires a trusted device certificate. Run the server only on a trusted device.
 

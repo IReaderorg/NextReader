@@ -8,8 +8,8 @@ publish = false
 encoding_rs = "0.8"
 flate2 = "1"
 nextreader_source_sdk = { path = "../source_sdk" }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "http2", "rustls-tls", "gzip", "brotli", "deflate"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+reqwest.workspace = true
+rustls.workspace = true
 scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

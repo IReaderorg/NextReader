@@ -24,6 +24,23 @@ part 'native_shelf.dart';
 
 LinkedLibrary createLibrary() => NativeLibrary();
 
+/// File and Drive approvals must include the same counts and warnings.
+BackupReport mapBackupReport(wire.RestoreReport result) => (
+  added: result.added,
+  duplicates: result.duplicates,
+  unavailable: result.unavailable,
+  quotes: result.quotes,
+  reviews: result.reviews,
+  translations: result.translations,
+  warnings: [
+    for (final notice in result.warnings)
+      (
+        kind: BackupNoticeKind.values.byName(notice.kind.name),
+        count: notice.count,
+      ),
+  ],
+);
+
 class NativeLibrary
     with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
     implements
@@ -263,27 +280,8 @@ class NativeLibrary
     Future<wire.RestoreReport> Function(bool apply) request,
     Future<bool> Function(BackupReport) approve,
   ) async {
-    Future<BackupReport> run(bool apply) async {
-      final result = await request(apply);
-      return (
-        added: result.added,
-        duplicates: result.duplicates,
-        unavailable: result.unavailable,
-        quotes: result.quotes,
-        reviews: result.reviews,
-        translations: result.translations,
-        warnings: [
-          for (final notice in result.warnings)
-            (
-              kind: BackupNoticeKind.values.byName(notice.kind.name),
-              count: notice.count,
-            ),
-        ],
-      );
-    }
-
-    if (!await approve(await run(false))) return null;
-    return run(true);
+    if (!await approve(mapBackupReport(await request(false)))) return null;
+    return mapBackupReport(await request(true));
   }
 
   Future<BackupReport?> restorePath(

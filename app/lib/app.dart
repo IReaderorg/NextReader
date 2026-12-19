@@ -234,14 +234,9 @@ class _HomeState extends State<_Home> {
       case DeepLinkKind.addRepository:
         await showRepositories(context);
       case DeepLinkKind.oauthCallback:
-        try {
-          await cloudSyncStore.completeOAuthCallback(link.raw);
-          if (mounted) {
-            notify(context, context.l10n.appHomeCallback);
-          }
-        } catch (_) {
-          if (mounted) notify(context, context.l10n.appHomeCallbackFailed);
-        }
+        // Drive sign-in now completes only through the engine's pending
+        // authorization. Never forward or echo a legacy custom-scheme code.
+        notify(context, context.l10n.cloudLegacyLink);
       case DeepLinkKind.unknown:
         break;
     }

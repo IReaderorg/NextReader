@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use nextreader_server::window::{DesktopOptions, run_desktop};
-use nextreader_server::{ServerConfig, default_data_dir, default_web_root, start};
+use nextreader_server::{LanIdentity, ServerConfig, default_data_dir, default_web_root, start};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,7 +10,7 @@ use std::time::Duration;
 
 fn usage() {
     eprintln!(
-        "Usage: nextreader-server [--headless | --window] [--no-webview] [--bind 127.0.0.1:8787] [--data-dir <dir>] [--web-root <dir>]\n\
+        "Usage: nextreader-server [--headless | --window] [--no-webview] [--lan] [--bind 127.0.0.1:8787] [--allow-origin <origin>] [--data-dir <dir>] [--web-root <dir>]\n\
          \n\
          Without flags the Windows build opens the NextReader desktop window (web UI in\n\
          an embedded WebView2 window); other platforms serve the web UI only.\n\
@@ -18,8 +18,12 @@ fn usage() {
                        a native WebView2 verification window on demand for WASM sources)\n\
          --no-webview  disable the native WebView2 verification window in --headless mode\n\
          --window      force the native desktop window (Windows only)\n\
+         --bind        loopback address and port, or a private LAN listener with --lan\n\
+         --lan         headless HTTPS with mandatory client certificates. Set PEM paths in\n\
+                       NEXTREADER_LAN_CERT, NEXTREADER_LAN_KEY and NEXTREADER_LAN_CLIENT_CA\n\
+         --allow-origin  exact development UI origin, for example http://localhost:8080\n\
          \n\
-         Environment: NEXTREADER_BIND, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS, NEXTREADER_NO_WEBVIEW\n\
+         Environment: NEXTREADER_BIND, NEXTREADER_ALLOWED_ORIGIN, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS, NEXTREADER_NO_WEBVIEW\n\
          Default data dir: {}",
         default_data_dir().display()
     );
@@ -28,8 +32,10 @@ fn usage() {
 fn run() -> Result<(), String> {
     let mut config = ServerConfig::new(default_data_dir());
     config.bind = env::var("NEXTREADER_BIND").unwrap_or(config.bind);
+    config.allowed_origin = env::var("NEXTREADER_ALLOWED_ORIGIN").ok();
     config.web_root = default_web_root();
     let mut window: Option<bool> = None;
+    let mut lan = false;
     let mut no_webview = env::var("NEXTREADER_NO_WEBVIEW")
         .map(|value| {
             matches!(
@@ -45,6 +51,9 @@ fn run() -> Result<(), String> {
             "--bind" => {
                 config.bind = args.next().ok_or("--bind needs a value")?;
             }
+            "--allow-origin" => {
+                config.allowed_origin = Some(args.next().ok_or("--allow-origin needs a value")?);
+            }
             "--data-dir" => {
                 config.data_dir = PathBuf::from(args.next().ok_or("--data-dir needs a value")?);
             }
@@ -54,6 +63,7 @@ fn run() -> Result<(), String> {
                 ));
             }
             "--headless" => window = Some(false),
+            "--lan" => lan = true,
             "--no-webview" => no_webview = true,
             "--window" => window = Some(true),
             "-h" | "--help" => {
@@ -78,6 +88,23 @@ fn run() -> Result<(), String> {
             !cfg!(windows) || env_headless
         }
     };
+
+    if lan {
+        if !headless {
+            return Err("--lan requires --headless.".into());
+        }
+        let required = |key| {
+            env::var_os(key)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .ok_or_else(|| format!("Set {key} to a PEM file for --lan."))
+        };
+        config.lan = Some(LanIdentity {
+            certificate: required("NEXTREADER_LAN_CERT")?,
+            private_key: required("NEXTREADER_LAN_KEY")?,
+            client_ca: required("NEXTREADER_LAN_CLIENT_CA")?,
+        });
+    }
 
     if let Some(root) = config.web_root.as_ref()
         && !root.join("index.html").is_file()

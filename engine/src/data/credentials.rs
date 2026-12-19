@@ -1,9 +1,11 @@
-//! Device-bound cloud credentials shared between native Windows and the server.
+//! Device-bound credentials shared between account adapters. Windows and its
+//! web server use DPAPI. Other native clients unlock a per-library key.
 
 use super::sqlite::{SqliteLibrary, db_error};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use zeroize::Zeroizing;
 
+pub(crate) mod device;
 pub mod dpapi;
 
 pub const KEYS: [&str; 2] = [
@@ -13,10 +15,17 @@ pub const KEYS: [&str; 2] = [
 const MAX_CREDENTIAL_BYTES: usize = 64 * 1024;
 const INVALID: &str = "Could not verify the encrypted cloud credential.";
 
-fn validate_key(key: &str) -> Result<(), String> {
-    if !cfg!(target_os = "windows") {
-        return Err("Encrypted cloud credential storage is unavailable on this device.".into());
+/// Only the legacy community repository needs a raw credential until its
+/// requests move behind the service adapter. Drive is strictly write-only
+/// from Flutter, via import or explicit authorization.
+pub fn validate_client_key(key: &str) -> Result<(), String> {
+    if key != KEYS[1] {
+        return Err("Direct credential access is unavailable.".into());
     }
+    Ok(())
+}
+
+fn validate_key(key: &str) -> Result<(), String> {
     if !KEYS.contains(&key) {
         return Err("Invalid cloud credential key.".into());
     }
@@ -30,7 +39,11 @@ fn validate_value(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn seal(key: &str, value: &str) -> Result<Vec<u8>, String> {
+#[cfg(not(target_os = "windows"))]
+use device::{open, seal};
+
+#[cfg(target_os = "windows")]
+fn seal(_conn: &Connection, key: &str, value: &str) -> Result<Vec<u8>, String> {
     validate_value(value)?;
     // Include the account type in the encrypted payload to prevent accidental
     // reuse of a valid Drive secret as a Supabase session, or vice versa.
@@ -38,7 +51,8 @@ fn seal(key: &str, value: &str) -> Result<Vec<u8>, String> {
     dpapi::protect_vault_bytes(contents.as_bytes())
 }
 
-fn open(key: &str, sealed: &[u8]) -> Result<String, String> {
+#[cfg(target_os = "windows")]
+fn open(_conn: &Connection, key: &str, sealed: &[u8]) -> Result<String, String> {
     // The file vault accepts its historical JSON format. New SQL rows never do.
     if !sealed.starts_with(dpapi::DPAPI_MAGIC) {
         return Err(INVALID.into());
@@ -57,24 +71,49 @@ fn open(key: &str, sealed: &[u8]) -> Result<String, String> {
 
 // Absence permits a one-time import. A present row containing NULL is a
 // tombstone and only an explicit sign-in may replace it.
-fn stored(conn: &Connection, key: &str) -> Result<Option<Option<String>>, String> {
-    let row: Option<Option<Vec<u8>>> = conn
-        .query_row(
-            "SELECT CASE WHEN length(sealed)>131072 THEN x'' ELSE sealed END
+fn envelope(conn: &Connection, key: &str) -> Result<Option<Option<Vec<u8>>>, String> {
+    conn.query_row(
+        "SELECT CASE WHEN length(sealed)>131072 THEN x'' ELSE sealed END
          FROM cloud_credentials WHERE key=?",
-            [key],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(db_error)?;
-    row.map(|sealed| sealed.as_deref().map(|raw| open(key, raw)).transpose())
+        [key],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(db_error)
+}
+
+/// Identifies an account transition without opening a credential. Safe to
+/// compare inside the transaction that commits a remote response.
+pub(crate) fn stamp_in(conn: &Connection, key: &str) -> Result<Option<[u8; 32]>, String> {
+    use sha2::{Digest, Sha256};
+    validate_key(key)?;
+    Ok(envelope(conn, key)?
+        .flatten()
+        .map(|bytes| Sha256::digest(bytes).into()))
+}
+
+fn stored(conn: &Connection, key: &str) -> Result<Option<Option<String>>, String> {
+    envelope(conn, key)?
+        .map(|sealed| {
+            sealed
+                .as_deref()
+                .map(|raw| open(conn, key, raw))
+                .transpose()
+        })
         .transpose()
 }
 
 pub fn read(db: &str, key: &str) -> Result<Option<String>, String> {
     validate_key(key)?;
     let mut library = SqliteLibrary::open(db)?;
-    Ok(stored(library.connection(), key)?.flatten())
+    read_in(library.connection(), key)
+}
+
+pub(crate) fn read_in(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+    validate_key(key)?;
+    #[cfg(not(target_os = "windows"))]
+    device::require_unlocked(conn)?;
+    Ok(stored(conn, key)?.flatten())
 }
 
 enum Change {
@@ -84,6 +123,16 @@ enum Change {
 }
 
 fn write(db: &str, key: &str, value: Option<String>, change: Change) -> Result<bool, String> {
+    write_with(db, key, value, change, |_| Ok(()))
+}
+
+fn write_with(
+    db: &str,
+    key: &str,
+    value: Option<String>,
+    change: Change,
+    apply: impl FnOnce(&Connection) -> Result<(), String>,
+) -> Result<bool, String> {
     validate_key(key)?;
     let value = value.map(Zeroizing::new);
     let mut library = SqliteLibrary::open(db)?;
@@ -92,12 +141,17 @@ fn write(db: &str, key: &str, value: Option<String>, change: Change) -> Result<b
         .connection()
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
+    #[cfg(not(target_os = "windows"))]
+    device::require_unlocked(&tx)?;
     match change {
         Change::Import if stored(&tx, key)?.is_some() => return Ok(false),
         Change::Compare(expected) if stored(&tx, key)?.flatten() != expected => return Ok(false),
         _ => {}
     }
-    let sealed = value.as_ref().map(|secret| seal(key, secret)).transpose()?;
+    let sealed = value
+        .as_ref()
+        .map(|secret| seal(&tx, key, secret))
+        .transpose()?;
     tx.execute(
         "INSERT INTO cloud_credentials(key, sealed) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET sealed=excluded.sealed",
@@ -108,6 +162,7 @@ fn write(db: &str, key: &str, value: Option<String>, change: Change) -> Result<b
     if verified != value {
         return Err(INVALID.into());
     }
+    apply(&tx)?;
     tx.commit().map_err(db_error)?;
     Ok(true)
 }
@@ -126,12 +181,59 @@ pub fn replace_if_unchanged(
     expected: Option<String>,
     value: Option<String>,
 ) -> Result<bool, String> {
-    write(db, key, value, Change::Compare(expected))
+    replace_with(db, key, expected, value, |_| Ok(()))
+}
+
+/// Changes account metadata and credentials together. The callback may only
+/// issue local statements on the supplied transaction.
+pub(crate) fn replace_with(
+    db: &str,
+    key: &str,
+    expected: Option<String>,
+    value: Option<String>,
+    apply: impl FnOnce(&Connection) -> Result<(), String>,
+) -> Result<bool, String> {
+    write_with(db, key, value, Change::Compare(expected), apply)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn account_changes_and_credential_commits_share_one_transaction() {
+        let dir = tempfile::tempdir().expect("temporary library");
+        let db = dir.path().join("library.sqlite3").display().to_string();
+        let key = KEYS[0];
+        replace(&db, key, Some("before".into())).expect("initial");
+        let failed = replace_with(
+            &db,
+            key,
+            Some("before".into()),
+            Some("discard".into()),
+            |conn| {
+                conn.execute("CREATE TABLE test_account(id)", [])
+                    .map_err(db_error)?;
+                Err("stale".into())
+            },
+        );
+        assert_eq!(failed, Err("stale".into()));
+        assert_eq!(
+            read(&db, key).expect("rolled back").as_deref(),
+            Some("before")
+        );
+        assert!(!replace_with(&db, key, None, None, |_| panic!("must not run")).expect("stale"));
+        assert!(
+            replace_with(&db, key, Some("before".into()), None, |conn| {
+                conn.execute("CREATE TABLE test_account(id)", [])
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .expect("logout")
+        );
+        assert_eq!(read(&db, key).expect("disconnected"), None);
+    }
 
     #[cfg(target_os = "windows")]
     #[test]

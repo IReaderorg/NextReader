@@ -1,4 +1,10 @@
 {
+  "backupNotice.cloudStrategy": {
+    "en": "Only your sync conflict preference will be restored. Accounts and pending changes stay on the original device.",
+    "es": "Solo se restaurará tu preferencia para resolver conflictos de sincronización. Las cuentas y los cambios pendientes se quedan en el dispositivo original.",
+    "fa": "از تنظیمات همگام‌سازی فقط روش حل تداخل بازیابی می‌شود. حساب‌ها و تغییرات در انتظار در دستگاه اصلی می‌مانند.",
+    "ar": "لن تُستعاد من إعدادات المزامنة سوى طريقتك المفضلة لحل التعارضات. تبقى الحسابات والتغييرات المعلقة على الجهاز الأصلي."
+  },
   "backupNotice.downloads": {
     "en": {
       "one": "The backup contains {0} download job. Restored downloads start paused.",

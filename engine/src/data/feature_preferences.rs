@@ -2,7 +2,8 @@
 //! their replacement rows. OS and server snapshots can arrive after the first
 //! library open, including after a user has already deleted the last row.
 use super::{
-    category_rules, downloads, kv::KvEntry, quotes, reading_rules, reviews, sqlite::db_error,
+    category_rules, cloud_sync, downloads, kv::KvEntry, quotes, reading_rules, reviews,
+    sqlite::db_error,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::value::RawValue;
@@ -37,6 +38,7 @@ fn importer(name: &str) -> Option<Import> {
         category_rules::FEATURE_KEY => Some(category_rules::import_legacy),
         reading_rules::FEATURE_KEY => Some(reading_rules::import_legacy),
         downloads::FEATURE_KEY => Some(downloads::import_legacy),
+        cloud_sync::FEATURE_KEY => Some(cloud_sync::import_legacy),
         _ => None,
     }
 }
@@ -76,6 +78,8 @@ pub(super) fn upgrade(conn: &Connection, name: &str) -> Result<(), String> {
             let (complete, safe) = match raw.as_deref() {
                 Some(json) if decode(conn, import, "String", json)? => (true, None),
                 Some(json) => (false, Some(recovery(name, json))),
+                // A corrupt account snapshot cannot be safely redacted.
+                None if name == cloud_sync::FEATURE_KEY => (false, Some(Cow::Borrowed("\"{}\""))),
                 None => (false, None),
             };
             // Retain the original if any rows are unrecognized or orphaned.
@@ -106,6 +110,8 @@ fn decode(conn: &Connection, import: Import, kind: &str, json: &str) -> Result<b
 fn recovery<'a>(name: &str, json: &'a str) -> Cow<'a, str> {
     if name == reading_rules::FEATURE_KEY {
         reading_rules::recovery_json(json)
+    } else if name == cloud_sync::FEATURE_KEY {
+        cloud_sync::recovery_json(json)
     } else {
         Cow::Borrowed(json)
     }

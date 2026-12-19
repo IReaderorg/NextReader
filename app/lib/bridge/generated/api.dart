@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'data/drive.dart';
 import 'data/kv.dart';
 import 'data/restore.dart';
 import 'data/wasm_sources.dart';
@@ -10,7 +11,9 @@ import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
+import 'domain/cloud_sync.dart';
 import 'domain/downloads.dart';
+import 'domain/drive.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
@@ -1007,3 +1010,217 @@ Future<void> readerFontCollect({
 
 Future<void> validateWave({required List<int> header, required int size}) =>
     RustLib.instance.api.crateApiValidateWave(header: header, size: size);
+
+Future<CloudSyncState> cloudLoad({
+  required String db,
+  required String platform,
+}) => RustLib.instance.api.crateApiCloudLoad(db: db, platform: platform);
+
+Future<PlatformInt64> cloudRevision({required String db}) =>
+    RustLib.instance.api.crateApiCloudRevision(db: db);
+
+Future<CloudSyncState> cloudEnqueueSnapshot({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudEnqueueSnapshot(
+  db: db,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudSetStrategy({
+  required String db,
+  required CloudStrategy strategy,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudSetStrategy(
+  db: db,
+  strategy: strategy,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudResolve({
+  required String db,
+  required String id,
+  required CloudChoice choice,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudResolve(
+  db: db,
+  id: id,
+  choice: choice,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudRegisterDevice({
+  required String db,
+  required String name,
+  required String platform,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudRegisterDevice(
+  db: db,
+  name: name,
+  platform: platform,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudRenameDevice({
+  required String db,
+  required String id,
+  required String name,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudRenameDevice(
+  db: db,
+  id: id,
+  name: name,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudRevokeDevice({
+  required String db,
+  required String id,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudRevokeDevice(
+  db: db,
+  id: id,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudSyncQueue({
+  required String db,
+  required String url,
+  required String anonKey,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudSyncQueue(
+  db: db,
+  url: url,
+  anonKey: anonKey,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudSyncLibrary({
+  required String db,
+  required String url,
+  required String anonKey,
+  required bool includeManifest,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudSyncLibrary(
+  db: db,
+  url: url,
+  anonKey: anonKey,
+  includeManifest: includeManifest,
+  revision: revision,
+);
+
+Future<CloudSyncState> cloudReset({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiCloudReset(db: db, revision: revision);
+
+Future<CloudSyncState> driveConfigure({
+  required String db,
+  required String clientId,
+  required String accountLabel,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveConfigure(
+  db: db,
+  clientId: clientId,
+  accountLabel: accountLabel,
+  revision: revision,
+);
+
+Future<DriveAuthorization> driveBegin({
+  required String db,
+  required PlatformInt64 revision,
+  required String reply,
+}) => RustLib.instance.api.crateApiDriveBegin(
+  db: db,
+  revision: revision,
+  reply: reply,
+);
+
+Future<CloudSyncState> driveCancelAuthorization({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveCancelAuthorization(
+  db: db,
+  revision: revision,
+);
+
+Future<CloudSyncState> driveExchange({
+  required String db,
+  required String callback,
+  String? clientSecret,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveExchange(
+  db: db,
+  callback: callback,
+  clientSecret: clientSecret,
+  revision: revision,
+);
+
+Future<CloudSyncState> driveSaveToken({
+  required String db,
+  required String accessToken,
+  String? refreshToken,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveSaveToken(
+  db: db,
+  accessToken: accessToken,
+  refreshToken: refreshToken,
+  revision: revision,
+);
+
+Future<CloudSyncState> driveRefresh({
+  required String db,
+  String? clientSecret,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveRefresh(
+  db: db,
+  clientSecret: clientSecret,
+  revision: revision,
+);
+
+Future<CloudSyncState> driveDisconnect({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDriveDisconnect(db: db, revision: revision);
+
+Future<List<DriveFile>> driveList({required String db}) =>
+    RustLib.instance.api.crateApiDriveList(db: db);
+
+Future<DriveFile> driveUpload({required String db, required String transfer}) =>
+    RustLib.instance.api.crateApiDriveUpload(db: db, transfer: transfer);
+
+Future<DrivePreview> drivePreview({
+  required String db,
+  required String fileId,
+  required String transfer,
+}) => RustLib.instance.api.crateApiDrivePreview(
+  db: db,
+  fileId: fileId,
+  transfer: transfer,
+);
+
+Future<RestoreReport> driveApply({required String db, required String token}) =>
+    RustLib.instance.api.crateApiDriveApply(db: db, token: token);
+
+Future<void> driveDiscard({required String db, required String token}) =>
+    RustLib.instance.api.crateApiDriveDiscard(db: db, token: token);
+
+Future<void> driveDelete({required String db, required String fileId}) =>
+    RustLib.instance.api.crateApiDriveDelete(db: db, fileId: fileId);
+
+Future<void> driveCancel({required String db, required String transfer}) =>
+    RustLib.instance.api.crateApiDriveCancel(db: db, transfer: transfer);
+
+Future<DriveProgress?> driveProgress({
+  required String db,
+  required String transfer,
+}) => RustLib.instance.api.crateApiDriveProgress(db: db, transfer: transfer);
+
+Future<String> deviceVaultSlot({required String db}) =>
+    RustLib.instance.api.crateApiDeviceVaultSlot(db: db);
+
+Future<String> deviceVaultCreate({required String db}) =>
+    RustLib.instance.api.crateApiDeviceVaultCreate(db: db);
+
+Future<void> deviceVaultUnlock({required String db, required String encoded}) =>
+    RustLib.instance.api.crateApiDeviceVaultUnlock(db: db, encoded: encoded);

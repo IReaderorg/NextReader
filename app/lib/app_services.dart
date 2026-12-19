@@ -39,7 +39,7 @@ final class AppServices {
         syncConfig ?? SharedPreferencesSyncConfigStore(preferences);
     return AppServices(
       syncConfig: resolvedSync,
-      cloudSync: cloudSync ?? SharedPreferencesCloudSyncStore(),
+      cloudSync: cloudSync ?? EngineCloudSyncStore(),
       platformSettings:
           platformSettings ?? SharedPreferencesPlatformSettingsStore(),
       community:

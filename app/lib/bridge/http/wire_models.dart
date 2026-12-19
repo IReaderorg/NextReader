@@ -41,6 +41,16 @@ enum DownloadFailure {
 
 enum DownloadState { queued, paused, failed }
 
+enum CloudChoice { local, remote }
+
+enum CloudEntity { librarySnapshot, book }
+
+enum CloudFailure { network, rejected }
+
+enum CloudOperation { queue, library_, keptLocal, keptRemote }
+
+enum CloudStrategy { keepLocal, keepRemote, mergeLatest }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -72,6 +82,7 @@ enum RestoreNoticeKind {
   categoryRules,
   readingRules,
   downloads,
+  cloudStrategy,
 }
 
 class BookSummary {
@@ -1144,6 +1155,342 @@ class DownloadQueue {
     'wakeAfterMs': wakeAfterMs,
     'challenge': challenge?.toJson(),
   };
+}
+
+class CloudConflict {
+  final String id;
+  final CloudEntity kind;
+  final String entityId;
+  final String localSummary;
+  final String remoteSummary;
+  final int localUpdatedAtMs;
+  final int remoteUpdatedAtMs;
+  final String title;
+  final int? localChapter;
+  final int? remoteChapter;
+  final double? localProgress;
+  final double? remoteProgress;
+
+  const CloudConflict({
+    required this.id,
+    required this.kind,
+    required this.entityId,
+    required this.localSummary,
+    required this.remoteSummary,
+    required this.localUpdatedAtMs,
+    required this.remoteUpdatedAtMs,
+    required this.title,
+    this.localChapter,
+    this.remoteChapter,
+    this.localProgress,
+    this.remoteProgress,
+  });
+
+  factory CloudConflict.fromJson(Map<String, dynamic> json) => CloudConflict(
+    id: json['id'] as String,
+    kind: CloudEntity.values.byName(json['kind'] as String),
+    entityId: json['entityId'] as String,
+    localSummary: json['localSummary'] as String,
+    remoteSummary: json['remoteSummary'] as String,
+    localUpdatedAtMs: (json['localUpdatedAtMs'] as num).toInt(),
+    remoteUpdatedAtMs: (json['remoteUpdatedAtMs'] as num).toInt(),
+    title: json['title'] as String,
+    localChapter: (json['localChapter'] as num?)?.toInt(),
+    remoteChapter: (json['remoteChapter'] as num?)?.toInt(),
+    localProgress: (json['localProgress'] as num?)?.toDouble(),
+    remoteProgress: (json['remoteProgress'] as num?)?.toDouble(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'entityId': entityId,
+    'localSummary': localSummary,
+    'remoteSummary': remoteSummary,
+    'localUpdatedAtMs': localUpdatedAtMs,
+    'remoteUpdatedAtMs': remoteUpdatedAtMs,
+    'title': title,
+    'localChapter': localChapter,
+    'remoteChapter': remoteChapter,
+    'localProgress': localProgress,
+    'remoteProgress': remoteProgress,
+  };
+}
+
+class CloudDevice {
+  final String id;
+  final String name;
+  final String platform;
+  final String fingerprint;
+  final int addedAtMs;
+  final int lastActiveAtMs;
+  final bool isCurrent;
+  final bool revoked;
+
+  const CloudDevice({
+    required this.id,
+    required this.name,
+    required this.platform,
+    required this.fingerprint,
+    required this.addedAtMs,
+    required this.lastActiveAtMs,
+    required this.isCurrent,
+    required this.revoked,
+  });
+
+  factory CloudDevice.fromJson(Map<String, dynamic> json) => CloudDevice(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    platform: json['platform'] as String,
+    fingerprint: json['fingerprint'] as String,
+    addedAtMs: (json['addedAtMs'] as num).toInt(),
+    lastActiveAtMs: (json['lastActiveAtMs'] as num).toInt(),
+    isCurrent: json['isCurrent'] as bool,
+    revoked: json['revoked'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'platform': platform,
+    'fingerprint': fingerprint,
+    'addedAtMs': addedAtMs,
+    'lastActiveAtMs': lastActiveAtMs,
+    'isCurrent': isCurrent,
+    'revoked': revoked,
+  };
+}
+
+class CloudDrive {
+  final String clientId;
+  final String accountLabel;
+  final bool connected;
+  final bool hasAccessToken;
+  final bool hasRefreshToken;
+  final bool pending;
+
+  const CloudDrive({
+    required this.clientId,
+    required this.accountLabel,
+    required this.connected,
+    required this.hasAccessToken,
+    required this.hasRefreshToken,
+    required this.pending,
+  });
+
+  factory CloudDrive.fromJson(Map<String, dynamic> json) => CloudDrive(
+    clientId: json['clientId'] as String,
+    accountLabel: json['accountLabel'] as String,
+    connected: json['connected'] as bool,
+    hasAccessToken: json['hasAccessToken'] as bool,
+    hasRefreshToken: json['hasRefreshToken'] as bool,
+    pending: json['pending'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'clientId': clientId,
+    'accountLabel': accountLabel,
+    'connected': connected,
+    'hasAccessToken': hasAccessToken,
+    'hasRefreshToken': hasRefreshToken,
+    'pending': pending,
+  };
+}
+
+class CloudMutation {
+  final String id;
+  final CloudEntity kind;
+  final String entityId;
+  final String summary;
+  final int updatedAtMs;
+  final int attempts;
+  final CloudFailure? failure;
+  final int? bookCount;
+  final String title;
+  final int? chapter;
+  final double? progress;
+
+  const CloudMutation({
+    required this.id,
+    required this.kind,
+    required this.entityId,
+    required this.summary,
+    required this.updatedAtMs,
+    required this.attempts,
+    this.failure,
+    this.bookCount,
+    required this.title,
+    this.chapter,
+    this.progress,
+  });
+
+  factory CloudMutation.fromJson(Map<String, dynamic> json) => CloudMutation(
+    id: json['id'] as String,
+    kind: CloudEntity.values.byName(json['kind'] as String),
+    entityId: json['entityId'] as String,
+    summary: json['summary'] as String,
+    updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+    attempts: (json['attempts'] as num).toInt(),
+    failure: json['failure'] == null
+        ? null
+        : CloudFailure.values.byName(json['failure'] as String),
+    bookCount: (json['bookCount'] as num?)?.toInt(),
+    title: json['title'] as String,
+    chapter: (json['chapter'] as num?)?.toInt(),
+    progress: (json['progress'] as num?)?.toDouble(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'entityId': entityId,
+    'summary': summary,
+    'updatedAtMs': updatedAtMs,
+    'attempts': attempts,
+    'failure': failure?.name,
+    'bookCount': bookCount,
+    'title': title,
+    'chapter': chapter,
+    'progress': progress,
+  };
+}
+
+class CloudReport {
+  final CloudOperation operation;
+  final int pushed;
+  final int pulled;
+  final int failed;
+
+  const CloudReport({
+    required this.operation,
+    required this.pushed,
+    required this.pulled,
+    required this.failed,
+  });
+
+  factory CloudReport.fromJson(Map<String, dynamic> json) => CloudReport(
+    operation: CloudOperation.values.byName(json['operation'] as String),
+    pushed: (json['pushed'] as num).toInt(),
+    pulled: (json['pulled'] as num).toInt(),
+    failed: (json['failed'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'operation': operation.name,
+    'pushed': pushed,
+    'pulled': pulled,
+    'failed': failed,
+  };
+}
+
+class CloudSyncState {
+  final int revision;
+  final List<CloudMutation> queue;
+  final List<CloudConflict> conflicts;
+  final List<CloudDevice> devices;
+  final CloudStrategy strategy;
+  final int lastSyncedAtMs;
+  final CloudReport? report;
+  final CloudDrive drive;
+
+  const CloudSyncState({
+    required this.revision,
+    required this.queue,
+    required this.conflicts,
+    required this.devices,
+    required this.strategy,
+    required this.lastSyncedAtMs,
+    this.report,
+    required this.drive,
+  });
+
+  factory CloudSyncState.fromJson(Map<String, dynamic> json) => CloudSyncState(
+    revision: (json['revision'] as num).toInt(),
+    queue: [
+      for (final e in json['queue'] as List)
+        CloudMutation.fromJson(e as Map<String, dynamic>),
+    ],
+    conflicts: [
+      for (final e in json['conflicts'] as List)
+        CloudConflict.fromJson(e as Map<String, dynamic>),
+    ],
+    devices: [
+      for (final e in json['devices'] as List)
+        CloudDevice.fromJson(e as Map<String, dynamic>),
+    ],
+    strategy: CloudStrategy.values.byName(json['strategy'] as String),
+    lastSyncedAtMs: (json['lastSyncedAtMs'] as num).toInt(),
+    report: json['report'] == null
+        ? null
+        : CloudReport.fromJson(json['report'] as Map<String, dynamic>),
+    drive: CloudDrive.fromJson(json['drive'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'queue': [for (final e in queue) e.toJson()],
+    'conflicts': [for (final e in conflicts) e.toJson()],
+    'devices': [for (final e in devices) e.toJson()],
+    'strategy': strategy.name,
+    'lastSyncedAtMs': lastSyncedAtMs,
+    'report': report?.toJson(),
+    'drive': drive.toJson(),
+  };
+}
+
+class DriveAuthorization {
+  final CloudSyncState state;
+  final String url;
+
+  const DriveAuthorization({required this.state, required this.url});
+
+  factory DriveAuthorization.fromJson(Map<String, dynamic> json) =>
+      DriveAuthorization(
+        state: CloudSyncState.fromJson(json['state'] as Map<String, dynamic>),
+        url: json['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'state': state.toJson(), 'url': url};
+}
+
+class DriveFile {
+  final String id;
+  final String name;
+
+  const DriveFile({required this.id, required this.name});
+
+  factory DriveFile.fromJson(Map<String, dynamic> json) =>
+      DriveFile(id: json['id'] as String, name: json['name'] as String);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+}
+
+class DriveProgress {
+  final int bytes;
+  final int? total;
+
+  const DriveProgress({required this.bytes, this.total});
+
+  factory DriveProgress.fromJson(Map<String, dynamic> json) => DriveProgress(
+    bytes: (json['bytes'] as num).toInt(),
+    total: (json['total'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {'bytes': bytes, 'total': total};
+}
+
+class DrivePreview {
+  final String token;
+  final RestoreReport report;
+
+  const DrivePreview({required this.token, required this.report});
+
+  factory DrivePreview.fromJson(Map<String, dynamic> json) => DrivePreview(
+    token: json['token'] as String,
+    report: RestoreReport.fromJson(json['report'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {'token': token, 'report': report.toJson()};
 }
 
 class ReaderFontInfo {

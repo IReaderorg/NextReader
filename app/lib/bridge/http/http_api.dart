@@ -1314,3 +1314,216 @@ Future<RuleApplication> applyCategoryRules({required String db}) async => _one(
   await httpApiClient.call('apply_category_rules'),
   RuleApplication.fromJson,
 );
+
+Future<CloudSyncState> _cloudState(
+  String method,
+  Map<String, dynamic> params,
+) async =>
+    _one(await httpApiClient.call(method, params), CloudSyncState.fromJson);
+
+Future<CloudSyncState> cloudLoad({
+  required String db,
+  required String platform,
+}) => _cloudState('cloud_load', {'platform': platform});
+
+Future<int> cloudRevision({required String db}) async =>
+    await httpApiClient.call('cloud_revision') as int;
+
+Future<CloudSyncState> cloudEnqueueSnapshot({
+  required String db,
+  required int revision,
+}) => _cloudState('cloud_enqueue_snapshot', {'revision': revision});
+
+Future<CloudSyncState> cloudSetStrategy({
+  required String db,
+  required CloudStrategy strategy,
+  required int revision,
+}) => _cloudState('cloud_set_strategy', {
+  'strategy': strategy.name,
+  'revision': revision,
+});
+
+Future<CloudSyncState> cloudResolve({
+  required String db,
+  required String id,
+  required CloudChoice choice,
+  required int revision,
+}) => _cloudState('cloud_resolve', {
+  'id': id,
+  'choice': choice.name,
+  'revision': revision,
+});
+
+Future<CloudSyncState> cloudRegisterDevice({
+  required String db,
+  required String name,
+  required String platform,
+  required int revision,
+}) => _cloudState('cloud_register_device', {
+  'name': name,
+  'platform': platform,
+  'revision': revision,
+});
+
+Future<CloudSyncState> cloudRenameDevice({
+  required String db,
+  required String id,
+  required String name,
+  required int revision,
+}) => _cloudState('cloud_rename_device', {
+  'id': id,
+  'name': name,
+  'revision': revision,
+});
+
+Future<CloudSyncState> cloudRevokeDevice({
+  required String db,
+  required String id,
+  required int revision,
+}) => _cloudState('cloud_revoke_device', {'id': id, 'revision': revision});
+
+Future<CloudSyncState> cloudSyncQueue({
+  required String db,
+  required String url,
+  required String anonKey,
+  required int revision,
+}) => _cloudState('cloud_sync_queue', {
+  'url': url,
+  'anonKey': anonKey,
+  'revision': revision,
+});
+
+Future<CloudSyncState> cloudSyncLibrary({
+  required String db,
+  required String url,
+  required String anonKey,
+  required bool includeManifest,
+  required int revision,
+}) => _cloudState('cloud_sync_library', {
+  'url': url,
+  'anonKey': anonKey,
+  'includeManifest': includeManifest,
+  'revision': revision,
+});
+
+Future<CloudSyncState> cloudReset({
+  required String db,
+  required int revision,
+}) => _cloudState('cloud_reset', {'revision': revision});
+
+Future<CloudSyncState> driveConfigure({
+  required String db,
+  required String clientId,
+  required String accountLabel,
+  required int revision,
+}) => _cloudState('drive_configure', {
+  'clientId': clientId,
+  'accountLabel': accountLabel,
+  'revision': revision,
+});
+
+Future<DriveAuthorization> driveBegin({
+  required String db,
+  required int revision,
+  required String reply,
+}) async => _one(
+  await httpApiClient.call('drive_begin', {
+    'revision': revision,
+    'reply': reply,
+  }),
+  DriveAuthorization.fromJson,
+);
+
+Future<CloudSyncState> driveCancelAuthorization({
+  required String db,
+  required int revision,
+}) => _cloudState('drive_cancel_authorization', {'revision': revision});
+
+Future<CloudSyncState> driveExchange({
+  required String db,
+  required String callback,
+  String? clientSecret,
+  required int revision,
+}) => _cloudState('drive_exchange', {
+  'callback': callback,
+  'clientSecret': clientSecret,
+  'revision': revision,
+});
+
+Future<CloudSyncState> driveSaveToken({
+  required String db,
+  required String accessToken,
+  String? refreshToken,
+  required int revision,
+}) => _cloudState('drive_save_token', {
+  'accessToken': accessToken,
+  'refreshToken': refreshToken,
+  'revision': revision,
+});
+
+Future<CloudSyncState> driveRefresh({
+  required String db,
+  String? clientSecret,
+  required int revision,
+}) => _cloudState('drive_refresh', {
+  'clientSecret': clientSecret,
+  'revision': revision,
+});
+
+Future<CloudSyncState> driveDisconnect({
+  required String db,
+  required int revision,
+}) => _cloudState('drive_disconnect', {'revision': revision});
+
+Future<List<DriveFile>> driveList({required String db}) async =>
+    _many(await httpApiClient.call('drive_list'), DriveFile.fromJson);
+
+Future<DriveFile> driveUpload({
+  required String db,
+  required String transfer,
+}) async => _one(
+  await httpApiClient.call('drive_upload', {'transfer': transfer}),
+  DriveFile.fromJson,
+);
+
+Future<DrivePreview> drivePreview({
+  required String db,
+  required String fileId,
+  required String transfer,
+}) async => _one(
+  await httpApiClient.call('drive_preview', {
+    'fileId': fileId,
+    'transfer': transfer,
+  }),
+  DrivePreview.fromJson,
+);
+
+Future<RestoreReport> driveApply({
+  required String db,
+  required String token,
+}) async => _one(
+  await httpApiClient.call('drive_apply', {'token': token}),
+  RestoreReport.fromJson,
+);
+
+Future<void> driveDiscard({required String db, required String token}) async {
+  await httpApiClient.call('drive_discard', {'token': token});
+}
+
+Future<void> driveDelete({required String db, required String fileId}) async {
+  await httpApiClient.call('drive_delete', {'fileId': fileId});
+}
+
+Future<void> driveCancel({required String db, required String transfer}) async {
+  await httpApiClient.call('drive_cancel', {'transfer': transfer});
+}
+
+Future<DriveProgress?> driveProgress({
+  required String db,
+  required String transfer,
+}) async {
+  final result = await httpApiClient.call('drive_progress', {
+    'transfer': transfer,
+  });
+  return result == null ? null : _one(result, DriveProgress.fromJson);
+}

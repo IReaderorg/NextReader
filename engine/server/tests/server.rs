@@ -50,6 +50,8 @@ impl TestServer {
         std::fs::write(web.path().join("assets/logo.svg"), "<svg></svg>").expect("write svg");
         let config = ServerConfig {
             bind: "127.0.0.1:0".into(),
+            allowed_origin: None,
+            lan: None,
             data_dir: data.path().to_path_buf(),
             web_root: Some(web.path().to_path_buf()),
         };
@@ -127,7 +129,7 @@ fn send(addr: SocketAddr, raw: &[u8]) -> HttpResponse {
 fn get(addr: SocketAddr, path: &str) -> HttpResponse {
     send(
         addr,
-        format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").as_bytes(),
+        format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes(),
     )
 }
 
@@ -135,7 +137,7 @@ fn rpc_raw(addr: SocketAddr, body: &str) -> HttpResponse {
     send(
         addr,
         format!(
-            "POST /rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "POST /rpc HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         )
         .as_bytes(),
@@ -203,7 +205,7 @@ fn serves_health_static_build_and_spa_fallback() {
         index.header("content-type"),
         Some("text/html; charset=utf-8")
     );
-    assert_eq!(index.header("access-control-allow-origin"), Some("*"));
+    assert_eq!(index.header("access-control-allow-origin"), None);
     assert!(index.text().contains("hello"));
 
     let script = get(addr, "/app.js");
@@ -231,10 +233,10 @@ fn serves_health_static_build_and_spa_fallback() {
 
     let preflight = send(
         addr,
-        b"OPTIONS /rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        format!("OPTIONS /rpc HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes(),
     );
     assert_eq!(preflight.status, 204);
-    assert_eq!(preflight.header("access-control-allow-origin"), Some("*"));
+    assert_eq!(preflight.header("access-control-allow-origin"), None);
     assert!(preflight.body.is_empty());
 }
 
@@ -835,12 +837,17 @@ fn legacy_preferences_pending_vault_does_not_resurrect_removed_or_cleared_settin
     assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), remaining);
     assert!(!old.exists());
     assert_eq!(
-        rpc_ok(
-            addr,
-            "vault_read",
-            json!({"namespace":"nextreader_cloud","key":key})
-        ),
-        "synthetic"
+        nextreader_engine::data::credentials::read(
+            &server
+                .data_dir()
+                .join("library.sqlite3")
+                .display()
+                .to_string(),
+            key
+        )
+        .expect("migrated secret")
+        .as_deref(),
+        Some("synthetic")
     );
 }
 
@@ -935,14 +942,22 @@ fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
             nextreader_engine::data::credentials::read(&db, key).expect("shared secret"),
             Some(expected.clone())
         );
-        assert_eq!(
-            rpc_ok(
-                addr,
-                "vault_read",
-                json!({"namespace":"nextreader_cloud","key":key})
-            ),
-            json!(expected),
-        );
+        let request = json!({"namespace":"nextreader_cloud","key":key});
+        if key == drive {
+            for method in ["vault_read", "vault_replace", "cloud_replace_if_unchanged"] {
+                let mut params = request.clone();
+                params["expected"] = json!(expected);
+                params["value"] = Value::Null;
+                assert!(rpc_err(addr, method, params).contains("unavailable"));
+            }
+            assert!(nextreader_engine::api::cloud_credential_read(db.clone(), key.into()).is_err());
+            assert_eq!(
+                nextreader_engine::data::credentials::read(&db, key).expect("unchanged"),
+                Some(expected)
+            );
+        } else {
+            assert_eq!(rpc_ok(addr, "vault_read", request), json!(expected));
+        }
     }
     assert!(
         !server.data_dir().join("vault.json").exists(),
@@ -1055,7 +1070,7 @@ fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
         let (tx, rx) = std::sync::mpsc::channel();
         scope.spawn(move || {
             let result =
-                platform::vault_read(state, "nextreader_cloud", "storage.googleDriveTokens.v1");
+                platform::vault_read(state, "nextreader_cloud", "community.supabaseSession.v1");
             let _ = tx.send(result);
         });
         let result = rx.recv_timeout(Duration::from_secs(2));
@@ -1073,11 +1088,11 @@ fn cloud_credentials_never_overwrite_newer_vault_or_return_after_logout() {
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
-    let entry = json!({"namespace":"nextreader_cloud","key":"storage.googleDriveTokens.v1"});
+    let entry = json!({"namespace":"nextreader_cloud","key":"community.supabaseSession.v1"});
     let mut newer = entry.clone();
     newer["value"] = json!("newer");
     rpc_ok(addr, "vault_replace", newer);
-    let stale = json!({"flutter.storage.googleDriveTokens.v1":{"type":"String","value":"older"}});
+    let stale = json!({"flutter.community.supabaseSession.v1":{"type":"String","value":"older"}});
     std::fs::write(&old, stale.to_string()).expect("simulate interrupted previous upgrade");
     assert_eq!(rpc_ok(addr, "vault_read", entry.clone()), json!("newer"));
     assert!(!old.exists());
@@ -2043,4 +2058,138 @@ fn media_endpoints_round_trip_font_bytes_and_check_wave_header_boundaries() {
         rpc_err(addr, "validate_wave", request(size - 1)),
         "audio.invalid"
     );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn web_sync_and_drive_use_the_server_library_and_never_return_secrets() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let book = translation_book(addr);
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id":book,"index":0,"progress":0.375}),
+    );
+    let first = rpc_ok(
+        addr,
+        "cloud_load",
+        json!({"platform":"web","db":"untrusted.db"}),
+    );
+    assert_eq!(first["devices"][0]["isCurrent"], true);
+    assert_eq!(first["revision"], rpc_ok(addr, "cloud_revision", json!({})));
+    let set = |strategy: &str| json!({"strategy":strategy,"revision":first["revision"]});
+    let selected = rpc_ok(addr, "cloud_set_strategy", set("keepRemote"));
+    assert_eq!(selected["strategy"], "keepRemote");
+    assert_eq!(
+        rpc_err(addr, "cloud_set_strategy", set("keepLocal")),
+        "cloud.stale"
+    );
+    assert!(
+        !rpc_err(addr, "cloud_set_strategy", set("sensitive-invalid"))
+            .contains("sensitive-invalid")
+    );
+    let added = rpc_ok(
+        addr,
+        "cloud_register_device",
+        json!({"name":"Tablet","platform":"android","revision":selected["revision"]}),
+    );
+    let id = added["devices"]
+        .as_array()
+        .expect("devices")
+        .iter()
+        .find(|d| d["name"] == "Tablet")
+        .expect("registered")["id"]
+        .clone();
+    let renamed = rpc_ok(
+        addr,
+        "cloud_rename_device",
+        json!({"name":"Spare tablet","id":id,"revision":added["revision"]}),
+    );
+    let revoked = rpc_ok(
+        addr,
+        "cloud_revoke_device",
+        json!({"id":id,"revision":renamed["revision"]}),
+    );
+    let queued = rpc_ok(
+        addr,
+        "cloud_enqueue_snapshot",
+        json!({"revision":revoked["revision"]}),
+    );
+    assert!(
+        !queued["queue"]
+            .as_array()
+            .expect("saved snapshot")
+            .is_empty()
+    );
+    assert_eq!(
+        rpc_ok(addr, "cloud_load", json!({"platform":"windows"}))["queue"],
+        queued["queue"]
+    );
+    for method in ["cloud_sync_library", "cloud_sync_queue"] {
+        let err = rpc_err(
+            addr,
+            method,
+            json!({"url":"http://invalid.invalid","anonKey":"synthetic-anon","includeManifest":false,"revision":queued["revision"]}),
+        );
+        assert!(
+            matches!(
+                err.as_str(),
+                "cloud.account" | "cloud.config" | "cloud.requeue"
+            ),
+            "{err}"
+        );
+    }
+    let configured = rpc_ok(
+        addr,
+        "drive_configure",
+        json!({"clientId":"test","accountLabel":"Fixture","revision":queued["revision"]}),
+    );
+    let pending = rpc_ok(
+        addr,
+        "drive_begin",
+        json!({"revision":configured["revision"],"reply":"Return to NextReader."}),
+    );
+    assert_eq!(pending["state"]["drive"]["pending"], true);
+    let stopped = rpc_ok(
+        addr,
+        "drive_cancel_authorization",
+        json!({"revision":pending["state"]["revision"]}),
+    );
+    let connected = rpc_ok(
+        addr,
+        "drive_save_token",
+        json!({"accessToken":"synthetic-private","refreshToken":"synthetic-private-refresh","revision":stopped["revision"]}),
+    );
+    assert_eq!(connected["drive"]["hasRefreshToken"], true);
+    assert!(!connected.to_string().contains("synthetic-private"));
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    let transfer = json!({"transfer":"web-test-1"});
+    assert!(rpc_ok(addr, "drive_progress", transfer.clone()).is_null());
+    rpc_ok(addr, "drive_cancel", transfer);
+    let signed_out = rpc_ok(
+        addr,
+        "drive_disconnect",
+        json!({"revision":connected["revision"]}),
+    );
+    assert_eq!(signed_out["drive"]["connected"], false);
+    assert_eq!(
+        rpc_err(addr, "drive_list", json!({})),
+        "drive.authorization"
+    );
+    let reset = rpc_ok(
+        addr,
+        "cloud_reset",
+        json!({"revision":signed_out["revision"]}),
+    );
+    assert_eq!(reset["queue"], json!([]));
+    assert_eq!(reset["devices"], signed_out["devices"]);
+    for method in [
+        "device_vault_slot",
+        "device_vault_create",
+        "device_vault_unlock",
+        "cloud_credential_read",
+    ] {
+        rpc_err(addr, method, json!({}));
+    }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
@@ -8,6 +9,8 @@ import 'package:nextreader/features/storage/domain/sync_config.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'cloud_fixture.dart';
 
 void main() {
   test(
@@ -57,14 +60,34 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.delegates,
           supportedLocales: AppStrings.supportedLocales,
-          home: SyncAndBackupPage(store: store),
+          home: SyncAndBackupPage(store: store, cloudStore: CloudFixture()),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('Sync & Cloud Backup'), findsOneWidget);
+      final command = find.widgetWithText(
+        TextButton,
+        'Copy LAN command (0.0.0.0:18787)',
+      );
+      expect(tester.widget<TextButton>(command).enabled, isFalse);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       await tester.tap(find.text('Enable LAN WiFi access'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(command);
+      await tester.tap(command);
+      await tester.pumpAndSettle();
+      expect(copied, './tool/dev.ps1 serve -Lan -Bind 0.0.0.0:18787');
 
       await tester.enterText(
         find.widgetWithText(TextField, 'Supabase project URL'),
@@ -85,6 +108,29 @@ void main() {
       expect(saved.supabaseUrl, 'https://reader.supabase.co');
     },
   );
+
+  testWidgets('WiFi controls follow the selected interface language', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: SyncAndBackupPage(
+          store: SharedPreferencesSyncConfigStore(prefs),
+          cloudStore: CloudFixture(),
+          focusWifi: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sincronización WiFi'), findsOneWidget);
+    expect(find.text('Activar el acceso por WiFi local'), findsOneWidget);
+    expect(find.text('Save Supabase'), findsNothing);
+  });
 
   testWidgets('Source report formats diagnostics and opens cleanly', (
     tester,

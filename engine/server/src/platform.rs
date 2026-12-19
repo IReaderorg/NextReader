@@ -105,6 +105,7 @@ pub fn vault_read(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if namespace == CLOUD_NAMESPACE {
+        cloud::validate_client_key(key)?;
         prepare_cloud_vault(state)?;
         return cloud::read(&state.db_path(), key);
     }
@@ -128,6 +129,7 @@ pub fn vault_replace(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if namespace == CLOUD_NAMESPACE {
+        cloud::validate_client_key(key)?;
         prepare_cloud_vault(state)?;
         return cloud::replace(&state.db_path(), key, value);
     }
@@ -160,6 +162,7 @@ pub fn cloud_replace_if_unchanged(
         .platform_lock
         .lock()
         .unwrap_or_else(|e| e.into_inner());
+    cloud::validate_client_key(key)?;
     prepare_cloud_vault(state)?;
     cloud::replace_if_unchanged(&state.db_path(), key, expected, value)
 }
@@ -180,6 +183,14 @@ fn write_vault(state: &ServerState, map: &VaultMap) -> Result<(), String> {
 
 // The caller holds platform_lock. Acquire db_lock in the same order as prefs_*.
 // Migrate before a sign-out too, so a stale preference cannot revive a session.
+pub(crate) fn prepare_cloud_service(state: &ServerState) -> Result<(), String> {
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    prepare_cloud_vault(state).map_err(|_| "cloud.storage".into())
+}
+
 fn prepare_cloud_vault(state: &ServerState) -> Result<(), String> {
     if !cfg!(target_os = "windows") {
         return Err("Encrypted cloud credential storage is unavailable on this server.".into());

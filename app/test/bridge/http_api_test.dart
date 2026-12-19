@@ -1107,6 +1107,123 @@ void main() {
       await api.validateWave(header: data, size: 123456);
     },
   );
+
+  test('cloud and Drive RPCs send no database path and decode compact transfer results', () async {
+    const local = 'local-only.sqlite';
+    final calls = <_Call>[];
+    final state = {
+      'revision': 41,
+      'queue': [
+        {
+          'id': 'row',
+          'kind': 'book',
+          'entityId': 'entry',
+          'summary': '',
+          'updatedAtMs': 1730000000000,
+          'attempts': 1,
+          'failure': 'network',
+          'title': 'Spring',
+          'chapter': 0,
+          'progress': 0.5,
+        },
+      ],
+      'conflicts': <Object>[],
+      'devices': <Object>[],
+      'strategy': 'keepLocal',
+      'lastSyncedAtMs': 0,
+      'drive': {
+        'clientId': 'test',
+        'accountLabel': 'Device',
+        'connected': true,
+        'pending': false,
+        'hasAccessToken': true,
+        'hasRefreshToken': false,
+      },
+    };
+    final report = {
+      'added': 2,
+      'duplicates': 0,
+      'unavailable': 0,
+      'quotes': 0,
+      'reviews': 0,
+      'translations': 0,
+      'warnings': [
+        {'kind': 'cloudStrategy', 'count': 1},
+      ],
+    };
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params, isNot(contains('db')));
+        return switch (call.method) {
+          'cloud_revision' => 41,
+          'drive_begin' => {
+            'state': state,
+            'url': 'https://accounts.example/authorize',
+          },
+          'drive_preview' => {'token': 'approval', 'report': report},
+          'drive_apply' => report,
+          'drive_progress' => {'bytes': 8, 'total': 20},
+          'drive_list' => [
+            {'id': 'remote', 'name': 'Winter.nrb'},
+          ],
+          'drive_cancel' || 'drive_discard' => null,
+          'cloud_load' ||
+          'cloud_set_strategy' ||
+          'cloud_sync_library' ||
+          'cloud_resolve' => state,
+          _ => fail('Unexpected method ${call.method}'),
+        };
+      }, log: calls),
+    );
+    final loaded = await api.cloudLoad(db: local, platform: 'web');
+    expect(loaded.queue.single.failure, wire.CloudFailure.network);
+    expect(loaded.drive.hasRefreshToken, isFalse);
+    expect(await api.cloudRevision(db: local), 41);
+    await api.cloudSetStrategy(
+      db: local,
+      strategy: wire.CloudStrategy.keepLocal,
+      revision: 41,
+    );
+    expect(calls.last.params, {'strategy': 'keepLocal', 'revision': 41});
+    await api.cloudSyncLibrary(
+      db: local,
+      url: 'https://public.example',
+      anonKey: 'fixture',
+      includeManifest: false,
+      revision: 41,
+    );
+    expect(calls.last.params['includeManifest'], isFalse);
+    await api.cloudResolve(
+      db: local,
+      id: 'row',
+      choice: wire.CloudChoice.local,
+      revision: 41,
+    );
+    expect(calls.last.params['choice'], 'local');
+    final handoff = await api.driveBegin(
+      db: local,
+      revision: 41,
+      reply: 'Return',
+    );
+    expect(handoff.state.strategy, wire.CloudStrategy.keepLocal);
+    expect((await api.driveList(db: local)).single.name, 'Winter.nrb');
+    const transfer = 'ticket';
+    final plan = await api.drivePreview(
+      db: local,
+      fileId: 'remote',
+      transfer: transfer,
+    );
+    expect(calls.last.params, {'fileId': 'remote', 'transfer': transfer});
+    expect(
+      plan.report.warnings.single.kind,
+      wire.RestoreNoticeKind.cloudStrategy,
+    );
+    expect((await api.driveApply(db: local, token: plan.token)).added, 2);
+    expect(calls.last.params, {'token': 'approval'});
+    expect((await api.driveProgress(db: local, transfer: transfer))?.bytes, 8);
+    await api.driveCancel(db: local, transfer: transfer);
+    await api.driveDiscard(db: local, token: plan.token);
+  });
 }
 
 final class SocketFailure implements Exception {

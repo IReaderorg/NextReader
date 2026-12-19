@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension BackupNoticeStrings on AppStrings {
+  String get backupCloudStrategy => _text(
+    'backupNotice.cloudStrategy',
+    'Only your sync conflict preference will be restored. Accounts and pending changes stay on the original device.',
+  );
+
   String backupUnmatchedHistory(int count) =>
       _plural('backupNotice.unmatchedHistory', count, const {
         'one': '{0} history entry has no matching chapter.',

@@ -1,6 +1,10 @@
 //! Minimal HTTP/1.1 server: static web build + JSON RPC endpoint.
 
-use crate::{ServerState, rpc};
+use crate::{
+    ServerState,
+    origin::{Headers, Rejection},
+    rpc,
+};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
@@ -58,17 +62,57 @@ impl Response {
     }
 }
 
-pub fn handle_connection(mut stream: TcpStream, state: &ServerState) -> std::io::Result<()> {
-    let request = match read_request(&mut stream) {
+pub fn handle_connection(stream: TcpStream, state: &ServerState) -> std::io::Result<()> {
+    match &state.lan_tls {
+        Some(tls) => tls.serve(&stream, state),
+        None => exchange(&stream, &stream, state),
+    }
+}
+
+pub(super) fn exchange(
+    mut stream: impl Read + Write,
+    socket: &TcpStream,
+    state: &ServerState,
+) -> std::io::Result<()> {
+    let (mut request, headers) = match read_head(&mut stream) {
         Ok(Some(request)) => request,
         Ok(None) => return Ok(()),
         Err(message) => {
             let response = Response::text(400, "Bad Request", message);
-            write_response(&mut stream, &response, false)?;
-            return Ok(());
+            return write_response(&mut stream, &response, false, None);
         }
     };
 
+    let head_only = request.method == "HEAD";
+    let origin = match headers.authorize(
+        socket.local_addr()?,
+        state.lan_tls.is_some(),
+        &request.method,
+        &request.path,
+        state.config.allowed_origin.as_deref(),
+    ) {
+        Ok(grant) => grant,
+        Err(reason) => {
+            let response = match reason {
+                Rejection::Forbidden => {
+                    Response::text(403, "Forbidden", "request origin is not allowed")
+                }
+                Rejection::MediaType => {
+                    Response::text(415, "Unsupported Media Type", "expected application/json")
+                }
+            };
+            return write_response(&mut stream, &response, head_only, None);
+        }
+    };
+    socket.set_read_timeout(Some(Duration::from_secs(120)))?;
+    if let Err(message) = read_body(&mut stream, &headers, &mut request.body) {
+        return write_response(
+            &mut stream,
+            &Response::text(400, "Bad Request", message),
+            head_only,
+            origin,
+        );
+    }
     let response = if request.method == "OPTIONS" {
         Response::bytes(204, "No Content", "text/plain; charset=utf-8", Vec::new())
     } else if request.method == "GET" || request.method == "HEAD" {
@@ -79,16 +123,18 @@ pub fn handle_connection(mut stream: TcpStream, state: &ServerState) -> std::io:
         Response::text(405, "Method Not Allowed", "method not allowed")
     };
 
-    write_response(&mut stream, &response, request.method == "HEAD")?;
+    write_response(&mut stream, &response, head_only, origin)?;
     let _ = stream.flush();
     Ok(())
 }
 
-fn read_request(stream: &mut TcpStream) -> Result<Option<Request>, String> {
+fn read_head(stream: &mut impl Read) -> Result<Option<(Request, Headers)>, String> {
     let mut buffer = Vec::with_capacity(8192);
     let mut chunk = [0u8; 8192];
     let header_end = loop {
-        if let Some(position) = find_header_end(&buffer) {
+        if let Some(position) = find_header_end(&buffer)
+            && position <= MAX_HEADER_BYTES
+        {
             break position;
         }
         if buffer.len() > MAX_HEADER_BYTES {
@@ -108,41 +154,41 @@ fn read_request(stream: &mut TcpStream) -> Result<Option<Request>, String> {
         }
     };
 
-    let head = String::from_utf8_lossy(&buffer[..header_end]).into_owned();
+    let head =
+        std::str::from_utf8(&buffer[..header_end]).map_err(|_| "malformed request header")?;
     let mut lines = head.split("\r\n");
     let request_line = lines.next().unwrap_or("");
-    let mut parts = request_line.split_whitespace();
+    let mut parts = request_line.split(' ');
     let method = parts.next().unwrap_or("").to_ascii_uppercase();
-    let target = parts.next().unwrap_or("/").to_string();
-    if method.is_empty() {
+    let target = parts.next().unwrap_or_default();
+    if method.is_empty()
+        || !target.starts_with('/')
+        || !matches!(parts.next(), Some("HTTP/1.1" | "HTTP/1.0"))
+        || parts.next().is_some()
+    {
         return Err("malformed request line".into());
     }
     let path = target.split(['?', '#']).next().unwrap_or("/").to_string();
 
-    let mut headers = Vec::new();
-    for line in lines {
-        if let Some((name, value)) = line.split_once(':') {
-            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
-        }
-    }
+    let headers = Headers::parse(lines)?;
+    let body = buffer[header_end + 4..].to_vec();
+    Ok(Some((Request { method, path, body }, headers)))
+}
 
+fn read_body(stream: &mut impl Read, headers: &Headers, body: &mut Vec<u8>) -> Result<(), String> {
     let length = headers
-        .iter()
-        .find(|(name, _)| name == "content-length")
-        .map(|(_, value)| value.parse::<usize>())
+        .length
+        .as_deref()
+        .map(str::parse::<usize>)
         .transpose()
         .map_err(|_| "invalid Content-Length".to_string())?
         .unwrap_or(0);
     if length > MAX_BODY_BYTES {
         return Err(format!("request body exceeds {MAX_BODY_BYTES} bytes"));
     }
-    let mut body = buffer[header_end + 4..].to_vec();
     if body.len() > length {
         body.truncate(length);
     }
-    stream
-        .set_read_timeout(Some(Duration::from_secs(120)))
-        .map_err(|e| format!("cannot set read timeout: {e}"))?;
     while body.len() < length {
         let remaining = length - body.len();
         let mut part = vec![0u8; remaining.min(64 * 1024)];
@@ -153,7 +199,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Option<Request>, String> {
         }
     }
 
-    Ok(Some(Request { method, path, body }))
+    Ok(())
 }
 
 fn find_header_end(buffer: &[u8]) -> Option<usize> {
@@ -162,6 +208,13 @@ fn find_header_end(buffer: &[u8]) -> Option<usize> {
 
 fn route_get(state: &ServerState, request: &Request) -> Response {
     match request.path.as_str() {
+        "/health" if state.lan_tls.is_some() => Response::json(
+            200,
+            "OK",
+            json!({
+                "ok": true, "service": "nextreader-server"
+            }),
+        ),
         "/health" => Response::json(
             200,
             "OK",
@@ -242,6 +295,13 @@ fn safe_join(root: &Path, relative: &str) -> Option<PathBuf> {
             _ => return None,
         }
     }
+    if out.is_file() {
+        let canonical = out.canonicalize().ok()?;
+        if !canonical.starts_with(root.canonicalize().ok()?) {
+            return None;
+        }
+        return Some(canonical);
+    }
     Some(out)
 }
 
@@ -307,23 +367,38 @@ fn percent_decode(raw: &str) -> Option<String> {
 }
 
 fn write_response(
-    stream: &mut TcpStream,
+    stream: &mut impl Write,
     response: &Response,
     head_only: bool,
+    origin: Option<&str>,
 ) -> std::io::Result<()> {
-    let mut head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nCache-Control: {}\r\n\r\n",
+    let cors = if let Some(value) = origin {
+        format!(
+            "Access-Control-Allow-Origin: {value}\r\n\
+             Access-Control-Allow-Headers: content-type\r\n\
+             Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n"
+        )
+    } else {
+        String::new()
+    };
+    let head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
+         Connection: close\r\nVary: Origin\r\nX-Content-Type-Options: nosniff\r\n\
+         X-Frame-Options: SAMEORIGIN\r\n{cors}Cache-Control: {}\r\n\r\n",
         response.status,
         response.reason,
         response.content_type,
         response.body.len(),
-        if response.cache { "max-age=60" } else { "no-store" },
+        if response.cache {
+            "max-age=60"
+        } else {
+            "no-store"
+        },
     )
     .into_bytes();
     stream.write_all(&head)?;
     if !head_only {
         stream.write_all(&response.body)?;
     }
-    head.clear();
     Ok(())
 }
