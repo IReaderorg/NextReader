@@ -27,6 +27,8 @@ The registry lives under the ignored `.local/workspaces/` directory. The tool re
 
 ## Shared resources
 
+Use the [warm service checks](warm-tools.md) to check a reservation against the current build, scoped server, synthetic service, browser or explicitly selected Android device. Keep profiles and ports separate even with a shared build cache. Create independent fixture copies with [snapshots](fixture-snapshots.md).
+
 | Resource | Reservation and use |
 | --- | --- |
 | Schema | SQL files and the SQLite schema owner share one reservation. One worker coordinates schema numbering and migrations. |

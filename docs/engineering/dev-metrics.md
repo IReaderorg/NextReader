@@ -36,6 +36,15 @@ Comparison requires unchanged inputs, the same revision, tracked and working fil
 
 ## Interpret the summaries
 
+The CLI also supports `dev metrics builds`, `tests`, `bottlenecks` and `compare`. Append `--project` and the absolute path of a checkout you trust. This explicitly authorizes executing that checkout's Python entry point. No project is selected from the current directory. The operation reads the selected checkout's receipts and requires Python on PATH. It never uses an ordinary reader profile.
+
+```powershell
+nextreader --json dev metrics bottlenecks --project (Get-Location).Path --limit 8
+nextreader --json dev metrics compare --project (Get-Location).Path --before $first --after $second
+```
+
+The CLI forwards typed metrics in the [version 1 envelope](cli-contract.md). A preview validates the trusted directory and arguments without launching Python. The process has a 30-second ceiling or the command's shorter deadline and a 256 KiB output budget. A missing interpreter or unavailable project tool cannot produce a successful comparison.
+
 JSON schema version 1 separates command durations from plan wall time. Missing values are null or absent, with observed sample counts where available.
 
 - `execution` counts attempted commands, including failures. Percentiles use the nearest rank across command durations. Results from different scopes describe the workload mix. Use `compare` for an equivalent pair. Test commands may include compilation.

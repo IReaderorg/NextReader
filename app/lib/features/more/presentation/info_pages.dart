@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 
 /// Full IReader-style About screen with version details, Changelog, Help/FAQ,
 /// and Open-Source Licenses.
@@ -12,10 +13,11 @@ class AboutPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('About NextReader')),
+      appBar: AppBar(title: Text(s.optionsAbout)),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -34,19 +36,19 @@ class AboutPage extends StatelessWidget {
                         const BrandMark(size: 64),
                         const SizedBox(height: Space.md),
                         Text(
-                          'NextReader',
+                          s.appHomeTitle,
                           style: theme.textTheme.headlineSmall,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Version $appVersion · Flutter & Rust',
+                          s.optionsVersion(appVersion),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: Space.md),
                         Text(
-                          'Novel and ebook reader built on IReader design with a pure-Rust SQLite and WebAssembly source engine.',
+                          s.optionsDescription,
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium,
                         ),
@@ -59,8 +61,8 @@ class AboutPage extends StatelessWidget {
                   children: [
                     ActionTile(
                       icon: Icons.new_releases_outlined,
-                      title: 'Changelog',
-                      subtitle: 'Recent migration milestones and improvements',
+                      title: s.optionsChangelog,
+                      subtitle: s.optionsChangelogHint,
                       onTap: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
                           builder: (_) => const ChangelogPage(),
@@ -69,19 +71,19 @@ class AboutPage extends StatelessWidget {
                     ),
                     ActionTile(
                       icon: Icons.help_outline_rounded,
-                      title: 'Help & FAQ',
-                      subtitle: 'WASM sources, backups, translation and speech',
+                      title: s.diagnosticsHelp,
+                      subtitle: s.diagnosticsHelpHint,
                       onTap: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(builder: (_) => const HelpPage()),
                       ),
                     ),
                     ActionTile(
                       icon: Icons.description_outlined,
-                      title: 'Open-source licenses',
-                      subtitle: 'Flutter, Rust, Roboto, Lora and Iris UI Kit',
+                      title: s.optionsLicenses,
+                      subtitle: s.optionsLicensesHint,
                       onTap: () => showLicensePage(
                         context: context,
-                        applicationName: 'NextReader',
+                        applicationName: s.appHomeTitle,
                         applicationVersion: appVersion,
                         applicationIcon: const BrandMark(size: 48),
                       ),
@@ -100,29 +102,28 @@ class AboutPage extends StatelessWidget {
 class ChangelogPage extends StatelessWidget {
   const ChangelogPage({super.key});
 
-  static const _entries =
-      <({String version, String title, List<String> items})>[
-        (
-          version: '0.1.0',
-          title: 'IReader Migration Preview',
-          items: [
-            'Pure-Rust SQLite library with automatic smart categories, filters, search, and multi-select actions.',
-            'External Rust WebAssembly (.wasm ABI v1) source engine with repository installer, per-source settings, Source Comparison, and native WebView2 verification.',
-            'Book Detail Chapter Health scanner with copyable reports and one-tap broken-chapter re-download.',
-            'Translation suite with Content Filters (literal & regex), Glossary, Text Replacements, LibreTranslate / OpenAI-compatible / DeepL engines, saved chapter translations, and batch background queue.',
-            'Listening Player with Android foreground service, Windows synthesis, and Browser Web Speech API support.',
-            'Reading Hub with daily/weekly/monthly goals, streak calendar, Reading Badges, and styled Local Quotes & Quote Editor.',
-            'Native Windows DPAPI vault (zero C++ ATL prerequisite), Argon2id App Lock, Adult Content Lock, and portable .nrb + legacy IReader backup restore.',
-          ],
-        ),
-      ];
-
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
+    final entries = <({String version, String title, List<String> items})>[
+      (
+        version: '0.1.0',
+        title: s.optionsMigration,
+        items: [
+          s.optionsLibraryChange,
+          s.optionsSourceChange,
+          s.optionsHealthChange,
+          s.optionsTranslationChange,
+          s.optionsSpeechChange,
+          s.optionsReadingChange,
+          s.optionsBackupChange,
+        ],
+      ),
+    ];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Changelog')),
+      appBar: AppBar(title: Text(s.optionsChangelog)),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -131,7 +132,7 @@ class ChangelogPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(Space.page),
               children: [
-                for (final entry in _entries)
+                for (final entry in entries)
                   Material(
                     color: colors.surfaceContainerLow,
                     borderRadius: Space.card,
@@ -153,7 +154,7 @@ class ChangelogPage extends StatelessWidget {
                                     vertical: 4,
                                   ),
                                   child: Text(
-                                    'v${entry.version}',
+                                    s.optionsRelease(entry.version),
                                     style: theme.textTheme.labelMedium
                                         ?.copyWith(
                                           color: colors.onPrimaryContainer,
@@ -177,7 +178,13 @@ class ChangelogPage extends StatelessWidget {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text('•  '),
+                                  const Padding(
+                                    padding: EdgeInsetsDirectional.only(
+                                      top: Space.sm,
+                                      end: Space.sm,
+                                    ),
+                                    child: Icon(Icons.circle, size: 5),
+                                  ),
                                   Expanded(child: Text(item)),
                                 ],
                               ),
@@ -198,82 +205,66 @@ class ChangelogPage extends StatelessWidget {
 class HelpPage extends StatelessWidget {
   const HelpPage({super.key});
 
-  static const _topics = <({String question, String answer})>[
-    (
-      question: 'How do I add novel sources?',
-      answer: 'NextReader ships with zero built-in sources. Open Sources → Extensions to add an external HTTPS repository URL (index.json) or install a compiled Rust .wasm source file directly. Review its SHA-256 digest and approved origins before installing.',
-    ),
-    (
-      question: 'What happens when a site requires browser verification?',
-      answer: 'When a WASM source hits Cloudflare or a JavaScript check, NextReader opens a native verification window (WebView2 on Windows, WebView on Android) so you can complete the check yourself. Verified cookies are stored only for that source.',
-    ),
-    (
-      question: 'How do I migrate my existing IReader library?',
-      answer: 'Open More → Backup and restore → Restore backup and select your IReader backup file or NextReader .nrb archive. Inspect the preview summary before applying. Legacy books are imported offline without executing legacy plugins.',
-    ),
-    (
-      question: 'How do Content Filters, Glossary, and Translation work?',
-      answer: 'Open More → Text & translation to add Content Filters (strip watermark/ad lines via text or regex), Text Replacements, and Glossary terms. Choose LibreTranslate, an OpenAI-compatible API, or DeepL; chapters are only sent after explicit confirmation and API keys are never persisted.',
-    ),
-    (
-      question: 'How does the Listening Player (TTS) work?',
-      answer: 'Tap the headphones icon in the Reader to open the full Listening Player. Android and Windows use native system synthesis, and the web UI uses your browser’s Web Speech API with voice selection, rate/pitch, sleep timer, and automatic chapter transitions.',
-    ),
-    (
-      question: 'Where are my secrets and library stored on Windows?',
-      answer: 'Your library, backups, preferences, and saved translations live under your NextReader data directory. App Lock hashes and tracker tokens are encrypted with Windows DPAPI scoped to your Windows user account.',
-    ),
-  ];
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Help & FAQ')),
-    body: SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.all(Space.page),
-            children: [
-              SettingsGroup(
-                children: [
-                  ActionTile(
-                    icon: Icons.explore_outlined,
-                    title: 'Interactive Quick-Start Guide',
-                    subtitle:
-                        '4-step tour of Library, WASM Sources, Reader & TTS',
-                    onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const QuickStartTutorialPage(),
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final topics = <({String question, String answer})>[
+      (question: s.optionsAddQuestion, answer: s.optionsAddAnswer),
+      (question: s.optionsVerifyQuestion, answer: s.optionsVerifyAnswer),
+      (question: s.optionsRestoreQuestion, answer: s.optionsRestoreAnswer),
+      (question: s.optionsTranslateQuestion, answer: s.optionsTranslateAnswer),
+      (question: s.optionsListenQuestion, answer: s.optionsListenAnswer),
+      (question: s.optionsStorageQuestion, answer: s.optionsStorageAnswer),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: Text(s.diagnosticsHelp)),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.all(Space.page),
+              children: [
+                SettingsGroup(
+                  children: [
+                    ActionTile(
+                      icon: Icons.explore_outlined,
+                      title: s.optionsTour,
+                      subtitle: s.optionsTourHint,
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => const QuickStartTutorialPage(),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Space.lg),
-              SettingsGroup(
-                children: [
-                  for (final topic in _topics)
-                    ExpansionTile(
-                      title: Text(topic.question),
-                      childrenPadding: const EdgeInsets.fromLTRB(
-                        Space.lg,
-                        0,
-                        Space.lg,
-                        Space.md,
+                  ],
+                ),
+                const SizedBox(height: Space.lg),
+                SettingsGroup(
+                  children: [
+                    for (final topic in topics)
+                      ExpansionTile(
+                        title: Text(topic.question),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          Space.lg,
+                          0,
+                          Space.lg,
+                          Space.md,
+                        ),
+                        expandedAlignment: AlignmentDirectional.centerStart
+                            .resolve(Directionality.of(context)),
+                        children: [Text(topic.answer)],
                       ),
-                      expandedAlignment: Alignment.centerLeft,
-                      children: [Text(topic.answer)],
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Interactive 4-step Quick-Start tour accessible from Onboarding and Help & FAQ.
@@ -285,57 +276,45 @@ class QuickStartTutorialPage extends StatefulWidget {
 }
 
 class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
-  static const _steps =
-      <({IconData icon, String title, String summary, List<String> tips})>[
-        (
-          icon: Icons.auto_stories_rounded,
-          title: 'Organize your Library',
-          summary: 'Keep local EPUB/TXT/PDF imports and linked web novels together in a fast local SQLite library.',
-          tips: [
-            'Use Filter, Sort & Display tabs to switch between Compact Grid, Comfortable Grid, Cover-only, and List layouts.',
-            'Create categories with automatic rules (title, author, favorites, downloaded, finished) and one-tap Smart Categories.',
-          ],
-        ),
-        (
-          icon: Icons.extension_rounded,
-          title: 'External Rust WASM Sources',
-          summary: 'NextReader ships with zero built-in sources. You stay in complete control of which repositories you trust.',
-          tips: [
-            'Add an HTTPS repository index.json or install a local .wasm package from the Sources tab.',
-            'Review SHA-256 checksums and approved origins before installing, and complete site checks in the native WebView window.',
-          ],
-        ),
-        (
-          icon: Icons.tune_rounded,
-          title: 'Reader & Translation Suite',
-          summary: 'Tailor every reading session with 12 WCAG-checked IReader palettes, custom fonts, and built-in translation tools.',
-          tips: [
-            'Open Reader Settings (Reader | General | Colors | Fonts) for one-tap E-Ink / Night Focus presets and Bilingual Mode.',
-            'Strip site watermarks with Content Filters, manage Glossaries, and queue chapter translations in the background.',
-          ],
-        ),
-        (
-          icon: Icons.headphones_rounded,
-          title: 'Audio Studio, Sync & Backups',
-          summary: 'Listen hands-free with system or neural TTS, and protect your progress with portable backups.',
-          tips: [
-            'Open the Listening Player from the Reader for speed/pitch sliders, Sleep Timer, and Piper / Kokoro / Gradio Audio Studio.',
-            'Use Ctrl+K on desktop for the quick Command Palette, and export .nrb or IReader-compatible backups anytime.',
-          ],
-        ),
-      ];
-
   int _index = 0;
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
+    final steps =
+        <({IconData icon, String title, String summary, List<String> tips})>[
+          (
+            icon: Icons.auto_stories_rounded,
+            title: s.optionsLibraryTitle,
+            summary: s.optionsLibrarySummary,
+            tips: [s.optionsDisplayTip, s.optionsCategoryTip],
+          ),
+          (
+            icon: Icons.extension_rounded,
+            title: s.diagnosticsSources,
+            summary: s.sourceInstallIntro,
+            tips: [s.optionsTrustTip, s.optionsVerificationTip],
+          ),
+          (
+            icon: Icons.tune_rounded,
+            title: s.optionsReaderTitle,
+            summary: s.optionsReaderSummary,
+            tips: [s.optionsReaderTip, s.optionsGlossaryTip],
+          ),
+          (
+            icon: Icons.headphones_rounded,
+            title: s.optionsAudioTitle,
+            summary: s.optionsAudioSummary,
+            tips: [s.optionsAudioTip, s.optionsBackupTip],
+          ),
+        ];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final step = _steps[_index];
-    final isLast = _index == _steps.length - 1;
+    final step = steps[_index];
+    final isLast = _index == steps.length - 1;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Quick-Start Guide')),
+      appBar: AppBar(title: Text(s.optionsGuide)),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -345,6 +324,7 @@ class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
               children: [
                 Expanded(
                   child: SingleChildScrollView(
+                    key: ValueKey(_index),
                     padding: const EdgeInsets.all(Space.page),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -362,7 +342,7 @@ class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
                         ),
                         const SizedBox(height: Space.lg),
                         Text(
-                          'Step ${_index + 1} of ${_steps.length}',
+                          s.optionsStep(_index + 1, steps.length),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: colors.primary,
@@ -414,7 +394,7 @@ class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          for (var i = 0; i < _steps.length; i++)
+                          for (var i = 0; i < steps.length; i++)
                             Container(
                               width: i == _index ? 22 : 8,
                               height: 8,
@@ -429,15 +409,16 @@ class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
                         ],
                       ),
                       const SizedBox(height: Space.md),
-                      Row(
+                      OverflowBar(
+                        alignment: MainAxisAlignment.spaceBetween,
+                        overflowAlignment: OverflowBarAlignment.end,
                         children: [
                           TextButton(
                             onPressed: _index == 0
                                 ? null
                                 : () => setState(() => _index--),
-                            child: const Text('Previous'),
+                            child: Text(s.optionsPrevious),
                           ),
-                          const Spacer(),
                           FilledButton(
                             onPressed: () {
                               if (isLast) {
@@ -446,7 +427,7 @@ class _QuickStartTutorialPageState extends State<QuickStartTutorialPage> {
                                 setState(() => _index++);
                               }
                             },
-                            child: Text(isLast ? 'Done' : 'Next'),
+                            child: Text(isLast ? s.done : s.next),
                           ),
                         ],
                       ),

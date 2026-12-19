@@ -3,11 +3,20 @@
 use super::http::Request;
 use serde_json::{Value, json};
 
-const PUBLIC: &str = "synthetic-public-key";
+pub(in crate::dev) const PUBLIC: &str = "synthetic-public-key";
 const SESSION: &str = "synthetic-user-session";
 const REFRESH: &str = "synthetic-refresh";
+const PASSWORD: &str = "fixture-only";
 const EMAIL: &str = "reader@example.test";
 const BEARER: &str = "Bearer synthetic-user-session";
+
+pub(in crate::dev) fn login() -> nextreader_engine::domain::community::CommunityLogin {
+    nextreader_engine::domain::community::CommunityLogin {
+        email: EMAIL.into(),
+        password: PASSWORD.into(),
+        username: String::new(),
+    }
+}
 
 pub(super) enum Reply {
     Json(Value),
@@ -138,8 +147,7 @@ fn grant(request: &Request) -> Result<Reply, u16> {
         let body = request.json()?;
         match request.query.as_str() {
             "grant_type=refresh_token" if body["refresh_token"] == REFRESH => {}
-            "grant_type=password"
-                if body["email"] == EMAIL && body["password"] == "fixture-only" => {}
+            "grant_type=password" if body["email"] == EMAIL && body["password"] == PASSWORD => {}
             _ => return Err(401),
         }
     }

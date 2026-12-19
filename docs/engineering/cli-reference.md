@@ -105,6 +105,10 @@ nextreader dev fixture create --books 10000 --chapters 100000
 nextreader dev scenario list
 nextreader dev scenario run library-roundtrip
 nextreader dev scenario run --all
+nextreader --json dev scenario run reader-settings --record
+nextreader dev reproduce REPRODUCTION_ID --dry-run
+nextreader dev fixture snapshot create baseline --preset small
+nextreader --profile worker-a dev fixture snapshot restore baseline
 nextreader dev migration test
 nextreader dev contracts verify
 nextreader benchmark startup --iterations 9
@@ -112,6 +116,10 @@ nextreader benchmark all --json
 ```
 
 See the [fixture guide](fixtures.md) for scenario scope, the [service guide](services.md) for controlled loopback failures and the [benchmark guide](benchmarking.md) for fixture compatibility and regression thresholds. Use the actual Flutter clients for visual interaction, platform credentials, WebView challenges, files, Android services and lifecycle behavior.
+
+The [scenario list](scenarios.md) describes the 13 standalone cases and the optional controlled, compiled WASM workflow. [Reproductions](reproductions.md) store a private, bounded record of eligible failures or explicitly recorded passes. [Fixture snapshots](fixture-snapshots.md) give each worker an independent writable copy. Both are developer-only operations.
+
+To inspect repository verification timings, use [developer metrics](dev-metrics.md) with an explicitly trusted absolute checkout path. For example, from a trusted checkout in PowerShell, run `nextreader --json dev metrics tests --project (Get-Location).Path`. The command invokes that project's Python tooling. It is never required for ordinary application operations.
 
 ## Repository shortcuts
 

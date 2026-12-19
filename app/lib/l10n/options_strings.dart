@@ -1,0 +1,253 @@
+part of 'app_strings.dart';
+
+extension OptionsStrings on AppStrings {
+  String get optionsNotificationSettings =>
+      _text('options.notificationSettings', 'OS Notification Settings');
+  String get optionsPreferencesNotice => _text(
+    'options.preferencesNotice',
+    'Preferences are saved. This build does not use them to schedule tasks, send download or chapter alerts, change playback controls or open windows automatically.',
+  );
+  String get optionsProgress =>
+      _text('options.progress', 'Download progress notifications');
+  String get optionsProgressHint => _text(
+    'options.progressHint',
+    'Show chapter download progress in system notifications.',
+  );
+  String get optionsComplete =>
+      _text('options.complete', 'Download complete alerts');
+  String get optionsCompleteHint => _text(
+    'options.completeHint',
+    'Notify me when all queued chapters are ready to read offline.',
+  );
+  String get optionsPlayback =>
+      _text('options.playback', 'Read-aloud controls');
+  String get optionsPlaybackHint => _text(
+    'options.playbackHint',
+    'Use the playback notification and headset buttons to play or skip.',
+  );
+  String get optionsNewChapter =>
+      _text('options.newChapter', 'New chapter alerts');
+  String get optionsNewChapterHint => _text(
+    'options.newChapterHint',
+    'Notify me if a scheduled check finds new chapters.',
+  );
+  String optionsQuiet(String start, String end) =>
+      _text('options.quiet', 'Quiet hours ({0} – {1})', [start, end]);
+  String get optionsQuietHint => _text(
+    'options.quietHint',
+    'Silence new chapter alerts during these hours.',
+  );
+  String get optionsAndroid =>
+      _text('options.android', 'Open Android notification settings');
+  String get optionsAndroidHint => _text(
+    'options.androidHint',
+    'Manage notification channels and permissions in Android.',
+  );
+  String get optionsAndroidFallback => _text(
+    'options.androidFallback',
+    'In Android settings, open Apps, select NextReader, then open Notifications.',
+  );
+  String get optionsBackground =>
+      _text('options.background', 'Background Downloads & Lifecycle');
+  String get optionsSchedule =>
+      _text('options.schedule', 'Background download scheduling');
+  String get optionsScheduleHint => _text(
+    'options.scheduleHint',
+    'Resume pending downloads and check for chapters at the selected interval.',
+  );
+  String get optionsManual => _text('options.manual', 'Manual');
+  String optionsInterval(int hours) =>
+      _text('options.interval', 'Every {0}h', [formatNumber(hours)]);
+  String get optionsWifi =>
+      _text('options.wifi', 'Background downloads on Wi-Fi only');
+  String get optionsCharging =>
+      _text('options.charging', 'Only while charging');
+  String get optionsBattery => _text('options.battery', 'Pause on low battery');
+  String get optionsResume =>
+      _text('options.resume', 'Resume downloads on return');
+  String get optionsResumeHint => _text(
+    'options.resumeHint',
+    'Continue interrupted transfers when I return to the app.',
+  );
+  String get optionsDesktop =>
+      _text('options.desktop', 'Multiple windows and device unlock');
+  String get optionsNewWindow =>
+      _text('options.newWindow', 'Open books in a new window');
+  String get optionsNewWindowHint => _text(
+    'options.newWindowHint',
+    'You can open a new window or tab from the book details.',
+  );
+  String get optionsNewWindowMissing => _text(
+    'options.newWindowMissing',
+    'Available on Windows, Linux, macOS and the web.',
+  );
+  String get optionsUnlock =>
+      _text('options.unlock', 'Unlock with this device');
+  String get optionsUnlockOn =>
+      _text('options.unlockOn', 'Device unlock is enabled in App Lock.');
+  String get optionsUnlockOff => _text(
+    'options.unlockOff',
+    'To enable device unlock, open App Lock under Security & Privacy.',
+  );
+  String get optionsUnlockMissing =>
+      _text('options.unlockMissing', 'Device unlock is unavailable here.');
+  String get optionsUnlockUnknown => _text(
+    'options.unlockUnknown',
+    'The Android and Windows apps can use the device’s unlock prompt.',
+  );
+  String get optionsAbout => _text('options.about', 'About NextReader');
+  String optionsVersion(String version) =>
+      _text('options.version', 'Version {0} · Flutter & Rust', [version]);
+  String get optionsDescription => _text(
+    'options.description',
+    'Read local ebooks and web novels in one library. NextReader follows the design of IReader and uses a Rust engine for storage and external sources.',
+  );
+  String get optionsChangelog => _text('options.changelog', 'Changelog');
+  String get optionsChangelogHint => _text(
+    'options.changelogHint',
+    'Recent changes for readers moving from IReader',
+  );
+  String get optionsLicenses =>
+      _text('options.licenses', 'Open-source licenses');
+  String get optionsLicensesHint => _text(
+    'options.licensesHint',
+    'View licenses for included packages and fonts.',
+  );
+  String optionsRelease(String version) =>
+      _text('options.release', 'v{0}', [version]);
+  String get optionsMigration =>
+      _text('options.migration', 'IReader Migration Preview');
+  String get optionsLibraryChange => _text(
+    'options.libraryChange',
+    'Search and filter your local library, set up automatic categories and manage several books at once.',
+  );
+  String get optionsSourceChange => _text(
+    'options.sourceChange',
+    'Install external WebAssembly sources from a repository or file. Adjust each source, compare results and complete supported site checks.',
+  );
+  String get optionsHealthChange => _text(
+    'options.healthChange',
+    'Check chapters from the book details, copy the report and download damaged chapters again.',
+  );
+  String get optionsTranslationChange => _text(
+    'options.translationChange',
+    'Filter or replace text, build a glossary and save translations. Queue chapters for LibreTranslate, DeepL or an OpenAI-compatible service.',
+  );
+  String get optionsSpeechChange => _text(
+    'options.speechChange',
+    'Listen with Android background playback, Windows voices or speech synthesis in your browser.',
+  );
+  String get optionsReadingChange => _text(
+    'options.readingChange',
+    'Set daily, weekly and monthly goals. Track reading streaks and badges, and style saved quotes.',
+  );
+  String get optionsBackupChange => _text(
+    'options.backupChange',
+    'Lock the app or restrict adult content. Restore a NextReader .nrb archive or an older IReader backup.',
+  );
+  String get optionsAddQuestion =>
+      _text('options.addQuestion', 'How do I add novel sources?');
+  String get optionsAddAnswer => _text(
+    'options.addAnswer',
+    'NextReader has no built-in sources. In Sources, add an HTTPS repository index (index.json) or install a compiled .wasm file. Before installing, check the SHA-256 digest and review which sites the source can contact.',
+  );
+  String get optionsVerifyQuestion => _text(
+    'options.verifyQuestion',
+    'What if a site asks me to verify in a browser?',
+  );
+  String get optionsVerifyAnswer => _text(
+    'options.verifyAnswer',
+    'Complete the check in the verification window, then retry if needed. This window is available in supported Windows and Android apps. A browser connected to a headless server cannot open it.',
+  );
+  String get optionsRestoreQuestion =>
+      _text('options.restoreQuestion', 'How do I move my IReader library?');
+  String get optionsRestoreAnswer => _text(
+    'options.restoreAnswer',
+    'Under More, open Backup and restore. Choose Restore backup and select your IReader backup or NextReader .nrb file. Review the preview before applying. Older plugins are never run during import.',
+  );
+  String get optionsTranslateQuestion => _text(
+    'options.translateQuestion',
+    'How can I filter and translate chapters?',
+  );
+  String get optionsTranslateAnswer => _text(
+    'options.translateAnswer',
+    'Open Text & translation under More to filter lines, replace text and add glossary terms. Choose a translation service and review the destination before confirming. Only approved text is sent. The translation key is not saved.',
+  );
+  String get optionsListenQuestion =>
+      _text('options.listenQuestion', 'How do I listen to a book?');
+  String get optionsListenAnswer => _text(
+    'options.listenAnswer',
+    'Tap the headphones in the reader to choose a voice, adjust speed or set a sleep timer. The web version uses your browser’s voices, so keep the tab open. Some voices need a network connection.',
+  );
+  String get optionsStorageQuestion => _text(
+    'options.storageQuestion',
+    'Where does NextReader keep my data on Windows?',
+  );
+  String get optionsStorageAnswer => _text(
+    'options.storageAnswer',
+    'The library stays in the NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.',
+  );
+  String get optionsTour =>
+      _text('options.tour', 'Interactive Quick-Start Guide');
+  String get optionsTourHint => _text(
+    'options.tourHint',
+    'Explore the library, sources, reader and audio in four steps.',
+  );
+  String get optionsGuide => _text('options.guide', 'Quick-Start Guide');
+  String optionsStep(int current, int total) => _text(
+    'options.step',
+    'Step {0} of {1}',
+    [formatNumber(current), formatNumber(total)],
+  );
+  String get optionsPrevious => _text('options.previous', 'Previous');
+  String get optionsLibraryTitle =>
+      _text('options.libraryTitle', 'Organize your Library');
+  String get optionsLibrarySummary => _text(
+    'options.librarySummary',
+    'Keep local EPUB, TXT and PDF files alongside novels linked to online sources.',
+  );
+  String get optionsDisplayTip => _text(
+    'options.displayTip',
+    'Open the library display options to choose a list, a grid or a shelf of covers.',
+  );
+  String get optionsCategoryTip => _text(
+    'options.categoryTip',
+    'Add category rules to group books by author, favorites, downloads or reading status.',
+  );
+  String get optionsTrustTip => _text(
+    'options.trustTip',
+    'In Sources, check the SHA-256 digest and approve only the sites you trust before installing.',
+  );
+  String get optionsVerificationTip => _text(
+    'options.verificationTip',
+    'If a site asks you to verify, complete the check in the window that opens.',
+  );
+  String get optionsReaderTitle =>
+      _text('options.readerTitle', 'Reading and translation');
+  String get optionsReaderSummary => _text(
+    'options.readerSummary',
+    'Choose a reading palette and font, then decide how to display translations.',
+  );
+  String get optionsReaderTip => _text(
+    'options.readerTip',
+    'Try the e-ink preset in reader settings. Use bilingual mode to read a translation alongside the original.',
+  );
+  String get optionsGlossaryTip => _text(
+    'options.glossaryTip',
+    'Filter unwanted lines and add terms to your glossary before queuing chapters for translation.',
+  );
+  String get optionsAudioTitle =>
+      _text('options.audioTitle', 'Listening and backups');
+  String get optionsAudioSummary => _text(
+    'options.audioSummary',
+    'Listen with a device voice or an approved speech server. Save a backup to keep a copy of your progress.',
+  );
+  String get optionsAudioTip => _text(
+    'options.audioTip',
+    'Tap the headphones in the reader to adjust playback speed or set a sleep timer.',
+  );
+  String get optionsBackupTip => _text(
+    'options.backupTip',
+    'Open Backup and restore under More to export a .nrb file. Keep this unencrypted copy private.',
+  );
+}

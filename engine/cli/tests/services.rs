@@ -240,6 +240,7 @@ fn preset_responses_include_distinct_failures_and_bounded_truncation() {
         ("failure", 500),
         ("conflict", 409),
         ("auth-rejected", 401),
+        ("gateway-timeout", 504),
         ("invalid-json", 200),
         ("invalid-content-type", 200),
         ("unexpected-fields", 200),

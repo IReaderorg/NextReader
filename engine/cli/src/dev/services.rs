@@ -5,6 +5,10 @@ mod providers;
 mod worker;
 
 use self::control::{Directory, Launch, Operation};
+pub(super) use self::{
+    providers::{PUBLIC as PUBLIC_KEY, login},
+    worker::Loopback,
+};
 use crate::{CliError, CliResult, Context, fixture::profile};
 use clap::{Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
@@ -46,6 +50,7 @@ pub(crate) enum Preset {
     Offline,
     Slow,
     Timeout,
+    GatewayTimeout,
     RateLimit,
     InvalidJson,
     InvalidContentType,

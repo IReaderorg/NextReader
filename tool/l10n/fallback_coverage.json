@@ -2,34 +2,40 @@
   "ar": [
     "chapterFilterOnly",
     "chapterFilterShowAll",
+    "configurePreferences",
     "hideCategorizedFromAll",
     "importFile",
     "notTracked",
     "offline",
     "ongoing",
     "reverseChapterOrder",
+    "saveLibrary",
     "tracked"
   ],
   "es": [
     "chapterFilterOnly",
     "chapterFilterShowAll",
+    "configurePreferences",
     "hideCategorizedFromAll",
     "importFile",
     "notTracked",
     "offline",
     "ongoing",
     "reverseChapterOrder",
+    "saveLibrary",
     "tracked"
   ],
   "fa": [
     "chapterFilterOnly",
     "chapterFilterShowAll",
+    "configurePreferences",
     "hideCategorizedFromAll",
     "importFile",
     "notTracked",
     "offline",
     "ongoing",
     "reverseChapterOrder",
+    "saveLibrary",
     "tracked"
   ]
 }

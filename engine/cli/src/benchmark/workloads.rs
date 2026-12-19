@@ -1,9 +1,10 @@
 //! Synchronous headless operations on a private, versioned fixture.
+mod http;
 mod transfers;
 
 use super::{
     measure::{Measurement, Sampler, micros},
-    report::{Case, Identity, Report, VERSION},
+    report::{Case, Identity, Report},
 };
 use crate::{
     CliError, CliResult, Context,
@@ -33,6 +34,20 @@ fn verified(valid: bool) -> CliResult<()> {
     valid.then_some(()).ok_or_else(|| CliError::new("contract"))
 }
 
+fn shelf_query(search: bool) -> ShelfQuery {
+    ShelfQuery {
+        order: ShelfOrder::Title,
+        ascending: true,
+        filters: vec![],
+        category: 0,
+        search: search.then(|| "lantern".to_owned()),
+        show_all: true,
+        show_smart: true,
+        hide_categorized: false,
+        limit: PAGE,
+    }
+}
+
 fn make_fixture(ctx: &Context, spec: FixtureSpec) -> CliResult<Fixture> {
     ctx.check()?;
     let result = Fixture::create(spec, || ctx.cancelled());
@@ -40,10 +55,10 @@ fn make_fixture(ctx: &Context, spec: FixtureSpec) -> CliResult<Fixture> {
     result
 }
 
-pub(super) fn run(ctx: &Context, identity: Identity) -> CliResult<Report> {
+pub(super) fn run(ctx: &Context, identity: Identity, version: u32) -> CliResult<Report> {
     let exe = env::current_exe()?;
     let executable_bytes = fs::metadata(&exe)?.len();
-    let plan = identity.workload.cases();
+    let plan = identity.workload.cases(version);
     let start = Instant::now();
     let fixture = make_fixture(
         ctx,
@@ -57,7 +72,10 @@ pub(super) fn run(ctx: &Context, identity: Identity) -> CliResult<Report> {
         && plan.iter().any(|kind| {
             matches!(
                 kind,
-                Case::ChapterOpen | Case::ImportEpub | Case::TranslationLookup
+                Case::ChapterOpen
+                    | Case::ImportEpub
+                    | Case::TranslationLookup
+                    | Case::HttpChapterText
             )
         }) {
         Some(make_fixture(
@@ -76,18 +94,20 @@ pub(super) fn run(ctx: &Context, identity: Identity) -> CliResult<Report> {
     let sampler = Sampler {
         ctx,
         iterations: identity.iterations,
+        version,
     };
+    let mut server = None;
     let mut cases = Vec::with_capacity(plan.len());
     let total = plan.len() as u64;
     for kind in plan {
         ctx.check()?;
         ctx.progress("benchmark", cases.len() as u64, total);
-        let case = sampler.execute(kind, &fixture, local, &exe)?;
+        let case = sampler.execute(kind, &fixture, local, &exe, &mut server)?;
         cases.push(case);
     }
     ctx.progress("benchmark", total, total);
     Ok(Report {
-        report_version: VERSION,
+        report_version: version,
         cli_version: env!("CARGO_PKG_VERSION").into(),
         identity,
         executable_bytes,
@@ -132,6 +152,7 @@ impl Sampler<'_> {
         fixture: &Fixture,
         local: &Fixture,
         exe: &Path,
+        server: &mut Option<http::Session>,
     ) -> CliResult<Measurement> {
         use Case::*;
         let db = fixture.db();
@@ -212,6 +233,8 @@ impl Sampler<'_> {
             DownloadQueue => self.downloads(&db),
             TranslationLookup => self.translation(&local.db()),
             ReadingRules => self.rules(),
+            HttpShelf | HttpSearch | HttpShelfPage => self.http(name, fixture, server),
+            HttpChapterText => self.http(name, local, server),
         }
     }
 
@@ -224,17 +247,7 @@ impl Sampler<'_> {
         } else {
             books as usize
         };
-        let query = ShelfQuery {
-            order: ShelfOrder::Title,
-            ascending: true,
-            filters: vec![],
-            category: 0,
-            search: search.then(|| "lantern".to_owned()),
-            show_all: true,
-            show_smart: true,
-            hide_categorized: false,
-            limit: PAGE,
-        };
+        let query = shelf_query(search);
         self.measure(
             name,
             Some(db),

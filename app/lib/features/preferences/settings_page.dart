@@ -132,7 +132,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.palette_outlined,
             title: strings.appearance,
-            subtitle: '${strings.theme} · ${strings.appLanguage}',
+            subtitle: strings.communityPair(strings.theme, strings.appLanguage),
             keywords: 'palette colors dark light oled sepia warm gold locale',
             onTap: () => showAppearancePreferences(context, widget.settings),
           ),
@@ -145,7 +145,10 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.chrome_reader_mode_outlined,
             title: strings.reader,
-            subtitle: '${strings.typography} · ${strings.display}',
+            subtitle: strings.communityPair(
+              strings.typography,
+              strings.display,
+            ),
             keywords:
                 'font size serif margins brightness keep screen on volume keys',
             onTap: () => showReaderPreferences(context, widget.settings),
@@ -153,7 +156,10 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.translate_rounded,
             title: strings.translation,
-            subtitle: '${strings.textReplacement} · ${strings.glossary}',
+            subtitle: strings.communityPair(
+              strings.readingRuleReplacements,
+              strings.glossary,
+            ),
             keywords: 'ai translate bilingual openai deepseek libretranslate',
             onTap: () => showTranslationSettings(context),
           ),
@@ -173,7 +179,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.library_books_outlined,
             title: strings.library,
-            subtitle: '${strings.layout} · ${strings.categories}',
+            subtitle: strings.communityPair(strings.layout, strings.categories),
             keywords: 'grid columns list collections smart rules tabs',
             onTap: () => showLibraryPreferences(
               context,
@@ -195,8 +201,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _SettingEntry(
               icon: Icons.cleaning_services_outlined,
-              title: 'Storage & cleanup',
-              subtitle: 'Inspect offline chapters and clean read downloads',
+              title: strings.appHomeStorage,
+              subtitle: strings.appHomeStorageHint,
               keywords: 'cache disk space evict clear storage',
               onTap: () async {
                 await showStorageCleanup(context);
@@ -265,15 +271,15 @@ class _SettingsPageState extends State<SettingsPage> {
           entries: [
             _SettingEntry(
               icon: Icons.dns_outlined,
-              title: 'Repositories',
-              subtitle: 'Manage external WASM source repositories',
+              title: strings.sourceInstallRepositories,
+              subtitle: strings.storageHubReposHint,
               keywords: 'repo index json wasm url sources',
               onTap: () => showRepositories(context),
             ),
             _SettingEntry(
               icon: Icons.extension_outlined,
               title: strings.extensions,
-              subtitle: 'Manage installed WASM novel sources',
+              subtitle: strings.storageHubSourcesHint,
               keywords: 'plugins catalog wasm sources update recover',
               onTap: () => Navigator.push<void>(
                 context,
@@ -314,14 +320,14 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.security_outlined,
             title: strings.securityPrivacy,
-            subtitle: 'App lock, incognito mode & reading privacy',
+            subtitle: strings.storageHubPrivacyHint,
             keywords: 'lock pin biometric incognito adult 18+',
             onTap: () => showPrivacyPreferences(context, widget.settings),
           ),
           _SettingEntry(
             icon: Icons.notifications_active_outlined,
-            title: 'Notifications & Platform',
-            subtitle: 'OS notifications, background scheduling, deep links & multi-window',
+            title: strings.storageHubPlatform,
+            subtitle: strings.storageHubPlatformHint,
             keywords: 'notifications background schedule deep links multi window biometric wifi battery',
             onTap: () => showPlatformSettingsPage(context),
           ),

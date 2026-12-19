@@ -1,0 +1,488 @@
+{
+  "options.notificationSettings": {
+    "en": "OS Notification Settings",
+    "es": "Notificaciones del sistema",
+    "fa": "اعلان‌های سیستم",
+    "ar": "إشعارات النظام"
+  },
+  "options.preferencesNotice": {
+    "en": "Preferences are saved. This build does not use them to schedule tasks, send download or chapter alerts, change playback controls or open windows automatically.",
+    "es": "Tus preferencias se guardan. Esta versión no las usa para programar tareas, avisar de descargas o capítulos nuevos, cambiar los controles de reproducción ni abrir ventanas automáticamente.",
+    "fa": "انتخاب‌هایتان ذخیره می‌شوند. این نسخه از آن‌ها برای زمان‌بندی کارها، ارسال هشدار دانلود یا فصل تازه، تغییر کنترل‌های پخش یا باز کردن خودکار پنجره‌ها استفاده نمی‌کند.",
+    "ar": "تُحفظ اختياراتك. لا يستخدمها هذا الإصدار لجدولة المهام أو إرسال تنبيهات التنزيل والفصول الجديدة أو تغيير عناصر التحكم بالتشغيل أو فتح النوافذ تلقائيًا."
+  },
+  "options.progress": {
+    "en": "Download progress notifications",
+    "es": "Notificaciones de progreso de descarga",
+    "fa": "اعلان‌های پیشرفت دانلود",
+    "ar": "إشعارات تقدّم التنزيل"
+  },
+  "options.progressHint": {
+    "en": "Show chapter download progress in system notifications.",
+    "es": "Mostrar el progreso de descarga de los capítulos en las notificaciones del sistema.",
+    "fa": "پیشرفت دانلود فصل‌ها در اعلان‌های سیستم نشان داده شود.",
+    "ar": "عرض تقدّم تنزيل الفصول في إشعارات النظام."
+  },
+  "options.complete": {
+    "en": "Download complete alerts",
+    "es": "Avisos de descarga completada",
+    "fa": "هشدار پایان دانلود",
+    "ar": "تنبيهات اكتمال التنزيل"
+  },
+  "options.completeHint": {
+    "en": "Notify me when all queued chapters are ready to read offline.",
+    "es": "Avisarme cuando todos los capítulos en cola estén disponibles sin conexión.",
+    "fa": "وقتی همهٔ فصل‌های صف برای مطالعهٔ آفلاین آماده شدند، به من اطلاع داده شود.",
+    "ar": "إرسال إشعار عندما تصبح كل الفصول في قائمة الانتظار جاهزة للقراءة دون اتصال."
+  },
+  "options.playback": {
+    "en": "Read-aloud controls",
+    "es": "Controles de lectura en voz alta",
+    "fa": "کنترل‌های بلندخوانی",
+    "ar": "التحكم في القراءة بصوت عالٍ"
+  },
+  "options.playbackHint": {
+    "en": "Use the playback notification and headset buttons to play or skip.",
+    "es": "Reproducir o saltar con la notificación de reproducción y los botones de los auriculares.",
+    "fa": "از اعلان پخش و دکمه‌های هدفون برای پخش یا رد کردن استفاده شود.",
+    "ar": "استخدام إشعار التشغيل وأزرار سماعة الرأس للتشغيل أو التخطي."
+  },
+  "options.newChapter": {
+    "en": "New chapter alerts",
+    "es": "Avisos de capítulos nuevos",
+    "fa": "هشدار فصل‌های جدید",
+    "ar": "تنبيهات الفصول الجديدة"
+  },
+  "options.newChapterHint": {
+    "en": "Notify me if a scheduled check finds new chapters.",
+    "es": "Avisarme si una comprobación programada encuentra capítulos nuevos.",
+    "fa": "اگر در بررسی زمان‌بندی‌شده فصل جدیدی پیدا شد، به من اطلاع داده شود.",
+    "ar": "إرسال إشعار عند العثور على فصول جديدة أثناء التحقق المجدول."
+  },
+  "options.quiet": {
+    "en": "Quiet hours ({0} – {1})",
+    "es": "Horario de silencio (de {0} a {1})",
+    "fa": "ساعت سکوت (از {0} تا {1})",
+    "ar": "وقت الهدوء (من {0} إلى {1})"
+  },
+  "options.quietHint": {
+    "en": "Silence new chapter alerts during these hours.",
+    "es": "Silenciar los avisos de capítulos nuevos durante este horario.",
+    "fa": "در این بازه، هشدار فصل‌های جدید بی‌صدا باشد.",
+    "ar": "كتم تنبيهات الفصول الجديدة خلال هذه الساعات."
+  },
+  "options.android": {
+    "en": "Open Android notification settings",
+    "es": "Abrir ajustes de notificaciones de Android",
+    "fa": "باز کردن تنظیمات اعلان‌های Android",
+    "ar": "فتح إعدادات إشعارات Android"
+  },
+  "options.androidHint": {
+    "en": "Manage notification channels and permissions in Android.",
+    "es": "Gestiona los canales y permisos de notificación en Android.",
+    "fa": "کانال‌ها و مجوزهای اعلان را در Android مدیریت کنید.",
+    "ar": "إدارة قنوات الإشعارات وأذوناتها في Android."
+  },
+  "options.androidFallback": {
+    "en": "In Android settings, open Apps, select NextReader, then open Notifications.",
+    "es": "En los ajustes de Android, abre Aplicaciones, selecciona NextReader y entra en Notificaciones.",
+    "fa": "در تنظیمات Android، برنامه‌ها را باز کنید، NextReader را انتخاب کنید و سپس به اعلان‌ها بروید.",
+    "ar": "في إعدادات Android، افتح التطبيقات واختر NextReader ثم افتح الإشعارات."
+  },
+  "options.background": {
+    "en": "Background Downloads & Lifecycle",
+    "es": "Descargas en segundo plano y reanudación",
+    "fa": "دانلود در پس‌زمینه و ازسرگیری",
+    "ar": "التنزيل في الخلفية والاستئناف"
+  },
+  "options.schedule": {
+    "en": "Background download scheduling",
+    "es": "Programar descargas en segundo plano",
+    "fa": "زمان‌بندی دانلود در پس‌زمینه",
+    "ar": "جدولة التنزيلات في الخلفية"
+  },
+  "options.scheduleHint": {
+    "en": "Resume pending downloads and check for chapters at the selected interval.",
+    "es": "Reanudar las descargas pendientes y buscar capítulos en el intervalo elegido.",
+    "fa": "دانلودهای باقی‌مانده از سر گرفته شوند و فصل‌ها در بازهٔ انتخابی بررسی شوند.",
+    "ar": "استئناف التنزيلات المعلّقة والبحث عن الفصول حسب الفترة المحددة."
+  },
+  "options.manual": {
+    "en": "Manual",
+    "es": "Manual",
+    "fa": "دستی",
+    "ar": "يدوي"
+  },
+  "options.interval": {
+    "en": "Every {0}h",
+    "es": "Cada {0} h",
+    "fa": "هر {0} ساعت",
+    "ar": "كل {0} س"
+  },
+  "options.wifi": {
+    "en": "Background downloads on Wi-Fi only",
+    "es": "Descargar en segundo plano solo con Wi-Fi",
+    "fa": "دانلود در پس‌زمینه فقط با وای‌فای",
+    "ar": "التنزيل في الخلفية عبر Wi-Fi فقط"
+  },
+  "options.charging": {
+    "en": "Only while charging",
+    "es": "Solo al cargar el dispositivo",
+    "fa": "فقط هنگام شارژ",
+    "ar": "أثناء الشحن فقط"
+  },
+  "options.battery": {
+    "en": "Pause on low battery",
+    "es": "Pausar si queda poca batería",
+    "fa": "توقف موقت در صورت کم بودن شارژ",
+    "ar": "الإيقاف مؤقتًا عند انخفاض شحن البطارية"
+  },
+  "options.resume": {
+    "en": "Resume downloads on return",
+    "es": "Reanudar las descargas al volver",
+    "fa": "ازسرگیری دانلود هنگام بازگشت",
+    "ar": "استئناف التنزيلات عند العودة"
+  },
+  "options.resumeHint": {
+    "en": "Continue interrupted transfers when I return to the app.",
+    "es": "Continuar las transferencias interrumpidas cuando vuelva a la aplicación.",
+    "fa": "وقتی به برنامه برمی‌گردم، انتقال‌های قطع‌شده ادامه یابند.",
+    "ar": "متابعة عمليات النقل المتوقفة عند العودة إلى التطبيق."
+  },
+  "options.desktop": {
+    "en": "Multiple windows and device unlock",
+    "es": "Varias ventanas y desbloqueo del dispositivo",
+    "fa": "چند پنجره و باز کردن قفل با دستگاه",
+    "ar": "النوافذ المتعددة وفتح القفل بالجهاز"
+  },
+  "options.newWindow": {
+    "en": "Open books in a new window",
+    "es": "Abrir libros en una ventana nueva",
+    "fa": "باز کردن کتاب‌ها در پنجرهٔ جدید",
+    "ar": "فتح الكتب في نافذة جديدة"
+  },
+  "options.newWindowHint": {
+    "en": "You can open a new window or tab from the book details.",
+    "es": "Puedes abrir otra ventana o pestaña desde la ficha del libro.",
+    "fa": "از جزئیات کتاب می‌توانید پنجره یا زبانهٔ جدیدی باز کنید.",
+    "ar": "يمكنك فتح نافذة أو علامة تبويب جديدة من تفاصيل الكتاب."
+  },
+  "options.newWindowMissing": {
+    "en": "Available on Windows, Linux, macOS and the web.",
+    "es": "Disponible en Windows, Linux, macOS y en la web.",
+    "fa": "در Windows، Linux، macOS و وب در دسترس است.",
+    "ar": "متاح على Windows وLinux وmacOS والويب."
+  },
+  "options.unlock": {
+    "en": "Unlock with this device",
+    "es": "Desbloquear con este dispositivo",
+    "fa": "باز کردن قفل با این دستگاه",
+    "ar": "فتح القفل بهذا الجهاز"
+  },
+  "options.unlockOn": {
+    "en": "Device unlock is enabled in App Lock.",
+    "es": "El desbloqueo con el dispositivo está activo en Bloqueo de la aplicación.",
+    "fa": "باز کردن قفل با دستگاه در قفل برنامه فعال است.",
+    "ar": "فتح القفل بالجهاز مفعّل في قفل التطبيق."
+  },
+  "options.unlockOff": {
+    "en": "To enable device unlock, open App Lock under Security & Privacy.",
+    "es": "Para activarlo, abre Bloqueo de la aplicación en Seguridad y privacidad.",
+    "fa": "برای فعال‌سازی، در بخش امنیت و حریم خصوصی، قفل برنامه را باز کنید.",
+    "ar": "لتفعيله، افتح قفل التطبيق ضمن الأمان والخصوصية."
+  },
+  "options.unlockMissing": {
+    "en": "Device unlock is unavailable here.",
+    "es": "El desbloqueo con el dispositivo no está disponible aquí.",
+    "fa": "باز کردن قفل با دستگاه در اینجا در دسترس نیست.",
+    "ar": "فتح القفل بالجهاز غير متاح هنا."
+  },
+  "options.unlockUnknown": {
+    "en": "The Android and Windows apps can use the device’s unlock prompt.",
+    "es": "Las aplicaciones de Android y Windows pueden usar el cuadro de desbloqueo del dispositivo.",
+    "fa": "برنامه‌های Android و Windows می‌توانند از پنجرهٔ باز کردن قفل دستگاه استفاده کنند.",
+    "ar": "يمكن لتطبيقَي Android وWindows استخدام شاشة فتح قفل الجهاز."
+  },
+  "options.about": {
+    "en": "About NextReader",
+    "es": "Acerca de NextReader",
+    "fa": "دربارهٔ NextReader",
+    "ar": "حول NextReader"
+  },
+  "options.version": {
+    "en": "Version {0} · Flutter & Rust",
+    "es": "Versión {0} · Flutter y Rust",
+    "fa": "نسخهٔ {0} · Flutter و Rust",
+    "ar": "الإصدار {0} · Flutter وRust"
+  },
+  "options.description": {
+    "en": "Read local ebooks and web novels in one library. NextReader follows the design of IReader and uses a Rust engine for storage and external sources.",
+    "es": "Lee libros locales y novelas web en una sola biblioteca. NextReader sigue el diseño de IReader y usa un motor en Rust para el almacenamiento y las fuentes externas.",
+    "fa": "کتاب‌های محلی و رمان‌های وب را در یک کتابخانه بخوانید. طراحی NextReader بر پایهٔ IReader است و برای ذخیره‌سازی و منابع خارجی از موتوری به زبان Rust استفاده می‌کند.",
+    "ar": "اقرأ الكتب المحلية وروايات الويب في مكتبة واحدة. يستند تصميم NextReader إلى IReader ويستخدم محرّكًا بلغة Rust للتخزين والمصادر الخارجية."
+  },
+  "options.changelog": {
+    "en": "Changelog",
+    "es": "Registro de cambios",
+    "fa": "فهرست تغییرات",
+    "ar": "سجل التغييرات"
+  },
+  "options.changelogHint": {
+    "en": "Recent changes for readers moving from IReader",
+    "es": "Novedades para quienes migran desde IReader",
+    "fa": "تازه‌ترین تغییرات برای کسانی که از IReader به این برنامه می‌آیند",
+    "ar": "آخر التغييرات للقرّاء المنتقلين من IReader"
+  },
+  "options.licenses": {
+    "en": "Open-source licenses",
+    "es": "Licencias de código abierto",
+    "fa": "مجوزهای متن‌باز",
+    "ar": "تراخيص البرامج مفتوحة المصدر"
+  },
+  "options.licensesHint": {
+    "en": "View licenses for included packages and fonts.",
+    "es": "Consulta las licencias de los paquetes y tipos de letra incluidos.",
+    "fa": "مجوزهای بسته‌ها و قلم‌های همراه برنامه را ببینید.",
+    "ar": "عرض تراخيص الحزم والخطوط المضمّنة."
+  },
+  "options.release": {
+    "en": "v{0}",
+    "es": "v{0}",
+    "fa": "نسخهٔ {0}",
+    "ar": "الإصدار {0}"
+  },
+  "options.migration": {
+    "en": "IReader Migration Preview",
+    "es": "Vista previa de la migración de IReader",
+    "fa": "پیش‌نمایش انتقال از IReader",
+    "ar": "معاينة الانتقال من IReader"
+  },
+  "options.libraryChange": {
+    "en": "Search and filter your local library, set up automatic categories and manage several books at once.",
+    "es": "Busca y filtra en tu biblioteca local, crea categorías automáticas y gestiona varios libros a la vez.",
+    "fa": "در کتابخانهٔ محلی جست‌وجو و نتایج را فیلتر کنید، دسته‌های خودکار بسازید و هم‌زمان چند کتاب را مدیریت کنید.",
+    "ar": "ابحث في مكتبتك المحلية وصفِّ النتائج، وأنشئ فئات تلقائية وأدِر عدة كتب معًا."
+  },
+  "options.sourceChange": {
+    "en": "Install external WebAssembly sources from a repository or file. Adjust each source, compare results and complete supported site checks.",
+    "es": "Instala fuentes WebAssembly externas desde un repositorio o archivo. Configura cada fuente, compara resultados y completa las verificaciones compatibles de los sitios.",
+    "fa": "منابع خارجی WebAssembly را از مخزن یا فایل نصب کنید. هر منبع را تنظیم کنید، نتایج را مقایسه کنید و بررسی‌های پشتیبانی‌شدهٔ سایت‌ها را انجام دهید.",
+    "ar": "ثبّت مصادر WebAssembly خارجية من مستودع أو ملف. اضبط كل مصدر وقارن النتائج وأكمل عمليات التحقق المدعومة للمواقع."
+  },
+  "options.healthChange": {
+    "en": "Check chapters from the book details, copy the report and download damaged chapters again.",
+    "es": "Revisa los capítulos desde la ficha del libro, copia el informe y vuelve a descargar los capítulos dañados.",
+    "fa": "از صفحهٔ جزئیات کتاب، فصل‌ها را بررسی کنید، گزارش را کپی کنید و فصل‌های خراب را دوباره دانلود کنید.",
+    "ar": "افحص الفصول من تفاصيل الكتاب، وانسخ التقرير وأعد تنزيل الفصول التالفة."
+  },
+  "options.translationChange": {
+    "en": "Filter or replace text, build a glossary and save translations. Queue chapters for LibreTranslate, DeepL or an OpenAI-compatible service.",
+    "es": "Filtra o sustituye texto, crea un glosario y guarda traducciones. Pon capítulos en cola para LibreTranslate, DeepL o un servicio compatible con OpenAI.",
+    "fa": "متن را فیلتر یا جایگزین کنید، واژه‌نامه بسازید و ترجمه‌ها را ذخیره کنید. فصل‌ها را برای ترجمه با LibreTranslate، ‏DeepL یا سرویس سازگار با OpenAI در صف بگذارید.",
+    "ar": "صفِّ النص أو استبدله، وأنشئ مسردًا واحفظ الترجمات. أضف فصولًا إلى قائمة الترجمة باستخدام LibreTranslate أو DeepL أو خدمة متوافقة مع OpenAI."
+  },
+  "options.speechChange": {
+    "en": "Listen with Android background playback, Windows voices or speech synthesis in your browser.",
+    "es": "Escucha en segundo plano en Android, con las voces de Windows o con la síntesis de voz del navegador.",
+    "fa": "با پخش پس‌زمینه در Android، صداهای Windows یا گفتار مرورگر به کتاب گوش دهید.",
+    "ar": "استمع في الخلفية على Android أو استخدم أصوات Windows أو ميزة تحويل النص إلى كلام في المتصفح."
+  },
+  "options.readingChange": {
+    "en": "Set daily, weekly and monthly goals. Track reading streaks and badges, and style saved quotes.",
+    "es": "Fija metas diarias, semanales y mensuales. Consulta tus rachas y medallas de lectura y personaliza las citas guardadas.",
+    "fa": "هدف روزانه، هفتگی و ماهانه تعیین کنید. روزهای پیاپی مطالعه و نشان‌ها را پیگیری کنید و ظاهر نقل‌قول‌های ذخیره‌شده را تغییر دهید.",
+    "ar": "حدّد أهدافًا يومية وأسبوعية وشهرية. تابع أيام القراءة المتتالية والشارات ونسّق الاقتباسات المحفوظة."
+  },
+  "options.backupChange": {
+    "en": "Lock the app or restrict adult content. Restore a NextReader .nrb archive or an older IReader backup.",
+    "es": "Bloquea la aplicación o restringe el contenido para adultos. Restaura un archivo .nrb de NextReader o una copia anterior de IReader.",
+    "fa": "برنامه را قفل یا محتوای بزرگسالان را محدود کنید. بایگانی ‎.nrb برنامهٔ NextReader یا نسخهٔ پشتیبان قدیمی IReader را بازیابی کنید.",
+    "ar": "اقفل التطبيق أو قيّد محتوى البالغين. استعد أرشيف NextReader بصيغة ‎.nrb أو نسخة احتياطية قديمة من IReader."
+  },
+  "options.addQuestion": {
+    "en": "How do I add novel sources?",
+    "es": "¿Cómo añado fuentes de novelas?",
+    "fa": "چطور منبع رمان اضافه کنم؟",
+    "ar": "كيف أضيف مصادر للروايات؟"
+  },
+  "options.addAnswer": {
+    "en": "NextReader has no built-in sources. In Sources, add an HTTPS repository index (index.json) or install a compiled .wasm file. Before installing, check the SHA-256 digest and review which sites the source can contact.",
+    "es": "NextReader no incluye fuentes. En Fuentes, añade el índice de un repositorio HTTPS (index.json) o instala un archivo .wasm compilado. Antes de instalar, comprueba el valor SHA-256 y revisa a qué sitios puede conectarse la fuente.",
+    "fa": "NextReader منبع داخلی ندارد. در بخش منابع، فهرست مخزن HTTPS ‏(index.json) را اضافه کنید یا فایل کامپایل‌شدهٔ ‎.wasm را نصب کنید. پیش از نصب، مقدار SHA-256 و سایت‌هایی را که منبع اجازهٔ ارتباط با آن‌ها دارد بررسی کنید.",
+    "ar": "لا يتضمّن NextReader مصادر مدمجة. في قسم المصادر، أضف فهرس مستودع عبر HTTPS ‏(index.json) أو ثبّت ملف ‎.wasm مُجمّعًا. قبل التثبيت، تحقّق من بصمة SHA-256 وراجع المواقع التي يُسمح للمصدر بالاتصال بها."
+  },
+  "options.verifyQuestion": {
+    "en": "What if a site asks me to verify in a browser?",
+    "es": "¿Qué hago si un sitio pide una verificación en el navegador?",
+    "fa": "اگر سایتی درخواست تأیید در مرورگر کرد چه کنم؟",
+    "ar": "ماذا أفعل إذا طلب الموقع التحقق في المتصفح؟"
+  },
+  "options.verifyAnswer": {
+    "en": "Complete the check in the verification window, then retry if needed. This window is available in supported Windows and Android apps. A browser connected to a headless server cannot open it.",
+    "es": "Completa la verificación en la ventana que se abre y vuelve a intentarlo si hace falta. Esta ventana está disponible en las aplicaciones compatibles de Windows y Android. Un navegador conectado a un servidor sin interfaz gráfica no puede abrirla.",
+    "fa": "تأیید را در پنجره‌ای که باز می‌شود انجام دهید و در صورت نیاز دوباره تلاش کنید. این پنجره در برنامه‌های پشتیبانی‌شدهٔ Windows و Android در دسترس است. مرورگر متصل به سرور بدون رابط گرافیکی نمی‌تواند آن را باز کند.",
+    "ar": "أكمل التحقق في النافذة التي تظهر ثم أعد المحاولة عند الحاجة. تتوفر هذه النافذة في تطبيقات Windows وAndroid المدعومة. لا يمكن لمتصفح متصل بخادم يعمل بلا واجهة رسومية فتحها."
+  },
+  "options.restoreQuestion": {
+    "en": "How do I move my IReader library?",
+    "es": "¿Cómo traslado mi biblioteca de IReader?",
+    "fa": "چطور کتابخانهٔ IReader را منتقل کنم؟",
+    "ar": "كيف أنقل مكتبة IReader؟"
+  },
+  "options.restoreAnswer": {
+    "en": "Under More, open Backup and restore. Choose Restore backup and select your IReader backup or NextReader .nrb file. Review the preview before applying. Older plugins are never run during import.",
+    "es": "En Más, abre Copia de seguridad y restauración. Elige Restaurar copia y selecciona tu copia de IReader o tu archivo .nrb de NextReader. Revisa la vista previa antes de confirmar. La importación no ejecuta complementos antiguos.",
+    "fa": "در بخش بیشتر، پشتیبان‌گیری و بازیابی را باز کنید. بازیابی نسخهٔ پشتیبان را بزنید و نسخهٔ IReader یا فایل ‎.nrb برنامهٔ NextReader را انتخاب کنید. پیش از تأیید، پیش‌نمایش را بررسی کنید. افزونه‌های قدیمی هنگام ورود داده‌ها اجرا نمی‌شوند.",
+    "ar": "من قسم المزيد افتح النسخ الاحتياطي والاستعادة. اختر استعادة نسخة احتياطية وحدّد نسخة IReader أو ملف NextReader بصيغة ‎.nrb. راجع المعاينة قبل التأكيد. لا تُشغَّل الإضافات القديمة أثناء الاستيراد."
+  },
+  "options.translateQuestion": {
+    "en": "How can I filter and translate chapters?",
+    "es": "¿Cómo filtro y traduzco capítulos?",
+    "fa": "چطور فصل‌ها را فیلتر و ترجمه کنم؟",
+    "ar": "كيف أصفّي الفصول وأترجمها؟"
+  },
+  "options.translateAnswer": {
+    "en": "Open Text & translation under More to filter lines, replace text and add glossary terms. Choose a translation service and review the destination before confirming. Only approved text is sent. The translation key is not saved.",
+    "es": "En Más, abre Texto y traducción para filtrar líneas, sustituir texto y añadir términos al glosario. Elige un servicio y revisa el destino antes de confirmar. Solo se envía el texto autorizado. La clave de traducción no se guarda.",
+    "fa": "در بخش بیشتر، متن و ترجمه را باز کنید تا خط‌ها را فیلتر کنید، متن جایگزین کنید و واژه به واژه‌نامه بیفزایید. سرویس ترجمه را انتخاب کنید و پیش از تأیید مقصد را بررسی کنید. فقط متن تأییدشده ارسال می‌شود. کلید ترجمه ذخیره نمی‌شود.",
+    "ar": "من قسم المزيد افتح النص والترجمة لتصفية الأسطر واستبدال النص وإضافة مصطلحات إلى المسرد. اختر خدمة ترجمة وراجع الوجهة قبل التأكيد. يُرسل النص الذي توافق عليه فقط ولا يُحفظ مفتاح الترجمة."
+  },
+  "options.listenQuestion": {
+    "en": "How do I listen to a book?",
+    "es": "¿Cómo escucho un libro?",
+    "fa": "چطور به کتاب گوش دهم؟",
+    "ar": "كيف أستمع إلى كتاب؟"
+  },
+  "options.listenAnswer": {
+    "en": "Tap the headphones in the reader to choose a voice, adjust speed or set a sleep timer. The web version uses your browser’s voices, so keep the tab open. Some voices need a network connection.",
+    "es": "Toca los auriculares en el lector para elegir una voz, ajustar la velocidad o activar el temporizador. La versión web usa las voces del navegador, así que mantén abierta la pestaña. Algunas voces necesitan conexión a internet.",
+    "fa": "در صفحهٔ مطالعه روی هدفون بزنید تا صدا انتخاب کنید، سرعت را تغییر دهید یا زمان‌سنج خواب را تنظیم کنید. نسخهٔ وب از صداهای مرورگر استفاده می‌کند، پس زبانه را باز نگه دارید. برخی صداها به اتصال شبکه نیاز دارند.",
+    "ar": "اضغط على سماعة الرأس في القارئ لاختيار صوت أو ضبط السرعة أو تعيين مؤقت النوم. يستخدم إصدار الويب أصوات المتصفح، لذا أبقِ علامة التبويب مفتوحة. تحتاج بعض الأصوات إلى اتصال بالشبكة."
+  },
+  "options.storageQuestion": {
+    "en": "Where does NextReader keep my data on Windows?",
+    "es": "¿Dónde guarda mis datos NextReader en Windows?",
+    "fa": "‏NextReader داده‌هایم را در Windows کجا نگه می‌دارد؟",
+    "ar": "أين يحفظ NextReader بياناتي على Windows؟"
+  },
+  "options.storageAnswer": {
+    "en": "The library stays in the NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.",
+    "es": "La biblioteca se guarda en la carpeta de datos de NextReader. Windows protege las credenciales de la aplicación con DPAPI para tu cuenta de usuario. Las copias .nrb exportadas no se cifran y pueden contener notas privadas. Guárdalas en un lugar seguro.",
+    "fa": "کتابخانه در پوشهٔ داده‌های NextReader ذخیره می‌شود. Windows با DPAPI و حساب کاربری شما از خزانهٔ اطلاعات ورود برنامه محافظت می‌کند. نسخه‌های پشتیبان ‎.nrb رمزگذاری نمی‌شوند و ممکن است شامل یادداشت‌های خصوصی باشند. آن‌ها را در مکانی امن نگه دارید.",
+    "ar": "تُحفظ المكتبة في مجلد بيانات NextReader. يحمي Windows خزنة بيانات الاعتماد باستخدام DPAPI المرتبط بحسابك. نُسخ ‎.nrb المُصدّرة غير مشفّرة وقد تحتوي على ملاحظات خاصة. احفظها في مكان آمن."
+  },
+  "options.tour": {
+    "en": "Interactive Quick-Start Guide",
+    "es": "Guía interactiva de inicio rápido",
+    "fa": "راهنمای تعاملی شروع سریع",
+    "ar": "دليل البدء السريع التفاعلي"
+  },
+  "options.tourHint": {
+    "en": "Explore the library, sources, reader and audio in four steps.",
+    "es": "Descubre la biblioteca, las fuentes, el lector y el audio en cuatro pasos.",
+    "fa": "در چهار گام با کتابخانه، منابع، صفحهٔ مطالعه و صدا آشنا شوید.",
+    "ar": "تعرّف على المكتبة والمصادر والقارئ والصوت في أربع خطوات."
+  },
+  "options.guide": {
+    "en": "Quick-Start Guide",
+    "es": "Guía de inicio rápido",
+    "fa": "راهنمای شروع سریع",
+    "ar": "دليل البدء السريع"
+  },
+  "options.step": {
+    "en": "Step {0} of {1}",
+    "es": "Paso {0} de {1}",
+    "fa": "گام {0} از {1}",
+    "ar": "الخطوة {0} من {1}"
+  },
+  "options.previous": {
+    "en": "Previous",
+    "es": "Anterior",
+    "fa": "قبلی",
+    "ar": "السابق"
+  },
+  "options.libraryTitle": {
+    "en": "Organize your Library",
+    "es": "Organiza tu biblioteca",
+    "fa": "سامان‌دهی کتابخانه",
+    "ar": "تنظيم المكتبة"
+  },
+  "options.librarySummary": {
+    "en": "Keep local EPUB, TXT and PDF files alongside novels linked to online sources.",
+    "es": "Guarda tus archivos EPUB, TXT y PDF junto a las novelas vinculadas a fuentes en línea.",
+    "fa": "فایل‌های محلی EPUB، ‏TXT و PDF را در کنار رمان‌های متصل به منابع آنلاین نگه دارید.",
+    "ar": "احتفظ بملفات EPUB وTXT وPDF المحلية بجانب الروايات المرتبطة بمصادر على الإنترنت."
+  },
+  "options.displayTip": {
+    "en": "Open the library display options to choose a list, a grid or a shelf of covers.",
+    "es": "En las opciones de visualización de la biblioteca, elige una lista, una cuadrícula o solo portadas.",
+    "fa": "در گزینه‌های نمایش کتابخانه، فهرست، شبکه یا نمایش جلدها را انتخاب کنید.",
+    "ar": "افتح خيارات عرض المكتبة لاختيار قائمة أو شبكة أو عرض الأغلفة فقط."
+  },
+  "options.categoryTip": {
+    "en": "Add category rules to group books by author, favorites, downloads or reading status.",
+    "es": "Crea reglas de categorías para agrupar libros por autor, favoritos, descargas o estado de lectura.",
+    "fa": "با افزودن قانون به دسته‌ها، کتاب‌ها را بر اساس نویسنده، علاقه‌مندی، دانلود یا وضعیت مطالعه گروه‌بندی کنید.",
+    "ar": "أضف قواعد للفئات لتجميع الكتب حسب المؤلف أو المفضلة أو التنزيلات أو حالة القراءة."
+  },
+  "options.trustTip": {
+    "en": "In Sources, check the SHA-256 digest and approve only the sites you trust before installing.",
+    "es": "En Fuentes, comprueba el valor SHA-256 y autoriza solo los sitios de confianza antes de instalar.",
+    "fa": "در بخش منابع، پیش از نصب مقدار SHA-256 را بررسی کنید و فقط سایت‌های مورداعتماد را تأیید کنید.",
+    "ar": "في قسم المصادر، تحقّق من بصمة SHA-256 ولا توافق إلا على المواقع التي تثق بها قبل التثبيت."
+  },
+  "options.verificationTip": {
+    "en": "If a site asks you to verify, complete the check in the window that opens.",
+    "es": "Si un sitio te pide una verificación, complétala en la ventana que se abre.",
+    "fa": "اگر سایتی درخواست تأیید کرد، آن را در پنجره‌ای که باز می‌شود انجام دهید.",
+    "ar": "إذا طلب موقع التحقق، فأكمله في النافذة التي تظهر."
+  },
+  "options.readerTitle": {
+    "en": "Reading and translation",
+    "es": "Lectura y traducción",
+    "fa": "مطالعه و ترجمه",
+    "ar": "القراءة والترجمة"
+  },
+  "options.readerSummary": {
+    "en": "Choose a reading palette and font, then decide how to display translations.",
+    "es": "Elige la paleta y el tipo de letra para leer y decide cómo mostrar las traducciones.",
+    "fa": "رنگ‌ها و قلم مطالعه را انتخاب کنید، سپس نحوهٔ نمایش ترجمه‌ها را تعیین کنید.",
+    "ar": "اختر ألوان القراءة والخط ثم حدّد كيفية عرض الترجمات."
+  },
+  "options.readerTip": {
+    "en": "Try the e-ink preset in reader settings. Use bilingual mode to read a translation alongside the original.",
+    "es": "Prueba el ajuste de tinta electrónica en el lector. Usa el modo bilingüe para leer la traducción junto al original.",
+    "fa": "در تنظیمات مطالعه، حالت جوهر الکترونیکی را امتحان کنید. با حالت دوزبانه، ترجمه را در کنار متن اصلی بخوانید.",
+    "ar": "جرّب إعداد الحبر الإلكتروني في إعدادات القارئ. استخدم وضع اللغتين لقراءة الترجمة مع النص الأصلي."
+  },
+  "options.glossaryTip": {
+    "en": "Filter unwanted lines and add terms to your glossary before queuing chapters for translation.",
+    "es": "Filtra líneas no deseadas y añade términos al glosario antes de poner capítulos en la cola de traducción.",
+    "fa": "پیش از افزودن فصل‌ها به صف ترجمه، خط‌های ناخواسته را فیلتر کنید و واژه‌ها را به واژه‌نامه بیفزایید.",
+    "ar": "صفِّ الأسطر غير المرغوبة وأضف مصطلحات إلى المسرد قبل إدراج الفصول في قائمة الترجمة."
+  },
+  "options.audioTitle": {
+    "en": "Listening and backups",
+    "es": "Audio y copias de seguridad",
+    "fa": "گوش دادن و پشتیبان‌گیری",
+    "ar": "الاستماع والنسخ الاحتياطي"
+  },
+  "options.audioSummary": {
+    "en": "Listen with a device voice or an approved speech server. Save a backup to keep a copy of your progress.",
+    "es": "Escucha con una voz del dispositivo o un servidor de voz autorizado. Guarda una copia de seguridad para conservar tu progreso.",
+    "fa": "از صدای دستگاه یا سرور گفتار تأییدشده برای شنیدن کتاب استفاده کنید. برای حفظ پیشرفت خود نسخهٔ پشتیبان بگیرید.",
+    "ar": "استمع باستخدام صوت الجهاز أو خادم صوت وافقت عليه. احتفظ بنسخة احتياطية من تقدّمك."
+  },
+  "options.audioTip": {
+    "en": "Tap the headphones in the reader to adjust playback speed or set a sleep timer.",
+    "es": "Toca los auriculares en el lector para ajustar la velocidad o activar el temporizador.",
+    "fa": "در صفحهٔ مطالعه روی هدفون بزنید و سرعت پخش یا زمان‌سنج خواب را تنظیم کنید.",
+    "ar": "اضغط على سماعة الرأس في القارئ لضبط سرعة التشغيل أو تعيين مؤقت النوم."
+  },
+  "options.backupTip": {
+    "en": "Open Backup and restore under More to export a .nrb file. Keep this unencrypted copy private.",
+    "es": "En Más, abre Copia de seguridad y restauración para exportar un archivo .nrb. Mantén en privado esta copia sin cifrar.",
+    "fa": "در بخش بیشتر، پشتیبان‌گیری و بازیابی را باز کنید و فایل ‎.nrb بگیرید. این نسخهٔ رمزگذاری‌نشده را محرمانه نگه دارید.",
+    "ar": "من قسم المزيد افتح النسخ الاحتياطي والاستعادة لتصدير ملف ‎.nrb. حافظ على خصوصية هذه النسخة غير المشفّرة."
+  }
+}

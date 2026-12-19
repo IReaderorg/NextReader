@@ -58,15 +58,8 @@ pub(super) fn run(ctx: &Context, scope: &str) -> CliResult<()> {
     thread::scope(|scope| {
         for _ in 0..WORKERS {
             scope.spawn(|| {
-                while !simulation.stopped() {
-                    match accept(&public) {
-                        Ok(Some(stream)) => simulation.respond(stream, record.port),
-                        Ok(None) => thread::sleep(POLL),
-                        Err(_) => {
-                            simulation.stop();
-                            break;
-                        }
-                    }
+                if respond(&public, record.port, &simulation, None).is_err() {
+                    simulation.stop();
                 }
             });
         }
@@ -117,4 +110,68 @@ fn accept(listener: &TcpListener) -> io::Result<Option<TcpStream>> {
 fn control(listener: &TcpListener, record: &Record, active: bool) -> io::Result<Option<Operation>> {
     // One invalid peer cannot stop the instance or terminate its control loop.
     Ok(accept(listener)?.and_then(|stream| record.accept(stream, active).ok().flatten()))
+}
+
+fn respond(
+    listener: &TcpListener,
+    port: u16,
+    simulation: &Simulation,
+    started: Option<&mpsc::SyncSender<()>>,
+) -> io::Result<()> {
+    while !simulation.stopped() {
+        if let Some(stream) = accept(listener)? {
+            if let Some(signal) = started {
+                let _ = signal.try_send(());
+            }
+            simulation.respond(stream, port);
+        } else {
+            thread::sleep(POLL);
+        }
+    }
+    Ok(())
+}
+
+/// A scenario owns one ephemeral origin across several failure and recovery
+/// steps. No subprocess, service directory or activation record is created.
+pub(in crate::dev) struct Loopback {
+    socket: TcpListener,
+    port: u16,
+}
+
+impl Loopback {
+    pub fn bind() -> io::Result<Self> {
+        let socket = listener()?;
+        let port = socket.local_addr()?.port();
+        Ok(Self { socket, port })
+    }
+
+    pub fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    pub fn serve<T>(
+        &self,
+        preset: super::Preset,
+        action: impl FnOnce(&mpsc::Receiver<()>) -> T,
+    ) -> io::Result<T> {
+        struct Stop<'a>(&'a Simulation);
+        impl Drop for Stop<'_> {
+            fn drop(&mut self) {
+                self.0.stop();
+            }
+        }
+
+        let simulation = Simulation::new(preset);
+        let (sender, received) = mpsc::sync_channel(1);
+        thread::scope(|scope| {
+            let handler = thread::Builder::new().spawn_scoped(scope, || {
+                respond(&self.socket, self.port, &simulation, Some(&sender))
+            })?;
+            let stop = Stop(&simulation);
+            let result = action(&received);
+            drop(stop);
+            handler.join().map_err(|_| io::ErrorKind::Other)??;
+            Ok(result)
+        })
+    }
 }

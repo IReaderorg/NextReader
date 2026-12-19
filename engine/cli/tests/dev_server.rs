@@ -33,6 +33,22 @@ fn cli_database_summary_agrees_with_a_live_server_on_the_selected_data_directory
     config.bind = "127.0.0.1:0".to_owned();
     let server = start(config).expect("loopback server");
     assert_eq!(read("server"), local);
+    // A real, healthy server without the selected launcher identity must fail
+    // reuse. The same endpoint remains available for regular CLI calls.
+    let probe = Command::new(env!("CARGO_BIN_EXE_nextreader"))
+        .env(
+            "NEXTREADER_EXPECT_WORKSPACE",
+            format!("{}:{}", server.addr.port(), "1".repeat(64)),
+        )
+        .args(["--mode", "server", "--data-dir"])
+        .arg(dir.path())
+        .args(["--json", "doctor"])
+        .output()
+        .expect("workspace probe");
+    assert!(!probe.status.success());
+    let failure: Value = serde_json::from_slice(&probe.stdout).expect("JSON");
+    assert_eq!(failure["error"]["code"], "unavailable");
+    assert_eq!(read("server"), local);
     server.stop();
     api::release_idle_library(
         dir.path()

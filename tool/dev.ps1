@@ -24,6 +24,7 @@ param(
     [ValidateRange(1,3)] [int] $Jobs,
     [switch] $DryRun,
     [switch] $Json,
+    [switch] $ShowProgress,
     [switch] $Status,
     [switch] $Plan,
     [switch] $Check,
@@ -43,6 +44,7 @@ param(
     [switch] $Yes
 )
 $ErrorActionPreference = 'Stop'
+if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
@@ -132,6 +134,12 @@ try {
         & python @options
         exit $LASTEXITCODE
     }
+    if ($Task -eq 'serve' -and $PSBoundParameters.ContainsKey('Name')) {
+        if (!$Name -or $DataDir -or $PSBoundParameters.ContainsKey('Bind') -or $Lan -or $Release) {
+            throw 'The reserved workspace supplies its own loopback port and server data.'
+        }
+        $workspaceFlags = $workspaceFlags | Where-Object { $_ -ne 'Name' }
+    }
     if ($workspaceFlags | Where-Object { $PSBoundParameters.ContainsKey($_) }) {
         throw 'Workspace options require the workspace task.'
     }
@@ -145,7 +153,7 @@ try {
     }
     if ($Invalidate -or $Status) { throw 'Cache options require the cache task.' }
     $selection = $Changed -or $Feature -or $Base -or $Level -or $Full -or $Rust -or
-        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json -or $Jobs -or $Reuse
+        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json -or $Jobs -or $Reuse -or $ShowProgress
     if ($Task -eq 'verify' -or ($Task -eq 'test' -and $selection)) {
         if ($PSBoundParameters.ContainsKey('TestPath')) {
             throw 'Choose a single legacy -TestPath or verification scopes.'
@@ -158,6 +166,7 @@ try {
         foreach ($key in @('Changed','Full','Rust','Flutter','Native','Web','Integration','Json')) {
             if ($PSBoundParameters[$key]) { $options += '--' + $key.ToLowerInvariant() }
         }
+        if ($ShowProgress) { $options += '--progress' }
         if ($CompareFull) { $options += '--compare-full' }
         if ($Reuse) { $options += '--reuse' }
         if ($Jobs) { $options += "--jobs=$Jobs" }
@@ -176,6 +185,14 @@ try {
     switch ($Task) {
         preview { Invoke-ReaderTool flutter @('run','--no-pub','-d','chrome') }
         serve {
+            $served = $null
+            if ($Name) {
+                $detail = & python -B (Join-Path $PSScriptRoot 'warm.py') $Name
+                if ($LASTEXITCODE -ne 0) { throw 'A current workspace, web build and server reservation are required.' }
+                $served = $detail | ConvertFrom-Json
+                $Bind = "127.0.0.1:$($served.port)"
+                $DataDir = Join-Path $root ".local/workspaces/$($Name.ToLowerInvariant())/server"
+            }
             $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--headless','--bind',$Bind)
             if ($Lan) { $serverArgs += '--lan' }
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
@@ -184,7 +201,24 @@ try {
                 $serverArgs += @('--web-root',$webRoot)
             }
             Push-Location $root
-            try { Invoke-ReaderTool cargo $serverArgs } finally { Pop-Location }
+            $previousKey = $env:NEXTREADER_SERVED_WORKSPACE
+            $previousTarget = $env:CARGO_TARGET_DIR
+            try {
+                if ($served) {
+                    $env:NEXTREADER_SERVED_WORKSPACE = $served.key
+                    if ($served.isolatedBuild) {
+                        $env:CARGO_TARGET_DIR = Join-Path (Split-Path -Parent $DataDir) 'cargo'
+                    }
+                    & cargo @serverArgs
+                    if ($LASTEXITCODE) { throw 'The workspace server exited with a failure.' }
+                } else {
+                    Invoke-ReaderTool cargo $serverArgs
+                }
+            } finally {
+                $env:NEXTREADER_SERVED_WORKSPACE = $previousKey
+                $env:CARGO_TARGET_DIR = $previousTarget
+                Pop-Location
+            }
         }
         app {
             $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')

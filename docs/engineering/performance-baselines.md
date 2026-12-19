@@ -2,6 +2,36 @@
 
 [How to benchmark](benchmarking.md) · [Development and build costs](development-baseline.md) · [Pre-CLI engine baseline](../cli-roadmap.md)
 
+## CLI report v2 and direct HTTP comparison
+
+The [v2 Windows baseline](baselines/windows-cli-v2.json) adds four loopback calls to the 13 direct cases. Each response was validated. These are separate workloads. Compare v2 with v2 only.
+
+- Windows x86-64 MSVC, 16 logical processors, AVX2, Rust 1.98.1, Cargo release, CLI 0.1.0, SQLite schema 23. The 23,925,760-byte executable includes the development commands and headless server. Peak process working set reached 22,290,432 bytes.
+- The deterministic v1 fixture contains 10,000 books and 100,000 chapters. Setup took 2.221 s and produced 18,751,488 database bytes. Measurements include a cold call and 15 warm samples per case. The OS caches remained warm. A separate local browser and server were open. No build was running.
+- The second run of the same executable passed with zero median regressions at a 20% threshold and a 1,000 µs absolute floor. This is a repeatability check. For a change, benchmark the base and candidate on the same runner. The earlier v1 file has a different report version.
+
+| Operation | Median (ms) | p95 (ms) | Repeat median (ms) | Largest JSON response body on wire (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| `processStartup` | 12.025 | 15.184 | 11.444 | — |
+| `engineStartup` | 0.134 | 0.258 | 0.129 | — |
+| `shelf` | 19.449 | 20.385 | 17.706 | — |
+| `shelfPage` | 0.238 | 0.367 | 0.203 | — |
+| `chapterOpen` | 0.136 | 0.216 | 0.132 | — |
+| `search` | 16.902 | 21.222 | 15.666 | — |
+| `databaseCounts` | 9.223 | 9.908 | 8.688 | — |
+| `databaseIntegrity` | 75.155 | 81.269 | 72.447 | — |
+| `importEpub` | 2.933 | 4.052 | 3.014 | — |
+| `backupCreate` | 323.507 | 436.822 | 334.731 | — |
+| `downloadQueue` | 7.072 | 8.148 | 6.963 | — |
+| `translationLookup` | 0.213 | 0.302 | 0.202 | — |
+| `readingRules` | 1.274 | 1.389 | 1.163 | — |
+| `httpShelf` | 26.043 | 27.438 | 22.794 | 60,728 |
+| `httpSearch` | 21.409 | 24.066 | 21.194 | 16,368 |
+| `httpShelfPage` | 5.384 | 7.657 | 5.406 | 11,512 |
+| `httpChapterText` | 5.467 | 6.174 | 5.299 | 163 |
+
+HTTP uses a fresh loopback connection with instance validation, server dispatch and response decoding. The small page and chapter cases both take about 5.4 ms, close to the server's 5 ms idle accept interval. Compare a readiness-driven listener against this baseline before attributing the difference. Browser frames and physical-device performance require their own measurements.
+
 ## Initial CLI release, Windows
 
 Measured the same executable twice with other build work stopped. This establishes repeatability for the first CLI build. A change to the code needs its own measurements. Use the [machine-readable baseline](baselines/windows-cli-v1.json) only on compatible hardware with matching fixture and build settings. Prefer measuring the merge base on the same runner before measuring a candidate.

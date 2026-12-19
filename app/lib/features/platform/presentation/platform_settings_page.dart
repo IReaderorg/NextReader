@@ -94,6 +94,8 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
+    String hour(int value) => TimeOfDay(hour: value, minute: 0).format(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final security = SecurityScope.maybeOf(context);
@@ -101,7 +103,7 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Notifications & Platform')),
+      appBar: AppBar(title: Text(s.storageHubPlatform)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
@@ -119,19 +121,27 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SectionHeader(
-                          'OS Notification Settings',
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Space.lg,
+                            vertical: Space.sm,
+                          ),
+                          child: Text(
+                            s.optionsPreferencesNotice,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        SectionHeader(
+                          s.optionsNotificationSettings,
                           icon: Icons.notifications_active_outlined,
                         ),
                         SettingsGroup(
                           children: [
                             SwitchListTile.adaptive(
-                              title: const Text(
-                                'Download progress notifications',
-                              ),
-                              subtitle: const Text(
-                                'Show ongoing chapter download progress in the OS tray',
-                              ),
+                              title: Text(s.optionsProgress),
+                              subtitle: Text(s.optionsProgressHint),
                               value: _settings.downloadProgressNotifications,
                               onChanged: (v) => _save(
                                 _settings.copyWith(
@@ -140,10 +150,8 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('Download complete alerts'),
-                              subtitle: const Text(
-                                'Notify when queued offline chapters finish downloading',
-                              ),
+                              title: Text(s.optionsComplete),
+                              subtitle: Text(s.optionsCompleteHint),
                               value: _settings.downloadCompleteNotifications,
                               onChanged: (v) => _save(
                                 _settings.copyWith(
@@ -152,30 +160,29 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('TTS media & headset controls'),
-                              subtitle: const Text(
-                                'Expose foreground MediaSession notification and headset play/skip controls',
-                              ),
+                              title: Text(s.optionsPlayback),
+                              subtitle: Text(s.optionsPlaybackHint),
                               value: _settings.ttsMediaNotifications,
                               onChanged: (v) => _save(
                                 _settings.copyWith(ttsMediaNotifications: v),
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('New chapter update alerts'),
-                              subtitle: const Text(
-                                'Notify when scheduled background checks find new chapters',
-                              ),
+                              title: Text(s.optionsNewChapter),
+                              subtitle: Text(s.optionsNewChapterHint),
                               value: _settings.chapterUpdateAlerts,
                               onChanged: (v) => _save(
                                 _settings.copyWith(chapterUpdateAlerts: v),
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('Quiet hours (22:00 – 07:00)'),
-                              subtitle: const Text(
-                                'Silence non-essential chapter update alerts overnight',
+                              title: Text(
+                                s.optionsQuiet(
+                                  hour(_settings.quietStartHour),
+                                  hour(_settings.quietEndHour),
+                                ),
                               ),
+                              subtitle: Text(s.optionsQuietHint),
                               value: _settings.quietHoursEnabled,
                               onChanged: (v) => _save(
                                 _settings.copyWith(quietHoursEnabled: v),
@@ -184,35 +191,28 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                             if (isAndroid)
                               ActionTile(
                                 icon: Icons.settings_applications_outlined,
-                                title: 'Open Android notification settings',
-                                subtitle: 'Manage channels & permissions in Android OS Settings',
+                                title: s.optionsAndroid,
+                                subtitle: s.optionsAndroidHint,
                                 onTap: () async {
                                   final ok = await platformNotificationBridge
                                       .openOsNotificationSettings();
                                   if (!ok && context.mounted) {
-                                    notify(
-                                      context,
-                                      'Open Android Settings → Apps → NextReader → Notifications.',
-                                    );
+                                    notify(context, s.optionsAndroidFallback);
                                   }
                                 },
                               ),
                           ],
                         ),
                         const SizedBox(height: Space.lg),
-                        const SectionHeader(
-                          'Background Downloads & Lifecycle',
+                        SectionHeader(
+                          s.optionsBackground,
                           icon: Icons.schedule_rounded,
                         ),
                         SettingsGroup(
                           children: [
                             SwitchListTile.adaptive(
-                              title: const Text(
-                                'Background download scheduling',
-                              ),
-                              subtitle: const Text(
-                                'Resume pending download queues & chapter checks automatically',
-                              ),
+                              title: Text(s.optionsSchedule),
+                              subtitle: Text(s.optionsScheduleHint),
                               value: _settings.backgroundDownloadScheduling,
                               onChanged: (v) => _save(
                                 _settings.copyWith(
@@ -235,8 +235,8 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                                     ChoiceChip(
                                       label: Text(
                                         hours == 0
-                                            ? 'Manual'
-                                            : 'Every ${hours}h',
+                                            ? s.optionsManual
+                                            : s.optionsInterval(hours),
                                       ),
                                       selected:
                                           _settings
@@ -252,33 +252,29 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text(
-                                'Wi-Fi only background downloads',
-                              ),
+                              title: Text(s.optionsWifi),
                               value: _settings.wifiOnlyDownloads,
                               onChanged: (v) => _save(
                                 _settings.copyWith(wifiOnlyDownloads: v),
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('Require device charging'),
+                              title: Text(s.optionsCharging),
                               value: _settings.chargingOnlyBackground,
                               onChanged: (v) => _save(
                                 _settings.copyWith(chargingOnlyBackground: v),
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('Pause on low battery'),
+                              title: Text(s.optionsBattery),
                               value: _settings.pauseOnLowBattery,
                               onChanged: (v) => _save(
                                 _settings.copyWith(pauseOnLowBattery: v),
                               ),
                             ),
                             SwitchListTile.adaptive(
-                              title: const Text('Resume queues on foreground'),
-                              subtitle: const Text(
-                                'Automatically resume interrupted transfers when returning to the app',
-                              ),
+                              title: Text(s.optionsResume),
+                              subtitle: Text(s.optionsResumeHint),
                               value: _settings.resumeTasksOnForeground,
                               onChanged: (v) => _save(
                                 _settings.copyWith(resumeTasksOnForeground: v),
@@ -287,18 +283,18 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                           ],
                         ),
                         const SizedBox(height: Space.lg),
-                        const SectionHeader(
-                          'Desktop Multi-Window & Biometrics',
+                        SectionHeader(
+                          s.optionsDesktop,
                           icon: Icons.window_rounded,
                         ),
                         SettingsGroup(
                           children: [
                             SwitchListTile.adaptive(
-                              title: const Text('Multi-window book launching'),
+                              title: Text(s.optionsNewWindow),
                               subtitle: Text(
                                 multiWindowOpener.supported
-                                    ? 'Enable "Open in new window" on Book Detail (opens a new tab/window)'
-                                    : 'Available on Windows/Linux/macOS desktop and Web',
+                                    ? s.optionsNewWindowHint
+                                    : s.optionsNewWindowMissing,
                               ),
                               value: _settings.openBooksInNewWindow,
                               onChanged: (v) => _save(
@@ -309,35 +305,35 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                               FutureBuilder<bool>(
                                 future: security.deviceAvailable,
                                 builder: (context, snapshot) {
-                                  final supported = snapshot.data == true;
+                                  final String status;
+                                  if (snapshot.connectionState !=
+                                      ConnectionState.done) {
+                                    status = s.loading;
+                                  } else if (snapshot.data != true) {
+                                    status = s.optionsUnlockMissing;
+                                  } else {
+                                    status = security.profile.deviceUnlock
+                                        ? s.optionsUnlockOn
+                                        : s.optionsUnlockOff;
+                                  }
                                   return ListTile(
                                     leading: const Icon(Icons.fingerprint),
-                                    title: const Text(
-                                      'Biometric hardware enrollment',
-                                    ),
-                                    subtitle: Text(
-                                      supported
-                                          ? (security.profile.deviceUnlock
-                                                ? 'Hardware enrolled & enabled in App Lock'
-                                                : 'Hardware available — enable under Security & Privacy → App Lock')
-                                          : 'No enrolled biometric hardware detected in this runtime',
-                                    ),
+                                    title: Text(s.optionsUnlock),
+                                    subtitle: Text(status),
                                   );
                                 },
                               )
                             else
-                              const ListTile(
-                                leading: Icon(Icons.fingerprint),
-                                title: Text('Biometric hardware enrollment'),
-                                subtitle: Text(
-                                  'Uses Android BiometricPrompt / Windows Hello when running natively',
-                                ),
+                              ListTile(
+                                leading: const Icon(Icons.fingerprint),
+                                title: Text(s.optionsUnlock),
+                                subtitle: Text(s.optionsUnlockUnknown),
                               ),
                           ],
                         ),
                         const SizedBox(height: Space.lg),
                         SectionHeader(
-                          context.l10n.cloudLinkTitle,
+                          s.cloudLinkTitle,
                           icon: Icons.link_rounded,
                         ),
                         Material(
@@ -349,42 +345,55 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  context.l10n.cloudLinkHint,
+                                  s.cloudLinkHint,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colors.onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: Space.md),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextField(
-                                        key: const ValueKey('deeplink-input'),
-                                        controller: _deepLinkCtrl,
-                                        autocorrect: false,
-                                        enableSuggestions: false,
-                                        textDirection: TextDirection.ltr,
-                                        decoration: InputDecoration(
-                                          labelText:
-                                              context.l10n.cloudLinkInput,
-                                          isDense: true,
-                                        ),
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final input = TextField(
+                                      key: const ValueKey('deeplink-input'),
+                                      controller: _deepLinkCtrl,
+                                      autocorrect: false,
+                                      enableSuggestions: false,
+                                      textDirection: TextDirection.ltr,
+                                      decoration: InputDecoration(
+                                        labelText: s.cloudLinkInput,
+                                        isDense: true,
                                       ),
-                                    ),
-                                    const SizedBox(width: Space.sm),
-                                    FilledButton.tonal(
+                                    );
+                                    final dispatch = FilledButton.tonal(
                                       onPressed: _handleTestDeepLink,
-                                      child: Text(context.l10n.cloudDispatch),
-                                    ),
-                                  ],
+                                      child: Text(s.cloudDispatch),
+                                    );
+                                    if (constraints.maxWidth <
+                                        MediaQuery.textScalerOf(context)
+                                            .scale(360)) {
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          input,
+                                          const SizedBox(height: Space.sm),
+                                          dispatch,
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        Expanded(child: input),
+                                        const SizedBox(width: Space.sm),
+                                        dispatch,
+                                      ],
+                                    );
+                                  },
                                 ),
                                 if (_deepLinkPreview != null) ...[
                                   const SizedBox(height: Space.sm),
                                   Text(
-                                    _destination(
-                                      context.l10n,
-                                      _deepLinkPreview!,
-                                    ),
+                                    _destination(s, _deepLinkPreview!),
                                     style: theme.textTheme.labelMedium
                                         ?.copyWith(color: colors.primary),
                                   ),

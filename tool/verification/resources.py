@@ -20,8 +20,9 @@ _LOCKS = ("cargo", "fixture", "flutter", "device")
 
 
 def groups(key: str) -> tuple[str, ...]:
-    """Cargo builds and server consumers share a target. Flutter's native
-    assets hook uses its own build directory. All Flutter output is serialized.
+    """Host tests and the server use Cargo's debug artifacts. The Flutter
+    hook can inherit the same target root, but builds release by target triple.
+    Serialize all Flutter writers. Keep release benchmarks exclusive.
     """
     if key in _READ_ONLY:
         return ()

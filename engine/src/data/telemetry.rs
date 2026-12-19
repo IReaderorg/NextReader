@@ -79,7 +79,7 @@ pub struct Event {
 
 impl Event {
     /// Apply the same restrictions to a decoded line and a new observation.
-    fn valid(&self, level: Level) -> bool {
+    pub fn valid(&self, level: Level) -> bool {
         level != Level::Off
             && self.version == VERSION
             && valid_id(&self.id)

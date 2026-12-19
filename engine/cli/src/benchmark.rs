@@ -6,7 +6,7 @@ mod workloads;
 
 use crate::{CliError, CliResult, Context, files, fixture::FixtureSpec};
 use clap::{Args, Subcommand, ValueEnum};
-use report::{Identity, Report};
+use report::{Identity, Report, VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -35,6 +35,8 @@ pub(crate) enum BenchmarkCommand {
     Translation(Options),
     /// Apply deterministic text replacements in the Rust engine.
     Rules(Options),
+    /// Read shelf, search and chapter data through a private loopback server.
+    Http(Options),
     /// Run every group against a disposable fixture.
     All(Options),
     /// Create an immutable report or compare a compatible workload.
@@ -54,6 +56,7 @@ enum Workload {
     Downloads,
     Translation,
     Rules,
+    Http,
     #[default]
     All,
 }
@@ -101,11 +104,9 @@ pub(crate) enum BaselineCommand {
 }
 
 impl Options {
-    fn resolve(
-        self,
-        workload: Option<Workload>,
-        previous: Option<&Identity>,
-    ) -> CliResult<Identity> {
+    fn resolve(self, workload: Option<Workload>, report: Option<&Report>) -> CliResult<Identity> {
+        let version = report.map_or(VERSION, |r| r.report_version);
+        let previous = report.map(|r| &r.identity);
         let iterations = self
             .iterations
             .or_else(|| previous.map(|p| p.iterations))
@@ -120,7 +121,7 @@ impl Options {
         let workload = workload
             .or_else(|| previous.map(|p| p.workload))
             .unwrap_or_default();
-        Ok(Identity::current(workload, spec, iterations))
+        Ok(Identity::current(workload, spec, iterations, version))
     }
 }
 
@@ -137,13 +138,14 @@ pub(crate) fn run(ctx: &Context, command: BenchmarkCommand) -> CliResult<Value> 
         Downloads(o) => (Workload::Downloads, o),
         Translation(o) => (Workload::Translation, o),
         Rules(o) => (Workload::Rules, o),
+        Http(o) => (Workload::Http, o),
         All(o) => (Workload::All, o),
         Baseline(BaselineCommand::Save(args)) => {
             let identity = args.options.resolve(args.workload, None)?;
             if ctx.dry_run {
-                return Ok(identity.preview("save"));
+                return Ok(identity.preview("save", VERSION));
             }
-            let report = workloads::run(ctx, identity)?;
+            let report = workloads::run(ctx, identity, VERSION)?;
             let bytes = serde_json::to_vec(&report)?;
             if bytes.len() as u64 > MAX_REPORT_BYTES {
                 return Err(CliError::new("limit"));
@@ -161,14 +163,14 @@ pub(crate) fn run(ctx: &Context, command: BenchmarkCommand) -> CliResult<Value> 
             let previous = Report::decode(&bytes)?;
             let identity = baseline
                 .options
-                .resolve(baseline.workload, Some(&previous.identity))?;
+                .resolve(baseline.workload, Some(&previous))?;
             if previous.identity != identity {
                 return Err(CliError::new("incompatible"));
             }
             if ctx.dry_run {
-                return Ok(identity.preview("compare"));
+                return Ok(identity.preview("compare", previous.report_version));
             }
-            let report = workloads::run(ctx, identity)?;
+            let report = workloads::run(ctx, identity, previous.report_version)?;
             let comparison = report.compare(&previous, threshold_percent, min_delta_us)?;
             let mut value = serde_json::to_value(report)?;
             let failed = comparison.regressions != 0;
@@ -181,7 +183,9 @@ pub(crate) fn run(ctx: &Context, command: BenchmarkCommand) -> CliResult<Value> 
     };
     let identity = options.resolve(Some(workload), None)?;
     if ctx.dry_run {
-        return Ok(identity.preview("measure"));
+        return Ok(identity.preview("measure", VERSION));
     }
-    Ok(serde_json::to_value(workloads::run(ctx, identity)?)?)
+    Ok(serde_json::to_value(workloads::run(
+        ctx, identity, VERSION,
+    )?)?)
 }

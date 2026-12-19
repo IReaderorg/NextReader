@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/book_cover.dart';
 import '../domain/source_library.dart';
@@ -75,6 +76,12 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     return rows;
   }
 
+  void _rescan() {
+    setState(() {
+      _report = _scan();
+    });
+  }
+
   Future<void> _cleanReadAcrossLibrary(List<BookStorageSummary> rows) async {
     final targets = [
       for (final row in rows)
@@ -82,26 +89,14 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     ];
     if (targets.isEmpty) return;
     final total = targets.fold<int>(0, (sum, r) => sum + r.readDownloadedCount);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Clean read downloads?'),
-        content: Text(
-          'Remove offline copies of $total read chapters across ${targets.length} online-linked book(s)? Your books, bookmarks, and reading progress stay in your library.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Clean'),
-          ),
-        ],
-      ),
+    final strings = context.l10n;
+    final ok = await confirmReaderAction(
+      context,
+      strings.storageHubCleanTitle,
+      strings.storageHubCleanDetail(total, targets.length),
+      action: strings.storageHubClean,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _busy = true);
     var cleaned = 0;
     try {
@@ -110,13 +105,13 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         cleaned += row.readDownloadedCount;
       }
       if (mounted) {
-        notify(context, 'Removed $cleaned read offline chapters.');
-        setState(() => _report = _scan());
+        notify(context, context.l10n.storageHubRemoved(cleaned));
+        _rescan();
       }
     } catch (_) {
       if (mounted) {
-        notify(context, 'Some downloaded chapters could not be removed.');
-        setState(() => _report = _scan());
+        notify(context, context.l10n.storageHubPartial);
+        _rescan();
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -131,39 +126,24 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         ? row.readDownloadedIndices
         : row.downloadedIndices;
     if (indices.isEmpty) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(
-          readOnly
-              ? 'Clean read chapters?'
-              : 'Remove downloads for ${row.book.title}?',
-        ),
-        content: Text(
-          'Remove ${indices.length} offline chapter(s)? You can re-download them anytime from the source.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+    final strings = context.l10n;
+    final ok = await confirmReaderAction(
+      context,
+      readOnly
+          ? strings.storageHubReadTitle
+          : strings.storageHubRemoveTitle(row.book.title),
+      strings.storageHubRemoveDetail(indices.length),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _busy = true);
     try {
       await _service.evictMany(row.book.id, indices);
       if (mounted) {
-        notify(context, 'Removed ${indices.length} downloaded chapter(s).');
-        setState(() => _report = _scan());
+        notify(context, context.l10n.storageHubRemoved(indices.length));
+        _rescan();
       }
     } catch (_) {
-      if (mounted) notify(context, 'Could not remove downloaded chapters.');
+      if (mounted) notify(context, context.l10n.storageHubFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -173,14 +153,15 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final strings = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Storage & cleanup'),
+        title: Text(strings.appHomeStorage),
         actions: [
           IconButton(
-            tooltip: 'Rescan library',
+            tooltip: strings.storageHubRescan,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _busy ? null : () => setState(() => _report = _scan()),
+            onPressed: _busy ? null : _rescan,
           ),
         ],
       ),
@@ -193,11 +174,11 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return EmptyPanel(
-                    title: 'Storage scan unavailable',
-                    message: 'Could not inspect offline chapters right now.',
+                    title: strings.storageHubScanFailed,
+                    message: strings.storageHubScanHint,
                     action: FilledButton(
-                      onPressed: () => setState(() => _report = _scan()),
-                      child: const Text('Retry'),
+                      onPressed: _rescan,
+                      child: Text(strings.retry),
                     ),
                   );
                 }
@@ -231,7 +212,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'Offline library summary',
+                              strings.storageHubSummary,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
@@ -241,10 +222,22 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                               spacing: Space.lg,
                               runSpacing: Space.sm,
                               children: [
-                                _Metric('Books', '${rows.length}'),
-                                _Metric('Offline chapters', '$totalOffline'),
-                                _Metric('Online-linked', '$linkedCount'),
-                                _Metric('Read & cleanable', '$reclaimable'),
+                                _Metric(
+                                  strings.books,
+                                  strings.formatNumber(rows.length),
+                                ),
+                                _Metric(
+                                  strings.downloadedChapters,
+                                  strings.formatNumber(totalOffline),
+                                ),
+                                _Metric(
+                                  strings.storageHubLinked,
+                                  strings.formatNumber(linkedCount),
+                                ),
+                                _Metric(
+                                  strings.storageHubReclaimable,
+                                  strings.formatNumber(reclaimable),
+                                ),
                               ],
                             ),
                             const SizedBox(height: Space.md),
@@ -255,8 +248,8 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                               icon: const Icon(Icons.cleaning_services_rounded),
                               label: Text(
                                 reclaimable == 0
-                                    ? 'No read downloads to clean'
-                                    : 'Clean $reclaimable read download(s)',
+                                    ? strings.storageHubNoRead
+                                    : strings.storageHubCleanRead(reclaimable),
                               ),
                             ),
                           ],
@@ -264,11 +257,11 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                       ),
                     ),
                     const SizedBox(height: Space.lg),
-                    const SectionHeader('Books on device'),
+                    SectionHeader(strings.storageHubBooksHere),
                     if (rows.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: Text('Your library is empty.')),
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(child: Text(strings.shelfEmpty)),
                       )
                     else
                       for (final row in rows)
@@ -293,12 +286,20 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               subtitle: Text(
-                                '${row.downloadedCount}/${row.totalChapters} offline · ${row.linked ? 'Online source' : 'Local file'}',
+                                row.linked
+                                    ? strings.storageHubOnlineRow(
+                                        row.downloadedCount,
+                                        row.totalChapters,
+                                      )
+                                    : strings.storageHubLocalRow(
+                                        row.downloadedCount,
+                                        row.totalChapters,
+                                      ),
                               ),
                               trailing: !row.linked || row.downloadedCount == 0
                                   ? null
                                   : PopupMenuButton<String>(
-                                      tooltip: 'Book cleanup actions',
+                                      tooltip: strings.storageHubBookActions,
                                       enabled: !_busy,
                                       onSelected: (value) => _evictBook(
                                         row,
@@ -309,13 +310,17 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                                           PopupMenuItem(
                                             value: 'read',
                                             child: Text(
-                                              'Clean ${row.readDownloadedCount} read',
+                                              strings.storageHubCleanRead(
+                                                row.readDownloadedCount,
+                                              ),
                                             ),
                                           ),
                                         PopupMenuItem(
                                           value: 'all',
                                           child: Text(
-                                            'Remove all ${row.downloadedCount} downloads',
+                                            strings.storageHubRemoveAll(
+                                              row.downloadedCount,
+                                            ),
                                           ),
                                         ),
                                       ],

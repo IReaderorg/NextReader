@@ -1,4 +1,14 @@
 {
+  "configurePreferences": {
+    "es": "Configura las preferencias de la aplicación",
+    "fa": "تنظیمات برنامه را تغییر دهید",
+    "ar": "اضبط تفضيلات التطبيق"
+  },
+  "saveLibrary": {
+    "es": "Guarda una copia de tu biblioteca o restáurala",
+    "fa": "از کتابخانه پشتیبان بگیرید یا آن را بازیابی کنید",
+    "ar": "أنشئ نسخة احتياطية من مكتبتك أو استعدها"
+  },
   "offline": {
     "es": "Sin conexión",
     "fa": "آفلاین",

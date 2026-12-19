@@ -33,6 +33,17 @@ pub(super) fn plan(name: Option<&str>, recipe: Recipe, keep: bool) -> Value {
 }
 
 pub(super) fn create(ctx: &Context, name: Option<&str>, recipe: Recipe) -> CliResult<Value> {
+    provision(ctx, name, recipe, |root| {
+        fixture::populate(root, recipe, || ctx.cancelled())
+    })
+}
+
+pub(super) fn provision(
+    ctx: &Context,
+    name: Option<&str>,
+    recipe: Recipe,
+    populate: impl FnOnce(&Path) -> CliResult<()>,
+) -> CliResult<Value> {
     if let Some(name) = name {
         profile::name(name)?;
     }
@@ -62,15 +73,21 @@ pub(super) fn create(ctx: &Context, name: Option<&str>, recipe: Recipe) -> CliRe
         .ok_or_else(refused)?;
     profile::name(name)?;
     let _lease = profile::lock(folder.path(), true)?;
-    let result = publish(ctx, folder.path(), name, recipe)?;
+    let result = publish(ctx, folder.path(), name, recipe, populate)?;
     let _ = folder.keep();
     Ok(result)
 }
 
-fn publish(ctx: &Context, folder: &Path, name: &str, recipe: Recipe) -> CliResult<Value> {
+fn publish(
+    ctx: &Context,
+    folder: &Path,
+    name: &str,
+    recipe: Recipe,
+    populate: impl FnOnce(&Path) -> CliResult<()>,
+) -> CliResult<Value> {
     let stage = fixture::directory(Some(folder), "run-", GENERATION_DIGITS)?;
     ctx.progress("fixtureSeed", 0, u64::from(recipe.books));
-    fixture::populate(stage.path(), recipe, || ctx.cancelled()).or_else(|error| {
+    populate(stage.path()).or_else(|error| {
         ctx.check()?;
         Err(error)
     })?;
@@ -134,7 +151,9 @@ pub(super) fn reset(ctx: &Context, name: &str, recipe: Recipe) -> CliResult<Valu
     if ctx.dry_run {
         return Ok(plan(Some(name), recipe, true));
     }
-    let mut result = publish(ctx, folder, name, recipe)?;
+    let mut result = publish(ctx, folder, name, recipe, |root| {
+        fixture::populate(root, recipe, || ctx.cancelled())
+    })?;
     // The active generation switched while BOTH leases were held. Windows
     // requires closing the old engine handle before removing its lock file.
     drop(engine);

@@ -1,9 +1,11 @@
 //! Developer commands never resolve the ordinary library, its preferences,
 //! credentials or a configured remote server.
+mod checkout;
 mod contracts;
 mod profiles;
 mod scenarios;
 mod services;
+mod snapshots;
 
 use crate::{
     CliError, CliResult, Context,
@@ -24,9 +26,14 @@ pub(crate) enum DevCommand {
     /// Exercise repeatable application workflows without a reader account.
     #[command(subcommand)]
     Scenario(scenarios::ScenarioCommand),
+    /// Re-run one recorded synthetic scenario in a fresh temporary profile.
+    Reproduce { id: String },
     /// Simulate remote services on loopback in a disposable namespace.
     #[command(subcommand)]
     Services(services::ServicesCommand),
+    /// Read local verification metrics from an explicitly trusted checkout.
+    #[command(subcommand)]
+    Metrics(checkout::metrics::MetricsCommand),
     /// Compare typed native operations with their server RPC contracts.
     #[command(subcommand)]
     Contracts(ContractCommand),
@@ -59,6 +66,9 @@ pub(crate) enum ProfileCommand {
 
 #[derive(Subcommand)]
 pub(crate) enum FixtureCommand {
+    /// Manage immutable, reusable synthetic databases.
+    #[command(subcommand)]
+    Snapshot(snapshots::SnapshotCommand),
     /// Verify a temporary fixture, or retain it with --keep or --profile NAME.
     Create {
         /// Keep a generated profile instead of deleting the temporary fixture.
@@ -142,6 +152,7 @@ pub(crate) fn run(ctx: &Context, command: DevCommand) -> CliResult<Value> {
                 profiles::reset(ctx, &name, options.resolve(Preset::Empty)?)
             }
         },
+        DevCommand::Fixture(FixtureCommand::Snapshot(command)) => snapshots::run(ctx, command),
         DevCommand::Fixture(FixtureCommand::Create { keep, options }) => {
             let recipe = options.resolve(Preset::Small)?;
             if keep || ctx.profile.is_some() {
@@ -157,7 +168,9 @@ pub(crate) fn run(ctx: &Context, command: DevCommand) -> CliResult<Value> {
                       "fixtureVersion":VERSION, "database":database}))
         }
         DevCommand::Scenario(command) => scenarios::run(ctx, command),
+        DevCommand::Reproduce { id } => scenarios::reproduce(ctx, &id),
         DevCommand::Services(command) => services::run(ctx, command),
+        DevCommand::Metrics(command) => checkout::metrics::run(ctx, command),
         DevCommand::Contracts(ContractCommand::Verify) => contracts::verify(ctx),
         DevCommand::Migration(MigrationCommand::Test) => {
             if !ctx.dry_run {

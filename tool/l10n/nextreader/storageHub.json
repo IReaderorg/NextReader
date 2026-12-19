@@ -1,0 +1,226 @@
+{
+  "storageHub.categoriesHint": {
+    "en": "Organize your library",
+    "es": "Organiza tu biblioteca",
+    "fa": "کتابخانه‌تان را مرتب کنید",
+    "ar": "نظّم مكتبتك"
+  },
+  "storageHub.reposHint": {
+    "en": "Manage external WASM source repositories",
+    "es": "Gestiona los repositorios externos de fuentes WASM",
+    "fa": "مخزن‌های خارجی منابع WASM را مدیریت کنید",
+    "ar": "أدر المستودعات الخارجية لمصادر WASM"
+  },
+  "storageHub.sourcesHint": {
+    "en": "Manage installed WASM novel sources",
+    "es": "Gestiona las fuentes WASM de novelas instaladas",
+    "fa": "منابع نصب‌شدهٔ رمان با فناوری WASM را مدیریت کنید",
+    "ar": "أدر مصادر الروايات المثبّتة بتقنية WASM"
+  },
+  "storageHub.privacyHint": {
+    "en": "App lock, incognito mode & reading privacy",
+    "es": "Bloqueo de la aplicación, modo incógnito y privacidad de lectura",
+    "fa": "قفل برنامه، حالت ناشناس و حریم خصوصی مطالعه",
+    "ar": "قفل التطبيق ووضع التصفح المتخفي وخصوصية القراءة"
+  },
+  "storageHub.platform": {
+    "en": "Notifications & Platform",
+    "es": "Notificaciones y plataforma",
+    "fa": "اعلان‌ها و سیستم‌عامل",
+    "ar": "الإشعارات والنظام"
+  },
+  "storageHub.platformHint": {
+    "en": "OS notifications, background scheduling, deep links & multi-window",
+    "es": "Notificaciones del sistema, tareas en segundo plano, enlaces profundos y ventanas múltiples",
+    "fa": "اعلان‌های سیستم، زمان‌بندی در پس‌زمینه، پیوندهای عمیق و چندپنجره‌ای",
+    "ar": "إشعارات النظام وجدولة المهام في الخلفية والروابط العميقة والنوافذ المتعددة"
+  },
+  "storageHub.cleanTitle": {
+    "en": "Clean read downloads?",
+    "es": "¿Eliminar las descargas leídas?",
+    "fa": "بارگیری‌های خوانده‌شده پاک شوند؟",
+    "ar": "هل تريد تنظيف التنزيلات المقروءة؟"
+  },
+  "storageHub.cleanDetail": {
+    "en": "Offline copies to remove · {0}\nBooks linked to a source · {1}\n\nYour books, bookmarks and reading progress will stay in your library.",
+    "es": "Copias sin conexión que se eliminarán · {0}\nLibros vinculados a una fuente · {1}\n\nSe conservarán los libros, los marcadores y el progreso de lectura.",
+    "fa": "نسخه‌های آفلاین برای حذف · {0}\nکتاب‌های متصل به منبع · {1}\n\nکتاب‌ها، نشانک‌ها و پیشرفت مطالعه در کتابخانه می‌مانند.",
+    "ar": "النسخ المحفوظة التي ستُحذف · {0}\nالكتب المرتبطة بمصدر · {1}\n\nستبقى كتبك وإشاراتك المرجعية وتقدّمك في القراءة في مكتبتك."
+  },
+  "storageHub.clean": {
+    "en": "Clean",
+    "es": "Eliminar",
+    "fa": "پاک‌سازی",
+    "ar": "تنظيف"
+  },
+  "storageHub.removed": {
+    "en": {
+      "one": "Removed {0} downloaded chapter.",
+      "other": "Removed {0} downloaded chapters."
+    },
+    "es": {
+      "one": "Se eliminó {0} capítulo descargado.",
+      "other": "Se eliminaron {0} capítulos descargados."
+    },
+    "fa": {
+      "other": "{0} فصل بارگیری‌شده حذف شد."
+    },
+    "ar": {
+      "one": "حُذف فصل واحد من التنزيلات.",
+      "two": "حُذف فصلان من التنزيلات.",
+      "few": "حُذفت {0} فصول من التنزيلات.",
+      "many": "حُذف {0} فصلًا من التنزيلات.",
+      "other": "حُذف {0} فصل من التنزيلات."
+    }
+  },
+  "storageHub.partial": {
+    "en": "Some downloaded chapters could not be removed.",
+    "es": "No se pudieron eliminar algunos capítulos descargados.",
+    "fa": "حذف برخی از فصل‌های بارگیری‌شده ممکن نبود.",
+    "ar": "تعذّر حذف بعض الفصول التي تم تنزيلها."
+  },
+  "storageHub.failed": {
+    "en": "Could not remove downloaded chapters.",
+    "es": "No se pudieron eliminar los capítulos descargados.",
+    "fa": "حذف فصل‌های بارگیری‌شده ممکن نبود.",
+    "ar": "تعذّر حذف الفصول التي تم تنزيلها."
+  },
+  "storageHub.readTitle": {
+    "en": "Clean read chapters?",
+    "es": "¿Eliminar los capítulos leídos?",
+    "fa": "فصل‌های خوانده‌شده پاک شوند؟",
+    "ar": "هل تريد تنظيف الفصول المقروءة؟"
+  },
+  "storageHub.removeTitle": {
+    "en": "Remove downloads for {0}?",
+    "es": "¿Eliminar las descargas de «{0}»?",
+    "fa": "بارگیری‌های «{0}» حذف شوند؟",
+    "ar": "هل تريد حذف تنزيلات «{0}»؟"
+  },
+  "storageHub.removeDetail": {
+    "en": {
+      "one": "Remove {0} offline chapter? You can download it again from the source.",
+      "other": "Remove {0} offline chapters? You can download them again from the source."
+    },
+    "es": {
+      "one": "¿Eliminar {0} capítulo sin conexión? Puedes volver a descargarlo desde la fuente.",
+      "other": "¿Eliminar {0} capítulos sin conexión? Puedes volver a descargarlos desde la fuente."
+    },
+    "fa": {
+      "other": "{0} فصل آفلاین حذف شود؟ می‌توانید دوباره آن‌ها را از منبع بارگیری کنید."
+    },
+    "ar": {
+      "one": "هل تريد حذف فصل واحد محفوظ على الجهاز؟ يمكنك تنزيله مجددًا من المصدر.",
+      "two": "هل تريد حذف فصلين محفوظين على الجهاز؟ يمكنك تنزيلهما مجددًا من المصدر.",
+      "few": "هل تريد حذف {0} فصول محفوظة على الجهاز؟ يمكنك تنزيلها مجددًا من المصدر.",
+      "many": "هل تريد حذف {0} فصلًا محفوظًا على الجهاز؟ يمكنك تنزيلها مجددًا من المصدر.",
+      "other": "هل تريد حذف {0} فصل محفوظ على الجهاز؟ يمكنك تنزيلها مجددًا من المصدر."
+    }
+  },
+  "storageHub.rescan": {
+    "en": "Rescan library",
+    "es": "Volver a analizar la biblioteca",
+    "fa": "بررسی دوبارهٔ کتابخانه",
+    "ar": "إعادة فحص المكتبة"
+  },
+  "storageHub.scanFailed": {
+    "en": "Storage scan unavailable",
+    "es": "No se pudo analizar el almacenamiento",
+    "fa": "بررسی فضای ذخیره‌سازی ممکن نیست",
+    "ar": "تعذّر فحص مساحة التخزين"
+  },
+  "storageHub.scanHint": {
+    "en": "Could not inspect offline chapters right now.",
+    "es": "No se han podido revisar los capítulos sin conexión.",
+    "fa": "در حال حاضر امکان بررسی فصل‌های آفلاین وجود ندارد.",
+    "ar": "تعذّر فحص الفصول المحفوظة على الجهاز حاليًا."
+  },
+  "storageHub.summary": {
+    "en": "Offline library summary",
+    "es": "Resumen de la biblioteca sin conexión",
+    "fa": "خلاصهٔ کتابخانهٔ آفلاین",
+    "ar": "ملخص المكتبة بلا اتصال"
+  },
+  "storageHub.linked": {
+    "en": "Online-linked",
+    "es": "Con fuente en línea",
+    "fa": "متصل به منبع آنلاین",
+    "ar": "مرتبطة بمصدر عبر الإنترنت"
+  },
+  "storageHub.reclaimable": {
+    "en": "Read & cleanable",
+    "es": "Leídos que se pueden eliminar",
+    "fa": "خوانده‌شده و قابل حذف",
+    "ar": "مقروءة وقابلة للحذف"
+  },
+  "storageHub.noRead": {
+    "en": "No read downloads to clean",
+    "es": "No hay descargas leídas que eliminar",
+    "fa": "بارگیری خوانده‌شده‌ای برای پاک‌سازی نیست",
+    "ar": "لا توجد تنزيلات مقروءة لتنظيفها"
+  },
+  "storageHub.cleanRead": {
+    "en": {
+      "one": "Clean {0} read download",
+      "other": "Clean {0} read downloads"
+    },
+    "es": {
+      "one": "Eliminar {0} descarga leída",
+      "other": "Eliminar {0} descargas leídas"
+    },
+    "fa": {
+      "other": "پاک‌سازی {0} بارگیری خوانده‌شده"
+    },
+    "ar": {
+      "one": "تنظيف تنزيل واحد مقروء",
+      "two": "تنظيف تنزيلين مقروءين",
+      "few": "تنظيف {0} تنزيلات مقروءة",
+      "many": "تنظيف {0} تنزيلًا مقروءًا",
+      "other": "تنظيف {0} تنزيل مقروء"
+    }
+  },
+  "storageHub.booksHere": {
+    "en": "Books on device",
+    "es": "Libros en el dispositivo",
+    "fa": "کتاب‌های روی دستگاه",
+    "ar": "الكتب على الجهاز"
+  },
+  "storageHub.onlineRow": {
+    "en": "{0}/{1} offline · Online source",
+    "es": "{0}/{1} sin conexión · Fuente en línea",
+    "fa": "{0} از {1} آفلاین · منبع آنلاین",
+    "ar": "{0} من {1} بلا اتصال · مصدر عبر الإنترنت"
+  },
+  "storageHub.localRow": {
+    "en": "{0}/{1} offline · Local file",
+    "es": "{0}/{1} sin conexión · Archivo local",
+    "fa": "{0} از {1} آفلاین · فایل محلی",
+    "ar": "{0} من {1} بلا اتصال · ملف محلي"
+  },
+  "storageHub.bookActions": {
+    "en": "Book cleanup actions",
+    "es": "Opciones de limpieza del libro",
+    "fa": "گزینه‌های پاک‌سازی کتاب",
+    "ar": "خيارات تنظيف الكتاب"
+  },
+  "storageHub.removeAll": {
+    "en": {
+      "one": "Remove {0} download",
+      "other": "Remove all {0} downloads"
+    },
+    "es": {
+      "one": "Eliminar {0} descarga",
+      "other": "Eliminar las {0} descargas"
+    },
+    "fa": {
+      "other": "حذف همهٔ بارگیری‌ها ({0})"
+    },
+    "ar": {
+      "one": "حذف التنزيل الوحيد",
+      "two": "حذف التنزيلين",
+      "few": "حذف التنزيلات كلها ({0})",
+      "many": "حذف التنزيلات كلها ({0})",
+      "other": "حذف التنزيلات كلها ({0})"
+    }
+  }
+}

@@ -6,7 +6,8 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-pub(super) const VERSION: u32 = 1;
+pub(super) const VERSION: u32 = 2;
+const LEGACY: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,10 +25,23 @@ pub(super) enum Case {
     DownloadQueue,
     TranslationLookup,
     ReadingRules,
+    HttpShelf,
+    HttpSearch,
+    HttpShelfPage,
+    HttpChapterText,
+}
+
+impl Case {
+    pub(super) fn http(self) -> bool {
+        matches!(
+            self,
+            Self::HttpShelf | Self::HttpSearch | Self::HttpShelfPage | Self::HttpChapterText
+        )
+    }
 }
 
 impl Workload {
-    pub(super) fn cases(self) -> Vec<Case> {
+    pub(super) fn cases(self, version: u32) -> Vec<Case> {
         use Case::*;
         const GROUPS: &[(Workload, &[Case])] = &[
             (Workload::Startup, &[ProcessStartup, EngineStartup]),
@@ -39,11 +53,16 @@ impl Workload {
             (Workload::Downloads, &[DownloadQueue]),
             (Workload::Translation, &[TranslationLookup]),
             (Workload::Rules, &[ReadingRules]),
+            (
+                Workload::Http,
+                &[HttpShelf, HttpSearch, HttpShelfPage, HttpChapterText],
+            ),
         ];
         GROUPS
             .iter()
             .filter(|(group, _)| self == Workload::All || *group == self)
             .flat_map(|(_, cases)| cases.iter().copied())
+            .filter(|case| version != LEGACY || !case.http())
             .collect()
     }
 }
@@ -65,6 +84,8 @@ pub(super) struct Identity {
     arch: String,
     logical_cpus: Option<usize>,
     cpu_class: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cpu_features: Option<String>,
 }
 
 fn cpu_class() -> &'static str {
@@ -79,8 +100,42 @@ fn cpu_class() -> &'static str {
     "generic"
 }
 
+// Bucket by a small, fixed feature list. No environment-specific user input,
+// model strings, hostnames, serial numbers or persistent machine IDs.
+fn cpu_features() -> String {
+    #[cfg(any(target_arch = "x86_64", target_arch = "x86"))]
+    let features = [
+        ("sse4.2", std::is_x86_feature_detected!("sse4.2")),
+        ("popcnt", std::is_x86_feature_detected!("popcnt")),
+        ("bmi2", std::is_x86_feature_detected!("bmi2")),
+        ("fma", std::is_x86_feature_detected!("fma")),
+        ("avx2", std::is_x86_feature_detected!("avx2")),
+        ("avx512bw", std::is_x86_feature_detected!("avx512bw")),
+    ];
+    #[cfg(target_arch = "aarch64")]
+    let features = [
+        ("neon", std::arch::is_aarch64_feature_detected!("neon")),
+        (
+            "dotprod",
+            std::arch::is_aarch64_feature_detected!("dotprod"),
+        ),
+        ("sve", std::arch::is_aarch64_feature_detected!("sve")),
+    ];
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "x86", target_arch = "aarch64")))]
+    let features: [(&str, bool); 0] = [];
+    let names = features
+        .into_iter()
+        .filter_map(|(name, present)| present.then_some(name))
+        .collect::<Vec<_>>();
+    if names.is_empty() {
+        "base".to_owned()
+    } else {
+        names.join("+")
+    }
+}
+
 impl Identity {
-    pub fn current(workload: Workload, spec: FixtureSpec, iterations: u32) -> Self {
+    pub fn current(workload: Workload, spec: FixtureSpec, iterations: u32, version: u32) -> Self {
         Self {
             workload,
             books: spec.books,
@@ -95,11 +150,12 @@ impl Identity {
             arch: std::env::consts::ARCH.into(),
             logical_cpus: std::thread::available_parallelism().ok().map(usize::from),
             cpu_class: cpu_class().into(),
+            cpu_features: (version == VERSION).then(cpu_features),
         }
     }
 
-    pub fn preview(&self, action: &str) -> Value {
-        json!({"dryRun":true,"action":action,"identity":self,"cases":self.workload.cases()})
+    pub fn preview(&self, action: &str, version: u32) -> Value {
+        json!({"dryRun":true,"action":action,"identity":self,"reportVersion":version,"cases":self.workload.cases(version)})
     }
 }
 
@@ -144,18 +200,23 @@ impl Report {
         let report: Self =
             serde_json::from_slice(bytes).map_err(|_| CliError::new("incompatible"))?;
         let identity = &report.identity;
-        if report.report_version != VERSION
+        let version = report.report_version;
+        if !matches!(version, LEGACY | VERSION)
+            || (version == LEGACY && identity.workload == Workload::Http)
+            || (version == VERSION) != identity.cpu_features.is_some()
+            || report.executable_bytes == 0
+            || report.database_bytes == 0
             || !(1..=MAX_ITERATIONS).contains(&identity.iterations)
             || FixtureSpec::resolve(Some(identity.books), Some(identity.chapters)).is_err()
             || !report
                 .cases
                 .iter()
                 .map(|m| m.name)
-                .eq(identity.workload.cases())
+                .eq(identity.workload.cases(version))
             || report
                 .cases
                 .iter()
-                .any(|m| m.units_per_run == 0 || m.median_us > m.p95_us || m.p95_us > m.p99_us)
+                .any(|row| !row.valid(version, identity.iterations))
         {
             return Err(CliError::new("incompatible"));
         }
@@ -168,6 +229,12 @@ impl Report {
         threshold_percent: u32,
         min_delta_us: u64,
     ) -> CliResult<Comparison> {
+        if self.report_version != previous.report_version
+            || self.identity != previous.identity
+            || self.cases.len() != previous.cases.len()
+        {
+            return Err(CliError::new("incompatible"));
+        }
         let mut changes = Vec::with_capacity(self.cases.len());
         for (now, before) in self.cases.iter().zip(&previous.cases) {
             if now.name != before.name

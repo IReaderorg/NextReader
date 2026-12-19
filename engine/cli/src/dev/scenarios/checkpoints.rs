@@ -1,4 +1,4 @@
-use super::{Failure, Fixture, Trial, require};
+use super::{Check, Failure, Fixture, Trial};
 use nextreader_engine::{
     api,
     domain::{
@@ -12,7 +12,7 @@ fn linked(fixture: &Fixture) -> Result<LinkedState, Failure> {
     api::linked_state(fixture.db(), 1)?.ok_or(Failure::Check("linkedBook"))
 }
 
-pub(super) fn download(fixture: &Fixture) -> Trial {
+pub(super) fn download(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let queue = api::downloads_load(fixture.db())?;
     require(
         queue.jobs.len() == 2
@@ -29,9 +29,22 @@ pub(super) fn download(fixture: &Fixture) -> Trial {
             && retry.jobs[1].failure.is_none(),
         "retry",
     )?;
-    api::downloads_control(fixture.db(), Action::Pause, Some(11))?;
-    api::downloads_control(fixture.db(), Action::Cancel, Some(11))?;
+    let paused = api::downloads_control(fixture.db(), Action::Pause, Some(11))?;
     api::release_idle_library(fixture.db());
+    require(
+        paused.jobs.len() == 2
+            && paused.jobs.iter().all(|job| job.state == State::Paused)
+            && api::downloads_load(fixture.db())? == paused,
+        "pauseReopen",
+    )?;
+    api::downloads_control(fixture.db(), Action::Resume, Some(11))?;
+    let retried = "The beacon is visible.";
+    let retry_index = checkpoint(fixture, 11, retried)?;
+    api::release_idle_library(fixture.db());
+    require(
+        api::read_chapter(fixture.db(), 11, retry_index)?.text == retried,
+        "retryOffline",
+    )?;
     let resumed = api::downloads_control(fixture.db(), Action::Resume, Some(1))?;
     require(
         resumed.jobs.len() == 1
@@ -39,25 +52,19 @@ pub(super) fn download(fixture: &Fixture) -> Trial {
             && resumed.jobs[0].completed == 1,
         "resume",
     )?;
-    // Exercise the real guarded checkpoint with a synthetic chapter. No
-    // worker, external source, browser or network approval is implied.
-    let state = linked(fixture)?;
-    let index = *state.ordinals.last().ok_or(Failure::Check("ordinal"))?;
-    let url = &state
-        .details
-        .chapters
-        .last()
-        .ok_or(Failure::Check("chapter"))?
-        .url;
-    let text = "The ship returned to port.";
-    api::store_linked_download(
-        fixture.db(),
-        1,
-        state.revision,
-        index,
-        url.clone(),
-        text.to_owned(),
+    let prior = api::read_chapter(fixture.db(), 1, 0)?;
+    let cancelled = api::downloads_control(fixture.db(), Action::Cancel, Some(1))?;
+    api::release_idle_library(fixture.db());
+    require(
+        cancelled.jobs.is_empty()
+            && api::downloads_load(fixture.db())?.jobs.is_empty()
+            && api::read_chapter(fixture.db(), 1, 0)? == prior,
+        "cancelKeepsCompleted",
     )?;
+    let selected = api::downloads_add_books(fixture.db(), vec![1, 11], true)?;
+    require(selected.selected == 1 && selected.failed == 0, "queueAgain")?;
+    let text = "The ship returned to port.";
+    let index = checkpoint(fixture, 1, text)?;
     api::set_position(fixture.db(), 1, index, 0.25)?;
     api::release_idle_library(fixture.db());
     require(
@@ -70,7 +77,27 @@ pub(super) fn download(fixture: &Fixture) -> Trial {
     )
 }
 
-pub(super) fn replacement(fixture: &Fixture) -> Trial {
+// Use the same guarded checkpoint with synthetic or WASM-fetched fixture text.
+pub(super) fn checkpoint(fixture: &Fixture, id: u32, text: &str) -> Result<u32, Failure> {
+    let state = api::linked_state(fixture.db(), id)?.ok_or(Failure::Check("linkedBook"))?;
+    let index = *state.ordinals.last().ok_or(Failure::Check("ordinal"))?;
+    let chapter = state
+        .details
+        .chapters
+        .last()
+        .ok_or(Failure::Check("chapter"))?;
+    api::store_linked_download(
+        fixture.db(),
+        id,
+        state.revision,
+        index,
+        chapter.url.clone(),
+        text.to_owned(),
+    )?;
+    Ok(index)
+}
+
+pub(super) fn replacement(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let original = linked(fixture)?;
     let chapter = api::read_chapter(fixture.db(), 1, 0)?;
     api::bookmark(fixture.db(), 1, 0, true)?;
@@ -117,7 +144,7 @@ pub(super) fn replacement(fixture: &Fixture) -> Trial {
     )
 }
 
-pub(super) fn translation(fixture: &Fixture) -> Trial {
+pub(super) fn translation(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let mut saved = api::translation_get(fixture.db(), 2, 0, true)?
         .ok_or(Failure::Check("savedTranslation"))?;
     let original = api::read_chapter(fixture.db(), 1, 0)?;
@@ -151,7 +178,7 @@ pub(super) fn translation(fixture: &Fixture) -> Trial {
     )
 }
 
-pub(super) fn conflict(fixture: &Fixture) -> Trial {
+pub(super) fn conflict(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let review = api::cloud_load(fixture.db(), "fixture".into())?;
     let change = review.conflicts.first().ok_or(Failure::Check("conflict"))?;
     let resolved = api::cloud_resolve(

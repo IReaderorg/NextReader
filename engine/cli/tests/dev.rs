@@ -1,4 +1,7 @@
 //! Exercise the real process boundary with only synthetic, isolated roots.
+#[path = "dev/reproduction.rs"]
+mod reproduction;
+
 use nextreader_engine::{api, data::ownership};
 use serde_json::Value;
 use std::{
@@ -8,6 +11,9 @@ use std::{
 };
 
 struct Home(tempfile::TempDir);
+
+#[path = "dev/snapshots.rs"]
+mod snapshots;
 
 impl Home {
     fn new() -> Self {
@@ -37,9 +43,17 @@ impl Home {
         let stderr = String::from_utf8(run.stderr).expect("utf8");
         for output in [&stdout, &stderr] {
             assert!(!output.contains(self.0.path().to_str().expect("test path")));
+            assert!(!output.contains("Starlight Harbor"));
+            assert!(!output.contains("private-fixture"));
             assert!(!output.contains("Chronicle 00002"));
             assert!(!output.contains("before dawn"));
             assert!(!output.contains("fixture.invalid"));
+            assert!(!output.contains("synthetic-public-key"));
+            assert!(!output.contains("synthetic-user-session"));
+            assert!(!output.contains("fixture-only"));
+            assert!(!output.contains("reader@example.test"));
+            assert!(!output.contains("voice.invalid"));
+            assert!(!output.contains("The bell rings twice"));
         }
         let mut envelope: Value = serde_json::from_str(&stdout).expect("one JSON envelope");
         assert_eq!(envelope["version"], 1);
@@ -384,8 +398,124 @@ fn developer_checks_use_the_typed_api_and_the_server_rpc_adapter() {
     assert!(names.iter().any(|s| s == "backup-restore"));
     let results = home.ok(&["dev", "scenario", "run", "--all"]);
     assert_eq!(results["passed"], names.len());
+    assert_eq!(
+        results["skipped"],
+        serde_json::json!([{"scenario":"source-lifecycle", "reason":"fixtureUnavailable"}])
+    );
     home.ok(&["dev", "scenario", "run", "sync-conflict"]);
     home.call(&["dev", "scenario", "run", "unknown"], 2);
     home.ok(&["dev", "diagnostics"]);
+    assert!(!home.root().exists());
+}
+
+#[test]
+fn recovery_and_reader_settings_are_repeatable_without_a_persistent_profile() {
+    let home = Home::new();
+    let listed = home.ok(&["dev", "scenario", "list"]);
+    for name in ["backup-recovery", "reader-settings", "download-and-read"] {
+        assert!(
+            listed["scenarios"]
+                .as_array()
+                .expect("names")
+                .iter()
+                .any(|value| value == name)
+        );
+        let dry = home.ok(&["dev", "scenario", "run", name, "--dry-run"]);
+        assert_eq!(dry["passed"], 0);
+        assert_eq!(dry["dryRun"], true);
+        let first = home.ok(&["dev", "scenario", "run", name]);
+        assert_eq!(first["scenarios"], serde_json::json!([name]));
+        assert_eq!(first["passed"], 1);
+        assert_eq!(first, home.ok(&["dev", "scenario", "run", name]));
+    }
+    assert!(!home.root().exists());
+}
+
+#[test]
+fn isolated_provider_workflows_are_bounded_and_close_without_a_cli_service() {
+    let home = Home::new();
+    for name in ["speech-session", "translation-retry", "sync-reconnect"] {
+        let run = home.ok(&["dev", "scenario", "run", name]);
+        assert_eq!(run["scenarios"], serde_json::json!([name]));
+        assert_eq!(run["passed"], 1);
+        assert!(!home.root().exists());
+    }
+}
+
+#[test]
+fn source_scenario_distinguishes_unavailable_input_from_a_rejected_fixture() {
+    let home = Home::new();
+    let list = home.ok(&["dev", "scenario", "list"]);
+    assert_eq!(
+        list["optionalScenarios"],
+        serde_json::json!([
+            {"name":"source-lifecycle", "requires":"fixtureWasm"}
+        ])
+    );
+    let unavailable = home.call(&["dev", "scenario", "run", "source-lifecycle"], 7);
+    assert_eq!(unavailable["code"], "unavailable");
+    assert_eq!(unavailable["details"]["stage"], "fixtureUnavailable");
+    assert_eq!(unavailable["details"]["scenario"], "source-lifecycle");
+    let file = home.0.path().join("private-fixture.wasm");
+    let path = file.to_str().expect("private file");
+    let args = [
+        "dev",
+        "scenario",
+        "run",
+        "source-lifecycle",
+        "--fixture-wasm",
+        path,
+    ];
+    assert_eq!(home.call(&args, 7)["code"], "unavailable");
+    let mut dry = args.to_vec();
+    dry.push("--dry-run");
+    let plan = home.ok(&dry);
+    assert_eq!(plan["passed"], 0);
+    assert_eq!(plan["skipped"], serde_json::json!([]));
+    assert!(!file.exists());
+    fs::write(&file, b"private-fixture").expect("synthetic malformed module");
+    assert_eq!(home.call(&args, 2)["code"], "invalid_input");
+    assert_eq!(fs::read(&file).expect("unchanged"), b"private-fixture");
+    fs::File::create(&file)
+        .expect("new file")
+        .set_len(8 * 1024 * 1024 + 1)
+        .expect("above limit");
+    assert_eq!(home.call(&args, 2)["code"], "limit");
+    home.call(
+        &[
+            "dev",
+            "scenario",
+            "run",
+            "backup-restore",
+            "--fixture-wasm",
+            path,
+        ],
+        2,
+    );
+    assert!(!home.root().exists());
+}
+
+#[test]
+fn compiled_source_scenario_runs_only_when_explicitly_supplied() {
+    let home = Home::new();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
+    ).canonicalize().expect("build the existing fixture_novel first");
+    let path = fixture.to_str().expect("fixture path");
+    let result = home.ok(&[
+        "dev",
+        "scenario",
+        "run",
+        "source-lifecycle",
+        "--fixture-wasm",
+        path,
+    ]);
+    assert_eq!(result["passed"], 1);
+    assert_eq!(result["skipped"], serde_json::json!([]));
+    let all = home.ok(&["dev", "scenario", "run", "--all", "--fixture-wasm", path]);
+    let names = all["scenarios"].as_array().expect("names");
+    assert!(names.iter().any(|name| name == "source-lifecycle"));
+    assert_eq!(all["passed"], names.len());
+    assert_eq!(all["skipped"], serde_json::json!([]));
     assert!(!home.root().exists());
 }

@@ -26,6 +26,9 @@ def main(args):
     if args and args[0] == "metrics":
         from dev_metrics import main as metrics
         return metrics(args[1:])
+    if args and args[0] == "warm":
+        from warm import main as warm
+        return warm(args[1:])
     configure_sdk()
     if args and args[0] in ("benchmark", "cli"):
         from terminal import launch

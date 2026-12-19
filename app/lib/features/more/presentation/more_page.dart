@@ -94,7 +94,7 @@ class MorePage extends StatelessWidget {
                         ActionTile(
                           icon: Icons.category_outlined,
                           title: strings.categories,
-                          subtitle: 'Organize your library',
+                          subtitle: strings.storageHubCategoriesHint,
                           onTap: () async {
                             await sheet<Collection>(
                               context,
@@ -106,7 +106,7 @@ class MorePage extends StatelessWidget {
                         ActionTile(
                           icon: Icons.download_outlined,
                           title: strings.downloads,
-                          subtitle: 'Manage your download queue',
+                          subtitle: strings.downloadQueue,
                           onTap: () async {
                             await showDownloads(context);
                             if (context.mounted) onChanged();
@@ -114,8 +114,8 @@ class MorePage extends StatelessWidget {
                         ),
                         ActionTile(
                           icon: Icons.cleaning_services_outlined,
-                          title: 'Storage & cleanup',
-                          subtitle: 'Inspect offline chapters and clean read downloads',
+                          title: strings.appHomeStorage,
+                          subtitle: strings.appHomeStorageHint,
                           onTap: () async {
                             await showStorageCleanup(context);
                             if (context.mounted) onChanged();
@@ -124,7 +124,7 @@ class MorePage extends StatelessWidget {
                         ActionTile(
                           icon: Icons.settings_backup_restore_rounded,
                           title: strings.backupAndRestore,
-                          subtitle: 'Save your library or restore a backup',
+                          subtitle: strings.saveLibrary,
                           onTap: () => Navigator.push<void>(
                             context,
                             MaterialPageRoute(
@@ -166,8 +166,10 @@ class MorePage extends StatelessWidget {
                         ActionTile(
                           icon: Icons.translate_rounded,
                           title: strings.readingRuleTitle,
-                          subtitle:
-                              '${strings.textReplacement} · ${strings.glossary}',
+                          subtitle: strings.communityPair(
+                            strings.readingRuleReplacements,
+                            strings.glossary,
+                          ),
                           onTap: () => showTranslationSettings(context),
                         ),
                         ActionTile(

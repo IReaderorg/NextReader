@@ -11,6 +11,8 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'options_strings.dart';
+part 'storage_hub_strings.dart';
 part 'book_strings.dart';
 part 'source_hub_strings.dart';
 part 'source_install_strings.dart';

@@ -12,7 +12,7 @@ from .changes import discover
 from .evidence import capture, recipe
 from .plan import build_plan
 from .run import execute
-from .resources import Budget
+from .resources import Budget, groups
 from .scopes import ALIASES, FEATURES
 
 
@@ -48,6 +48,8 @@ def parse(argv):
     parser.add_argument("--device", help="Windows or an explicitly selected Android device")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--progress", action="store_true",
+                        help="Show stage names, status and elapsed time on stderr")
     args = parser.parse_args(argv)
     args.feature = sorted({ALIASES.get(item, item) for item in args.feature})
     args.suites = {key for key in SUITES if getattr(args, key)}
@@ -106,6 +108,16 @@ def _show(report):
     print("Verification " + report["status"])
 
 
+def _progress(key, status, elapsed):
+    # Build labels from the fixed resource policy. Unknown commands run alone.
+    if "exclusive" in groups(key) and key != "performance.regression":
+        key = "check"
+    try:
+        print(f"{key} {status} {elapsed}ms", file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass  # A closed progress stream never invalidates a verification run.
+
+
 def report_for(root: Path, args):
     """Run only the project-defined plan against an explicitly selected root."""
     snapshot = None if args.dry_run else capture(root)
@@ -129,7 +141,7 @@ def report_for(root: Path, args):
         part["reuseRequested"] = args.reuse and plan.level in ("fast", "feature")
         report["plans"].append(part)
         if not args.dry_run:
-            progress = None if args.json else lambda key: print(f"Running {key}", flush=True)
+            progress = None if args.json or args.progress else lambda key: print(f"Running {key}", flush=True)
             part["capacity"] = Budget.measure(root).describe(args.jobs)
             started = time.monotonic()
             reuse = (ledger.reusable(root, snapshot, args.command, plan.level, part["recipeDigest"],
@@ -138,6 +150,7 @@ def report_for(root: Path, args):
             # Always execute the complete milestone, including when a focused
             # plan with overlapping checks has just finished.
             part["results"] = execute(plan.steps, root, progress=progress, reuse=reuse,
+                                      events=_progress if args.progress else None,
                                       jobs=part["capacity"]["jobs"])
             part["elapsedMs"] = round((time.monotonic() - started) * 1000)
             if any(row["status"] != "passed" for row in part["results"]):

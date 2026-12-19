@@ -21,6 +21,9 @@ fn run(dir: &Path, args: &[&str], exit: i32) -> Value {
             "fixture.invalid",
             "Chronicle 00002",
             "before dawn",
+            "127.0.0.1",
+            "terminal",
+            "NextReader-Instance",
             dir.file_name().expect("test name").to_str().expect("text"),
         ] {
             assert!(!text.contains(private), "leaked data");
@@ -48,7 +51,7 @@ fn all_reports_measured_work_and_never_uses_a_regular_profile() {
         ],
         0,
     );
-    assert_eq!(report["reportVersion"], 1);
+    assert_eq!(report["reportVersion"], 2);
     assert_eq!(report["identity"]["books"], 12);
     assert_eq!(report["identity"]["chapters"], 24);
     assert_eq!(report["identity"]["iterations"], 2);
@@ -73,14 +76,39 @@ fn all_reports_measured_work_and_never_uses_a_regular_profile() {
             "backupCreate",
             "downloadQueue",
             "translationLookup",
-            "readingRules"
+            "readingRules",
+            "httpShelf",
+            "httpSearch",
+            "httpShelfPage",
+            "httpChapterText"
         ]
     );
     for row in cases {
         let us = |key: &str| row[key].as_u64().expect("numeric time");
         assert!(us("medianUs") <= us("p95Us") && us("p95Us") <= us("p99Us"));
         assert!(row["coldUs"].is_u64());
-        assert_eq!(row["bridgeCalls"], 0);
+        let warm = row["warmSamplesUs"].as_array().expect("warm samples");
+        assert_eq!(warm.len(), 2);
+        let mut observed = warm
+            .iter()
+            .map(|n| n.as_u64().expect("time"))
+            .collect::<Vec<_>>();
+        observed.sort_unstable();
+        assert_eq!(observed[0], us("medianUs"));
+        assert_eq!(observed[1], us("p99Us"));
+        assert!(us("warmCallsWithPoolReuse") <= 2);
+        assert!(us("warmCallsWithPoolReuse") <= us("warmPoolReuses"));
+        if row["name"].as_str().expect("name").starts_with("http") {
+            assert_eq!(row["bridgeCalls"], 1);
+            let wire = &row["wire"];
+            assert!(wire["requestBodyBytes"].as_u64().expect("request") > us("requestBytes"));
+            assert!(wire["responseBodyBytes"].as_u64().expect("response") > us("responseBytes"));
+            assert!(wire["requestEncodeMedianUs"].is_u64());
+            assert!(wire["responseDecodeMedianUs"].is_u64());
+        } else {
+            assert_eq!(row["bridgeCalls"], 0);
+            assert!(row.get("wire").is_none());
+        }
     }
     assert!(cases[0]["responseBytes"].is_null());
     assert!(cases[2]["responseBytes"].as_u64().is_some_and(|n| n > 0));
@@ -163,4 +191,134 @@ fn baselines_are_immutable_and_only_compatible_workloads_are_compared() {
     assert_eq!(run(root.path(), &compare, 8)["code"], "incompatible");
     fs::write(&path, b"sensitive broken snapshot").expect("corrupt fixture");
     assert_eq!(run(root.path(), &compare, 8)["code"], "incompatible");
+}
+
+#[test]
+fn http_uses_an_isolated_bound_server_and_one_book_supports_chapter_reads() {
+    let root = tempfile::tempdir().expect("root");
+    let args = [
+        "http",
+        "--books",
+        "1",
+        "--chapters",
+        "1",
+        "--iterations",
+        "1",
+    ];
+    let mut dry = args.to_vec();
+    dry.push("--dry-run");
+    let plan = run(root.path(), &dry, 0);
+    assert_eq!(
+        plan["cases"],
+        serde_json::json!([
+            "httpShelf",
+            "httpSearch",
+            "httpShelfPage",
+            "httpChapterText"
+        ])
+    );
+    assert_eq!(plan["identity"]["workload"], "http");
+    let report = run(root.path(), &args, 0);
+    assert_eq!(report["identity"], plan["identity"]);
+    assert_eq!(report["cases"][3]["unitsPerRun"], 1);
+    assert!(
+        report["cases"][3]["wire"]["responseBodyBytes"]
+            .as_u64()
+            .expect("size")
+            > 0
+    );
+    assert_eq!(fs::read_dir(root.path()).expect("artifacts").count(), 0);
+}
+
+#[test]
+fn older_reports_replay_the_original_case_plan_without_http_or_new_fields() {
+    let root = tempfile::tempdir().expect("root");
+    let mut old = run(
+        root.path(),
+        &[
+            "all",
+            "--books",
+            "3",
+            "--chapters",
+            "6",
+            "--iterations",
+            "1",
+        ],
+        0,
+    );
+    old["reportVersion"] = Value::from(1);
+    old["identity"]
+        .as_object_mut()
+        .expect("identity")
+        .remove("cpuFeatures");
+    let cases = old["cases"].as_array_mut().expect("cases");
+    cases.retain(|row| row.get("wire").is_none());
+    for row in cases {
+        let row = row.as_object_mut().expect("case");
+        row.remove("warmSamplesUs");
+        row.remove("warmCallsWithPoolReuse");
+    }
+    fs::write(
+        root.path().join("old.json"),
+        serde_json::to_vec(&old).expect("old report"),
+    )
+    .expect("save");
+    let comparison = run(
+        root.path(),
+        &[
+            "baseline",
+            "compare",
+            "--file",
+            "old.json",
+            "--min-delta-us",
+            "18446744073709551615",
+        ],
+        0,
+    );
+    assert_eq!(comparison["reportVersion"], 1);
+    assert_eq!(comparison["identity"], old["identity"]);
+    let rows = comparison["cases"].as_array().expect("cases");
+    assert_eq!(rows.len(), 13);
+    assert!(
+        rows.iter()
+            .all(|row| row["bridgeCalls"] == 0 && row.get("warmSamplesUs").is_none())
+    );
+}
+
+#[test]
+fn compare_rejects_mixed_versions_and_inconsistent_machine_or_sample_data_before_rerunning() {
+    let root = tempfile::tempdir().expect("root");
+    let report = run(
+        root.path(),
+        &["http", "--books", "2", "--iterations", "2"],
+        0,
+    );
+    let path = root.path().join("candidate.json");
+    for (field, replacement) in [
+        ("/identity/cpuFeatures", serde_json::json!("sensitive")),
+        ("/reportVersion", serde_json::json!(1)),
+        ("/cases/0/bridgeCalls", serde_json::json!(0)),
+        ("/cases/0/wire/requestBodyBytes", serde_json::json!(0)),
+        ("/cases/0/wire/responseBodyBytes", serde_json::json!(0)),
+        ("/cases/0/warmSamplesUs", serde_json::json!([1])),
+        ("/cases/0/warmCallsWithPoolReuse", serde_json::json!(3)),
+        ("/cases/0/unit", serde_json::json!("sensitive")),
+        ("/cases/0/medianUs", serde_json::json!(u64::MAX)),
+    ] {
+        let mut changed = report.clone();
+        *changed.pointer_mut(field).expect("report field") = replacement;
+        fs::write(&path, serde_json::to_vec(&changed).expect("json")).expect("write fixture");
+        let failure = run(
+            root.path(),
+            &[
+                "baseline",
+                "compare",
+                "--file",
+                "candidate.json",
+                "--dry-run",
+            ],
+            8,
+        );
+        assert_eq!(failure["code"], "incompatible");
+    }
 }

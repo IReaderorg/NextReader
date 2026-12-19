@@ -22,6 +22,8 @@ nextreader --json dev fixture create --preset large --keep
 nextreader --profile bulk-1 dev fixture create --books 10000 --chapters 100000 --categories 200 --seed 42
 ```
 
+For repeated test runs, [seal a reusable fixture snapshot](fixture-snapshots.md) and restore independent copies into new profiles.
+
 A fixture defaults to `small` and is deleted when the command exits. Use `--keep` for a generated profile name or `--profile NAME` for a new named profile. Both forms return the retained name as `result.profile` in JSON. Reusing an existing profile requires the explicit reset command. Developer commands neither use `--data-dir` nor connect to a running application server.
 
 Choose one preset or supply custom dimensions. A custom library accepts 1–10,000 books, 0–10,000 categories and up to 100,000 chapters total, with 1–10,000 chapters per book. Defaults are 100 books, 10 chapters per book and zero categories. If only a smaller chapter total is supplied, use one book per chapter. The first book IDs receive the remainder when the chapter count is uneven.
@@ -71,4 +73,4 @@ nextreader --json dev scenario run --all
 
 Contract verification compares typed native operations with the in-process server RPC envelope using independently seeded databases. The CLI process test in `engine/cli/tests/dev_server.rs` exercises real loopback HTTP separately. Migration verification builds schemas 1, 3 and 5 from their original SQL, checks rollback on an intentionally interrupted upgrade and verifies content and reading state on two fresh opens.
 
-The eight headless scenarios cover EPUB import and filing, shelf selection and undo, download checkpoint recovery, backup preview and restore, reviewed source replacement and undo, annotations across reopen, stale translations, and sync conflict resolution. Each scenario uses a fresh bounded fixture. `download-and-read` applies a synthetic chapter through the real guarded checkpoint operation. These checks cover saved state. Source execution, provider networking, platform audio, end-to-end rendering and device lifecycle still need their own integration tests.
+Each of the 13 standalone scenarios uses a fresh, bounded fixture. The optional `source-lifecycle` case needs the existing compiled `fixture_novel` module via `--fixture-wasm PATH`. See [the scenario guide](scenarios.md) for the full list, JSON results, integration tests and device checks.

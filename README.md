@@ -19,6 +19,8 @@ Run these commands from the repository root in PowerShell.
 | Reserve a [parallel workspace](docs/engineering/workspaces.md) | `./tool/dev.ps1 workspace -Status` |
 | Preview an [integration queue](docs/engineering/integration-queue.md) | `./tool/dev.ps1 queue -Plan -Manifest .local/tasks.json` |
 | Inspect local [verification timings](docs/engineering/dev-metrics.md) | `python -B tool/dev.py metrics bottlenecks --json` |
+| Check [warm tools](docs/engineering/warm-tools.md) | `python -B tool/dev.py warm status --resource web --resource gradle` |
+| Replay a [synthetic case](docs/engineering/reproductions.md) | `nextreader dev reproduce <id> --dry-run` |
 | Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
 | Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
 | Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <android-id>` |

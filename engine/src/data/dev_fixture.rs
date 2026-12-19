@@ -2,6 +2,7 @@
 //! empty staging directory. The caller publishes it only after verification.
 mod books;
 mod historical;
+pub mod snapshot;
 mod states;
 #[cfg(test)]
 mod tests;
@@ -19,6 +20,7 @@ use std::{fs, io::Write, path::Path};
 
 /// Increment when generated content or row selection changes.
 pub const VERSION: u32 = 1;
+const DAMAGED_BYTES: &[u8] = b"NextReader synthetic recovery fixture\n";
 const MAX_BOOKS: u32 = 10_000;
 const MAX_TOTAL_CHAPTERS: u32 = 100_000;
 const MAX_CATEGORIES: u32 = 10_000;
@@ -105,6 +107,9 @@ impl Recipe {
 pub enum Error {
     Invalid,
     Occupied,
+    Damaged,
+    Incompatible,
+    Limit,
     Interrupted,
     Storage,
     Contract,
@@ -143,7 +148,7 @@ fn reserve(root: &Path, corrupted: bool) -> Result<String, Error> {
     })?;
     if corrupted {
         created
-            .write_all(b"NextReader synthetic recovery fixture\n")
+            .write_all(DAMAGED_BYTES)
             .map_err(|_| Error::Storage)?;
     }
     Ok(db.to_owned())

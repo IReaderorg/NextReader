@@ -63,7 +63,7 @@ def _check(step, root):
     return {**row, "elapsedMs": round((time.monotonic() - started) * 1000)}
 
 
-def execute(steps, root, *, progress=None, jobs=1, reuse=()):
+def execute(steps, root, *, progress=None, events=None, jobs=1, reuse=()):
     """Run a bounded DAG. Return results in plan order, even after failures.
 
     Only the coordinator admits work, acquires locks and reports progress.
@@ -73,14 +73,35 @@ def execute(steps, root, *, progress=None, jobs=1, reuse=()):
     steps = list(steps)
     _validate(steps, jobs)
     remaining = list(steps)
+    # Native plans include a long serialized Flutter sequence. Admit its
+    # first eligible check alongside independent work. Preserve order within
+    # each lane and keep the original plan for stable output and receipts.
+    if jobs > 1 and any(step.key in ("native.android", "native.windows") for step in steps):
+        remaining.sort(key=lambda step: "flutter" not in groups(step.key))
     started = time.monotonic()
+    next_update = 30_000
     rows, running, ready, contention = {}, {}, {}, set()
 
     def elapsed():
         return round((time.monotonic() - started) * 1000)
 
+    def report(key):
+        if events:
+            row = rows[key]
+            status = "reused" if row.get("reused") else row["status"]
+            events(key, status, row["elapsedMs"])
+
     with ExitStack() as pending, ThreadPoolExecutor(max_workers=jobs) as pool:
         while remaining or running:
+            if events and (now := elapsed()) >= next_update:
+                for step, _, _ in running.values():
+                    events(step.key, "running", now - rows[step.key]["startedMs"])
+                if not running:
+                    for step in remaining:
+                        if step.key in contention:
+                            events(step.key, "waiting", now - ready[step.key])
+                            break
+                next_update = now + 30_000
             made_progress = False
             for step in remaining.copy():
                 requires = set(step.requires)
@@ -111,18 +132,24 @@ def execute(steps, root, *, progress=None, jobs=1, reuse=()):
                     pending.callback(lease.close)
                     if progress:
                         progress(key)
+                    if events:
+                        events(key, "started", 0)
                     offset = elapsed()
                     rows[key] = {"id": key, "status": "running", "startedMs": offset,
                                  "waitMs": offset - ready[key], "contended": key in contention}
                     running[pool.submit(_check, step, root)] = (step, resources, lease)
+                if rows[key]["status"] != "running":
+                    report(key)
                 remaining.remove(step)
                 made_progress = True
             if running:
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                timeout = max(0, next_update - elapsed()) / 1000 if events else None
+                done, _ = wait(running, timeout=timeout, return_when=FIRST_COMPLETED)
                 for future in done:
                     step, _, lease = running.pop(future)
                     lease.close()
                     rows[step.key].update(future.result())
+                    report(step.key)
             elif remaining and not made_progress:
                 # A cooperating process owns all ready resources. Retain every
                 # check and wait for its lease without busy-spinning.

@@ -1,5 +1,6 @@
 """Build the independent CLI with the workspace toolchain and launch that exact artifact."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -26,12 +27,24 @@ def executable(lines):
 def build(*, release):
     command = ["cargo", "build", "--locked", "--jobs", "3", "-p", "nextreader_cli",
                "--bin", "nextreader", "--message-format=json-render-diagnostics"]
+    key = None
     if release:
         command.append("--release")
+    elif Path(os.getenv("NEXTREADER_DEV_HOME", "")).is_relative_to(ENGINE.parent / ".local/workspaces"):
+        import warm_inputs
+        try:
+            key = warm_inputs.inputs(ENGINE.parent)
+        except (OSError, ValueError, RecursionError):
+            pass  # An optional receipt must not break ordinary commands.
     with subprocess.Popen(command, cwd=ENGINE, stdout=subprocess.PIPE) as cargo:
         artifact = executable(cargo.stdout)
         if cargo.wait():
             raise OSError("CLI build failed.")
+        if key:
+            try:
+                warm_inputs.remember(ENGINE.parent, artifact, key)
+            except (OSError, ValueError, RecursionError):
+                pass
         return artifact
 
 

@@ -30,6 +30,9 @@ pub(crate) fn error(error: Error) -> CliError {
     CliError::new(match error {
         Error::Invalid => "invalid_input",
         Error::Occupied => "conflict",
+        Error::Damaged => "damaged",
+        Error::Incompatible => "incompatible",
+        Error::Limit => "limit",
         Error::Interrupted => "interrupted",
         Error::Storage => "storage",
         Error::Contract => "contract",
@@ -66,6 +69,10 @@ pub(crate) fn populate(
     cancelled: impl FnMut() -> bool,
 ) -> CliResult<()> {
     dev_fixture::seed(root, recipe, cancelled).map_err(error)?;
+    workspace(root)
+}
+
+pub(crate) fn workspace(root: &Path) -> CliResult<()> {
     for directory in ["wasm_sources", "tmp", "logs"] {
         fs::create_dir(root.join(directory))?;
     }

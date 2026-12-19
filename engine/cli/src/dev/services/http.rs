@@ -68,6 +68,7 @@ impl Simulation {
                 self.delay(Duration::from_secs(20));
                 return Err(504);
             }
+            Preset::GatewayTimeout => return Err(504),
             Preset::RateLimit => return Err(429),
             Preset::AuthRejected => return Err(401),
             Preset::Expired if request.refresh_grant() => {

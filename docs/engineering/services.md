@@ -32,6 +32,7 @@ Pass one name to `start --preset`. Stop and restart to reset state. For repeatab
 | `offline` | Connection closes without an HTTP response |
 | `slow` | About 350 ms of added latency |
 | `timeout` | 20 second stall followed by HTTP 504. Set the client timeout below 20 seconds to test a client timeout. |
+| `gateway-timeout` | Immediate HTTP 504. This exercises a gateway failure without waiting for a client deadline. |
 | `rate-limit` | HTTP 429 with a one-second retry interval |
 | `invalid-json` | A truncated JSON document on JSON routes |
 | `invalid-content-type` | HTTP 200 responses carry a plain text media type |
@@ -68,7 +69,7 @@ Supabase routes require the `apikey` header set to `synthetic-public-key`. Use `
 
 - Send HTTP/1.1 with the exact loopback host and assigned port. Use a fixed content length and one request per connection. The server allows 32 headers, 16 KiB of header data, 256 KiB of body data, four concurrent handlers and two seconds to read a request. Cross-origin browser requests, cookies, unknown authorization values and chunked inputs are rejected.
 - The worker owns an exclusive lease below the CLI developer home. A short private handshake activates it. Status and stop authenticate against a separate loopback listener even when HTTP requests stall. Normal shutdown removes the active record. A subsequent start can replace a valid abandoned record under the lease. The permanent ownership marker and lease remain for reuse. Keep the developer home private and exclude it from reports.
-- The CLI makes no outbound provider connections. Production endpoint restrictions stay in force. Only the integration test uses the source host's loopback test policy. The existing engine provider tests continue to isolate transport substitutions for hosted services.
+- A service only responds to local connections. The [developer scenarios](scenarios.md) reuse these handlers on private, ephemeral listeners for synthetic provider requests. Only the optional source scenario and isolated integration tests enable the source host's loopback test policy. The production policy remains unchanged.
 - Build the repository's existing WebAssembly fixture before running the focused checks from the repository root.
 
 ```sh

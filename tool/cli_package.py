@@ -17,6 +17,8 @@ ROOT = ENGINE.parent
 GUIDES = [
     "cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md",
     "services.md", "library-cli.md", "transfer-cli.md",
+    "diagnostics.md", "scenarios.md", "reproductions.md", "fixture-snapshots.md",
+    "dev-metrics.md",
 ]
 
 

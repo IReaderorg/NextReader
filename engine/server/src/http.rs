@@ -128,6 +128,14 @@ pub(super) fn exchange(
             .and_then(|r| r.endpoint.as_ref())
         {
             write!(stream, "NextReader-Instance: {}\r\n", endpoint.instance)?;
+            // Optional compatibility signal for a tool-launched loopback workspace.
+            // Instance verification remains mandatory and grants no permissions.
+            if let Ok(key) = std::env::var("NEXTREADER_SERVED_WORKSPACE")
+                && key.len() == 64
+                && key.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                write!(stream, "NextReader-Workspace: {key}\r\n")?;
+            }
         }
         write!(stream, "\r\n")?;
         stream.flush()?;

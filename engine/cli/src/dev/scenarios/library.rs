@@ -1,4 +1,4 @@
-use super::{Failure, Fixture, Trial, require};
+use super::{Check, Failure, Fixture, Trial};
 use nextreader_engine::{
     api,
     domain::{
@@ -8,7 +8,7 @@ use nextreader_engine::{
 };
 use std::fs;
 
-pub(super) fn roundtrip(fixture: &Fixture) -> Trial {
+pub(super) fn roundtrip(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let path = fixture.root().join("roundtrip.epub");
     fs::write(&path, api::export_book(fixture.db(), 2)?)?;
     api::remove_book(fixture.db(), 2)?;
@@ -39,7 +39,7 @@ pub(super) fn roundtrip(fixture: &Fixture) -> Trial {
     )
 }
 
-pub(super) fn selection(fixture: &Fixture) -> Trial {
+pub(super) fn selection(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let query = ShelfQuery {
         order: ShelfOrder::Title,
         ascending: true,
@@ -74,7 +74,7 @@ pub(super) fn selection(fixture: &Fixture) -> Trial {
     )
 }
 
-pub(super) fn backup(fixture: &Fixture) -> Trial {
+pub(super) fn backup(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     api::bookmark(fixture.db(), 2, 0, true)?;
     let path = fixture.root().join("shelf.nrb");
     let file = path.to_string_lossy().into_owned();
@@ -128,7 +128,7 @@ pub(super) fn backup(fixture: &Fixture) -> Trial {
     )
 }
 
-pub(super) fn reader(fixture: &Fixture) -> Trial {
+pub(super) fn reader(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
     let text = api::read_chapter(fixture.db(), 2, 2)?.text;
     require(
         text.len() > 32_000 && api::read_chapter(fixture.db(), 2, 1)?.text.contains('ب'),
@@ -162,5 +162,62 @@ pub(super) fn reader(fixture: &Fixture) -> Trial {
             .first()
             .is_some_and(|book| book.chapter == 2 && book.progress == 0.375),
         "reopenedPosition",
+    )
+}
+
+pub(super) fn settings(fixture: &Fixture, require: &mut Check<'_>) -> Trial {
+    use nextreader_engine::domain::reading_rules::{RuleKind, TermType, TextRule};
+    let chapter = api::read_chapter(fixture.db(), 2, 0)?;
+    let before = api::reading_preferences(fixture.db())?;
+    let replacement = TextRule {
+        // The engine assigns a stable ID on insert. A nonempty ID requests an edit.
+        id: String::new(),
+        kind: RuleKind::Replacement,
+        source: "قایقی".into(),
+        target: "کشتی".into(),
+        enabled: true,
+        match_case: false,
+        is_regex: false,
+        book_id: Some(2),
+        term_type: TermType::Custom,
+        note: String::new(),
+    };
+    let saved = api::reading_rule_put(fixture.db(), replacement, before.revision)?;
+    api::kv_set(
+        fixture.db(),
+        "flutter.size".into(),
+        "Double".into(),
+        "32.0".into(),
+    )?;
+    require(
+        matches!(api::reading_reset(fixture.db(), before.revision), Err(error) if error == "rules.stale"),
+        "stalePreference",
+    )?;
+    api::release_idle_library(fixture.db());
+    let display = api::read_prepared_chapter(fixture.db(), 2, 0)?;
+    let unchanged = api::read_prepared_chapter(fixture.db(), 4, 0)?;
+    let values = api::kv_get_all(fixture.db())?;
+    require(
+        api::reading_preferences(fixture.db())? == saved
+            && display.original == chapter.text
+            && display
+                .display
+                .as_deref()
+                .is_some_and(|text| text.contains("کشتی"))
+            && unchanged.display.is_none()
+            && unchanged.original.contains("قایقی")
+            && values
+                .iter()
+                .any(|entry| entry.key == "flutter.languageTag" && entry.value_json == r#""fa""#)
+            && values
+                .iter()
+                .any(|entry| entry.key == "flutter.size" && entry.value_json == "32.0"),
+        "readerSettings",
+    )?;
+    api::reading_reset(fixture.db(), saved.revision)?;
+    let restored = api::read_prepared_chapter(fixture.db(), 2, 0)?;
+    require(
+        restored.display.is_none() && restored.original == chapter.text,
+        "resetRule",
     )
 }

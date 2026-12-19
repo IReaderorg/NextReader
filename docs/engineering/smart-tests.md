@@ -53,10 +53,14 @@ The runner places work on up to three concurrent jobs. Each Rust build and the F
 The [resource policy](../../tool/verification/resources.py) measures available CPU threads, physical memory and free space at the checkout and Cargo output. With fewer than four threads or less than 5 GiB available memory or storage it keeps a single lane. Unknown capacity defaults to a single lane too. Three lanes require at least eight threads, 10 GiB available memory and 12 GiB free disk. These conservative scheduling thresholds do not exclude any test.
 
 - Build the controlled WASM fixture before Rust tests. Cargo compilers, tests, server builds and the process that consumes that server share a target lease. The fixture cannot be replaced during its use.
-- Run Flutter dependency resolution before Flutter checks. Flutter builds, tests, Gradle and platform packages serialize access to their common outputs. Device probes use a separate device lease. The native assets hook has its own output directory.
+- Run Flutter dependency resolution before Flutter checks. Flutter builds, tests, Gradle and platform packages serialize access to their common outputs. Device probes use a separate device lease. With multiple jobs the planner starts this sequence early on native plans, alongside independent checks.
 - Tooling, architecture and localization checks can overlap independent builds. A failed prerequisite blocks its dependents. Other checks continue. An unfamiliar command or benchmark runs alone.
 - Leases coordinate planner invocations in the same checkout. Manual commands, other checkouts and other programs still need explicit coordination for shared devices, services and output directories. A dry run acquires no leases.
 - JSON preserves plan order. Compare `elapsedMs` on the plan with per-step `startedMs`, `elapsedMs`, `waitMs` and `contended` to locate slow or serialized steps. Adding individual durations overcounts overlapping work.
+
+Use `./tool/dev.ps1 verify -Full -Json -ShowProgress` or `python -B tool/dev.py verify --full --json --progress` to watch a long run. Keep stderr separate from stdout. Stderr shows stage IDs, status and elapsed milliseconds, including periodic updates during long checks or waits for another runner. Stdout remains one JSON document. Plain `--json` stays quiet until the final document. Queue time includes waiting for a worker slot or resource before starting. It does not measure Cargo lock waits inside a command.
+
+The [native assets hook](../../app/hook/build.dart) builds a release library per target triple, including for Flutter tests and debug Android probes. Host Rust tests use Cargo's debug profile. The hook normally uses its own output directory but honors a nonempty `CARGO_TARGET_DIR`. Keep that setting consistent across standalone probes and verification. Use an absolute directory specific to the checkout if overriding the default. Changing it or the target ABI may require a cold build. Keep the isolated probe package and fresh completion token on every run.
 
 ### Initial Windows measurement
 
