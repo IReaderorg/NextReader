@@ -18,6 +18,7 @@ Run these commands from the repository root in PowerShell.
 | Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <emulator-id>` |
 | Run NextReader as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
 | Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
+| Check whether the web build is reusable | `./tool/dev.ps1 cache -Status -Json` or `python -B tool/dev.py cache status --json` |
 | Hot reload web screens against the server | `./tool/dev.ps1 web` (with `serve` running) |
 | Iterate on screens with the in-memory preview | `./tool/dev.ps1 preview` |
 | Open your Windows library | `./tool/dev.ps1 windows` |
@@ -40,6 +41,8 @@ For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. T
 - Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
 
 See [affected-test selection](docs/engineering/smart-tests.md) for scopes, JSON reports and comparison against a full run. See the [productivity roadmap](docs/engineering/productivity-roadmap.md) and [engineering log](docs/engineering/progress.md) for current tooling and platform coverage.
+
+The development tooling uses Python 3.11 or later. `serve` and `app` reuse an unchanged release web build after checking the locked package configuration, Flutter and Dart versions, project sources, assets and build outputs. `./tool/dev.ps1 cache -Invalidate` removes only the owned validation record and forces a fresh build on the next launch. Run this after editing dependencies directly in the SDK or Pub cache. Keep shared output builds serialized. Use `-SkipWebBuild` only when an existing validated build is required.
 
 ## Privacy and reading preferences
 

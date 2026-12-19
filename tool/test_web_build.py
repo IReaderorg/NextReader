@@ -1,0 +1,144 @@
+"""Inputs and outputs both have to match before reusing a Flutter web build."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from web_build import Artifacts, Busy, BuildError, main
+
+
+class WebBuild(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.app = self.root / "app"
+        for path in [
+            "pubspec.yaml", "pubspec.lock", "lib/main.dart", "web/index.html",
+            "packages/local/lib/control.dart", "assets/l10n/en.json", "hook/build.dart",
+        ]:
+            self.write(path, "fixture")
+        self.config("3.50.3")
+        self.built = 0
+        self.cache = Artifacts(self.root)
+
+    def write(self, name, data):
+        file = self.app / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(data, encoding="utf-8")
+        return file
+
+    def config(self, version):
+        self.write(".dart_tool/package_config.json", json.dumps({
+            "flutterVersion": version,
+            "generatorVersion": "3.14.3",
+            "packages": [{"rootUri": "../"}, {"rootUri": "../packages/local"}],
+        }))
+
+    def compile(self):
+        self.built += 1
+        self.write("build/web/index.html", "reader")
+        self.write("build/web/main.dart.js", "script")
+        self.write("build/web/assets/AssetManifest.bin", "asset")
+
+    def test_launcher_reports_success_without_json(self):
+        output = io.StringIO()
+        with patch("web_build.Artifacts", return_value=self.cache), \
+                patch("web_build.subprocess.run", side_effect=lambda *a, **k: self.compile()), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(main(["ensure"]), 0)
+            self.assertEqual(main(["ensure"]), 0)
+        self.assertIn("built", output.getvalue())
+        self.assertIn("reused", output.getvalue())
+        self.assertEqual(self.built, 1)
+
+    def test_hit_and_invalidation(self):
+        self.assertFalse(self.cache.status()["reusable"])
+        self.assertFalse((self.root / ".local").exists())
+        self.assertEqual(self.cache.ensure(self.compile), "built")
+        self.assertEqual(self.cache.ensure(self.compile), "reused")
+        self.assertEqual(self.built, 1)
+        for name in [
+            "lib/main.dart", "pubspec.lock", "assets/logo.png", "assets/l10n/en.json",
+            "web/index.html", "hook/build.dart", "packages/local/lib/control.dart",
+            "build/web/main.dart.js", "build/web/assets/AssetManifest.bin",
+        ]:
+            self.write(name, "changed")
+            self.assertFalse(self.cache.status()["reusable"], name)
+            self.assertEqual(self.cache.ensure(self.compile), "built")
+        self.config("4")
+        self.assertFalse(self.cache.status()["reusable"])
+        self.cache.ensure(self.compile)
+        self.assertTrue(self.cache.status()["reusable"])
+        (self.app / "lib/main.dart").unlink()
+        self.assertFalse(self.cache.status()["reusable"])
+
+    def test_busy_or_failed_build_never_reuses_artifact(self):
+        with self.cache.lease():
+            with self.assertRaises(Busy):
+                self.cache.ensure(self.compile)
+        self.cache.ensure(self.compile)
+        self.write("lib/main.dart", "editing")
+        with self.assertRaises(BuildError):
+            self.cache.ensure(lambda: self.write("lib/main.dart", "edited during build"))
+        self.assertFalse(self.cache.status()["reusable"])
+        with self.assertRaises(OSError):
+            self.cache.ensure(lambda: (_ for _ in ()).throw(OSError("failure")))
+        self.assertFalse(self.cache.status()["reusable"])
+
+    def test_foreign_stamp_and_unrelated_files_are_preserved(self):
+        self.cache.ensure(self.compile)
+        marker = self.cache.stamp
+        self.assertNotIn(str(self.root), marker.read_text(encoding="utf-8"))
+        self.cache.invalidate()
+        self.assertFalse(marker.exists())
+        self.assertTrue((self.app / "build/web/index.html").exists())
+        marker.write_text("foreign", encoding="utf-8")
+        with self.assertRaises(BuildError):
+            self.cache.invalidate()
+        self.assertEqual(marker.read_text(encoding="utf-8"), "foreign")
+
+    def test_build_must_produce_expected_files_and_have_resolved_inputs(self):
+        with self.assertRaises(BuildError):
+            self.cache.ensure(lambda: None)
+        self.cache.ensure(self.compile)
+        (self.app / ".dart_tool/package_config.json").unlink()
+        with self.assertRaises(BuildError):
+            self.cache.ensure(self.compile)
+
+    def test_content_changes_with_original_length_and_time(self):
+        self.cache.ensure(self.compile)
+        file = self.app / "lib/main.dart"
+        meta = file.stat()
+        file.write_text("changed", encoding="utf-8")
+        os.utime(file, ns=(meta.st_atime_ns, meta.st_mtime_ns))
+        self.assertFalse(self.cache.status()["reusable"])
+
+    def test_unsupported_local_dependencies_cannot_match(self):
+        self.write(".dart_tool/package_config.json", json.dumps({
+            "flutterVersion": "3.50.3", "generatorVersion": "3.14.3",
+            "packages": [{"rootUri": "../../external-project/"}],
+        }))
+        with self.assertRaises(BuildError):
+            self.cache.ensure(self.compile)
+
+    def test_symbolic_link_is_never_an_owned_record(self):
+        self.cache.ensure(self.compile)
+        marker = self.cache.stamp
+        self.cache.invalidate()
+        target = self.write("outside", "user")
+        try:
+            marker.symlink_to(target)
+        except (NotImplementedError, OSError):
+            self.skipTest("symlinks are unavailable")
+        with self.assertRaises(BuildError):
+            self.cache.invalidate()
+        self.assertEqual(target.read_text(encoding="utf-8"), "user")
+
+
+if __name__ == "__main__":
+    unittest.main()

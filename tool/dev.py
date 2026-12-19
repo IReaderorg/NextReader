@@ -24,6 +24,9 @@ def configure_sdk():
 
 def main(args):
     configure_sdk()
+    if args and args[0] == "cache":
+        from web_build import main as web_build
+        return web_build(args[1:] or ["status"])
     from verification.cli import main as verify
     return verify(args)
 

@@ -65,7 +65,7 @@ Options:
 | `-Bind 127.0.0.1:9000` | Listen address (also `NEXTREADER_BIND`) |
 | `-Lan` | Use HTTPS and require a client certificate on every connection. See the setup below. |
 | `-DataDir <dir>` | Use another data directory (also `NEXTREADER_DATA_DIR`) |
-| `-SkipWebBuild` | Reuse the existing `app/build/web` output |
+| `-SkipWebBuild` | Require an already validated `app/build/web` build and fail on stale or missing assets |
 | `NEXTREADER_WEB_ROOT` | Serve a different web build directory |
 | `NEXTREADER_ALLOWED_ORIGIN` or server flag `--allow-origin` | Allow one exact local development origin, including its port and without a trailing slash |
 | `--dart-define=NEXTREADER_SERVER=http://127.0.0.1:8787` | Point a separately served UI (for example `./tool/dev.ps1 web`) at the server |

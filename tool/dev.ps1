@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app')]
+    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache')]
     [string] $Task = 'preview',
     [string] $Device,
     [string] $TestPath = 'test',
@@ -21,7 +21,9 @@ param(
     [switch] $Integration,
     [switch] $CompareFull,
     [switch] $DryRun,
-    [switch] $Json
+    [switch] $Json,
+    [switch] $Status,
+    [switch] $Invalidate
 )
 $ErrorActionPreference = 'Stop'
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
@@ -50,6 +52,15 @@ function Invoke-ReaderTool {
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
+    if ($Task -eq 'cache') {
+        if ($Invalidate -and $Status) { throw 'Choose either -Invalidate or -Status.' }
+        $action = if ($Invalidate -and !$DryRun) { 'invalidate' } else { 'status' }
+        $options = @('-B', (Join-Path $PSScriptRoot 'dev.py'), 'cache', $action)
+        if ($Json) { $options += '--json' }
+        & python @options
+        exit $LASTEXITCODE
+    }
+    if ($Invalidate -or $Status) { throw 'Cache options require the cache task.' }
     $selection = $Changed -or $Feature -or $Base -or $Level -or $Full -or $Rust -or
         $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json
     if ($Task -eq 'verify' -or ($Task -eq 'test' -and $selection)) {
@@ -73,13 +84,14 @@ try {
     if ($Task -notin @('doctor','check')) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }
+    if ($Task -in @('serve','app')) {
+        $action = if ($SkipWebBuild) { 'check' } else { 'ensure' }
+        Invoke-ReaderTool python @('-B',(Join-Path $PSScriptRoot 'dev.py'),'cache',$action)
+    }
     switch ($Task) {
         preview { Invoke-ReaderTool flutter @('run','--no-pub','-d','chrome') }
         serve {
-            if (!$SkipWebBuild) {
-                Invoke-ReaderTool flutter @('build','web','--no-pub')
-            }
-            $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--headless','--bind',$Bind)
+            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--headless','--bind',$Bind)
             if ($Lan) { $serverArgs += '--lan' }
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
@@ -90,10 +102,7 @@ try {
             try { Invoke-ReaderTool cargo $serverArgs } finally { Pop-Location }
         }
         app {
-            if (!$SkipWebBuild) {
-                Invoke-ReaderTool flutter @('build','web','--no-pub')
-            }
-            $serverArgs = @('run','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')
+            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')
             if ($Release) { $serverArgs += @('--release') }
             $serverArgs += @('--','--window','--bind',$Bind)
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
