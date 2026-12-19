@@ -1,10 +1,16 @@
-"""Execute a plan sequentially, with one result per check and no raw SDK logs."""
+"""Execute a resource-bounded plan, with one result per check and no raw SDK logs."""
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
+from graphlib import CycleError, TopologicalSorter
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import time
+
+from . import VerificationError
+from .resources import groups, reserve
 
 
 def invoke(step, root: Path) -> int:
@@ -32,33 +38,89 @@ def invoke(step, root: Path) -> int:
     ).returncode
 
 
-def execute(steps, root, *, cache=None, progress=None):
-    """Run independent checks after a failure. Share exact checks across a comparison."""
-    cache = {} if cache is None else cache
-    results = []
-    passed = set()
-    for step in steps:
-        result = {"id": step.key, "elapsedMs": 0}
-        if step.unavailable:
-            result.update(status="unavailable", hint=step.unavailable)
-        elif not passed.issuperset(step.requires):
-            result.update(status="blocked", hint="Fix the failed prerequisite and rerun.")
-        elif step in cache:
-            result.update(cache[step], reused=True, elapsedMs=0)
-        else:
-            if progress:
-                progress(step.key)
-            started = time.monotonic()
-            try:
-                code = invoke(step, root)
-                result.update(status="passed" if code == 0 else "failed", exitCode=code)
-                if code:
-                    result["hint"] = "Run this check separately to inspect the local SDK output."
-            except OSError:
-                result.update(status="failed", hint="Check this tool's installation and working directory.")
-            result["elapsedMs"] = round((time.monotonic() - started) * 1000)
-            cache[step] = result.copy()
-        if result["status"] == "passed":
-            passed.add(step.key)
-        results.append(result)
-    return results
+def _validate(steps, jobs):
+    dependencies = {step.key: set(step.requires) for step in steps}
+    if not 1 <= jobs <= 3 or len(dependencies) != len(steps) or any(
+        not required.issubset(dependencies) for required in dependencies.values()
+    ):
+        raise VerificationError("Invalid verification limits or prerequisites.")
+    try:
+        TopologicalSorter(dependencies).prepare()
+    except CycleError as error:
+        raise VerificationError("Verification prerequisites contain a cycle.") from error
+
+
+def _check(step, root):
+    started = time.monotonic()
+    try:
+        code = invoke(step, root)
+        row = {"status": "passed" if code == 0 else "failed", "exitCode": code}
+        if code:
+            row["hint"] = "Run this check separately to inspect the local SDK output."
+    except OSError:
+        row = {"status": "failed", "hint": "Check this tool's installation and working directory."}
+    return {**row, "elapsedMs": round((time.monotonic() - started) * 1000)}
+
+
+def execute(steps, root, *, progress=None, jobs=1):
+    """Run a bounded DAG. Return results in plan order, even after failures.
+
+    Only the coordinator admits work, acquires locks and reports progress.
+    A blocked lock never holds up a different ready resource. The outer
+    ExitStack releases all leases after in-flight children finish on interrupt.
+    """
+    steps = list(steps)
+    _validate(steps, jobs)
+    remaining = list(steps)
+    started = time.monotonic()
+    rows, running, ready, contention = {}, {}, {}, set()
+
+    def elapsed():
+        return round((time.monotonic() - started) * 1000)
+
+    with ExitStack() as pending, ThreadPoolExecutor(max_workers=jobs) as pool:
+        while remaining or running:
+            made_progress = False
+            for step in remaining.copy():
+                if len(running) >= jobs:
+                    break
+                requires = set(step.requires)
+                if not requires.issubset(rows) or any(rows[k]["status"] == "running" for k in requires):
+                    continue
+                key = step.key
+                ready.setdefault(key, elapsed())
+                if step.unavailable or any(rows[dep]["status"] != "passed" for dep in requires):
+                    rows[key] = {"id": key, "status": "unavailable" if step.unavailable else "blocked",
+                                 "hint": step.unavailable or "Fix the failed prerequisite and rerun.",
+                                 "elapsedMs": 0, "waitMs": 0}
+                else:
+                    resources = set(groups(key))
+                    active = {name for _, names, _ in running.values() for name in names}
+                    if running and ("exclusive" in active or "exclusive" in resources or active & resources):
+                        contention.add(key)
+                        continue
+                    lease = ExitStack()
+                    if not lease.enter_context(reserve(root, resources)):
+                        lease.close()
+                        contention.add(key)
+                        continue
+                    pending.callback(lease.close)
+                    if progress:
+                        progress(key)
+                    offset = elapsed()
+                    rows[key] = {"id": key, "status": "running", "startedMs": offset,
+                                 "waitMs": offset - ready[key], "contended": key in contention}
+                    running[pool.submit(_check, step, root)] = (step, resources, lease)
+                remaining.remove(step)
+                made_progress = True
+            if running:
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in done:
+                    step, _, lease = running.pop(future)
+                    lease.close()
+                    rows[step.key].update(future.result())
+            elif remaining and not made_progress:
+                # A cooperating process owns all ready resources. Retain every
+                # check and wait for its lease without busy-spinning.
+                time.sleep(0.1)
+    return [rows[step.key] for step in steps]

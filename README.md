@@ -19,7 +19,7 @@ Run these commands from the repository root in PowerShell.
 | Reserve a [parallel workspace](docs/engineering/workspaces.md) | `./tool/dev.ps1 workspace -Status` |
 | Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
 | Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
-| Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <emulator-id>` |
+| Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <android-id>` |
 | Run NextReader as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
 | Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
 | Check whether the web build is reusable | `./tool/dev.ps1 cache -Status -Json` or `python -B tool/dev.py cache status --json` |
@@ -30,8 +30,10 @@ Run these commands from the repository root in PowerShell.
 | Run a single widget test | `./tool/dev.ps1 test -TestPath test/widget_test.dart` |
 | Check the engine, formatting, imports, analyzer and widget tests | `./tool/dev.ps1 check` |
 | Test the real Dart-to-Rust library on Windows | `./tool/dev.ps1 native` |
-| Run the same integration tests on an Android emulator | `./tool/dev.ps1 native -Device <emulator-id>` using the ID from `flutter devices` |
+| Run the same integration tests on a connected Android device or emulator | `./tool/dev.ps1 native -Device <android-id>` using the ID from `flutter devices` |
 | Build a debug Android ARM64 APK | `./tool/dev.ps1 apk` |
+
+For parallel or serial verification see the [resource policy and measurements](docs/engineering/smart-tests.md#parallel-checks).
 
 For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. The launcher verifies the built APK with Android SDK build-tools and installs the separate `dev.nextreader.app.probe` package. A direct `flutter test -d <android-id>` can pick up the reader package from a previous build and uninstall it during cleanup, including its library.
 

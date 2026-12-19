@@ -5,11 +5,13 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 from . import VerificationError
 from .changes import discover
 from .plan import build_plan
 from .run import execute
+from .resources import Budget
 from .scopes import ALIASES, FEATURES
 
 
@@ -34,6 +36,8 @@ def parse(argv):
                         choices=sorted(FEATURES.keys() | ALIASES.keys()))
     parser.add_argument("--level", choices=LEVELS, type=str.lower)
     parser.add_argument("--full", action="store_true", help="Run the complete milestone checks")
+    parser.add_argument("--jobs", type=int, choices=(1, 2, 3),
+                        help="Maximum simultaneous checks. Use 1 for serial execution.")
     for suite in SUITES:
         parser.add_argument("--" + suite, action="store_true")
     parser.add_argument("--compare-full", action="store_true",
@@ -72,6 +76,8 @@ def _show(report):
         return
     for plan in report["plans"]:
         print(f'{plan["level"].capitalize()} verification')
+        if "capacity" in plan:
+            print(f'  {plan["capacity"]["jobs"]} concurrent checks allowed, {plan["elapsedMs"]} ms elapsed')
         for reason in plan["reasons"]:
             print("  " + reason)
         for check in plan["checks"]:
@@ -90,27 +96,34 @@ def _show(report):
     print("Verification " + report["status"])
 
 
-def _report(args):
+def report_for(root: Path, args):
+    """Run only the project-defined plan against an explicitly selected root."""
     base = args.base if args.base is not None else "HEAD"
-    changes = discover(ROOT, base) if args.changed else None
+    changes = discover(root, base) if args.changed else None
     paths = changes.paths if changes else ()
     base = changes.base if changes else "HEAD"
-    plans = [build_plan(ROOT, args, paths, base=base, windows=os.name == "nt")]
+    plans = [build_plan(root, args, paths, base=base, windows=os.name == "nt")]
     if args.compare_full:
-        plans.append(build_plan(ROOT, args, paths, base=base, windows=os.name == "nt",
+        plans.append(build_plan(root, args, paths, base=base, windows=os.name == "nt",
                                 level="milestone"))
     report = {
         "schemaVersion": 1, "command": args.command,
         "status": "planned" if args.dry_run else "passed",
         "changes": changes.counts if changes else {}, "plans": [],
     }
-    cache = {}
     for plan in plans:
         part = plan.describe()
+        part["requestedJobs"] = args.jobs
         report["plans"].append(part)
         if not args.dry_run:
             progress = None if args.json else lambda key: print(f"Running {key}", flush=True)
-            part["results"] = execute(plan.steps, ROOT, cache=cache, progress=progress)
+            part["capacity"] = Budget.measure(root).describe(args.jobs)
+            started = time.monotonic()
+            # Always execute the complete milestone, including when a focused
+            # plan with overlapping checks has just finished.
+            part["results"] = execute(plan.steps, root, progress=progress,
+                                      jobs=part["capacity"]["jobs"])
+            part["elapsedMs"] = round((time.monotonic() - started) * 1000)
             if any(row["status"] != "passed" for row in part["results"]):
                 report["status"] = "failed"
     if not args.dry_run and not any(p.steps for p in plans):
@@ -134,7 +147,7 @@ def _report(args):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
-        report = _report(parse(argv))
+        report = report_for(ROOT, parse(argv))
         status = int(report["status"] == "failed")
     except (ValueError, OSError, KeyboardInterrupt) as error:
         status = 130 if isinstance(error, KeyboardInterrupt) else 2

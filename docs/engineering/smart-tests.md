@@ -44,7 +44,30 @@ Native integration uses the project's PowerShell runner. The default is Windows.
 
 The allowlist in [scopes.py](../../tool/verification/scopes.py) associates engine modules, Flutter features, shared components and test targets. Database, contract, networking and shared UI changes widen coverage. Unknown ownership or missing targets trigger broad checks with a reason. Add new owners and related callers there and prove the selection in [test_verification.py](../../tool/test_verification.py). Run `python -B tool/test_verification.py` for offline planner tests.
 
-Use `--compare-full` to audit a focused plan against milestone checks. A dry run lists the additional checks. During execution identical commands reuse their results. The broader suite still runs when a focused test fails. If the focused run passed, `possibleOmissions` lists broader checks returning a failure code. Inspect those checks locally and update the ownership rules for genuine omissions. A missing executable or unsupported runner makes the comparison incomplete.
+Use `--compare-full` to audit a focused plan against milestone checks. A dry run lists the additional checks. Every mandatory milestone check runs again in the broad plan. The broader suite still runs when a focused test fails. If the focused run passed, `possibleOmissions` lists broader checks returning a failure code. Inspect those checks locally and update the ownership rules for genuine omissions. A missing executable or unsupported runner makes the comparison incomplete.
+
+## Parallel checks
+
+The runner places work on up to three concurrent jobs. Each Rust build and the Flutter test runner already have their own bounded workers. Use `./tool/dev.ps1 verify -Feature diagnostics -Jobs 2` or `python -B tool/dev.py verify --feature diagnostics --jobs 2` to cap the total number of simultaneous checks at two. Use `-Jobs 1` or `--jobs 1` to run serially.
+
+The [resource policy](../../tool/verification/resources.py) measures available CPU threads, physical memory and free space at the checkout and Cargo output. With fewer than four threads or less than 5 GiB available memory or storage it keeps a single lane. Unknown capacity defaults to a single lane too. Three lanes require at least eight threads, 10 GiB available memory and 12 GiB free disk. These conservative scheduling thresholds do not exclude any test.
+
+- Build the controlled WASM fixture before Rust tests. Cargo compilers, tests, server builds and the process that consumes that server share a target lease. The fixture cannot be replaced during its use.
+- Run Flutter dependency resolution before Flutter checks. Flutter builds, tests, Gradle and platform packages serialize access to their common outputs. Device probes use a separate device lease. The native assets hook has its own output directory.
+- Tooling, architecture and localization checks can overlap independent builds. A failed prerequisite blocks its dependents. Other checks continue. An unfamiliar command or benchmark runs alone.
+- Leases coordinate planner invocations in the same checkout. Manual commands, other checkouts and other programs still need explicit coordination for shared devices, services and output directories. A dry run acquires no leases.
+- JSON preserves plan order. Compare `elapsedMs` on the plan with per-step `startedMs`, `elapsedMs`, `waitMs` and `contended` to locate slow or serialized steps. Adding individual durations overcounts overlapping work.
+
+### Initial Windows measurement
+
+The same six commands covered HTTP model tests, a release build of the compiled WASM fixture, Rust library and diagnostics targets, server tests, pinned Flutter dependencies and the affected widget and HTTP tests. The app and engine input signature stayed identical throughout. Both plans used the same warm Cargo target and Flutter installation, three test workers, 16 logical processors and a stopped emulator. Timings include the PowerShell launcher. The parallel planner measured about 13 GiB of available RAM on its first run.
+
+| Selection | Run 1 | Run 2 | Mean |
+| --- | ---: | ---: | ---: |
+| `test -Feature diagnostics` before scheduling | 48.506 s | 47.606 s | 48.056 s |
+| `test -Feature diagnostics -Jobs 2` | 28.590 s | 39.788 s | 34.189 s |
+
+The two concurrent runs averaged 28.9% less wall time here. Individual compiler and widget timings increased under contention. Two warm samples per condition describe this workload only. An earlier failed run exposed a concurrent SQLite journal close. It was investigated and excluded, then the server suite passed five consecutive runs before measurement. Earlier runs with the emulator active and the initial cold build used different conditions.
 
 ## Interpreting results
 

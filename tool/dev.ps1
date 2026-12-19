@@ -20,6 +20,7 @@ param(
     [switch] $Web,
     [switch] $Integration,
     [switch] $CompareFull,
+    [ValidateRange(1,3)] [int] $Jobs,
     [switch] $DryRun,
     [switch] $Json,
     [switch] $Status,
@@ -117,7 +118,7 @@ try {
     }
     if ($Invalidate -or $Status) { throw 'Cache options require the cache task.' }
     $selection = $Changed -or $Feature -or $Base -or $Level -or $Full -or $Rust -or
-        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json
+        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json -or $Jobs
     if ($Task -eq 'verify' -or ($Task -eq 'test' -and $selection)) {
         if ($PSBoundParameters.ContainsKey('TestPath')) {
             throw 'Choose a single legacy -TestPath or verification scopes.'
@@ -131,6 +132,7 @@ try {
             if ($PSBoundParameters[$key]) { $options += '--' + $key.ToLowerInvariant() }
         }
         if ($CompareFull) { $options += '--compare-full' }
+        if ($Jobs) { $options += "--jobs=$Jobs" }
         if ($DryRun) { $options += '--dry-run' }
         & python @options
         exit $LASTEXITCODE

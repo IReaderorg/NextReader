@@ -286,7 +286,7 @@ class Invocation(unittest.TestCase):
         self.assertNotIn("private-123", json.dumps(result))
         self.assertNotIn(str(ROOT), json.dumps(result))
 
-    def test_compare_full_records_broader_failures_and_avoids_duplicate_work(self):
+    def test_compare_full_records_broader_failures_and_executes_required_checks_afresh(self):
         calls = []
 
         def fake(step, root):
@@ -297,7 +297,7 @@ class Invocation(unittest.TestCase):
             status, result = self.cli("test", "--feature", "reader", "--compare-full")
         self.assertEqual(status, 1)
         self.assertIn("web.build", result["comparison"]["possibleOmissions"])
-        self.assertEqual(calls.count("rust.fixture"), 1)
+        self.assertEqual(calls.count("rust.fixture"), 2)
 
     def test_broad_comparison_describes_real_changes_and_keeps_android_checks(self):
         changes = Changes("a" * 40, ("app/android/app/build.gradle.kts",), {"modified": 1})

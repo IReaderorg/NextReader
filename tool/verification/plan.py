@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 
 from .scopes import Selection
+from .resources import groups
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Step:
         if "-Device" in argv:
             argv[argv.index("-Device") + 1] = "<device>"
         result = {"id": self.key, "cwd": self.cwd, "argv": argv}
+        result["resources"] = list(groups(self.key))
         if self.requires:
             result["requires"] = list(self.requires)
         if self.unavailable:

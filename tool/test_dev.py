@@ -45,6 +45,10 @@ class DevEntryPoints(unittest.TestCase):
     @unittest.skipUnless(SHELL, "requires PowerShell")
     def test_powershell_and_portable_plans_match(self):
         self.assertEqual(
+            self.ps("test", "-Jobs", "1", "-Feature", "diagnostics"),
+            self.portable("test", "--jobs", "1", "--feature", "diagnostics"),
+        )
+        self.assertEqual(
             self.ps("verify", "-Feature", "downloads", "-CompareFull"),
             self.portable("verify", "--feature", "downloads", "--compare-full"),
         )
