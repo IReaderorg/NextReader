@@ -5,7 +5,52 @@ import 'package:nextreader/features/speech/domain/speech.dart';
 
 import 'playback_test.dart' show TestSpeech;
 
+final class _MeasuredPassages extends SpeechPassages {
+  _MeasuredPassages(super.text);
+
+  int lookups = 0;
+
+  @override
+  SpokenRange? at(int offset, {bool sentence = false}) {
+    lookups++;
+    return super.at(offset, sentence: sentence);
+  }
+}
+
 void main() {
+  test('a blank line needs at most three paragraph lookups per seek', () {
+    final gap = ' \t\u00a0\u2007' * 256;
+    final text = 'One\n$gap\r\n  🌲 Tree  \u2029$gap';
+    final start = text.indexOf('🌲');
+    final tree = (start: start, end: start + '🌲 Tree'.length);
+    for (final offset in [4 + gap.length ~/ 2, text.length + 1]) {
+      final passages = _MeasuredPassages(text);
+      expect(passages.atOrNear(offset), tree);
+      // The direct paragraph, then at most one lookup in each direction.
+      expect(passages.lookups, lessThanOrEqualTo(3));
+    }
+  });
+
+  test(
+    'seeking keeps the current line before trying forward then backward',
+    () {
+      const text = '  One  \r\n \u2028  🌲 Tree  \u2029 \t';
+      final passages = SpeechPassages(text);
+      const one = (start: 2, end: 5);
+      final start = text.indexOf('🌲');
+      final tree = (start: start, end: start + '🌲 Tree'.length);
+      expect(passages.atOrNear(-100), one);
+      expect(passages.atOrNear(one.end), one);
+      expect(passages.atOrNear(text.indexOf('\r')), tree);
+      expect(passages.atOrNear(text.indexOf('\u2028')), tree);
+      expect(passages.atOrNear(start + 1), tree);
+      expect(passages.atOrNear(text.length), tree);
+      expect(passages.atOrNear(0), one);
+      expect(SpeechPassages('').atOrNear(0), isNull);
+      expect(SpeechPassages(' \r\n\u2000\u2028\t').atOrNear(3), isNull);
+    },
+  );
+
   test('chapter progress counts nonempty multilingual paragraphs with signed jumps', () {
     final ranges = SpeechPassages(
       '   Alpha\n \n\rBeta\r\n\u2028  😊\u2029\u2029Omega  ',

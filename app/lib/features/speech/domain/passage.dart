@@ -56,6 +56,14 @@ class SpeechPassages {
     return forward ? _find(passage.end, 1) : _find(passage.start - 1, -1);
   }
 
+  /// Preserve the containing paragraph, even in its trailing whitespace.
+  /// Across blank lines prefer the next paragraph, then the previous one.
+  SpokenRange? atOrNear(int offset) {
+    if (text.isEmpty) return null;
+    final target = offset.clamp(0, text.length - 1);
+    return at(target) ?? _find(target + 1, 1) ?? _find(target - 1, -1);
+  }
+
   SpokenRange? _find(int offset, int direction) {
     var atIndex = offset;
     while (atIndex >= 0 && atIndex < text.length && _space(atIndex)) {

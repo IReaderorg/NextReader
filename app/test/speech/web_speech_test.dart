@@ -86,6 +86,35 @@ void main() {
     text: 'Opening of chapter two.\n\nEnding of chapter two.',
   );
 
+  test('play and seek resolve blank lines to trimmed UTF-16 ranges', () async {
+    const chapter = Narration(
+      title: 'Chapter',
+      text: 'First  \r\n  \t \u2028  🌲 Second  \u2029\t ',
+    );
+    final driver = _FakeDriver(voices: sampleVoices);
+    final controller = WebSpeechController(driver);
+    addTearDown(controller.dispose);
+    final states = <SpeechState>[];
+    final sub = controller.changes.listen(states.add);
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+
+    await controller.play(chapter, offset: chapter.text.indexOf('\t'));
+    await pumpEventQueue();
+    expect(driver.calls.last.text, '🌲 Second');
+    expect(states.last.offset, chapter.text.indexOf('🌲'));
+
+    expect(await controller.seekTo(chapter.id, 'First'.length), isTrue);
+    await pumpEventQueue();
+    expect(driver.calls.last.text, 'First');
+    expect(states.last.offset, 0);
+
+    expect(await controller.seekTo(chapter.id, chapter.text.length), isTrue);
+    await pumpEventQueue();
+    expect(driver.calls.last.text, '🌲 Second');
+    expect(states.last.offset, chapter.text.indexOf('🌲'));
+  });
+
   test('steps through paragraphs, supports pause/resume/next/previous/seek, and ignores stale callbacks', () async {
     final driver = _FakeDriver(voices: sampleVoices);
     final controller = WebSpeechController(driver);

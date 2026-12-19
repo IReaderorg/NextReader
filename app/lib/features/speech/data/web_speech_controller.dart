@@ -141,24 +141,6 @@ final class WebSpeechController implements SpeechBackend {
     }
   }
 
-  SpokenRange? _rangeAtOrNear(SpeechPassages passages, int offset) {
-    final text = passages.text;
-    if (text.isEmpty) return null;
-    final clamped = offset.clamp(0, text.length - 1);
-    final direct = passages.at(clamped);
-    if (direct != null) return direct;
-    // Scan forward to the next non-whitespace character, or fall back backward.
-    for (var i = clamped; i < text.length; i++) {
-      final candidate = passages.at(i);
-      if (candidate != null) return candidate;
-    }
-    for (var i = clamped - 1; i >= 0; i--) {
-      final candidate = passages.at(i);
-      if (candidate != null) return candidate;
-    }
-    return passages.first;
-  }
-
   void _rememberCurrent() {
     final chapter = _chapter;
     final range = _range;
@@ -353,7 +335,7 @@ final class WebSpeechController implements SpeechBackend {
         offset ??
         (chapter.remember ? _resumeOffsets[_resumeKey(chapter)] : null);
     _range = targetOffset != null
-        ? _rangeAtOrNear(passages, targetOffset) ?? first
+        ? passages.atOrNear(targetOffset) ?? first
         : first;
     if (_minutes > 0 && _sleepDeadline == null) {
       _armSleepTimer(_minutes);
@@ -366,7 +348,7 @@ final class WebSpeechController implements SpeechBackend {
     final chapter = _chapter;
     final passages = _passages;
     if (chapter == null || passages == null || chapter.id != id) return false;
-    final target = _rangeAtOrNear(passages, offset);
+    final target = passages.atOrNear(offset);
     if (target == null) return false;
     _range = target;
     _rememberCurrent();
