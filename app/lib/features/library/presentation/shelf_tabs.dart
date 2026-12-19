@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
 import '../../../l10n/app_strings.dart';
-import '../domain/library.dart';
+import '../domain/shelf/shelf_queries.dart';
 import '../domain/shelf/shelf_view.dart';
 import 'category_labels.dart';
 
@@ -12,47 +13,34 @@ import 'category_labels.dart';
 class ShelfTabs extends StatefulWidget {
   const ShelfTabs({
     super.key,
-    required this.groups,
-    required this.books,
+    required this.tabs,
     required this.view,
     required this.selecting,
     required this.onChoose,
     required this.onManage,
     required this.page,
   });
-  final Map<Collection, Set<int>> groups;
-  final List<Book> books;
+  final List<ShelfTab> tabs;
   final ShelfView view;
   final bool selecting;
   final ValueChanged<int> onChoose;
   final VoidCallback onManage;
-  final Widget Function(List<Book>, int) page;
+  final Widget page;
   @override
   State<ShelfTabs> createState() => _ShelfTabsState();
 }
 
 class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
   late TabController _controller;
-  late List<Collection> _rows;
-  final _pages = <Collection, List<Book>>{};
-
   void _sync({bool initial = false}) {
-    final view = widget.view;
-    final showSmart = view.show(ShelfDisplay.smartCategories);
-    _rows = [
-      if (view.show(ShelfDisplay.all) || (widget.groups.isEmpty && !showSmart))
-        Collection.all,
-      if (showSmart) ...[
-        for (final s in SmartCategory.values) Collection(s.id, ''),
-      ],
-      ...widget.groups.keys,
-    ];
-    final selected = _rows.indexWhere((c) => c.id == view.category);
+    final selected = widget.tabs.indexWhere(
+      (row) => row.id == widget.view.category,
+    );
     final index = selected < 0 ? 0 : selected;
-    if (initial || _controller.length != _rows.length) {
+    if (initial || _controller.length != widget.tabs.length) {
       if (!initial) _controller.dispose();
       _controller = TabController(
-        length: _rows.length,
+        length: widget.tabs.length,
         initialIndex: index,
         vsync: this,
       )..addListener(_remember);
@@ -65,7 +53,7 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
 
   void _remember() {
     if (_controller.indexIsChanging || widget.selecting) return;
-    final id = _rows[_controller.index].id;
+    final id = widget.tabs[_controller.index].id;
     if (widget.view.category != id) widget.onChoose(id);
   }
 
@@ -78,15 +66,9 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(ShelfTabs old) {
     super.didUpdateWidget(old);
-    if (old.groups != widget.groups ||
-        old.books != widget.books ||
-        old.view.show(ShelfDisplay.hideCategorized) !=
-            widget.view.show(ShelfDisplay.hideCategorized) ||
-        old.view.show(ShelfDisplay.smartCategories) !=
-            widget.view.show(ShelfDisplay.smartCategories)) {
-      _pages.clear();
+    if (old.tabs != widget.tabs || old.view.category != widget.view.category) {
+      _sync();
     }
-    if (old.groups != widget.groups || old.view != widget.view) _sync();
   }
 
   @override
@@ -98,36 +80,11 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final view = widget.view;
-    // Selection changes the visible tiles without invalidating book memberships.
-    List<Book> booksFor(Collection group) => _pages.putIfAbsent(group, () {
-      if (SmartCategory.byId(group.id) case final smart?) {
-        final categorized = smart == SmartCategory.uncategorized
-            ? widget.groups.values.expand((members) => members).toSet()
-            : const <int>{};
-        return widget.books
-            .where((b) => smart.matches(b, categorizedIds: categorized))
-            .toList();
-      }
-      final ids = widget.groups[group];
-      if (ids != null) {
-        return widget.books.where((b) => ids.contains(b.id)).toList();
-      }
-      if (!view.show(ShelfDisplay.hideCategorized)) return widget.books;
-      final categorized = widget.groups.values
-          .expand((members) => members)
-          .toSet();
-      return widget.books.where((b) => !categorized.contains(b.id)).toList();
-    });
-
-    String name(Collection row) => row.id == 0
+    String name(ShelfTab row) => row.id == 0
         ? context.l10n.all
         : SmartCategory.byId(row.id)?.label(context.l10n) ?? row.name;
     final counts = view.show(ShelfDisplay.counts);
-    if (!view.show(ShelfDisplay.tabs)) {
-      final row = _rows[_controller.index];
-      return widget.page(booksFor(row), row.id);
-    }
-    final pages = [for (final row in _rows) booksFor(row)];
+    if (!view.show(ShelfDisplay.tabs)) return widget.page;
     return Column(
       children: [
         IgnorePointer(
@@ -138,22 +95,18 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
                 child: ReaderTabs(
                   controller: _controller,
                   tabs: [
-                    for (final (i, row) in _rows.indexed)
+                    for (final row in widget.tabs)
                       Tab(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 205),
-                              child: Text(
-                                name(row),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              child: MetadataLabel(name(row)),
                             ),
                             if (counts) ...[
                               const SizedBox(width: 6),
-                              CountBadge(pages[i].length),
+                              CountBadge(row.count),
                             ],
                           ],
                         ),
@@ -176,8 +129,13 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
                 ? const NeverScrollableScrollPhysics()
                 : null,
             children: [
-              for (final (i, list) in pages.indexed)
-                widget.page(list, _rows[i].id),
+              for (final row in widget.tabs)
+                KeyedSubtree(
+                  key: ValueKey(row.id),
+                  child: row.id == view.category
+                      ? widget.page
+                      : const SizedBox.shrink(),
+                ),
             ],
           ),
         ),

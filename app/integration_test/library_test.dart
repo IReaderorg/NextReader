@@ -23,6 +23,7 @@ import 'health_cases.dart';
 import 'preference_cases.dart';
 import 'quote_cases.dart';
 import 'review_cases.dart';
+import 'shelf_query_cases.dart';
 import 'statistics_cases.dart';
 import 'translation_cases.dart';
 import 'vault_cases.dart';
@@ -40,6 +41,7 @@ void main() {
       isA<EngineSavedTranslationRepository>(),
     );
   });
+  shelfQueryTests();
   categoryRuleTests();
   quoteTests();
   reviewTests();

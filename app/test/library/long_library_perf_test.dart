@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('ShelfView filters and sorts 1,000 books well within frame budget', () {
+  test('Shelf query filters and sorts a 1,000-book preview', () async {
     final books = [
       for (var i = 0; i < 1000; i++)
         Book(
@@ -27,12 +27,16 @@ void main() {
         ),
     ];
 
+    final library = PreviewLibrary.fromBooks(books);
     final sw = Stopwatch()..start();
-    final sorted = ShelfView(
-      order: ShelfOrder.lastRead,
-      ascending: false,
-      filters: const {ShelfRule.started: true, ShelfRule.downloaded: true},
-    ).select(books, query: '050');
+    final sorted = (await library.queryShelf(
+      ShelfView(
+        order: ShelfOrder.lastRead,
+        ascending: false,
+        filters: const {ShelfRule.started: true, ShelfRule.downloaded: true},
+      ),
+      search: '050',
+    )).items;
     sw.stop();
 
     expect(sorted, isNotEmpty);
@@ -41,10 +45,10 @@ void main() {
   });
 
   testWidgets(
-    'LibraryShelf renders and scrolls 1,000 virtualized books without jank',
+    'LibraryShelf renders and scrolls 10,000 virtualized books without jank',
     (tester) async {
       final books = [
-        for (var i = 0; i < 1000; i++)
+        for (var i = 0; i < 10000; i++)
           Book(
             id: i + 1,
             title: 'Volume ${i.toString().padLeft(4, '0')}',
@@ -66,8 +70,7 @@ void main() {
           supportedLocales: AppStrings.supportedLocales,
           home: Scaffold(
             body: LibraryShelf(
-              library: PreviewLibrary(),
-              books: books,
+              library: PreviewLibrary.fromBooks(books),
               settings: settings,
               open: (_, _) async {},
               onImport: () {},

@@ -1,5 +1,3 @@
-import '../library.dart';
-
 enum ShelfRule { unread, finished, downloaded, inProgress, favorites, started }
 
 enum ShelfOrder { title, lastRead, dateAdded, unread, total, author, progress }
@@ -38,19 +36,6 @@ enum SmartCategory {
       if (value.id == id) return value;
     }
     return null;
-  }
-
-  bool matches(Book book, {Set<int> categorizedIds = const {}}) {
-    final unreadCount =
-        book.unread ?? (book.finished ? 0 : book.count - book.chapter);
-    return switch (this) {
-      SmartCategory.inProgress => unreadCount > 0 && unreadCount < book.count,
-      SmartCategory.unread => unreadCount > 0,
-      SmartCategory.downloaded => (book.downloaded ?? 0) > 0,
-      SmartCategory.finished => book.count > 0 && unreadCount == 0,
-      SmartCategory.favorites => book.favorite,
-      SmartCategory.uncategorized => !categorizedIds.contains(book.id),
-    };
   }
 }
 
@@ -115,49 +100,6 @@ final class ShelfView {
     ascending: value != order || !ascending,
     filters: filters,
   );
-
-  int _unread(Book book) =>
-      book.unread ?? (book.finished ? 0 : book.count - book.chapter);
-  bool _matches(Book book, ShelfRule rule) => switch (rule) {
-    ShelfRule.unread => _unread(book) > 0,
-    ShelfRule.finished => book.count > 0 && _unread(book) == 0,
-    ShelfRule.downloaded => (book.downloaded ?? 0) > 0,
-    ShelfRule.inProgress => _unread(book) > 0 && _unread(book) < book.count,
-    ShelfRule.favorites => book.favorite,
-    ShelfRule.started => book.started,
-  };
-
-  List<Book> select(Iterable<Book> books, {String query = ''}) {
-    final search = query.trim().toLowerCase();
-    final result = books.where((book) {
-      if (search.isNotEmpty &&
-          !book.title.toLowerCase().contains(search) &&
-          !book.author.toLowerCase().contains(search)) {
-        return false;
-      }
-      return filters.entries.every(
-        (entry) => _matches(book, entry.key) == entry.value,
-      );
-    }).toList();
-    result.sort((a, b) {
-      final c = switch (order) {
-        ShelfOrder.title => a.title.toLowerCase().compareTo(
-          b.title.toLowerCase(),
-        ),
-        ShelfOrder.lastRead => a.lastRead.compareTo(b.lastRead),
-        ShelfOrder.dateAdded => a.id.compareTo(b.id),
-        ShelfOrder.unread => _unread(a).compareTo(_unread(b)),
-        ShelfOrder.total => a.count.compareTo(b.count),
-        ShelfOrder.author => a.author.toLowerCase().compareTo(
-          b.author.toLowerCase(),
-        ),
-        ShelfOrder.progress => a.fraction.compareTo(b.fraction),
-      };
-      if (c == 0) return a.id.compareTo(b.id);
-      return ascending ? c : -c;
-    });
-    return result;
-  }
 
   String encode() => [
     'v1',

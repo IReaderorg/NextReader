@@ -68,10 +68,8 @@ Future<bool> confirmUnfile(BuildContext context, int count) async {
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Remove from favorites and categories?'),
-          content: Text(
-            '${strings.selected} · ${strings.formatNumber(count)}\n\nYour books, downloaded chapters, notes and reading history will stay in your library.',
-          ),
+          title: Text(strings.shelfUnfile),
+          content: Text(strings.shelfUnfileDetails(count)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -89,7 +87,7 @@ Future<bool> confirmUnfile(BuildContext context, int count) async {
 
 Future<ShelfCategoryEdits?> editShelfCategories(
   BuildContext context,
-  Map<Collection, Set<int>> memberships,
+  Map<Collection, int> memberships,
   Set<int> selected,
 ) {
   final edits = ShelfCategoryEdits(selected, {
@@ -108,7 +106,7 @@ Future<ShelfCategoryEdits?> editShelfCategories(
             const SizedBox(height: Space.md),
             for (final group in memberships.keys)
               CheckboxListTile(
-                title: Text(group.name),
+                title: MetadataLabel(group.name, maxLines: 2),
                 value: edits.value(group.id),
                 tristate: true,
                 onChanged: (_) => rebuild(() => edits.toggle(group.id)),
@@ -155,7 +153,7 @@ Future<Collection?> chooseUpdateCategory(
         for (final category in categories)
           ListTile(
             leading: const Icon(Icons.folder_outlined),
-            title: Text(category.name),
+            title: MetadataLabel(category.name, maxLines: 2),
             onTap: () => Navigator.pop(context, category),
           ),
       ],

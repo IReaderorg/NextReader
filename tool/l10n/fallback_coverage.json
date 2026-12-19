@@ -1,0 +1,20 @@
+{
+  "ar": [
+    "chapterFilterOnly",
+    "chapterFilterShowAll",
+    "hideCategorizedFromAll",
+    "importFile"
+  ],
+  "es": [
+    "chapterFilterOnly",
+    "chapterFilterShowAll",
+    "hideCategorizedFromAll",
+    "importFile"
+  ],
+  "fa": [
+    "chapterFilterOnly",
+    "chapterFilterShowAll",
+    "hideCategorizedFromAll",
+    "importFile"
+  ]
+}

@@ -15,7 +15,7 @@ pub trait ShelfRepository {
     fn undo(&mut self, token: &str) -> Result<bool, String>;
 }
 
-fn validate(ids: &[u32]) -> Result<(), String> {
+pub(crate) fn validate(ids: &[u32]) -> Result<(), String> {
     if ids.is_empty() || ids.contains(&0) || ids.iter().collect::<HashSet<_>>().len() != ids.len() {
         return Err("Choose distinct books or categories.".into());
     }

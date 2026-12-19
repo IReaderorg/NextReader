@@ -122,6 +122,35 @@ Future<BookSummary> importUpload({
 Future<List<BookSummary>> listBooks({required String db}) async =>
     _many(await httpApiClient.call('list_books'), BookSummary.fromJson);
 
+Future<ShelfSnapshot> shelfQuery({
+  required String db,
+  required ShelfQuery query,
+}) async => _one(
+  await httpApiClient.call('shelf_query', {'query': query.toJson()}),
+  ShelfSnapshot.fromJson,
+);
+
+Future<List<BookSummary>> shelfPage({
+  required String db,
+  required List<int> ids,
+}) async => _many(
+  await httpApiClient.call('shelf_page', {'ids': ids}),
+  BookSummary.fromJson,
+);
+
+Future<BookSummary?> shelfRandom({required String db}) async {
+  final value = await httpApiClient.call('shelf_random');
+  return value == null ? null : _one(value, BookSummary.fromJson);
+}
+
+Future<List<CategoryEntry>> shelfSelectionCategories({
+  required String db,
+  required List<int> ids,
+}) async => _many(
+  await httpApiClient.call('shelf_selection_categories', {'ids': ids}),
+  CategoryEntry.fromJson,
+);
+
 Future<void> releaseIdleLibrary({required String db}) async {
   await httpApiClient.call('release_idle_library');
 }

@@ -169,9 +169,10 @@ class HomeToolbar extends StatelessWidget {
     this.controller,
     this.onSubmit,
     this.onClear,
-    this.hint = 'Search',
+    this.hint,
   });
-  final String title, hint;
+  final String title;
+  final String? hint;
   final List<Widget> actions;
   final Widget? leading;
   final TextEditingController? controller;
@@ -192,7 +193,7 @@ class HomeToolbar extends StatelessWidget {
           children: [
             if (searching) ...[
               IconButton(
-                tooltip: 'Close search',
+                tooltip: context.l10n.shelfCloseSearch,
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: onClose,
               ),
@@ -205,7 +206,7 @@ class HomeToolbar extends StatelessWidget {
                   maxLength: onSubmit == null ? null : 200,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    hintText: hint,
+                    hintText: hint ?? context.l10n.search,
                     counterText: '',
                     suffixIcon: onClear == null
                         ? null

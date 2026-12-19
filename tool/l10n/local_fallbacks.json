@@ -1,0 +1,22 @@
+{
+  "chapterFilterOnly": {
+    "es": "Mostrar solo",
+    "fa": "فقط موارد منطبق",
+    "ar": "عرض العناصر المطابقة فقط"
+  },
+  "chapterFilterShowAll": {
+    "es": "Mostrar todo",
+    "fa": "نمایش همه",
+    "ar": "عرض الكل"
+  },
+  "hideCategorizedFromAll": {
+    "es": "Ocultar los libros con categoría en la pestaña «Todo»",
+    "fa": "پنهان کردن کتاب‌های دسته‌بندی‌شده از زبانهٔ «همه»",
+    "ar": "إخفاء الكتب المصنّفة من علامة التبويب «الكل»"
+  },
+  "importFile": {
+    "es": "Importar un archivo",
+    "fa": "وارد کردن فایل",
+    "ar": "استيراد ملف"
+  }
+}

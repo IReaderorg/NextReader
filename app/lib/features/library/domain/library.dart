@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'chapter_health.dart';
 import 'notebook.dart';
+import 'shelf/shelf_queries.dart';
 
 typedef Chapter = ({String title, String text});
 typedef ChapterInfo = ({
@@ -126,6 +127,7 @@ class Book {
 abstract interface class LibraryRepository
     implements
         CollectionRepository,
+        ShelfQueries,
         BackupRepository,
         ActivityRepository,
         Notebook {
@@ -149,47 +151,4 @@ abstract interface class LibraryRepository
   Future<void> favorite(int id, bool value);
   Future<void> remove(int id);
   Future<bool> export(Book book);
-}
-
-enum ShelfFilter { all, reading, unread, finished, favorites }
-
-enum Order { recent, title, author, progress }
-
-/// Shared by the library and reading history.
-class SelectBooks {
-  const SelectBooks();
-
-  List<Book> call(
-    Iterable<Book> books, {
-    String query = '',
-    ShelfFilter filter = ShelfFilter.all,
-    Order order = Order.recent,
-  }) {
-    final term = query.trim().toLowerCase();
-    final result = books.where((book) {
-      final included = switch (filter) {
-        ShelfFilter.all => true,
-        ShelfFilter.reading => book.started && !book.finished,
-        ShelfFilter.unread => !book.started,
-        ShelfFilter.finished => book.finished,
-        ShelfFilter.favorites => book.favorite,
-      };
-      return included &&
-          (term.isEmpty ||
-              book.title.toLowerCase().contains(term) ||
-              book.author.toLowerCase().contains(term));
-    }).toList();
-    result.sort((a, b) {
-      final compare = switch (order) {
-        Order.recent => b.lastRead.compareTo(a.lastRead),
-        Order.title => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        Order.author => a.author.toLowerCase().compareTo(
-          b.author.toLowerCase(),
-        ),
-        Order.progress => b.fraction.compareTo(a.fraction),
-      };
-      return compare != 0 ? compare : b.id.compareTo(a.id);
-    });
-    return result;
-  }
 }

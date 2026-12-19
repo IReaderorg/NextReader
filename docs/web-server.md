@@ -128,6 +128,21 @@ returns the number of new memberships and the number of rules evaluated.
 Both restore methods send typed `warnings` with a `kind` and `count` so the
 client can display backup notices in the reader's language.
 
+`shelf_query` takes a `query` with the active category, enabled filters,
+sort order, tab display flags, optional search text and a limit from 1 to 128.
+It reads one SQLite snapshot and returns filtered tab counts, ordered IDs
+for the complete selection, the first page of summaries and an optional
+resume book. Omit search or send null for a category view. Even an empty
+search string opens global search. Built-in tabs use nonpositive IDs and
+localized labels on the client.
+
+Use `shelf_page` with a slice of those IDs to load further summaries in
+order. `shelf_selection_categories` takes all selected IDs and counts how
+many of those books belong to each category. If either returns `shelf.stale`,
+refresh the query before retrying. `shelf_random` returns one book from the
+whole library, or null for an empty library. None of these methods returns
+chapter text or cover bytes.
+
 Local reviews live in `book_reviews` and `chapter_reviews`. Use `review_get`,
 `review_save` and `review_delete` with a book ID and an optional zero-based
 chapter index. An omitted index selects the book review. The book page uses

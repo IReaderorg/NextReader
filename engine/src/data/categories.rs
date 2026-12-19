@@ -1,5 +1,20 @@
 use super::sqlite::{SqliteLibrary, changed, db_error};
 use crate::domain::{Category, CollectionRepository};
+use rusqlite::Connection;
+
+pub(super) fn list_in(conn: &Connection) -> Result<Vec<Category>, String> {
+    conn.prepare("SELECT id,name FROM categories ORDER BY name COLLATE NOCASE,id")
+        .map_err(db_error)?
+        .query_map([], |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db_error)
+}
 
 impl CollectionRepository for SqliteLibrary {
     fn create(&mut self, name: &str, book_id: Option<u32>) -> Result<u32, String> {
@@ -32,18 +47,7 @@ impl CollectionRepository for SqliteLibrary {
     }
 
     fn categories(&mut self) -> Result<Vec<Category>, String> {
-        self.connection()
-            .prepare("SELECT id,name FROM categories ORDER BY name COLLATE NOCASE")
-            .map_err(db_error)?
-            .query_map([], |r| {
-                Ok(Category {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                })
-            })
-            .map_err(db_error)?
-            .collect::<Result<_, _>>()
-            .map_err(db_error)
+        list_in(self.connection())
     }
 
     fn category_books(&mut self, category: u32) -> Result<Vec<u32>, String> {

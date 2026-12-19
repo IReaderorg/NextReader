@@ -21,6 +21,7 @@ import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/quotes.dart';
 import 'domain/reviews.dart';
+import 'domain/shelf_query.dart';
 import 'domain/statistics.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -52,6 +53,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw);
+
+  @protected
+  BookSummary dco_decode_box_autoadd_book_summary(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -88,6 +92,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRecord dco_decode_box_autoadd_review_record(dynamic raw);
+
+  @protected
+  ShelfQuery dco_decode_box_autoadd_shelf_query(dynamic raw);
 
   @protected
   TranslationRecord dco_decode_box_autoadd_translation_record(dynamic raw);
@@ -221,6 +228,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
 
   @protected
+  List<ShelfConstraint> dco_decode_list_shelf_constraint(dynamic raw);
+
+  @protected
+  List<ShelfTab> dco_decode_list_shelf_tab(dynamic raw);
+
+  @protected
   List<TranslationSummary> dco_decode_list_translation_summary(dynamic raw);
 
   @protected
@@ -266,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  BookSummary? dco_decode_opt_box_autoadd_book_summary(dynamic raw);
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
@@ -346,6 +362,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SearchPage dco_decode_search_page(dynamic raw);
 
   @protected
+  ShelfConstraint dco_decode_shelf_constraint(dynamic raw);
+
+  @protected
+  ShelfFilter dco_decode_shelf_filter(dynamic raw);
+
+  @protected
+  ShelfOrder dco_decode_shelf_order(dynamic raw);
+
+  @protected
+  ShelfQuery dco_decode_shelf_query(dynamic raw);
+
+  @protected
+  ShelfSnapshot dco_decode_shelf_snapshot(dynamic raw);
+
+  @protected
+  ShelfTab dco_decode_shelf_tab(dynamic raw);
+
+  @protected
   SmartCounts dco_decode_smart_counts(dynamic raw);
 
   @protected
@@ -423,6 +457,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BookSummary sse_decode_box_autoadd_book_summary(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
@@ -471,6 +508,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReviewRecord sse_decode_box_autoadd_review_record(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ShelfQuery sse_decode_box_autoadd_shelf_query(SseDeserializer deserializer);
 
   @protected
   TranslationRecord sse_decode_box_autoadd_translation_record(
@@ -630,6 +670,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
+  List<ShelfConstraint> sse_decode_list_shelf_constraint(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ShelfTab> sse_decode_list_shelf_tab(SseDeserializer deserializer);
+
+  @protected
   List<TranslationSummary> sse_decode_list_translation_summary(
     SseDeserializer deserializer,
   );
@@ -687,6 +735,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  BookSummary? sse_decode_opt_box_autoadd_book_summary(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
@@ -779,6 +832,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SearchPage sse_decode_search_page(SseDeserializer deserializer);
 
   @protected
+  ShelfConstraint sse_decode_shelf_constraint(SseDeserializer deserializer);
+
+  @protected
+  ShelfFilter sse_decode_shelf_filter(SseDeserializer deserializer);
+
+  @protected
+  ShelfOrder sse_decode_shelf_order(SseDeserializer deserializer);
+
+  @protected
+  ShelfQuery sse_decode_shelf_query(SseDeserializer deserializer);
+
+  @protected
+  ShelfSnapshot sse_decode_shelf_snapshot(SseDeserializer deserializer);
+
+  @protected
+  ShelfTab sse_decode_shelf_tab(SseDeserializer deserializer);
+
+  @protected
   SmartCounts sse_decode_smart_counts(SseDeserializer deserializer);
 
   @protected
@@ -868,6 +939,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_book_summary(
+    BookSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -930,6 +1007,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_review_record(
     ReviewRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_shelf_query(
+    ShelfQuery self,
     SseSerializer serializer,
   );
 
@@ -1135,6 +1218,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_shelf_constraint(
+    List<ShelfConstraint> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_shelf_tab(List<ShelfTab> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_translation_summary(
     List<TranslationSummary> self,
     SseSerializer serializer,
@@ -1214,6 +1306,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_book_summary(
+    BookSummary? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
@@ -1328,6 +1426,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_search_page(SearchPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_constraint(
+    ShelfConstraint self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_shelf_filter(ShelfFilter self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_order(ShelfOrder self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_query(ShelfQuery self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_snapshot(ShelfSnapshot self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_tab(ShelfTab self, SseSerializer serializer);
 
   @protected
   void sse_encode_smart_counts(SmartCounts self, SseSerializer serializer);

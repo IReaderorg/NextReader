@@ -20,6 +20,7 @@ pub mod quotes;
 pub mod restore;
 pub mod reviews;
 pub mod shelf;
+pub mod shelf_query;
 pub mod sqlite;
 pub mod statistics;
 pub mod translations;

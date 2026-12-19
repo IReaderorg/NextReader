@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -9,6 +9,7 @@ import '../../../settings.dart';
 import '../domain/library.dart';
 import '../domain/shelf/shelf_mutations.dart';
 import '../domain/shelf/shelf_selection.dart';
+import '../domain/shelf/shelf_queries.dart';
 import '../domain/shelf/shelf_transfer.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/source_library.dart';
@@ -17,13 +18,12 @@ import 'book_viewport.dart';
 import 'chapter_actions/chapter_bar.dart';
 import 'shelf_actions.dart';
 import 'shelf_tabs.dart';
+import 'shelf_pages.dart';
 import '../domain/shelf/shelf_view.dart';
 import 'activity_page.dart';
 import 'collections_sheet.dart';
 import 'library_options.dart';
 import 'shelf_tile.dart';
-
-typedef _Groups = Map<Collection, Set<int>>;
 
 enum _Action { importFile, random, refresh, categories, updateCategory }
 
@@ -31,7 +31,7 @@ class LibraryShelf extends StatefulWidget {
   const LibraryShelf({
     super.key,
     required this.library,
-    required this.books,
+    this.revision = 0,
     required this.settings,
     required this.open,
     required this.onImport,
@@ -41,7 +41,7 @@ class LibraryShelf extends StatefulWidget {
     this.onSelectionChanged,
   });
   final LibraryRepository library;
-  final List<Book> books;
+  final int revision;
   final ReadingPreferences settings;
   final OpenChapter open;
   final VoidCallback onImport, onSources;
@@ -53,18 +53,17 @@ class LibraryShelf extends StatefulWidget {
 }
 
 class _LibraryShelfState extends State<LibraryShelf> {
-  bool searching = false;
-  String query = '';
-  List<Book>? _matches;
-  void _search(String value) {
-    query = value;
-    _matches = null;
-  }
-
+  String? _query;
+  bool get searching => _query != null;
   late ShelfView view = ShelfView.decode(widget.settings.shelfView);
-  late Future<_Groups> groups = _loadGroups();
   final selection = ShelfSelection();
+  final _searchScroll = ScrollController(keepScrollOffset: false);
   List<int> scope = const [];
+  List<ShelfTab> _tabs = const [];
+  ShelfPages? _pages;
+  Timer? _debounce;
+  int _request = 0;
+  bool _failed = false;
   bool busy = false;
   bool transferring = false;
   bool stopped = false;
@@ -73,42 +72,104 @@ class _LibraryShelfState extends State<LibraryShelf> {
       context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
 
   @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  @override
   void didUpdateWidget(LibraryShelf old) {
     super.didUpdateWidget(old);
-    if (widget.books != old.books || widget.library != old.library) {
-      _matches = null;
-      groups = _loadGroups();
-      if (selection.active) {
-        final ids = widget.books.map((b) => b.id).toSet();
-        scope = scope.where(ids.contains).toList();
-        selection.restrict(scope);
-        if (!selection.active) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && !selection.active) {
-              widget.onSelectionChanged?.call(false);
-            }
-          });
-        }
-      }
+    if (widget.library != old.library || widget.revision != old.revision) {
+      _reload();
     }
   }
 
-  Future<_Groups> _loadGroups() async {
-    final repo = widget.library;
-    final rows = await repo.collections();
-    return {for (final row in rows) row: await repo.members(row.id)};
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _pages?.dispose();
+    _searchScroll.dispose();
+    super.dispose();
   }
 
-  void _reloadGroups() {
-    final fresh = _loadGroups();
+  void _search(String? query) {
     setState(() {
-      groups = fresh;
+      _query = query;
+      _reload(debounce: query != null && query.isNotEmpty);
     });
+  }
+
+  void _reload({bool debounce = false, bool retryStale = true}) {
+    _debounce?.cancel();
+    _pages?.dispose();
+    _pages = null;
+    _failed = false;
+    final request = ++_request;
+    void run() => unawaited(_load(request, retryStale));
+    if (debounce) {
+      _debounce = Timer(const Duration(milliseconds: 180), run);
+    } else {
+      scheduleMicrotask(run);
+    }
+  }
+
+  Future<void> _load(int request, bool retryStale) async {
+    if (!mounted || request != _request) return;
+    final library = widget.library;
+    void failed(Object error) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        if (error is StaleShelf && retryStale) {
+          _reload(retryStale: false);
+        } else {
+          _pages?.dispose();
+          _pages = null;
+          _failed = true;
+        }
+      });
+    }
+
+    late final ShelfSnapshot result;
+    try {
+      result = await library.queryShelf(
+        view,
+        search: _query,
+        limit: ShelfPages.size,
+      );
+    } catch (error) {
+      failed(error);
+      return;
+    }
+    if (!mounted || request != _request) return;
+    final wasSelecting = selection.active;
+    setState(() {
+      if (!searching) {
+        _tabs = result.tabs;
+        if (result.category != view.category) {
+          view = view.inCategory(result.category);
+        }
+      }
+      scope = result.ids;
+      if (selection.active) selection.restrict(scope);
+      _pages = ShelfPages(
+        result,
+        load: library.shelfPage,
+        changed: () => setState(() {}),
+        failed: failed,
+      );
+    });
+    if (wasSelecting && !selection.active) {
+      widget.onSelectionChanged?.call(false);
+    }
   }
 
   void _setCategory(int id) {
     if (id == view.category) return;
-    setState(() => view = view.inCategory(id));
+    setState(() {
+      view = view.inCategory(id);
+      _reload();
+    });
     widget.settings.update(shelfView: view.encode()).catchError((Object _) {
       if (mounted) notify(context, context.l10n.categoryRuleSelectionFailed);
     });
@@ -120,8 +181,11 @@ class _LibraryShelfState extends State<LibraryShelf> {
       CollectionsSheet(library: widget.library, bookId: bookId),
     );
     if (!mounted) return;
-    if (selected != null) _setCategory(selected.id);
-    _reloadGroups();
+    if (selected != null && selected.id != view.category && !selection.active) {
+      _setCategory(selected.id);
+    } else {
+      setState(_reload);
+    }
   }
 
   Future<void> _filter() async {
@@ -132,7 +196,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
     if (result != null && mounted) {
       setState(() {
         view = result;
-        _matches = null;
+        _reload();
       });
     }
   }
@@ -141,19 +205,25 @@ class _LibraryShelfState extends State<LibraryShelf> {
     final before = selection.active;
     setState(change);
     if (before != selection.active) {
-      if (selection.active) FocusScope.of(context).unfocus();
+      // Move focus out of the hidden search field without losing the
+      // surrounding home keyboard shortcuts.
+      if (selection.active) Focus.maybeOf(context)?.requestFocus();
       widget.onSelectionChanged?.call(selection.active);
     }
   }
 
-  void _toggle(Book book, List<Book> list) {
+  void _toggle(Book book) {
     if (busy) return;
     if (widget.library is! ShelfMutations) {
       _categories(bookId: book.id);
       return;
     }
-    if (!selection.active) scope = [for (final b in list) b.id];
     _changeSelection(() => selection.toggle(book.id));
+  }
+
+  void _changed() {
+    setState(_reload);
+    widget.onChanged?.call();
   }
 
   Future<void> _restore(ShelfMutations repository, String token) async {
@@ -161,13 +231,13 @@ class _LibraryShelfState extends State<LibraryShelf> {
       final restored = await repository.restoreShelfRead(token);
       if (!mounted) return;
       if (restored) {
-        widget.onChanged?.call();
+        _changed();
       } else {
-        notify(context, 'The chapters changed. Undo is no longer available.');
+        notify(context, context.l10n.shelfUndoExpired);
       }
     } catch (_) {
       if (mounted) {
-        notify(context, 'Could not restore the previous read status.');
+        notify(context, context.l10n.shelfUndoFailed);
       }
     }
   }
@@ -182,18 +252,21 @@ class _LibraryShelfState extends State<LibraryShelf> {
       String? undo;
       switch (action) {
         case ShelfAction.categories:
-          var memberships = await groups;
+          var memberships = await widget.library.selectionCategories(
+            ids.toList(),
+          );
           if (!mounted) return;
           if (memberships.isEmpty) {
             await _categories();
             if (!mounted) return;
-            memberships = await groups;
+            memberships = await widget.library.selectionCategories(
+              ids.toList(),
+            );
           }
           if (!mounted || memberships.isEmpty) return;
           final edits = await editShelfCategories(context, memberships, ids);
           if (!mounted || edits == null) return;
           await edits.apply(repo);
-          if (mounted) _reloadGroups();
         case ShelfAction.read:
         case ShelfAction.unread:
           undo = await repo.markShelfRead(
@@ -203,11 +276,10 @@ class _LibraryShelfState extends State<LibraryShelf> {
         case ShelfAction.remove:
           if (!await confirmUnfile(context, ids.length) || !mounted) return;
           await repo.unfileShelf(ids.toList());
-          if (mounted) _reloadGroups();
         case ShelfAction.download:
         case ShelfAction.downloadUnread:
           await _transfer(
-            widget.books.where((b) => ids.contains(b.id)),
+            ids,
             action == ShelfAction.download
                 ? TransferKind.all
                 : TransferKind.unread,
@@ -215,7 +287,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
       }
       if (!mounted) return;
       _changeSelection(selection.clear);
-      widget.onChanged?.call();
+      _changed();
       if (undo != null) {
         final token = undo;
         ScaffoldMessenger.of(context)
@@ -224,8 +296,8 @@ class _LibraryShelfState extends State<LibraryShelf> {
             SnackBar(
               content: Text(
                 action == ShelfAction.read
-                    ? 'Marked as read'
-                    : 'Marked as unread',
+                    ? strings.shelfMarkedRead
+                    : strings.shelfMarkedUnread,
               ),
               action: SnackBarAction(
                 label: strings.undo,
@@ -234,16 +306,17 @@ class _LibraryShelfState extends State<LibraryShelf> {
             ),
           );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        notify(context, 'Could not update the selected books. Try again.');
+        if (error is StaleShelf) setState(_reload);
+        notify(context, strings.shelfUpdateFailed);
       }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  Future<void> _transfer(Iterable<Book> books, TransferKind kind) async {
+  Future<void> _transfer(Iterable<int> ids, TransferKind kind) async {
     final service = downloads;
     if (service == null) return;
     stopped = false;
@@ -251,24 +324,27 @@ class _LibraryShelfState extends State<LibraryShelf> {
     try {
       final result = await ShelfTransfer(
         linkedIds: service.library.linkedIds,
+        shelfPage: widget.library.shelfPage,
         contents: service.library.contents,
         download: service.download,
         refresh: (id, cancelled) => service.refresh(id, cancelled: cancelled),
-      ).run(books, kind, cancelled: () => !mounted || stopped);
+      ).run(ids, kind, cancelled: () => !mounted || stopped);
       if (!mounted) return;
       final s = context.l10n;
       final message = result.stopped
-          ? 'Stopped'
+          ? s.shelfStopped
           : kind == TransferKind.refresh
           ? (result.amount == 0
                 ? s.noNewChapters
-                : '${s.formatNumber(result.amount)} new chapters')
+                : s.shelfNewChapters(result.amount))
           : (result.amount == 0
-                ? 'No missing chapters to download.'
+                ? s.shelfNoMissing
                 : s.chaptersQueuedForDownload(s.formatNumber(result.amount)));
       notify(
         context,
-        result.failed == 0 ? message : '$message · ${result.failed} failed',
+        result.failed == 0
+            ? message
+            : '$message\n${s.shelfTransferFailures(result.failed)}',
       );
     } finally {
       if (mounted) setState(() => transferring = false);
@@ -279,22 +355,21 @@ class _LibraryShelfState extends State<LibraryShelf> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final rows = await groups;
+      final rows = await widget.library.collections();
       if (!mounted) return;
       if (rows.isEmpty) {
-        notify(context, 'Create a category first.');
+        notify(context, context.l10n.shelfCreateFirst);
         return;
       }
-      final selected = await chooseUpdateCategory(context, rows.keys);
+      final selected = await chooseUpdateCategory(context, rows);
       if (!mounted || selected == null) return;
-      await _transfer(
-        widget.books.where((b) => rows[selected]!.contains(b.id)),
-        TransferKind.refresh,
-      );
-      if (mounted) widget.onChanged?.call();
+      final members = await widget.library.members(selected.id);
+      if (!mounted) return;
+      await _transfer(members, TransferKind.refresh);
+      if (mounted) _changed();
     } catch (_) {
       if (mounted) {
-        notify(context, 'Could not check the selected category for updates.');
+        notify(context, context.l10n.shelfCategoryUpdateFailed);
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -312,24 +387,24 @@ class _LibraryShelfState extends State<LibraryShelf> {
       case _Action.updateCategory:
         _updateCategory();
       case _Action.random:
-        if (widget.books.isNotEmpty) {
-          widget.open(
-            widget.books[math.Random().nextInt(widget.books.length)],
-            null,
-          );
-        }
+        unawaited(_randomBook());
     }
   }
 
-  void _closeSearch() => setState(() {
-    _search('');
-    searching = false;
-  });
+  Future<void> _randomBook() async {
+    try {
+      final book = await widget.library.randomBook();
+      if (mounted && book != null) await widget.open(book, null);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.shelfLoadFailed);
+    }
+  }
+
+  void _closeSearch() => _search(null);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final items = _matches ??= view.select(widget.books, query: query);
     final strings = context.l10n;
     return PopScope(
       canPop: !searching && !selection.active && !busy,
@@ -362,13 +437,13 @@ class _LibraryShelfState extends State<LibraryShelf> {
               ignoring: busy,
               child: HomeToolbar(
                 context.l10n.library,
-                hint: 'Search library',
-                onSearch: (v) => setState(() => _search(v)),
+                hint: strings.shelfSearch,
+                onSearch: _search,
                 onClose: searching ? _closeSearch : null,
                 actions: [
                   if (widget.settings.incognito)
-                    const Tooltip(
-                      message: 'Incognito mode',
+                    Tooltip(
+                      message: strings.incognitoMode,
                       child: Icon(Icons.visibility_off_outlined, size: 18),
                     ),
                   if (!view.show(ShelfDisplay.tabs))
@@ -388,9 +463,9 @@ class _LibraryShelfState extends State<LibraryShelf> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Search library',
+                    tooltip: strings.shelfSearch,
                     icon: const Icon(Icons.search_rounded),
-                    onPressed: () => setState(() => searching = true),
+                    onPressed: () => _search(''),
                   ),
                   PopupMenuButton<_Action>(
                     tooltip: strings.moreOptions,
@@ -409,7 +484,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
                         value: _Action.categories,
                         child: Text(context.l10n.categories),
                       ),
-                      if (widget.books.isNotEmpty)
+                      if ((_pages?.snapshot.libraryCount ?? 0) > 0)
                         PopupMenuItem(
                           value: _Action.random,
                           child: Text(strings.openRandom),
@@ -434,66 +509,53 @@ class _LibraryShelfState extends State<LibraryShelf> {
                 ),
               ],
             ),
-          Expanded(
-            child: searching
-                ? _books(items, 0)
-                : FutureBuilder<_Groups>(
-                    future: groups,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return EmptyPanel(
-                          title: 'Categories unavailable',
-                          message: 'Could not load your categories.',
-                          action: TextButton(
-                            onPressed: _reloadGroups,
-                            child: const Text('Retry'),
-                          ),
-                        );
-                      }
-                      final rows = snapshot.data;
-                      if (rows == null) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      return ShelfTabs(
-                        groups: rows,
-                        books: items,
-                        view: view,
-                        selecting: selection.active,
-                        onChoose: _setCategory,
-                        onManage: () => _categories(),
-                        page: _books,
-                      );
-                    },
-                  ),
-          ),
+          Expanded(child: _content()),
           if (selection.active)
             ShelfActionBar(
               canDownload: downloads != null,
-              onAction: busy ? null : _edit,
+              onAction: busy || _pages == null ? null : _edit,
             ),
         ],
       ),
     );
   }
 
-  Widget _books(List<Book> books, int page) {
-    final list = _bookList(books, page);
-    if (searching ||
+  Widget _content() {
+    final strings = context.l10n;
+    final pages = _pages;
+    final page = _failed
+        ? EmptyPanel(
+            title: strings.shelfUnavailable,
+            message: strings.shelfLoadFailed,
+            action: TextButton(
+              onPressed: () => setState(_reload),
+              child: Text(strings.retry),
+            ),
+          )
+        : pages == null
+        ? const Center(child: CircularProgressIndicator())
+        : _books(pages);
+    if (searching || !_tabs.any((tab) => tab.id == view.category)) return page;
+    return ShelfTabs(
+      tabs: _tabs,
+      view: view,
+      selecting: selection.active,
+      onChoose: _setCategory,
+      onManage: () => _categories(),
+      page: page,
+    );
+  }
+
+  Widget _books(ShelfPages pages) {
+    final list = _bookList(pages);
+    final book = pages.snapshot.resume;
+    if (book == null ||
+        searching ||
         !view.show(ShelfDisplay.resume) ||
         widget.settings.incognito ||
         selection.active) {
       return list;
     }
-    Book? recent;
-    for (final book in books) {
-      if (book.started &&
-          !book.finished &&
-          (recent == null || recent.lastRead < book.lastRead)) {
-        recent = book;
-      }
-    }
-    if (recent == null) return list;
-    final book = recent;
     return LayoutBuilder(
       builder: (context, box) {
         if (box.maxHeight < 250) return list;
@@ -510,11 +572,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(
-                book.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              subtitle: MetadataLabel(book.title),
               trailing: const Icon(Icons.play_arrow_rounded),
               onTap: () => widget.open(book, book.chapter),
             ),
@@ -525,22 +583,26 @@ class _LibraryShelfState extends State<LibraryShelf> {
     );
   }
 
-  Widget _bookList(List<Book> books, int page) {
-    if (books.isEmpty) {
+  Widget _bookList(ShelfPages pages) {
+    final page = pages.snapshot.category;
+    final strings = context.l10n;
+    if (pages.snapshot.ids.isEmpty) {
       final filtered = view.filters.isNotEmpty || searching;
       return EmptyPanel(
         icon: filtered ? Icons.search_off_rounded : null,
         title: filtered
-            ? 'No matches found'
+            ? strings.noMatchesFound
             : page == 0
-            ? 'Your library is empty'
-            : 'This category is empty',
-        message: filtered ? 'Try another search or change your filters.' : 'Browse sources to find a book, or import an EPUB or PDF from your device.',
+            ? strings.shelfEmpty
+            : strings.shelfCategoryEmpty,
+        message: filtered ? strings.shelfFilterHint : strings.shelfBrowseHint,
         action: filtered
             ? FilledButton.icon(
                 onPressed: searching ? _closeSearch : _filter,
                 icon: const Icon(Icons.filter_list_rounded),
-                label: Text(searching ? 'Close search' : 'Filter'),
+                label: Text(
+                  searching ? strings.shelfCloseSearch : strings.filter,
+                ),
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -548,13 +610,13 @@ class _LibraryShelfState extends State<LibraryShelf> {
                   FilledButton.icon(
                     onPressed: widget.onSources,
                     icon: const Icon(Icons.explore_rounded, size: 20),
-                    label: const Text('Browse sources'),
+                    label: Text(strings.shelfBrowseSources),
                   ),
                   const SizedBox(height: 4),
                   TextButton.icon(
                     onPressed: widget.onImport,
                     icon: const Icon(Icons.folder_open_rounded, size: 20),
-                    label: const Text('Import a file'),
+                    label: Text(strings.importFile),
                   ),
                 ],
               ),
@@ -564,17 +626,26 @@ class _LibraryShelfState extends State<LibraryShelf> {
       onRefresh: widget.onRefresh,
       notificationPredicate: (n) => !selection.active && !busy && n.depth == 0,
       child: BookViewport(
-        key: PageStorageKey((
-          'library',
-          page,
-          widget.settings.layout,
-          searching,
-        )),
+        controller: searching ? _searchScroll : null,
+        key: searching
+            ? ValueKey(_query)
+            : PageStorageKey(('library', page, widget.settings.layout)),
         layout: widget.settings.layout,
         columns: widget.settings.columns,
-        itemCount: books.length,
+        itemCount: pages.snapshot.ids.length,
         itemBuilder: (context, i, layout) {
-          final b = books[i];
+          final b = pages.at(i);
+          if (b == null) {
+            return const SizedBox(
+              height: 96,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+          }
           return ShelfTile(
             key: ValueKey(b.id),
             book: b,
@@ -585,13 +656,13 @@ class _LibraryShelfState extends State<LibraryShelf> {
             selected: selection.contains(b.id),
             open: () {
               if (selection.active) {
-                _toggle(b, books);
+                _toggle(b);
               } else if (!busy) {
                 widget.open(b, null);
               }
             },
             resume: () => widget.open(b, b.chapter),
-            onLongPress: () => _toggle(b, books),
+            onLongPress: () => _toggle(b),
           );
         },
       ),

@@ -1,7 +1,82 @@
 part of 'native_library.dart';
 
-mixin _NativeShelf implements ShelfMutations {
+mixin _NativeShelf implements ShelfMutations, ShelfQueries {
   Future<String> get _db;
+  Book _book(wire.BookSummary row);
+
+  @override
+  Future<ShelfSnapshot> queryShelf(
+    ShelfView view, {
+    String? search,
+    int limit = 64,
+  }) async {
+    final data = await api.shelfQuery(
+      db: await _db,
+      query: wire.ShelfQuery(
+        order: wire.ShelfOrder.values.byName(view.order.name),
+        ascending: view.ascending,
+        filters: [
+          for (final filter in view.filters.entries)
+            wire.ShelfConstraint(
+              filter: wire.ShelfFilter.values.byName(filter.key.name),
+              include: filter.value,
+            ),
+        ],
+        category: view.category,
+        search: search,
+        showAll: view.show(ShelfDisplay.all),
+        showSmart: view.show(ShelfDisplay.smartCategories),
+        hideCategorized: view.show(ShelfDisplay.hideCategorized),
+        limit: limit,
+      ),
+    );
+    final resume = data.resume;
+    return ShelfSnapshot(
+      category: data.category,
+      libraryCount: data.libraryCount,
+      tabs: [
+        for (final tab in data.tabs)
+          ShelfTab(id: tab.id, name: tab.name, count: tab.count),
+      ],
+      ids: data.ids,
+      items: data.items.map(_book).toList(growable: false),
+      resume: resume == null ? null : _book(resume),
+    );
+  }
+
+  @override
+  Future<List<Book>> shelfPage(List<int> ids) => _withSnapshot(() async {
+    final rows = await api.shelfPage(db: await _db, ids: ids);
+    return rows.map(_book).toList(growable: false);
+  });
+
+  @override
+  Future<Book?> randomBook() async {
+    final book = await api.shelfRandom(db: await _db);
+    return book == null ? null : _book(book);
+  }
+
+  @override
+  Future<Map<Collection, int>> selectionCategories(List<int> ids) =>
+      _withSnapshot(() async {
+        final rows = await api.shelfSelectionCategories(
+          db: await _db,
+          ids: ids,
+        );
+        return {
+          for (final row in rows) Collection(row.id, row.name): row.memberCount,
+        };
+      });
+
+  Future<T> _withSnapshot<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } catch (error, stack) {
+      if (error.toString() != 'shelf.stale') rethrow;
+      Error.throwWithStackTrace(StaleShelf(error), stack);
+    }
+  }
+
   @override
   Future<String?> markShelfRead(List<int> bookIds, bool read) async =>
       api.markShelfRead(db: await _db, bookIds: bookIds, read: read);

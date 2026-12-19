@@ -25,6 +25,7 @@ import 'features/library/presentation/activity_page.dart';
 import 'features/reader/presentation/reader_page.dart';
 import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
+import 'features/library/domain/shelf/shelf_queries.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/storage/domain/destination.dart';
 import 'features/storage/storage_scope.dart';
@@ -107,7 +108,7 @@ class _NextReaderState extends State<NextReader> {
               builder: (context, _) {
                 final ink = settings.palette == Palette.ink;
                 return MaterialApp(
-                  title: 'NextReader',
+                  onGenerateTitle: (context) => context.l10n.appHomeTitle,
                   navigatorKey: challengeNavigatorKey,
                   locale: AppStrings.localeFor(settings.languageTag),
                   supportedLocales: AppStrings.supportedLocales,
@@ -162,7 +163,9 @@ class _Home extends StatefulWidget {
 
 class _HomeState extends State<_Home> {
   ReaderTab tab = ReaderTab.library;
-  late Future<List<Book>> shelf = widget.library.books();
+  int _shelfRevision = 0;
+  Future<List<Book>>? _activity;
+  Future<List<Book>> get _allBooks => _activity ??= widget.library.books();
   StreamSubscription<AppDeepLink>? _deepLinkSub;
   bool selecting = false;
   bool importing = false;
@@ -198,17 +201,28 @@ class _HomeState extends State<_Home> {
     switch (link.kind) {
       case DeepLinkKind.book:
       case DeepLinkKind.reader:
-        final books = await widget.library.books();
-        final match = books.where((b) => b.id == link.bookId).firstOrNull;
-        if (!mounted) return;
-        if (match == null) {
-          notify(
-            context,
-            'Book #${link.bookId} was not found in your library.',
-          );
+        final id = link.bookId;
+        if (id == null) return;
+        if (id < 1 || id > 0xffffffff) {
+          notify(context, context.l10n.shelfBookMissing(id));
           return;
         }
-        await _open(match, link.chapterIndex);
+        late final List<Book> books;
+        try {
+          books = await widget.library.shelfPage([id]);
+        } on StaleShelf {
+          if (mounted) notify(context, context.l10n.shelfBookMissing(id));
+          return;
+        } catch (_) {
+          if (mounted) notify(context, context.l10n.shelfLoadFailed);
+          return;
+        }
+        if (!mounted) return;
+        if (books.isEmpty) {
+          notify(context, context.l10n.shelfBookMissing(id));
+          return;
+        }
+        await _open(books.single, link.chapterIndex);
       case DeepLinkKind.settings:
         await showSettings(
           context,
@@ -224,10 +238,10 @@ class _HomeState extends State<_Home> {
         try {
           await cloudSyncStore.completeOAuthCallback(link.raw);
           if (mounted) {
-            notify(context, 'Verified OAuth callback (${link.oauthProvider}).');
+            notify(context, context.l10n.appHomeCallback);
           }
-        } on FormatException catch (err) {
-          if (mounted) notify(context, err.message);
+        } catch (_) {
+          if (mounted) notify(context, context.l10n.appHomeCallbackFailed);
         }
       case DeepLinkKind.unknown:
         break;
@@ -251,31 +265,39 @@ class _HomeState extends State<_Home> {
       if (!mounted) return;
       _refresh();
       if (report.checked > 0) {
+        final s = context.l10n;
         final result = _stopUpdate
-            ? 'Update stopped'
+            ? s.appHomeUpdateStopped
             : report.added == 0
-            ? 'No new chapters'
-            : '${report.added} new chapters';
+            ? s.noNewChapters
+            : s.shelfNewChapters(report.added);
         notify(
           context,
           report.failed == 0
               ? result
-              : '$result · ${report.failed} books could not update',
+              : '$result\n${s.shelfTransferFailures(report.failed)}',
         );
       }
     } catch (_) {
-      if (mounted) notify(context, 'Could not check your library for updates.');
+      if (mounted) notify(context, context.l10n.appHomeUpdateFailed);
     } finally {
       if (mounted) setState(() => updating = false);
     }
   }
 
-  void _select(ReaderTab item) => setState(() => tab = item);
+  void _select(ReaderTab item) {
+    if (item == tab) return;
+    setState(() {
+      selecting = false;
+      tab = item;
+    });
+  }
+
   void _refresh() {
     if (!mounted) return;
-    final reading = widget.library.books();
     setState(() {
-      shelf = reading;
+      _activity = null;
+      _shelfRevision++;
     });
   }
 
@@ -286,19 +308,15 @@ class _HomeState extends State<_Home> {
       final book = await widget.library.importBook();
       if (book != null && mounted) {
         _refresh();
-        final chapterLabel = book.count == 1
-            ? '1 chapter'
-            : '${book.count} chapters';
+        final s = context.l10n;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
               behavior: SnackBarBehavior.floating,
-              content: Text(
-                '“${book.title}” ($chapterLabel) is in your library.',
-              ),
+              content: Text(s.appHomeImported(book.title, book.count)),
               action: SnackBarAction(
-                label: 'Summary',
+                label: s.appHomeSummary,
                 onPressed: () {
                   if (mounted) {
                     unawaited(
@@ -316,10 +334,7 @@ class _HomeState extends State<_Home> {
       }
     } catch (_) {
       if (mounted) {
-        notify(
-          context,
-          'Couldn’t import this file. Choose a readable EPUB, UTF-8 text file, or a text-based PDF up to 32 MiB.',
-        );
+        notify(context, context.l10n.appHomeImportFailed);
       }
     } finally {
       if (mounted) setState(() => importing = false);
@@ -372,16 +387,35 @@ class _HomeState extends State<_Home> {
     if (tab == ReaderTab.sources) {
       return _SourcesHub(onSave: _save);
     }
+    if (tab == ReaderTab.library) {
+      return LibraryShelf(
+        library: widget.library,
+        revision: _shelfRevision,
+        settings: widget.settings,
+        open: _open,
+        onImport: _import,
+        // The mounted shelf refreshes its own edits. Invalidate only the
+        // shared activity and command palette cache here.
+        onChanged: () => _activity = null,
+        onSelectionChanged: (value) {
+          if (mounted && selecting != value) {
+            setState(() => selecting = value);
+          }
+        },
+        onRefresh: _checkSources,
+        onSources: () => _select(ReaderTab.sources),
+      );
+    }
     return FutureBuilder<List<Book>>(
-      future: shelf,
+      future: _allBooks,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return EmptyPanel(
-            title: 'Library unavailable',
-            message: 'Could not open the library on this device.',
+            title: context.l10n.shelfUnavailable,
+            message: context.l10n.shelfLoadFailed,
             action: FilledButton(
               onPressed: _refresh,
-              child: const Text('Try again'),
+              child: Text(context.l10n.retry),
             ),
           );
         }
@@ -389,79 +423,63 @@ class _HomeState extends State<_Home> {
         if (books == null) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (tab != ReaderTab.library) {
-          return ActivityPage(
-            key: ValueKey(tab),
-            library: widget.library,
-            books: books,
-            history: tab == ReaderTab.history,
-            open: _open,
-            onChanged: _refresh,
-            onRefresh: _checkSources,
-          );
-        }
-        return LibraryShelf(
+        return ActivityPage(
+          key: ValueKey(tab),
           library: widget.library,
           books: books,
-          settings: widget.settings,
+          history: tab == ReaderTab.history,
           open: _open,
-          onImport: _import,
           onChanged: _refresh,
-          onSelectionChanged: (value) {
-            if (mounted && selecting != value) {
-              setState(() => selecting = value);
-            }
-          },
           onRefresh: _checkSources,
-          onSources: () => _select(ReaderTab.sources),
         );
       },
     );
   }
 
   Future<void> _openCommandPalette() async {
-    final books = await shelf.catchError((_) => const <Book>[]);
+    final books = await _allBooks.catchError((_) => const <Book>[]);
     if (!mounted) return;
+    final s = context.l10n;
     final actions = <CommandAction>[
       CommandAction(
-        title: 'Library',
+        title: s.library,
         icon: Icons.menu_book_rounded,
-        shortcut: 'Ctrl+1',
-        category: 'Navigate',
+        shortcut: s.appHomeCtrl('1'),
+        category: s.appHomeNavigate,
         onSelected: () => _select(ReaderTab.library),
       ),
       CommandAction(
-        title: 'Updates',
+        title: s.updates,
         icon: Icons.notifications_outlined,
-        shortcut: 'Ctrl+2',
-        category: 'Navigate',
+        shortcut: s.appHomeCtrl('2'),
+        category: s.appHomeNavigate,
         onSelected: () => _select(ReaderTab.updates),
       ),
       CommandAction(
-        title: 'History',
+        title: s.history,
         icon: Icons.history_rounded,
-        shortcut: 'Ctrl+3',
-        category: 'Navigate',
+        shortcut: s.appHomeCtrl('3'),
+        category: s.appHomeNavigate,
         onSelected: () => _select(ReaderTab.history),
       ),
       CommandAction(
-        title: 'Sources',
+        title: s.sources,
         icon: Icons.explore_outlined,
-        shortcut: 'Ctrl+4',
-        category: 'Navigate',
+        shortcut: s.appHomeCtrl('4'),
+        category: s.appHomeNavigate,
         onSelected: () => _select(ReaderTab.sources),
       ),
       CommandAction(
-        title: 'More',
+        title: s.more,
         icon: Icons.more_horiz_rounded,
-        shortcut: 'Ctrl+5',
-        category: 'Navigate',
+        shortcut: s.appHomeCtrl('5'),
+        category: s.appHomeNavigate,
         onSelected: () => _select(ReaderTab.more),
       ),
       CommandAction(
-        title: 'Settings',
+        title: s.settings,
         icon: Icons.settings_outlined,
-        category: 'Tools',
+        category: s.appHomeTools,
         onSelected: () => showSettings(
           context,
           settings: widget.settings,
@@ -470,70 +488,70 @@ class _HomeState extends State<_Home> {
         ),
       ),
       CommandAction(
-        title: 'Audio Studio',
-        subtitle: 'Piper, Kokoro / OpenAI, Coqui & Gradio TTS',
+        title: s.appHomeStudio,
+        subtitle: s.appHomeStudioHint,
         icon: Icons.graphic_eq_rounded,
-        category: 'Tools',
+        category: s.appHomeTools,
         onSelected: () => showAudioStudio(context),
       ),
       CommandAction(
-        title: 'Storage & cleanup',
-        subtitle: 'Inspect offline chapters and clean read downloads',
+        title: s.appHomeStorage,
+        subtitle: s.appHomeStorageHint,
         icon: Icons.cleaning_services_outlined,
-        category: 'Tools',
+        category: s.appHomeTools,
         onSelected: () => showStorageCleanup(context),
       ),
       CommandAction(
-        title: 'Downloads',
+        title: s.downloads,
         icon: Icons.download_outlined,
-        category: 'Tools',
+        category: s.appHomeTools,
         onSelected: () => showDownloads(context),
       ),
       CommandAction(
-        title: 'Text & translation',
+        title: s.appHomeTranslation,
         icon: Icons.translate_rounded,
-        category: 'Tools',
+        category: s.appHomeTools,
         onSelected: () => showTranslationSettings(context),
       ),
       CommandAction(
-        title: 'Repositories',
+        title: s.appHomeRepositories,
         icon: Icons.dns_outlined,
-        category: 'Tools',
+        category: s.appHomeTools,
         onSelected: () => showRepositories(context),
       ),
       CommandAction(
-        title: 'Keyboard shortcuts',
+        title: s.appHomeShortcuts,
         icon: Icons.keyboard_rounded,
-        shortcut: 'Ctrl+/',
-        category: 'Help',
+        shortcut: s.appHomeCtrl('/'),
+        category: s.help,
         onSelected: () => showKeyboardShortcutsDialog(context),
       ),
       CommandAction(
-        title: 'Switch theme: Warm Gold',
+        title: s.appHomeGold,
         icon: Icons.palette_outlined,
-        category: 'Theme',
+        category: s.theme,
         onSelected: () => widget.settings.update(palette: Palette.gold),
       ),
       CommandAction(
-        title: 'Switch theme: E-Ink',
+        title: s.appHomeInk,
         icon: Icons.contrast_rounded,
-        category: 'Theme',
+        category: s.theme,
         onSelected: () => widget.settings.update(palette: Palette.ink),
       ),
       CommandAction(
-        title: 'Switch theme: Dark',
+        title: s.appHomeDark,
         icon: Icons.dark_mode_outlined,
-        category: 'Theme',
+        category: s.theme,
         onSelected: () => widget.settings.update(palette: Palette.night),
       ),
       for (final book in books)
         CommandAction(
           title: book.title,
           subtitle: book.author.isEmpty
-              ? '${book.count} chapters'
+              ? s.appHomeChapters(book.count)
               : book.author,
           icon: Icons.auto_stories_outlined,
-          category: 'Book',
+          category: s.appHomeBook,
           onSelected: () => _open(book),
         ),
     ];
@@ -604,7 +622,7 @@ class _HomeState extends State<_Home> {
                                         : () => setState(
                                             () => _stopUpdate = true,
                                           ),
-                                    child: const Text('Stop update'),
+                                    child: Text(context.l10n.appHomeStopUpdate),
                                   ),
                                 ],
                               ),

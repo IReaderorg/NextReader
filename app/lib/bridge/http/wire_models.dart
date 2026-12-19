@@ -24,6 +24,17 @@ enum CategoryRuleKind {
 
 enum QuoteStyle { paper, midnight, sepia, ocean, forest }
 
+enum ShelfFilter {
+  unread,
+  finished,
+  downloaded,
+  inProgress,
+  favorites,
+  started,
+}
+
+enum ShelfOrder { title, lastRead, dateAdded, unread, total, author, progress }
+
 enum RestoreNoticeKind {
   unmatchedHistory,
   missingOfflineText,
@@ -1181,6 +1192,134 @@ class ReviewRecord {
     'spoiler': spoiler,
     'updatedAtUs': updatedAtUs,
   };
+}
+
+class ShelfConstraint {
+  final ShelfFilter filter;
+  final bool include;
+
+  const ShelfConstraint({required this.filter, required this.include});
+
+  factory ShelfConstraint.fromJson(Map<String, dynamic> json) =>
+      ShelfConstraint(
+        filter: ShelfFilter.values.byName(json['filter'] as String),
+        include: json['include'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {'filter': filter.name, 'include': include};
+}
+
+class ShelfQuery {
+  final ShelfOrder order;
+  final bool ascending;
+  final List<ShelfConstraint> filters;
+  final int category;
+  final String? search;
+  final bool showAll;
+  final bool showSmart;
+  final bool hideCategorized;
+  final int limit;
+
+  const ShelfQuery({
+    required this.order,
+    required this.ascending,
+    required this.filters,
+    required this.category,
+    this.search,
+    required this.showAll,
+    required this.showSmart,
+    required this.hideCategorized,
+    required this.limit,
+  });
+
+  factory ShelfQuery.fromJson(Map<String, dynamic> json) => ShelfQuery(
+    order: ShelfOrder.values.byName(json['order'] as String),
+    ascending: json['ascending'] as bool,
+    filters: [
+      for (final e in json['filters'] as List)
+        ShelfConstraint.fromJson(e as Map<String, dynamic>),
+    ],
+    category: (json['category'] as num).toInt(),
+    search: json['search'] as String?,
+    showAll: json['showAll'] as bool,
+    showSmart: json['showSmart'] as bool,
+    hideCategorized: json['hideCategorized'] as bool,
+    limit: (json['limit'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'order': order.name,
+    'ascending': ascending,
+    'filters': [for (final e in filters) e.toJson()],
+    'category': category,
+    'search': search,
+    'showAll': showAll,
+    'showSmart': showSmart,
+    'hideCategorized': hideCategorized,
+    'limit': limit,
+  };
+}
+
+class ShelfSnapshot {
+  final int category;
+  final int libraryCount;
+  final List<ShelfTab> tabs;
+  final Uint32List ids;
+  final List<BookSummary> items;
+  final BookSummary? resume;
+
+  const ShelfSnapshot({
+    required this.category,
+    required this.libraryCount,
+    required this.tabs,
+    required this.ids,
+    required this.items,
+    this.resume,
+  });
+
+  factory ShelfSnapshot.fromJson(Map<String, dynamic> json) => ShelfSnapshot(
+    category: (json['category'] as num).toInt(),
+    libraryCount: (json['libraryCount'] as num).toInt(),
+    tabs: [
+      for (final e in json['tabs'] as List)
+        ShelfTab.fromJson(e as Map<String, dynamic>),
+    ],
+    ids: Uint32List.fromList([
+      for (final e in json['ids'] as List) (e as num).toInt(),
+    ]),
+    items: [
+      for (final e in json['items'] as List)
+        BookSummary.fromJson(e as Map<String, dynamic>),
+    ],
+    resume: json['resume'] == null
+        ? null
+        : BookSummary.fromJson(json['resume'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'category': category,
+    'libraryCount': libraryCount,
+    'tabs': [for (final e in tabs) e.toJson()],
+    'ids': List<int>.from(ids),
+    'items': [for (final e in items) e.toJson()],
+    'resume': resume?.toJson(),
+  };
+}
+
+class ShelfTab {
+  final int id;
+  final String name;
+  final int count;
+
+  const ShelfTab({required this.id, required this.name, required this.count});
+
+  factory ShelfTab.fromJson(Map<String, dynamic> json) => ShelfTab(
+    id: (json['id'] as num).toInt(),
+    name: json['name'] as String,
+    count: (json['count'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'count': count};
 }
 
 class RestoreNotice {

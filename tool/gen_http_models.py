@@ -30,6 +30,7 @@ SOURCES = [
     GENERATED / "domain" / "statistics.dart",
     GENERATED / "domain" / "translations.dart",
     GENERATED / "domain" / "reviews.dart",
+    GENERATED / "domain" / "shelf_query.dart",
     GENERATED / "data" / "restore.dart",
     GENERATED / "data" / "wasm_sources.dart",
 ]
@@ -136,6 +137,12 @@ def to_json_expr(type_name: str, field: str, enums) -> str:
         return f"{field}?.name" if optional else f"{field}.name"
     if base in SCALARS:
         return field
+    if optional:
+        if base in ("Uint32List", "List<int>", "List<double>", "List<String>"):
+            return f"{field}?.toList()"
+        if base.startswith("List<"):
+            return f"{field}?.map((e) => e.toJson()).toList()"
+        return f"{field}?.toJson()"
     if base == "Uint32List" or base == "List<int>":
         return f"List<int>.from({field})"
     if base == "List<String>":

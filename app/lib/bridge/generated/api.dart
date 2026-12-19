@@ -15,6 +15,7 @@ import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/quotes.dart';
 import 'domain/reviews.dart';
+import 'domain/shelf_query.dart';
 import 'domain/statistics.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -827,3 +828,21 @@ Future<void> categoryRuleDelete({
 
 Future<RuleApplication> applyCategoryRules({required String db}) =>
     RustLib.instance.api.crateApiApplyCategoryRules(db: db);
+
+Future<ShelfSnapshot> shelfQuery({
+  required String db,
+  required ShelfQuery query,
+}) => RustLib.instance.api.crateApiShelfQuery(db: db, query: query);
+
+Future<List<BookSummary>> shelfPage({
+  required String db,
+  required List<int> ids,
+}) => RustLib.instance.api.crateApiShelfPage(db: db, ids: ids);
+
+Future<BookSummary?> shelfRandom({required String db}) =>
+    RustLib.instance.api.crateApiShelfRandom(db: db);
+
+Future<List<CategoryEntry>> shelfSelectionCategories({
+  required String db,
+  required List<int> ids,
+}) => RustLib.instance.api.crateApiShelfSelectionCategories(db: db, ids: ids);

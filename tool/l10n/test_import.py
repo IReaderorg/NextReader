@@ -75,26 +75,70 @@ class CatalogTests(unittest.TestCase):
 
 
 class NextReaderTests(unittest.TestCase):
+    def test_missing_shelf_labels_are_translated_in_all_three_locales(self):
+        _, catalogs = import_catalog.local_only()
+        for tag in ("es", "fa", "ar"):
+            for key in ("chapterFilterShowAll", "chapterFilterOnly", "hideCategorizedFromAll", "importFile"):
+                with self.subTest(tag=tag, key=key):
+                    self.assertNotEqual(catalogs[tag][key], catalogs["en"][key])
+
+    def test_fallbacks_must_match_existing_imported_message_signatures(self):
+        base = {"en": {"count": "{0} books"}, "es": {"count": "{0} libros"}, "fa": {}}
+        for bad in (
+            {"missing": {"fa": "Text"}},
+            {"count": {"en": "{0} novels"}},
+            {"count": {"zz": "{0} books"}},
+            {"count": {"es": "Missing count"}},
+            {"count": {"fa": "Bad {1}"}},
+            {"count": {"fa": {"other": "{0} items"}}},
+            {"count": {}},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                import_catalog.fill_missing(base, bad)
+
     def test_full_import_and_offline_merge_preserve_upstream_attribution(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "LICENSE").write_bytes((import_catalog.ROOT / "LICENSE").read_bytes())
             specs = root / "catalog.json"
             specs.write_text('{"library":"library_title"}', encoding="utf-8")
+            fallbacks = root / "fallbacks.json"
+            fallbacks.write_text('{"library":{"fa":"کتابخانه","es":"Biblioteca"}}', encoding="utf-8")
             resources = root / "i18n/src/commonMain/composeResources"
             for catalog in import_catalog.OUTPUT.glob("*.json"):
                 tag = "" if catalog.stem == "en" else "-" + catalog.stem
                 path = resources / ("values" + tag)
                 path.mkdir(parents=True)
                 (path / "strings.xml").write_text(
+                    '<resources/>' if tag == "-fa" else
                     '<resources><string name="library_title">Library</string></resources>',
                     encoding="utf-8",
                 )
-            with patch.object(import_catalog, "KEYS", specs):
+            with patch.object(import_catalog, "KEYS", specs), \
+                    patch.object(import_catalog, "FALLBACKS", fallbacks), \
+                    patch.object(import_catalog, "COVERAGE", root / "coverage.json"), \
+                    patch.object(import_catalog, "OUTPUT", root / "out"):
                 files, catalogs = import_catalog.generate(root)
+                self.assertEqual(catalogs["fa"]["library"], "کتابخانه")
+                self.assertEqual(catalogs["es"]["library"], "Library")
+                self.assertIn(import_catalog.REVISION, files[import_catalog.OUTPUT / "NOTICE.txt"])
+                for path, text in files.items():
+                    if path != import_catalog.DART:
+                        path.parent.mkdir(exist_ok=True)
+                        path.write_text(text, encoding="utf-8")
+                offline, merged = import_catalog.local_only()
+                self.assertEqual(catalogs, merged)
+                for path, text in offline.items():
+                    self.assertEqual(files[path], text, path.name)
+                fallbacks.write_text('{"library":{"fa":"کتابخانه من"}}', encoding="utf-8")
+                self.assertEqual(import_catalog.local_only()[1]["fa"]["library"], "کتابخانه من")
+                with patch("sys.argv", ["import_catalog.py", "--local-only", "--check"]):
+                    with self.assertRaisesRegex(SystemExit, "fa.json"):
+                        import_catalog.main()
+                fallbacks.write_text('{}', encoding="utf-8")
+                self.assertNotIn("library", import_catalog.local_only()[1]["fa"])
             self.assertIn("String get library", files[import_catalog.DART])
             self.assertNotIn("review.", files[import_catalog.DART])
-            self.assertIn(import_catalog.REVISION, files[import_catalog.OUTPUT / "NOTICE.txt"])
             self.assertEqual(catalogs["en"]["review.save"], "Save review")
             self.assertEqual(catalogs, import_catalog.merge_local(catalogs))
             (root / "LICENSE").write_text("Different license", encoding="utf-8")

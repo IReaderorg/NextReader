@@ -140,6 +140,7 @@ class _BookPageState extends State<BookPage> {
   bool _searching = false;
   String _query = '';
   bool busy = false;
+  int _refreshRequest = 0;
 
   Future<void> _open(
     List<ChapterInfo> parts,
@@ -159,18 +160,19 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<void> _refresh() async {
+    // Download completion can overlap a refresh from a user action.
+    final request = ++_refreshRequest;
     try {
-      final updated = (await widget.library.books()).firstWhere(
-        (b) => b.id == book.id,
-      );
-      if (mounted) {
-        setState(() {
-          book = updated;
-          data = _load();
-        });
-      }
+      final updated = (await widget.library.shelfPage([book.id])).single;
+      if (!mounted || request != _refreshRequest) return;
+      setState(() {
+        book = updated;
+        data = _load();
+      });
     } catch (_) {
-      if (mounted) notify(context, 'Could not refresh this book.');
+      if (mounted && request == _refreshRequest) {
+        notify(context, context.l10n.shelfRefreshBookFailed);
+      }
     }
   }
 

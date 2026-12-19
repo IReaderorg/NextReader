@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
+import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/features/security/presentation/privacy_gate.dart';
@@ -14,10 +16,23 @@ import 'package:nextreader/features/security/presentation/security_controls.dart
 import 'session_case.dart' show TestVerifier, TestVault;
 
 final class _Library extends PreviewLibrary {
-  int reads = 0;
+  int fullReads = 0;
+  int shelfReads = 0;
+  int get reads => fullReads + shelfReads;
+
+  @override
+  Future<ShelfSnapshot> queryShelf(
+    ShelfView view, {
+    String? search,
+    int limit = 64,
+  }) {
+    shelfReads++;
+    return super.queryShelf(view, search: search, limit: limit);
+  }
+
   @override
   Future<List<Book>> books() async {
-    reads++;
+    fullReads++;
     return super.books();
   }
 }
@@ -67,7 +82,8 @@ void main() {
       await enter('1111');
       expect(library.reads, 0);
       await enter('7489');
-      expect(library.reads, greaterThan(0));
+      expect(library.shelfReads, 1);
+      expect(library.fullReads, 0);
       await tester.tap(find.byTooltip('Open last chapter').first);
       await tester.pumpAndSettle();
       expect(find.byTooltip('Reader actions'), findsOneWidget);

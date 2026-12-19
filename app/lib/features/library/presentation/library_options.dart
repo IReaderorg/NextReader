@@ -5,52 +5,24 @@ import '../../../design/navigation.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../preferences/presentation/library_display.dart';
-import '../domain/library.dart';
 import '../domain/shelf/shelf_view.dart';
 import 'book_options.dart';
 
-typedef LibraryOptions = ({ShelfFilter filter, Order order});
-
-/// Older callers pass a single filter and order. The shelf uses a ShelfView
-/// so it can combine filters and preserve independent display choices.
 class LibraryOptionsSheet extends StatefulWidget {
   const LibraryOptionsSheet({
     super.key,
     required this.settings,
-    this.options,
-    this.view,
-  }) : assert((options == null) != (view == null));
+    required this.view,
+  });
   final ReadingPreferences settings;
-  final LibraryOptions? options;
-  final ShelfView? view;
+  final ShelfView view;
+
   @override
   State<LibraryOptionsSheet> createState() => _LibraryOptionsSheetState();
 }
 
-const _filters = {
-  ShelfFilter.unread: ShelfRule.unread,
-  ShelfFilter.reading: ShelfRule.inProgress,
-  ShelfFilter.finished: ShelfRule.finished,
-  ShelfFilter.favorites: ShelfRule.favorites,
-};
-const _orders = {
-  Order.recent: ShelfOrder.lastRead,
-  Order.title: ShelfOrder.title,
-  Order.author: ShelfOrder.author,
-  Order.progress: ShelfOrder.progress,
-};
-
-ShelfView _fromLegacy(LibraryOptions options) {
-  final filter = _filters[options.filter];
-  return ShelfView(
-    filters: {?filter: true},
-    order: _orders[options.order]!,
-    ascending: options.order != Order.recent && options.order != Order.progress,
-  );
-}
-
 class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
-  late ShelfView view = widget.view ?? _fromLegacy(widget.options!);
+  late ShelfView view = widget.view;
   late ShelfLayout layout = widget.settings.layout;
   late int columns = widget.settings.columns;
   bool saving = false;
@@ -68,25 +40,11 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
     } catch (_) {
       if (mounted) {
         setState(() => saving = false);
-        notify(context, 'Could not save your library settings. Try again.');
+        notify(context, context.l10n.shelfSaveFailed);
       }
       return;
     }
-    if (!mounted) return;
-    if (widget.view != null) {
-      Navigator.pop(context, chosen);
-    } else {
-      final filter = _filters.keys
-          .where((k) => chosen.filters[_filters[k]] == true)
-          .firstOrNull;
-      final order = _orders.keys
-          .where((k) => _orders[k] == chosen.order)
-          .firstOrNull;
-      Navigator.pop(context, (
-        filter: filter ?? ShelfFilter.all,
-        order: order ?? Order.title,
-      ));
-    }
+    if (mounted) Navigator.pop(context, chosen);
   }
 
   @override
@@ -94,10 +52,10 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
     final s = context.l10n;
     final filters = {
       ShelfRule.unread: s.unread,
-      ShelfRule.finished: 'Finished reading',
+      ShelfRule.finished: s.shelfFinished,
       ShelfRule.downloaded: s.downloaded,
       ShelfRule.inProgress: s.inProgress,
-      ShelfRule.started: 'Started reading',
+      ShelfRule.started: s.shelfStarted,
       ShelfRule.favorites: s.favorite,
     };
     final orders = {
@@ -158,7 +116,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           SectionHeader(s.tabs),
           toggle(ShelfDisplay.tabs, s.showCategoryTabs),
           toggle(ShelfDisplay.all, s.showAllCategoryTab),
-          toggle(ShelfDisplay.smartCategories, 'Show automatic categories'),
+          toggle(ShelfDisplay.smartCategories, s.shelfAutomatic),
           toggle(ShelfDisplay.hideCategorized, s.hideCategorizedFromAll),
           toggle(ShelfDisplay.counts, s.showCountInCategoryTab),
           toggle(ShelfDisplay.resume, s.showResumeCard),

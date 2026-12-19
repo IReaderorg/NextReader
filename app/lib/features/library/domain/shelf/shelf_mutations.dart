@@ -22,10 +22,10 @@ abstract interface class ShelfMutations {
 /// A mixed value means keep the books' different memberships unchanged.
 /// Cycling back to the initial state removes the pending edit.
 final class ShelfCategoryEdits {
-  ShelfCategoryEdits(Set<int> selected, Map<int, Set<int>> memberships)
+  ShelfCategoryEdits(Set<int> selected, Map<int, int> memberships)
     : _ids = List.unmodifiable(selected) {
     for (final entry in memberships.entries) {
-      final n = selected.where(entry.value.contains).length;
+      final n = entry.value;
       _initial[entry.key] = n == 0
           ? false
           : n == selected.length

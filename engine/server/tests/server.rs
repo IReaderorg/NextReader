@@ -1673,3 +1673,60 @@ fn category_rules_migrate_apply_once_and_restore_by_name_without_silent_assignme
         1
     );
 }
+
+#[test]
+fn shelf_queries_return_compact_scopes_and_consistent_selection_counts() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    assert!(rpc_ok(addr, "shelf_random", json!({})).is_null());
+    let first = translation_book(addr);
+    let second = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title": "Atlas", "author": "Alba River",
+            "chapters": [{"title":"Port", "text":"Two boats."}]
+        }),
+    )["id"]
+        .clone();
+    let category = rpc_ok(addr, "create_category", json!({"name":"Port"}));
+    rpc_ok(
+        addr,
+        "change_shelf_categories",
+        json!({
+            "bookIds":[first],"added":[category],"removed":[]
+        }),
+    );
+    let mut q = json!({
+        "order":"title", "ascending":true,
+        "filters":[{"filter":"inProgress","include":false}],
+        "category":-2,"search":null,"showAll":true,"showSmart":true,
+        "hideCategorized":true,"limit":1
+    });
+    let query = |q: &serde_json::Value| rpc_ok(addr, "shelf_query", json!({"query":q}));
+    let scope = query(&q);
+    assert_eq!(scope["category"], -2);
+    assert_eq!(scope["libraryCount"], 2);
+    assert_eq!(scope["items"].as_array().expect("summaries").len(), 1);
+    assert_eq!(scope["ids"], json!([second, first]));
+    assert_eq!(scope["items"][0]["title"], "Atlas");
+    assert!(!scope.to_string().contains("Two boats."));
+    assert_eq!(scope["tabs"][0]["count"], 1);
+    assert!(scope["resume"].is_null());
+    let ids = json!({"ids":[first,second]});
+    let page = rpc_ok(addr, "shelf_page", ids.clone());
+    assert_eq!(page[0]["title"], "Lighthouse");
+    assert_eq!(page[1]["id"], second);
+    let groups = rpc_ok(addr, "shelf_selection_categories", ids);
+    assert_eq!(groups[0]["memberCount"], 1);
+    assert_eq!(groups[0]["checked"], false);
+    assert!(rpc_ok(addr, "shelf_random", json!({}))["title"].is_string());
+    q["search"] = json!("rIvEr");
+    assert_eq!(query(&q)["ids"], json!([second, first]));
+    q["limit"] = json!(129);
+    assert!(!rpc_err(addr, "shelf_query", json!({"query":q})).is_empty());
+    assert_eq!(
+        rpc_err(addr, "shelf_page", json!({"ids":[999]})),
+        "shelf.stale"
+    );
+}

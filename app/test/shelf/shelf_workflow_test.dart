@@ -72,7 +72,6 @@ Future<void> mount(
           body: LibraryShelf(
             library: library,
             settings: preferences,
-            books: await library.books(),
             open: (_, _) async {},
             onImport: () {},
             onSources: () {},

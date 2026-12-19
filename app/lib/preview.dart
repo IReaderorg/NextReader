@@ -7,15 +7,18 @@ import 'features/library/domain/library.dart';
 import 'features/library/domain/notebook.dart';
 
 import 'features/library/domain/shelf/shelf_mutations.dart';
+import 'features/library/domain/shelf/shelf_queries.dart';
+import 'features/library/domain/shelf/shelf_view.dart';
 
 part 'preview_notebook.dart';
 part 'preview_shelf.dart';
+part 'preview_shelf_queries.dart';
 
 LinkedLibrary createLibrary() => PreviewLibrary();
 
 /// Only reachable through the browser preview and tests.
 class PreviewLibrary
-    with _PreviewNotebook, _PreviewShelf
+    with _PreviewNotebook, _PreviewShelf, _PreviewShelfQueries
     implements LinkedLibrary {
   PreviewLibrary({bool empty = false}) {
     if (!empty) {
@@ -32,6 +35,16 @@ class PreviewLibrary
       _sample();
     }
   }
+
+  /// Metadata-only shelves for paging and selection tests. Normal imports
+  /// still use the regular fixture constructor with actual chapter contents.
+  PreviewLibrary.fromBooks(Iterable<Book> books) {
+    for (final book in books) {
+      _shelf[book.id] = book;
+      if (book.id > _next) _next = book.id;
+    }
+  }
+
   final _links = <int, LinkedBook>{};
 
   @override
@@ -153,6 +166,7 @@ class PreviewLibrary
     return urls.toSet().length;
   }
 
+  @override
   final _shelf = <int, Book>{};
   @override
   final _text = <int, List<Chapter>>{};

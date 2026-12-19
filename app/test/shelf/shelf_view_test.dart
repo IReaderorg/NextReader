@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/preview.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_selection.dart';
@@ -34,36 +35,29 @@ const books = [
 void main() {
   test(
     'cycle include, exclude, off for filters applied together with book search',
-    () {
+    () async {
       final base = ShelfView();
-      expect(base.select(books).map((b) => b.id), [1, 2, 3]);
-      expect(base.sortBy(ShelfOrder.dateAdded).select(books).map((b) => b.id), [
-        1,
-        2,
-        3,
-      ]);
-      expect(
-        base
-            .sortBy(ShelfOrder.dateAdded)
-            .sortBy(ShelfOrder.dateAdded)
-            .select(books)
-            .map((b) => b.id),
-        [3, 2, 1],
-      );
+      final library = PreviewLibrary.fromBooks(books);
+      Future<List<int>> ids(ShelfView view, {String? search}) async =>
+          (await library.queryShelf(view, search: search)).ids;
+      expect(await ids(base), [1, 2, 3]);
+      final byDate = base.sortBy(ShelfOrder.dateAdded);
+      expect(await ids(byDate), [1, 2, 3]);
+      expect(await ids(byDate.sortBy(ShelfOrder.dateAdded)), [3, 2, 1]);
       final included = base.toggle(ShelfRule.unread);
-      expect(included.select(books).map((b) => b.id), [1, 2]);
+      expect(await ids(included), [1, 2]);
       final downloaded = included.toggle(ShelfRule.downloaded);
-      expect(downloaded.select(books).single.id, 2);
+      expect((await ids(downloaded)).single, 2);
       final local = downloaded.toggle(ShelfRule.downloaded);
-      expect(local.select(books, query: ' reader ').single.id, 1);
+      expect((await ids(local, search: ' reader ')).single, 1);
       expect(local.toggle(ShelfRule.downloaded).filters, included.filters);
-      expect(included.toggle(ShelfRule.unread).select(books).single.id, 3);
-      expect(base.toggle(ShelfRule.inProgress).select(books).single.id, 2);
-      expect(base.toggle(ShelfRule.finished).select(books).single.id, 3);
+      expect((await ids(included.toggle(ShelfRule.unread))).single, 3);
+      expect((await ids(base.toggle(ShelfRule.inProgress))).single, 2);
+      expect((await ids(base.toggle(ShelfRule.finished))).single, 3);
     },
   );
 
-  test('sort direction and filters survive a round trip', () {
+  test('sort direction and filters survive a round trip', () async {
     final view = ShelfView()
         .toggle(ShelfRule.downloaded)
         .toggle(ShelfRule.downloaded)
@@ -72,7 +66,10 @@ void main() {
     final loaded = ShelfView.decode(view.encode());
     expect(loaded.ascending, isFalse);
     expect(loaded.filters, {ShelfRule.downloaded: false});
-    expect(loaded.select(books).map((b) => b.id), [1, 3]);
+    expect((await PreviewLibrary.fromBooks(books).queryShelf(loaded)).ids, [
+      1,
+      3,
+    ]);
     for (final raw in ['', 'x', '[]', '{"version":1,"sort":"injected"}']) {
       expect(ShelfView.decode(raw).order, ShelfOrder.title);
     }
@@ -122,7 +119,7 @@ void main() {
 
   test(
     'started filter and automatic smart categories round-trip and match books',
-    () {
+    () async {
       const sample = [
         Book(
           id: 1,
@@ -154,10 +151,11 @@ void main() {
         ),
       ];
 
+      final library = PreviewLibrary.fromBooks(sample);
       final startedOnly = ShelfView().toggle(ShelfRule.started);
-      expect(startedOnly.select(sample).map((b) => b.id), [3, 2]);
+      expect((await library.queryShelf(startedOnly)).ids, [3, 2]);
       final unstartedOnly = startedOnly.toggle(ShelfRule.started);
-      expect(unstartedOnly.select(sample).map((b) => b.id), [1]);
+      expect((await library.queryShelf(unstartedOnly)).ids, [1]);
 
       final smartView = ShelfView()
           .toggleDisplay(ShelfDisplay.smartCategories)
@@ -168,35 +166,14 @@ void main() {
       // Unknown negative smart category IDs reset safely.
       expect(ShelfView.decode('v1/title/asc/@-99').category, 0);
 
-      expect(
-        sample
-            .where((b) => SmartCategory.inProgress.matches(b))
-            .map((b) => b.id),
-        [2],
-      );
-      expect(
-        sample
-            .where((b) => SmartCategory.downloaded.matches(b))
-            .map((b) => b.id),
-        [1, 3],
-      );
-      expect(
-        sample
-            .where((b) => SmartCategory.favorites.matches(b))
-            .map((b) => b.id),
-        [2],
-      );
-      expect(
-        sample
-            .where(
-              (b) => SmartCategory.uncategorized.matches(
-                b,
-                categorizedIds: const {1, 3},
-              ),
-            )
-            .map((b) => b.id),
-        [2],
-      );
+      Future<List<int>> smart(SmartCategory group) async =>
+          (await library.queryShelf(restored.inCategory(group.id))).ids;
+      expect(await smart(SmartCategory.inProgress), [2]);
+      expect(await smart(SmartCategory.downloaded), [3, 1]);
+      expect(await smart(SmartCategory.favorites), [2]);
+      final category = await library.createCollection('Coast', bookId: 1);
+      await library.assign(category, 3, true);
+      expect(await smart(SmartCategory.uncategorized), [2]);
     },
   );
 }

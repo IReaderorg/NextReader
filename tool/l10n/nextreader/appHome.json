@@ -1,0 +1,159 @@
+{
+  "appHome.title": {
+    "en": "NextReader",
+    "es": "NextReader",
+    "fa": "NextReader",
+    "ar": "NextReader"
+  },
+  "appHome.callback": {
+    "en": "Sign-in verified.",
+    "es": "Inicio de sesión verificado.",
+    "fa": "ورود تأیید شد.",
+    "ar": "تم التحقق من تسجيل الدخول."
+  },
+  "appHome.callbackFailed": {
+    "en": "Could not verify sign-in. Try again.",
+    "es": "No se pudo verificar el inicio de sesión. Inténtalo de nuevo.",
+    "fa": "ورود تأیید نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر التحقق من تسجيل الدخول. حاول مجددًا."
+  },
+  "appHome.updateStopped": {
+    "en": "Update stopped",
+    "es": "Actualización detenida",
+    "fa": "به‌روزرسانی متوقف شد",
+    "ar": "توقف التحديث"
+  },
+  "appHome.stopUpdate": {
+    "en": "Stop update",
+    "es": "Detener actualización",
+    "fa": "توقف به‌روزرسانی",
+    "ar": "إيقاف التحديث"
+  },
+  "appHome.updateFailed": {
+    "en": "Could not check your library for updates.",
+    "es": "No se pudieron buscar actualizaciones en la biblioteca.",
+    "fa": "بررسی کتابخانه برای یافتن به‌روزرسانی‌ها ممکن نشد.",
+    "ar": "تعذّر البحث عن تحديثات للمكتبة."
+  },
+  "appHome.chapters": {
+    "en": {
+      "one": "{0} chapter",
+      "other": "{0} chapters"
+    },
+    "es": {
+      "one": "{0} capítulo",
+      "other": "{0} capítulos"
+    },
+    "fa": {
+      "other": "{0} فصل"
+    },
+    "ar": {
+      "one": "{0} فصل",
+      "two": "{0} فصلان",
+      "few": "{0} فصول",
+      "other": "{0} فصلًا"
+    }
+  },
+  "appHome.imported": {
+    "en": "“{0}” ({1}) is in your library.",
+    "es": "«{0}» ({1}) está en tu biblioteca.",
+    "fa": "«{0}» ({1}) در کتابخانهٔ شماست.",
+    "ar": "أصبح «{0}» ({1}) في مكتبتك."
+  },
+  "appHome.summary": {
+    "en": "Summary",
+    "es": "Resumen",
+    "fa": "خلاصه",
+    "ar": "الملخص"
+  },
+  "appHome.importFailed": {
+    "en": "Couldn’t import this file. Choose a readable EPUB, UTF-8 text file, or a text-based PDF up to 32 MiB.",
+    "es": "No se pudo importar el archivo. Elige un EPUB legible, un archivo de texto UTF-8 o un PDF con texto de hasta 32 MiB.",
+    "fa": "درون‌ریزی فایل ممکن نشد. یک EPUB خوانا، فایل متنی UTF-8 یا PDF متنی با حداکثر اندازهٔ ۳۲ مگابایت انتخاب کنید.",
+    "ar": "تعذّر استيراد الملف. اختر ملف EPUB قابلًا للقراءة، أو ملفًا نصيًا بترميز UTF-8، أو ملف PDF نصيًا بحجم لا يتجاوز 32 ميبيبايت."
+  },
+  "appHome.ctrl": {
+    "en": "Ctrl+{0}",
+    "es": "Ctrl+{0}",
+    "fa": "Ctrl+{0}",
+    "ar": "Ctrl+{0}"
+  },
+  "appHome.navigate": {
+    "en": "Navigate",
+    "es": "Navegar",
+    "fa": "پیمایش",
+    "ar": "التنقل"
+  },
+  "appHome.tools": {
+    "en": "Tools",
+    "es": "Herramientas",
+    "fa": "ابزارها",
+    "ar": "الأدوات"
+  },
+  "appHome.studio": {
+    "en": "Audio Studio",
+    "es": "Estudio de audio",
+    "fa": "استودیوی صدا",
+    "ar": "استوديو الصوت"
+  },
+  "appHome.studioHint": {
+    "en": "Piper, Kokoro / OpenAI, Coqui & Gradio TTS",
+    "es": "Piper, Kokoro / OpenAI, Coqui y Gradio TTS",
+    "fa": "Piper، ‏Kokoro / OpenAI، ‏Coqui و Gradio TTS",
+    "ar": "Piper وKokoro / OpenAI وCoqui وGradio TTS"
+  },
+  "appHome.storage": {
+    "en": "Storage & cleanup",
+    "es": "Almacenamiento y limpieza",
+    "fa": "فضای ذخیره‌سازی و پاک‌سازی",
+    "ar": "التخزين والتنظيف"
+  },
+  "appHome.storageHint": {
+    "en": "Inspect offline chapters and clean read downloads",
+    "es": "Revisa capítulos sin conexión y elimina las descargas leídas",
+    "fa": "بررسی فصل‌های آفلاین و پاک‌سازی بارگیری‌های خوانده‌شده",
+    "ar": "راجع الفصول المحفوظة واحذف التنزيلات المقروءة"
+  },
+  "appHome.translation": {
+    "en": "Text & translation",
+    "es": "Texto y traducción",
+    "fa": "متن و ترجمه",
+    "ar": "النص والترجمة"
+  },
+  "appHome.repositories": {
+    "en": "Repositories",
+    "es": "Repositorios",
+    "fa": "مخزن‌ها",
+    "ar": "المستودعات"
+  },
+  "appHome.shortcuts": {
+    "en": "Keyboard shortcuts",
+    "es": "Atajos de teclado",
+    "fa": "میان‌برهای صفحه‌کلید",
+    "ar": "اختصارات لوحة المفاتيح"
+  },
+  "appHome.gold": {
+    "en": "Switch theme to Warm Gold",
+    "es": "Cambiar al tema Dorado cálido",
+    "fa": "تغییر زمینه به طلایی گرم",
+    "ar": "التبديل إلى المظهر الذهبي الدافئ"
+  },
+  "appHome.ink": {
+    "en": "Switch theme to E-Ink",
+    "es": "Cambiar al tema de tinta electrónica",
+    "fa": "تغییر زمینه به جوهر الکترونیکی",
+    "ar": "التبديل إلى مظهر الحبر الإلكتروني"
+  },
+  "appHome.dark": {
+    "en": "Switch theme to Dark",
+    "es": "Cambiar al tema oscuro",
+    "fa": "تغییر زمینه به تیره",
+    "ar": "التبديل إلى المظهر الداكن"
+  },
+  "appHome.book": {
+    "en": "Book",
+    "es": "Libro",
+    "fa": "کتاب",
+    "ar": "كتاب"
+  }
+}

@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show Intl, NumberFormat;
+import 'package:intl/intl.dart' show Bidi, Intl, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../design/controls.dart';
@@ -11,6 +11,8 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'app_home_strings.dart';
+part 'shelf_strings.dart';
 part 'category_rule_strings.dart';
 part 'backup_notice_strings.dart';
 part 'backup_strings.dart';
@@ -22,6 +24,16 @@ part 'review_strings.dart';
 
 extension LocalizedReader on BuildContext {
   AppStrings get l10n => AppStrings.of(this);
+
+  /// Use the first strong character of a name. Numbers and punctuation
+  /// alone inherit the interface direction.
+  TextDirection labelDirection(String text) {
+    final surrounding = Directionality.of(this);
+    if (surrounding == TextDirection.rtl) {
+      return Bidi.startsWithLtr(text) ? TextDirection.ltr : surrounding;
+    }
+    return Bidi.startsWithRtl(text) ? TextDirection.rtl : surrounding;
+  }
 }
 
 final class AppStrings with _Messages {

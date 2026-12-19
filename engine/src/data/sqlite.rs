@@ -72,7 +72,7 @@ pub(super) fn db_error(error: rusqlite::Error) -> String {
     format!("Could not access the library: {error}")
 }
 
-fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
+pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
     Ok(BookSummary {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -88,7 +88,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
     })
 }
 
-const FIELDS: &str =
+pub(super) const FIELDS: &str =
     "SELECT id,title,author,chapter_count,chapter,progress,cover IS NOT NULL,favorite,last_read,
     (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND was_read=0),
     (SELECT COUNT(*) FROM chapters WHERE book_id=books.id AND available=1) FROM books";

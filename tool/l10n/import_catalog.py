@@ -10,6 +10,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 KEYS = Path(__file__).with_name("catalog.json")
 LOCAL = Path(__file__).with_name("nextreader")
+FALLBACKS = Path(__file__).with_name("local_fallbacks.json")
+COVERAGE = Path(__file__).with_name("fallback_coverage.json")
 OUTPUT = ROOT / "app/assets/l10n"
 DART = ROOT / "app/lib/l10n/catalog.g.dart"
 REVISION = "1773288d520e6e45fbd0f71abe347c12f1f5a4a8"
@@ -187,6 +189,25 @@ def unique(pairs):
     return values
 
 
+def fill_missing(catalogs, fallbacks):
+    """Fill untranslated imported labels, leaving upstream translations authoritative."""
+    if not isinstance(fallbacks, dict):
+        raise ValueError("Expected a map of imported labels")
+    result = {tag: dict(messages) for tag, messages in catalogs.items()}
+    coverage = {}
+    for key, translations in sorted(fallbacks.items()):
+        if "." in key or key not in result["en"] or not isinstance(translations, dict) or not translations:
+            raise ValueError(f"Invalid imported label or fallback for {key}")
+        expected = message_shape(result["en"][key])
+        for tag, value in translations.items():
+            if tag == "en" or tag not in result or message_shape(value) != expected:
+                raise ValueError(f"Invalid fallback for {key} in {tag}")
+            if key not in result[tag]:
+                result[tag][key] = value
+                coverage.setdefault(tag, []).append(key)
+    return result, coverage
+
+
 def merge_local(catalogs, folder=LOCAL):
     # Upstream identifiers cannot contain dots. Rebuild the local namespace
     # from scratch so deleting a translation restores the English fallback.
@@ -260,10 +281,24 @@ def local_only():
         file.stem: json.loads(file.read_text(encoding="utf-8"))
         for file in sorted(OUTPUT.glob("*.json"))
     }
+    # The offline input is a previous bundle. Remove only the labels supplied
+    # by the last merge so edits and removals work without the upstream tree.
+    if COVERAGE.exists():
+        coverage = json.loads(COVERAGE.read_text(encoding="utf-8"), object_pairs_hook=unique)
+        for tag, keys in coverage.items():
+            if tag == "en" or tag not in catalogs or not isinstance(keys, list):
+                raise ValueError(f"Invalid fallback coverage for {tag}")
+            for key in keys:
+                if key not in catalogs["en"] or "." in key:
+                    raise ValueError(f"Invalid fallback coverage for {key} in {tag}")
+                catalogs[tag].pop(key, None)
     return bundle({}, catalogs)
 
 
 def bundle(files, catalogs):
+    fallbacks = json.loads(FALLBACKS.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    catalogs, coverage = fill_missing(catalogs, fallbacks)
+    files[COVERAGE] = json.dumps(coverage, sort_keys=True, indent=2) + "\n"
     catalogs = merge_local(catalogs)
     files[OUTPUT / "NOTICE.txt"] = (
         "NextReader interface translations\n"

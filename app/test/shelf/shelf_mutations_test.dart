@@ -24,11 +24,7 @@ void main() {
   test('mixed categories cycle all, none, mixed and apply only the delta in one write', () async {
     final repo = Writes();
     final selected = {1, 2};
-    final edits = ShelfCategoryEdits(selected, {
-      10: {1},
-      11: {1, 2, 3},
-      12: {3},
-    });
+    final edits = ShelfCategoryEdits(selected, {10: 1, 11: 2, 12: 0});
     selected.clear();
     expect(edits.value(10), isNull);
     expect(edits.value(11), isTrue);

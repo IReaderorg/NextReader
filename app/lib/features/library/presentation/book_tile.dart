@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 
@@ -172,20 +173,17 @@ class BookCaption extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        MetadataLabel(
           title,
           maxLines: 2,
-          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w600,
             color: color,
           ),
         ),
         if (author.trim().isNotEmpty)
-          Text(
+          MetadataLabel(
             author,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: color.withValues(alpha: .84),
             ),

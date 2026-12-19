@@ -35,7 +35,7 @@ class ShelfTile extends StatelessWidget {
     final showShortcut =
         !selecting && !selected && options.show(ShelfDisplay.shortcut);
     final shortcut = IconButton(
-      tooltip: 'Open last chapter',
+      tooltip: context.l10n.shelfOpenLast,
       onPressed: resume,
       icon: DecoratedBox(
         decoration: BoxDecoration(
@@ -98,7 +98,7 @@ class _BookBadges extends StatelessWidget {
     final strings = context.l10n;
     Widget badge(String label, int value, Color fill, Color foreground) =>
         Semantics(
-          label: '$label ${strings.formatNumber(value)}',
+          label: strings.shelfBadge(label, value),
           excludeSemantics: true,
           child: Container(
             decoration: BoxDecoration(
@@ -108,7 +108,7 @@ class _BookBadges extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             child: Text(
               inline
-                  ? '$label ${strings.formatNumber(value)}'
+                  ? strings.shelfBadge(label, value)
                   : strings.formatNumber(value),
               style: theme.textTheme.labelSmall?.copyWith(
                 fontWeight: FontWeight.bold,

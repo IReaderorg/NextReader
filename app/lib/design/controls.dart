@@ -24,6 +24,28 @@ Future<void> copyText(
   }
 }
 
+/// Display a book, author or category name without changing the supplied
+/// text. Its reading direction is independent of the surrounding layout.
+class MetadataLabel extends StatelessWidget {
+  const MetadataLabel(this.text, {super.key, this.maxLines = 1, this.style});
+
+  final String text;
+  final int maxLines;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: style,
+    textDirection: context.labelDirection(text),
+    textAlign: Directionality.of(context) == TextDirection.rtl
+        ? TextAlign.right
+        : TextAlign.left,
+    maxLines: maxLines,
+    overflow: TextOverflow.ellipsis,
+  );
+}
+
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 32});
   final double size;

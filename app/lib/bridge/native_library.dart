@@ -5,6 +5,8 @@ import '../features/downloads/domain/source_covers.dart';
 import '../features/library/domain/chapter_health.dart';
 import '../features/library/domain/library.dart';
 import '../features/library/domain/shelf/shelf_mutations.dart';
+import '../features/library/domain/shelf/shelf_queries.dart';
+import '../features/library/domain/shelf/shelf_view.dart';
 import '../features/storage/domain/destination.dart';
 import '../features/sources/domain/source.dart';
 import 'api_client.dart' as api;

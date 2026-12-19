@@ -4,6 +4,15 @@ import gen_http_models as models
 
 
 class EnumTest(unittest.TestCase):
+    def test_nullable_nested_values_can_round_trip(self):
+        output = models.emit_class(
+            "Shelf", [("Book?", "resume"), ("List<Book>?", "items")], {}
+        )
+        self.assertIn("json['resume'] == null ? null : Book.fromJson", output)
+        self.assertIn("'resume': resume?.toJson()", output)
+        self.assertIn("'items': items?.map((e) => e.toJson()).toList()", output)
+        self.assertEqual(models.to_json_expr("Uint32List?", "ids", {}), "ids?.toList()")
+
     def test_named_variants_use_serde_camel_case_names(self):
         source = """enum HealthReason {
   errorPage,

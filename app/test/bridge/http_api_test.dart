@@ -813,6 +813,94 @@ void main() {
       );
     },
   );
+
+  test(
+    'shelf query scopes pages and mixed membership use the server database',
+    () async {
+      const db = 'ignored';
+      const query = wire.ShelfQuery(
+        order: wire.ShelfOrder.title,
+        ascending: true,
+        filters: [
+          wire.ShelfConstraint(
+            filter: wire.ShelfFilter.inProgress,
+            include: false,
+          ),
+        ],
+        category: -2,
+        search: null,
+        showAll: true,
+        showSmart: true,
+        hideCategorized: true,
+        limit: 1,
+      );
+      final book = {
+        'id': 9,
+        'title': 'Atlas',
+        'author': 'River',
+        'chapterCount': 1,
+        'unread': 1,
+        'downloaded': 1,
+        'chapter': 0,
+        'progress': 0,
+        'hasCover': false,
+        'favorite': false,
+        'lastRead': 0,
+      };
+      final second = {...book, 'id': 7, 'title': 'Pier', 'lastRead': 124};
+      api.configureHttpApi(
+        _client((call) {
+          switch (call.method) {
+            case 'shelf_query':
+              expect(call.params, {'query': query.toJson()});
+              expect((call.params['query'] as Map)['filters'], [
+                {'filter': 'inProgress', 'include': false},
+              ]);
+              return {
+                'ids': [9, 7],
+                'items': [book],
+                'category': -2,
+                'libraryCount': 12,
+                'resume': second,
+                'tabs': [
+                  {'id': -2, 'name': '', 'count': 2},
+                ],
+              };
+            case 'shelf_page':
+              expect(call.params, {
+                'ids': [7, 9],
+              });
+              return [second, book];
+            case 'shelf_random':
+              expect(call.params, isEmpty);
+              return null;
+            case 'shelf_selection_categories':
+              expect(call.params, {
+                'ids': [9, 7],
+              });
+              return [
+                {'id': 4, 'name': 'Sea', 'memberCount': 1, 'checked': false},
+              ];
+          }
+          throw StateError('Unexpected shelf request');
+        }),
+      );
+      final scope = await api.shelfQuery(db: db, query: query);
+      expect(scope.ids, [9, 7]);
+      expect(scope.items.single.id, 9);
+      expect(scope.resume?.id, 7);
+      expect(scope.tabs.single.id, -2);
+      expect(scope.libraryCount, 12);
+      final page = await api.shelfPage(db: db, ids: [7, 9]);
+      expect(page.map((b) => b.id), [7, 9]);
+      expect(await api.shelfRandom(db: db), isNull);
+      final categories = await api.shelfSelectionCategories(
+        db: db,
+        ids: scope.ids,
+      );
+      expect(categories.single.memberCount, 1);
+    },
+  );
 }
 
 final class SocketFailure implements Exception {

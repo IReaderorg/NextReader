@@ -7,6 +7,7 @@ pub mod migration;
 pub mod quotes;
 pub mod reviews;
 pub mod shelf;
+pub mod shelf_query;
 pub mod statistics;
 pub mod translations;
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -24,7 +25,7 @@ pub struct Manuscript {
     pub cover: Option<Vec<u8>>,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BookSummary {
     pub id: u32,

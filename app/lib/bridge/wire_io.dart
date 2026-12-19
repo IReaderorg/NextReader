@@ -9,5 +9,6 @@ export 'generated/domain/quotes.dart';
 export 'generated/domain/statistics.dart';
 export 'generated/domain/translations.dart';
 export 'generated/domain/reviews.dart';
+export 'generated/domain/shelf_query.dart';
 export 'generated/data/restore.dart';
 export 'generated/data/wasm_sources.dart';

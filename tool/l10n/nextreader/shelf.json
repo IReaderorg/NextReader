@@ -1,0 +1,212 @@
+{
+  "shelf.refreshBookFailed": {
+    "en": "Could not refresh this book.",
+    "es": "No se pudo actualizar este libro.",
+    "fa": "به‌روزرسانی این کتاب انجام نشد.",
+    "ar": "تعذّر تحديث هذا الكتاب."
+  },
+  "shelf.undoExpired": {
+    "en": "The chapters changed. Undo is no longer available.",
+    "es": "Los capítulos han cambiado. Ya no se puede deshacer.",
+    "fa": "فصل‌ها تغییر کرده‌اند و دیگر نمی‌توان تغییر را برگرداند.",
+    "ar": "تغيّرت الفصول. لم يعد التراجع متاحًا."
+  },
+  "shelf.undoFailed": {
+    "en": "Could not restore the previous read status.",
+    "es": "No se pudo restaurar el estado de lectura anterior.",
+    "fa": "بازیابی وضعیت قبلی مطالعه ممکن نشد.",
+    "ar": "تعذّرت استعادة حالة القراءة السابقة."
+  },
+  "shelf.markedRead": {
+    "en": "Marked as read",
+    "es": "Marcado como leído",
+    "fa": "به‌عنوان خوانده‌شده علامت خورد",
+    "ar": "تم وضع علامة مقروء"
+  },
+  "shelf.markedUnread": {
+    "en": "Marked as unread",
+    "es": "Marcado como no leído",
+    "fa": "به‌عنوان خوانده‌نشده علامت خورد",
+    "ar": "تم وضع علامة غير مقروء"
+  },
+  "shelf.updateFailed": {
+    "en": "Could not update the selected books. Try again.",
+    "es": "No se pudieron actualizar los libros seleccionados. Inténtalo de nuevo.",
+    "fa": "به‌روزرسانی کتاب‌های انتخابی انجام نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر تحديث الكتب المحددة. حاول مرة أخرى."
+  },
+  "shelf.stopped": {
+    "en": "Stopped",
+    "es": "Detenido",
+    "fa": "متوقف شد",
+    "ar": "توقّف"
+  },
+  "shelf.newChapters": {
+    "en": {
+      "one": "{0} new chapter",
+      "other": "{0} new chapters"
+    },
+    "es": {
+      "one": "{0} capítulo nuevo",
+      "other": "{0} capítulos nuevos"
+    },
+    "fa": {
+      "other": "{0} فصل جدید"
+    },
+    "ar": {
+      "other": "عدد الفصول الجديدة {0}"
+    }
+  },
+  "shelf.noMissing": {
+    "en": "No missing chapters to download.",
+    "es": "No quedan capítulos por descargar.",
+    "fa": "فصلی برای دانلود باقی نمانده است.",
+    "ar": "لا توجد فصول ناقصة لتنزيلها."
+  },
+  "shelf.transferFailures": {
+    "en": {
+      "one": "{0} book could not be updated.",
+      "other": "{0} books could not be updated."
+    },
+    "es": {
+      "one": "No se pudo actualizar {0} libro.",
+      "other": "No se pudieron actualizar {0} libros."
+    },
+    "fa": {
+      "other": "به‌روزرسانی {0} کتاب انجام نشد."
+    },
+    "ar": {
+      "other": "عدد الكتب التي تعذّر تحديثها هو {0}."
+    }
+  },
+  "shelf.createFirst": {
+    "en": "Create a category first.",
+    "es": "Primero crea una categoría.",
+    "fa": "ابتدا یک دسته بسازید.",
+    "ar": "أنشئ فئة أولًا."
+  },
+  "shelf.categoryUpdateFailed": {
+    "en": "Could not check the selected category for updates.",
+    "es": "No se pudo comprobar si hay actualizaciones en la categoría seleccionada.",
+    "fa": "بررسی به‌روزرسانی‌های دستهٔ انتخابی ممکن نشد.",
+    "ar": "تعذّر البحث عن تحديثات في الفئة المحددة."
+  },
+  "shelf.search": {
+    "en": "Search library",
+    "es": "Buscar en la biblioteca",
+    "fa": "جست‌وجو در کتابخانه",
+    "ar": "البحث في المكتبة"
+  },
+  "shelf.unavailable": {
+    "en": "Library unavailable",
+    "es": "Biblioteca no disponible",
+    "fa": "کتابخانه در دسترس نیست",
+    "ar": "المكتبة غير متاحة"
+  },
+  "shelf.loadFailed": {
+    "en": "Could not load your library. Try again.",
+    "es": "No se pudo cargar la biblioteca. Inténtalo de nuevo.",
+    "fa": "کتابخانه بارگذاری نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر تحميل المكتبة. حاول مرة أخرى."
+  },
+  "shelf.empty": {
+    "en": "Your library is empty",
+    "es": "Tu biblioteca está vacía",
+    "fa": "کتابخانهٔ شما خالی است",
+    "ar": "مكتبتك فارغة"
+  },
+  "shelf.categoryEmpty": {
+    "en": "This category is empty",
+    "es": "Esta categoría está vacía",
+    "fa": "این دسته خالی است",
+    "ar": "هذه الفئة فارغة"
+  },
+  "shelf.filterHint": {
+    "en": "Try another search or change your filters.",
+    "es": "Prueba otra búsqueda o cambia los filtros.",
+    "fa": "عبارت دیگری جست‌وجو کنید یا فیلترها را تغییر دهید.",
+    "ar": "جرّب بحثًا آخر أو غيّر عوامل التصفية."
+  },
+  "shelf.browseHint": {
+    "en": "Browse sources to find a book, or import an EPUB or PDF from your device.",
+    "es": "Explora las fuentes para buscar un libro o importa un archivo EPUB o PDF desde tu dispositivo.",
+    "fa": "کتابی از منابع پیدا کنید یا یک فایل EPUB یا PDF از دستگاهتان وارد کنید.",
+    "ar": "تصفّح المصادر للعثور على كتاب، أو استورد ملف EPUB أو PDF من جهازك."
+  },
+  "shelf.closeSearch": {
+    "en": "Close search",
+    "es": "Cerrar búsqueda",
+    "fa": "بستن جست‌وجو",
+    "ar": "إغلاق البحث"
+  },
+  "shelf.browseSources": {
+    "en": "Browse sources",
+    "es": "Explorar fuentes",
+    "fa": "مرور منابع",
+    "ar": "تصفّح المصادر"
+  },
+  "shelf.bookMissing": {
+    "en": "Book #{0} was not found in your library.",
+    "es": "No se encontró el libro n.º {0} en la biblioteca.",
+    "fa": "کتاب شمارهٔ {0} در کتابخانه پیدا نشد.",
+    "ar": "لم يُعثر على الكتاب رقم {0} في مكتبتك."
+  },
+  "shelf.saveFailed": {
+    "en": "Could not save your library settings. Try again.",
+    "es": "No se pudieron guardar los ajustes de la biblioteca. Inténtalo de nuevo.",
+    "fa": "تنظیمات کتابخانه ذخیره نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ إعدادات المكتبة. حاول مرة أخرى."
+  },
+  "shelf.finished": {
+    "en": "Finished reading",
+    "es": "Lectura finalizada",
+    "fa": "خواندن تمام شده",
+    "ar": "اكتملت القراءة"
+  },
+  "shelf.started": {
+    "en": "Started reading",
+    "es": "Lectura iniciada",
+    "fa": "خواندن شروع شده",
+    "ar": "بدأت القراءة"
+  },
+  "shelf.automatic": {
+    "en": "Show automatic categories",
+    "es": "Mostrar categorías automáticas",
+    "fa": "نمایش دسته‌های خودکار",
+    "ar": "عرض الفئات التلقائية"
+  },
+  "shelf.openLast": {
+    "en": "Open last chapter",
+    "es": "Abrir el último capítulo",
+    "fa": "باز کردن آخرین فصل",
+    "ar": "فتح الفصل الأخير"
+  },
+  "shelf.badge": {
+    "en": "{0} {1}",
+    "es": "{0} {1}",
+    "fa": "{0} {1}",
+    "ar": "{0} {1}"
+  },
+  "shelf.unfile": {
+    "en": "Remove from favorites and categories?",
+    "es": "¿Quitar de favoritos y categorías?",
+    "fa": "از علاقه‌مندی‌ها و دسته‌ها حذف شود؟",
+    "ar": "هل تريد الإزالة من المفضلة والفئات؟"
+  },
+  "shelf.unfileDetails": {
+    "en": {
+      "one": "{0} book selected.\n\nYour book, downloaded chapters, notes and reading history will stay in your library.",
+      "other": "{0} books selected.\n\nYour books, downloaded chapters, notes and reading history will stay in your library."
+    },
+    "es": {
+      "one": "{0} libro seleccionado.\n\nEl libro, los capítulos descargados, las notas y el historial de lectura se conservarán en tu biblioteca.",
+      "other": "{0} libros seleccionados.\n\nLos libros, los capítulos descargados, las notas y el historial de lectura se conservarán en tu biblioteca."
+    },
+    "fa": {
+      "other": "{0} کتاب انتخاب شده است.\n\nکتاب‌ها، فصل‌های دانلودشده، یادداشت‌ها و تاریخچهٔ مطالعه در کتابخانه می‌مانند."
+    },
+    "ar": {
+      "other": "عدد الكتب المحددة {0}.\n\nستبقى الكتب والفصول المنزّلة والملاحظات وسجل القراءة في مكتبتك."
+    }
+  }
+}

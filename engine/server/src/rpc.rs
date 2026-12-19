@@ -571,6 +571,25 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::clear_reading_statistics(db())?)
         }
+        "shelf_query" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::shelf_query(db(), typed(params, "query")?)?)
+        }
+        "shelf_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::shelf_page(db(), u32_list(params, "ids")?)?)
+        }
+        "shelf_random" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::shelf_random(db())?)
+        }
+        "shelf_selection_categories" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::shelf_selection_categories(
+                db(),
+                u32_list(params, "ids")?,
+            )?)
+        }
         "mark_shelf_read" => {
             let _guard = lock(&state.db_lock);
             encode(api::mark_shelf_read(

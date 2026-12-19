@@ -712,3 +712,23 @@ pub fn category_rule_delete(db: String, id: String, updated_at_ms: i64) -> Resul
 pub fn apply_category_rules(db: String) -> Result<RuleApplication, String> {
     category_rules::apply(&db)
 }
+
+use crate::data::shelf_query;
+use crate::domain::category_rules::CategoryEntry;
+use crate::domain::shelf_query::{ShelfQuery, ShelfSnapshot};
+
+pub fn shelf_query(db: String, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
+    shelf_query::query(&db, query)
+}
+
+pub fn shelf_page(db: String, ids: Vec<u32>) -> Result<Vec<BookSummary>, String> {
+    shelf_query::page(&db, ids)
+}
+
+pub fn shelf_random(db: String) -> Result<Option<BookSummary>, String> {
+    shelf_query::random(&db)
+}
+
+pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<CategoryEntry>, String> {
+    shelf_query::selection_categories(&db, ids)
+}

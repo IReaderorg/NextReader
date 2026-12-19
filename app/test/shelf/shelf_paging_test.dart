@@ -1,0 +1,284 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/navigation.dart';
+import 'package:nextreader/features/platform/platform_services.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
+import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
+import 'package:nextreader/features/library/presentation/book_viewport.dart';
+import 'package:nextreader/features/library/presentation/shelf_tile.dart';
+import 'package:nextreader/features/library/presentation/shelf_pages.dart';
+import 'package:nextreader/app.dart';
+import 'package:nextreader/app_services.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/preview.dart';
+
+import '../support/category_rules_fixture.dart';
+
+class _ObservedShelf extends PreviewLibrary {
+  _ObservedShelf();
+  _ObservedShelf.large() : super.fromBooks(_books());
+  int fullReads = 0;
+  int queries = 0;
+  int staleReads = 0;
+  int? rejectCategory;
+  List<List<int>> pages = [];
+  final waiting = Completer<ShelfSnapshot>();
+  List<int>? selected;
+  @override
+  Future<ShelfSnapshot> queryShelf(
+    ShelfView view, {
+    String? search,
+    int limit = 64,
+  }) {
+    queries++;
+    if (view.category == rejectCategory) {
+      rejectCategory = null;
+      throw StateError('internal');
+    }
+    if (search == 'old') return waiting.future;
+    return super.queryShelf(view, search: search, limit: limit);
+  }
+
+  @override
+  Future<List<Book>> shelfPage(List<int> ids) {
+    pages.add(ids);
+    if (staleReads > 0) {
+      staleReads--;
+      throw const StaleShelf();
+    }
+    return super.shelfPage(ids);
+  }
+
+  @override
+  Future<String?> markShelfRead(List<int> ids, bool read) async {
+    selected = ids;
+    return null;
+  }
+
+  @override
+  Future<List<Book>> books() {
+    fullReads++;
+    return super.books();
+  }
+}
+
+List<Book> _books() => List.generate(
+  10000,
+  (i) => Book(
+    id: i + 1,
+    title: 'Book ${i.toString().padLeft(5, '0')}',
+    author: 'Tester',
+    count: 1,
+  ),
+);
+
+void main() {
+  testWidgets('launching Library does not load all book summaries', (
+    tester,
+  ) async {
+    final library = _ObservedShelf();
+    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpAndSettle();
+    expect(find.text('An Atlas of Rain'), findsOneWidget);
+    expect(library.fullReads, 0);
+  });
+  testWidgets('a newly chosen category can retry before its tab exists', (
+    tester,
+  ) async {
+    final library = _ObservedShelf();
+    final services = AppServices.create(
+      categoryRules: CategoryRulesFixture(library),
+    );
+    addTearDown(services.dispose);
+    await tester.pumpWidget(NextReader(library: library, services: services));
+    await tester.pumpAndSettle();
+    library.rejectCategory = await library.createCollection(
+      'Weekend',
+      bookId: 1,
+    );
+    await tester.tap(find.byTooltip('Categories').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Weekend'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('internal'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('An Atlas of Rain'), findsOneWidget);
+    expect(find.text('Wild Orchard'), findsNothing);
+    expect(library.queries, 3);
+  });
+
+  testWidgets('a keyboard tab change ends selection and restores navigation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(NextReader(library: _ObservedShelf()));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('An Atlas of Rain'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderNavigation), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ReaderNavigation>(find.byType(ReaderNavigation)).selected,
+      ReaderTab.updates,
+    );
+  });
+
+  testWidgets('out-of-range book links cannot wrap to a different native id', (
+    tester,
+  ) async {
+    final library = _ObservedShelf();
+    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(ReaderNavigation)).l10n;
+    deepLinkChannel.dispatchRaw('nextreader://book/4294967297');
+    await tester.pumpAndSettle();
+    expect(library.pages, isEmpty);
+    expect(find.text(s.shelfBookMissing(4294967297)), findsOneWidget);
+  });
+
+  testWidgets('editing membership issues a single fresh shelf query', (
+    tester,
+  ) async {
+    final library = _ObservedShelf();
+    await library.createCollection('Weekend');
+    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('An Atlas of Rain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Change category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Weekend'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(library.queries, 2);
+    expect(find.byType(ReaderNavigation), findsOneWidget);
+  });
+  testWidgets(
+    'bulk selection spans unmounted pages without reading all summaries',
+    (tester) async {
+      final library = _ObservedShelf.large();
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+      expect(library.fullReads, 0);
+      expect(library.pages, isEmpty);
+      await tester.longPress(find.text('Book 00000'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select All'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Mark as read'));
+      await tester.pumpAndSettle();
+      expect(library.selected, List.generate(10000, (i) => i + 1));
+      expect(library.queries, 2);
+      expect(library.fullReads, 0);
+      expect(library.pages, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'each search starts at the top and closing restores the shelf offset',
+    (tester) async {
+      final library = _ObservedShelf.large();
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+      ScrollPosition position() => tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(BookViewport),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      position().jumpTo(1600);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search library'));
+      await tester.pumpAndSettle();
+      expect(position().pixels, 0);
+      position().jumpTo(2300);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Book 01');
+      await tester.pumpAndSettle();
+      expect(position().pixels, 0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(position().pixels, closeTo(1600, 1));
+    },
+  );
+
+  testWidgets('delayed global searches cannot replace a later result', (
+    tester,
+  ) async {
+    final library = _ObservedShelf();
+    await tester.pumpWidget(NextReader(library: library));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search library'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'old');
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.enterText(find.byType(TextField), 'Orchard');
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle();
+    expect(find.text('Wild Orchard'), findsOneWidget);
+    library.waiting.complete(await library.queryShelf(ShelfView()));
+    await tester.pumpAndSettle();
+    expect(find.text('An Atlas of Rain'), findsNothing);
+    expect(find.text('Wild Orchard'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a stale page reloads the snapshot and does not paint an old item',
+    (tester) async {
+      final library = _ObservedShelf.large()..staleReads = 1;
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+      final scrollable = find.descendant(
+        of: find.byType(BookViewport),
+        matching: find.byType(Scrollable),
+      );
+      final state = tester.state<ScrollableState>(scrollable.first);
+      state.position.jumpTo(5200);
+      await tester.pumpAndSettle();
+      expect(library.pages, isNotEmpty);
+      expect(library.queries, 2);
+      expect(library.pages.every((page) => page.length <= 64), isTrue);
+      expect(find.byType(ShelfTile), findsWidgets);
+      expect(library.fullReads, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('a fling keeps only a bounded number of pending pages', () async {
+    final library = _ObservedShelf.large();
+    final result = await library.queryShelf(ShelfView());
+    final requests = <Completer<List<Book>>>[];
+    final window = ShelfPages(
+      result,
+      load: (ids) {
+        requests.add(Completer<List<Book>>());
+        return requests.last.future;
+      },
+      changed: () {},
+      failed: (_) => fail('unexpected callback'),
+    );
+    for (var i = 64; i < 10000; i += 64) {
+      window.at(i);
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(requests.length, inInclusiveRange(1, 2));
+    window.dispose();
+    for (final page in requests) {
+      page.complete([]);
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(requests.length, lessThanOrEqualTo(2));
+  });
+}
