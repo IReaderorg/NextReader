@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/community/community_services.dart';
 import 'package:nextreader/features/community/data/supabase_community_repository.dart';
 import 'package:nextreader/features/community/presentation/community_hub_page.dart';
@@ -440,4 +441,177 @@ supabase.analytics.key=analytics-key-000
       expect(find.textContaining('Linnea'), findsNothing);
     },
   );
+
+  test('Supabase reviews, glossaries, achievements, and AppServices DI cache invalidation work end-to-end', () async {
+    final configStore = SharedPreferencesSyncConfigStore();
+    await configStore.save(
+      const SyncConfig(
+        supabaseUrl: 'https://auth.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        bookReviewsUrl: 'https://bookrev.supabase.co',
+        bookReviewsKey: 'anon-bookrev',
+        chapterReviewsUrl: 'https://chaprev.supabase.co',
+        chapterReviewsKey: 'anon-chaprev',
+      ),
+    );
+
+    final client = MockClient((req) async {
+      if (req.url.path == '/auth/v1/token') {
+        return http.Response(
+          jsonEncode({
+            'access_token': 'jwt-1',
+            'refresh_token': 'ref-1',
+            'expires_in': 3600,
+            'user': {'id': 'uid-1', 'email': 'u@example.org'},
+          }),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/users') {
+        return http.Response(
+          jsonEncode([
+            {'id': 'uid-1', 'email': 'u@example.org', 'username': 'reader1'},
+          ]),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/book_reviews') {
+        expect(req.url.host, 'bookrev.supabase.co');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'rev-1',
+              'user_id': 'uid-1',
+              'book_title': 'dune',
+              'rating': 5,
+              'review_text': 'Masterpiece',
+              'users': {'username': 'reader1'},
+            },
+          ]),
+          req.method == 'POST' ? 201 : 200,
+        );
+      }
+      if (req.url.path == '/rest/v1/chapter_reviews') {
+        expect(req.url.host, 'chaprev.supabase.co');
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'crev-1',
+              'user_id': 'uid-1',
+              'book_title': 'dune',
+              'chapter_name': 'Chapter 1',
+              'rating': 4,
+              'review_text': 'Strong opener',
+            },
+          ]),
+          req.method == 'POST' ? 201 : 200,
+        );
+      }
+      if (req.url.path == '/rest/v1/glossary_entries') {
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'gl-1',
+              'book_key': 'global',
+              'book_title': 'Global',
+              'source_term': 'Dao',
+              'target_term': 'The Way',
+              'term_type': 'custom',
+            },
+          ]),
+          req.method == 'POST' ? 201 : 200,
+        );
+      }
+      if (req.url.path == '/rest/v1/achievement_definitions') {
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'first_100',
+              'name': 'Centurion',
+              'description': 'Read 100 chapters',
+              'tier': 'SILVER',
+              'threshold': 100,
+              'reward_xp': 250,
+            },
+          ]),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/user_achievements') {
+        return http.Response(
+          jsonEncode([
+            {
+              'achievement_id': 'first_100',
+              'progress': 64,
+              'is_completed': false,
+            },
+          ]),
+          200,
+        );
+      }
+      if (req.url.path == '/rest/v1/rpc/evaluate_achievements') {
+        return http.Response(
+          jsonEncode([
+            {
+              'achievement_id': 'first_100',
+              'name': 'Centurion',
+              'tier': 'SILVER',
+              'reward_xp': 250,
+              'reward_stones': 50,
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('[]', 200);
+    });
+
+    final repo = SupabaseCommunityRepository(
+      syncConfigStore: configStore,
+      client: client,
+    );
+    final services = AppServices.create(
+      syncConfig: configStore,
+      community: repo,
+    );
+
+    await services.community.signIn(
+      email: 'u@example.org',
+      password: 'password123',
+    );
+
+    final createdRev = await services.community.submitBookReview(
+      bookTitle: 'Dune',
+      rating: 5,
+      reviewText: 'Masterpiece',
+    );
+    expect(createdRev.rating, 5);
+    final fetchedRevs = await services.community.fetchBookReviews('Dune');
+    expect(fetchedRevs.single.username, 'reader1');
+
+    final chapRev = await services.community.submitChapterReview(
+      bookTitle: 'Dune',
+      chapterName: 'Chapter 1',
+      rating: 4,
+      reviewText: 'Strong opener',
+    );
+    expect(chapRev.chapterName, 'Chapter 1');
+
+    await services.community.syncGlossaryEntry(
+      bookKey: 'global',
+      bookTitle: 'Global',
+      sourceTerm: 'Dao',
+      targetTerm: 'The Way',
+    );
+    final glossaries = await services.community.fetchMyGlossaries();
+    expect(glossaries.single.targetTerm, 'The Way');
+
+    final achvs = await services.community.fetchAchievements();
+    expect(achvs.single.progress, 64);
+    final unlocked = await services.community.evaluateAchievements();
+    expect(unlocked.single.name, 'Centurion');
+
+    services.invalidateSupabaseCaches();
+    services.dispose();
+  });
 }

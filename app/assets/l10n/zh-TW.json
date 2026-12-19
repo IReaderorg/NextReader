@@ -460,5 +460,20 @@
   "lessBrightness": "降低亮度",
   "moreBrightness": "增加亮度",
   "bilingualMode": "雙語模式",
-  "useTranslatedTextForText": "如果可以，對文字轉語音使用翻譯後的文字"
+  "useTranslatedTextForText": "如果可以，對文字轉語音使用翻譯後的文字",
+  "achievements": "成就",
+  "badgeStore": "徽章商店",
+  "badges": "徽章",
+  "characterArtGallery": "角色藝術畫廊",
+  "cloudBackup": "雲端備份",
+  "community": "社群",
+  "communityReviews": "社群評論",
+  "developerPortal": "開發者入口",
+  "featureStore": "功能商店",
+  "leaderboard": "排行榜",
+  "profile": "個人資料",
+  "signIn": "登入",
+  "signOut": "登出",
+  "supabaseConfiguration": "Supabase 配置",
+  "syncNow": "立即同步"
 }

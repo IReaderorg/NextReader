@@ -374,6 +374,37 @@ final class CloudSyncState {
   );
 }
 
+/// Pure-Dart payload matching IReader's `public.synced_books` Supabase schema.
+final class SyncedBookPayload {
+  const SyncedBookPayload({
+    required this.bookId,
+    required this.sourceId,
+    required this.title,
+    required this.bookUrl,
+    this.lastRead = 0,
+    this.coverUrl = '',
+    this.sourceName = '',
+    this.author = '',
+    this.description = '',
+    this.genres = '',
+    this.status = 0,
+    this.favorite = true,
+  });
+
+  final String bookId;
+  final int sourceId;
+  final String title;
+  final String bookUrl;
+  final int lastRead;
+  final String coverUrl;
+  final String sourceName;
+  final String author;
+  final String description;
+  final String genres;
+  final int status;
+  final bool favorite;
+}
+
 abstract interface class CloudSyncStore {
   Future<CloudSyncState> load();
   Future<CloudSyncState> enqueue(SyncQueueItem item);
@@ -382,6 +413,12 @@ abstract interface class CloudSyncStore {
   Future<CloudSyncState> runSupabaseSync({
     required String supabaseUrl,
     required String supabaseAnonKey,
+  });
+  Future<CloudSyncState> syncLibraryToSupabase({
+    required String supabaseUrl,
+    required String supabaseAnonKey,
+    required List<SyncedBookPayload> books,
+    String? manifestJson,
   });
   Future<CloudSyncState> registerDevice({
     required String name,

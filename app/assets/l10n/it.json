@@ -460,5 +460,20 @@
   "lessBrightness": "Meno luminosità",
   "moreBrightness": "Più luminosità",
   "bilingualMode": "Modalità bilingue",
-  "useTranslatedTextForText": "Usa il testo tradotto per la sintesi vocale quando disponibile"
+  "useTranslatedTextForText": "Usa il testo tradotto per la sintesi vocale quando disponibile",
+  "achievements": "Obiettivi",
+  "badgeStore": "Negozio badge",
+  "badges": "Badge",
+  "characterArtGallery": "Galleria Arte Personaggio",
+  "cloudBackup": "Backup su cloud",
+  "community": "Community",
+  "communityReviews": "Recensioni della community",
+  "developerPortal": "Portale sviluppatori",
+  "featureStore": "Negozio Funzionalità",
+  "leaderboard": "Classifica",
+  "profile": "Profilo",
+  "signIn": "Accedi",
+  "signOut": "Esci",
+  "supabaseConfiguration": "Configurazione Supabase",
+  "syncNow": "Sincronizza ora"
 }

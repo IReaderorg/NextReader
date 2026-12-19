@@ -460,5 +460,20 @@
   "lessBrightness": "سطوع أقل",
   "moreBrightness": "سطوع أكثر",
   "bilingualMode": "وضع ثنائي اللغة",
-  "useTranslatedTextForText": "استخدام النص المترجم لتحويل النص إلى كلام عند توفره"
+  "useTranslatedTextForText": "استخدام النص المترجم لتحويل النص إلى كلام عند توفره",
+  "achievements": "الإنجازات",
+  "badgeStore": "متجر الشارات",
+  "badges": "شارات",
+  "characterArtGallery": "معرض رسوم الشخصيات",
+  "cloudBackup": "نسخ احتياطي سحابي",
+  "community": "المجتمع",
+  "communityReviews": "مراجعات المجتمع",
+  "developerPortal": "بوابة المطورين",
+  "featureStore": "متجر الميزات",
+  "leaderboard": "لوحة المتصدرين",
+  "profile": "الملف الشخصي",
+  "signIn": "تسجيل الدخول",
+  "signOut": "تسجيل الخروج",
+  "supabaseConfiguration": "تكوين Supabase",
+  "syncNow": "مزامنة الآن"
 }

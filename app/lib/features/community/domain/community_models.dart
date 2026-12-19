@@ -913,6 +913,211 @@ final class DiscordLiveStatus {
   final String inviteUrl;
 }
 
+final class RemoteBookReviewItem {
+  const RemoteBookReviewItem({
+    required this.id,
+    required this.userId,
+    required this.bookTitle,
+    required this.rating,
+    required this.reviewText,
+    this.username = '',
+    this.helpfulCount = 0,
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String userId;
+  final String bookTitle;
+  final int rating;
+  final String reviewText;
+  final String username;
+  final int helpfulCount;
+  final String createdAt;
+
+  static RemoteBookReviewItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final title = _str(raw['book_title']);
+    final text = _str(raw['review_text']);
+    final rating = _int(raw['rating'], 0);
+    if (title.isEmpty || text.isEmpty || rating < 1 || rating > 5) return null;
+    final users = raw['users'];
+    final uname = users is Map
+        ? _str(users['username'])
+        : _str(raw['username']);
+    return RemoteBookReviewItem(
+      id: _str(raw['id'], '${raw['user_id'] ?? ''}-$title'),
+      userId: _str(raw['user_id']),
+      bookTitle: title,
+      rating: rating,
+      reviewText: text,
+      username: uname,
+      helpfulCount: _int(raw['helpful_count'], 0),
+      createdAt: _str(raw['created_at']),
+    );
+  }
+}
+
+final class RemoteChapterReviewItem {
+  const RemoteChapterReviewItem({
+    required this.id,
+    required this.userId,
+    required this.bookTitle,
+    required this.chapterName,
+    required this.rating,
+    required this.reviewText,
+    this.username = '',
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String userId;
+  final String bookTitle;
+  final String chapterName;
+  final int rating;
+  final String reviewText;
+  final String username;
+  final String createdAt;
+
+  static RemoteChapterReviewItem? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final title = _str(raw['book_title']);
+    final chapter = _str(raw['chapter_name']);
+    final text = _str(raw['review_text']);
+    final rating = _int(raw['rating'], 0);
+    if (title.isEmpty ||
+        chapter.isEmpty ||
+        text.isEmpty ||
+        rating < 1 ||
+        rating > 5) {
+      return null;
+    }
+    final users = raw['users'];
+    final uname = users is Map
+        ? _str(users['username'])
+        : _str(raw['username']);
+    return RemoteChapterReviewItem(
+      id: _str(raw['id'], '${raw['user_id'] ?? ''}-$chapter'),
+      userId: _str(raw['user_id']),
+      bookTitle: title,
+      chapterName: chapter,
+      rating: rating,
+      reviewText: text,
+      username: uname,
+      createdAt: _str(raw['created_at']),
+    );
+  }
+}
+
+final class RemoteGlossaryEntry {
+  const RemoteGlossaryEntry({
+    required this.id,
+    required this.bookKey,
+    required this.bookTitle,
+    required this.sourceTerm,
+    required this.targetTerm,
+    this.termType = 'custom',
+    this.notes = '',
+    this.sourceLanguage = 'auto',
+    this.targetLanguage = 'en',
+    this.isPublic = false,
+    this.upvotes = 0,
+    this.isVerified = false,
+  });
+
+  final String id;
+  final String bookKey;
+  final String bookTitle;
+  final String sourceTerm;
+  final String targetTerm;
+  final String termType;
+  final String notes;
+  final String sourceLanguage;
+  final String targetLanguage;
+  final bool isPublic;
+  final int upvotes;
+  final bool isVerified;
+
+  static RemoteGlossaryEntry? fromSupabaseJson(Object? raw) {
+    if (raw is! Map) return null;
+    final source = _str(raw['source_term']);
+    final target = _str(raw['target_term']);
+    if (source.isEmpty || target.isEmpty) return null;
+    return RemoteGlossaryEntry(
+      id: _str(raw['id'], '$source->$target'),
+      bookKey: _str(raw['book_key'], 'global'),
+      bookTitle: _str(raw['book_title'], 'Global'),
+      sourceTerm: source,
+      targetTerm: target,
+      termType: _str(raw['term_type'], 'custom'),
+      notes: _str(raw['notes']),
+      sourceLanguage: _str(raw['source_language'], 'auto'),
+      targetLanguage: _str(raw['target_language'], 'en'),
+      isPublic: raw['is_public'] == true,
+      upvotes: _int(raw['upvotes'], 0),
+      isVerified: raw['is_verified'] == true,
+    );
+  }
+}
+
+final class RemoteAchievementItem {
+  const RemoteAchievementItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    this.icon = '',
+    this.category = '',
+    this.tier = 'BRONZE',
+    this.metric = '',
+    this.threshold = 1,
+    this.rewardXp = 0,
+    this.rewardStones = 0,
+    this.progress = 0,
+    this.isCompleted = false,
+    this.earnedAt = '',
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String icon;
+  final String category;
+  final String tier;
+  final String metric;
+  final int threshold;
+  final int rewardXp;
+  final int rewardStones;
+  final int progress;
+  final bool isCompleted;
+  final String earnedAt;
+
+  static RemoteAchievementItem? fromSupabaseJson(
+    Object? raw, {
+    int progress = 0,
+    bool isCompleted = false,
+    String earnedAt = '',
+  }) {
+    if (raw is! Map) return null;
+    final id = _str(raw['id'], _str(raw['achievement_id']));
+    final name = _str(raw['name']);
+    if (id.isEmpty || name.isEmpty) return null;
+    return RemoteAchievementItem(
+      id: id,
+      name: name,
+      description: _str(raw['description']),
+      icon: _str(raw['icon']),
+      category: _str(raw['category']),
+      tier: _str(raw['tier'], 'BRONZE'),
+      metric: _str(raw['metric']),
+      threshold: _int(raw['threshold'], 1),
+      rewardXp: _int(raw['reward_xp'], 0),
+      rewardStones: _int(raw['reward_stones'], 0),
+      progress: progress,
+      isCompleted: isCompleted,
+      earnedAt: earnedAt,
+    );
+  }
+}
+
 final class CommunityHubSnapshot {
   const CommunityHubSnapshot({
     required this.supabaseConfigured,

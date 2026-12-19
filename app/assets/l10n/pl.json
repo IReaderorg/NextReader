@@ -460,5 +460,20 @@
   "lessBrightness": "Mniejsza jasność",
   "moreBrightness": "Większa jasność",
   "bilingualMode": "Tryb dwujęzyczny",
-  "useTranslatedTextForText": "Użyj przetłumaczonego tekstu do zamiany mowy na tekst, gdy jest dostępny"
+  "useTranslatedTextForText": "Użyj przetłumaczonego tekstu do zamiany mowy na tekst, gdy jest dostępny",
+  "achievements": "Osiągnięcia",
+  "badgeStore": "Sklep z odznakami",
+  "badges": "Odznaki",
+  "characterArtGallery": "Galeria Grafiki Postaci",
+  "cloudBackup": "Kopia zapasowa w chmurze",
+  "community": "Społeczność",
+  "communityReviews": "Recenzje społeczności",
+  "developerPortal": "Portal dla deweloperów",
+  "featureStore": "Sklep z funkcjami",
+  "leaderboard": "Ranking",
+  "profile": "Profil",
+  "signIn": "Zaloguj się",
+  "signOut": "Wyloguj się",
+  "supabaseConfiguration": "Konfiguracja Supabase",
+  "syncNow": "Synchronizuj teraz"
 }

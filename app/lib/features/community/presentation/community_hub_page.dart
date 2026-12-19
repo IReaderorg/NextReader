@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
@@ -13,12 +14,15 @@ import 'stories_gallery_page.dart';
 Future<void> showCommunityHubPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        CommunityHubPage(repository: repository ?? communityRepository),
-  ),
-);
+}) {
+  final resolved =
+      repository ??
+      AppServicesScope.maybeOf(context)?.community ??
+      communityRepository;
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => CommunityHubPage(repository: resolved)),
+  );
+}
 
 /// Live IReader-compatible Community Hub backed strictly by real Supabase
 /// endpoints, the official IReader GitHub plugin repository, and public

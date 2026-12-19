@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -310,6 +311,139 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
   }
 
   @override
+  Future<CloudSyncState> syncLibraryToSupabase({
+    required String supabaseUrl,
+    required String supabaseAnonKey,
+    required List<SyncedBookPayload> books,
+    String? manifestJson,
+  }) async {
+    final current = await load();
+    final baseUrl = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final key = supabaseAnonKey.trim();
+    if (baseUrl.isEmpty || key.isEmpty) {
+      throw const FormatException(
+        'Configure a Supabase project URL and anon key first.',
+      );
+    }
+    final activeDevice = current.devices.where((d) => d.isCurrent).firstOrNull;
+    if (activeDevice != null && activeDevice.revoked) {
+      throw const FormatException(
+        'This device has been revoked from trusted devices.',
+      );
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    String? accessToken;
+    String userId = activeDevice?.id ?? 'device-current';
+    final rawSession = prefs.getString('community.supabaseSession.v1');
+    if (rawSession != null && rawSession.trim().isNotEmpty) {
+      try {
+        final decodedSession = jsonDecode(rawSession);
+        if (decodedSession is Map) {
+          final tok = decodedSession['accessToken'];
+          final uid = decodedSession['userId'];
+          if (tok is String && tok.isNotEmpty) accessToken = tok;
+          if (uid is String && uid.isNotEmpty) userId = uid;
+        }
+      } catch (_) {}
+    }
+
+    final httpClient = client ?? http.Client();
+    final ownedClient = client == null;
+    try {
+      final headers = <String, String>{
+        'apikey': key,
+        'Authorization': 'Bearer ${accessToken ?? key}',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Prefer': 'resolution=merge-duplicates',
+      };
+      final booksUri = Uri.parse('$baseUrl/rest/v1/synced_books')
+          .replace(queryParameters: const {'on_conflict': 'user_id,book_id'});
+
+      var pushed = 0;
+      for (final book in books) {
+        final res = await httpClient
+            .post(
+              booksUri,
+              headers: headers,
+              body: jsonEncode({
+                'user_id': userId,
+                'book_id': book.bookId,
+                'source_id': book.sourceId,
+                'title': book.title,
+                'book_url': book.bookUrl,
+                'last_read': book.lastRead,
+                'cover_url': book.coverUrl,
+                'source_name': book.sourceName,
+                'author': book.author,
+                'description': book.description,
+                'genres': book.genres,
+                'status': book.status,
+                'favorite': book.favorite,
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          pushed++;
+        } else {
+          throw FormatException(
+            'Supabase synced_books upload failed (HTTP ${res.statusCode}).',
+          );
+        }
+      }
+
+      if (manifestJson != null && manifestJson.trim().isNotEmpty) {
+        final manifestUri = Uri.parse('$baseUrl/rest/v1/sync_manifest')
+            .replace(queryParameters: const {'on_conflict': 'user_id'});
+        final manifestRes = await httpClient
+            .post(
+              manifestUri,
+              headers: headers,
+              body: jsonEncode({
+                'user_id': userId,
+                'manifest': jsonDecode(manifestJson),
+                'updated_at': _nowMs(),
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+        if (manifestRes.statusCode < 200 || manifestRes.statusCode >= 300) {
+          throw FormatException(
+            'Supabase sync_manifest upload failed (HTTP ${manifestRes.statusCode}).',
+          );
+        }
+      }
+
+      final pullUri = Uri.parse('$baseUrl/rest/v1/synced_books')
+          .replace(queryParameters: {'user_id': 'eq.$userId', 'select': '*'});
+      final pullRes = await httpClient
+          .get(pullUri, headers: headers)
+          .timeout(const Duration(seconds: 12));
+      var remoteCount = 0;
+      if (pullRes.statusCode >= 200 && pullRes.statusCode < 300) {
+        final decoded = jsonDecode(pullRes.body);
+        if (decoded is List) remoteCount = decoded.length;
+      }
+
+      final now = _nowMs();
+      final updatedDevices = [
+        for (final d in current.devices)
+          d.isCurrent ? d.copyWith(lastActiveAtMs: now) : d,
+      ];
+      return await _persist(
+        current.copyWith(
+          devices: updatedDevices,
+          lastSyncedAtMs: now,
+          lastResultMessage:
+              'Synced $pushed library book(s) to synced_books ($remoteCount remote total).',
+        ),
+      );
+    } finally {
+      if (ownedClient) httpClient.close();
+    }
+  }
+
+  @override
   Future<CloudSyncState> registerDevice({
     required String name,
     required String platform,
@@ -434,14 +568,112 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
   }
 }
 
-/// Real Google Drive `appDataFolder` backup client (tested against mock HTTP
-/// endpoints; never ships embedded OAuth secrets).
+/// Real Google Drive `appDataFolder` backup client supporting OAuth2 token
+/// exchange/refresh plus full `.nrb` upload, download, list, and delete
+/// (never ships embedded OAuth secrets).
 final class GoogleDriveBackupClient {
-  GoogleDriveBackupClient({this.client, Uri? baseUri})
-    : _baseUri = baseUri ?? Uri.parse('https://www.googleapis.com');
+  GoogleDriveBackupClient({this.client, Uri? baseUri, Uri? oauthBaseUri})
+    : _baseUri = baseUri ?? Uri.parse('https://www.googleapis.com'),
+      _oauthBaseUri =
+          oauthBaseUri ?? Uri.parse('https://oauth2.googleapis.com');
 
   final http.Client? client;
   final Uri _baseUri;
+  final Uri _oauthBaseUri;
+
+  Future<({String accessToken, String refreshToken, int expiresIn})>
+  exchangeAuthCode({
+    required String clientId,
+    required String code,
+    required String redirectUri,
+    String? clientSecret,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final owned = client == null;
+    try {
+      final response = await httpClient
+          .post(
+            _oauthBaseUri.replace(path: '/token'),
+            headers: const {
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: {
+              'grant_type': 'authorization_code',
+              'client_id': clientId.trim(),
+              if (clientSecret != null && clientSecret.trim().isNotEmpty)
+                'client_secret': clientSecret.trim(),
+              'code': code.trim(),
+              'redirect_uri': redirectUri.trim(),
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw FormatException(
+          'Google OAuth code exchange failed (HTTP ${response.statusCode}).',
+        );
+      }
+      final body = jsonDecode(response.body);
+      if (body is! Map || body['access_token'] is! String) {
+        throw const FormatException('Missing access_token in Google response.');
+      }
+      return (
+        accessToken: body['access_token'] as String,
+        refreshToken: body['refresh_token'] is String
+            ? body['refresh_token'] as String
+            : '',
+        expiresIn: body['expires_in'] is num
+            ? (body['expires_in'] as num).toInt()
+            : 3600,
+      );
+    } finally {
+      if (owned) httpClient.close();
+    }
+  }
+
+  Future<({String accessToken, int expiresIn})> refreshAccessToken({
+    required String clientId,
+    required String refreshToken,
+    String? clientSecret,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final owned = client == null;
+    try {
+      final response = await httpClient
+          .post(
+            _oauthBaseUri.replace(path: '/token'),
+            headers: const {
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: {
+              'grant_type': 'refresh_token',
+              'client_id': clientId.trim(),
+              if (clientSecret != null && clientSecret.trim().isNotEmpty)
+                'client_secret': clientSecret.trim(),
+              'refresh_token': refreshToken.trim(),
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw FormatException(
+          'Google OAuth token refresh failed (HTTP ${response.statusCode}).',
+        );
+      }
+      final body = jsonDecode(response.body);
+      if (body is! Map || body['access_token'] is! String) {
+        throw const FormatException(
+          'Missing access_token in refresh response.',
+        );
+      }
+      return (
+        accessToken: body['access_token'] as String,
+        expiresIn: body['expires_in'] is num
+            ? (body['expires_in'] as num).toInt()
+            : 3600,
+      );
+    } finally {
+      if (owned) httpClient.close();
+    }
+  }
 
   Future<List<({String id, String name})>> listAppDataBackups(
     String accessToken,
@@ -472,6 +704,112 @@ final class GoogleDriveBackupClient {
           if (entry is Map && entry['id'] is String && entry['name'] is String)
             (id: entry['id'] as String, name: entry['name'] as String),
       ];
+    } finally {
+      if (owned) httpClient.close();
+    }
+  }
+
+  /// Uploads raw `.nrb` backup bytes into Google Drive `appDataFolder` via
+  /// multipart/related upload and returns the created remote file ID.
+  Future<String> uploadAppDataBackup({
+    required String accessToken,
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final owned = client == null;
+    try {
+      const boundary = 'nextreader_nrb_boundary_7f3c9a';
+      final metadata = jsonEncode({
+        'name': fileName.trim().isEmpty ? 'nextreader-backup.nrb' : fileName,
+        'parents': ['appDataFolder'],
+      });
+      final payload = BytesBuilder(copy: false)
+        ..add(
+          utf8.encode(
+            '--$boundary\r\n'
+            'Content-Type: application/json; charset=UTF-8\r\n\r\n'
+            '$metadata\r\n'
+            '--$boundary\r\n'
+            'Content-Type: application/octet-stream\r\n\r\n',
+          ),
+        )
+        ..add(bytes)
+        ..add(utf8.encode('\r\n--$boundary--'));
+
+      final uri = _baseUri.replace(
+        path: '/upload/drive/v3/files',
+        queryParameters: const {'uploadType': 'multipart', 'fields': 'id'},
+      );
+      final response = await httpClient
+          .post(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $accessToken',
+              'Content-Type': 'multipart/related; boundary=$boundary',
+            },
+            body: payload.takeBytes(),
+          )
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw FormatException(
+          'Drive upload failed (HTTP ${response.statusCode}).',
+        );
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map || decoded['id'] is! String) {
+        throw const FormatException('Drive upload returned no file ID.');
+      }
+      return decoded['id'] as String;
+    } finally {
+      if (owned) httpClient.close();
+    }
+  }
+
+  /// Downloads raw `.nrb` backup bytes for [fileId] from Google Drive.
+  Future<Uint8List> downloadAppDataBackup({
+    required String accessToken,
+    required String fileId,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final owned = client == null;
+    try {
+      final uri = _baseUri.replace(
+        path: '/drive/v3/files/${Uri.encodeComponent(fileId)}',
+        queryParameters: const {'alt': 'media'},
+      );
+      final response = await httpClient
+          .get(uri, headers: {'Authorization': 'Bearer $accessToken'})
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw FormatException(
+          'Drive download failed (HTTP ${response.statusCode}).',
+        );
+      }
+      return response.bodyBytes;
+    } finally {
+      if (owned) httpClient.close();
+    }
+  }
+
+  Future<void> deleteAppDataBackup({
+    required String accessToken,
+    required String fileId,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final owned = client == null;
+    try {
+      final uri = _baseUri.replace(
+        path: '/drive/v3/files/${Uri.encodeComponent(fileId)}',
+      );
+      final response = await httpClient
+          .delete(uri, headers: {'Authorization': 'Bearer $accessToken'})
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw FormatException(
+          'Drive delete failed (HTTP ${response.statusCode}).',
+        );
+      }
     } finally {
       if (owned) httpClient.close();
     }

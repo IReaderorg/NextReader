@@ -460,5 +460,20 @@
   "lessBrightness": "Меньше яркости",
   "moreBrightness": "Больше яркости",
   "bilingualMode": "Двуязычный режим",
-  "useTranslatedTextForText": "Использовать переведенный текст для преобразования текста в речь, если доступно"
+  "useTranslatedTextForText": "Использовать переведенный текст для преобразования текста в речь, если доступно",
+  "achievements": "Достижения",
+  "badgeStore": "Магазин значков",
+  "badges": "Значки",
+  "characterArtGallery": "Галерея искусства персонажей",
+  "cloudBackup": "Резервное копирование в облако",
+  "community": "Сообщество",
+  "communityReviews": "Обзоры сообщества",
+  "developerPortal": "Портал разработчиков",
+  "featureStore": "Магазин функций",
+  "leaderboard": "Таблица лидеров",
+  "profile": "Профиль",
+  "signIn": "Войти",
+  "signOut": "Выйти",
+  "supabaseConfiguration": "Конфигурация Supabase",
+  "syncNow": "Синхронизировать сейчас"
 }

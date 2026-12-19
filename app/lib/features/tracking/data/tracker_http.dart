@@ -21,6 +21,7 @@ final class TrackerHttp {
   static const _limit = 512 * 1024;
   static final _hosts = {
     for (final tracker in Tracker.values) ?tracker.apiHost,
+    'anilist.co',
     'myanimelist.net',
   };
 

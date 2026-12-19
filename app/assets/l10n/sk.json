@@ -460,5 +460,20 @@
   "lessBrightness": "Menej jasu",
   "moreBrightness": "Viac jasu",
   "bilingualMode": "Dvojjazyčný režim",
-  "useTranslatedTextForText": "Použiť preložený text pre prevod textu na reč, ak je k dispozícii"
+  "useTranslatedTextForText": "Použiť preložený text pre prevod textu na reč, ak je k dispozícii",
+  "achievements": "Úspechy",
+  "badgeStore": "Obchod s odznakmi",
+  "badges": "Odznaky",
+  "characterArtGallery": "Galéria umenia postáv",
+  "cloudBackup": "Záloha do cloudu",
+  "community": "Komunita",
+  "communityReviews": "Komunitné recenzie",
+  "developerPortal": "Portál pre vývojárov",
+  "featureStore": "Obchod s funkciami",
+  "leaderboard": "Rebríček",
+  "profile": "Profil",
+  "signIn": "Prihlásiť sa",
+  "signOut": "Odhlásiť sa",
+  "supabaseConfiguration": "Konfigurácia Supabase",
+  "syncNow": "Synchronizovať teraz"
 }

@@ -460,5 +460,20 @@
   "lessBrightness": "Daha Az Parlaklık",
   "moreBrightness": "Daha Fazla Parlaklık",
   "bilingualMode": "İki Dilli Mod",
-  "useTranslatedTextForText": "Mevcut olduğunda metin okuma için çevrilmiş metni kullan"
+  "useTranslatedTextForText": "Mevcut olduğunda metin okuma için çevrilmiş metni kullan",
+  "achievements": "Başarılar",
+  "badgeStore": "Rozet Mağazası",
+  "badges": "Rozetler",
+  "characterArtGallery": "Karakter Sanatı Galerisi",
+  "cloudBackup": "Bulut Yedekleme",
+  "community": "Topluluk",
+  "communityReviews": "Topluluk Yorumları",
+  "developerPortal": "Geliştirici Portalı",
+  "featureStore": "Özellik Mağazası",
+  "leaderboard": "Lider Tablosu",
+  "profile": "Profil",
+  "signIn": "Giriş Yap",
+  "signOut": "Çıkış Yap",
+  "supabaseConfiguration": "Supabase Yapılandırması",
+  "syncNow": "Şimdi Senkronize Et"
 }

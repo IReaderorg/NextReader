@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_services.dart';
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
 import 'features/downloads/domain/source_library.dart';
@@ -52,6 +53,7 @@ class NextReader extends StatefulWidget {
     this.statistics,
     this.storage,
     this.security,
+    this.services,
   });
   final LinkedLibrary library;
   final SecurityController? security;
@@ -59,6 +61,7 @@ class NextReader extends StatefulWidget {
   final SourceLibrary? downloads;
   final StatisticsRepository? statistics;
   final SharedPreferences? preferences;
+  final AppServices? services;
   @override
   State<NextReader> createState() => _NextReaderState();
 }
@@ -68,6 +71,8 @@ class _NextReaderState extends State<NextReader> {
   late final downloads =
       widget.downloads ?? createDownloads(widget.library, widget.preferences);
   late final settings = ReadingPreferences(widget.preferences);
+  late final AppServices services =
+      widget.services ?? AppServices.create(preferences: widget.preferences);
   late final ReadingActivity? activity = _activity();
 
   ReadingActivity? _activity() {
@@ -80,62 +85,66 @@ class _NextReaderState extends State<NextReader> {
   @override
   void dispose() {
     if (widget.downloads == null) downloads.dispose();
+    if (widget.services == null) services.dispose();
     activity?.dispose();
     settings.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => StorageScope(
-    storage: widget.storage,
-    child: DownloadScope(
-      downloads: downloads,
-      child: StatisticsScope(
-        activity: activity,
-        child: ReadingScope(
-          preferences: settings,
-          child: ListenableBuilder(
-            listenable: settings,
-            builder: (context, _) {
-              final ink = settings.palette == Palette.ink;
-              return MaterialApp(
-                title: 'NextReader',
-                navigatorKey: challengeNavigatorKey,
-                locale: AppStrings.localeFor(settings.languageTag),
-                supportedLocales: AppStrings.supportedLocales,
-                localizationsDelegates: AppStrings.delegates,
-                localeListResolutionCallback: AppStrings.resolve,
-                debugShowCheckedModeBanner: false,
-                theme: ReaderDesign.theme(settings.palette, Brightness.light),
-                darkTheme: ReaderDesign.theme(
-                  settings.palette,
-                  Brightness.dark,
-                ),
-                themeAnimationDuration: ink
-                    ? Duration.zero
-                    : kThemeAnimationDuration,
-                builder: (context, child) {
-                  final screen = ink
-                      ? MediaQuery(
-                          data: MediaQuery.of(context)
-                              .copyWith(disableAnimations: true),
-                          child: child!,
-                        )
-                      : child!;
-                  final security = widget.security;
-                  return security == null
-                      ? screen
-                      : PrivacyGate(controller: security, child: screen);
-                },
-                home: _started
-                    ? _Home(library: widget.library, settings: settings)
-                    : OnboardingScreen(
-                        settings: settings,
-                        repository: widget.storage!,
-                        onComplete: () => setState(() => _started = true),
-                      ),
-              );
-            },
+  Widget build(BuildContext context) => AppServicesScope(
+    services: services,
+    child: StorageScope(
+      storage: widget.storage,
+      child: DownloadScope(
+        downloads: downloads,
+        child: StatisticsScope(
+          activity: activity,
+          child: ReadingScope(
+            preferences: settings,
+            child: ListenableBuilder(
+              listenable: settings,
+              builder: (context, _) {
+                final ink = settings.palette == Palette.ink;
+                return MaterialApp(
+                  title: 'NextReader',
+                  navigatorKey: challengeNavigatorKey,
+                  locale: AppStrings.localeFor(settings.languageTag),
+                  supportedLocales: AppStrings.supportedLocales,
+                  localizationsDelegates: AppStrings.delegates,
+                  localeListResolutionCallback: AppStrings.resolve,
+                  debugShowCheckedModeBanner: false,
+                  theme: ReaderDesign.theme(settings.palette, Brightness.light),
+                  darkTheme: ReaderDesign.theme(
+                    settings.palette,
+                    Brightness.dark,
+                  ),
+                  themeAnimationDuration: ink
+                      ? Duration.zero
+                      : kThemeAnimationDuration,
+                  builder: (context, child) {
+                    final screen = ink
+                        ? MediaQuery(
+                            data: MediaQuery.of(context)
+                                .copyWith(disableAnimations: true),
+                            child: child!,
+                          )
+                        : child!;
+                    final security = widget.security;
+                    return security == null
+                        ? screen
+                        : PrivacyGate(controller: security, child: screen);
+                  },
+                  home: _started
+                      ? _Home(library: widget.library, settings: settings)
+                      : OnboardingScreen(
+                          settings: settings,
+                          repository: widget.storage!,
+                          onComplete: () => setState(() => _started = true),
+                        ),
+                );
+              },
+            ),
           ),
         ),
       ),

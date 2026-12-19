@@ -460,5 +460,20 @@
   "lessBrightness": "ลดความสว่าง",
   "moreBrightness": "เพิ่มความสว่าง",
   "bilingualMode": "โหมดสองภาษา",
-  "useTranslatedTextForText": "ใช้ข้อความที่แปลแล้วสำหรับการแปลงข้อความเป็นคำพูดเมื่อมีให้ใช้งาน"
+  "useTranslatedTextForText": "ใช้ข้อความที่แปลแล้วสำหรับการแปลงข้อความเป็นคำพูดเมื่อมีให้ใช้งาน",
+  "achievements": "ความสำเร็จ",
+  "badgeStore": "ร้านค้าตรา",
+  "badges": "ป้าย",
+  "characterArtGallery": "แกลเลอรี่ภาพตัวละคร",
+  "cloudBackup": "สำรองข้อมูลบนคลาวด์",
+  "community": "ชุมชน",
+  "communityReviews": "รีวิวจากชุมชน",
+  "developerPortal": "พอร์ทัลนักพัฒนา",
+  "featureStore": "ร้านค้าฟีเจอร์",
+  "leaderboard": "กระดานผู้นำ",
+  "profile": "โปรไฟล์",
+  "signIn": "ลงชื่อเข้าใช้",
+  "signOut": "ลงชื่อออก",
+  "supabaseConfiguration": "การกำหนดค่า Supabase",
+  "syncNow": "ซิงค์ตอนนี้"
 }

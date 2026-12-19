@@ -460,5 +460,20 @@
   "lessBrightness": "Luminozitate mai mică",
   "moreBrightness": "Luminozitate mai mare",
   "bilingualMode": "Mod bilingv",
-  "useTranslatedTextForText": "Utilizează text tradus pentru text-to-speech când este disponibil"
+  "useTranslatedTextForText": "Utilizează text tradus pentru text-to-speech când este disponibil",
+  "achievements": "Realizări",
+  "badgeStore": "Magazin de insigne",
+  "badges": "Insigne",
+  "characterArtGallery": "Galerie de artă de personaje",
+  "cloudBackup": "Copie de rezervă în cloud",
+  "community": "Comunitate",
+  "communityReviews": "Recenzii comunitate",
+  "developerPortal": "Portal dezvoltatori",
+  "featureStore": "Magazin de Funcții",
+  "leaderboard": "Clasament",
+  "profile": "Profil",
+  "signIn": "Conectare",
+  "signOut": "Deconectare",
+  "supabaseConfiguration": "Configurare Supabase",
+  "syncNow": "Sincronizează acum"
 }

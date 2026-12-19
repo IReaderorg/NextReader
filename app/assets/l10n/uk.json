@@ -460,5 +460,20 @@
   "lessBrightness": "Менша яскравість",
   "moreBrightness": "Більша яскравість",
   "bilingualMode": "Двомовний режим",
-  "useTranslatedTextForText": "Використовувати перекладений текст для озвучення, якщо доступно"
+  "useTranslatedTextForText": "Використовувати перекладений текст для озвучення, якщо доступно",
+  "achievements": "Досягнення",
+  "badgeStore": "Магазин значків",
+  "badges": "Значки",
+  "characterArtGallery": "Галерея мистецтва персонажів",
+  "cloudBackup": "Хмарне резервне копіювання",
+  "community": "Спільнота",
+  "communityReviews": "Відгуки спільноти",
+  "developerPortal": "Портал розробника",
+  "featureStore": "Магазин функцій",
+  "leaderboard": "Таблиця лідерів",
+  "profile": "Профіль",
+  "signIn": "Увійти",
+  "signOut": "Вийти",
+  "supabaseConfiguration": "Конфігурація Supabase",
+  "syncNow": "Синхронізувати зараз"
 }

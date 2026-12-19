@@ -44,6 +44,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   final _usernameCtrl = TextEditingController();
 
   CloudProfile? _profile;
+  List<RemoteAchievementItem> _achievements = const [];
   SyncConfig _syncConfig = const SyncConfig();
   bool _loading = true;
   bool _busy = false;
@@ -72,15 +73,20 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     try {
       final sync = await syncConfigStore.load();
       CloudProfile? profile;
+      List<RemoteAchievementItem> achievements = const [];
       if (sync.hasSupabase) {
         profile = await widget.repository.getCurrentProfile(
           forceRefresh: forceRefresh,
         );
+        try {
+          achievements = await widget.repository.fetchAchievements();
+        } catch (_) {}
       }
       if (!mounted) return;
       setState(() {
         _syncConfig = sync;
         _profile = profile;
+        _achievements = achievements;
         _loading = false;
       });
     } on CommunityBackendException catch (err) {
@@ -154,6 +160,26 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       }
     } on CommunityBackendException catch (err) {
       if (mounted) setState(() => _error = err.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _evaluateAchievements() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final unlocked = await widget.repository.evaluateAchievements();
+      if (!mounted) return;
+      notify(
+        context,
+        unlocked.isEmpty
+            ? 'Achievements evaluated on Supabase (no new unlocks yet).'
+            : 'Unlocked ${unlocked.length} achievement(s)!',
+      );
+      await _load(forceRefresh: true);
+    } on CommunityBackendException catch (err) {
+      if (mounted) notify(context, err.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -567,6 +593,52 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                             ? const Chip(label: Text('Primary'))
                                             : null,
                                       ),
+                                ],
+                              ),
+                              const SizedBox(height: Space.lg),
+                              SectionHeader(
+                                'Supabase achievements',
+                                icon: Icons.emoji_events_outlined,
+                                count: _achievements.length,
+                              ),
+                              SettingsGroup(
+                                children: [
+                                  if (_achievements.isEmpty)
+                                    const ListTile(
+                                      title: Text('No achievements defined'),
+                                      subtitle: Text(
+                                        'Active rows in achievement_definitions appear here.',
+                                      ),
+                                    )
+                                  else
+                                    for (final item in _achievements)
+                                      ListTile(
+                                        leading: Icon(
+                                          item.isCompleted
+                                              ? Icons.check_circle_rounded
+                                              : Icons.radio_button_unchecked,
+                                          color: item.isCompleted
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant,
+                                        ),
+                                        title: Text(item.name),
+                                        subtitle: Text(
+                                          '${item.progress}/${item.threshold} · ${item.tier} · +${item.rewardXp} XP',
+                                        ),
+                                      ),
+                                  ListTile(
+                                    leading: const Icon(Icons.sync_rounded),
+                                    title: const Text('Evaluate achievements'),
+                                    subtitle: const Text(
+                                      'Run evaluate_achievements RPC on Supabase',
+                                    ),
+                                    trailing: FilledButton.tonal(
+                                      onPressed: _busy
+                                          ? null
+                                          : _evaluateAchievements,
+                                      child: const Text('Evaluate'),
+                                    ),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: Space.lg),

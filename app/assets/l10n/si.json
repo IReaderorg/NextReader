@@ -460,5 +460,20 @@
   "lessBrightness": "අඩු දීප්තිය",
   "moreBrightness": "වැඩි දීප්තිය",
   "bilingualMode": "ද්විභාෂා මාදිලිය",
-  "useTranslatedTextForText": "පෙළ සඳහා පරිවර්තනය කළ පෙළ භාවිතා කරන්න (පෙළ-කට-කථා වලදී)"
+  "useTranslatedTextForText": "පෙළ සඳහා පරිවර්තනය කළ පෙළ භාවිතා කරන්න (පෙළ-කට-කථා වලදී)",
+  "achievements": "ජයග්‍රහණ",
+  "badgeStore": "Badge ගබඩාව",
+  "badges": "බැජ්",
+  "characterArtGallery": "චරිත කලා ගැලරිය",
+  "cloudBackup": "වලාකුළු උපස්ථය",
+  "community": "ප්‍රජාව",
+  "communityReviews": "ප්‍රජා සමාලෝචන",
+  "developerPortal": "සංවර්ධක ද්වාරය",
+  "featureStore": "විශේෂාංග ගබඩාව",
+  "leaderboard": "නායකත්ව මණ්ඩලය",
+  "profile": "පැතිකඩ",
+  "signIn": "ඇතුල් වන්න",
+  "signOut": "ඉවත් වන්න",
+  "supabaseConfiguration": "Supabase වින්‍යාසය",
+  "syncNow": "දැන් සමමුහුර්ත කරන්න"
 }

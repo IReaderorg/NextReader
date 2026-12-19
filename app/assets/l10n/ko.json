@@ -460,5 +460,20 @@
   "lessBrightness": "밝기 감소",
   "moreBrightness": "밝기 증가",
   "bilingualMode": "이중 언어 모드",
-  "useTranslatedTextForText": "사용 가능한 경우 텍스트 음성 변환에 번역된 텍스트 사용"
+  "useTranslatedTextForText": "사용 가능한 경우 텍스트 음성 변환에 번역된 텍스트 사용",
+  "achievements": "업적",
+  "badgeStore": "배지 스토어",
+  "badges": "배지",
+  "characterArtGallery": "캐릭터 아트 갤러리",
+  "cloudBackup": "클라우드 백업",
+  "community": "커뮤니티",
+  "communityReviews": "커뮤니티 리뷰",
+  "developerPortal": "개발자 포털",
+  "featureStore": "기능 스토어",
+  "leaderboard": "리더보드",
+  "profile": "프로필",
+  "signIn": "로그인",
+  "signOut": "로그아웃",
+  "supabaseConfiguration": "Supabase 구성",
+  "syncNow": "지금 동기화"
 }

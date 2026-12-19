@@ -388,5 +388,20 @@
   "autoTranslateNextChapterSummary": "Tanlangan tarjima mexanizmi yordamida harakatlanayotganda keyingi bobni avtomatik tarjima qilish",
   "lessBrightness": "Yorug'likni kamaytirish",
   "moreBrightness": "Yorug'likni oshirish",
-  "bilingualMode": "Ikki tilli rejim"
+  "bilingualMode": "Ikki tilli rejim",
+  "achievements": "Yutuqlar",
+  "badgeStore": "Nishonlar do'koni",
+  "badges": "Nishonlar",
+  "characterArtGallery": "Qahramon sanʼati galereyasi",
+  "cloudBackup": "Bulutli zaxira",
+  "community": "Jamiyat",
+  "communityReviews": "Jamiyat sharhlari",
+  "developerPortal": "Dasturchi portali",
+  "featureStore": "Xususiyatlar do'koni",
+  "leaderboard": "Liderlar jadvali",
+  "profile": "Profil",
+  "signIn": "Kirish",
+  "signOut": "Chiqish",
+  "supabaseConfiguration": "Supabase konfiguratsiyasi",
+  "syncNow": "Hozir sinxronlash"
 }

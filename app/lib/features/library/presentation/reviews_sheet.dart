@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../community/community_services.dart';
 import '../reviews_service.dart';
 
 /// Compact IReader-style review strip placed on Book Detail above Chapters.
@@ -146,6 +147,8 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
   bool _loading = true;
   bool _hasSaved = false;
   List<ChapterReview> _chapterReviews = const [];
+  List<RemoteBookReviewItem> _remoteReviews = const [];
+  bool _publishingRemote = false;
 
   @override
   void initState() {
@@ -163,6 +166,10 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
   Future<void> _load() async {
     final existing = await _store.getBookReview(widget.bookId);
     final chapters = await _store.chapterReviews(widget.bookId);
+    List<RemoteBookReviewItem> remote = const [];
+    try {
+      remote = await communityRepository.fetchBookReviews(widget.bookTitle);
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _hasSaved = existing != null;
@@ -173,8 +180,36 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
         _spoiler = existing.spoiler;
       }
       _chapterReviews = chapters;
+      _remoteReviews = remote;
       _loading = false;
     });
+  }
+
+  Future<void> _publishToSupabase() async {
+    if (_publishingRemote) return;
+    final text = [
+      if (_headline.text.trim().isNotEmpty) _headline.text.trim(),
+      if (_body.text.trim().isNotEmpty) _body.text.trim(),
+    ].join('\n\n');
+    if (text.isEmpty) {
+      notify(context, 'Write review notes before publishing to Supabase.');
+      return;
+    }
+    setState(() => _publishingRemote = true);
+    try {
+      await communityRepository.submitBookReview(
+        bookTitle: widget.bookTitle,
+        rating: _rating,
+        reviewText: text,
+      );
+      if (!mounted) return;
+      notify(context, 'Published review to Supabase book_reviews.');
+      await _load();
+    } on CommunityBackendException catch (err) {
+      if (mounted) notify(context, err.message);
+    } finally {
+      if (mounted) setState(() => _publishingRemote = false);
+    }
   }
 
   Future<void> _save() async {
@@ -305,7 +340,41 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
             onChanged: (v) => setState(() => _spoiler = v),
           ),
           const SizedBox(height: Space.sm),
-          FilledButton(onPressed: _save, child: const Text('Save review')),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: _save,
+                  child: const Text('Save review'),
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              OutlinedButton.icon(
+                onPressed: _publishingRemote ? null : _publishToSupabase,
+                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                label: const Text('Publish'),
+              ),
+            ],
+          ),
+          if (_remoteReviews.isNotEmpty) ...[
+            const SizedBox(height: Space.lg),
+            SectionHeader(
+              'Community reviews',
+              icon: Icons.public_rounded,
+              count: _remoteReviews.length,
+            ),
+            for (final item in _remoteReviews)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: colors.secondaryContainer,
+                  foregroundColor: colors.onSecondaryContainer,
+                  child: Text('${item.rating}★'),
+                ),
+                title: Text(item.username.isEmpty ? 'Reader' : item.username),
+                subtitle: Text(item.reviewText),
+              ),
+          ],
           if (_chapterReviews.isNotEmpty) ...[
             const SizedBox(height: Space.lg),
             const SectionHeader('Chapter impressions'),

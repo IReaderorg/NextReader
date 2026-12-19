@@ -460,5 +460,20 @@
   "lessBrightness": "Vähemmän kirkkautta",
   "moreBrightness": "Lisää kirkkautta",
   "bilingualMode": "Kaksikielinen tila",
-  "useTranslatedTextForText": "Käytä käännettyä tekstiä tekstistä puheeksi -toiminnossa, kun se on saatavilla"
+  "useTranslatedTextForText": "Käytä käännettyä tekstiä tekstistä puheeksi -toiminnossa, kun se on saatavilla",
+  "achievements": "Saavutukset",
+  "badgeStore": "Merkkikauppa",
+  "badges": "Merkit",
+  "characterArtGallery": "Hahmotaidegalleria",
+  "cloudBackup": "Pilvivarmuuskopio",
+  "community": "Yhteisö",
+  "communityReviews": "Yhteisön arvostelut",
+  "developerPortal": "Kehittäjäportaali",
+  "featureStore": "Ominaisuuskauppa",
+  "leaderboard": "Tulostaulu",
+  "profile": "Profiili",
+  "signIn": "Kirjaudu sisään",
+  "signOut": "Kirjaudu ulos",
+  "supabaseConfiguration": "Supabase-määritykset",
+  "syncNow": "Synkronoi nyt"
 }

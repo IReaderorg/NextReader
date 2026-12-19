@@ -148,4 +148,132 @@ final class MalGrant {
     if (token is! String || !validToken(token)) throw TrackIssue.credentials;
     return token;
   }
+
+  /// Refreshes a MyAnimeList OAuth2 token pair using `grant_type=refresh_token`.
+  static Future<({String accessToken, String refreshToken, int expiresIn})>
+  refresh(
+    TrackerHttp http, {
+    required String clientId,
+    required String refreshToken,
+  }) async {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(clientId) ||
+        !validToken(refreshToken)) {
+      throw TrackIssue.credentials;
+    }
+    final result = await http.request(
+      'POST',
+      Uri.https('myanimelist.net', '/v1/oauth2/token'),
+      form: {
+        'client_id': clientId,
+        'grant_type': 'refresh_token',
+        'refresh_token': refreshToken,
+      },
+    );
+    final access = result['access_token'];
+    if (access is! String || !validToken(access)) throw TrackIssue.credentials;
+    final nextRefresh = result['refresh_token'];
+    final expires = result['expires_in'];
+    return (
+      accessToken: access,
+      refreshToken: nextRefresh is String && validToken(nextRefresh)
+          ? nextRefresh
+          : refreshToken,
+      expiresIn: expires is num ? expires.toInt() : 0,
+    );
+  }
+}
+
+/// AniList OAuth2 authorization code exchange (complementing the PIN flow).
+final class AniListGrant {
+  const AniListGrant._();
+
+  static Future<({String accessToken, String refreshToken, int expiresIn})>
+  exchange(
+    TrackerHttp http, {
+    required String clientId,
+    required String clientSecret,
+    required String code,
+    required String redirectUri,
+  }) async {
+    if (!RegExp(r'^[0-9]{1,16}$').hasMatch(clientId) ||
+        clientSecret.trim().isEmpty ||
+        !validToken(code)) {
+      throw TrackIssue.credentials;
+    }
+    final result = await http.request(
+      'POST',
+      Uri.https('anilist.co', '/api/v2/oauth/token'),
+      json: {
+        'grant_type': 'authorization_code',
+        'client_id': clientId,
+        'client_secret': clientSecret.trim(),
+        'redirect_uri': redirectUri.trim(),
+        'code': code,
+      },
+    );
+    final access = result['access_token'];
+    if (access is! String || !validToken(access)) throw TrackIssue.credentials;
+    final nextRefresh = result['refresh_token'];
+    final expires = result['expires_in'];
+    return (
+      accessToken: access,
+      refreshToken: nextRefresh is String ? nextRefresh : '',
+      expiresIn: expires is num ? expires.toInt() : 0,
+    );
+  }
+}
+
+/// Kitsu OAuth2 token acquisition and refresh (`https://kitsu.app/api/oauth/token`).
+final class KitsuGrant {
+  const KitsuGrant._();
+
+  static Future<({String accessToken, String refreshToken, int expiresIn})>
+  signIn(
+    TrackerHttp http, {
+    required String username,
+    required String password,
+  }) async {
+    if (username.trim().isEmpty || password.isEmpty) {
+      throw TrackIssue.credentials;
+    }
+    final result = await http.request(
+      'POST',
+      Uri.https(Tracker.kitsu.apiHost!, '/api/oauth/token'),
+      form: {
+        'grant_type': 'password',
+        'username': username.trim(),
+        'password': password,
+      },
+    );
+    final access = result['access_token'];
+    if (access is! String || !validToken(access)) throw TrackIssue.credentials;
+    final refresh = result['refresh_token'];
+    final expires = result['expires_in'];
+    return (
+      accessToken: access,
+      refreshToken: refresh is String ? refresh : '',
+      expiresIn: expires is num ? expires.toInt() : 0,
+    );
+  }
+
+  static Future<({String accessToken, String refreshToken, int expiresIn})>
+  refresh(TrackerHttp http, {required String refreshToken}) async {
+    if (!validToken(refreshToken)) throw TrackIssue.credentials;
+    final result = await http.request(
+      'POST',
+      Uri.https(Tracker.kitsu.apiHost!, '/api/oauth/token'),
+      form: {'grant_type': 'refresh_token', 'refresh_token': refreshToken},
+    );
+    final access = result['access_token'];
+    if (access is! String || !validToken(access)) throw TrackIssue.credentials;
+    final nextRefresh = result['refresh_token'];
+    final expires = result['expires_in'];
+    return (
+      accessToken: access,
+      refreshToken: nextRefresh is String && validToken(nextRefresh)
+          ? nextRefresh
+          : refreshToken,
+      expiresIn: expires is num ? expires.toInt() : 0,
+    );
+  }
 }

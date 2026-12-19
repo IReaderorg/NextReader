@@ -635,5 +635,20 @@
   "lessBrightness": "less_brightness",
   "moreBrightness": "more_brightness",
   "bilingualMode": "bilingual_mode",
-  "useTranslatedTextForText": "use_translated_text_for_text"
+  "useTranslatedTextForText": "use_translated_text_for_text",
+  "achievements": "achievements",
+  "badgeStore": "badge_store",
+  "badges": "badges",
+  "characterArtGallery": "character_art_gallery",
+  "cloudBackup": "cloud_backup",
+  "community": "community",
+  "communityReviews": "community_reviews",
+  "developerPortal": "developer_portal",
+  "featureStore": "feature_store",
+  "leaderboard": "leaderboard",
+  "profile": "profile",
+  "signIn": "sign_in",
+  "signOut": "sign_out",
+  "supabaseConfiguration": "supabase_configuration",
+  "syncNow": "sync_now"
 }

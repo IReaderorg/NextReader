@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
@@ -49,8 +50,9 @@ class SyncAndBackupPage extends StatefulWidget {
 }
 
 class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
-  late final SyncConfigStore _store = widget.store ?? syncConfigStore;
-  late final CloudSyncStore _cloud = widget.cloudStore ?? cloudSyncStore;
+  late SyncConfigStore _store;
+  late CloudSyncStore _cloud;
+  bool _depsInitialized = false;
   final _supabaseUrl = TextEditingController();
   final _supabaseKey = TextEditingController();
   final _wifiPort = TextEditingController();
@@ -64,9 +66,15 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_depsInitialized) {
+      _depsInitialized = true;
+      final services = AppServicesScope.maybeOf(context);
+      _store = widget.store ?? services?.syncConfig ?? syncConfigStore;
+      _cloud = widget.cloudStore ?? services?.cloudSync ?? cloudSyncStore;
+      _load();
+    }
   }
 
   @override
@@ -96,6 +104,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Future<void> _persist(SyncConfig next, {String? toast}) async {
     await _store.save(next);
     if (!mounted) return;
+    AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
     setState(() {
       _config = next;
       _error = null;
@@ -225,6 +234,47 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     if (!mounted) return;
     setState(() => _cloudState = next);
     notify(context, 'Queued library snapshot for remote sync.');
+  }
+
+  Future<void> _syncFullLibrary() async {
+    if (_syncing || widget.library == null) return;
+    setState(() {
+      _syncing = true;
+      _error = null;
+    });
+    try {
+      final books = await widget.library!.books();
+      final payloads = [
+        for (final book in books)
+          SyncedBookPayload(
+            bookId: '${book.id}',
+            sourceId: 0,
+            title: book.title,
+            bookUrl: 'nextreader://book/${book.id}',
+            author: book.author,
+            lastRead: book.lastRead.toInt(),
+            favorite: book.favorite,
+          ),
+      ];
+      final next = await _cloud.syncLibraryToSupabase(
+        supabaseUrl: _config.effectiveLibrary.url,
+        supabaseAnonKey: _config.effectiveLibrary.anonKey,
+        books: payloads,
+      );
+      if (!mounted) return;
+      setState(() => _cloudState = next);
+      notify(context, next.lastResultMessage);
+    } catch (err) {
+      if (mounted) {
+        setState(
+          () => _error = err is FormatException
+              ? err.message
+              : 'Could not sync library to Supabase synced_books.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
   }
 
   Future<void> _runSyncNow() async {
@@ -698,6 +748,17 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                       _syncing ? 'Syncing…' : 'Sync now',
                                     ),
                                   ),
+                                  if (widget.library != null)
+                                    OutlinedButton.icon(
+                                      onPressed: _syncing
+                                          ? null
+                                          : _syncFullLibrary,
+                                      icon: const Icon(
+                                        Icons.library_books_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Sync library'),
+                                    ),
                                 ],
                               ),
                               for (final conflict in _cloudState.conflicts) ...[

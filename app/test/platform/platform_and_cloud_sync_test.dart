@@ -11,6 +11,8 @@ import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
 import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/features/storage/storage_scope.dart';
+import 'package:nextreader/features/tracking/data/authorization.dart';
+import 'package:nextreader/features/tracking/data/tracker_http.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -194,9 +196,34 @@ void main() {
     );
     expect(connected.oauth.googleConnected, isTrue);
 
-    // Google Drive appDataFolder list client.
+    // Google Drive OAuth exchange/refresh + appDataFolder list/upload/download/delete.
     final driveClient = GoogleDriveBackupClient(
       client: MockClient((req) async {
+        if (req.url.host == 'oauth2.googleapis.com' &&
+            req.url.path == '/token') {
+          return http.Response(
+            jsonEncode({
+              'access_token': 'google-access-tok',
+              'refresh_token': 'google-refresh-tok',
+              'expires_in': 3600,
+            }),
+            200,
+          );
+        }
+        if (req.method == 'POST' && req.url.path == '/upload/drive/v3/files') {
+          expect(req.url.queryParameters['uploadType'], 'multipart');
+          expect(req.headers['Content-Type'], startsWith('multipart/related'));
+          return http.Response(jsonEncode({'id': 'drive-file-99'}), 200);
+        }
+        if (req.method == 'GET' &&
+            req.url.path == '/drive/v3/files/drive-file-99') {
+          expect(req.url.queryParameters['alt'], 'media');
+          return http.Response.bytes([78, 82, 66, 1], 200);
+        }
+        if (req.method == 'DELETE' &&
+            req.url.path == '/drive/v3/files/drive-file-99') {
+          return http.Response('', 204);
+        }
         expect(req.url.queryParameters['spaces'], 'appDataFolder');
         return http.Response(
           jsonEncode({
@@ -208,8 +235,123 @@ void main() {
         );
       }),
     );
+    final exchanged = await driveClient.exchangeAuthCode(
+      clientId: 'client-123',
+      code: 'authcode',
+      redirectUri: CloudOAuthState.callbackUri,
+    );
+    expect(exchanged.accessToken, 'google-access-tok');
+    final refreshed = await driveClient.refreshAccessToken(
+      clientId: 'client-123',
+      refreshToken: exchanged.refreshToken,
+    );
+    expect(refreshed.accessToken, 'google-access-tok');
+    final uploadedId = await driveClient.uploadAppDataBackup(
+      accessToken: exchanged.accessToken,
+      fileName: 'NextReader-2026.nrb',
+      bytes: const [78, 82, 66, 1],
+    );
+    expect(uploadedId, 'drive-file-99');
+    final downloaded = await driveClient.downloadAppDataBackup(
+      accessToken: exchanged.accessToken,
+      fileId: uploadedId,
+    );
+    expect(downloaded, [78, 82, 66, 1]);
+    await driveClient.deleteAppDataBackup(
+      accessToken: exchanged.accessToken,
+      fileId: uploadedId,
+    );
     final files = await driveClient.listAppDataBackups('token-xyz');
     expect(files.single.name, 'NextReader-2026.nrb');
+
+    // Full Supabase synced_books + sync_manifest upload.
+    final syncCalls = <String>[];
+    final libSyncStore = SharedPreferencesCloudSyncStore(
+      nowMs: () => 20000,
+      client: MockClient((req) async {
+        syncCalls.add('${req.method} ${req.url.path}');
+        return http.Response('[]', req.method == 'POST' ? 201 : 200);
+      }),
+    );
+    final libSynced = await libSyncStore.syncLibraryToSupabase(
+      supabaseUrl: 'https://lib.supabase.co',
+      supabaseAnonKey: 'anon-lib',
+      books: const [
+        SyncedBookPayload(
+          bookId: '42',
+          sourceId: 1,
+          title: 'Dune',
+          bookUrl: 'nextreader://book/42',
+        ),
+      ],
+      manifestJson: '{"version":1,"books":[]}',
+    );
+    expect(syncCalls, contains('POST /rest/v1/synced_books'));
+    expect(syncCalls, contains('POST /rest/v1/sync_manifest'));
+    expect(libSynced.lastResultMessage, contains('Synced 1 library book'));
+
+    // Real Tracker OAuth token exchange & refresh (MAL, AniList, Kitsu).
+    final trackerHttp = TrackerHttp(
+      createClient: () => MockClient((req) async {
+        if (req.url.host == 'myanimelist.net') {
+          return http.Response(
+            jsonEncode({
+              'access_token': 'mal_access_token_123456',
+              'refresh_token': 'mal_refresh_token_123456',
+              'expires_in': 2592000,
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'anilist.co') {
+          return http.Response(
+            jsonEncode({
+              'access_token': 'al_access_token_123456',
+              'expires_in': 31536000,
+            }),
+            200,
+          );
+        }
+        if (req.url.host == 'kitsu.app') {
+          return http.Response(
+            jsonEncode({
+              'access_token': 'kitsu_access_token_123456',
+              'refresh_token': 'kitsu_refresh_token_123456',
+              'expires_in': 2592000,
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+    final malRef = await MalGrant.refresh(
+      trackerHttp,
+      clientId: 'mal-client-id',
+      refreshToken: 'old_refresh_token_12345',
+    );
+    expect(malRef.accessToken, 'mal_access_token_123456');
+
+    final alTok = await AniListGrant.exchange(
+      trackerHttp,
+      clientId: '12345',
+      clientSecret: 'secret-val',
+      code: 'anilist_auth_code_12345',
+      redirectUri: 'nextreader://oauth/callback',
+    );
+    expect(alTok.accessToken, 'al_access_token_123456');
+
+    final kitsuTok = await KitsuGrant.signIn(
+      trackerHttp,
+      username: 'reader@example.org',
+      password: 'secret',
+    );
+    expect(kitsuTok.accessToken, 'kitsu_access_token_123456');
+    final kitsuRef = await KitsuGrant.refresh(
+      trackerHttp,
+      refreshToken: kitsuTok.refreshToken,
+    );
+    expect(kitsuRef.accessToken, 'kitsu_access_token_123456');
   });
 
   testWidgets(

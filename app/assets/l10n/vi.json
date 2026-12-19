@@ -460,5 +460,20 @@
   "lessBrightness": "Giảm độ sáng",
   "moreBrightness": "Tăng độ sáng",
   "bilingualMode": "Chế độ song ngữ",
-  "useTranslatedTextForText": "Sử dụng văn bản đã dịch cho tính năng chuyển văn bản thành giọng nói khi có sẵn"
+  "useTranslatedTextForText": "Sử dụng văn bản đã dịch cho tính năng chuyển văn bản thành giọng nói khi có sẵn",
+  "achievements": "Thành Tích",
+  "badgeStore": "Cửa hàng biểu tượng",
+  "badges": "Huy hiệu",
+  "characterArtGallery": "Bộ sưu tập ảnh nhân vật",
+  "cloudBackup": "Sao lưu đám mây",
+  "community": "Cộng Đồng",
+  "communityReviews": "Đánh Giá Cộng Đồng",
+  "developerPortal": "Cổng thông tin nhà phát triển",
+  "featureStore": "Cửa hàng tính năng",
+  "leaderboard": "Bảng xếp hạng",
+  "profile": "Hồ sơ",
+  "signIn": "Đăng nhập",
+  "signOut": "Đăng xuất",
+  "supabaseConfiguration": "Cấu hình Supabase",
+  "syncNow": "Đồng bộ ngay"
 }

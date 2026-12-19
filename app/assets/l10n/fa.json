@@ -460,5 +460,20 @@
   "lessBrightness": "روشنایی کمتر",
   "moreBrightness": "روشنایی بیشتر",
   "bilingualMode": "حالت دو زبانه",
-  "useTranslatedTextForText": "در صورت وجود، از متن ترجمه شده برای تبدیل متن به گفتار استفاده شود"
+  "useTranslatedTextForText": "در صورت وجود، از متن ترجمه شده برای تبدیل متن به گفتار استفاده شود",
+  "achievements": "دستاوردها",
+  "badgeStore": "فروشگاه نشان",
+  "badges": "نشان ها",
+  "characterArtGallery": "گالری هنر شخصیت",
+  "cloudBackup": "پشتیبان گیری ابری",
+  "community": "انجمن",
+  "communityReviews": "نقد و بررسی‌های انجمن",
+  "developerPortal": "پورتال توسعه‌دهندگان",
+  "featureStore": "فروشگاه امکانات",
+  "leaderboard": "جدول امتیازات",
+  "profile": "پروفایل",
+  "signIn": "ورود",
+  "signOut": "خروج",
+  "supabaseConfiguration": "پیکربندی Supabase",
+  "syncNow": "همگام سازی اکنون"
 }

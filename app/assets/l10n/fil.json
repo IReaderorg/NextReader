@@ -460,5 +460,20 @@
   "lessBrightness": "Mas Kaunting Liwanag",
   "moreBrightness": "Mas Maraming Liwanag",
   "bilingualMode": "Bilinggwal na Mode",
-  "useTranslatedTextForText": "Gamitin ang isinaling teksto para sa text-to-speech kapag available"
+  "useTranslatedTextForText": "Gamitin ang isinaling teksto para sa text-to-speech kapag available",
+  "achievements": "Mga Tagumpay",
+  "badgeStore": "Tindahan ng Badge",
+  "badges": "Badges",
+  "characterArtGallery": "Gallery ng Sining ng Karakter",
+  "cloudBackup": "Cloud Backup",
+  "community": "Komunidad",
+  "communityReviews": "Mga Review ng Komunidad",
+  "developerPortal": "Developer Portal",
+  "featureStore": "Feature Store",
+  "leaderboard": "Leaderboard",
+  "profile": "Profile",
+  "signIn": "Mag-sign In",
+  "signOut": "Mag-sign Out",
+  "supabaseConfiguration": "Konfigurasyon ng Supabase",
+  "syncNow": "I-sync Ngayon"
 }

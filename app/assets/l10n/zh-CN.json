@@ -463,5 +463,20 @@
   "lessBrightness": "降低亮度",
   "moreBrightness": "增加亮度",
   "bilingualMode": "双语模式",
-  "useTranslatedTextForText": "如果可用，对文本转语音使用翻译后的文本"
+  "useTranslatedTextForText": "如果可用，对文本转语音使用翻译后的文本",
+  "achievements": "成就",
+  "badgeStore": "徽章商店",
+  "badges": "徽章",
+  "characterArtGallery": "角色艺术画廊",
+  "cloudBackup": "云备份",
+  "community": "社区",
+  "communityReviews": "社区评论",
+  "developerPortal": "开发者门户",
+  "featureStore": "功能商店",
+  "leaderboard": "排行榜",
+  "profile": "个人资料",
+  "signIn": "登录",
+  "signOut": "登出",
+  "supabaseConfiguration": "Supabase 配置",
+  "syncNow": "立即同步"
 }

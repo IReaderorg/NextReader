@@ -460,5 +460,20 @@
   "lessBrightness": "कम चमक",
   "moreBrightness": "अधिक चमक",
   "bilingualMode": "द्विभाषी मोड",
-  "useTranslatedTextForText": "उपलब्ध होने पर टेक्स्ट-टू-स्पीच के लिए अनुवादित टेक्स्ट का उपयोग करें"
+  "useTranslatedTextForText": "उपलब्ध होने पर टेक्स्ट-टू-स्पीच के लिए अनुवादित टेक्स्ट का उपयोग करें",
+  "achievements": "उपलब्धियां",
+  "badgeStore": "बैज स्टोर",
+  "badges": "बैज",
+  "characterArtGallery": "चरित्र कला गैलरी",
+  "cloudBackup": "क्लाउड बैकअप",
+  "community": "समुदाय",
+  "communityReviews": "समुदाय समीक्षाएं",
+  "developerPortal": "डेवलपर पोर्टल",
+  "featureStore": "फ़ीचर स्टोर",
+  "leaderboard": "लीडरबोर्ड",
+  "profile": "प्रोफ़ाइल",
+  "signIn": "साइन इन करें",
+  "signOut": "साइन आउट करें",
+  "supabaseConfiguration": "सुपाबेस कॉन्फ़िगरेशन",
+  "syncNow": "अभी सिंक करें"
 }

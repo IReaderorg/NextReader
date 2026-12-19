@@ -527,5 +527,20 @@ mixin _Messages {
   String get moreBrightness => _text('moreBrightness', 'More Brightness');
   String get bilingualMode => _text('bilingualMode', 'Bilingual Mode');
   String get useTranslatedTextForText => _text('useTranslatedTextForText', 'Use translated text for text-to-speech when available');
+  String get achievements => _text('achievements', 'Achievements');
+  String get badgeStore => _text('badgeStore', 'Badge Store');
+  String get badges => _text('badges', 'Badges');
+  String get characterArtGallery => _text('characterArtGallery', 'Character Art Gallery');
+  String get cloudBackup => _text('cloudBackup', 'Cloud Backup');
+  String get community => _text('community', 'Community');
+  String get communityReviews => _text('communityReviews', 'Community Reviews');
+  String get developerPortal => _text('developerPortal', 'Developer Portal');
+  String get featureStore => _text('featureStore', 'Feature Store');
+  String get leaderboard => _text('leaderboard', 'Leaderboard');
+  String get profile => _text('profile', 'Profile');
+  String get signIn => _text('signIn', 'Sign In');
+  String get signOut => _text('signOut', 'Sign Out');
+  String get supabaseConfiguration => _text('supabaseConfiguration', 'Supabase Configuration');
+  String get syncNow => _text('syncNow', 'Sync Now');
 }
 // dart format on

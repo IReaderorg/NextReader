@@ -82,7 +82,9 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     'user_titles' ||
     'developer_plugins' ||
     'plugin_purchases' ||
-    'plugin_access_grants' => _SupabaseProject.auth,
+    'plugin_access_grants' ||
+    'glossary_entries' ||
+    'community_glossaries' => _SupabaseProject.auth,
     'reading_progress' => _SupabaseProject.reading,
     'sync_manifest' ||
     'synced_books' ||
@@ -1595,5 +1597,282 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       accessToken: admin.session.accessToken,
       returning: false,
     );
+  }
+
+  // ---- Book & Chapter Reviews ----
+
+  static String _normalizeBookTitle(String title) => title.trim().toLowerCase();
+
+  @override
+  Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle) async {
+    final config = await syncConfigStore.load();
+    final session = await _ensureFreshSession(config);
+    final normalized = _normalizeBookTitle(bookTitle);
+    if (normalized.isEmpty) return const [];
+    final rows = await _select(
+      config,
+      'book_reviews',
+      filters: {'book_title': normalized},
+      columns: '*,users(username)',
+      orderBy: 'created_at',
+      ascending: false,
+      limit: 50,
+      accessToken: session?.accessToken,
+    );
+    return [
+      for (final row in rows) ?RemoteBookReviewItem.fromSupabaseJson(row),
+    ];
+  }
+
+  @override
+  Future<RemoteBookReviewItem> submitBookReview({
+    required String bookTitle,
+    required int rating,
+    required String reviewText,
+  }) async {
+    final normalized = _normalizeBookTitle(bookTitle);
+    final text = reviewText.trim();
+    if (normalized.isEmpty || text.isEmpty) {
+      throw const CommunityBackendException(
+        'Enter both a book title and review text.',
+      );
+    }
+    if (rating < 1 || rating > 5) {
+      throw const CommunityBackendException('Rating must be between 1 and 5.');
+    }
+    final config = await syncConfigStore.load();
+    final session = await _requireSession(config);
+    final created = await _insert(
+      config,
+      'book_reviews',
+      {
+        'user_id': session.userId,
+        'book_title': normalized,
+        'rating': rating,
+        'review_text': text,
+      },
+      accessToken: session.accessToken,
+      returning: true,
+    );
+    final parsed = RemoteBookReviewItem.fromSupabaseJson(created);
+    if (parsed == null) {
+      throw const CommunityBackendException(
+        'Supabase did not return the created book_reviews row.',
+      );
+    }
+    return parsed;
+  }
+
+  @override
+  Future<List<RemoteChapterReviewItem>> fetchChapterReviews(
+    String bookTitle,
+  ) async {
+    final config = await syncConfigStore.load();
+    final session = await _ensureFreshSession(config);
+    final normalized = _normalizeBookTitle(bookTitle);
+    if (normalized.isEmpty) return const [];
+    final rows = await _select(
+      config,
+      'chapter_reviews',
+      filters: {'book_title': normalized},
+      columns: '*,users(username)',
+      orderBy: 'created_at',
+      ascending: false,
+      limit: 50,
+      accessToken: session?.accessToken,
+    );
+    return [
+      for (final row in rows) ?RemoteChapterReviewItem.fromSupabaseJson(row),
+    ];
+  }
+
+  @override
+  Future<RemoteChapterReviewItem> submitChapterReview({
+    required String bookTitle,
+    required String chapterName,
+    required int rating,
+    required String reviewText,
+  }) async {
+    final normalized = _normalizeBookTitle(bookTitle);
+    final chap = chapterName.trim();
+    final text = reviewText.trim();
+    if (normalized.isEmpty || chap.isEmpty || text.isEmpty) {
+      throw const CommunityBackendException(
+        'Enter book title, chapter name, and review text.',
+      );
+    }
+    if (rating < 1 || rating > 5) {
+      throw const CommunityBackendException('Rating must be between 1 and 5.');
+    }
+    final config = await syncConfigStore.load();
+    final session = await _requireSession(config);
+    final created = await _insert(
+      config,
+      'chapter_reviews',
+      {
+        'user_id': session.userId,
+        'book_title': normalized,
+        'chapter_name': chap,
+        'rating': rating,
+        'review_text': text,
+      },
+      accessToken: session.accessToken,
+      returning: true,
+    );
+    final parsed = RemoteChapterReviewItem.fromSupabaseJson(created);
+    if (parsed == null) {
+      throw const CommunityBackendException(
+        'Supabase did not return the created chapter_reviews row.',
+      );
+    }
+    return parsed;
+  }
+
+  // ---- Global & Community Glossaries ----
+
+  @override
+  Future<List<RemoteGlossaryEntry>> fetchCommunityGlossaries({
+    String? bookKey,
+  }) async {
+    final config = await syncConfigStore.load();
+    final session = await _ensureFreshSession(config);
+    final filters = <String, String>{};
+    if (bookKey != null && bookKey.trim().isNotEmpty) {
+      filters['book_key'] = bookKey.trim();
+    }
+    final rows = await _select(
+      config,
+      'community_glossaries',
+      filters: filters,
+      orderBy: 'upvotes',
+      ascending: false,
+      limit: 100,
+      accessToken: session?.accessToken,
+    );
+    return [for (final row in rows) ?RemoteGlossaryEntry.fromSupabaseJson(row)];
+  }
+
+  @override
+  Future<List<RemoteGlossaryEntry>> fetchMyGlossaries() async {
+    final config = await syncConfigStore.load();
+    final session = await _requireSession(config);
+    final rows = await _select(
+      config,
+      'glossary_entries',
+      filters: {'user_id': session.userId},
+      orderBy: 'updated_at',
+      ascending: false,
+      limit: 200,
+      accessToken: session.accessToken,
+    );
+    return [for (final row in rows) ?RemoteGlossaryEntry.fromSupabaseJson(row)];
+  }
+
+  @override
+  Future<void> syncGlossaryEntry({
+    required String bookKey,
+    required String bookTitle,
+    required String sourceTerm,
+    required String targetTerm,
+    String termType = 'custom',
+    String notes = '',
+    bool isPublic = false,
+  }) async {
+    if (sourceTerm.trim().isEmpty || targetTerm.trim().isEmpty) {
+      throw const CommunityBackendException(
+        'Glossary source and target terms cannot be empty.',
+      );
+    }
+    final config = await syncConfigStore.load();
+    final session = await _requireSession(config);
+    await _insert(
+      config,
+      'glossary_entries',
+      {
+        'user_id': session.userId,
+        'book_key': bookKey.trim().isEmpty ? 'global' : bookKey.trim(),
+        'book_title': bookTitle.trim().isEmpty ? 'Global' : bookTitle.trim(),
+        'source_term': sourceTerm.trim(),
+        'target_term': targetTerm.trim(),
+        'term_type': termType.trim().isEmpty ? 'custom' : termType.trim(),
+        if (notes.trim().isNotEmpty) 'notes': notes.trim(),
+        'is_public': isPublic,
+      },
+      accessToken: session.accessToken,
+      onConflict: 'user_id,book_key,source_term',
+      returning: false,
+    );
+  }
+
+  // ---- Achievements ----
+
+  @override
+  Future<List<RemoteAchievementItem>> fetchAchievements() async {
+    final config = await syncConfigStore.load();
+    final session = await _ensureFreshSession(config);
+    final defs = await _select(
+      config,
+      'achievement_definitions',
+      filters: {'is_active': 'true'},
+      orderBy: 'sort_order',
+      ascending: true,
+      limit: 100,
+      accessToken: session?.accessToken,
+    );
+    final progressById = <String, Map<String, Object?>>{};
+    if (session != null) {
+      try {
+        final userRows = await _select(
+          config,
+          'user_achievements',
+          filters: {'user_id': session.userId},
+          accessToken: session.accessToken,
+        );
+        for (final row in userRows) {
+          if (row is Map && row['achievement_id'] is String) {
+            progressById[row['achievement_id'] as String] =
+                Map<String, Object?>.from(row);
+          }
+        }
+      } catch (_) {}
+    }
+    return [
+      for (final def in defs)
+        if (def is Map && def['id'] is String)
+          ?RemoteAchievementItem.fromSupabaseJson(
+            def,
+            progress: progressById[def['id']]?['progress'] is num
+                ? (progressById[def['id']]!['progress'] as num).toInt()
+                : 0,
+            isCompleted: progressById[def['id']]?['is_completed'] == true,
+            earnedAt: progressById[def['id']]?['earned_at'] is String
+                ? progressById[def['id']]!['earned_at'] as String
+                : '',
+          ),
+    ];
+  }
+
+  @override
+  Future<List<RemoteAchievementItem>> evaluateAchievements() async {
+    final config = await syncConfigStore.load();
+    final session = await _requireSession(config);
+    final res = await _rpc(
+      config,
+      'evaluate_achievements',
+      params: {'p_user': session.userId},
+      accessToken: session.accessToken,
+    );
+    _profileCache = null;
+    if (res is! List) return const [];
+    return [
+      for (final row in res)
+        ?RemoteAchievementItem.fromSupabaseJson(row, isCompleted: true),
+    ];
+  }
+
+  @override
+  void invalidateCache() {
+    _sessionCache = null;
+    _profileCache = null;
   }
 }

@@ -364,5 +364,18 @@
   "lessBrightness": "Kurangkan Kecerahan",
   "moreBrightness": "Lebihkan Kecerahan",
   "bilingualMode": "Mod Dwibahasa",
-  "useTranslatedTextForText": "Gunakan teks terjemahan untuk teks ke pertuturan apabila tersedia"
+  "useTranslatedTextForText": "Gunakan teks terjemahan untuk teks ke pertuturan apabila tersedia",
+  "achievements": "Pencapaian",
+  "badgeStore": "Kedai Lencana",
+  "badges": "Lencana",
+  "cloudBackup": "Sandaran Awan",
+  "community": "Komuniti",
+  "communityReviews": "Ulasan Komuniti",
+  "developerPortal": "Developer Portal",
+  "leaderboard": "Papan Pendahulu",
+  "profile": "Profil",
+  "signIn": "Log Masuk",
+  "signOut": "Log Keluar",
+  "supabaseConfiguration": "Konfigurasi Supabase",
+  "syncNow": "Segerak Sekarang"
 }

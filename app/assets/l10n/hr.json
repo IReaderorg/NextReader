@@ -460,5 +460,20 @@
   "lessBrightness": "Manje svjetline",
   "moreBrightness": "Više svjetline",
   "bilingualMode": "Dvojezični način",
-  "useTranslatedTextForText": "Koristi prevedeni tekst za pretvaranje teksta u govor kada je dostupan"
+  "useTranslatedTextForText": "Koristi prevedeni tekst za pretvaranje teksta u govor kada je dostupan",
+  "achievements": "Postignuća",
+  "badgeStore": "Trgovina znački",
+  "badges": "Značke",
+  "characterArtGallery": "Galerija umjetničkih djela likova",
+  "cloudBackup": "Sigurnosna kopija u oblaku",
+  "community": "Zajednica",
+  "communityReviews": "Recenzije zajednice",
+  "developerPortal": "Portal za razvojne programere",
+  "featureStore": "Trgovina značajki",
+  "leaderboard": "Ljestvica",
+  "profile": "Profil",
+  "signIn": "Prijava",
+  "signOut": "Odjava",
+  "supabaseConfiguration": "Supabase konfiguracija",
+  "syncNow": "Sinkroniziraj sada"
 }

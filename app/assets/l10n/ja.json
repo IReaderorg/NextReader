@@ -460,5 +460,20 @@
   "lessBrightness": "明るさを下げる",
   "moreBrightness": "明るさを上げる",
   "bilingualMode": "バイリンガルモード",
-  "useTranslatedTextForText": "利用可能な場合は、テキスト読み上げに翻訳されたテキストを使用"
+  "useTranslatedTextForText": "利用可能な場合は、テキスト読み上げに翻訳されたテキストを使用",
+  "achievements": "実績",
+  "badgeStore": "バッジストア",
+  "badges": "バッジ",
+  "characterArtGallery": "キャラクターアートギャラリー",
+  "cloudBackup": "クラウドバックアップ",
+  "community": "コミュニティ",
+  "communityReviews": "コミュニティレビュー",
+  "developerPortal": "開発者ポータル",
+  "featureStore": "機能ストア",
+  "leaderboard": "リーダーボード",
+  "profile": "プロフィール",
+  "signIn": "サインイン",
+  "signOut": "サインアウト",
+  "supabaseConfiguration": "Supabase設定",
+  "syncNow": "今すぐ同期"
 }

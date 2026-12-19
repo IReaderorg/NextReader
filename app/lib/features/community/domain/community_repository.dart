@@ -240,4 +240,48 @@ abstract interface class CommunityRepository {
     required String body,
     String discordUrl = '',
   });
+
+  // ---- Book & Chapter Reviews (book_reviews & chapter_reviews) ----
+
+  Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle);
+
+  Future<RemoteBookReviewItem> submitBookReview({
+    required String bookTitle,
+    required int rating,
+    required String reviewText,
+  });
+
+  Future<List<RemoteChapterReviewItem>> fetchChapterReviews(String bookTitle);
+
+  Future<RemoteChapterReviewItem> submitChapterReview({
+    required String bookTitle,
+    required String chapterName,
+    required int rating,
+    required String reviewText,
+  });
+
+  // ---- Global & Community Glossaries (glossary_entries & community_glossaries) ----
+
+  Future<List<RemoteGlossaryEntry>> fetchCommunityGlossaries({String? bookKey});
+
+  Future<List<RemoteGlossaryEntry>> fetchMyGlossaries();
+
+  Future<void> syncGlossaryEntry({
+    required String bookKey,
+    required String bookTitle,
+    required String sourceTerm,
+    required String targetTerm,
+    String termType = 'custom',
+    String notes = '',
+    bool isPublic = false,
+  });
+
+  // ---- Achievements (achievement_definitions, user_achievements, evaluate_achievements) ----
+
+  Future<List<RemoteAchievementItem>> fetchAchievements();
+
+  Future<List<RemoteAchievementItem>> evaluateAchievements();
+
+  /// Clears any cached session/profile state when Supabase configuration changes.
+  void invalidateCache();
 }

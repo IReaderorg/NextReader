@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../community/community_services.dart';
 import '../domain/reading_rules.dart';
 import '../domain/saved_translation.dart';
 import '../domain/translation_queue.dart';
@@ -68,6 +69,35 @@ class _SettingsState extends State<TranslationSettingsPage> {
       ),
     );
     _refresh();
+  }
+
+  Future<void> _syncGlossariesToSupabase(ReadingRules rules) async {
+    final glossaryEntries = [
+      for (final r in rules.entries)
+        if (r.kind == RuleKind.glossary) r,
+    ];
+    try {
+      for (final entry in glossaryEntries) {
+        await communityRepository.syncGlossaryEntry(
+          bookKey: entry.bookId == null ? 'global' : 'book-${entry.bookId}',
+          bookTitle: entry.bookId == null
+              ? 'Global'
+              : (widget.bookTitle ?? 'Book ${entry.bookId}'),
+          sourceTerm: entry.source,
+          targetTerm: entry.target,
+          termType: entry.type.name,
+          notes: entry.note,
+        );
+      }
+      final remote = await communityRepository.fetchMyGlossaries();
+      if (!mounted) return;
+      notify(
+        context,
+        'Synced ${glossaryEntries.length} glossary term(s) to Supabase (${remote.length} remote total).',
+      );
+    } on CommunityBackendException catch (err) {
+      if (mounted) notify(context, err.message);
+    }
   }
 
   @override
@@ -160,6 +190,13 @@ class _SettingsState extends State<TranslationSettingsPage> {
                             _refresh();
                           }
                         },
+                      ),
+                      ActionTile(
+                        icon: Icons.cloud_sync_outlined,
+                        title: 'Sync glossaries with Supabase',
+                        subtitle:
+                            'Upload local glossary terms to glossary_entries',
+                        onTap: () => _syncGlossariesToSupabase(data.rules),
                       ),
                       if (widget.savedRepository != null &&
                           widget.queue != null)

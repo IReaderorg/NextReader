@@ -460,5 +460,20 @@
   "lessBrightness": "കുറഞ്ഞ തെളിച്ചം",
   "moreBrightness": "കൂടുതൽ തെളിച്ചം",
   "bilingualMode": "ദ്വിഭാഷാ മോഡ്",
-  "useTranslatedTextForText": "ലഭ്യമാണെങ്കിൽ ടെക്സ്റ്റ്-ടു-സ്പീച്ചിനായി വിവർത്തനം ചെയ്ത ടെക്സ്റ്റ് ഉപയോഗിക്കുക"
+  "useTranslatedTextForText": "ലഭ്യമാണെങ്കിൽ ടെക്സ്റ്റ്-ടു-സ്പീച്ചിനായി വിവർത്തനം ചെയ്ത ടെക്സ്റ്റ് ഉപയോഗിക്കുക",
+  "achievements": "சாதனைகள்",
+  "badgeStore": "ബാഡ്ജ് സ്റ്റോർ",
+  "badges": "ബാഡ്ജുകൾ",
+  "characterArtGallery": "കഥാപാത്ര ചിത്രീകരണ ഗാലറി",
+  "cloudBackup": "ക്ലൗഡ് ബാക്കപ്പ്",
+  "community": "കമ്മ്യൂണിറ്റി",
+  "communityReviews": "കമ്മ്യൂണിറ്റി അവലോകനങ്ങൾ",
+  "developerPortal": "ഡെവലപ്പർ പോർട്ടൽ",
+  "featureStore": "ഫീച്ചർ സ്റ്റോർ",
+  "leaderboard": "ലീഡർബോർഡ്",
+  "profile": "പ്രൊഫൈൽ",
+  "signIn": "സൈൻ ഇൻ ചെയ്യുക",
+  "signOut": "പുറത്ത് കടക്കുക",
+  "supabaseConfiguration": "സുപാബേസ് കോൺഫിഗറേഷൻ",
+  "syncNow": "இப்போது ஒத்திசைக்கவும்"
 }

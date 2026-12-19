@@ -460,5 +460,20 @@
   "lessBrightness": "Kevesebb fényerő",
   "moreBrightness": "Több fényerő",
   "bilingualMode": "Kétnyelvű mód",
-  "useTranslatedTextForText": "Fordított szöveg használata szövegfelolvasáshoz, ha elérhető"
+  "useTranslatedTextForText": "Fordított szöveg használata szövegfelolvasáshoz, ha elérhető",
+  "achievements": "Eredmények",
+  "badgeStore": "Jelvénybolt",
+  "badges": "Jelvények",
+  "characterArtGallery": "Karakterrajz galéria",
+  "cloudBackup": "Felhőmentés",
+  "community": "Közösség",
+  "communityReviews": "Közösségi vélemények",
+  "developerPortal": "Fejlesztői portál",
+  "featureStore": "Funkcióbolt",
+  "leaderboard": "Ranglista",
+  "profile": "Profil",
+  "signIn": "Bejelentkezés",
+  "signOut": "Kijelentkezés",
+  "supabaseConfiguration": "Supabase konfiguráció",
+  "syncNow": "Szinkronizálás most"
 }

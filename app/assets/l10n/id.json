@@ -460,5 +460,20 @@
   "lessBrightness": "Kecerahan Kurang",
   "moreBrightness": "Kecerahan Lebih",
   "bilingualMode": "Mode Dwibahasa",
-  "useTranslatedTextForText": "Gunakan teks terjemahan untuk text-to-speech jika tersedia"
+  "useTranslatedTextForText": "Gunakan teks terjemahan untuk text-to-speech jika tersedia",
+  "achievements": "Prestasi",
+  "badgeStore": "Toko Lencana",
+  "badges": "Lencana",
+  "characterArtGallery": "Galeri Seni Karakter",
+  "cloudBackup": "Cadangan Cloud",
+  "community": "Komunitas",
+  "communityReviews": "Ulasan Komunitas",
+  "developerPortal": "Portal Pengembang",
+  "featureStore": "Toko Fitur",
+  "leaderboard": "Papan Peringkat",
+  "profile": "Profil",
+  "signIn": "Masuk",
+  "signOut": "Keluar",
+  "supabaseConfiguration": "Konfigurasi Supabase",
+  "syncNow": "Sinkronkan Sekarang"
 }

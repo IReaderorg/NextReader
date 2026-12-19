@@ -460,5 +460,20 @@
   "lessBrightness": "উজ্জ্বলতা কমান",
   "moreBrightness": "উজ্জ্বলতা বাড়ান",
   "bilingualMode": "দ্বিভাষিক মোড",
-  "useTranslatedTextForText": "যখন উপলব্ধ থাকে তখন টেক্সট-টু-স্পিচের জন্য অনুবাদিত টেক্সট ব্যবহার করুন"
+  "useTranslatedTextForText": "যখন উপলব্ধ থাকে তখন টেক্সট-টু-স্পিচের জন্য অনুবাদিত টেক্সট ব্যবহার করুন",
+  "achievements": "অর্জনসমূহ",
+  "badgeStore": "ব্যাজ স্টোর",
+  "badges": "ব্যাজ",
+  "characterArtGallery": "চরিত্র শিল্প গ্যালারি",
+  "cloudBackup": "ক্লাউড ব্যাকআপ",
+  "community": "সম্প্রদায়",
+  "communityReviews": "কমিউনিটি পর্যালোচনা",
+  "developerPortal": "ডেভেলপার পোর্টাল",
+  "featureStore": "ফিচার স্টোর",
+  "leaderboard": "লিডারবোর্ড",
+  "profile": "প্রোফাইল",
+  "signIn": "সাইন ইন করুন",
+  "signOut": "সাইন আউট করুন",
+  "supabaseConfiguration": "Supabase কনফিগারেশন",
+  "syncNow": "এখনই সিঙ্ক করুন"
 }
