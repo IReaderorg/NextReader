@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+from verification import cli
 from verification.plan import Step
 from verification.run import execute
 
@@ -31,7 +32,13 @@ class FailedFlutterSuite(TestCase):
             child = popen.return_value.__enter__.return_value
             child.stdout = io.BytesIO(text)
             child.wait.return_value = code
-            row = execute([step], ROOT)[0]
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                row = execute([step, Step("native.windows", ("tool",))], ROOT,
+                              events=cli._progress)[0]
+            self.progress = stderr.getvalue()
+            self.assertNotIn("sensitive", self.progress)
+            self.assertNotIn(str(ROOT), self.progress)
         self.assertEqual(row["exitCode"], code)
         self.assertNotIn("sensitive", json.dumps(row))
         self.assertNotIn(str(ROOT), json.dumps(row))
@@ -44,6 +51,14 @@ class FailedFlutterSuite(TestCase):
         self.assertEqual(row["hint"].count(CASE), 1)
         self.assertIn("flutter test --no-pub", row["hint"])
 
+    def test_progress_shows_the_same_safe_replay_before_remaining_native_work(self):
+        raw = f"Failing tests:\n  {ROOT}/app/{CASE}: sensitive\n".encode()
+        row = self.report(raw)
+        self.assertIn(row["hint"], self.progress)
+        self.assertLess(self.progress.index(row["hint"]),
+                        self.progress.index("native.windows started"))
+        self.assertEqual(self.progress.count(CASE), 1)
+
     def test_windows_separators_and_partial_overlong_logs(self):
         path = (ROOT / "app" / CASE).as_posix().replace("/", "\\")
         raw = b"\xff" * 50_000 + b"\nFailing tests:\r\n" + f"  {path}: sensitive\r\n".encode()
@@ -55,7 +70,9 @@ class FailedFlutterSuite(TestCase):
                     f"Failing tests:\n  X:/sensitive/app/{CASE}: X\n".encode(),
                     f"  {ROOT}/app/{CASE}: sensitive\n".encode()]:
             self.assertNotIn(CASE, self.report(raw)["hint"])
+            self.assertNotIn("flutter test --no-pub", self.progress)
 
     def test_child_result_is_authoritative_even_if_logs_mention_failures(self):
         raw = f"Failing tests:\n  {ROOT}/app/{CASE}: sensitive\n".encode()
         self.assertNotIn("hint", self.report(raw, 0))
+        self.assertNotIn("flutter test --no-pub", self.progress)

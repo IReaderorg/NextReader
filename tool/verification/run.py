@@ -94,7 +94,12 @@ def execute(steps, root, *, progress=None, events=None, jobs=1, reuse=()):
         if events:
             row = rows[key]
             status = "reused" if row.get("reused") else row["status"]
-            events(key, status, row["elapsedMs"])
+            # Only _check's redacted Flutter failure can carry a replay.
+            # Never forward a plan's unavailable reason, argv or raw logs.
+            if key == "flutter.test" and status == "failed" and row.get("exitCode"):
+                events(key, status, row["elapsedMs"], replay=row["hint"])
+            else:
+                events(key, status, row["elapsedMs"])
 
     with ExitStack() as pending, ThreadPoolExecutor(max_workers=jobs) as pool:
         while remaining or running:

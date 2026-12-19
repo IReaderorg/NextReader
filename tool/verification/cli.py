@@ -108,12 +108,14 @@ def _show(report):
     print("Verification " + report["status"])
 
 
-def _progress(key, status, elapsed):
+def _progress(key, status, elapsed, *, replay=None):
     # Build labels from the fixed resource policy. Unknown commands run alone.
     if "exclusive" in groups(key) and key != "performance.regression":
         key = "check"
     try:
         print(f"{key} {status} {elapsed}ms", file=sys.stderr, flush=True)
+        if replay:
+            print(replay, file=sys.stderr, flush=True)
     except (OSError, ValueError):
         pass  # A closed progress stream never invalidates a verification run.
 
