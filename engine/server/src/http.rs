@@ -318,7 +318,12 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
     };
     let mut response = trace_scope::during(trace.as_ref(), || {
         if terminal {
-            let cancelled = || method == "terminal_update_book" && update::disconnected(socket);
+            let cancelled = || {
+                matches!(
+                    method,
+                    "terminal_update_book" | "translation_start_exclusive" | "translation_control"
+                ) && update::disconnected(socket)
+            };
             match rpc::terminal_with_cancel(state, method, params, &cancelled) {
                 Ok(value) => json!({"ok":true,"result":value}),
                 Err(error) => json!({"ok":false,"error":error}),

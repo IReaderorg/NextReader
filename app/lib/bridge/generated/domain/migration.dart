@@ -9,6 +9,36 @@ import 'linked.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Current library state for one source identity. A missing ordinal means
+/// that the requested chapter has no active local mapping.
+class CatalogLink {
+  final BookSummary book;
+  final int revision;
+  final int read;
+  final int? ordinal;
+
+  const CatalogLink({
+    required this.book,
+    required this.revision,
+    required this.read,
+    this.ordinal,
+  });
+
+  @override
+  int get hashCode =>
+      book.hashCode ^ revision.hashCode ^ read.hashCode ^ ordinal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CatalogLink &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          revision == other.revision &&
+          read == other.read &&
+          ordinal == other.ordinal;
+}
+
 class LinkedState {
   final LinkedDetails details;
 

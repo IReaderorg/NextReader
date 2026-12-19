@@ -290,8 +290,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     appBar: AppBar(title: Text(context.l10n.extensions)),
                     body: SourcesPage(
                       discover: false,
-                      onSave: (source, details, chapters) async {
-                        await downloads.save(source, details, chapters);
+                      onSave: (source, details, chapters, {existing}) async {
+                        await downloads.save(
+                          source,
+                          details,
+                          chapters,
+                          existing: existing,
+                        );
                         if (context.mounted) widget.onChanged();
                       },
                     ),

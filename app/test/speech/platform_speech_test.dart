@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/speech/data/platform_speech.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 
+import 'narration_identity_test.dart' show repeatedBook;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('dev.nextreader.app/speech');
@@ -111,6 +113,41 @@ void main() {
       expect(await service.seekTo(chapter.id, 8), isFalse);
       expect(calls[7].method, 'seekTo');
       expect(calls[7].arguments, {'id': chapter.id, 'offset': 8});
+    },
+  );
+
+  test(
+    'duplicate chapters use opaque channel IDs without new platform fields',
+    () async {
+      final sent = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call.arguments as Map<Object?, Object?>);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final service = PlatformSpeech();
+      final first = repeatedBook().opened;
+      final second = repeatedBook(index: 1).opened;
+      final private = repeatedBook(remember: false).opened;
+      await service.play(first);
+      await service.enqueue(first.id, second);
+      await service.play(private);
+      expect(sent.first.keys, unorderedEquals(['title', 'text', 'id', 'book']));
+      expect(
+        sent[1].keys,
+        unorderedEquals(['title', 'text', 'id', 'book', 'afterId']),
+      );
+      expect(
+        sent.last.keys,
+        unorderedEquals(['title', 'text', 'id', 'remember']),
+      );
+      expect(sent.first['book'], sent[1]['book']);
+      expect(sent.last['remember'], isFalse);
+      expect(sent[1]['afterId'], sent.first['id']);
+      expect(sent.map((map) => map['id']).toSet(), hasLength(3));
+      for (final fields in sent) {
+        expect(fields['id'], matches(RegExp(r'^[0-9:]{1,128}$')));
+      }
     },
   );
 

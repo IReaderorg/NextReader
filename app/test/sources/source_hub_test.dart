@@ -54,7 +54,7 @@ Future<void> _page(
         body: SourcesPage(
           discover: discover,
           registry: registry,
-          onSave: (_, _, _) async {},
+          onSave: (_, _, _, {existing}) async {},
         ),
       ),
     ),

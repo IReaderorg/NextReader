@@ -66,15 +66,46 @@ class PreviewLibrary
   @override
   Future<LinkedBook?> linkedBook(int id) async => _links[id];
 
+  MapEntry<int, LinkedBook>? _catalogEntry(String sourceId, Uri bookUrl) =>
+      _links.entries
+          .where(
+            (e) =>
+                e.value.sourceId == sourceId &&
+                e.value.details.book.url == bookUrl,
+          )
+          .firstOrNull;
+
+  @override
+  Future<CatalogLink?> linkedCatalog(
+    String sourceId,
+    Uri bookUrl, {
+    Uri? chapterUrl,
+  }) async {
+    final entry = _catalogEntry(sourceId, bookUrl);
+    if (entry == null) return null;
+    final book = _shelf[entry.key]!;
+    return (
+      book: book,
+      read: book.count - (book.unread ?? book.count),
+      revision: entry.value.revision,
+      ordinal: chapterUrl == null
+          ? null
+          : entry.value.byIndex.entries
+                .where((e) => e.value.url == chapterUrl)
+                .firstOrNull
+                ?.key,
+    );
+  }
+
+  @override
+  Future<Book?> addSource(String sourceId, BookDetails details) async {
+    if (_catalogEntry(sourceId, details.book.url) != null) return null;
+    return linkSource(sourceId, details);
+  }
+
   @override
   Future<Book> linkSource(String sourceId, BookDetails details) async {
-    final existing = _links.entries
-        .where(
-          (e) =>
-              e.value.sourceId == sourceId &&
-              e.value.details.book.url == details.book.url,
-        )
-        .firstOrNull;
+    final existing = _catalogEntry(sourceId, details.book.url);
     final id =
         existing?.key ??
         _insert(details.book.title, details.book.author, []).id;

@@ -176,6 +176,32 @@
     "fa": "در کتابخانه‌تان ذخیره شد. بارگیری‌ها را از بخش «بیشتر» مدیریت کنید.",
     "ar": "تم الحفظ في مكتبتك. يمكنك إدارة التنزيلات من قسم «المزيد»."
   },
+  "workflow.catalogOpenLibrary": {
+    "en": "Open in library",
+    "es": "Abrir en la biblioteca",
+    "fa": "باز کردن در کتابخانه",
+    "ar": "فتح في المكتبة"
+  },
+  "workflow.catalogSourceChapters": {
+    "en": {
+      "one": "{0} chapter at source",
+      "other": "{0} chapters at source"
+    },
+    "es": {
+      "one": "{0} capítulo en la fuente",
+      "other": "{0} capítulos en la fuente"
+    },
+    "fa": {
+      "other": "{0} فصل در منبع"
+    },
+    "ar": {
+      "one": "فصل واحد في المصدر",
+      "two": "فصلان في المصدر",
+      "few": "{0} فصول في المصدر",
+      "many": "{0} فصلًا في المصدر",
+      "other": "{0} فصل في المصدر"
+    }
+  },
   "workflow.catalogRelated": {
     "en": "Find related titles",
     "es": "Buscar títulos relacionados",

@@ -367,16 +367,21 @@ class _ReaderPageState extends State<ReaderPage> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  static Narration _narration(Book book, Chapter part) =>
-      Narration(title: '${book.title} · ${part.title}', text: part.text);
-
-  (Chapter, Stream<TextRange?>)? _spoken;
+  ((Chapter, int, bool), Stream<TextRange?>)? _spoken;
 
   Stream<TextRange?>? _paragraphs(Chapter part) {
     if (!speechSupported) return null;
     // Keep the passive subscription stable through toolbar and style changes.
-    if (_spoken?.$1 != part) {
-      _spoken = (part, spokenParagraphs(_narration(widget.book, part)));
+    final remember = !widget.settings.incognito;
+    final key = (part, index, remember);
+    if (_spoken?.$1 != key) {
+      final chapter = Narration.forChapter(
+        widget.book,
+        index,
+        part,
+        remember: remember,
+      );
+      _spoken = (key, spokenParagraphs(chapter));
     }
     return _spoken?.$2;
   }

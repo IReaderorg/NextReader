@@ -88,20 +88,22 @@ final class ListeningBook {
       offset == 0 ? original : read(index + offset);
 
   Narration narration(Chapter part, int offset) {
-    final result = Narration(
-      title: '${book.title} · ${part.title}',
-      text: part.text,
-      bookId: book.id,
+    final ordinal = index + offset;
+    final result = Narration.forChapter(
+      book,
+      ordinal,
+      part,
       remember: remember,
     );
-    register(result, index + offset);
+    // A private queue can outlive the reader that started it.
+    if (remember) register(result, ordinal);
     return result;
   }
 
   Future<Narration?> load(int offset) async {
     if (!available(offset)) return null;
     if (offset == _active.offset) {
-      register(_active.narration, index + offset);
+      if (remember) register(_active.narration, index + offset);
       return _active.narration;
     }
     final chapter = await raw(offset);

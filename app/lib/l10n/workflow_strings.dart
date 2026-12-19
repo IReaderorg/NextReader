@@ -79,6 +79,13 @@ extension WorkflowStrings on AppStrings {
     'workflow.catalogSaved',
     'Saved to your library. Manage downloads in More.',
   );
+  String get catalogOpenLibrary =>
+      _text('workflow.catalogOpenLibrary', 'Open in library');
+  String catalogSourceChapters(int count) => _plural(
+    'workflow.catalogSourceChapters',
+    count,
+    const {'one': '{0} chapter at source', 'other': '{0} chapters at source'},
+  );
   String get catalogRelated =>
       _text('workflow.catalogRelated', 'Find related titles');
   String get catalogCancelSelection =>

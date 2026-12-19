@@ -26,6 +26,7 @@ pub struct LinkedDetails {
 }
 
 pub trait LinkedRepository {
+    fn add_if_absent(&mut self, details: &LinkedDetails) -> Result<Option<BookSummary>, String>;
     fn upsert(&mut self, details: &LinkedDetails) -> Result<BookSummary, String>;
     fn linked_details(&mut self, id: u32) -> Result<Option<LinkedDetails>, String>;
     fn linked_ids(&mut self) -> Result<Vec<u32>, String>;
@@ -89,14 +90,7 @@ pub(crate) fn valid_heading(value: &str) -> bool {
     value.len() <= 2048 && valid_title(value)
 }
 
-pub(crate) fn validate_book(
-    source_id: &str,
-    book_url: &str,
-    title: &str,
-    author: &str,
-    synopsis: &str,
-    count: usize,
-) -> Result<Url, String> {
+pub(crate) fn validate_source_id(source_id: &str) -> Result<(), String> {
     if source_id.is_empty()
         || source_id.len() > 512
         || source_id
@@ -105,6 +99,18 @@ pub(crate) fn validate_book(
     {
         return Err("Invalid source identifier.".into());
     }
+    Ok(())
+}
+
+pub(crate) fn validate_book(
+    source_id: &str,
+    book_url: &str,
+    title: &str,
+    author: &str,
+    synopsis: &str,
+    count: usize,
+) -> Result<Url, String> {
+    validate_source_id(source_id)?;
     if !valid_title(title)
         || !valid_author(author)
         || synopsis.len() > 64 * 1024
@@ -149,6 +155,15 @@ pub(crate) fn normalize_details(details: &mut LinkedDetails) -> Result<(), Strin
     details.book_url = book.into();
 
     Ok(())
+}
+
+/// Add the reviewed catalog entry only if no active link already owns its key.
+/// A concurrent save must never turn an add action into a refresh.
+pub fn add_book(
+    repo: &mut impl LinkedRepository,
+    details: LinkedDetails,
+) -> Result<Option<BookSummary>, String> {
+    repo.add_if_absent(&canonical_book(details)?)
 }
 
 /// Keep the first title for duplicate links in a source's table of contents.

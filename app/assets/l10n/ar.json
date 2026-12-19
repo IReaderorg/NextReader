@@ -2620,6 +2620,14 @@
   "workflow.catalogFilter": "تصفية التصفّح",
   "workflow.catalogSearchHint": "أدخل عنوان كتاب للبحث عنه.",
   "workflow.catalogSaved": "تم الحفظ في مكتبتك. يمكنك إدارة التنزيلات من قسم «المزيد».",
+  "workflow.catalogOpenLibrary": "فتح في المكتبة",
+  "workflow.catalogSourceChapters": {
+    "one": "فصل واحد في المصدر",
+    "two": "فصلان في المصدر",
+    "few": "{0} فصول في المصدر",
+    "many": "{0} فصلًا في المصدر",
+    "other": "{0} فصل في المصدر"
+  },
   "workflow.catalogRelated": "البحث عن عناوين ذات صلة",
   "workflow.catalogCancelSelection": "إلغاء التحديد",
   "workflow.catalogDownload": "تنزيل {0}",

@@ -59,6 +59,7 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.catalogLimit => s.sourceCatalogLimit,
     SourceIssue.catalogInvalid => s.sourceCatalogInvalid,
     SourceIssue.catalogVerification => s.sourceCatalogVerification,
+    SourceIssue.catalogLibrary => s.shelfLoadFailed,
   };
 }
 

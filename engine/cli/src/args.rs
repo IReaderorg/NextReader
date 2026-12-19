@@ -74,6 +74,8 @@ pub(crate) struct Globals {
 
 #[derive(Subcommand)]
 pub(crate) enum Action {
+    #[command(flatten)]
+    Integrations(crate::integrations::IntegrationsCommand),
     /// Manage installed WebAssembly sources and query approved providers.
     #[command(subcommand)]
     Source(crate::source::SourceCommand),

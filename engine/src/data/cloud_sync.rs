@@ -143,6 +143,11 @@ fn valid_device(device: &CloudDevice) -> bool {
         && (0..=MAX_TIME).contains(&device.last_active_at_ms)
 }
 
+/// Status inspection must never register a provisional device.
+pub fn status(db: &str) -> Result<CloudSyncState, String> {
+    super::collection_page::read(db, state_in)
+}
+
 pub(crate) fn state_in(conn: &Connection) -> Result<CloudSyncState, String> {
     let (revision,strategy,synced_at,op,pushed,pulled,failed)=conn.query_row(
         "SELECT revision,strategy,synced_at,operation,pushed,pulled,failed FROM cloud_state WHERE singleton=1",[],

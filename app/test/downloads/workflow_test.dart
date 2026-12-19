@@ -57,8 +57,13 @@ void main() {
           child: MaterialApp(
             home: DetailsPage(
               match: (source: source, book: catalog.book),
-              onSave: (chosen, details, chapters) async {
-                await linked.save(chosen, details, chapters);
+              onSave: (chosen, details, chapters, {existing}) async {
+                await linked.save(
+                  chosen,
+                  details,
+                  chapters,
+                  existing: existing,
+                );
               },
             ),
           ),

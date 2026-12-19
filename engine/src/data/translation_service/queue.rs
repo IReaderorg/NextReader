@@ -212,6 +212,38 @@ pub(super) struct Submitted {
     pub added: Vec<String>,
 }
 
+fn active(conn: &Connection, book: u32, ordinal: Option<u32>) -> Result<Option<String>, Issue> {
+    Ok(conn.prepare_cached(
+        "SELECT id FROM translation_jobs WHERE book_id=?1 AND ordinal=?2 AND status IN ('queued','running')"
+    )?.query_row(params![book,ordinal],|r|r.get(0)).optional()?)
+}
+
+pub(super) fn exclusive_slot(
+    conn: &Connection,
+    book: u32,
+    chapter_index: u32,
+    replace: bool,
+) -> Result<(), Issue> {
+    if paused(conn)? || (!replace && previous(conn, book, chapter_index)?.is_some()) {
+        return Err(Issue::Busy);
+    }
+    Ok(())
+}
+
+pub(super) fn preview(
+    conn: &Connection,
+    book: u32,
+    index: u32,
+    replace: bool,
+) -> Result<(), Issue> {
+    exclusive_slot(conn, book, index, replace)?;
+    if active(conn, book, Some(index))?.is_some() {
+        return Err(Issue::Busy);
+    }
+    chapter(conn, book, index)?;
+    Ok(())
+}
+
 pub(super) fn enqueue(
     conn: &Connection,
     owner: &str,
@@ -261,9 +293,7 @@ pub(super) fn enqueue(
                 None,
             ),
         };
-        let existing: Option<String> = conn.prepare_cached(
-            "SELECT id FROM translation_jobs WHERE book_id=?1 AND ordinal=?2 AND status IN ('queued','running')"
-        )?.query_row(params![book, ordinal], |r| r.get(0)).optional()?;
+        let existing = active(conn, book, ordinal)?;
         if let Some(id) = existing {
             let previous = job(conn, &id)?;
             if foreground
@@ -297,17 +327,38 @@ pub(super) fn enqueue(
     Ok(entries)
 }
 
+pub(super) fn cancel(conn: &Connection, id: &str, owner: Option<&str>) -> Result<bool, Issue> {
+    Ok(conn.execute(
+        "UPDATE translation_jobs SET status='cancelled',issue='cancelled'
+         WHERE id=?1 AND status IN ('queued','running') AND (?2 IS NULL OR owner=?2)",
+        params![id, owner],
+    )? == 1)
+}
+
 pub(super) fn retry(
     conn: &Connection,
     owner: &str,
     id: &str,
     speech: Option<&str>,
+    replace_existing: Option<bool>,
 ) -> Result<bool, Issue> {
     let job = job(conn, id)?;
     let task = &job.task;
     let interrupted = !task.foreground
         && job.owner != owner
         && matches!(task.status, Status::Queued | Status::Running);
+    if let Some(replace) = replace_existing {
+        // The queue or previous slot may have changed during key input.
+        if task.foreground || (interrupted && !replace) {
+            return Err(Issue::Busy);
+        }
+        exclusive_slot(
+            conn,
+            task.book_id,
+            task.chapter_index.ok_or(Issue::Stale)?,
+            replace,
+        )?;
+    }
     if task.foreground && job.owner != owner {
         return Err(Issue::Interrupted);
     }

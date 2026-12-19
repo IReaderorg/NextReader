@@ -1,0 +1,526 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/downloads/domain/linked_library.dart';
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/presentation/book_header.dart';
+import 'package:nextreader/features/library/presentation/book_page.dart';
+import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/presentation/browse_page.dart';
+import 'package:nextreader/features/sources/presentation/details_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+
+import '../downloads/queue_probe.dart';
+import '../downloads/source_library_test.dart' show Store, TestCatalog;
+import '../l10n/feature_locale.dart';
+import 'fixtures.dart';
+
+class _Catalog extends TestCatalog implements OrderedCatalog {
+  int visits = 0;
+  bool offline = false;
+  _Catalog() {
+    release.complete();
+    chapters.add((title: 'Winter', url: book.url.resolve('/winter')));
+  }
+
+  @override
+  Future<List<RemoteBook>> browseOrdered(
+    Source source,
+    SourceOrder order,
+    int page,
+  ) async => page == 1 ? [book] : [];
+
+  @override
+  Future<BookDetails> details(Source source, RemoteBook book) async {
+    visits++;
+    if (offline) {
+      throw SourceFailure(
+        SourceIssue.network,
+        operation: SourceOperation.catalog,
+        cause: StateError('private-offline'),
+      );
+    }
+    return (
+      book: book,
+      summary: 'Salt.',
+      chapters: [
+        (title: 'Summer', url: book.url.resolve('/new')),
+        (title: 'Changed title', url: chapters[2].url),
+        chapters[0],
+        chapters[1],
+      ],
+    );
+  }
+}
+
+class _Local extends PreviewLibrary {
+  _Local() : super(empty: true);
+  int scans = 0, contentsCalls = 0, saves = 0;
+  int checks = 0, revision = 0;
+  bool failLookup = false;
+  @override
+  Future<CatalogLink?> linkedCatalog(
+    String sourceId,
+    Uri bookUrl, {
+    Uri? chapterUrl,
+  }) async {
+    checks++;
+    if (failLookup) {
+      throw SourceFailure(
+        SourceIssue.catalogLibrary,
+        operation: SourceOperation.catalog,
+        cause: StateError('private-test-input'),
+      );
+    }
+    final row = await super.linkedCatalog(
+      sourceId,
+      bookUrl,
+      chapterUrl: chapterUrl,
+    );
+    if (row == null) return null;
+    return (
+      book: row.book,
+      read: row.read,
+      revision: revision,
+      ordinal: row.ordinal,
+    );
+  }
+
+  @override
+  Future<List<int>> linkedIds() async {
+    scans++;
+    return super.linkedIds();
+  }
+
+  @override
+  Future<List<Book>> books() async {
+    scans++;
+    return super.books();
+  }
+
+  @override
+  Future<List<ChapterInfo>> contents(int id) {
+    contentsCalls++;
+    return super.contents(id);
+  }
+
+  @override
+  Future<Book> linkSource(String sourceId, BookDetails details) {
+    saves++;
+    return super.linkSource(sourceId, details);
+  }
+}
+
+Future<Book> _seed(_Local library, _Catalog catalog, {String? sourceId}) async {
+  final saved = await library.linkSource(
+    sourceId ?? testSource.id,
+    catalog.current,
+  );
+  await library.markRead(saved.id, 0, true);
+  await library.storeLinked(
+    saved.id,
+    0,
+    2,
+    catalog.chapters[2].url,
+    'Local winter.\n' * 84,
+  );
+  await library.position(saved.id, 2, .61);
+  return saved;
+}
+
+Future<SourceLibrary> _show(
+  WidgetTester tester,
+  _Local library,
+  _Catalog catalog, {
+  String language = 'es',
+  double scale = 1,
+  SaveSelection? save,
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  final settings = ReadingPreferences(null);
+  final registry = SourceRegistry(Store());
+  await registry.install([testSource], null);
+  final service = SourceLibrary(library, registry, catalog, QueueProbe());
+  addTearDown(settings.dispose);
+  addTearDown(service.dispose);
+  await tester.pumpWidget(
+    DownloadScope(
+      downloads: service,
+      child: ReadingScope(
+        preferences: settings,
+        child: localizedFeature(
+          DetailsPage(
+            match: (source: testSource, book: catalog.book),
+            onSave: save ?? service.save,
+          ),
+          language: language,
+          scale: scale,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return service;
+}
+
+void main() {
+  testWidgets(
+    'Spanish source details distinguish saved progress from current source totals and open the same unstarred book',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      await _show(tester, library, catalog);
+      final header = tester.widget<BookHeader>(find.byType(BookHeader));
+      expect((header.chapters, header.read), (3, 1));
+      expect(find.text('En la biblioteca'), findsOneWidget);
+      expect(find.text('Abrir en la biblioteca'), findsOneWidget);
+      expect(find.text('4 capítulos en la fuente'), findsOneWidget);
+      expect(find.text('Buscar títulos relacionados'), findsOneWidget);
+      expect(find.text('Seleccionar capítulos'), findsOneWidget);
+      expect(find.text('Descargar todo'), findsOneWidget);
+      expect(find.text('Añadir a la biblioteca'), findsNothing);
+      expect((library.scans, library.contentsCalls, library.saves), (0, 0, 1));
+      expect(catalog.calls, isEmpty);
+      await tapVisible(tester, find.text('Abrir en la biblioteca'));
+      final page = tester.widget<BookPage>(find.byType(BookPage));
+      expect(
+        (page.book.id, page.book.favorite, page.book.chapter),
+        (saved.id, false, 2),
+      );
+      expect(page.book.progress, .61);
+      await library.markRead(saved.id, 1, true);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<BookHeader>(find.byType(BookHeader)).read, 2);
+      expect(catalog.visits, 1);
+      expect(library.saves, 1);
+      final book = (await library.books()).single;
+      expect((book.count, book.favorite), (3, false));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A reordered chapter resumes the stored ordinal by key while a same-title remote chapter remains a preview',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(380, 840));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      await library.favorite(saved.id, true);
+      await _show(tester, library, catalog);
+      await tapVisible(tester, find.text('Changed title'));
+      final reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
+      expect(
+        (reader.book.id, reader.start, reader.book.favorite),
+        (saved.id, 2, true),
+      );
+      expect(reader.book.progress, .61);
+      expect(find.textContaining('Local winter.'), findsWidgets);
+      expect(catalog.calls, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Summer').first);
+      expect(find.byType(ReaderPage), findsNothing);
+      expect(find.textContaining('Read Summer'), findsOneWidget);
+      expect(catalog.calls, ['Summer']);
+      final labels = tester.element(find.byType(ChapterBody)).l10n;
+      await tapVisible(tester, find.byTooltip(labels.nextChapter));
+      final resumed = tester.widget<ReaderPage>(find.byType(ReaderPage));
+      expect((resumed.book.id, resumed.start), (saved.id, 2));
+      expect(catalog.calls, ['Summer']);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final current = (await library.books()).single;
+      expect(
+        (current.id, current.chapter, current.count, current.favorite),
+        (saved.id, 2, 3, true),
+      );
+      expect(current.progress, closeTo(.61, .01));
+      expect((library.saves, catalog.visits), (1, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A different source cannot claim the same title or URL and an explicit save updates this route',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      await _seed(library, catalog, sourceId: 'different.source');
+      await _show(tester, library, catalog);
+      expect(find.text('Añadir a la biblioteca'), findsOneWidget);
+      expect(tester.widget<BookHeader>(find.byType(BookHeader)).read, 0);
+      await tapVisible(tester, find.text('Añadir a la biblioteca'));
+      expect(find.text('Abrir en la biblioteca'), findsOneWidget);
+      expect((await library.books()).length, 2);
+      expect((library.saves, catalog.visits), (2, 1));
+      expect(catalog.calls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'A removed link is refreshed before opening or downloading and cannot silently recreate a book',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      await _show(tester, library, catalog);
+      await library.remove(saved.id);
+      await tapVisible(tester, find.text('Descargar todo'));
+      expect(find.text('Añadir a la biblioteca'), findsOneWidget);
+      expect(await library.books(), isEmpty);
+      expect((library.saves, catalog.visits), (1, 1));
+      expect(catalog.calls, isEmpty);
+      expect(find.byType(BookPage), findsNothing);
+      expect(find.byType(ReaderPage), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'A narrow RTL source detail opens no stale chapter after source deactivation',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final library = _Local();
+      final catalog = _Catalog();
+      await _seed(library, catalog);
+      final service = await _show(
+        tester,
+        library,
+        catalog,
+        language: 'ar',
+        scale: 1.35,
+      );
+      final context = tester.element(find.byType(DetailsPage));
+      expect(Directionality.of(context), TextDirection.rtl);
+      expect(find.text(context.l10n.inLibrary), findsOneWidget);
+      final entry = find.text('Changed title');
+      await tester.scrollUntilVisible(
+        entry,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await service.registry.enable(testSource.id, false);
+      await tester.pumpAndSettle();
+      if (entry.evaluate().isNotEmpty) await tapVisible(tester, entry);
+      expect(find.byType(ReaderPage), findsNothing);
+      expect(catalog.calls, isEmpty);
+      expect(library.saves, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Long press checks membership while offline before fetching remote details or saving',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final service = SourceLibrary(library, registry, catalog, QueueProbe());
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: service,
+          child: localizedFeature(
+            BrowsePage(sources: [testSource], onSave: service.save),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        (catalog.visits, library.scans, library.contentsCalls, library.checks),
+        (0, 0, 0, 0),
+      );
+      await tester.longPress(find.text('Waves').first);
+      await tester.pumpAndSettle();
+      expect(find.text('En la biblioteca'), findsOneWidget);
+      expect((catalog.visits, library.saves), (0, 1));
+      expect((await library.books()).single.progress, .61);
+      await library.remove(saved.id);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('Waves').first);
+      await tester.pumpAndSettle();
+      expect((catalog.visits, library.saves), (1, 2));
+      expect((await library.books()).single.count, 4);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A concurrent add cannot turn an ordinary add into an update or a download',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      late SourceLibrary service;
+      service = await _show(
+        tester,
+        library,
+        catalog,
+        save: (source, details, batch, {existing}) async {
+          expect(existing, isNull);
+          await _seed(library, catalog);
+          await service.save(source, details, batch, existing: existing);
+        },
+      );
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await tapVisible(tester, find.text(labels.addToLibrary));
+      expect(find.text(labels.addedToLibrary), findsNothing);
+      expect(find.text(labels.downloadChanged), findsOneWidget);
+      expect(find.text(labels.catalogOpenLibrary), findsOneWidget);
+      final after = (await library.books()).single;
+      expect((after.count, after.progress, library.saves), (3, .61, 1));
+      expect(catalog.calls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Only a confirmed saved-book download may append the new chapter',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      late SourceLibrary service;
+      service = await _show(
+        tester,
+        library,
+        catalog,
+        save: (source, details, batch, {existing}) async {
+          expect(existing, (bookId: saved.id, revision: 0));
+          await service.save(source, details, batch, existing: existing);
+        },
+      );
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await tapVisible(tester, find.text(labels.selectChapters));
+      await tapVisible(tester, find.text('Summer').first);
+      await tapVisible(tester, find.text('Descargar 1'));
+      final after = (await library.books()).single;
+      expect((after.id, after.count, after.progress), (saved.id, 4, .61));
+      expect((await library.read(saved.id, 2)).text, contains('Local winter.'));
+      expect(catalog.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'A local failure has a private Spanish retry and never enables Add',
+    (tester) async {
+      final library = _Local()..failLookup = true;
+      final catalog = _Catalog();
+      await _seed(library, catalog);
+      await _show(tester, library, catalog);
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      expect(find.text(labels.shelfLoadFailed), findsOneWidget);
+      expect(find.textContaining('private-test-input'), findsNothing);
+      expect(find.text(labels.addToLibrary), findsNothing);
+      library.failLookup = false;
+      await tapVisible(tester, find.text(labels.tryAgain));
+      expect(find.text(labels.catalogOpenLibrary), findsOneWidget);
+      expect((library.checks, library.saves, catalog.visits), (2, 1, 1));
+    },
+  );
+
+  testWidgets(
+    'The same key after a migration and undo requires an additional deliberate tap',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      await _show(tester, library, catalog);
+      library.revision = 2;
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await tapVisible(tester, find.text(labels.catalogOpenLibrary));
+      expect(find.text(labels.downloadChanged), findsOneWidget);
+      expect(find.byType(BookPage), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text(labels.catalogOpenLibrary));
+      expect(tester.widget<BookPage>(find.byType(BookPage)).book.id, saved.id);
+      expect((catalog.visits, library.saves), (1, 1));
+    },
+  );
+
+  testWidgets(
+    'A source error leaves a saved book available and requires an explicit network retry',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog()..offline = true;
+      final saved = await _seed(library, catalog);
+      await _show(tester, library, catalog);
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      expect(find.text(labels.downloadNetwork), findsOneWidget);
+      expect(find.textContaining('private-offline'), findsNothing);
+      expect(find.text(labels.addToLibrary), findsNothing);
+      expect(find.text(labels.downloadAll), findsNothing);
+      await tapVisible(tester, find.text(labels.catalogOpenLibrary));
+      expect(tester.widget<BookPage>(find.byType(BookPage)).book.id, saved.id);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect((catalog.visits, library.saves), (1, 1));
+      expect(find.text(labels.downloadNetwork), findsOneWidget);
+      catalog.offline = false;
+      await tapVisible(tester, find.text(labels.tryAgain));
+      expect(find.text(labels.catalogSourceChapters(4)), findsOneWidget);
+      expect((catalog.visits, library.saves), (2, 1));
+    },
+  );
+
+  testWidgets(
+    'Only a visited tile gets a saved badge and a nested removal clears it without another query',
+    (tester) async {
+      final library = _Local();
+      final catalog = _Catalog();
+      final saved = await _seed(library, catalog);
+      final settings = ReadingPreferences(null);
+      final registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      final service = SourceLibrary(library, registry, catalog, QueueProbe());
+      addTearDown(settings.dispose);
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        DownloadScope(
+          downloads: service,
+          child: ReadingScope(
+            preferences: settings,
+            child: localizedFeature(
+              BrowsePage(sources: [testSource], onSave: service.save),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final badge = find.byIcon(Icons.library_add_check_rounded);
+      expect(badge, findsNothing);
+      expect(library.checks, 0);
+      await tapVisible(tester, find.text('Waves').first);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(badge, findsOneWidget);
+      expect(library.checks, 1);
+      await tapVisible(tester, find.text('Waves').first);
+      await tapVisible(tester, find.text('Abrir en la biblioteca'));
+      expect(find.byType(BookPage), findsOneWidget);
+      await library.remove(saved.id);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Añadir a la biblioteca'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(BrowsePage), findsOneWidget);
+      expect(badge, findsNothing);
+      expect((library.checks, catalog.visits), (4, 2));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

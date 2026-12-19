@@ -10,6 +10,8 @@ import 'package:nextreader/features/speech/domain/voices.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import 'narration_identity_test.dart' show repeatedBook;
+
 typedef _SpokenCall = ({
   String text,
   double rate,
@@ -96,6 +98,38 @@ void main() {
     bookId: 1,
     title: 'Chapter 2',
     text: 'Opening of chapter two.\n\nEnding of chapter two.',
+  );
+
+  test(
+    'duplicate chapters keep independent web positions and reject stale seek',
+    () async {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final first = repeatedBook().opened;
+      final second = repeatedBook(index: 1).opened;
+      final private = repeatedBook(remember: false).opened;
+      final last = first.text.indexOf('Last.');
+
+      await controller.play(first, offset: last);
+      await pumpEventQueue();
+      expect(driver.calls.last.text, 'Last.');
+      await controller.command(SpeechAction.stop);
+      await controller.play(second);
+      await pumpEventQueue();
+      expect(driver.calls.last.text, 'First.');
+      expect(await controller.seekTo(first.id, last), isFalse);
+      expect(await controller.seekTo(private.id, last), isFalse);
+      await controller.command(SpeechAction.stop);
+
+      await controller.play(private);
+      await pumpEventQueue();
+      expect(driver.calls.last.text, 'First.');
+      await controller.command(SpeechAction.stop);
+      await controller.play(first);
+      await pumpEventQueue();
+      expect(driver.calls.last.text, 'Last.');
+    },
   );
 
   test('play and seek resolve blank lines to trimmed UTF-16 ranges', () async {

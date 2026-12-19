@@ -147,13 +147,15 @@ void main() {
     late _RefreshCatalog catalog;
     late SourceRegistry registry;
     late SourceLibrary service;
+    late QueueProbe queue;
 
     setUp(() async {
       library = _RefreshLibrary();
       catalog = _RefreshCatalog();
       registry = SourceRegistry(Store());
       await registry.install([testSource], null);
-      service = SourceLibrary(library, registry, catalog, QueueProbe());
+      queue = QueueProbe();
+      service = SourceLibrary(library, registry, catalog, queue);
       addTearDown(service.dispose);
     });
 
@@ -209,11 +211,20 @@ void main() {
 
     test('uses the committed receipt and fresh revision even with an older cached link', () async {
       library.staleLink = true;
-      final saved = await service.save(
-        testSource,
-        catalog.current,
-        catalog.chapters,
+      // The book has been added, but the link changed before its selected
+      // chapters could be queued. Refresh must ignore that stale cache.
+      await expectLater(
+        service.save(testSource, catalog.current, catalog.chapters),
+        throwsA(
+          isA<SourceFailure>().having(
+            (e) => e.issue,
+            'stale selection',
+            SourceIssue.changed,
+          ),
+        ),
       );
+      final saved = (await library.books()).single;
+      expect(queue.adds, isEmpty);
       expect(library.fullLinks, 1);
       library.added = 1;
       expect(await service.refresh(saved.id), 1);
@@ -387,7 +398,12 @@ void main() {
     expect(book.count, 2);
     expect(catalog.calls, isEmpty);
     expect((await library.contents(book.id)).first.available, isFalse);
-    await linked.save(source, catalog.current, [catalog.chapters.last]);
+    await linked.save(
+      source,
+      catalog.current,
+      [catalog.chapters.last],
+      existing: (bookId: book.id, revision: 0),
+    );
     expect(store.adds.single.$2, [1]);
     expect(catalog.calls, isEmpty);
     final reading = linked.readNow(book.id, 1, () => true);
@@ -400,7 +416,12 @@ void main() {
     await linked.readNow(book.id, 1, () => true);
     expect(catalog.calls, ['Summer', 'Summer']);
     expect((await library.read(book.id, 1)).text, 'Read Summer');
-    await linked.save(source, catalog.current, [catalog.chapters.last]);
+    await linked.save(
+      source,
+      catalog.current,
+      [catalog.chapters.last],
+      existing: (bookId: book.id, revision: 0),
+    );
     expect(store.adds.last.$2, [1]);
     expect(catalog.calls, hasLength(2));
     catalog.chapters.insert(0, (

@@ -9,6 +9,10 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+pub(crate) fn decode(text: &str) -> CliResult<Vec<u8>> {
+    STANDARD.decode(text).map_err(|_| CliError::new("contract"))
+}
+
 pub(crate) fn encode(data: &[u8]) -> String {
     STANDARD.encode(data)
 }

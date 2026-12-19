@@ -539,6 +539,16 @@ Future<void> markAsRead({
   });
 }
 
+Future<BookSummary?> addSourceBook({
+  required String db,
+  required LinkedDetails details,
+}) async {
+  final result = await httpApiClient.call('add_source_book', {
+    'details': details.toJson(),
+  });
+  return result == null ? null : _one(result, BookSummary.fromJson);
+}
+
 Future<BookSummary> linkSourceBook({
   required String db,
   required LinkedDetails details,
@@ -806,6 +816,20 @@ Future<MigrationOrigin?> migrationOrigin({
     'bookId': bookId,
   });
   return result == null ? null : _one(result, MigrationOrigin.fromJson);
+}
+
+Future<CatalogLink?> linkedCatalog({
+  required String db,
+  required String sourceId,
+  required String bookUrl,
+  String? chapterUrl,
+}) async {
+  final result = await httpApiClient.call('linked_catalog', {
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+    'chapterUrl': chapterUrl,
+  });
+  return result == null ? null : _one(result, CatalogLink.fromJson);
 }
 
 Future<LinkedState?> linkedState({
@@ -1339,6 +1363,22 @@ Future<TranslationRecord?> translationGet({
   return result == null ? null : _one(result, TranslationRecord.fromJson);
 }
 
+Future<List<TranslationSummary>> translationPage({
+  required String db,
+  int? bookId,
+  required int offset,
+  required int limit,
+  required bool inspectStored,
+}) async => _many(
+  await httpApiClient.call('translation_page', {
+    'bookId': bookId,
+    'offset': offset,
+    'limit': limit,
+    'inspectStored': inspectStored,
+  }),
+  TranslationSummary.fromJson,
+);
+
 Future<List<TranslationSummary>> translationList({
   required String db,
   int? bookId,
@@ -1536,6 +1576,9 @@ Future<CloudSyncState> _cloudState(
   Map<String, dynamic> params,
 ) async =>
     _one(await httpApiClient.call(method, params), CloudSyncState.fromJson);
+
+Future<CloudSyncState> cloudStatus({required String db}) =>
+    _cloudState('cloud_status', const {});
 
 Future<CloudSyncState> cloudLoad({
   required String db,
@@ -1774,6 +1817,36 @@ Future<void> wasmCompareCancel({
   required String token,
 }) async {
   await httpApiClient.call('wasm_compare_cancel', {'token': token});
+}
+
+Future<TranslationState> translationInspect({
+  required String db,
+  int? bookId,
+  int? chapterIndex,
+  required bool replaceExisting,
+}) async => _one(
+  await httpApiClient.call('translation_inspect', {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+    'replaceExisting': replaceExisting,
+  }),
+  TranslationState.fromJson,
+);
+
+Future<TranslationState> translationStartExclusive({
+  required String db,
+  required TranslationRequest request,
+  required bool replaceExisting,
+}) async {
+  // The key-stdin path is available only to an in-process engine caller.
+  if (request.apiKey.isNotEmpty) throw const RpcFailure('translation.rejected');
+  return _one(
+    await httpApiClient.call('translation_start_exclusive', {
+      'request': request.toJson(),
+      'replaceExisting': replaceExisting,
+    }),
+    TranslationState.fromJson,
+  );
 }
 
 Future<TranslationState> translationStart({

@@ -10,6 +10,7 @@ mod download;
 mod error;
 mod files;
 mod fixture;
+mod integrations;
 mod messages;
 mod output;
 mod resources;
@@ -36,6 +37,7 @@ use std::{
 fn run(ctx: &Context, command: Action) -> CliResult<Value> {
     ctx.check()?;
     match command {
+        Action::Integrations(cmd) => integrations::run(ctx, cmd),
         Action::Source(cmd) => source::run(ctx, cmd),
         Action::Download(cmd) => download::run(ctx, cmd),
         Action::Doctor => diagnostics::doctor(ctx, false),

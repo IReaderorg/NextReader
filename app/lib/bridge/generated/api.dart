@@ -249,6 +249,11 @@ Future<void> markAsRead({
   value: value,
 );
 
+Future<BookSummary?> addSourceBook({
+  required String db,
+  required LinkedDetails details,
+}) => RustLib.instance.api.crateApiAddSourceBook(db: db, details: details);
+
 Future<BookSummary> linkSourceBook({
   required String db,
   required LinkedDetails details,
@@ -370,6 +375,18 @@ Future<MigrationOrigin?> migrationOrigin({
 
 Future<LinkedState?> linkedState({required String db, required int bookId}) =>
     RustLib.instance.api.crateApiLinkedState(db: db, bookId: bookId);
+
+Future<CatalogLink?> linkedCatalog({
+  required String db,
+  required String sourceId,
+  required String bookUrl,
+  String? chapterUrl,
+}) => RustLib.instance.api.crateApiLinkedCatalog(
+  db: db,
+  sourceId: sourceId,
+  bookUrl: bookUrl,
+  chapterUrl: chapterUrl,
+);
 
 Future<List<RefreshTarget>> refreshTargets({
   required String db,
@@ -1413,6 +1430,45 @@ Future<SourceComparison> wasmComparePoll({
 
 Future<void> wasmCompareCancel({required String dir, required String token}) =>
     RustLib.instance.api.crateApiWasmCompareCancel(dir: dir, token: token);
+
+Future<TranslationState> translationStartExclusive({
+  required String db,
+  required TranslationRequest request,
+  required bool replaceExisting,
+}) => RustLib.instance.api.crateApiTranslationStartExclusive(
+  db: db,
+  request: request,
+  replaceExisting: replaceExisting,
+);
+
+Future<TranslationState> translationInspect({
+  required String db,
+  int? bookId,
+  int? chapterIndex,
+  required bool replaceExisting,
+}) => RustLib.instance.api.crateApiTranslationInspect(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+  replaceExisting: replaceExisting,
+);
+
+Future<List<TranslationSummary>> translationPage({
+  required String db,
+  int? bookId,
+  required int offset,
+  required int limit,
+  required bool inspectStored,
+}) => RustLib.instance.api.crateApiTranslationPage(
+  db: db,
+  bookId: bookId,
+  offset: offset,
+  limit: limit,
+  inspectStored: inspectStored,
+);
+
+Future<CloudSyncState> cloudStatus({required String db}) =>
+    RustLib.instance.api.crateApiCloudStatus(db: db);
 
 Future<TranslationState> translationStart({
   required String db,

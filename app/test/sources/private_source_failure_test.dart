@@ -123,7 +123,7 @@ void main() {
           localizationsDelegates: AppStrings.delegates,
           home: DetailsPage(
             match: (source: testSource, book: catalog.book),
-            onSave: (_, _, _) async => fail('unexpected save'),
+            onSave: (_, _, _, {existing}) async => fail('unexpected save'),
           ),
         ),
       ),

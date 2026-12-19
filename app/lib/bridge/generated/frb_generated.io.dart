@@ -89,6 +89,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CatalogLink dco_decode_box_autoadd_catalog_link(dynamic raw);
+
+  @protected
   CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
 
   @protected
@@ -263,6 +266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmRepoEntry dco_decode_box_autoadd_wasm_repo_entry(dynamic raw);
+
+  @protected
+  CatalogLink dco_decode_catalog_link(dynamic raw);
 
   @protected
   Category dco_decode_category(dynamic raw);
@@ -755,6 +761,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  CatalogLink? dco_decode_opt_box_autoadd_catalog_link(dynamic raw);
+
+  @protected
   CloudFailure? dco_decode_opt_box_autoadd_cloud_failure(dynamic raw);
 
   @protected
@@ -1174,6 +1183,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CatalogLink sse_decode_box_autoadd_catalog_link(SseDeserializer deserializer);
+
+  @protected
   CategoryRuleRecord sse_decode_box_autoadd_category_rule_record(
     SseDeserializer deserializer,
   );
@@ -1422,6 +1434,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmRepoEntry sse_decode_box_autoadd_wasm_repo_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CatalogLink sse_decode_catalog_link(SseDeserializer deserializer);
 
   @protected
   Category sse_decode_category(SseDeserializer deserializer);
@@ -2042,6 +2057,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CatalogLink? sse_decode_opt_box_autoadd_catalog_link(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CloudFailure? sse_decode_opt_box_autoadd_cloud_failure(
     SseDeserializer deserializer,
   );
@@ -2548,6 +2568,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_catalog_link(
+    CatalogLink self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_category_rule_record(
     CategoryRuleRecord self,
     SseSerializer serializer,
@@ -2861,6 +2887,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     WasmRepoEntry self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_catalog_link(CatalogLink self, SseSerializer serializer);
 
   @protected
   void sse_encode_category(Category self, SseSerializer serializer);
@@ -3653,6 +3682,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_catalog_link(
+    CatalogLink? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_cloud_failure(

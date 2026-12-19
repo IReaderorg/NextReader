@@ -53,7 +53,7 @@ pub enum TrackIssue {
 }
 
 impl TrackIssue {
-    pub(crate) fn public(self) -> String {
+    pub fn public(self) -> String {
         match self {
             Self::Unavailable => "tracking.unavailable",
             Self::Credentials => "tracking.credentials",
@@ -207,7 +207,7 @@ pub struct TrackingChange {
 }
 
 impl TrackingChange {
-    pub(crate) fn validate(&self) -> Result<(), TrackIssue> {
+    pub fn validate(&self) -> Result<(), TrackIssue> {
         if self.book_id.is_some() != (self.action != TrackingAction::Disconnect)
             || self.book_id == Some(0)
             || self.title.is_some() != (self.action == TrackingAction::Link)

@@ -646,6 +646,34 @@ class LinkedDetails {
   };
 }
 
+class CatalogLink {
+  final BookSummary book;
+  final int revision;
+  final int read;
+  final int? ordinal;
+
+  const CatalogLink({
+    required this.book,
+    required this.revision,
+    required this.read,
+    this.ordinal,
+  });
+
+  factory CatalogLink.fromJson(Map<String, dynamic> json) => CatalogLink(
+    book: BookSummary.fromJson(json['book'] as Map<String, dynamic>),
+    revision: (json['revision'] as num).toInt(),
+    read: (json['read'] as num).toInt(),
+    ordinal: (json['ordinal'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'book': book.toJson(),
+    'revision': revision,
+    'read': read,
+    'ordinal': ordinal,
+  };
+}
+
 class LinkedState {
   final LinkedDetails details;
   final Uint32List ordinals;

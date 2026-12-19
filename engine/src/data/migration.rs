@@ -4,13 +4,13 @@ pub mod update;
 use super::{
     linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest, read_link},
     restore::{INSERT_CHAPTER, preview_library, table_exists},
-    sqlite::{SqliteLibrary, by_digest, db_error},
+    sqlite::{FIELDS, SqliteLibrary, by_digest, db_error, summary},
 };
 use crate::domain::{
     BookSummary,
     linked::{LinkedDetails, valid_author, valid_heading, valid_title, validate_book},
     migration::{
-        ChapterIdentity, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan,
+        CatalogLink, ChapterIdentity, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan,
         MigrationRepository, MigrationRow, RefreshResult, RefreshTarget, plan,
     },
 };
@@ -116,6 +116,59 @@ fn revision(conn: &Connection, id: u32) -> Result<u32, String> {
         r.get(0)
     })
     .map_err(db_error)
+}
+
+fn catalog_link(
+    conn: &Connection,
+    source_id: &str,
+    book_url: &str,
+    chapter_url: Option<&str>,
+) -> Result<Option<CatalogLink>, String> {
+    // UNIQUE(source_id,book_url) resolves one active book. The two indexed
+    // summary counts cover that book only, including retained offline rows.
+    let Some(book) = conn
+        .query_row(
+            &format!("{FIELDS} WHERE id=(SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?)"),
+            params![source_id, book_url],
+            summary,
+        )
+        .optional()
+        .map_err(db_error)?
+    else {
+        return Ok(None);
+    };
+    validate_book(
+        source_id,
+        book_url,
+        &book.title,
+        &book.author,
+        "",
+        book.chapter_count as usize,
+    )?;
+    let read = book
+        .chapter_count
+        .checked_sub(book.unread)
+        .ok_or("catalog.library")?;
+    let ordinal = if let Some(key) = chapter_url {
+        conn.query_row(
+            "SELECT ordinal FROM linked_chapters WHERE book_id=? AND chapter_url=?",
+            params![book.id, key],
+            |row| row.get::<_, u32>(0),
+        )
+        .optional()
+        .map_err(db_error)?
+    } else {
+        None
+    };
+    if ordinal.is_some_and(|position| position >= book.chapter_count) {
+        return Err("catalog.library".into());
+    }
+    Ok(Some(CatalogLink {
+        revision: revision(conn, book.id)?,
+        book,
+        read,
+        ordinal,
+    }))
 }
 
 fn refresh_targets(conn: &Connection, ids: &[u32]) -> Result<Vec<RefreshTarget>, String> {
@@ -350,6 +403,23 @@ impl MigrationRepository for MigrationStore {
             require_revision(conn, id, expected)?;
             super::cover::save(conn, id, url, bytes)
         })
+    }
+    fn catalog_link(
+        &mut self,
+        source_id: &str,
+        book_url: &str,
+        chapter_url: Option<&str>,
+    ) -> Result<Option<CatalogLink>, String> {
+        // A first visit before library initialization must neither create nor
+        // upgrade a database. A present but unreadable library is an error.
+        if !std::path::Path::new(&self.0)
+            .try_exists()
+            .map_err(|_| "catalog.library")?
+        {
+            return Ok(None);
+        }
+        self.read(|conn| catalog_link(conn, source_id, book_url, chapter_url))
+            .map_err(|_| "catalog.library".into())
     }
     fn refresh_targets(&mut self, book_ids: &[u32]) -> Result<Vec<RefreshTarget>, String> {
         self.read(|conn| refresh_targets(conn, book_ids))

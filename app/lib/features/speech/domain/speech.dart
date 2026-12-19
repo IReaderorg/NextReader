@@ -1,3 +1,4 @@
+import '../../library/domain/library.dart';
 import 'speech_server.dart';
 
 enum SpeechPhase { idle, preparing, speaking, paused, failed }
@@ -12,11 +13,25 @@ class Narration {
     required this.title,
     required this.text,
     this.bookId,
+    this.chapterIndex,
     this.remember = true,
     this.server,
   });
 
-  final int? bookId;
+  factory Narration.forChapter(
+    Book book,
+    int index,
+    Chapter part, {
+    required bool remember,
+  }) => Narration(
+    title: '${book.title} · ${part.title}',
+    text: part.text,
+    bookId: book.id,
+    chapterIndex: index,
+    remember: remember,
+  );
+
+  final int? bookId, chapterIndex;
   final bool remember;
   final SpeechServer? server;
 
@@ -24,6 +39,7 @@ class Narration {
     title: title,
     text: text,
     bookId: bookId,
+    chapterIndex: chapterIndex,
     remember: remember,
     server: destination,
   );
@@ -31,8 +47,11 @@ class Narration {
   final String title;
   final String text;
 
-  // Local to this running player. Never persist this transient identity.
-  String get id => '${title.hashCode}:${text.length}:${text.hashCode}';
+  // A transient playback token, never a durable bookmark or authorization.
+  // Distinguish repeated text without putting library IDs on the wire.
+  String get id =>
+      '${Object.hash(bookId, chapterIndex, remember, title)}:'
+      '${text.length}:${Object.hash(text, chapterIndex, remember, bookId)}';
 }
 
 class SpeechState {

@@ -28,7 +28,7 @@ fn storage(error: rusqlite::Error) -> String {
     .into()
 }
 
-fn read<T>(
+pub(super) fn read<T>(
     db: &str,
     operation: impl FnOnce(&Connection) -> Result<T, String>,
 ) -> Result<T, String> {

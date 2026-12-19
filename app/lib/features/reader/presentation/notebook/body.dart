@@ -32,17 +32,20 @@ class _NotebookBodyState extends State<NotebookBody> {
   ColorScheme? _colors;
   TextRange? _focus, _spanFocus;
   bool _failed = false;
+  Stream<TextRange?>? _spoken;
 
   @override
   void initState() {
     super.initState();
     _changes.addListener(_refresh);
+    _bindSpeech();
     _reset();
   }
 
   @override
   void didUpdateWidget(NotebookBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.spoken != oldWidget.spoken) _bindSpeech();
     if (widget.notebook != oldWidget.notebook ||
         widget.bookId != oldWidget.bookId ||
         widget.index != oldWidget.index ||
@@ -57,6 +60,12 @@ class _NotebookBodyState extends State<NotebookBody> {
   void dispose() {
     _changes.removeListener(_refresh);
     super.dispose();
+  }
+
+  void _bindSpeech() {
+    // The waiting frame already shows the chapter without narration. Keep
+    // this stream stable across note updates and deliver stops after speech.
+    _spoken = widget.spoken?.skipWhile((range) => range == null);
   }
 
   void _reset() {
@@ -112,6 +121,7 @@ class _NotebookBodyState extends State<NotebookBody> {
         index: widget.index,
       );
       if (!mounted || revision != _generation) return;
+      if (!_failed && _marks.isEmpty && valid.isEmpty) return;
       setState(() {
         _marks = valid;
         _spans = null;
@@ -150,7 +160,7 @@ class _NotebookBodyState extends State<NotebookBody> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<TextRange?>(
-    stream: widget.spoken,
+    stream: _spoken,
     builder: (context, snapshot) {
       // A new stream can retain the last snapshot until its first event.
       // Never reuse a spoken range across chapters, translations or stops.

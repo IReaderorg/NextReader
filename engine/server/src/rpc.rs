@@ -473,6 +473,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "value")?,
             )?)
         }
+        "add_source_book" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::add_source_book(
+                db(),
+                typed::<LinkedDetails>(params, "details")?,
+            )?)
+        }
         "link_source_book" => {
             let _guard = lock(&state.db_lock);
             encode(api::link_source_book(
@@ -577,6 +584,15 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "linked_state" => {
             let _guard = lock(&state.db_lock);
             encode(api::linked_state(db(), u32_of(params, "bookId")?)?)
+        }
+        "linked_catalog" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::linked_catalog(
+                db(),
+                string(params, "sourceId")?,
+                string(params, "bookUrl")?,
+                opt_string(params, "chapterUrl")?,
+            )?)
         }
         "refresh_targets" => {
             let ids = u32_list(params, "bookIds")?;
@@ -1066,7 +1082,31 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_render"
         | "speech_probe"
         | "speech_cancel" => speech::dispatch(state, method, params),
-        "translation_start"
+        "cloud_status" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::cloud_status(db())?)
+        }
+        "translation_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_page(
+                db(),
+                opt_u32(params, "bookId")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+                opt_bool(params, "inspectStored")?.unwrap_or(false),
+            )?)
+        }
+        "translation_inspect" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_inspect(
+                db(),
+                opt_u32(params, "bookId")?,
+                opt_u32(params, "chapterIndex")?,
+                bool_of(params, "replaceExisting")?,
+            )?)
+        }
+        "translation_start_exclusive"
+        | "translation_start"
         | "translation_state"
         | "translation_control"
         | "translation_result"

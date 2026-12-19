@@ -12,7 +12,7 @@ pub fn validate(header: &[u8], size: u32) -> Result<(), String> {
         .ok_or_else(|| "audio.invalid".into())
 }
 
-pub(crate) fn validate_payload(bytes: &[u8]) -> Result<SpeechMetadata, String> {
+pub fn validate_payload(bytes: &[u8]) -> Result<SpeechMetadata, String> {
     inspect(&bytes[..bytes.len().min(MAX_HEADER)], bytes.len())
         .ok_or_else(|| "audio.invalid".into())
 }

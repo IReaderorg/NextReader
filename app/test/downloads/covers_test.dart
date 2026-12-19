@@ -353,10 +353,15 @@ void main() {
       url,
       Uri.parse('https://elsewhere.example.org/cover.jpg'),
     );
-    await linked.save(source, catalog.current, []);
+    final linkedBook = await linked.save(source, catalog.current, []);
     expect(requested, isEmpty);
     covers.remember(source, url, cover);
-    final saving = linked.save(source, catalog.current, []);
+    final saving = linked.save(
+      source,
+      catalog.current,
+      [],
+      existing: (bookId: linkedBook.id, revision: 0),
+    );
     await started.future.timeout(const Duration(seconds: 5));
     await registry.enable(source.id, false);
     reply.complete(Uint8List.fromList([2, 3, 4]));

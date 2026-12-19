@@ -21,6 +21,18 @@ pub(super) fn dispatch(
     drop(collection_lock(state)?);
     let db = state.db_path();
     match method {
+        "translation_start_exclusive" => {
+            let request: nextreader_engine::domain::translation_service::TranslationRequest =
+                typed(params, "request").map_err(|_| REJECTED)?;
+            if !request.api_key.is_empty() {
+                return Err(REJECTED.into());
+            }
+            encode(api::translation_start_exclusive(
+                db,
+                request,
+                typed(params, "replaceExisting").map_err(|_| REJECTED)?,
+            )?)
+        }
         "translation_start" => encode(api::translation_start(
             db,
             typed(params, "request").map_err(|_| REJECTED)?,

@@ -20,12 +20,63 @@ mixin _NativeSources implements MigrationRepository {
         ],
       );
 
+  Future<Book?> addSource(String sourceId, BookDetails details) async {
+    try {
+      final row = await api.addSourceBook(
+        db: await _db,
+        details: _details(sourceId, details),
+      );
+      return row == null ? null : _book(row);
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        SourceFailure(
+          SourceIssue.unavailable,
+          operation: SourceOperation.catalog,
+          cause: error,
+        ),
+        stack,
+      );
+    }
+  }
+
   Future<Book> linkSource(String sourceId, BookDetails details) async => _book(
     await api.linkSourceBook(
       db: await _db,
       details: _details(sourceId, details),
     ),
   );
+
+  Future<CatalogLink?> linkedCatalog(
+    String sourceId,
+    Uri bookUrl, {
+    Uri? chapterUrl,
+  }) async {
+    try {
+      final result = await api.linkedCatalog(
+        db: await _db,
+        sourceId: sourceId,
+        bookUrl: bookUrl.toString(),
+        chapterUrl: chapterUrl?.toString(),
+      );
+      return result == null
+          ? null
+          : (
+              book: _book(result.book),
+              revision: result.revision,
+              read: result.read,
+              ordinal: result.ordinal,
+            );
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        SourceFailure(
+          SourceIssue.catalogLibrary,
+          operation: SourceOperation.catalog,
+          cause: error,
+        ),
+        stack,
+      );
+    }
+  }
 
   Future<LinkedBook?> linkedBook(int id) async {
     final state = await api.linkedState(db: await _db, bookId: id);

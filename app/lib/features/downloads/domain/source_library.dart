@@ -10,6 +10,7 @@ import 'downloads.dart';
 import 'linked_library.dart';
 import 'source_covers.dart';
 
+part 'catalog_visit.dart';
 part 'source_migration.dart';
 
 /// The library stores identities, never trust grants. Every network read uses
@@ -75,21 +76,49 @@ class SourceLibrary {
   Future<Book> save(
     Source source,
     BookDetails details,
-    List<RemoteChapter> selection,
-  ) async {
+    List<RemoteChapter> selection, {
+    CatalogTarget? existing,
+  }) async {
     await registry.load();
     final entry = _installation(source, details.book.url);
-    final book = await library.linkSource(source.id, details);
+    final book = existing == null
+        ? await library.addSource(source.id, details)
+        : (await library.refreshLinked(
+            existing.bookId,
+            existing.revision,
+            source.id,
+            details,
+          )).book;
+    if (book == null) {
+      throw const SourceFailure(
+        SourceIssue.changed,
+        operation: SourceOperation.catalog,
+      );
+    }
     forget(book.id);
     if (selection.isNotEmpty) {
       final stored = await _linked(book.id);
+      _recheck(entry, details.book.url);
+      if (stored.sourceId != source.id ||
+          stored.details.book.url != details.book.url ||
+          stored.revision != (existing?.revision ?? 0)) {
+        throw const SourceFailure(
+          SourceIssue.changed,
+          operation: SourceOperation.catalog,
+        );
+      }
       final urls = selection.map((e) => e.url).toSet();
       await download(book, [
         for (final entry in stored.byIndex.entries)
           if (urls.contains(entry.value.url)) entry.key,
       ]);
     }
-    return _cover(book, entry, details.book.url);
+    return _cover(
+      book,
+      entry,
+      details.book.url,
+      expectedRevision: existing?.revision ?? 0,
+    );
   }
 
   Future<Uint8List?> previewCover(

@@ -12,6 +12,10 @@ typedef RefreshTarget = ({
 typedef RefreshResult = ({Book book, int added});
 typedef RefreshReport = ({int added, int failed, int checked});
 
+/// A single active library identity. A chapter ordinal is present only for
+/// a requested key that still maps to a local chapter, including sparse links.
+typedef CatalogLink = ({Book book, int revision, int read, int? ordinal});
+
 class LinkedBook {
   LinkedBook({
     required this.sourceId,
@@ -31,7 +35,14 @@ class LinkedBook {
 }
 
 abstract interface class LinkedLibrary implements LibraryRepository {
+  /// A concurrent add leaves the other book unchanged and returns null.
+  Future<Book?> addSource(String sourceId, BookDetails details);
   Future<Book> linkSource(String sourceId, BookDetails details);
+  Future<CatalogLink?> linkedCatalog(
+    String sourceId,
+    Uri bookUrl, {
+    Uri? chapterUrl,
+  });
   Future<LinkedBook?> linkedBook(int id);
   Future<List<int>> linkedIds();
 

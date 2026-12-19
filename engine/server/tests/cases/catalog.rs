@@ -300,3 +300,74 @@ fn counted_refresh_rejects_stale_results_after_replacement_and_counts_only_new_r
     );
     assert_eq!(saved["text"], "Offline chapter.");
 }
+
+#[test]
+fn catalog_link_uses_the_server_library_and_returns_one_current_mapping() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = queue_book(addr, "reader:first", "https://example.org/chapter/first");
+    let other = queue_book(addr, "reader:other", "https://example.org/chapter/first");
+    rpc_ok(
+        addr,
+        "mark_as_read",
+        json!({"id":id,"index":0,"value":true}),
+    );
+    rpc_ok(
+        addr,
+        "store_download",
+        json!({"id":id,"url":"https://example.org/chapter/next","text":"Local."}),
+    );
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id":id,"index":1,"progress":0.625}),
+    );
+    let books = rpc_ok(addr, "list_books", json!({}));
+    let lookup = |source: &str, chapter: Option<&str>| {
+        rpc_ok(
+            addr,
+            "linked_catalog",
+            json!({"db":"ignored","sourceId":source,"bookUrl":"https://EXAMPLE.ORG:443/book/river","chapterUrl":chapter}),
+        )
+    };
+    let link = lookup("reader:first", Some("https://example.org/chapter/next"));
+    assert_eq!(link["book"]["id"], id);
+    assert_eq!(link["read"], 1);
+    assert_eq!(link["book"]["progress"], 0.625);
+    assert_eq!(link["revision"], 0);
+    assert_eq!(link["ordinal"], 1);
+    for field in ["url", "sourceId", "chapters", "text", "synopsis"] {
+        assert!(link.get(field).is_none());
+    }
+    assert!(lookup("unknown", None).is_null());
+    assert_eq!(lookup("reader:other", None)["book"]["id"], other);
+    assert!(lookup("reader:first", Some("https://example.org/chapter/new"))["ordinal"].is_null());
+    assert_eq!(rpc_ok(addr, "list_books", json!({})), books);
+    assert_eq!(
+        rpc_err(
+            addr,
+            "linked_catalog",
+            json!({"sourceId":"bad source","bookUrl":"fixture-key"})
+        ),
+        "catalog.invalid"
+    );
+}
+
+#[test]
+fn catalog_add_returns_null_on_conflict_without_overwriting_local_titles() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let input = |title: &str| {
+        json!({"details":{
+            "sourceId":"reader:first","bookUrl":"https://example.org/book/river",
+            "title":title,"author":"M. Vale","synopsis":"Fixture",
+            "chapters":[{"title":title,"url":"https://example.org/chapter/first"}]
+        }})
+    };
+    let book = rpc_ok(addr, "add_source_book", input("First"));
+    assert_eq!(book["title"], "First");
+    assert!(rpc_ok(addr, "add_source_book", input("Changed")).is_null());
+    let saved = rpc_ok(addr, "linked_book", json!({"id":book["id"]}));
+    assert_eq!(saved["title"], "First");
+    assert_eq!(saved["chapters"][0]["title"], "First");
+}

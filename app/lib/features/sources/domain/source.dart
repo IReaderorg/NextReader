@@ -49,6 +49,7 @@ enum SourceIssue {
   catalogLimit,
   catalogInvalid,
   catalogVerification,
+  catalogLibrary,
 }
 
 enum SourceOperation {
@@ -247,11 +248,13 @@ typedef BookDetails = ({
   String summary,
   List<RemoteChapter> chapters,
 });
+typedef CatalogTarget = ({int bookId, int revision});
 typedef SaveSelection = Future<void> Function(
   Source source,
   BookDetails details,
-  List<RemoteChapter> selection,
-);
+  List<RemoteChapter> selection, {
+  CatalogTarget? existing,
+});
 
 typedef SavedChapter = ({String title, String text});
 typedef SaveBook = Future<void> Function(

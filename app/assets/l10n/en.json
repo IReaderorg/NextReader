@@ -2528,6 +2528,11 @@
   "workflow.catalogFilter": "Browse filter",
   "workflow.catalogSearchHint": "Enter a book title to search.",
   "workflow.catalogSaved": "Saved to your library. Manage downloads in More.",
+  "workflow.catalogOpenLibrary": "Open in library",
+  "workflow.catalogSourceChapters": {
+    "one": "{0} chapter at source",
+    "other": "{0} chapters at source"
+  },
   "workflow.catalogRelated": "Find related titles",
   "workflow.catalogCancelSelection": "Cancel selection",
   "workflow.catalogDownload": "Download {0}",

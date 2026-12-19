@@ -622,3 +622,165 @@ fn preview_never_upgrades_a_v5_database_and_apply_preserves_positions() {
         "A tide."
     );
 }
+
+#[test]
+fn catalog_link_recognizes_source_and_key_without_saving_or_toggling_favorite() {
+    let (_tmp, db, id) = seed();
+    api::mark_as_read(db.clone(), id, 0, true).expect("one read chapter");
+    let inspect = |source: &str, key: &str, chapter: Option<&str>| {
+        api::linked_catalog(
+            db.clone(),
+            source.into(),
+            key.into(),
+            chapter.map(str::to_owned),
+        )
+        .expect("catalog lookup")
+    };
+    let source = "reader:first";
+    let key = "https://first.example/book";
+    let before = api::list_books(db.clone()).expect("books");
+    // Match canonicalized keys only. Neither display names nor integer ids are inputs.
+    let link = inspect(source, "https://FIRST.EXAMPLE:443/./book", None).expect("saved");
+    assert_eq!(
+        (link.book.id, link.book.chapter_count, link.read),
+        (id, 3, 1)
+    );
+    assert_eq!((link.book.chapter, link.book.progress), (1, 0.67));
+    assert!(!link.book.favorite);
+    assert_eq!((link.revision, link.ordinal), (0, None));
+    assert!(inspect("reader:other", key, None).is_none());
+    assert!(inspect(source, "https://first.example/book?other", None).is_none());
+    let saved = inspect(source, key, Some("https://first.example:443/two")).expect("link");
+    assert_eq!(saved.ordinal, Some(1));
+    let remote = inspect(source, key, Some("https://first.example/four")).expect("same book");
+    assert_eq!(remote.ordinal, None);
+    assert_eq!(
+        serde_json::to_value(before).expect("before"),
+        serde_json::to_value(api::list_books(db.clone()).expect("books")).expect("after")
+    );
+    assert!(api::contents(db.clone(), id).expect("rows")[1].bookmarked);
+    api::set_favorite(db.clone(), id, true).expect("star");
+    assert!(inspect(source, key, None).expect("starred").book.favorite);
+    api::remove_book(db.clone(), id).expect("remove");
+    assert!(inspect(source, key, None).is_none());
+}
+
+#[test]
+fn catalog_link_tracks_sparse_ordinals_and_rejects_replaced_snapshots() {
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("migration");
+    let draft = replacement(id);
+    let review = preview_migration(&mut repo, draft.clone()).expect("review");
+    let lookup = |host: &str, path: &str| {
+        api::linked_catalog(
+            db.clone(),
+            format!("reader:{host}"),
+            format!("https://{host}.example/book"),
+            Some(format!("https://{host}.example/{path}")),
+        )
+        .expect("lookup")
+    };
+    let initial = lookup("first", "two").expect("old");
+    apply_migration(&mut repo, draft, &review.token).expect("apply");
+    assert!(lookup("first", "two").is_none());
+    let current = lookup("other", "c").expect("active");
+    assert_eq!((current.book.id, current.ordinal), (id, Some(2)));
+    assert_eq!(lookup("other", "extra").expect("appended").ordinal, Some(3));
+    assert!(lookup("other", "two").expect("unmatched").ordinal.is_none());
+    assert_ne!(initial.revision, current.revision);
+    undo_migration(&mut repo, id, current.revision).expect("undo");
+    let restored = lookup("first", "two").expect("restored");
+    assert_eq!((restored.book.id, restored.ordinal), (id, Some(1)));
+    assert_ne!(initial.revision, restored.revision);
+    assert!(lookup("other", "c").is_none());
+}
+
+#[test]
+fn catalog_lookup_never_creates_a_library_or_exports_provider_inputs_in_errors() {
+    let temp = tempfile::tempdir().expect("workspace");
+    let file = temp.path().join("not-created.db");
+    let lookup = |source: &str, key: &str, chapter: Option<&str>| {
+        api::linked_catalog(
+            file.display().to_string(),
+            source.into(),
+            key.into(),
+            chapter.map(str::to_owned),
+        )
+    };
+    let book = "https://first.example/book";
+    assert!(lookup("reader:first", book, None).expect("fresh").is_none());
+    assert!(!file.exists());
+    for id in ["", "invalid source", &"x".repeat(513)] {
+        assert_eq!(
+            lookup(id, book, None).expect_err("invalid id"),
+            "catalog.invalid"
+        );
+    }
+    // A permitted source may use opaque, preview-only keys. They cannot match a saved link.
+    assert!(
+        lookup("reader:first", "opaque-key", None)
+            .expect("preview")
+            .is_none()
+    );
+    assert!(!file.exists());
+    std::fs::write(&file, b"broken fixture").expect("fixture");
+    let private = "https://first.example/book?private=fixture";
+    assert_eq!(
+        lookup("reader:first", private, None).expect_err("corrupt"),
+        "catalog.library"
+    );
+    assert_eq!(std::fs::read(&file).expect("inspect"), b"broken fixture");
+}
+
+#[test]
+fn catalog_add_never_replaces_a_concurrent_insert_or_an_existing_link() {
+    let (_tmp, db, id) = seed();
+    let mut stale = details("first", &[("two", "Wrong title"), ("four", "Later")]);
+    stale.title = "Wrong book".into();
+    stale.book_url = "https://FIRST.EXAMPLE:443/./book".into();
+    let before = api::linked_book(db.clone(), id).expect("before");
+    assert!(
+        api::add_source_book(db.clone(), stale)
+            .expect("changed link")
+            .is_none()
+    );
+    assert_eq!(
+        serde_json::to_value(api::linked_book(db.clone(), id).expect("after")).expect("serialize"),
+        serde_json::to_value(before).expect("serialize")
+    );
+    let current = api::list_books(db.clone()).expect("books");
+    assert_eq!(
+        (
+            current[0].id,
+            current[0].chapter_count,
+            current[0].chapter,
+            current[0].progress
+        ),
+        (id, 3, 1, 0.67)
+    );
+    assert!(api::contents(db.clone(), id).expect("old rows")[1].bookmarked);
+    let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let jobs = ["Left", "Right"].map(|title| {
+        let db = db.clone();
+        let start = start.clone();
+        std::thread::spawn(move || {
+            let mut input = details("second", &[(title, title)]);
+            input.title = title.into();
+            start.wait();
+            api::add_source_book(db, input).expect("serialized insert")
+        })
+    });
+    let winners = jobs
+        .into_iter()
+        .filter_map(|job| job.join().expect("thread"))
+        .collect::<Vec<_>>();
+    assert_eq!(winners.len(), 1);
+    let winner = &winners[0];
+    let row = api::linked_book(db.clone(), winner.id)
+        .expect("link")
+        .expect("saved");
+    assert_eq!(row.chapters.len(), 1);
+    assert_eq!(row.title, winner.title);
+    assert_eq!(row.chapters[0].title, winner.title);
+    assert_eq!(api::list_books(db).expect("two links").len(), 2);
+}

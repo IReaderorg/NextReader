@@ -126,22 +126,24 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Future<void> _add(BookMatch match) async {
     final key = (match.source.id, match.book.url);
-    if (_saved.contains(key) ||
-        _saving.contains(key) ||
-        !_allowed(match.source)) {
-      return;
-    }
+    if (_saving.contains(key) || !_allowed(match.source) || _expired) return;
     setState(() => _saving.add(key));
     try {
-      final details = await _downloads.catalog.details(
-        match.source,
-        match.book,
-      );
+      final visit = await _downloads.visitCatalog(match);
+      final linked = await visit.lookup();
       if (!mounted || !_allowed(match.source) || _expired) return;
-      if (details.book.url != match.book.url || details.chapters.isEmpty) {
+      if (linked != null) {
+        _saved.add(key);
+        notify(context, context.l10n.inLibrary);
+        return;
+      }
+      _saved.remove(key);
+      final details = await visit.details;
+      if (!mounted || !_allowed(match.source) || _expired) return;
+      if (details.chapters.isEmpty) {
         throw const SourceFailure(SourceIssue.noMatch);
       }
-      await widget.onSave(match.source, details, const []);
+      await widget.onSave(visit.source, details, const []);
       _saved.add(key);
       if (mounted) notify(context, context.l10n.addedToLibrary);
     } catch (e) {
@@ -399,11 +401,30 @@ class _BrowsePageState extends State<BrowsePage> {
               semanticLabel: context.l10n.inLibrary,
             )
           : null,
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => DetailsPage(match: match, onSave: widget.onSave),
-        ),
-      ),
+      onTap: () async {
+        bool? saved;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => DetailsPage(
+              match: match,
+              onSave: widget.onSave,
+              onMembership: (value) => saved = value,
+            ),
+          ),
+        );
+        // Reuse the identity already checked on the detail route. Scrolling
+        // through a catalog must never request one lookup per book.
+        if (!mounted || _expired || saved == null || _saving.contains(key)) {
+          return;
+        }
+        setState(() {
+          if (saved == true) {
+            _saved.add(key);
+          } else {
+            _saved.remove(key);
+          }
+        });
+      },
       onLongPress: () => _add(match),
     );
   }

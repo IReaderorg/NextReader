@@ -1,6 +1,6 @@
 # NextReader terminal guide
 
-[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Sources and downloads](source-cli.md) · [Library update](update-cli.md) · [Files and recovery](transfer-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
+[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Sources and downloads](source-cli.md) · [Library update](update-cli.md) · [Files and recovery](transfer-cli.md) · [Translation, speech and accounts](integrations-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
 
 The terminal program runs the Rust engine directly or uses the local NextReader server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
 
@@ -108,6 +108,20 @@ nextreader library update --dry-run --json
 ```
 
 Choose the target profile before running these examples. An enqueue-only selection is paused. Local work runs in the foreground. An authenticated server can keep a job running after the CLI returns. [Queue ownership](source-cli.md#run-and-recover-queue-jobs) describes what happens to each mode on exit. [Linked library refresh](update-cli.md) updates chapter lists without fetching chapter bodies.
+
+## Inspect integrations before sending data
+
+```sh
+nextreader rules list --book 42
+nextreader translation queue
+nextreader translate --book 42 --chapter 10 --target fa --dry-run
+nextreader speech profiles
+nextreader sync status
+nextreader sync conflicts
+nextreader tracking list --book 42
+```
+
+Configure the provider and account in the reader. Review the saved destination and scope before supplying `--consent`. A dry run makes no provider request. For [jobs, credentials and recovery](integrations-cli.md), check the command-specific requirements. A translation key can only enter the local CLI through a pipe.
 
 ## Reproduce a workflow
 

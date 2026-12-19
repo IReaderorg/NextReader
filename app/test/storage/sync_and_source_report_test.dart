@@ -457,7 +457,7 @@ void main() {
           body: SourcesPage(
             discover: false,
             registry: SourceRegistry(backend),
-            onSave: (_, _, _) async {},
+            onSave: (_, _, _, {existing}) async {},
           ),
         ),
       ),

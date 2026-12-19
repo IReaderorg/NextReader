@@ -1,0 +1,127 @@
+//! Profile-bound integrations. Only explicit outbound operations take consent.
+//! Results are allowlists because the shared DTOs can include private content.
+mod speech;
+mod sync;
+mod tracking;
+mod translation;
+
+use crate::{CliError, CliResult, Context};
+use clap::{Args, Subcommand};
+use nextreader_engine::domain::{reading_preferences::ReadingPreferences, reading_rules::RuleKind};
+use serde_json::{Value, json};
+
+#[derive(Subcommand)]
+pub(crate) enum IntegrationsCommand {
+    /// Translate one saved chapter using the current provider and target.
+    Translate(translation::TranslateArgs),
+    /// Inspect saved results or retry an individual translation.
+    #[command(subcommand)]
+    Translation(translation::TranslationCommand),
+    /// Inspect local glossary metadata without exposing terms or notes.
+    #[command(subcommand)]
+    Glossary(RulesCommand),
+    /// Inspect reading rule metadata without exposing expressions.
+    #[command(subcommand)]
+    Rules(RulesCommand),
+    /// Inspect saved voices or synthesize one passage to a new WAV file.
+    #[command(subcommand)]
+    Speech(speech::SpeechCommand),
+    /// Inspect or synchronize the configured account.
+    #[command(subcommand)]
+    Sync(sync::SyncCommand),
+    /// Inspect linked trackers or send one reading update.
+    #[command(subcommand)]
+    Tracking(tracking::TrackingCommand),
+}
+
+pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Value> {
+    use IntegrationsCommand::*;
+    if ctx.dry_run {
+        ctx.read_only()?;
+    } else {
+        if matches!(
+            &command,
+            Translate(_)
+                | Translation(translation::TranslationCommand::Retry(_))
+                | Speech(speech::SpeechCommand::Synthesize(_))
+                | Sync(sync::SyncCommand::Run(_))
+                | Tracking(tracking::TrackingCommand::Update(_))
+        ) {
+            ctx.require_consent()?;
+        }
+        ctx.library()?;
+    }
+    match command {
+        Translate(args) => translation::translate(ctx, args),
+        Translation(command) => translation::run(ctx, command),
+        Glossary(RulesCommand::List(args)) => rules(ctx, args, true),
+        Rules(RulesCommand::List(args)) => rules(ctx, args, false),
+        Speech(command) => speech::run(ctx, command),
+        Sync(command) => sync::run(ctx, command),
+        Tracking(command) => tracking::run(ctx, command),
+    }
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RulesCommand {
+    /// List metadata in editor order. Use --book to include global and book rules.
+    List(ListArgs),
+}
+
+#[derive(Args)]
+pub(crate) struct ListArgs {
+    #[arg(long,value_parser=clap::value_parser!(u32).range(1..))]
+    book: Option<u32>,
+    #[arg(long, default_value_t = 0)]
+    offset: u32,
+}
+
+/// Small collections already capped by the engine (rules, voices, jobs,
+// accounts and conflicts). Unbounded summary lists use their own paged RPC.
+fn page(ctx: &Context, offset: u32, rows: impl IntoIterator<Item = Value>) -> Value {
+    let mut items = Vec::new();
+    let mut total = 0usize;
+    for row in rows {
+        if total >= offset as usize && items.len() < ctx.page_size as usize {
+            items.push(row);
+        }
+        total += 1;
+    }
+    let end = offset as usize + items.len();
+    json!({"total":total,"offset":offset,"nextOffset":(end<total).then_some(end),"items":items})
+}
+
+fn guard_revision(expected: Option<i64>, stored: i64) -> CliResult<()> {
+    if expected.is_some_and(|revision| revision != stored) {
+        return Err(CliError::new("conflict"));
+    }
+    Ok(())
+}
+
+fn preferences(ctx: &Context) -> CliResult<ReadingPreferences> {
+    Ok(serde_json::from_value(ctx.rpc(
+        "reading_preferences",
+        json!({"inspectStored":ctx.dry_run}),
+    )?)?)
+}
+
+fn rules(ctx: &Context, args: ListArgs, glossary: bool) -> CliResult<Value> {
+    let prefs = preferences(ctx)?;
+    let rows = prefs
+        .rules
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| !glossary || r.kind == RuleKind::Glossary)
+        .filter(|(_, r)| args.book.is_none() || r.book_id.is_none() || r.book_id == args.book)
+        .map(|(index, r)| {
+            json!({
+                "position":index+1,"kind":r.kind,"bookId":r.book_id,"enabled":r.enabled,
+                "matchCase":r.match_case,"isRegex":r.is_regex,"hasNote":!r.note.is_empty(),
+                "termType":(r.kind==RuleKind::Glossary).then_some(r.term_type),
+            })
+        });
+    let mut result = page(ctx, args.offset, rows);
+    result["revision"] = json!(prefs.revision);
+    result["translationConfigured"] = json!(prefs.server.is_some());
+    Ok(result)
+}

@@ -2,6 +2,7 @@
 //! avoid opening unattended verification windows on a CLI call.
 use super::{ServerState, Value, dispatch, lock};
 use nextreader_engine::data::{library_access, ownership};
+mod integrations;
 pub mod transfer;
 mod update;
 
@@ -68,6 +69,21 @@ fn dispatch_checked(
         "terminal_export_book"
         | "terminal_backup_create"
         | "terminal_backup_create_without_covers" => transfer::dispatch(state, method, params),
+        "reading_preferences"
+        | "translation_page"
+        | "translation_start_exclusive"
+        | "translation_state"
+        | "translation_control"
+        | "speech_profiles_load"
+        | "speech_render"
+        | "speech_cancel"
+        | "cloud_status"
+        | "cloud_load"
+        | "sync_config_load"
+        | "cloud_sync_configured_queue"
+        | "cloud_sync_configured_library"
+        | "tracking_accounts"
+        | "tracking_change" => integrations::call(state, method, params, cancelled),
         "chapter_health" | "shelf_query" => dispatch(state, method, params),
         "shelf_window"
         | "chapter_page"

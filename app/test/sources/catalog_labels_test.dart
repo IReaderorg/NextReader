@@ -49,7 +49,7 @@ void main() {
           child: localizedFeature(
             BrowsePage(
               sources: [testSource],
-              onSave: (_, _, _) async => fail('Unexpected save'),
+              onSave: (_, _, _, {existing}) async => fail('Unexpected save'),
             ),
           ),
         ),
@@ -91,7 +91,7 @@ void main() {
           child: localizedFeature(
             DetailsPage(
               match: (source: testSource, book: catalog.book),
-              onSave: (source, details, chapters) async {
+              onSave: (source, details, chapters, {existing}) async {
                 selections.add([for (final chapter in chapters) chapter.title]);
               },
             ),

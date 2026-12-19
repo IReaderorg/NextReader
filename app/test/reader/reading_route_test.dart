@@ -336,12 +336,30 @@ void main() {
       ChapterBody body() =>
           tester.widget<ChapterBody>(find.byType(ChapterBody));
       final text = body().text;
-      final narration = Narration(title: 'Test book · Dawn', text: text);
+      final page = tester.widget<ReaderPage>(find.byType(ReaderPage));
+      Narration at(int index, {bool remember = true}) => Narration.forChapter(
+        page.book,
+        index,
+        (title: 'Dawn', text: text),
+        remember: remember,
+      );
+      final narration = at(0);
       final offset = text.indexOf('Last sentence.');
-      await platform.emit(tester, 'another chapter', 'speaking', offset);
+      await platform.emit(tester, at(1).id, 'speaking', offset);
       expect(body().focus, isNull);
       await platform.emit(tester, narration.id, 'speaking', offset);
       final focus = TextRange(start: offset, end: text.length);
+      expect(body().focus, focus);
+      await session.settings.update(incognito: true);
+      await tester.pumpAndSettle();
+      await platform.emit(tester, narration.id, 'speaking', offset);
+      expect(body().focus, isNull);
+      final private = at(0, remember: false);
+      await platform.emit(tester, private.id, 'speaking', offset);
+      expect(body().focus, focus);
+      await session.settings.update(incognito: false);
+      await tester.pumpAndSettle();
+      await platform.emit(tester, narration.id, 'speaking', offset);
       expect(body().focus, focus);
       expect(
         tester.widget<Slider>(find.byKey(const Key('reader-progress'))).value,
@@ -383,7 +401,7 @@ void main() {
       ]);
       final settings = ReadingPreferences(null);
       final platform = _SpeechPlatform();
-      final narration = Narration(title: 'Test book · Dawn', text: part.text);
+      final narration = Narration.forChapter(book, 1, part, remember: true);
       await tester.pumpWidget(
         ReadingScope(
           preferences: settings,

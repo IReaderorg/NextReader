@@ -62,7 +62,7 @@ impl TranslationIssue {
         }
     }
 
-    pub(crate) fn public(self) -> String {
+    pub fn public(self) -> String {
         format!("translation.{}", self.key())
     }
 }

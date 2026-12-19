@@ -120,6 +120,9 @@ impl Context {
         }
         Ok(())
     }
+    pub(crate) fn request_id(&self) -> CliResult<String> {
+        nextreader_engine::data::telemetry::fresh_id().map_err(CliError::engine)
+    }
     pub(crate) fn cancelled(&self) -> bool {
         self.check().is_err()
     }

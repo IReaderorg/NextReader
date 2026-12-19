@@ -45,7 +45,24 @@ pub struct SpeechMetadata {
     pub bytes: u32,
 }
 
-pub(crate) const MAX_PASSAGE_UTF16: usize = 320;
+pub const MAX_PASSAGE_UTF16: usize = 320;
+pub(crate) const REJECTED: &str = "speech.rejected";
+pub(crate) const TOO_LARGE: &str = "speech.tooLarge";
+
+/// Use exactly the provider's submission limits for local previews.
+pub fn validate_passage(passage: &str) -> Result<(), String> {
+    if passage.len() > 3 * MAX_PASSAGE_UTF16 || passage.encode_utf16().count() > MAX_PASSAGE_UTF16 {
+        return Err(TOO_LARGE.into());
+    }
+    if passage
+        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .is_empty()
+        || passage.contains('\0')
+    {
+        return Err(REJECTED.into());
+    }
+    Ok(())
+}
 
 /// Exclusive offsets into Dart's UTF-16 string. Prefer a word boundary in
 /// the second half of a passage. Even a forced split preserves graphemes.

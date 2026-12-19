@@ -201,6 +201,10 @@ pub fn mark_as_read(db: String, id: u32, index: u32, value: bool) -> Result<(), 
 
 use crate::domain::linked::{self, LinkedDetails, LinkedRepository};
 
+pub fn add_source_book(db: String, details: LinkedDetails) -> Result<Option<BookSummary>, String> {
+    linked::add_book(&mut crate::data::linked::open(&db)?, details)
+}
+
 pub fn link_source_book(db: String, details: LinkedDetails) -> Result<BookSummary, String> {
     linked::link_book(&mut crate::data::linked::open(&db)?, details)
 }
@@ -298,7 +302,8 @@ pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32
 }
 
 use crate::domain::migration::{
-    self, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan, RefreshResult, RefreshTarget,
+    self, CatalogLink, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan, RefreshResult,
+    RefreshTarget,
 };
 
 pub fn migration_origin(db: String, book_id: u32) -> Result<Option<MigrationOrigin>, String> {
@@ -306,6 +311,16 @@ pub fn migration_origin(db: String, book_id: u32) -> Result<Option<MigrationOrig
 }
 pub fn linked_state(db: String, book_id: u32) -> Result<Option<LinkedState>, String> {
     migration::linked_state(&mut crate::data::migration::open(&db)?, book_id)
+}
+
+pub fn linked_catalog(
+    db: String,
+    source_id: String,
+    book_url: String,
+    chapter_url: Option<String>,
+) -> Result<Option<CatalogLink>, String> {
+    let mut repo = crate::data::migration::open(&db).map_err(|_| "catalog.library")?;
+    migration::linked_catalog(&mut repo, &source_id, &book_url, chapter_url.as_deref())
 }
 
 pub fn refresh_targets(db: String, book_ids: Vec<u32>) -> Result<Vec<RefreshTarget>, String> {
@@ -1234,6 +1249,34 @@ pub fn wasm_compare_cancel(dir: String, token: String) -> Result<(), String> {
 
 use crate::data::translation_service;
 use crate::domain::translation_service::{TranslationAction, TranslationRequest, TranslationState};
+
+pub fn translation_start_exclusive(
+    db: String,
+    request: TranslationRequest,
+    replace_existing: bool,
+) -> Result<TranslationState, String> {
+    translation_service::start_exclusive(&db, request, replace_existing)
+}
+pub fn translation_inspect(
+    db: String,
+    book_id: Option<u32>,
+    chapter_index: Option<u32>,
+    replace_existing: bool,
+) -> Result<TranslationState, String> {
+    translation_service::inspect(&db, book_id, chapter_index, replace_existing)
+}
+pub fn translation_page(
+    db: String,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+    inspect_stored: bool,
+) -> Result<Vec<TranslationSummary>, String> {
+    translations::page(&db, book_id, offset, limit, inspect_stored)
+}
+pub fn cloud_status(db: String) -> Result<CloudSyncState, String> {
+    cloud_sync::status(&db)
+}
 
 pub fn translation_start(
     db: String,

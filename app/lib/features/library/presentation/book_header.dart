@@ -16,6 +16,7 @@ class BookHeader extends StatelessWidget {
     this.tracked = false,
     this.onTrack,
     required this.chapters,
+    this.chapterLabel,
     required this.read,
     required this.cover,
   });
@@ -27,6 +28,7 @@ class BookHeader extends StatelessWidget {
   final bool tracked;
   final VoidCallback? onTrack;
   final int chapters;
+  final String? chapterLabel;
   final int read;
   final Widget Function(double width) cover;
 
@@ -214,7 +216,7 @@ class BookHeader extends StatelessWidget {
                   children: [
                     stat(
                       context.l10n.formatNumber(chapters),
-                      context.l10n.chapters,
+                      chapterLabel ?? context.l10n.chapters,
                     ),
                     stat(context.l10n.formatNumber(read), context.l10n.read),
                     stat(

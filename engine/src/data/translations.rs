@@ -139,13 +139,43 @@ const BY_BOOK: &str =
     FROM saved_translations WHERE book_id=? ORDER BY updated_at_ms DESC,ordinal";
 
 pub fn list(db: &str, book_id: Option<u32>) -> Result<Vec<TranslationSummary>, String> {
-    let mut library = library(db)?;
-    let mut stmt = library
-        .connection()
-        .prepare(if book_id.is_some() { BY_BOOK } else { ALL })
+    list_in(
+        library(db)?.connection(),
+        book_id,
+        0,
+        (MAX_SUMMARIES + 1) as u32,
+    )
+}
+pub fn page(
+    db: &str,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+    inspect_stored: bool,
+) -> Result<Vec<TranslationSummary>, String> {
+    crate::domain::collection_page::validate_page(offset, limit)?;
+    if book_id == Some(0) {
+        return Err("collection.invalid".into());
+    }
+    if !inspect_stored {
+        migrate(db).map_err(|_| "translation.storage")?;
+    }
+    super::collection_page::read(db, |conn| list_in(conn, book_id, offset, limit))
+}
+fn list_in(
+    conn: &Connection,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<TranslationSummary>, String> {
+    let query = if book_id.is_some() { BY_BOOK } else { ALL };
+    let mut stmt = conn
+        .prepare(&format!("{query} LIMIT ? OFFSET ?"))
         .map_err(db_error)?;
     let mut rows = stmt
-        .query(rusqlite::params_from_iter(book_id))
+        .query(rusqlite::params_from_iter(
+            book_id.into_iter().chain([limit, offset]),
+        ))
         .map_err(db_error)?;
     let mut summaries = Vec::new();
     while let Some(row) = rows.next().map_err(db_error)? {

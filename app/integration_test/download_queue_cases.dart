@@ -42,6 +42,48 @@ void downloadQueueTests() {
     });
 
     testWidgets(
+      'source catalog reads active local identity and position without starting downloads',
+      (_) async {
+        await library.storeLinked(book, 0, 1, second.url, 'Local.');
+        await library.position(book, 1, .65);
+        await library.markRead(book, 0, true);
+        final match = await library.linkedCatalog(
+          'test.missing',
+          url,
+          chapterUrl: second.url,
+        );
+        expect(
+          (match!.book.id, match.book.chapter, match.book.progress),
+          (book, 1, .65),
+        );
+        expect((match.read, match.ordinal, match.book.favorite), (1, 1, false));
+        expect(
+          (await library.linkedCatalog(
+            'test.missing',
+            url,
+            chapterUrl: url.resolve('new'),
+          ))!.ordinal,
+          isNull,
+        );
+        expect(await library.linkedCatalog('different.source', url), isNull);
+        expect((await queue.load()).jobs, isEmpty);
+        expect(
+          await library.addSource('test.missing', (
+            book: (title: 'Changed', author: 'Other', url: url),
+            summary: 'Changed',
+            chapters: [(title: 'Extra', url: url.resolve('third'))],
+          )),
+          isNull,
+        );
+        final after = (await library.books()).single;
+        expect(
+          (after.title, after.count, after.progress),
+          ('The canal', 2, .65),
+        );
+      },
+    );
+
+    testWidgets(
       'preview rejects missing installations without changing the saved library',
       (_) async {
         final source = Source(

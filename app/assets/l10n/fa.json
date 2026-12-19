@@ -2475,6 +2475,10 @@
   "workflow.catalogFilter": "فیلتر مرور",
   "workflow.catalogSearchHint": "برای جست‌وجو، عنوان کتاب را وارد کنید.",
   "workflow.catalogSaved": "در کتابخانه‌تان ذخیره شد. بارگیری‌ها را از بخش «بیشتر» مدیریت کنید.",
+  "workflow.catalogOpenLibrary": "باز کردن در کتابخانه",
+  "workflow.catalogSourceChapters": {
+    "other": "{0} فصل در منبع"
+  },
   "workflow.catalogRelated": "یافتن عنوان‌های مرتبط",
   "workflow.catalogCancelSelection": "لغو انتخاب",
   "workflow.catalogDownload": "بارگیری {0}",

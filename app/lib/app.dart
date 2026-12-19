@@ -22,14 +22,13 @@ import 'design/controls.dart';
 import 'design/theme.dart';
 import 'design/navigation.dart';
 import 'features/library/presentation/activity_page.dart';
-import 'features/reader/presentation/reader_page.dart';
 import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
 import 'features/library/domain/shelf/shelf_queries.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/storage/domain/destination.dart';
 import 'features/storage/storage_scope.dart';
-import 'features/library/presentation/book_page.dart';
+import 'features/library/presentation/open_library_book.dart';
 import 'features/library/presentation/epub_transfer_sheet.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
@@ -282,6 +281,8 @@ class _HomeState extends State<_Home> {
   void _select(ReaderTab item) {
     if (item == tab) return;
     setState(() {
+      // A linked book may have changed while reading from Sources.
+      if (tab == ReaderTab.sources) _activity = null;
       selecting = false;
       tab = item;
     });
@@ -338,33 +339,22 @@ class _HomeState extends State<_Home> {
   Future<void> _save(
     Source source,
     BookDetails details,
-    List<RemoteChapter> chapters,
-  ) async {
-    await DownloadScope.of(context).save(source, details, chapters);
+    List<RemoteChapter> chapters, {
+    CatalogTarget? existing,
+  }) async {
+    await DownloadScope.of(context)
+        .save(source, details, chapters, existing: existing);
     if (mounted) _refresh();
   }
 
   Future<void> _open(Book book, [int? chapter]) async {
-    if (chapter == null) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => BookPage(
-            book: book,
-            library: widget.library,
-            settings: widget.settings,
-          ),
-        ),
-      );
-    } else {
-      await openChapter(
-        context,
-        book: book,
-        library: widget.library,
-        settings: widget.settings,
-        index: chapter,
-      );
-    }
+    await openLibraryBook(
+      context,
+      book: book,
+      library: widget.library,
+      settings: widget.settings,
+      chapter: chapter,
+    );
     if (mounted) _refresh();
   }
 

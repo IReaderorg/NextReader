@@ -6,7 +6,9 @@ mod settings;
 
 use super::service_http;
 use crate::domain::{
-    speech_service::{MAX_PASSAGE_UTF16, SpeechMetadata, SpeechProvider as Kind, SpeechServer},
+    speech_service::{
+        REJECTED, SpeechMetadata, SpeechProvider as Kind, SpeechServer, TOO_LARGE, validate_passage,
+    },
     waveform::{MAX_WAVE, validate_payload},
 };
 use request::Request;
@@ -14,9 +16,7 @@ use serde_json::json;
 
 const CANCELLED: &str = "speech.cancelled";
 const TIMEOUT: &str = "speech.timeout";
-const REJECTED: &str = "speech.rejected";
 const UNAVAILABLE: &str = "speech.unavailable";
-const TOO_LARGE: &str = "speech.tooLarge";
 const BAD_RESPONSE: &str = "speech.badResponse";
 
 pub fn validate(server: SpeechServer) -> Result<SpeechServer, String> {
@@ -54,16 +54,7 @@ fn synthesize(
     if !approved {
         return Err(REJECTED.into());
     }
-    if passage.len() > 3 * MAX_PASSAGE_UTF16 || passage.encode_utf16().count() > MAX_PASSAGE_UTF16 {
-        return Err(TOO_LARGE.into());
-    }
-    if passage
-        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
-        .is_empty()
-        || passage.contains('\0')
-    {
-        return Err(REJECTED.into());
-    }
+    validate_passage(passage)?;
     let request = Request::begin(request_id)?;
     let settings::Checked { server, template } = settings::check(server)?;
     let target = &server.address;

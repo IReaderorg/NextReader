@@ -36,6 +36,41 @@ impl CliError {
     /// text or responses. Preserve only known categories on this boundary.
     pub(crate) fn engine(cause: String) -> Self {
         let code = match cause.as_str() {
+            "translation.busy" | "speech.busy" | "tracking.busy" | "cloud.busy" => "busy",
+            "translation.credentials"
+            | "tracking.credentials"
+            | "cloud.account"
+            | "cloud.credentials"
+            | "cloud.device" => "permission",
+            "cloud.empty" => "not_found",
+            "cloud.requeue" => "conflict",
+            "translation.tooLarge" | "speech.tooLarge" => "limit",
+            "translation.unavailable"
+            | "translation.badResponse"
+            | "speech.unavailable"
+            | "speech.badResponse"
+            | "tracking.unavailable"
+            | "tracking.invalidResponse"
+            | "tracking.pending"
+            | "cloud.config"
+            | "cloud.remote"
+            | "cloud.network"
+            | "cloud.rejected"
+            | "syncConfig.review"
+            | "rules.server" => "unavailable",
+            "translation.rejected"
+            | "translation.empty"
+            | "speech.rejected"
+            | "tracking.rejected"
+            | "cloud.invalid"
+            | "syncConfig.invalid"
+            | "speech.endpoint" => "invalid_input",
+            "translation.interrupted" => "interrupted",
+            "translation.storage"
+            | "speech.storage"
+            | "tracking.storage"
+            | "rules.storage"
+            | "syncConfig.storage" => "storage",
             "profile.busy" | "trace.busy" | "diagnostics.busy" | "database is locked" => "busy",
             "trace.invalid" => "invalid_input",
             "trace.unsafe" => "permission",

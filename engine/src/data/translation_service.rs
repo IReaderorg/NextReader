@@ -1,9 +1,12 @@
 //! Translation coordinator. Each open library has one foreground worker and
 //! one sequential background worker. Keep process-only data separate from
 //! resumable work. A database transaction never spans a provider request.
+mod invocation;
 mod provider;
 mod queue;
 mod worker;
+
+pub use invocation::{Invocation, cancel_invocation, poll_invocation};
 
 use super::{
     sqlite::SqliteLibrary,
@@ -77,6 +80,8 @@ struct Session {
     active: [bool; 2],
     failed: [bool; 2],
     permits: HashMap<String, Arc<Permit>>,
+    // Retain the last receipt through completion, bounded by the queue.
+    invocations: HashMap<String, String>,
     views: HashMap<String, Foreground>,
 }
 
@@ -121,7 +126,19 @@ impl Session {
         Ok(())
     }
 
-    fn authorize(&mut self, id: String, key: Arc<Zeroizing<String>>, trace: Option<&Trace>) {
+    fn authorize(
+        &mut self,
+        id: String,
+        key: Arc<Zeroizing<String>>,
+        trace: Option<&Trace>,
+        invocation: Option<Invocation<'_>>,
+    ) {
+        if let Some(attempt) = invocation {
+            self.invocations
+                .insert(id.clone(), attempt.request_id.to_owned());
+        } else {
+            self.invocations.remove(&id);
+        }
         if let Some(view) = self.views.get_mut(&id) {
             view.settled = None;
         }
@@ -143,6 +160,8 @@ impl Session {
 
     fn prune(&mut self, state: &State) {
         let records: HashMap<_, _> = state.tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+        self.invocations
+            .retain(|id, _| records.contains_key(id.as_str()));
         self.views.retain(|id, view| {
             let Some(task) = records.get(id.as_str()) else {
                 return false;
@@ -217,10 +236,29 @@ fn checked_id(value: Option<&str>) -> Result<&str, Issue> {
         .ok_or(Issue::Rejected)
 }
 
-pub fn start(db: &str, mut request: Request) -> Result<State, String> {
+pub fn start(db: &str, request: Request) -> Result<State, String> {
+    submit(db, request, None, None)
+}
+
+/// Submit one new background job. Never join or cancel a different client's task.
+pub fn start_exclusive(
+    db: &str,
+    request: Request,
+    replace_existing: bool,
+) -> Result<State, String> {
+    submit(db, request, Some(replace_existing), None)
+}
+
+fn submit(
+    db: &str,
+    mut request: Request,
+    exclusive: Option<bool>,
+    invocation: Option<Invocation<'_>>,
+) -> Result<State, String> {
     let key = secret(std::mem::take(&mut request.api_key)).map_err(Issue::public)?;
     let foreground = request.text.is_some();
     if !request.approved
+        || (exclusive.is_some() && (foreground || request.chapter_indices.len() != 1))
         || request.book_id == 0
         || request.revision < 0
         || (foreground && request.chapter_indices.len() > 1)
@@ -243,7 +281,16 @@ pub fn start(db: &str, mut request: Request) -> Result<State, String> {
             return Err(Issue::Busy);
         }
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(attempt) = invocation {
+            attempt.check(local)?;
+        }
+        if let Some(replace) = exclusive {
+            queue::exclusive_slot(&tx, request.book_id, request.chapter_indices[0], replace)?;
+        }
         let submitted = queue::enqueue(&tx, &local.owner, &request)?;
+        if exclusive.is_some() && submitted.added.len() != 1 {
+            return Err(Issue::Busy);
+        }
         let state = queue::snapshot(&tx, &local.owner, submitted.ids)?;
         if !submitted.added.is_empty() && (foreground || !state.paused) {
             worker::launch(db, shared, local, foreground)?;
@@ -264,11 +311,41 @@ pub fn start(db: &str, mut request: Request) -> Result<State, String> {
                     },
                 );
             }
-            local.authorize(id, key.clone(), trace.as_ref());
+            local.authorize(id, key.clone(), trace.as_ref(), invocation);
         }
         local.prune(&state);
+        if let Some(attempt) = invocation {
+            return attempt.acknowledge(conn, local, state);
+        }
         Ok(state)
     })
+}
+
+pub fn inspect(
+    db: &str,
+    book_id: Option<u32>,
+    chapter_index: Option<u32>,
+    replace_existing: bool,
+) -> Result<State, String> {
+    let shared = session(db).map_err(Issue::public)?;
+    let owner = shared
+        .lock()
+        .map_err(|_| Issue::Storage.public())?
+        .owner
+        .clone();
+    // Keep typed queue outcomes separate from low-level SQLite failures.
+    // The collection reader deliberately redacts arbitrary database errors.
+    super::collection_page::read(db, |conn| {
+        let slot = match (book_id, chapter_index) {
+            (Some(book), Some(index)) if book > 0 => {
+                queue::preview(conn, book, index, replace_existing)
+            }
+            (None, None) => Ok(()),
+            _ => Err(Issue::Rejected),
+        };
+        Ok(slot.and_then(|_| queue::snapshot(conn, &owner, vec![])))
+    })?
+    .map_err(Issue::public)
 }
 
 pub fn state(db: &str) -> Result<State, String> {
@@ -286,6 +363,16 @@ pub fn control(
     action: Action,
     id: Option<String>,
     api_key: Option<String>,
+) -> Result<State, String> {
+    control_inner(db, action, id, api_key, None)
+}
+
+fn control_inner(
+    db: &str,
+    action: Action,
+    id: Option<String>,
+    api_key: Option<String>,
+    invocation: Option<Invocation<'_>>,
 ) -> Result<State, String> {
     let key = secret(api_key.unwrap_or_default()).map_err(Issue::public)?;
     let trace = if action == Action::Retry {
@@ -311,11 +398,7 @@ pub fn control(
             }
             Action::Cancel => {
                 let id = checked_id(id.as_deref())?;
-                tx.execute(
-                    "UPDATE translation_jobs SET status='cancelled',issue='cancelled'
-                     WHERE id=?1 AND status IN ('queued','running')",
-                    [id],
-                )?;
+                queue::cancel(&tx, id, None)?;
             }
             Action::Dismiss => {
                 let id = checked_id(id.as_deref())?;
@@ -328,14 +411,28 @@ pub fn control(
             Action::Retry => {
                 let id = checked_id(id.as_deref())?;
                 let speech = local.views.get(id).and_then(|v| v.speech.as_deref());
-                let foreground = queue::retry(&tx, &local.owner, id, speech)?;
+                if let Some(attempt) = invocation {
+                    attempt.check(local)?;
+                }
+                let foreground = queue::retry(
+                    &tx,
+                    &local.owner,
+                    id,
+                    speech,
+                    invocation.map(|a| a.replace_existing),
+                )?;
                 if foreground || !queue::paused(&tx)? {
                     worker::launch(db, shared, local, foreground)?;
                 }
                 retry = Some(id.to_owned());
             }
         }
-        let state = queue::snapshot(&tx, &local.owner, vec![])?;
+        let submitted = if invocation.is_some() {
+            retry.iter().cloned().collect()
+        } else {
+            vec![]
+        };
+        let state = queue::snapshot(&tx, &local.owner, submitted)?;
         if action == Action::Resume
             && state
                 .tasks
@@ -346,9 +443,12 @@ pub fn control(
         }
         tx.commit()?;
         if let Some(id) = retry {
-            local.authorize(id, key, trace.as_ref());
+            local.authorize(id, key, trace.as_ref(), invocation);
         }
         local.prune(&state);
+        if let Some(attempt) = invocation {
+            return attempt.acknowledge(conn, local, state);
+        }
         Ok(state)
     })
 }

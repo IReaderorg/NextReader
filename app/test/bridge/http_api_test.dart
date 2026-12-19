@@ -199,6 +199,118 @@ void main() {
     },
   );
 
+  test('catalog membership sends only identity keys and preserves null matches and lookup failures', () async {
+    const source = 'fixture.demo';
+    const book = 'https://fiction.example.org/volume';
+    const chapter = '$book/winter';
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.method, 'linked_catalog');
+        expect(
+          call.params.keys,
+          unorderedEquals(['sourceId', 'bookUrl', 'chapterUrl']),
+        );
+        expect(call.params['sourceId'], source);
+        expect(call.params['bookUrl'], book);
+        if (calls.length == 1) return null;
+        if (calls.length == 4) return const _Failure('catalog.library');
+        return {
+          'book': {
+            'id': 3,
+            'title': 'Season',
+            'author': 'Ada',
+            'chapterCount': 3,
+            'unread': 2,
+            'downloaded': 1,
+            'chapter': 2,
+            'progress': .61,
+            'hasCover': false,
+            'favorite': false,
+            'lastRead': 11.0,
+          },
+          'read': 1,
+          'revision': 8,
+          'ordinal': call.params['chapterUrl'] == chapter ? 2 : null,
+        };
+      }, log: calls),
+    );
+    Future<wire.CatalogLink?> lookup([String? key]) => api.linkedCatalog(
+      db: 'private-library',
+      sourceId: source,
+      bookUrl: book,
+      chapterUrl: key,
+    );
+    expect(await lookup(), isNull);
+    final entry = await lookup();
+    expect(
+      (entry!.book.id, entry.read, entry.revision, entry.ordinal),
+      (3, 1, 8, null),
+    );
+    final mapped = await lookup(chapter);
+    expect(
+      (mapped!.ordinal, mapped.book.progress, mapped.book.favorite),
+      (2, .61, false),
+    );
+    expect(calls.last.params['chapterUrl'], chapter);
+    await expectLater(
+      lookup(),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => e.message,
+          'code',
+          'catalog.library',
+        ),
+      ),
+    );
+  });
+
+  test('catalog add ignores the client database and distinguishes conflicts from saved books', () async {
+    const details = wire.LinkedDetails(
+      sourceId: 'fixture.demo',
+      bookUrl: 'https://fiction.example.org/volume',
+      title: 'Summer',
+      author: 'Ada',
+      synopsis: '',
+      chapters: [
+        wire.LinkedChapter(
+          title: 'Part',
+          url: 'https://fiction.example.org/one',
+        ),
+      ],
+    );
+    var calls = 0;
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.method, 'add_source_book');
+        expect(call.params.keys, ['details']);
+        expect(call.params['details'], details.toJson());
+        if (++calls == 2) return null;
+        return {
+          'id': 3,
+          'title': 'Summer',
+          'author': 'Ada',
+          'chapterCount': 1,
+          'unread': 1,
+          'downloaded': 0,
+          'chapter': 0,
+          'progress': 0.0,
+          'hasCover': false,
+          'favorite': false,
+          'lastRead': 0.0,
+        };
+      }),
+    );
+    expect(
+      (await api.addSourceBook(db: 'private-library', details: details))?.id,
+      3,
+    );
+    expect(
+      await api.addSourceBook(db: 'private-library', details: details),
+      isNull,
+    );
+  });
+
   test('saveBook sends chapter maps and returns the saved summary', () async {
     api.configureHttpApi(
       _client((call) {
@@ -823,7 +935,15 @@ void main() {
             expect(params, {'bookId': 42, 'chapterIndex': 1, 'matching': true});
             return stored;
           case 'translation_list':
-            expect(params, {'bookId': 42});
+          case 'translation_page':
+            expect(params, {
+              'bookId': 42,
+              if (call.method == 'translation_page') ...{
+                'offset': 20,
+                'limit': 10,
+                'inspectStored': true,
+              },
+            });
             return [
               Map<String, dynamic>.from(stored!)
                 ..remove('text')
@@ -846,6 +966,14 @@ void main() {
     expect(loaded?.text, entry.text);
     expect(loaded?.sourceHash, 'verified');
     final list = await api.translationList(db: db, bookId: 42);
+    final page = await api.translationPage(
+      db: db,
+      bookId: 42,
+      offset: 20,
+      limit: 10,
+      inspectStored: true,
+    );
+    expect(page.single.charCount, list.single.charCount);
     expect(list.single.charCount, 15);
     expect(list.single.updatedAtMs, 1700000000123);
     await api.translationDelete(db: db, bookId: 42, chapterIndex: 1);
@@ -1476,6 +1604,7 @@ void main() {
             {'id': 'remote', 'name': 'Winter.nrb'},
           ],
           'drive_cancel' || 'drive_discard' => null,
+          'cloud_status' ||
           'cloud_load' ||
           'cloud_set_strategy' ||
           'cloud_sync_library' ||
@@ -1489,6 +1618,11 @@ void main() {
     final loaded = await api.cloudLoad(db: local, platform: 'web');
     expect(loaded.queue.single.failure, wire.CloudFailure.network);
     expect(loaded.drive.hasRefreshToken, isFalse);
+    expect(
+      (await api.cloudStatus(db: local)).queue.single.failure,
+      wire.CloudFailure.network,
+    );
+    expect(calls.last.params, isEmpty);
     expect(await api.cloudRevision(db: local), 41);
     await api.cloudSetStrategy(
       db: local,
@@ -1638,7 +1772,9 @@ void main() {
     api.configureHttpApi(
       _client((call) {
         expect(call.params.containsKey('db'), isFalse);
-        final submitted = call.method == 'translation_start';
+        final submitted =
+            call.method == 'translation_start' ||
+            call.method == 'translation_start_exclusive';
         return switch (call.method) {
           'translation_bilingual' => 'Ferry\n\nBac',
           'translation_result' =>
@@ -1646,6 +1782,8 @@ void main() {
                 ? const _Failure('translation.stale')
                 : 'Bac',
           'translation_start' ||
+          'translation_start_exclusive' ||
+          'translation_inspect' ||
           'translation_state' ||
           'translation_control' => {
             'submitted': [if (submitted) 't'],
@@ -1693,6 +1831,61 @@ void main() {
       'revision': 15,
       'approved': true,
       'apiKey': 'transient',
+    });
+    final inspection = await api.translationInspect(
+      db: db,
+      bookId: 9,
+      chapterIndex: 3,
+      replaceExisting: false,
+    );
+    expect(inspection.submitted, isEmpty);
+    expect(calls.last.method, 'translation_inspect');
+    expect(calls.last.params, {
+      'bookId': 9,
+      'chapterIndex': 3,
+      'replaceExisting': false,
+    });
+    final request = wire.TranslationRequest(
+      bookId: 9,
+      chapterIndices: Uint32List.fromList([3]),
+      useGlossary: true,
+      revision: 15,
+      approved: true,
+      apiKey: '',
+    );
+    final exclusive = await api.translationStartExclusive(
+      db: db,
+      request: request,
+      replaceExisting: true,
+    );
+    expect(exclusive.submitted, ['t']);
+    final beforeSecret = calls.length;
+    await expectLater(
+      api.translationStartExclusive(
+        db: db,
+        request: wire.TranslationRequest(
+          bookId: 9,
+          chapterIndices: Uint32List.fromList([3]),
+          useGlossary: false,
+          revision: 15,
+          approved: true,
+          apiKey: 'synthetic-private',
+        ),
+        replaceExisting: false,
+      ),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (error) => error.message,
+          'privacy refusal',
+          'translation.rejected',
+        ),
+      ),
+    );
+    expect(calls.length, beforeSecret);
+    expect(calls.last.method, 'translation_start_exclusive');
+    expect(calls.last.params, {
+      'request': request.toJson(),
+      'replaceExisting': true,
     });
     expect(
       (await api.translationState(db: db)).tasks.single.issue,

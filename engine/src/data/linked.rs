@@ -84,23 +84,34 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
     Ok(next - occupied)
 }
 
+fn linked_id(tx: &Connection, details: &LinkedDetails) -> Result<Option<u32>, String> {
+    tx.query_row(
+        "SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?",
+        params![details.source_id, details.book_url],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(db_error)
+}
+
 pub(super) fn save_link(
     tx: &Connection,
     details: &LinkedDetails,
     expected: Option<u32>,
 ) -> Result<RefreshResult, String> {
-    let digest = linked_digest(&details.source_id, &details.book_url);
-    let existing: Option<u32> = tx
-        .query_row(
-            "SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?",
-            params![details.source_id, details.book_url],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(db_error)?;
+    let existing = linked_id(tx, details)?;
     if expected.is_some() && expected != existing {
         return Err(CHANGED_SOURCE.into());
     }
+    write_link(tx, details, existing)
+}
+
+fn write_link(
+    tx: &Connection,
+    details: &LinkedDetails,
+    existing: Option<u32>,
+) -> Result<RefreshResult, String> {
+    let digest = linked_digest(&details.source_id, &details.book_url);
     let id =
         if let Some(id) = existing {
             tx.execute(
@@ -132,6 +143,19 @@ pub(super) fn save_link(
 }
 
 impl LinkedRepository for SqliteLibrary {
+    fn add_if_absent(&mut self, details: &LinkedDetails) -> Result<Option<BookSummary>, String> {
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        if linked_id(&tx, details)?.is_some() {
+            return Ok(None);
+        }
+        let book = write_link(&tx, details, None)?.book;
+        tx.commit().map_err(db_error)?;
+        Ok(Some(book))
+    }
+
     fn upsert(&mut self, details: &LinkedDetails) -> Result<BookSummary, String> {
         // Recheck identity and chapter count under the same lock as every insertion.
         let tx = self

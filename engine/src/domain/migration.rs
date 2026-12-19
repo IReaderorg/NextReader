@@ -29,6 +29,17 @@ pub struct LinkedState {
     pub revision: u32,
 }
 
+/// Current library state for one source identity. A missing ordinal means
+/// that the requested chapter has no active local mapping.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogLink {
+    pub book: BookSummary,
+    pub revision: u32,
+    pub read: u32,
+    pub ordinal: Option<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MigrationChoice {
@@ -96,6 +107,12 @@ pub trait MigrationRepository {
         url: &str,
         bytes: &[u8],
     ) -> Result<BookSummary, String>;
+    fn catalog_link(
+        &mut self,
+        source_id: &str,
+        book_url: &str,
+        chapter_url: Option<&str>,
+    ) -> Result<Option<CatalogLink>, String>;
     fn refresh_targets(&mut self, book_ids: &[u32]) -> Result<Vec<RefreshTarget>, String>;
     fn refresh_counted(
         &mut self,
@@ -134,6 +151,24 @@ pub fn save_linked_cover(
 ) -> Result<BookSummary, String> {
     check_id(book_id)?;
     repo.save_cover(book_id, revision, linked::parse_url(url)?.as_str(), bytes)
+}
+
+/// External catalogs can use opaque keys for live previews. Only the exact
+/// canonical HTTPS identities accepted by link_book can match saved chapters.
+pub fn linked_catalog(
+    repo: &mut impl MigrationRepository,
+    source_id: &str,
+    book_url: &str,
+    chapter_url: Option<&str>,
+) -> Result<Option<CatalogLink>, String> {
+    linked::validate_source_id(source_id).map_err(|_| "catalog.invalid")?;
+    let Ok(book) = linked::parse_url(book_url) else {
+        return Ok(None);
+    };
+    let chapter = chapter_url
+        .and_then(|raw| linked::parse_url(raw).ok())
+        .filter(|url| url.origin() == book.origin());
+    repo.catalog_link(source_id, book.as_str(), chapter.as_ref().map(Url::as_str))
 }
 
 pub fn refresh_targets(

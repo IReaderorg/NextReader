@@ -3,8 +3,11 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../downloads/domain/linked_library.dart';
+import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
 import '../../library/presentation/book_header.dart';
+import '../../library/presentation/open_library_book.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
 import 'browse_page.dart';
@@ -14,46 +17,150 @@ import 'source_comparison_page.dart';
 import 'source_report_sheet.dart';
 
 class DetailsPage extends StatefulWidget {
-  const DetailsPage({super.key, required this.match, required this.onSave});
+  const DetailsPage({
+    super.key,
+    required this.match,
+    required this.onSave,
+    this.onMembership,
+  });
   final BookMatch match;
   final SaveSelection onSave;
+  final ValueChanged<bool>? onMembership;
   @override
   State<DetailsPage> createState() => _DetailsPageState();
 }
 
+typedef _Snapshot = ({
+  CatalogVisit visit,
+  CatalogLink? link,
+  BookDetails? details,
+  Object? failure,
+});
+
 class _DetailsPageState extends State<DetailsPage> {
-  late Future<BookDetails> _detail = _fetch();
+  Future<CatalogVisit>? _catalog;
+  Future<_Snapshot>? _snapshot;
   final _selected = <Uri>{};
   bool _selecting = false;
   bool _busy = false;
-  bool _saved = false;
-  Future<BookDetails> _fetch() =>
-      DownloadScope.of(context).catalog
-          .details(widget.match.source, widget.match.book);
+
+  Future<CatalogVisit> _fetch() =>
+      DownloadScope.of(context).visitCatalog(widget.match);
+
+  Future<_Snapshot> _load() async {
+    final request = _catalog ??= _fetch();
+    final visit = await request;
+    BookDetails? details;
+    Object? failure;
+    try {
+      details = await visit.details;
+    } catch (error) {
+      // A catalog failure must not block opening a previously saved book.
+      failure = error;
+    }
+    final link = await visit.lookup();
+    if (mounted && identical(request, _catalog)) {
+      widget.onMembership?.call(link != null);
+    }
+    return (visit: visit, details: details, failure: failure, link: link);
+  }
+
+  @override
+  void didUpdateWidget(DetailsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.match == oldWidget.match) return;
+    _selected.clear();
+    _selecting = _busy = false;
+    _catalog = null;
+    _snapshot = null;
+  }
 
   void _toggle(Uri uri) => setState(() {
     if (!_selected.remove(uri)) _selected.add(uri);
   });
 
-  Future<void> _save(BookDetails details, List<RemoteChapter> chapters) async {
+  // A nested search or comparison may have saved this book. Only recheck the
+  // local identity on return, keeping the reviewed remote chapter list.
+  Future<void> _browse(WidgetBuilder builder) async {
+    final snapshot = _snapshot;
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: builder));
+    if (mounted && identical(snapshot, _snapshot)) {
+      setState(() => _snapshot = null);
+    }
+  }
+
+  Future<void> _act(
+    _Snapshot view, {
+    int? chapter,
+    List<RemoteChapter>? save,
+  }) async {
     if (_busy) return;
+    final snapshot = _snapshot;
+    final visit = view.visit;
     setState(() => _busy = true);
     try {
-      await widget.onSave(widget.match.source, details, chapters);
-      if (!mounted) return;
+      final current = await visit.confirm(
+        view.link,
+        chapterUrl: chapter == null
+            ? null
+            : view.details!.chapters[chapter].url,
+      );
+      if (!mounted || !identical(snapshot, _snapshot)) return;
+      if (save == null) {
+        final selected = chapter != null && current?.ordinal == null
+            ? await Navigator.of(context).push<CatalogLink>(
+                MaterialPageRoute(
+                  builder: (_) => _LiveChapter(
+                    visit: visit,
+                    link: current,
+                    start: chapter,
+                    chapters: view.details!.chapters,
+                  ),
+                ),
+              )
+            : current;
+        if (!mounted || !identical(snapshot, _snapshot) || selected == null) {
+          return;
+        }
+        final settings = ReadingScope.maybeOf(context);
+        if (settings == null) {
+          throw const SourceFailure(SourceIssue.catalogLibrary);
+        }
+        await openLibraryBook(
+          context,
+          book: selected.book,
+          library: DownloadScope.of(context).library,
+          settings: settings,
+          chapter: selected.ordinal,
+        );
+        return;
+      }
+      await widget.onSave(
+        visit.source,
+        view.details!,
+        save,
+        existing: current == null
+            ? null
+            : (bookId: current.book.id, revision: current.revision),
+      );
+      if (!mounted || !identical(snapshot, _snapshot)) return;
       _selected.clear();
       _selecting = false;
-      _saved = true;
       notify(
         context,
-        chapters.isEmpty
-            ? context.l10n.addedToLibrary
-            : context.l10n.catalogSaved,
+        save.isEmpty ? context.l10n.addedToLibrary : context.l10n.catalogSaved,
       );
     } catch (error) {
-      if (mounted) notify(context, sourceMessage(context.l10n, error));
+      if (mounted && identical(snapshot, _snapshot)) {
+        notify(context, sourceMessage(context.l10n, error));
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(snapshot, _snapshot)) {
+        setState(() {
+          _busy = false;
+          _snapshot = null;
+        });
+      }
     }
   }
 
@@ -67,23 +174,43 @@ class _DetailsPageState extends State<DetailsPage> {
   Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.match.source.name)),
     body: SourceBody(
-      child: FutureBuilder<BookDetails>(
-        future: _detail,
+      child: FutureBuilder<_Snapshot>(
+        // Subscribe in the same frame as the first lookup. A disabled source
+        // can reject before the next frame after a tap or a nested route.
+        future: _snapshot ??= _load(),
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final view = snapshot.data;
+          final error = snapshot.error ?? view?.failure;
+          if (error != null) {
             return ListView(
               children: [
                 SourceMessage(
-                  sourceMessage(context.l10n, snapshot.error),
-                  retry: () => setState(() {
-                    _detail = _fetch();
-                  }),
+                  sourceMessage(context.l10n, error),
+                  retry: _busy
+                      ? null
+                      : () => setState(() {
+                          if (SourceFailure.reason(error) !=
+                              SourceIssue.catalogLibrary) {
+                            _catalog = null;
+                            _selected.clear();
+                            _selecting = false;
+                          }
+                          _snapshot = null;
+                        }),
                 ),
+                if (view != null && view.link != null)
+                  Center(
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.library_books_rounded),
+                      label: Text(context.l10n.catalogOpenLibrary),
+                      onPressed: _busy ? null : () => _act(view),
+                    ),
+                  ),
               ],
             );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
           }
           return _body(snapshot.requireData);
         },
@@ -91,7 +218,9 @@ class _DetailsPageState extends State<DetailsPage> {
     ),
   );
 
-  Widget _body(BookDetails detail) {
+  Widget _body(_Snapshot view) {
+    final detail = view.details!;
+    final link = view.link;
     final s = context.l10n;
     final book = detail.book;
     final theme = Theme.of(context);
@@ -103,6 +232,7 @@ class _DetailsPageState extends State<DetailsPage> {
       children: [
         Expanded(
           child: ListView.builder(
+            key: PageStorageKey(view.visit),
             padding: Space.sheet,
             itemCount: chapters.length + 1,
             itemBuilder: (context, index) {
@@ -114,8 +244,9 @@ class _DetailsPageState extends State<DetailsPage> {
                       title: book.title,
                       author: book.author,
                       source: widget.match.source.name,
-                      chapters: chapters.length,
-                      read: 0,
+                      chapters: link?.book.count ?? chapters.length,
+                      chapterLabel: link == null ? null : s.inLibrary,
+                      read: link?.read ?? 0,
                       cover: (width) => SizedBox(
                         width: width,
                         height: width * 1.5,
@@ -130,33 +261,39 @@ class _DetailsPageState extends State<DetailsPage> {
                         Expanded(
                           child: FilledButton.tonalIcon(
                             icon: Icon(
-                              _saved
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
+                              link == null
+                                  ? Icons.favorite_border_rounded
+                                  : Icons.library_books_rounded,
                             ),
-                            label: Text(_saved ? s.inLibrary : s.addToLibrary),
-                            onPressed: _busy || chapters.isEmpty || _saved
+                            label: Text(
+                              link == null
+                                  ? s.addToLibrary
+                                  : s.catalogOpenLibrary,
+                            ),
+                            onPressed:
+                                _busy || (chapters.isEmpty && link == null)
                                 ? null
-                                : () => _save(detail, const []),
+                                : () => _act(
+                                    view,
+                                    save: link == null ? const [] : null,
+                                  ),
                           ),
                         ),
                         const SizedBox(width: Space.sm),
                         IconButton.filledTonal(
                           tooltip: context.l10n.comparisonTitle,
                           icon: const Icon(Icons.compare_arrows_rounded),
-                          onPressed: () {
-                            Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => SourceComparisonPage(
-                                  bookTitle: book.title,
-                                  currentChapters: chapters.length,
-                                  adult: widget.match.source.adult,
-                                  currentSourceId: widget.match.source.id,
-                                  onSave: widget.onSave,
+                          onPressed: _busy
+                              ? null
+                              : () => _browse(
+                                  (_) => SourceComparisonPage(
+                                    bookTitle: book.title,
+                                    currentChapters: chapters.length,
+                                    adult: widget.match.source.adult,
+                                    currentSourceId: widget.match.source.id,
+                                    onSave: widget.onSave,
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
                         ),
                         const SizedBox(width: Space.xs),
                         IconButton.filledTonal(
@@ -186,14 +323,14 @@ class _DetailsPageState extends State<DetailsPage> {
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: TextButton.icon(
-                          onPressed: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => BrowsePage(
-                                sources: [widget.match.source],
-                                onSave: widget.onSave,
-                              ),
-                            ),
-                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => _browse(
+                                  (_) => BrowsePage(
+                                    sources: [widget.match.source],
+                                    onSave: widget.onSave,
+                                  ),
+                                ),
                           icon: const Icon(
                             Icons.auto_awesome_outlined,
                             size: 18,
@@ -206,7 +343,9 @@ class _DetailsPageState extends State<DetailsPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          s.bookCount(chapters.length),
+                          link == null
+                              ? s.bookCount(chapters.length)
+                              : s.catalogSourceChapters(chapters.length),
                           style: theme.textTheme.titleMedium,
                         ),
                         TextButton(
@@ -241,17 +380,7 @@ class _DetailsPageState extends State<DetailsPage> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(chapter.title),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: _busy
-                    ? null
-                    : () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => _LiveChapter(
-                            source: widget.match.source,
-                            chapters: chapters,
-                            start: index - 1,
-                          ),
-                        ),
-                      ),
+                onTap: _busy ? null : () => _act(view, chapter: index - 1),
               );
             },
           ),
@@ -271,7 +400,7 @@ class _DetailsPageState extends State<DetailsPage> {
                     icon: const Icon(Icons.download_outlined),
                     onPressed: batch.isEmpty
                         ? null
-                        : () => _save(detail, batch),
+                        : () => _act(view, save: batch),
                     label: Text(
                       _selecting
                           ? s.catalogDownload(batch.length)
@@ -287,11 +416,13 @@ class _DetailsPageState extends State<DetailsPage> {
 
 class _LiveChapter extends StatefulWidget {
   const _LiveChapter({
-    required this.source,
-    required this.chapters,
+    required this.visit,
+    required this.link,
     required this.start,
+    required this.chapters,
   });
-  final Source source;
+  final CatalogVisit visit;
+  final CatalogLink? link;
   final List<RemoteChapter> chapters;
   final int start;
   @override
@@ -301,18 +432,37 @@ class _LiveChapter extends StatefulWidget {
 class _LiveChapterState extends State<_LiveChapter> {
   late int _index = widget.start;
   late Future<String> _text = _read();
-  Future<String> _read() =>
-      DownloadScope.of(context).catalog
-          .read(widget.source, widget.chapters[_index]);
-  void _jump(int index) => setState(() {
-    _index = index;
-    _text = _read();
-  });
+  bool _checking = false;
+  Future<String> _read() => widget.visit.preview(widget.chapters[_index]);
+
+  Future<void> _jump(int index) async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      final current = await widget.visit.confirm(
+        widget.link,
+        chapterUrl: widget.chapters[index].url,
+      );
+      if (!mounted) return;
+      if (current?.ordinal != null) {
+        Navigator.of(context).pop(current);
+        return;
+      }
+      setState(() {
+        _index = index;
+        _text = _read();
+      });
+    } catch (error) {
+      if (mounted) notify(context, sourceMessage(context.l10n, error));
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => sourceAccess(
     DownloadScope.of(context).registry,
-    widget.source.adult,
+    widget.visit.source.adult,
     _content,
   );
 
@@ -347,7 +497,9 @@ class _LiveChapterState extends State<_LiveChapter> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   IconButton(
-                    onPressed: _index == 0 ? null : () => _jump(_index - 1),
+                    onPressed: _checking || _index == 0
+                        ? null
+                        : () => _jump(_index - 1),
                     tooltip: context.l10n.previousChapter,
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
@@ -362,7 +514,7 @@ class _LiveChapterState extends State<_LiveChapter> {
                     ),
                   ),
                   IconButton(
-                    onPressed: _index == widget.chapters.length - 1
+                    onPressed: _checking || _index == widget.chapters.length - 1
                         ? null
                         : () => _jump(_index + 1),
                     tooltip: context.l10n.nextChapter,
