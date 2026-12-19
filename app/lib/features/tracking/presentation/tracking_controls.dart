@@ -1,93 +1,116 @@
 part of 'tracking_page.dart';
 
 extension _TrackerText on Tracker {
-  String get display => switch (this) {
-    Tracker.aniList => 'AniList',
-    Tracker.myAnimeList => 'MyAnimeList',
-    Tracker.kitsu => 'Kitsu',
-    Tracker.mangaUpdates => 'MangaUpdates',
-    Tracker.myNovelList => 'MyNovelList',
+  String display(AppStrings strings) => switch (this) {
+    Tracker.aniList => strings.trackerAniList,
+    Tracker.myAnimeList => strings.trackerMyAnimeList,
+    Tracker.kitsu => strings.trackerKitsu,
+    Tracker.mangaUpdates => strings.trackerMangaUpdates,
+    Tracker.myNovelList => strings.trackerMyNovelList,
   };
-  bool get browser => this == Tracker.aniList || this == Tracker.myAnimeList;
+}
+
+extension _AccountText on TrackerInfo {
+  String destination(AppStrings strings) => host ?? tracker.display(strings);
+  bool get supportsRefresh =>
+      !unreadable &&
+      (tracker == Tracker.myAnimeList || tracker == Tracker.kitsu);
 }
 
 extension _StatusText on ReadingStatus {
-  String label(BuildContext context) => switch (this) {
-    ReadingStatus.reading => context.l10n.reading,
-    ReadingStatus.complete => context.l10n.completed,
-    ReadingStatus.hold => 'On hold',
-    ReadingStatus.dropped => 'Dropped',
-    ReadingStatus.planned => 'Plan to read',
-    ReadingStatus.repeating => 'Rereading',
+  String label(AppStrings strings) => switch (this) {
+    ReadingStatus.reading => strings.reading,
+    ReadingStatus.complete => strings.completed,
+    ReadingStatus.hold => strings.trackerHold,
+    ReadingStatus.dropped => strings.trackerDropped,
+    ReadingStatus.planned => strings.trackerPlanned,
+    ReadingStatus.repeating => strings.trackerRepeating,
   };
 }
 
-String _message(TrackIssue issue) => switch (issue) {
-  TrackIssue.unavailable =>
-    'Unable to reach this service. Check your connection and try again.',
-  TrackIssue.credentials =>
-    'Authorization failed. Check your access token or sign in again.',
-  TrackIssue.busy =>
-    'The service is handling too many requests. Try again later.',
-  TrackIssue.rejected => 'Check the values and try again. This service could not accept the request.',
-  TrackIssue.invalidResponse => 'The service returned an unexpected response. Review your list before retrying.',
-  TrackIssue.storage =>
-    'Private storage is unavailable. Unlock your device and try again.',
-  TrackIssue.stale => 'This action has expired. Reopen tracking to continue.',
-  TrackIssue.conflict => 'The entry changed. Refresh it and review the latest details before sending.',
+extension _ReadingText on Reading {
+  String label(AppStrings strings) => score == null
+      ? strings.trackerReading(status.label(strings), chapter)
+      : strings.trackerReadingScore(status.label(strings), chapter, score!);
+}
+
+TrackIssue _failure(Object? error) =>
+    error is TrackingFailure ? error.issue : TrackIssue.unavailable;
+
+String _message(AppStrings strings, TrackIssue issue) => switch (issue) {
+  TrackIssue.unavailable => strings.trackerUnavailable,
+  TrackIssue.credentials => strings.trackerCredentials,
+  TrackIssue.busy => strings.trackerBusy,
+  TrackIssue.rejected => strings.trackerRejected,
+  TrackIssue.invalidResponse => strings.trackerInvalidResponse,
+  TrackIssue.storage => strings.trackerStorage,
+  TrackIssue.stale => strings.trackerStale,
+  TrackIssue.conflict => strings.trackerConflict,
+  TrackIssue.pending => strings.trackerPending,
 };
 
-Future<bool> _confirm(
-  BuildContext context,
-  String title,
-  String detail,
-  String action,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: Text(detail),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+String _take(TextEditingController field) {
+  final value = field.text;
+  field.clear();
+  return value;
+}
 
-/// All tracker editors use the same scroll area, submission guard, and
-/// deliberately generic errors. Never display a transport exception.
+Widget _credentialField(
+  String key,
+  String label,
+  TextEditingController controller, {
+  required bool busy,
+  bool obscure = true,
+  TextInputType? keyboardType,
+}) => TextField(
+  key: Key(key),
+  controller: controller,
+  enabled: !busy,
+  obscureText: obscure,
+  autocorrect: false,
+  enableSuggestions: false,
+  enableIMEPersonalizedLearning: false,
+  autofillHints: null,
+  textDirection: TextDirection.ltr,
+  keyboardType: keyboardType,
+  decoration: InputDecoration(labelText: label),
+);
+
+/// Keep submission guards, scroll behavior and error rendering consistent.
+/// A provider failure never surfaces its private cause in the sheet.
 abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
   bool busy = false;
   TrackIssue? issue;
+  final _error = GlobalKey();
+
+  bool get active => ModalRoute.of(context)?.isCurrent == true;
+
+  Future<void> runAndClose(Future<void> Function() operation) =>
+      run(operation, close: true);
 
   Future<void> run(
     Future<void> Function() operation, {
     bool close = false,
   }) async {
-    if (busy || !mounted) return;
+    if (busy || !mounted || !active) return;
     setState(() {
       busy = true;
       issue = null;
     });
     try {
       await operation();
-      if (mounted && close && ModalRoute.of(context)?.isCurrent == true) {
+      if (close && mounted && active) {
         Navigator.pop(context, true);
       }
     } catch (error) {
       if (mounted) {
-        setState(
-          () => issue = error is TrackIssue ? error : TrackIssue.unavailable,
-        );
+        setState(() => issue = _failure(error));
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = _error.currentContext;
+          if (target != null && mounted && active) {
+            Scrollable.ensureVisible(target);
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -96,35 +119,39 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
 
   Widget panel(String title, List<Widget> fields) {
     final theme = Theme.of(context);
-    return ListView(
-      shrinkWrap: true,
+    return SingleChildScrollView(
       padding: Space.sheet,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      children: [
-        Text(title, style: theme.textTheme.titleLarge),
-        for (final child in fields) ...[
-          const SizedBox(height: Space.lg),
-          child,
-        ],
-        if (busy)
-          const Padding(
-            padding: EdgeInsets.only(top: Space.lg),
-            child: LinearProgressIndicator(),
-          ),
-        if (issue case final error?)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.md),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                _message(error),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.error,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: theme.textTheme.titleLarge),
+          for (final child in fields) ...[
+            const SizedBox(height: Space.lg),
+            child,
+          ],
+          if (busy && active)
+            const Padding(
+              padding: EdgeInsets.only(top: Space.lg),
+              child: LinearProgressIndicator(),
+            ),
+          if (issue case final error?)
+            Padding(
+              key: _error,
+              padding: const EdgeInsets.only(top: Space.md),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _message(context.l10n, error),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

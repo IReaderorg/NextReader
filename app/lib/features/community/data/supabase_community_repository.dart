@@ -7,16 +7,6 @@ import '../../storage/domain/sync_config.dart';
 import '../domain/community_models.dart';
 import '../domain/community_repository.dart';
 
-enum _SupabaseProject {
-  auth,
-  reading,
-  library,
-  bookReviews,
-  chapterReviews,
-  badges,
-  analytics,
-}
-
 /// Real remote [CommunityRepository] matching IReader's exact Supabase 1-project
 /// and 7-project schema, PostgREST queries, RPC functions, official GitHub
 /// plugin repository index, and live Discord guild widget.
@@ -29,7 +19,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     int Function()? nowMs,
   }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
-  final SyncConfigStore syncConfigStore;
+  final SyncConnectionStore syncConfigStore;
   final http.Client? client;
   final int Function() _nowMs;
 
@@ -47,30 +37,37 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     }
   }
 
-  ({String url, String anonKey}) _endpoint(
-    SyncConfig config,
-    _SupabaseProject project,
-  ) {
-    final pair = switch (project) {
-      _SupabaseProject.auth => config.effectiveAuth,
-      _SupabaseProject.reading => config.effectiveReading,
-      _SupabaseProject.library => config.effectiveLibrary,
-      _SupabaseProject.bookReviews => config.effectiveBookReviews,
-      _SupabaseProject.chapterReviews => config.effectiveChapterReviews,
-      _SupabaseProject.badges => config.effectiveBadges,
-      _SupabaseProject.analytics => config.effectiveAnalytics,
-    };
-    final cleanUrl = pair.url.trim().replaceAll(RegExp(r'/+$'), '');
-    final cleanKey = pair.anonKey.trim();
-    if (cleanUrl.isEmpty || cleanKey.isEmpty) {
-      throw const CommunityBackendException(
-        'Supabase is not configured. Open Settings -> Sync & Cloud Backup to add your Supabase URL and anon key (or import IReader config).',
+  Future<SyncConnections> _connections() async {
+    try {
+      return await syncConfigStore.connections();
+    } on SyncConfigFailure catch (failure, stack) {
+      Error.throwWithStackTrace(
+        CommunityBackendException(
+          failure.issue == SyncConfigIssue.review
+              ? 'syncConfig.review'
+              : 'syncConfig.storage',
+        ),
+        stack,
       );
     }
-    return (url: cleanUrl, anonKey: cleanKey);
   }
 
-  _SupabaseProject _projectForTable(String table) => switch (table) {
+  SyncEndpoint _endpoint(
+    SyncConnections config,
+    SyncProject project, {
+    bool publicRead = false,
+  }) {
+    final endpoint = config.projects[project];
+    if (endpoint == null) {
+      throw const CommunityBackendException('syncConfig.unconfigured');
+    }
+    if (!publicRead && !endpoint.acceptsSession) {
+      throw const CommunityBackendException('syncConfig.origin');
+    }
+    return endpoint;
+  }
+
+  SyncProject _projectForTable(String table) => switch (table) {
     'users' ||
     'spirit_stone_transactions' ||
     'achievement_definitions' ||
@@ -80,51 +77,55 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     'plugin_purchases' ||
     'plugin_access_grants' ||
     'glossary_entries' ||
-    'community_glossaries' => _SupabaseProject.auth,
-    'reading_progress' => _SupabaseProject.reading,
+    'community_glossaries' => SyncProject.auth,
+    'reading_progress' => SyncProject.reading,
     'sync_manifest' ||
     'synced_books' ||
     'synced_chapters' ||
     'character_art' ||
     'character_art_likes' ||
-    'character_art_reports' => _SupabaseProject.library,
-    'book_reviews' => _SupabaseProject.bookReviews,
-    'chapter_reviews' => _SupabaseProject.chapterReviews,
-    'badges' || 'user_badges' || 'payment_proofs' => _SupabaseProject.badges,
+    'character_art_reports' => SyncProject.library,
+    'book_reviews' => SyncProject.bookReviews,
+    'chapter_reviews' => SyncProject.chapterReviews,
+    'badges' || 'user_badges' || 'payment_proofs' => SyncProject.badges,
     'leaderboard' ||
     'community_books' ||
     'community_chapters' ||
     'chapter_reports' ||
     'chapter_ratings' ||
-    'community_announcements' => _SupabaseProject.analytics,
-    _ => _SupabaseProject.auth,
+    'community_announcements' => SyncProject.analytics,
+    _ => SyncProject.auth,
   };
 
-  _SupabaseProject _projectForRpc(String functionName) {
+  SyncProject _projectForRpc(String functionName) {
     final lower = functionName.toLowerCase();
     if (lower.contains('donation_leaderboard') ||
         lower.contains('leaderboard') ||
         lower.contains('rate_chapter') ||
         lower.contains('book_view')) {
-      return _SupabaseProject.analytics;
+      return SyncProject.analytics;
     }
-    if (lower.contains('badge')) return _SupabaseProject.badges;
+    if (lower.contains('badge')) return SyncProject.badges;
     if (lower.contains('art_likes') || lower.contains('pending_art')) {
-      return _SupabaseProject.library;
+      return SyncProject.library;
     }
-    return _SupabaseProject.auth;
+    return SyncProject.auth;
   }
 
-  Future<SupabaseAuthSession?> _loadSession(SyncConfig config) async =>
+  Future<SupabaseAuthSession?> _loadSession(SyncConnections config) async =>
       _decodeSession(await cloudVault.read(supabaseCredentialKey), config);
 
-  SupabaseAuthSession? _decodeSession(String? raw, SyncConfig config) {
-    if (raw == null || raw.trim().isEmpty || !config.hasSupabase) return null;
+  SupabaseAuthSession? _decodeSession(String? raw, SyncConnections config) {
+    if (raw == null ||
+        raw.trim().isEmpty ||
+        !config.projects.containsKey(SyncProject.auth)) {
+      return null;
+    }
     try {
       final session = SupabaseAuthSession.fromJson(jsonDecode(raw));
       // A legacy or changed project needs a new sign-in. Never send its
       // refresh token to the newly configured authentication endpoint.
-      final auth = _endpoint(config, _SupabaseProject.auth);
+      final auth = _endpoint(config, SyncProject.auth);
       return session?.projectUrl == auth.url ? session : null;
     } catch (_) {
       return null;
@@ -142,15 +143,17 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   // rotate on use, so only one request may use the same saved session.
   static final _refreshes = <(String, String), Future<SupabaseAuthSession?>>{};
 
-  Future<SupabaseAuthSession?> _ensureFreshSession(SyncConfig config) async {
-    if (!config.hasSupabase) return null;
+  Future<SupabaseAuthSession?> _ensureFreshSession(
+    SyncConnections config,
+  ) async {
+    if (!config.projects.containsKey(SyncProject.auth)) return null;
     final raw = await cloudVault.read(supabaseCredentialKey);
     if (raw == null) return null;
     final current = _decodeSession(raw, config);
     if (current == null) return null;
     if (!current.isExpiredAt(_nowMs())) return current;
     if (current.refreshToken.isEmpty) return null;
-    final auth = _endpoint(config, _SupabaseProject.auth);
+    final auth = _endpoint(config, SyncProject.auth);
     final key = (auth.url, raw);
     return _refreshes.putIfAbsent(
       key,
@@ -161,7 +164,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<SupabaseAuthSession?> _refreshSession(
-    ({String url, String anonKey}) auth,
+    SyncEndpoint auth,
     SupabaseAuthSession current,
     String expected,
   ) async {
@@ -247,12 +250,13 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Map<String, String> _restHeaders(
-    String anonKey, {
+    SyncEndpoint endpoint, {
     String? accessToken,
     String? prefer,
   }) => {
-    'apikey': anonKey,
-    'Authorization': 'Bearer ${accessToken ?? anonKey}',
+    'apikey': endpoint.anonKey,
+    'Authorization':
+        'Bearer ${endpoint.acceptsSession ? accessToken ?? endpoint.anonKey : endpoint.anonKey}',
     'Content-Type': 'application/json',
     'Accept': 'application/json',
     if (prefer != null && prefer.isNotEmpty) 'Prefer': prefer,
@@ -281,7 +285,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<List<Object?>> _select(
-    SyncConfig config,
+    SyncConnections config,
     String table, {
     Map<String, String> filters = const {},
     String columns = '*',
@@ -289,9 +293,14 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     bool ascending = false,
     int? limit,
     int? offset,
+    bool publicRead = false,
     String? accessToken,
   }) async {
-    final ep = _endpoint(config, _projectForTable(table));
+    final ep = _endpoint(
+      config,
+      _projectForTable(table),
+      publicRead: publicRead,
+    );
     final params = <String, String>{'select': columns};
     for (final entry in filters.entries) {
       params[entry.key] = entry.value.contains('.')
@@ -308,7 +317,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
         .replace(queryParameters: params);
     return _withClient((httpClient) async {
       final response = await httpClient
-          .get(uri, headers: _restHeaders(ep.anonKey, accessToken: accessToken))
+          .get(uri, headers: _restHeaders(ep, accessToken: accessToken))
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw CommunityBackendException(
@@ -325,7 +334,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<Object?> _insert(
-    SyncConfig config,
+    SyncConnections config,
     String table,
     Map<String, Object?> payload, {
     String? accessToken,
@@ -345,7 +354,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
           .post(
             uri,
             headers: _restHeaders(
-              ep.anonKey,
+              ep,
               accessToken: accessToken,
               prefer: preferParts.join(','),
             ),
@@ -366,7 +375,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<Object?> _patch(
-    SyncConfig config,
+    SyncConnections config,
     String table, {
     required Map<String, String> filters,
     required Map<String, Object?> payload,
@@ -385,7 +394,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
           .patch(
             uri,
             headers: _restHeaders(
-              ep.anonKey,
+              ep,
               accessToken: accessToken,
               prefer: returning ? 'return=representation' : 'return=minimal',
             ),
@@ -406,7 +415,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<void> _delete(
-    SyncConfig config,
+    SyncConnections config,
     String table, {
     required Map<String, String> filters,
     String? accessToken,
@@ -420,10 +429,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
         .replace(queryParameters: params);
     await _withClient((httpClient) async {
       final response = await httpClient
-          .delete(
-            uri,
-            headers: _restHeaders(ep.anonKey, accessToken: accessToken),
-          )
+          .delete(uri, headers: _restHeaders(ep, accessToken: accessToken))
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw CommunityBackendException(
@@ -435,18 +441,23 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<Object?> _rpc(
-    SyncConfig config,
+    SyncConnections config,
     String functionName, {
     Map<String, Object?> params = const {},
+    bool publicRead = false,
     String? accessToken,
   }) async {
-    final ep = _endpoint(config, _projectForRpc(functionName));
+    final ep = _endpoint(
+      config,
+      _projectForRpc(functionName),
+      publicRead: publicRead,
+    );
     final uri = Uri.parse('${ep.url}/rest/v1/rpc/$functionName');
     return _withClient((httpClient) async {
       final response = await httpClient
           .post(
             uri,
-            headers: _restHeaders(ep.anonKey, accessToken: accessToken),
+            headers: _restHeaders(ep, accessToken: accessToken),
             body: jsonEncode(params),
           )
           .timeout(const Duration(seconds: 15));
@@ -461,11 +472,11 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     });
   }
 
-  Future<SupabaseAuthSession> _requireSession(SyncConfig config) async {
+  Future<SupabaseAuthSession> _requireSession(SyncConnections config) async {
     final session = await _ensureFreshSession(config);
     if (session == null) {
       throw const CommunityBackendException(
-        'Sign in to your Supabase account first.',
+        'syncConfig.signIn',
         statusCode: 401,
       );
     }
@@ -501,7 +512,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<List<UserBadgeItem>> _fetchUserBadges(
-    SyncConfig config,
+    SyncConnections config,
     String userId, {
     String? accessToken,
   }) async {
@@ -531,7 +542,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<bool?> _checkServerAdmin(
-    SyncConfig config,
+    SyncConnections config,
     String userId,
     String accessToken,
   ) async {
@@ -549,7 +560,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   }
 
   Future<CloudProfile> _hydrateProfile(
-    SyncConfig config,
+    SyncConnections config,
     SupabaseAuthSession session,
   ) async {
     final rows = await _select(
@@ -597,10 +608,10 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<CommunityHubSnapshot> loadHubOverview() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final discordFuture = _fetchDiscordWidget();
 
-    if (!config.hasSupabase) {
+    if (!config.projects.containsKey(SyncProject.auth)) {
       return CommunityHubSnapshot(
         supabaseConfigured: false,
         supabaseUrl: '',
@@ -616,11 +627,16 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       final session = await _ensureFreshSession(config);
       if (session != null) {
         profile = await _hydrateProfile(config, session);
+        if (config.projects.values.any(
+          (endpoint) => !endpoint.acceptsSession,
+        )) {
+          errorMessage = 'syncConfig.origin';
+        }
       }
     } on CommunityBackendException catch (err) {
       errorMessage = err.message;
-    } catch (err) {
-      errorMessage = 'Could not load cloud profile: $err';
+    } catch (_) {
+      errorMessage = 'syncConfig.community';
     }
 
     try {
@@ -631,6 +647,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
         orderBy: 'posted_at',
         ascending: false,
         limit: 10,
+        publicRead: true,
         accessToken: session?.accessToken,
       );
       announcements = [
@@ -643,7 +660,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
     return CommunityHubSnapshot(
       supabaseConfigured: true,
-      supabaseUrl: config.effectiveAuth.url,
+      supabaseUrl: _endpoint(config, SyncProject.auth).url,
       profile: profile,
       discordStatus: await discordFuture,
       announcements: announcements,
@@ -653,8 +670,8 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<CloudProfile?> getCurrentProfile({bool forceRefresh = false}) async {
-    final config = await syncConfigStore.load();
-    if (!config.hasSupabase) return null;
+    final config = await _connections();
+    if (!config.projects.containsKey(SyncProject.auth)) return null;
     final session = await _ensureFreshSession(config);
     if (session == null) {
       _profileCache = null;
@@ -678,8 +695,8 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     final passErr = CommunityValidators.validatePassword(password);
     if (passErr != null) throw CommunityBackendException(passErr);
 
-    final config = await syncConfigStore.load();
-    final auth = _endpoint(config, _SupabaseProject.auth);
+    final config = await _connections();
+    final auth = _endpoint(config, SyncProject.auth);
 
     final session = await _withClient((httpClient) async {
       final response = await httpClient
@@ -724,8 +741,8 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     final userErr = CommunityValidators.validateUsername(username);
     if (userErr != null) throw CommunityBackendException(userErr);
 
-    final config = await syncConfigStore.load();
-    final auth = _endpoint(config, _SupabaseProject.auth);
+    final config = await _connections();
+    final auth = _endpoint(config, SyncProject.auth);
 
     final session = await _withClient((httpClient) async {
       final response = await httpClient
@@ -770,13 +787,15 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<void> signOut() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _loadSession(config);
     _profileCache = null;
     await _saveSession(null);
-    if (session == null || !config.hasSupabase) return;
+    if (session == null || !config.projects.containsKey(SyncProject.auth)) {
+      return;
+    }
     try {
-      final auth = _endpoint(config, _SupabaseProject.auth);
+      final auth = _endpoint(config, SyncProject.auth);
       await _withClient((httpClient) async {
         await httpClient
             .post(
@@ -795,8 +814,8 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   Future<void> sendPasswordReset(String email) async {
     final emailErr = CommunityValidators.validateEmail(email);
     if (emailErr != null) throw CommunityBackendException(emailErr);
-    final config = await syncConfigStore.load();
-    final auth = _endpoint(config, _SupabaseProject.auth);
+    final config = await _connections();
+    final auth = _endpoint(config, SyncProject.auth);
     await _withClient((httpClient) async {
       final response = await httpClient
           .post(
@@ -833,7 +852,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       if (err != null) throw CommunityBackendException(err);
     }
 
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final payload = <String, Object?>{
       if (username != null && username.trim().isNotEmpty)
@@ -865,7 +884,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     int limit = 50,
     int offset = 0,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final rows = await _select(
       config,
@@ -874,6 +893,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       ascending: false,
       limit: limit,
       offset: offset,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [
@@ -891,12 +911,13 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     int limit = 50,
     int offset = 0,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final res = await _rpc(
       config,
       'get_donation_leaderboard',
       params: {'p_limit': limit, 'p_offset': offset},
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     if (res is! List) return const [];
@@ -918,7 +939,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     required int currentStreak,
     required int longestStreak,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     try {
       await _rpc(
@@ -967,7 +988,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     String? query,
     int limit = 50,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final filters = <String, String>{};
     final q = query?.trim() ?? '';
@@ -981,6 +1002,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       orderBy: 'last_updated',
       ascending: false,
       limit: limit,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [for (final row in rows) ?CommunityBookItem.fromSupabaseJson(row)];
@@ -990,7 +1012,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   Future<List<CommunityChapterItem>> fetchCommunityChapters(
     String bookId,
   ) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final rows = await _select(
       config,
@@ -999,6 +1021,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       columns: 'id,book_id,name,number,language,translator_name,rating,rating_count,created_at',
       orderBy: 'number',
       ascending: true,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [
@@ -1008,7 +1031,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<String> fetchCommunityChapterContent(String chapterId) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final rows = await _select(
       config,
@@ -1016,6 +1039,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       filters: {'id': chapterId},
       columns: 'content',
       limit: 1,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     if (rows.isEmpty || rows.first is! Map) {
@@ -1044,7 +1068,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       );
     }
 
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final profile = await _hydrateProfile(config, session);
     final now = _nowMs();
@@ -1107,7 +1131,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     if (rating < 1 || rating > 5) {
       throw const CommunityBackendException('Rating must be between 1 and 5.');
     }
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     await _rpc(
       config,
@@ -1123,7 +1147,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   Future<List<CharacterArtItem>> fetchApprovedCharacterArt({
     int limit = 50,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final rows = await _select(
       config,
@@ -1132,6 +1156,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       orderBy: 'submitted_at',
       ascending: false,
       limit: limit,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
 
@@ -1181,7 +1206,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     );
     if (urlErr != null) throw CommunityBackendException(urlErr);
 
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final profile = await _hydrateProfile(config, session);
     final now = _nowMs();
@@ -1217,7 +1242,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<bool> toggleCharacterArtLike(String artId) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final existing = await _select(
       config,
@@ -1267,7 +1292,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<FeaturePluginItem>> fetchOfficialPlugins() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final url = config.pluginRepoUrl.trim().isEmpty
         ? SyncConfig.defaultPluginRepoUrl
         : config.pluginRepoUrl.trim();
@@ -1292,12 +1317,13 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<BadgeCatalogItem>> fetchAvailableBadges() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final rows = await _select(
       config,
       'badges',
       filters: {'is_available': 'true'},
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [for (final row in rows) ?BadgeCatalogItem.fromSupabaseJson(row)];
@@ -1307,7 +1333,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   Future<List<SpiritStoneTransaction>> fetchSpiritStoneTransactions({
     int limit = 50,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final rows = await _select(
       config,
@@ -1325,7 +1351,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<DailyCheckinResult> claimDailyCheckIn() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final res = await _rpc(
       config,
@@ -1353,7 +1379,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     required String itemId,
     required int cost,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final res = await _rpc(
       config,
@@ -1395,7 +1421,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     );
     if (urlErr != null) throw CommunityBackendException(urlErr);
 
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     await _insert(
       config,
@@ -1418,7 +1444,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<DeveloperPluginItem>> fetchDeveloperPlugins() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final rows = await _select(
       config,
@@ -1446,7 +1472,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     );
     if (err != null) throw CommunityBackendException(err);
 
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final profile = await _hydrateProfile(config, session);
     if (!profile.hasDeveloperAccess) {
@@ -1482,14 +1508,14 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   // ---- Admin Tools (strictly server-checked is_user_admin) ----
 
-  Future<({SyncConfig config, SupabaseAuthSession session})>
+  Future<({SyncConnections config, SupabaseAuthSession session})>
   _requireAdmin() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final profile = await _hydrateProfile(config, session);
     if (!profile.isAdmin) {
       throw const CommunityBackendException(
-        'Unauthorized: Supabase admin account required.',
+        'syncConfig.adminOnly',
         statusCode: 403,
       );
     }
@@ -1646,7 +1672,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final normalized = _normalizeBookTitle(bookTitle);
     if (normalized.isEmpty) return const [];
@@ -1658,6 +1684,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       orderBy: 'created_at',
       ascending: false,
       limit: 50,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [
@@ -1681,7 +1708,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     if (rating < 1 || rating > 5) {
       throw const CommunityBackendException('Rating must be between 1 and 5.');
     }
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final created = await _insert(
       config,
@@ -1708,7 +1735,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   Future<List<RemoteChapterReviewItem>> fetchChapterReviews(
     String bookTitle,
   ) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final normalized = _normalizeBookTitle(bookTitle);
     if (normalized.isEmpty) return const [];
@@ -1720,6 +1747,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       orderBy: 'created_at',
       ascending: false,
       limit: 50,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [
@@ -1745,7 +1773,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     if (rating < 1 || rating > 5) {
       throw const CommunityBackendException('Rating must be between 1 and 5.');
     }
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final created = await _insert(
       config,
@@ -1775,7 +1803,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   Future<List<RemoteGlossaryEntry>> fetchCommunityGlossaries({
     String? bookKey,
   }) async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final filters = <String, String>{};
     if (bookKey != null && bookKey.trim().isNotEmpty) {
@@ -1788,6 +1816,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       orderBy: 'upvotes',
       ascending: false,
       limit: 100,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     return [for (final row in rows) ?RemoteGlossaryEntry.fromSupabaseJson(row)];
@@ -1795,7 +1824,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<RemoteGlossaryEntry>> fetchMyGlossaries() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final rows = await _select(
       config,
@@ -1824,7 +1853,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
         'Glossary source and target terms cannot be empty.',
       );
     }
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     await _insert(
       config,
@@ -1849,7 +1878,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<RemoteAchievementItem>> fetchAchievements() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _ensureFreshSession(config);
     final defs = await _select(
       config,
@@ -1858,6 +1887,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
       orderBy: 'sort_order',
       ascending: true,
       limit: 100,
+      publicRead: true,
       accessToken: session?.accessToken,
     );
     final progressById = <String, Map<String, Object?>>{};
@@ -1895,7 +1925,7 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   Future<List<RemoteAchievementItem>> evaluateAchievements() async {
-    final config = await syncConfigStore.load();
+    final config = await _connections();
     final session = await _requireSession(config);
     final res = await _rpc(
       config,

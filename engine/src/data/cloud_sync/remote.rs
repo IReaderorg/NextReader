@@ -98,12 +98,19 @@ impl Client<'_> {
         if !prefer.is_empty() {
             headers.push(("Prefer", prefer));
         }
-        let (status, bytes) = service_http::send_bytes(method, url.as_str(), &headers, body, limit)
-            .map_err(|e| match e.as_str() {
-                "service.invalid" => "cloud.config",
-                "service.limit" => LIMIT,
-                _ => NETWORK,
-            })?;
+        let (status, bytes) = service_http::send_project_bytes(
+            method,
+            url.as_str(),
+            &headers,
+            body,
+            limit,
+            std::time::Duration::from_secs(45),
+        )
+        .map_err(|e| match e.as_str() {
+            "service.invalid" => "cloud.config",
+            "service.limit" => LIMIT,
+            _ => NETWORK,
+        })?;
         Ok(Reply { status, bytes })
     }
 

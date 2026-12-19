@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[path = "cases/accounts.rs"]
+mod accounts;
 #[path = "cases/engine_jobs.rs"]
 mod engine_jobs;
 #[path = "cases/speech.rs"]
@@ -1222,7 +1224,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
     rpc_ok(
         addr,
         "vault_replace",
-        json!({ "namespace": "nextreader_tracking", "key": "pin", "value": "other-ns" }),
+        json!({ "namespace": "another_namespace", "key": "pin", "value": "other-ns" }),
     );
     assert_eq!(
         rpc_ok(
@@ -1236,7 +1238,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
         rpc_ok(
             addr,
             "vault_read",
-            json!({ "namespace": "nextreader_tracking", "key": "pin" }),
+            json!({ "namespace": "another_namespace", "key": "pin" }),
         ),
         json!("other-ns")
     );

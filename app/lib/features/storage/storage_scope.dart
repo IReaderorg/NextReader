@@ -4,12 +4,11 @@ import 'data/cloud_sync_store.dart';
 import 'data/sync_config_store.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/destination.dart';
-import 'domain/sync_config.dart';
 
 export 'domain/cloud_sync.dart';
 export 'domain/sync_config.dart';
 
-final SyncConfigStore syncConfigStore = SharedPreferencesSyncConfigStore();
+final syncConfigStore = EngineSyncConfigStore();
 final CloudSyncStore cloudSyncStore = EngineCloudSyncStore();
 
 class StorageScope extends InheritedWidget {

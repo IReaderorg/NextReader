@@ -1,62 +1,50 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/tracking/domain/manage_tracking.dart';
+import 'package:nextreader/features/tracking/data/authorization.dart';
 import 'package:nextreader/features/tracking/domain/tracking.dart';
 import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
-import 'manage_tracking_test.dart' show FakeApi, Memory;
+import 'tracking_fixture.dart';
 
-class FakeSignIn implements SignIn {
+class _FailedLoad extends TrackingFixture {
+  bool first = true;
   @override
-  Future<String?> authorize(Tracker tracker, String clientId) async => 'unused';
-  @override
-  Future<String> signInWithPassword(
-    Tracker tracker, {
-    required String username,
-    required String password,
-  }) async => 'kitsu-password-token';
-  @override
-  Future<String> refreshToken(
-    Tracker tracker, {
-    required String refreshToken,
-    String? clientId,
-  }) async => 'refreshed-oauth-token';
-  @override
-  Future<String> exchangeCode(
-    Tracker tracker, {
-    required String clientId,
-    required String clientSecret,
-    required String code,
-    required String redirectUri,
-  }) async => 'exchanged-anilist-token';
-  @override
-  String redirect(Tracker tracker) => 'https://example.invalid/';
-  @override
-  Future<void> register(Tracker tracker) async {}
-  @override
-  void cancel() {}
+  Future<List<TrackerInfo>> accounts({int? bookId}) async {
+    if (first) {
+      first = false;
+      throw const TrackingFailure(
+        TrackIssue.storage,
+        'accounts',
+        'private path',
+      );
+    }
+    return super.accounts(bookId: bookId);
+  }
 }
 
 void main() {
-  late FakeApi api;
-  late ManageTracking manage;
+  late TrackingFixture service;
   const book = TrackingBook(id: 7, title: 'Tide', chapter: 2, chapterCount: 10);
-  setUp(() {
-    api = FakeApi();
-    manage = ManageTracking(Memory(), (provider, origin) => api);
-  });
-  Widget page({TrackingBook? selected, bool scale = false}) => MaterialApp(
+  setUp(() => service = TrackingFixture());
+
+  Widget page({
+    TrackingBook? selected,
+    bool scale = false,
+    String locale = 'en',
+  }) => MaterialApp(
+    locale: Locale(locale),
+    localizationsDelegates: AppStrings.delegates,
+    supportedLocales: AppStrings.supportedLocales,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context)
           .copyWith(textScaler: TextScaler.linear(scale ? 2 : 1)),
-      child: Directionality(
-        textDirection: scale ? TextDirection.rtl : TextDirection.ltr,
-        child: child!,
-      ),
+      child: child!,
     ),
     home: TrackingPage(
-      manage: manage,
-      createSignIn: FakeSignIn.new,
+      service: service,
+      createBrowser: () =>
+          TrackerAuthorization(service, open: (_) async => true),
       book: selected,
     ),
   );
@@ -69,82 +57,247 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder field(String key) => find.byKey(Key(key));
+
+  void linked() {
+    service.connected.add(Tracker.aniList);
+    service.links[Tracker.aniList] = const TrackingLink(
+      TrackingFixture.title,
+      TrackingFixture.progress,
+    );
+  }
+
   testWidgets(
-    'account, search, link and send each need a separate user action',
+    'account, search, link and rollback each need a separate user action',
     (tester) async {
       await tester.pumpWidget(page(selected: book));
       await tester.pumpAndSettle();
-      expect(api.calls, isEmpty);
+      expect(service.lookups, [7]);
       await tap(tester, 'AniList');
-      expect(api.calls, isEmpty);
-      final secret = find.byKey(const Key('tracking-token'));
-      expect(tester.widget<TextField>(secret).obscureText, isTrue);
-      await tester.enterText(secret, 'fixture');
+      expect(service.calls, isEmpty);
+      final token = field('tracking-token');
+      expect(tester.widget<TextField>(token).obscureText, isTrue);
+      await tester.enterText(token, 'fixture');
       await tap(tester, 'Connect');
-      expect(api.calls, ['connect']);
+      expect(service.calls, ['token']);
       await tap(tester, 'AniList');
-      expect(api.calls, ['connect']);
+      expect(service.calls, ['token']);
       await tap(tester, 'Search');
-      expect(api.calls, ['connect', 'search']);
+      expect(service.calls, ['token', 'search']);
+      expect(service.query, 'Tide');
+      await tap(tester, 'Tide');
+      await tap(tester, 'Cancel');
+      expect(service.calls, ['token', 'search']);
       await tap(tester, 'Tide');
       await tap(tester, 'Link title');
-      expect(api.calls, ['connect', 'search', 'lookup']);
+      expect(service.calls, ['token', 'search', 'link']);
       await tap(tester, 'AniList');
       await tap(tester, 'Send update');
-      expect(api.calls.where((s) => s.startsWith('push:')), isEmpty);
+      expect(find.text('Move progress back?'), findsOneWidget);
+      expect(service.update, isNull);
       await tap(tester, 'Send');
-      expect(api.calls.last, 'push:2');
-      expect(api.remote?.chapter, 2);
+      expect(service.calls.last, 'send');
+      expect(service.update?.chapter, 2);
+      expect(service.update?.score, isNull);
+      expect(service.requested?.revision, 'v2');
     },
   );
 
   testWidgets(
-    'narrow RTL account controls work at 200 percent text without contacting a provider',
+    'narrow Arabic account controls work at 200 percent text without contacting a provider',
     (tester) async {
       tester.view.physicalSize = const Size(320, 680);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(page(scale: true));
+      await tester.pumpWidget(page(scale: true, locale: 'ar'));
       await tester.pumpAndSettle();
       await tap(tester, 'AniList');
+      expect(find.text('ربط AniList'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byType(TrackingPage))),
+        TextDirection.rtl,
+      );
       expect(tester.takeException(), isNull);
-      expect(api.calls, isEmpty);
+      expect(service.calls, isEmpty);
     },
   );
 
   testWidgets(
-    'Kitsu email/password sign-in and connected token refresh preserve links',
+    'Kitsu credentials preserve password whitespace and refresh uses the displayed revision',
     (tester) async {
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
-
       await tap(tester, 'Kitsu');
       await tap(tester, 'Sign in with Kitsu email & password');
-      await tester.enterText(
-        find.byKey(const Key('kitsu-username')),
-        'reader@example.com',
-      );
-      await tester.enterText(
-        find.byKey(const Key('kitsu-password')),
-        'secret-pass',
-      );
-      await tester.ensureVisible(find.byKey(const Key('kitsu-signin-btn')));
-      await tester.tap(find.byKey(const Key('kitsu-signin-btn')));
-      await tester.pumpAndSettle();
-      expect(api.calls, ['connect']);
-
-      // Reopen connected Kitsu account and refresh its OAuth token.
+      await tester.enterText(field('kitsu-username'), 'reader@example.org');
+      await tester.enterText(field('kitsu-password'), ' secret-pass ');
+      await tap(tester, 'Sign in to Kitsu');
+      expect(service.calls, ['kitsuPassword']);
+      expect(service.username, 'reader@example.org');
+      expect(service.secret, ' secret-pass ');
       await tap(tester, 'Kitsu');
       await tap(tester, 'Refresh OAuth token');
-      await tester.enterText(
-        find.byKey(const Key('manage-refresh-token')),
-        'kitsu-refresh-123',
+      await tester.enterText(field('manage-refresh-token'), 'kitsu-refresh');
+      service.revision++;
+      service.rejection = const TrackingFailure(TrackIssue.conflict, 'refresh');
+      await tap(tester, 'Update access token');
+      expect(service.calls, ['kitsuPassword', 'refresh']);
+      expect(service.secret, 'kitsu-refresh');
+      expect(service.replaceRevision, 'v1');
+      expect(find.textContaining('The entry changed'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(field('manage-refresh-token'))
+            .controller!
+            .text,
+        isEmpty,
       );
-      await tester.ensureVisible(find.byKey(const Key('manage-refresh-btn')));
-      await tester.tap(find.byKey(const Key('manage-refresh-btn')));
+    },
+  );
+
+  testWidgets(
+    'private server approval shows the canonical origin and never sends on dismissal',
+    (tester) async {
+      await tester.pumpWidget(page());
       await tester.pumpAndSettle();
-      expect(api.calls, ['connect', 'connect']);
+      await tap(tester, 'MyNovelList');
+      await tester.enterText(
+        field('tracking-server'),
+        'https://READER.example.org:443/',
+      );
+      await tester.enterText(field('tracking-token'), 'synthetic-token');
+      await tap(tester, 'Connect');
+      expect(service.server, 'https://READER.example.org:443/');
+      expect(find.textContaining('https://reader.example.org'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      expect(service.calls, isEmpty);
+      await tap(tester, 'Connect');
+      await tap(tester, 'Trust and connect');
+      expect(service.calls, ['token']);
+      expect(service.destination, 'https://reader.example.org');
+      expect(service.secret, 'synthetic-token');
+    },
+  );
+
+  testWidgets(
+    'Spanish sign-in failures clear the secret and never show provider diagnostics',
+    (tester) async {
+      service.rejection = const TrackingFailure(
+        TrackIssue.credentials,
+        'connect',
+        'private diagnostic',
+      );
+      await tester.pumpWidget(page(locale: 'es'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'MangaUpdates');
+      final token = field('tracking-token');
+      await tester.enterText(token, 'manufactured-secret');
+      final labels = tester.element(find.byType(TrackingPage)).l10n;
+      await tap(tester, labels.connect);
+      expect(find.textContaining('Error de autorización.'), findsOneWidget);
+      expect(find.textContaining('private diagnostic'), findsNothing);
+      expect(tester.widget<TextField>(token).controller!.text, isEmpty);
+      expect(service.calls, ['token']);
+    },
+  );
+
+  testWidgets(
+    'capabilities restrict rating and status, automatic updates and unlink require consent',
+    (tester) async {
+      linked();
+      service.scores = false;
+      service.rereading = false;
+      await tester.pumpWidget(page(selected: book));
+      await tester.pumpAndSettle();
+      await tap(tester, 'AniList');
+      expect(find.text('Score'), findsNothing);
+      final dropdown = tester.widget<DropdownButton<ReadingStatus>>(
+        find.byType(DropdownButton<ReadingStatus>),
+      );
+      expect(
+        dropdown.items!.map((i) => i.value),
+        isNot(contains(ReadingStatus.repeating)),
+      );
+      await tap(tester, 'Automatic updates');
+      await tap(tester, 'Cancel');
+      expect(service.calls, isEmpty);
+      await tap(tester, 'Automatic updates');
+      await tap(tester, 'Enable');
+      expect(service.enabled, isTrue);
+      await tap(tester, 'AniList');
+      await tap(tester, 'Refresh entry');
+      await tap(tester, 'AniList');
+      await tap(tester, 'Unlink book');
+      await tap(tester, 'Unlink');
+      expect(service.calls, ['automatic', 'refresh', 'unlink']);
+      expect(service.connected, contains(Tracker.aniList));
+      expect(service.links, isEmpty);
+    },
+  );
+
+  testWidgets('an unreadable provider requires confirmation before removal', (
+    tester,
+  ) async {
+    service.unreadable = true;
+    await tester.pumpWidget(page(selected: book));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('saved account'), findsOneWidget);
+    await tap(tester, 'AniList');
+    expect(find.textContaining('saved account'), findsNWidgets(2));
+    await tap(tester, 'Disconnect');
+    expect(find.textContaining('entire local record'), findsOneWidget);
+    expect(service.calls, isEmpty);
+    await tap(tester, 'Disconnect');
+    expect(service.requested?.revision, 'v0');
+    expect(service.calls, ['disconnect']);
+  });
+
+  testWidgets(
+    'a failed account load is recoverable without exposing a device path',
+    (tester) async {
+      service = _FailedLoad();
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Private storage'), findsOneWidget);
+      expect(find.textContaining('private path'), findsNothing);
+      await tap(tester, 'Retry');
+      expect(find.text('Connect an account'), findsNWidgets(5));
+    },
+  );
+
+  testWidgets(
+    'Cancel and sheet dismissal both release a pending browser callback',
+    (tester) async {
+      service.rejection = const TrackingFailure(TrackIssue.pending, 'finish');
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      await tap(tester, 'MyAnimeList');
+      await tap(tester, 'Sign in with your browser');
+      await tester.enterText(field('tracker-client'), 'public');
+      final start = find.text('Open MyAnimeList');
+      await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pump();
+      expect(service.calls, ['authorize', 'finish']);
+      expect(find.text('Cancel'), findsOneWidget);
+      final cancel = find.text('Cancel');
+      await tester.ensureVisible(cancel);
+      await tester.pump();
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(service.calls, ['authorize', 'finish', 'cancel']);
+      expect(start, findsOneWidget);
+      service.calls.clear();
+      await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pump();
+      Navigator.of(tester.element(start)).pop();
+      await tester.pumpAndSettle();
+      expect(service.calls, ['authorize', 'finish', 'cancel']);
+      expect(service.connected, isEmpty);
     },
   );
 }

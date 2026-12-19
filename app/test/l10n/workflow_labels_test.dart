@@ -5,14 +5,12 @@ import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
-import 'package:nextreader/features/tracking/domain/manage_tracking.dart';
 import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../notebook/memory_notebook.dart';
 import '../statistics/statistics_fixture.dart';
-import '../tracking/manage_tracking_test.dart' show Memory, FakeApi;
-import '../tracking/tracking_page_test.dart' show FakeSignIn;
+import '../tracking/tracking_fixture.dart';
 
 void main() {
   Widget localized(Widget child) => MaterialApp(
@@ -67,13 +65,15 @@ void main() {
       await tester.pumpWidget(
         localized(
           TrackingPage(
-            manage: ManageTracking(Memory(), (_, _) => FakeApi()),
-            createSignIn: FakeSignIn.new,
+            service: TrackingFixture(),
+            createBrowser: FakeBrowser.new,
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Seguimiento'), findsOneWidget);
+      expect(find.text('Conectar una cuenta'), findsNWidgets(5));
+      expect(find.text('Connect an account'), findsNothing);
       await tester.pumpWidget(
         localized(
           Scaffold(

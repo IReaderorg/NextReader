@@ -47,7 +47,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
   Future<void> _reset() async {
     if (_resetting) return;
     final s = context.l10n;
-    if (!await confirmRemovalDialog(
+    if (!await confirmReaderAction(
           context,
           s.readingRuleResetTitle,
           s.readingRuleResetHint,

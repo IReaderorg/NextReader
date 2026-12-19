@@ -160,7 +160,7 @@ class MorePage extends StatelessWidget {
                           ActionTile(
                             icon: Icons.sync_outlined,
                             title: strings.tracking,
-                            subtitle: 'Manage connected accounts',
+                            subtitle: strings.trackerConnectedAccounts,
                             onTap: () => showTrackingSettings(context),
                           ),
                         ActionTile(

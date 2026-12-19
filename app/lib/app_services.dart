@@ -28,15 +28,14 @@ final class AppServices {
 
   factory AppServices.create({
     SharedPreferences? preferences,
-    SyncConfigStore? syncConfig,
+    SyncConfigurationStore? syncConfig,
     CloudSyncStore? cloudSync,
     PlatformSettingsStore? platformSettings,
     CommunityRepository? community,
     ReviewStore? reviews,
     CategoryRulesStore? categoryRules,
   }) {
-    final resolvedSync =
-        syncConfig ?? SharedPreferencesSyncConfigStore(preferences);
+    final resolvedSync = syncConfig ?? EngineSyncConfigStore();
     return AppServices(
       syncConfig: resolvedSync,
       cloudSync: cloudSync ?? EngineCloudSyncStore(),

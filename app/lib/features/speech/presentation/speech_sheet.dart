@@ -538,7 +538,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
 
   Future<void> _clearResume() async {
     final labels = context.l10n;
-    final confirmed = await confirmRemovalDialog(
+    final confirmed = await confirmReaderAction(
       context,
       labels.speechConfirmClear,
       labels.speechClearDetail,

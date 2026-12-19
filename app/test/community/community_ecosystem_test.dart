@@ -13,10 +13,11 @@ import 'package:nextreader/features/community/presentation/community_hub_page.da
 import 'package:nextreader/features/community/presentation/developer_admin_page.dart';
 import 'package:nextreader/features/community/presentation/feature_store_page.dart';
 import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../storage/sync_config_fixture.dart';
 
 void main() {
   setUp(() {
@@ -25,43 +26,69 @@ void main() {
   });
 
   test(
-    'SyncConfig parses IReader single-project JSON and 7-project properties',
-    () {
-      const base = SyncConfig();
-      final fromJson = base.importIReaderConfig(
-        '{"url":"https://single.supabase.co","key":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.realkey"}',
+    'signed-in private reads and writes never cross a project boundary',
+    () async {
+      const other = SyncEndpoint(
+        url: 'https://public.supabase.co',
+        anonKey: 'public-key',
+        acceptsSession: false,
       );
-      expect(fromJson, isNotNull);
-      expect(fromJson!.effectiveAuth.url, 'https://single.supabase.co');
-      expect(fromJson.effectiveAnalytics.url, 'https://single.supabase.co');
-
-      final fromProps = base.importIReaderConfig('''
-# IReader local.properties
-supabase.auth.url=https://auth-proj.supabase.co
-supabase.auth.key=auth-key-123
-supabase.library.url=https://lib-proj.supabase.co
-supabase.library.key=lib-key-456
-supabase.badges.url=https://badges-proj.supabase.co
-supabase.badges.key=badges-key-789
-supabase.analytics.url=https://analytics-proj.supabase.co
-supabase.analytics.key=analytics-key-000
-''');
-      expect(fromProps, isNotNull);
-      expect(fromProps!.hasMultiProjectOverrides, isTrue);
-      expect(fromProps.effectiveAuth.url, 'https://auth-proj.supabase.co');
-      expect(fromProps.effectiveLibrary.url, 'https://lib-proj.supabase.co');
-      expect(fromProps.effectiveBadges.url, 'https://badges-proj.supabase.co');
-      expect(
-        fromProps.effectiveAnalytics.url,
-        'https://analytics-proj.supabase.co',
+      final store = SyncConfigFixture.connected(
+        url: 'https://auth.supabase.co',
+        overrides: const {
+          SyncProject.bookReviews: other,
+          SyncProject.library: other,
+        },
       );
+      await cloudVault.replace(
+        supabaseCredentialKey,
+        jsonEncode({
+          'projectUrl': 'https://auth.supabase.co',
+          'accessToken': 'private-session',
+          'refreshToken': 'private-refresh',
+          'userId': 'private-reader',
+          'expiresAtMs': 999999999,
+        }),
+      );
+      final requests = <http.Request>[];
+      final repository = SupabaseCommunityRepository(
+        syncConfigStore: store,
+        nowMs: () => 1000,
+        client: MockClient((request) async {
+          requests.add(request);
+          return http.Response('[]', 200);
+        }),
+      );
+      await repository.fetchBookReviews('Dune');
+      expect(requests, hasLength(1));
+      expect(requests.single.url.host, 'public.supabase.co');
+      expect(requests.single.headers['Authorization'], 'Bearer public-key');
+      expect(requests.single.headers['apikey'], 'public-key');
+      expect(requests.single.url.toString(), isNot(contains('private-reader')));
+      final denied = throwsA(
+        isA<CommunityBackendException>().having(
+          (e) => e.message,
+          'reason',
+          'syncConfig.origin',
+        ),
+      );
+      await expectLater(repository.toggleCharacterArtLike('art'), denied);
+      await expectLater(
+        repository.submitBookReview(
+          bookTitle: 'Dune',
+          rating: 5,
+          reviewText: 'Private draft',
+        ),
+        denied,
+      );
+      expect(requests, hasLength(1));
     },
   );
 
   test(
     'Unconfigured Supabase returns zero demo data and rejects queries',
     () async {
-      final configStore = SharedPreferencesSyncConfigStore();
+      final configStore = SyncConfigFixture();
       final repo = SupabaseCommunityRepository(
         syncConfigStore: configStore,
         client: MockClient((req) async {
@@ -104,13 +131,10 @@ supabase.analytics.key=analytics-key-000
     'expiresAtMs': 1,
   });
 
-  Future<SharedPreferencesSyncConfigStore> expiredReader() async {
-    final config = SharedPreferencesSyncConfigStore();
-    await config.save(
-      const SyncConfig(
-        supabaseUrl: 'https://auth.supabase.co',
-        supabaseAnonKey: 'anon-auth',
-      ),
+  Future<SyncConfigFixture> expiredReader() async {
+    final config = SyncConfigFixture.connected(
+      url: 'https://auth.supabase.co',
+      key: 'anon-auth',
     );
     await cloudVault.replace(supabaseCredentialKey, expired);
     return config;
@@ -261,18 +285,26 @@ supabase.analytics.key=analytics-key-000
   }
 
   test('SupabaseCommunityRepository talks to real IReader Supabase REST, Auth, RPC, and Plugin Repo endpoints', () async {
-    final configStore = SharedPreferencesSyncConfigStore();
-    await configStore.save(
-      const SyncConfig(
-        supabaseUrl: 'https://auth.supabase.co',
-        supabaseAnonKey: 'anon-auth',
-        libraryUrl: 'https://library.supabase.co',
-        libraryKey: 'anon-library',
-        badgesUrl: 'https://badges.supabase.co',
-        badgesKey: 'anon-badges',
-        analyticsUrl: 'https://analytics.supabase.co',
-        analyticsKey: 'anon-analytics',
-      ),
+    final configStore = SyncConfigFixture.connected(
+      url: 'https://auth.supabase.co',
+      key: 'anon-auth',
+      overrides: const {
+        SyncProject.library: SyncEndpoint(
+          url: 'https://library.supabase.co',
+          anonKey: 'anon-library',
+          acceptsSession: false,
+        ),
+        SyncProject.badges: SyncEndpoint(
+          url: 'https://auth.supabase.co',
+          anonKey: 'anon-badges',
+          acceptsSession: true,
+        ),
+        SyncProject.analytics: SyncEndpoint(
+          url: 'https://analytics.supabase.co',
+          anonKey: 'anon-analytics',
+          acceptsSession: false,
+        ),
+      },
     );
 
     final calls = <String>[];
@@ -349,7 +381,9 @@ supabase.analytics.key=analytics-key-000
         return http.Response(jsonEncode(isAdminFlag), 200);
       }
       if (req.url.path == '/rest/v1/rpc/get_user_badges') {
-        expect(req.url.host, 'badges.supabase.co');
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['apikey'], 'anon-badges');
+        expect(req.headers['Authorization'], 'Bearer jwt-user-token');
         return http.Response(jsonEncode([]), 200);
       }
       if (req.url.path == '/rest/v1/rpc/checkin_daily') {
@@ -360,6 +394,7 @@ supabase.analytics.key=analytics-key-000
       }
       if (req.url.path == '/rest/v1/rpc/get_donation_leaderboard') {
         expect(req.url.host, 'analytics.supabase.co');
+        expect(req.headers['Authorization'], 'Bearer anon-analytics');
         return http.Response(
           jsonEncode([
             {
@@ -374,13 +409,16 @@ supabase.analytics.key=analytics-key-000
         );
       }
       if (req.url.path == '/rest/v1/rpc/grant_badge_to_user') {
-        expect(req.url.host, 'badges.supabase.co');
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['apikey'], 'anon-badges');
+        expect(req.headers['Authorization'], 'Bearer jwt-user-token');
         return http.Response('true', 200);
       }
 
       // Analytics project tables
       if (req.url.path == '/rest/v1/leaderboard') {
         expect(req.url.host, 'analytics.supabase.co');
+        expect(req.headers['Authorization'], 'Bearer anon-analytics');
         return http.Response(
           jsonEncode([
             {
@@ -399,6 +437,7 @@ supabase.analytics.key=analytics-key-000
       }
       if (req.url.path == '/rest/v1/community_books') {
         expect(req.url.host, 'analytics.supabase.co');
+        expect(req.headers['Authorization'], 'Bearer anon-analytics');
         return http.Response(
           jsonEncode([
             {
@@ -419,6 +458,7 @@ supabase.analytics.key=analytics-key-000
       // Library project tables (character art)
       if (req.url.path == '/rest/v1/character_art') {
         expect(req.url.host, 'library.supabase.co');
+        expect(req.headers['Authorization'], 'Bearer anon-library');
         return http.Response(
           jsonEncode([
             {
@@ -436,12 +476,15 @@ supabase.analytics.key=analytics-key-000
       }
       if (req.url.path == '/rest/v1/character_art_likes') {
         expect(req.url.host, 'library.supabase.co');
+        expect(req.headers['Authorization'], 'Bearer anon-library');
         return http.Response(jsonEncode([]), 200);
       }
 
       // Badges project payment proofs
       if (req.url.path == '/rest/v1/payment_proofs') {
-        expect(req.url.host, 'badges.supabase.co');
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['apikey'], 'anon-badges');
+        expect(req.headers['Authorization'], 'Bearer jwt-user-token');
         if (req.method == 'PATCH') {
           return http.Response(
             jsonEncode([
@@ -526,6 +569,10 @@ supabase.analytics.key=analytics-key-000
 
     final art = await repo.fetchApprovedCharacterArt();
     expect(art.single.characterName, 'Real Hero');
+    expect(
+      calls,
+      isNot(contains('GET library.supabase.co/rest/v1/character_art_likes')),
+    );
 
     // Server-verified admin unlocks moderation and calls grant_badge_to_user RPC.
     isAdminFlag = true;
@@ -537,7 +584,7 @@ supabase.analytics.key=analytics-key-000
     );
     expect(
       calls,
-      contains('POST badges.supabase.co/rest/v1/rpc/grant_badge_to_user'),
+      contains('POST auth.supabase.co/rest/v1/rpc/grant_badge_to_user'),
     );
     await SupabaseCommunityRepository(
       syncConfigStore: configStore,
@@ -549,7 +596,7 @@ supabase.analytics.key=analytics-key-000
   testWidgets(
     'CommunityHub shows honest unconfigured state (zero demo rows) and loads live official plugins',
     (tester) async {
-      final configStore = SharedPreferencesSyncConfigStore();
+      final configStore = SyncConfigFixture();
       final repo = SupabaseCommunityRepository(
         syncConfigStore: configStore,
         client: MockClient((req) async {
@@ -628,16 +675,21 @@ supabase.analytics.key=analytics-key-000
   );
 
   test('Supabase reviews, glossaries, achievements, and AppServices DI cache invalidation work end-to-end', () async {
-    final configStore = SharedPreferencesSyncConfigStore();
-    await configStore.save(
-      const SyncConfig(
-        supabaseUrl: 'https://auth.supabase.co',
-        supabaseAnonKey: 'anon-key',
-        bookReviewsUrl: 'https://bookrev.supabase.co',
-        bookReviewsKey: 'anon-bookrev',
-        chapterReviewsUrl: 'https://chaprev.supabase.co',
-        chapterReviewsKey: 'anon-chaprev',
-      ),
+    final configStore = SyncConfigFixture.connected(
+      url: 'https://auth.supabase.co',
+      key: 'anon-key',
+      overrides: const {
+        SyncProject.bookReviews: SyncEndpoint(
+          url: 'https://auth.supabase.co',
+          anonKey: 'anon-bookrev',
+          acceptsSession: true,
+        ),
+        SyncProject.chapterReviews: SyncEndpoint(
+          url: 'https://auth.supabase.co',
+          anonKey: 'anon-chaprev',
+          acceptsSession: true,
+        ),
+      },
     );
 
     final client = MockClient((req) async {
@@ -661,7 +713,9 @@ supabase.analytics.key=analytics-key-000
         );
       }
       if (req.url.path == '/rest/v1/book_reviews') {
-        expect(req.url.host, 'bookrev.supabase.co');
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['apikey'], 'anon-bookrev');
+        expect(req.headers['Authorization'], 'Bearer jwt-1');
         return http.Response(
           jsonEncode([
             {
@@ -677,7 +731,9 @@ supabase.analytics.key=analytics-key-000
         );
       }
       if (req.url.path == '/rest/v1/chapter_reviews') {
-        expect(req.url.host, 'chaprev.supabase.co');
+        expect(req.url.host, 'auth.supabase.co');
+        expect(req.headers['apikey'], 'anon-chaprev');
+        expect(req.headers['Authorization'], 'Bearer jwt-1');
         return http.Response(
           jsonEncode([
             {

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1182952959;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1517874670;
 
 // Section: executor
 
@@ -5010,6 +5010,617 @@ fn wire__crate__api__store_linked_download_impl(
         },
     )
 }
+fn wire__crate__api__sync_config_clear_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_clear",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_revision = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sync_config_clear(api_db, api_revision)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync_config_connections_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_connections",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_revision = <Option<i64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sync_config_connections(api_db, api_revision)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync_config_export_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_export",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_revision = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sync_config_export(api_db, api_revision)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync_config_import_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_import",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_revision = <i64>::sse_decode(&mut deserializer);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sync_config_import(api_db, api_revision, api_text)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync_config_load_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_load",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_defaults =
+                <Option<crate::domain::sync_config::SyncDefaults>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sync_config_load(api_db, api_defaults)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync_config_project_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_project",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_revision = <i64>::sse_decode(&mut deserializer);
+            let api_url = <String>::sse_decode(&mut deserializer);
+            let api_anon_key = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::sync_config_project(
+                        api_db,
+                        api_revision,
+                        api_url,
+                        api_anon_key,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__sync_config_update_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sync_config_update",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_revision = <i64>::sse_decode(&mut deserializer);
+            let api_patch =
+                <crate::domain::sync_config::SyncSettingsPatch>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::sync_config_update(api_db, api_revision, api_patch)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_accounts_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_accounts",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_book_id = <Option<u32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_accounts(api_db, api_book_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_authorize_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_authorize",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_tracker = <crate::domain::tracking::Tracker>::sse_decode(&mut deserializer);
+            let api_client_id = <String>::sse_decode(&mut deserializer);
+            let api_reply = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_authorize(
+                        api_db,
+                        api_tracker,
+                        api_client_id,
+                        api_reply,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_cancel_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_cancel",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_attempt_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_cancel(api_db, api_attempt_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_change_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_change",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_change =
+                <crate::domain::tracking::TrackingChange>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_change(api_db, api_change)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_connect_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_connect",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_input =
+                <crate::domain::tracking::TrackingSignIn>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_connect(api_db, api_input)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_finish_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_finish",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_attempt_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_finish(api_db, api_attempt_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_import_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_import",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_tracker = <crate::domain::tracking::Tracker>::sse_decode(&mut deserializer);
+            let api_legacy = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_import(api_db, api_tracker, api_legacy)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_origin_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_origin",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_origin(api_address)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_record_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_record",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_book_id = <u32>::sse_decode(&mut deserializer);
+            let api_chapter = <i32>::sse_decode(&mut deserializer);
+            let api_total = <i32>::sse_decode(&mut deserializer);
+            let api_incognito = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking_record(
+                        api_db,
+                        api_book_id,
+                        api_chapter,
+                        api_total,
+                        api_incognito,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking_search_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tracking_search",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_tracker = <crate::domain::tracking::Tracker>::sse_decode(&mut deserializer);
+            let api_revision = <String>::sse_decode(&mut deserializer);
+            let api_query = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::tracking_search(api_db, api_tracker, api_revision, api_query)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__translation_bilingual_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -7576,6 +8187,34 @@ impl SseDecode for Vec<crate::domain::speech_profiles::SpeechProfile> {
     }
 }
 
+impl SseDecode for Vec<crate::domain::sync_config::SyncProject> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::sync_config::SyncProject>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::domain::sync_config::SyncProjectInput> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::sync_config::SyncProjectInput>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::domain::reading_rules::TextRule> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -7583,6 +8222,34 @@ impl SseDecode for Vec<crate::domain::reading_rules::TextRule> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::domain::reading_rules::TextRule>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::domain::tracking::TrackerInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::tracking::TrackerInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::domain::tracking::TrackerTitle> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::tracking::TrackerTitle>::sse_decode(
                 deserializer,
             ));
         }
@@ -7961,6 +8628,17 @@ impl SseDecode for Option<f64> {
     }
 }
 
+impl SseDecode for Option<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<i32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<i64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8011,6 +8689,17 @@ impl SseDecode for Option<crate::domain::migration::MigrationOrigin> {
     }
 }
 
+impl SseDecode for Option<crate::domain::tracking::Reading> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::tracking::Reading>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::domain::reading_preferences::ReadingServer> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8029,6 +8718,58 @@ impl SseDecode for Option<crate::domain::reviews::ReviewRecord> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::domain::reviews::ReviewRecord>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::domain::sync_config::SyncDefaults> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::sync_config::SyncDefaults>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::domain::tracking::TrackIssue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::tracking::TrackIssue>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::domain::tracking::TrackerTitle> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::tracking::TrackerTitle>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::domain::tracking::TrackingLink> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::tracking::TrackingLink>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -8207,6 +8948,20 @@ impl SseDecode for crate::domain::reader_font::ReaderFontInfo {
     }
 }
 
+impl SseDecode for crate::domain::tracking::Reading {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_chapter = <i32>::sse_decode(deserializer);
+        let mut var_status = <crate::domain::tracking::ReadingStatus>::sse_decode(deserializer);
+        let mut var_score = <Option<i32>>::sse_decode(deserializer);
+        return crate::domain::tracking::Reading {
+            chapter: var_chapter,
+            status: var_status,
+            score: var_score,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::statistics::ReadingDay {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8336,6 +9091,22 @@ impl SseDecode for crate::domain::statistics::ReadingStatistics {
             last_day: var_lastDay,
             goals: var_goals,
             days: var_days,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::ReadingStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::tracking::ReadingStatus::Reading,
+            1 => crate::domain::tracking::ReadingStatus::Complete,
+            2 => crate::domain::tracking::ReadingStatus::Hold,
+            3 => crate::domain::tracking::ReadingStatus::Dropped,
+            4 => crate::domain::tracking::ReadingStatus::Planned,
+            5 => crate::domain::tracking::ReadingStatus::Repeating,
+            _ => unreachable!("Invalid variant for ReadingStatus: {}", inner),
         };
     }
 }
@@ -8724,6 +9495,131 @@ impl SseDecode for crate::domain::speech_service::SpeechServer {
     }
 }
 
+impl SseDecode for crate::domain::sync_config::SyncConfigView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_revision = <i64>::sse_decode(deserializer);
+        let mut var_singleUrl = <String>::sse_decode(deserializer);
+        let mut var_hasSingleKey = <bool>::sse_decode(deserializer);
+        let mut var_configured = <bool>::sse_decode(deserializer);
+        let mut var_hasOverrides = <bool>::sse_decode(deserializer);
+        let mut var_requiresReview = <bool>::sse_decode(deserializer);
+        let mut var_authUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_readingUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_libraryUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_autoBackupEnabled = <bool>::sse_decode(deserializer);
+        let mut var_backupIntervalHours = <u32>::sse_decode(deserializer);
+        let mut var_maxLocalBackups = <u32>::sse_decode(deserializer);
+        let mut var_includeCovers = <bool>::sse_decode(deserializer);
+        let mut var_wifiSyncEnabled = <bool>::sse_decode(deserializer);
+        let mut var_wifiSyncPort = <u32>::sse_decode(deserializer);
+        return crate::domain::sync_config::SyncConfigView {
+            revision: var_revision,
+            single_url: var_singleUrl,
+            has_single_key: var_hasSingleKey,
+            configured: var_configured,
+            has_overrides: var_hasOverrides,
+            requires_review: var_requiresReview,
+            auth_url: var_authUrl,
+            reading_url: var_readingUrl,
+            library_url: var_libraryUrl,
+            auto_backup_enabled: var_autoBackupEnabled,
+            backup_interval_hours: var_backupIntervalHours,
+            max_local_backups: var_maxLocalBackups,
+            include_covers: var_includeCovers,
+            wifi_sync_enabled: var_wifiSyncEnabled,
+            wifi_sync_port: var_wifiSyncPort,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::sync_config::SyncConnections {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_revision = <i64>::sse_decode(deserializer);
+        let mut var_projects =
+            <Vec<crate::domain::sync_config::SyncProjectInput>>::sse_decode(deserializer);
+        let mut var_sessionProjects =
+            <Vec<crate::domain::sync_config::SyncProject>>::sse_decode(deserializer);
+        let mut var_pluginRepoUrl = <String>::sse_decode(deserializer);
+        let mut var_communityProxyUrl = <String>::sse_decode(deserializer);
+        return crate::domain::sync_config::SyncConnections {
+            revision: var_revision,
+            projects: var_projects,
+            session_projects: var_sessionProjects,
+            plugin_repo_url: var_pluginRepoUrl,
+            community_proxy_url: var_communityProxyUrl,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::sync_config::SyncDefaults {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_projects =
+            <Vec<crate::domain::sync_config::SyncProjectInput>>::sse_decode(deserializer);
+        let mut var_communityProxyUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_pluginRepoUrl = <Option<String>>::sse_decode(deserializer);
+        return crate::domain::sync_config::SyncDefaults {
+            projects: var_projects,
+            community_proxy_url: var_communityProxyUrl,
+            plugin_repo_url: var_pluginRepoUrl,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::sync_config::SyncProject {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::sync_config::SyncProject::Single,
+            1 => crate::domain::sync_config::SyncProject::Auth,
+            2 => crate::domain::sync_config::SyncProject::Reading,
+            3 => crate::domain::sync_config::SyncProject::Library,
+            4 => crate::domain::sync_config::SyncProject::BookReviews,
+            5 => crate::domain::sync_config::SyncProject::ChapterReviews,
+            6 => crate::domain::sync_config::SyncProject::Badges,
+            7 => crate::domain::sync_config::SyncProject::Analytics,
+            _ => unreachable!("Invalid variant for SyncProject: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::sync_config::SyncProjectInput {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_project = <crate::domain::sync_config::SyncProject>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_anonKey = <String>::sse_decode(deserializer);
+        return crate::domain::sync_config::SyncProjectInput {
+            project: var_project,
+            url: var_url,
+            anon_key: var_anonKey,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::sync_config::SyncSettingsPatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_autoBackupEnabled = <Option<bool>>::sse_decode(deserializer);
+        let mut var_backupIntervalHours = <Option<u32>>::sse_decode(deserializer);
+        let mut var_maxLocalBackups = <Option<u32>>::sse_decode(deserializer);
+        let mut var_includeCovers = <Option<bool>>::sse_decode(deserializer);
+        let mut var_wifiSyncEnabled = <Option<bool>>::sse_decode(deserializer);
+        let mut var_wifiSyncPort = <Option<u32>>::sse_decode(deserializer);
+        return crate::domain::sync_config::SyncSettingsPatch {
+            auto_backup_enabled: var_autoBackupEnabled,
+            backup_interval_hours: var_backupIntervalHours,
+            max_local_backups: var_maxLocalBackups,
+            include_covers: var_includeCovers,
+            wifi_sync_enabled: var_wifiSyncEnabled,
+            wifi_sync_port: var_wifiSyncPort,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::reading_rules::TermType {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8762,6 +9658,192 @@ impl SseDecode for crate::domain::reading_rules::TextRule {
             book_id: var_bookId,
             term_type: var_termType,
             note: var_note,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackIssue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::tracking::TrackIssue::Unavailable,
+            1 => crate::domain::tracking::TrackIssue::Credentials,
+            2 => crate::domain::tracking::TrackIssue::Busy,
+            3 => crate::domain::tracking::TrackIssue::Rejected,
+            4 => crate::domain::tracking::TrackIssue::InvalidResponse,
+            5 => crate::domain::tracking::TrackIssue::Storage,
+            6 => crate::domain::tracking::TrackIssue::Stale,
+            7 => crate::domain::tracking::TrackIssue::Conflict,
+            8 => crate::domain::tracking::TrackIssue::Pending,
+            _ => unreachable!("Invalid variant for TrackIssue: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::Tracker {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::tracking::Tracker::AniList,
+            1 => crate::domain::tracking::Tracker::MyAnimeList,
+            2 => crate::domain::tracking::Tracker::Kitsu,
+            3 => crate::domain::tracking::Tracker::MangaUpdates,
+            4 => crate::domain::tracking::Tracker::MyNovelList,
+            _ => unreachable!("Invalid variant for Tracker: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackerInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tracker = <crate::domain::tracking::Tracker>::sse_decode(deserializer);
+        let mut var_connected = <bool>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_host = <Option<String>>::sse_decode(deserializer);
+        let mut var_count = <i32>::sse_decode(deserializer);
+        let mut var_link =
+            <Option<crate::domain::tracking::TrackingLink>>::sse_decode(deserializer);
+        let mut var_issue = <Option<crate::domain::tracking::TrackIssue>>::sse_decode(deserializer);
+        let mut var_unreadable = <bool>::sse_decode(deserializer);
+        let mut var_revision = <String>::sse_decode(deserializer);
+        let mut var_registration = <Option<String>>::sse_decode(deserializer);
+        let mut var_redirect = <Option<String>>::sse_decode(deserializer);
+        let mut var_scores = <bool>::sse_decode(deserializer);
+        let mut var_rereading = <bool>::sse_decode(deserializer);
+        return crate::domain::tracking::TrackerInfo {
+            tracker: var_tracker,
+            connected: var_connected,
+            name: var_name,
+            host: var_host,
+            count: var_count,
+            link: var_link,
+            issue: var_issue,
+            unreadable: var_unreadable,
+            revision: var_revision,
+            registration: var_registration,
+            redirect: var_redirect,
+            scores: var_scores,
+            rereading: var_rereading,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackerTitle {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_chapters = <i32>::sse_decode(deserializer);
+        return crate::domain::tracking::TrackerTitle {
+            id: var_id,
+            title: var_title,
+            chapters: var_chapters,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackingAction {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::tracking::TrackingAction::Disconnect,
+            1 => crate::domain::tracking::TrackingAction::Link,
+            2 => crate::domain::tracking::TrackingAction::Unlink,
+            3 => crate::domain::tracking::TrackingAction::Automatic,
+            4 => crate::domain::tracking::TrackingAction::Refresh,
+            5 => crate::domain::tracking::TrackingAction::Send,
+            _ => unreachable!("Invalid variant for TrackingAction: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackingAuthorization {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_attemptId = <Option<String>>::sse_decode(deserializer);
+        return crate::domain::tracking::TrackingAuthorization {
+            url: var_url,
+            attempt_id: var_attemptId,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackingChange {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tracker = <crate::domain::tracking::Tracker>::sse_decode(deserializer);
+        let mut var_revision = <String>::sse_decode(deserializer);
+        let mut var_action = <crate::domain::tracking::TrackingAction>::sse_decode(deserializer);
+        let mut var_bookId = <Option<u32>>::sse_decode(deserializer);
+        let mut var_title =
+            <Option<crate::domain::tracking::TrackerTitle>>::sse_decode(deserializer);
+        let mut var_enabled = <Option<bool>>::sse_decode(deserializer);
+        let mut var_reading = <Option<crate::domain::tracking::Reading>>::sse_decode(deserializer);
+        return crate::domain::tracking::TrackingChange {
+            tracker: var_tracker,
+            revision: var_revision,
+            action: var_action,
+            book_id: var_bookId,
+            title: var_title,
+            enabled: var_enabled,
+            reading: var_reading,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackingLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_title = <crate::domain::tracking::TrackerTitle>::sse_decode(deserializer);
+        let mut var_last = <Option<crate::domain::tracking::Reading>>::sse_decode(deserializer);
+        let mut var_automatic = <bool>::sse_decode(deserializer);
+        return crate::domain::tracking::TrackingLink {
+            title: var_title,
+            last: var_last,
+            automatic: var_automatic,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackingMethod {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::tracking::TrackingMethod::Token,
+            1 => crate::domain::tracking::TrackingMethod::KitsuPassword,
+            2 => crate::domain::tracking::TrackingMethod::AniListCode,
+            3 => crate::domain::tracking::TrackingMethod::Refresh,
+            _ => unreachable!("Invalid variant for TrackingMethod: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::tracking::TrackingSignIn {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tracker = <crate::domain::tracking::Tracker>::sse_decode(deserializer);
+        let mut var_method = <crate::domain::tracking::TrackingMethod>::sse_decode(deserializer);
+        let mut var_secret = <String>::sse_decode(deserializer);
+        let mut var_clientId = <String>::sse_decode(deserializer);
+        let mut var_username = <String>::sse_decode(deserializer);
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_origin = <Option<String>>::sse_decode(deserializer);
+        let mut var_replaceRevision = <Option<String>>::sse_decode(deserializer);
+        return crate::domain::tracking::TrackingSignIn {
+            tracker: var_tracker,
+            method: var_method,
+            secret: var_secret,
+            client_id: var_clientId,
+            username: var_username,
+            code: var_code,
+            origin: var_origin,
+            replace_revision: var_replaceRevision,
         };
     }
 }
@@ -9352,48 +10434,65 @@ fn pde_ffi_dispatcher_primary_impl(
         137 => wire__crate__api__speech_validate_impl(port, ptr, rust_vec_len, data_len),
         138 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
         139 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__translation_bilingual_impl(port, ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__translation_control_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__translation_delete_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__translation_get_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__translation_list_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__translation_result_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__translation_save_impl(port, ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__translation_start_impl(port, ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__translation_state_impl(port, ptr, rust_vec_len, data_len),
-        149 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__validate_wave_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
-        157 => {
+        140 => wire__crate__api__sync_config_clear_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__sync_config_connections_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__sync_config_export_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__sync_config_import_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__sync_config_load_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__sync_config_project_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__sync_config_update_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__tracking_accounts_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__tracking_authorize_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__tracking_cancel_impl(port, ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__tracking_change_impl(port, ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__tracking_connect_impl(port, ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__tracking_finish_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__tracking_import_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__tracking_origin_impl(port, ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__tracking_record_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__tracking_search_impl(port, ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__translation_bilingual_impl(port, ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__translation_control_impl(port, ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__translation_delete_impl(port, ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__translation_get_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__translation_list_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__translation_result_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__translation_save_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__translation_start_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__translation_state_impl(port, ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__validate_wave_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
+        174 => {
             wire__crate__api__wasm_fetch_repository_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        158 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
-        159 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
-        168 => {
+        175 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        180 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
+        181 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
+        185 => {
             wire__crate__api__wasm_source_chapter_content_impl(port, ptr, rust_vec_len, data_len)
         }
-        169 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
-        173 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
-        175 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
-        176 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
+        190 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
+        193 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
+        194 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -10626,6 +11725,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::reader_font::ReaderFontInf
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::Reading {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.chapter.into_into_dart().into_dart(),
+            self.status.into_into_dart().into_dart(),
+            self.score.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::Reading
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::Reading>
+    for crate::domain::tracking::Reading
+{
+    fn into_into_dart(self) -> crate::domain::tracking::Reading {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::statistics::ReadingDay {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -10778,6 +11899,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::statistics::ReadingStatist
     for crate::domain::statistics::ReadingStatistics
 {
     fn into_into_dart(self) -> crate::domain::statistics::ReadingStatistics {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::ReadingStatus {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Reading => 0.into_dart(),
+            Self::Complete => 1.into_dart(),
+            Self::Hold => 2.into_dart(),
+            Self::Dropped => 3.into_dart(),
+            Self::Planned => 4.into_dart(),
+            Self::Repeating => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::ReadingStatus
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::ReadingStatus>
+    for crate::domain::tracking::ReadingStatus
+{
+    fn into_into_dart(self) -> crate::domain::tracking::ReadingStatus {
         self
     }
 }
@@ -11300,6 +12446,160 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::speech_service::SpeechServ
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::sync_config::SyncConfigView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.revision.into_into_dart().into_dart(),
+            self.single_url.into_into_dart().into_dart(),
+            self.has_single_key.into_into_dart().into_dart(),
+            self.configured.into_into_dart().into_dart(),
+            self.has_overrides.into_into_dart().into_dart(),
+            self.requires_review.into_into_dart().into_dart(),
+            self.auth_url.into_into_dart().into_dart(),
+            self.reading_url.into_into_dart().into_dart(),
+            self.library_url.into_into_dart().into_dart(),
+            self.auto_backup_enabled.into_into_dart().into_dart(),
+            self.backup_interval_hours.into_into_dart().into_dart(),
+            self.max_local_backups.into_into_dart().into_dart(),
+            self.include_covers.into_into_dart().into_dart(),
+            self.wifi_sync_enabled.into_into_dart().into_dart(),
+            self.wifi_sync_port.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::sync_config::SyncConfigView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::sync_config::SyncConfigView>
+    for crate::domain::sync_config::SyncConfigView
+{
+    fn into_into_dart(self) -> crate::domain::sync_config::SyncConfigView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::sync_config::SyncConnections {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.revision.into_into_dart().into_dart(),
+            self.projects.into_into_dart().into_dart(),
+            self.session_projects.into_into_dart().into_dart(),
+            self.plugin_repo_url.into_into_dart().into_dart(),
+            self.community_proxy_url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::sync_config::SyncConnections
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::sync_config::SyncConnections>
+    for crate::domain::sync_config::SyncConnections
+{
+    fn into_into_dart(self) -> crate::domain::sync_config::SyncConnections {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::sync_config::SyncDefaults {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.projects.into_into_dart().into_dart(),
+            self.community_proxy_url.into_into_dart().into_dart(),
+            self.plugin_repo_url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::sync_config::SyncDefaults
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::sync_config::SyncDefaults>
+    for crate::domain::sync_config::SyncDefaults
+{
+    fn into_into_dart(self) -> crate::domain::sync_config::SyncDefaults {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::sync_config::SyncProject {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Single => 0.into_dart(),
+            Self::Auth => 1.into_dart(),
+            Self::Reading => 2.into_dart(),
+            Self::Library => 3.into_dart(),
+            Self::BookReviews => 4.into_dart(),
+            Self::ChapterReviews => 5.into_dart(),
+            Self::Badges => 6.into_dart(),
+            Self::Analytics => 7.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::sync_config::SyncProject
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::sync_config::SyncProject>
+    for crate::domain::sync_config::SyncProject
+{
+    fn into_into_dart(self) -> crate::domain::sync_config::SyncProject {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::sync_config::SyncProjectInput {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.project.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.anon_key.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::sync_config::SyncProjectInput
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::sync_config::SyncProjectInput>
+    for crate::domain::sync_config::SyncProjectInput
+{
+    fn into_into_dart(self) -> crate::domain::sync_config::SyncProjectInput {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::sync_config::SyncSettingsPatch {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.auto_backup_enabled.into_into_dart().into_dart(),
+            self.backup_interval_hours.into_into_dart().into_dart(),
+            self.max_local_backups.into_into_dart().into_dart(),
+            self.include_covers.into_into_dart().into_dart(),
+            self.wifi_sync_enabled.into_into_dart().into_dart(),
+            self.wifi_sync_port.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::sync_config::SyncSettingsPatch
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::sync_config::SyncSettingsPatch>
+    for crate::domain::sync_config::SyncSettingsPatch
+{
+    fn into_into_dart(self) -> crate::domain::sync_config::SyncSettingsPatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::reading_rules::TermType {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -11348,6 +12648,256 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::reading_rules::TextRule>
     for crate::domain::reading_rules::TextRule
 {
     fn into_into_dart(self) -> crate::domain::reading_rules::TextRule {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackIssue {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Unavailable => 0.into_dart(),
+            Self::Credentials => 1.into_dart(),
+            Self::Busy => 2.into_dart(),
+            Self::Rejected => 3.into_dart(),
+            Self::InvalidResponse => 4.into_dart(),
+            Self::Storage => 5.into_dart(),
+            Self::Stale => 6.into_dart(),
+            Self::Conflict => 7.into_dart(),
+            Self::Pending => 8.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackIssue
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackIssue>
+    for crate::domain::tracking::TrackIssue
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackIssue {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::Tracker {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::AniList => 0.into_dart(),
+            Self::MyAnimeList => 1.into_dart(),
+            Self::Kitsu => 2.into_dart(),
+            Self::MangaUpdates => 3.into_dart(),
+            Self::MyNovelList => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::Tracker
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::Tracker>
+    for crate::domain::tracking::Tracker
+{
+    fn into_into_dart(self) -> crate::domain::tracking::Tracker {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackerInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tracker.into_into_dart().into_dart(),
+            self.connected.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.link.into_into_dart().into_dart(),
+            self.issue.into_into_dart().into_dart(),
+            self.unreadable.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
+            self.registration.into_into_dart().into_dart(),
+            self.redirect.into_into_dart().into_dart(),
+            self.scores.into_into_dart().into_dart(),
+            self.rereading.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackerInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackerInfo>
+    for crate::domain::tracking::TrackerInfo
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackerInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackerTitle {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.chapters.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackerTitle
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackerTitle>
+    for crate::domain::tracking::TrackerTitle
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackerTitle {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackingAction {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disconnect => 0.into_dart(),
+            Self::Link => 1.into_dart(),
+            Self::Unlink => 2.into_dart(),
+            Self::Automatic => 3.into_dart(),
+            Self::Refresh => 4.into_dart(),
+            Self::Send => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackingAction
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackingAction>
+    for crate::domain::tracking::TrackingAction
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackingAction {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackingAuthorization {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.url.into_into_dart().into_dart(),
+            self.attempt_id.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackingAuthorization
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackingAuthorization>
+    for crate::domain::tracking::TrackingAuthorization
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackingAuthorization {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackingChange {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tracker.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
+            self.action.into_into_dart().into_dart(),
+            self.book_id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.enabled.into_into_dart().into_dart(),
+            self.reading.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackingChange
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackingChange>
+    for crate::domain::tracking::TrackingChange
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackingChange {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackingLink {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.title.into_into_dart().into_dart(),
+            self.last.into_into_dart().into_dart(),
+            self.automatic.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackingLink
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackingLink>
+    for crate::domain::tracking::TrackingLink
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackingLink {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackingMethod {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Token => 0.into_dart(),
+            Self::KitsuPassword => 1.into_dart(),
+            Self::AniListCode => 2.into_dart(),
+            Self::Refresh => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackingMethod
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackingMethod>
+    for crate::domain::tracking::TrackingMethod
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackingMethod {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::tracking::TrackingSignIn {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.tracker.into_into_dart().into_dart(),
+            self.method.into_into_dart().into_dart(),
+            self.secret.into_into_dart().into_dart(),
+            self.client_id.into_into_dart().into_dart(),
+            self.username.into_into_dart().into_dart(),
+            self.code.into_into_dart().into_dart(),
+            self.origin.into_into_dart().into_dart(),
+            self.replace_revision.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::tracking::TrackingSignIn
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::tracking::TrackingSignIn>
+    for crate::domain::tracking::TrackingSignIn
+{
+    fn into_into_dart(self) -> crate::domain::tracking::TrackingSignIn {
         self
     }
 }
@@ -12760,12 +14310,52 @@ impl SseEncode for Vec<crate::domain::speech_profiles::SpeechProfile> {
     }
 }
 
+impl SseEncode for Vec<crate::domain::sync_config::SyncProject> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::sync_config::SyncProject>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::domain::sync_config::SyncProjectInput> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::sync_config::SyncProjectInput>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::domain::reading_rules::TextRule> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::domain::reading_rules::TextRule>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::domain::tracking::TrackerInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::tracking::TrackerInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::domain::tracking::TrackerTitle> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::tracking::TrackerTitle>::sse_encode(item, serializer);
         }
     }
 }
@@ -13045,6 +14635,16 @@ impl SseEncode for Option<f64> {
     }
 }
 
+impl SseEncode for Option<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <i32>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<i64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13085,6 +14685,16 @@ impl SseEncode for Option<crate::domain::migration::MigrationOrigin> {
     }
 }
 
+impl SseEncode for Option<crate::domain::tracking::Reading> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::tracking::Reading>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::domain::reading_preferences::ReadingServer> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13101,6 +14711,46 @@ impl SseEncode for Option<crate::domain::reviews::ReviewRecord> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::domain::reviews::ReviewRecord>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::domain::sync_config::SyncDefaults> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::sync_config::SyncDefaults>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::domain::tracking::TrackIssue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::tracking::TrackIssue>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::domain::tracking::TrackerTitle> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::tracking::TrackerTitle>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::domain::tracking::TrackingLink> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::tracking::TrackingLink>::sse_encode(value, serializer);
         }
     }
 }
@@ -13232,6 +14882,15 @@ impl SseEncode for crate::domain::reader_font::ReaderFontInfo {
     }
 }
 
+impl SseEncode for crate::domain::tracking::Reading {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.chapter, serializer);
+        <crate::domain::tracking::ReadingStatus>::sse_encode(self.status, serializer);
+        <Option<i32>>::sse_encode(self.score, serializer);
+    }
+}
+
 impl SseEncode for crate::domain::statistics::ReadingDay {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13310,6 +14969,26 @@ impl SseEncode for crate::domain::statistics::ReadingStatistics {
         <Option<u32>>::sse_encode(self.last_day, serializer);
         <crate::domain::statistics::ReadingGoals>::sse_encode(self.goals, serializer);
         <Vec<crate::domain::statistics::ReadingDay>>::sse_encode(self.days, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::ReadingStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::tracking::ReadingStatus::Reading => 0,
+                crate::domain::tracking::ReadingStatus::Complete => 1,
+                crate::domain::tracking::ReadingStatus::Hold => 2,
+                crate::domain::tracking::ReadingStatus::Dropped => 3,
+                crate::domain::tracking::ReadingStatus::Planned => 4,
+                crate::domain::tracking::ReadingStatus::Repeating => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -13604,6 +15283,93 @@ impl SseEncode for crate::domain::speech_service::SpeechServer {
     }
 }
 
+impl SseEncode for crate::domain::sync_config::SyncConfigView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.revision, serializer);
+        <String>::sse_encode(self.single_url, serializer);
+        <bool>::sse_encode(self.has_single_key, serializer);
+        <bool>::sse_encode(self.configured, serializer);
+        <bool>::sse_encode(self.has_overrides, serializer);
+        <bool>::sse_encode(self.requires_review, serializer);
+        <Option<String>>::sse_encode(self.auth_url, serializer);
+        <Option<String>>::sse_encode(self.reading_url, serializer);
+        <Option<String>>::sse_encode(self.library_url, serializer);
+        <bool>::sse_encode(self.auto_backup_enabled, serializer);
+        <u32>::sse_encode(self.backup_interval_hours, serializer);
+        <u32>::sse_encode(self.max_local_backups, serializer);
+        <bool>::sse_encode(self.include_covers, serializer);
+        <bool>::sse_encode(self.wifi_sync_enabled, serializer);
+        <u32>::sse_encode(self.wifi_sync_port, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::sync_config::SyncConnections {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.revision, serializer);
+        <Vec<crate::domain::sync_config::SyncProjectInput>>::sse_encode(self.projects, serializer);
+        <Vec<crate::domain::sync_config::SyncProject>>::sse_encode(
+            self.session_projects,
+            serializer,
+        );
+        <String>::sse_encode(self.plugin_repo_url, serializer);
+        <String>::sse_encode(self.community_proxy_url, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::sync_config::SyncDefaults {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::domain::sync_config::SyncProjectInput>>::sse_encode(self.projects, serializer);
+        <Option<String>>::sse_encode(self.community_proxy_url, serializer);
+        <Option<String>>::sse_encode(self.plugin_repo_url, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::sync_config::SyncProject {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::sync_config::SyncProject::Single => 0,
+                crate::domain::sync_config::SyncProject::Auth => 1,
+                crate::domain::sync_config::SyncProject::Reading => 2,
+                crate::domain::sync_config::SyncProject::Library => 3,
+                crate::domain::sync_config::SyncProject::BookReviews => 4,
+                crate::domain::sync_config::SyncProject::ChapterReviews => 5,
+                crate::domain::sync_config::SyncProject::Badges => 6,
+                crate::domain::sync_config::SyncProject::Analytics => 7,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::sync_config::SyncProjectInput {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::domain::sync_config::SyncProject>::sse_encode(self.project, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <String>::sse_encode(self.anon_key, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::sync_config::SyncSettingsPatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<bool>>::sse_encode(self.auto_backup_enabled, serializer);
+        <Option<u32>>::sse_encode(self.backup_interval_hours, serializer);
+        <Option<u32>>::sse_encode(self.max_local_backups, serializer);
+        <Option<bool>>::sse_encode(self.include_covers, serializer);
+        <Option<bool>>::sse_encode(self.wifi_sync_enabled, serializer);
+        <Option<u32>>::sse_encode(self.wifi_sync_port, serializer);
+    }
+}
+
 impl SseEncode for crate::domain::reading_rules::TermType {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13635,6 +15401,158 @@ impl SseEncode for crate::domain::reading_rules::TextRule {
         <Option<u32>>::sse_encode(self.book_id, serializer);
         <crate::domain::reading_rules::TermType>::sse_encode(self.term_type, serializer);
         <String>::sse_encode(self.note, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackIssue {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::tracking::TrackIssue::Unavailable => 0,
+                crate::domain::tracking::TrackIssue::Credentials => 1,
+                crate::domain::tracking::TrackIssue::Busy => 2,
+                crate::domain::tracking::TrackIssue::Rejected => 3,
+                crate::domain::tracking::TrackIssue::InvalidResponse => 4,
+                crate::domain::tracking::TrackIssue::Storage => 5,
+                crate::domain::tracking::TrackIssue::Stale => 6,
+                crate::domain::tracking::TrackIssue::Conflict => 7,
+                crate::domain::tracking::TrackIssue::Pending => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::tracking::Tracker {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::tracking::Tracker::AniList => 0,
+                crate::domain::tracking::Tracker::MyAnimeList => 1,
+                crate::domain::tracking::Tracker::Kitsu => 2,
+                crate::domain::tracking::Tracker::MangaUpdates => 3,
+                crate::domain::tracking::Tracker::MyNovelList => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackerInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::domain::tracking::Tracker>::sse_encode(self.tracker, serializer);
+        <bool>::sse_encode(self.connected, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.host, serializer);
+        <i32>::sse_encode(self.count, serializer);
+        <Option<crate::domain::tracking::TrackingLink>>::sse_encode(self.link, serializer);
+        <Option<crate::domain::tracking::TrackIssue>>::sse_encode(self.issue, serializer);
+        <bool>::sse_encode(self.unreadable, serializer);
+        <String>::sse_encode(self.revision, serializer);
+        <Option<String>>::sse_encode(self.registration, serializer);
+        <Option<String>>::sse_encode(self.redirect, serializer);
+        <bool>::sse_encode(self.scores, serializer);
+        <bool>::sse_encode(self.rereading, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackerTitle {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <i32>::sse_encode(self.chapters, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackingAction {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::tracking::TrackingAction::Disconnect => 0,
+                crate::domain::tracking::TrackingAction::Link => 1,
+                crate::domain::tracking::TrackingAction::Unlink => 2,
+                crate::domain::tracking::TrackingAction::Automatic => 3,
+                crate::domain::tracking::TrackingAction::Refresh => 4,
+                crate::domain::tracking::TrackingAction::Send => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackingAuthorization {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.url, serializer);
+        <Option<String>>::sse_encode(self.attempt_id, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackingChange {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::domain::tracking::Tracker>::sse_encode(self.tracker, serializer);
+        <String>::sse_encode(self.revision, serializer);
+        <crate::domain::tracking::TrackingAction>::sse_encode(self.action, serializer);
+        <Option<u32>>::sse_encode(self.book_id, serializer);
+        <Option<crate::domain::tracking::TrackerTitle>>::sse_encode(self.title, serializer);
+        <Option<bool>>::sse_encode(self.enabled, serializer);
+        <Option<crate::domain::tracking::Reading>>::sse_encode(self.reading, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackingLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::domain::tracking::TrackerTitle>::sse_encode(self.title, serializer);
+        <Option<crate::domain::tracking::Reading>>::sse_encode(self.last, serializer);
+        <bool>::sse_encode(self.automatic, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackingMethod {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::tracking::TrackingMethod::Token => 0,
+                crate::domain::tracking::TrackingMethod::KitsuPassword => 1,
+                crate::domain::tracking::TrackingMethod::AniListCode => 2,
+                crate::domain::tracking::TrackingMethod::Refresh => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::tracking::TrackingSignIn {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::domain::tracking::Tracker>::sse_encode(self.tracker, serializer);
+        <crate::domain::tracking::TrackingMethod>::sse_encode(self.method, serializer);
+        <String>::sse_encode(self.secret, serializer);
+        <String>::sse_encode(self.client_id, serializer);
+        <String>::sse_encode(self.username, serializer);
+        <String>::sse_encode(self.code, serializer);
+        <Option<String>>::sse_encode(self.origin, serializer);
+        <Option<String>>::sse_encode(self.replace_revision, serializer);
     }
 }
 

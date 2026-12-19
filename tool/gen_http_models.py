@@ -40,6 +40,8 @@ SOURCES = [
     GENERATED / "domain" / "source_comparison.dart",
     GENERATED / "domain" / "speech_service.dart",
     GENERATED / "domain" / "speech_profiles.dart",
+    GENERATED / "domain" / "sync_config.dart",
+    GENERATED / "domain" / "tracking.dart",
     GENERATED / "domain" / "reviews.dart",
     GENERATED / "domain" / "shelf_query.dart",
     GENERATED / "data" / "restore.dart",
@@ -93,13 +95,36 @@ def dart_type(type_name: str) -> str:
     return type_name
 
 
+def escaped(values) -> bool:
+    # FRB suffixes Dart keywords such as "library" with an underscore.
+    # Serde's camelCase encoding uses the original Rust variant name.
+    return any(value.endswith("_") for value in values)
+
+
+def emit_enum(name: str, values) -> str:
+    if not escaped(values):
+        return f"enum {name} {{ {', '.join(values)} }}"
+    variants = ", ".join(f"{value}('{value.removesuffix('_')}')" for value in values)
+    return (
+        f"enum {name} {{ {variants};\n"
+        f"  const {name}(this.wireName);\n"
+        "  final String wireName;\n"
+        f"  static {name} fromWire(String value) =>\n"
+        "      values.firstWhere((e) => e.wireName == value);\n}"
+    )
+
+
+def enum_reader(name: str, enums) -> str:
+    return f"{name}.fromWire" if escaped(enums[name]) else f"{name}.values.byName"
+
+
 def from_json_expr(type_name: str, access: str, indent: str, enums) -> str:
     optional = type_name.endswith("?")
     base = type_name[:-1] if optional else type_name
     if base == "PlatformInt64":
         base = "int"
     if base in enums:
-        expr = f"{base}.values.byName({access} as String)"
+        expr = f"{enum_reader(base, enums)}({access} as String)"
         return f"{access} == null ? null : {expr}" if optional else expr
     if base in SCALARS:
         if base == "int":
@@ -120,7 +145,9 @@ def from_json_expr(type_name: str, access: str, indent: str, enums) -> str:
         return expr if not optional else f"{access} == null ? null : {expr}"
     if base.startswith("List<"):
         inner = base[5:-1]
-        if inner in ("int", "String", "double"):
+        if inner in enums:
+            expr = f"[for (final e in {access} as List) {enum_reader(inner, enums)}(e as String)]"
+        elif inner in ("int", "String", "double"):
             if inner == "int":
                 expr = f"[for (final e in {access} as List) (e as num).toInt()]"
             elif inner == "double":
@@ -145,7 +172,12 @@ def to_json_expr(type_name: str, field: str, enums) -> str:
     if base == "PlatformInt64":
         base = "int"
     if base in enums:
-        return f"{field}?.name" if optional else f"{field}.name"
+        key = "wireName" if escaped(enums[base]) else "name"
+        return f"{field}?.{key}" if optional else f"{field}.{key}"
+    if base.startswith("List<") and base[5:-1] in enums:
+        access = "?." if optional else "."
+        key = "wireName" if escaped(enums[base[5:-1]]) else "name"
+        return f"{field}{access}map((e) => e.{key}).toList()"
     if base in SCALARS:
         return field
     if optional:
@@ -213,7 +245,7 @@ def main() -> int:
             if name in enums and enums[name] != variants:
                 raise ValueError(f"Conflicting variants for {name}")
             enums[name] = variants
-    declarations = [f"enum {name} {{ {', '.join(values)} }}" for name, values in enums.items()]
+    declarations = [emit_enum(name, values) for name, values in enums.items()]
     seen = set()
     for source in SOURCES:
         for name, body in parse_classes(source):

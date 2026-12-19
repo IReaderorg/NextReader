@@ -1,0 +1,258 @@
+//! Device-local account use cases. Remote reads and explicitly approved writes
+//! use fresh snapshots. All public failures are stable tracking issue codes.
+mod authorization;
+mod http;
+mod provider;
+mod snapshot;
+mod storage;
+
+#[cfg(test)]
+mod tests;
+
+use crate::domain::tracking::{
+    TrackIssue, Tracker, TrackerInfo, TrackerTitle, TrackingAction, TrackingAuthorization,
+    TrackingChange, TrackingSignIn,
+};
+use TrackIssue::{Busy, Conflict, Rejected, Stale, Storage};
+use provider::Client;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use storage::Operation;
+
+type Result<T, E = TrackIssue> = std::result::Result<T, E>;
+
+/// Desktop and mobile clients can import the previous OS vault one provider
+/// at a time. Only true permits compare-and-delete of the original value.
+pub fn import(db: &str, tracker: Tracker, legacy: String) -> Result<bool, String> {
+    storage::import(db, tracker, legacy).map_err(TrackIssue::public)
+}
+
+pub fn origin(address: &str) -> Result<String, String> {
+    http::origin(address).map_err(TrackIssue::public)
+}
+
+pub fn accounts(db: &str, book_id: Option<u32>) -> Result<Vec<TrackerInfo>, String> {
+    if book_id == Some(0) {
+        return Err(Rejected.public());
+    }
+    storage::scan(db, |tracker, row| {
+        let unreadable = row.snapshot.is_err();
+        let state = row.snapshot.ok().flatten();
+        let (registration, redirect) = authorization::registration(tracker);
+        let host = state
+            .as_ref()
+            .and_then(|s| s.origin.as_deref())
+            .and_then(|s| s.strip_prefix("https://"))
+            .or_else(|| provider::host(tracker));
+        let issue = if unreadable {
+            Some(Storage)
+        } else {
+            automatic_issue(&row.revision)
+        };
+        Some(TrackerInfo {
+            tracker,
+            connected: state.is_some(),
+            unreadable,
+            issue,
+            revision: row.revision,
+            host: host.map(str::to_owned),
+            registration,
+            redirect,
+            scores: tracker.scores(),
+            rereading: tracker.rereading(),
+            name: state.as_ref().map(|s| s.name.clone()).unwrap_or_default(),
+            count: state.as_ref().map_or(0, |s| s.count()),
+            link: book_id.and_then(|id| state.as_ref()?.link(id)),
+        })
+    })
+    .map_err(TrackIssue::public)
+}
+
+pub fn connect(db: &str, input: TrackingSignIn) -> Result<(), String> {
+    authorization::connect(db, input).map_err(TrackIssue::public)
+}
+
+pub fn authorize(
+    db: &str,
+    tracker: Tracker,
+    client_id: &str,
+    reply: &str,
+) -> Result<TrackingAuthorization, String> {
+    authorization::authorize(db, tracker, client_id, reply).map_err(TrackIssue::public)
+}
+
+pub fn finish(db: &str, attempt_id: &str) -> Result<(), String> {
+    authorization::finish(db, attempt_id).map_err(TrackIssue::public)
+}
+
+pub fn cancel(db: &str, attempt_id: &str) -> Result<(), String> {
+    authorization::cancel(db, attempt_id).map_err(TrackIssue::public)
+}
+
+pub fn search(
+    db: &str,
+    tracker: Tracker,
+    revision: &str,
+    query: &str,
+) -> Result<Vec<TrackerTitle>, String> {
+    let search = || {
+        let text = query.trim();
+        if text.is_empty() || text.encode_utf16().count() > 200 {
+            return Err(Rejected);
+        }
+        let (operation, row) = Operation::begin(db, tracker, Some(revision))?;
+        let state = row.snapshot?.ok_or(Stale)?;
+        let titles = Client::for_account(&state)?.search(text)?;
+        operation.current()?;
+        Ok(titles)
+    };
+    search().map_err(TrackIssue::public)
+}
+
+pub fn change(db: &str, change: TrackingChange) -> Result<(), String> {
+    apply(db, change).map_err(TrackIssue::public)
+}
+
+fn apply(db: &str, change: TrackingChange) -> Result<()> {
+    use TrackingAction::{Automatic, Disconnect, Link, Refresh, Send, Unlink};
+    change.validate()?;
+    let (operation, row) = Operation::begin(db, change.tracker, Some(&change.revision))?;
+    if change.action == Disconnect {
+        if row.revision.is_empty() {
+            return Err(Stale);
+        }
+        return operation.save(None);
+    }
+    let book = change.book_id.ok_or(Rejected)?;
+    let mut state = row.snapshot?.ok_or(Stale)?;
+    match change.action {
+        Disconnect => return Err(Rejected),
+        Link => {
+            if state.link(book).is_some() {
+                return Err(Conflict);
+            }
+            let mut title = change.title.ok_or(Rejected)?;
+            title.title = provider::clean_label(&title.title).map_err(|_| Rejected)?;
+            if !(0..=1_000_000).contains(&title.chapters) {
+                return Err(Rejected);
+            }
+            let entry = Client::for_account(&state)?.lookup(&title.id)?;
+            state.add(book, title, entry.map(|e| e.reading))?;
+        }
+        Unlink => state.remove(book)?,
+        Automatic => {
+            let link = state.binding(book)?;
+            let enabled = change.enabled.ok_or(Rejected)?;
+            if enabled && link.reading.is_none() {
+                return Err(Rejected);
+            }
+            link.automatic = enabled;
+        }
+        Refresh | Send => {
+            let link = state.link(book).ok_or(Stale)?;
+            let client = Client::for_account(&state)?;
+            let remote = client.lookup(&link.title.id)?;
+            let previous = remote.as_ref().map(|r| r.reading);
+            if let Some(mut reading) = change.reading {
+                if previous != link.last {
+                    return Err(Conflict);
+                }
+                operation.current()?;
+                client.push(&link.title.id, reading, remote.as_ref())?;
+                reading.score = reading.score.or(previous.and_then(|v| v.score));
+                state.binding(book)?.reading = Some(reading);
+            } else {
+                let binding = state.binding(book)?;
+                binding.reading = previous;
+                binding.automatic &= previous.is_some();
+            }
+        }
+    }
+    operation.save(Some(&state))
+}
+
+// The current account revision is random per commit. Successful changes,
+// including disconnect, automatically make earlier transient errors irrelevant.
+static ISSUES: Mutex<VecDeque<(String, TrackIssue)>> = Mutex::new(VecDeque::new());
+
+fn automatic_issue(revision: &str) -> Option<TrackIssue> {
+    ISSUES
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(key, _)| key == revision)
+        .map(|(_, value)| *value)
+}
+
+fn remember(revision: &str, issue: TrackIssue) {
+    if let Ok(mut issues) = ISSUES.lock() {
+        issues.retain(|(key, _)| key != revision);
+        if issues.len() >= 64 {
+            issues.pop_front();
+        }
+        issues.push_back((revision.into(), issue));
+    }
+}
+
+fn advance(db: &str, tracker: Tracker, revision: &str, book: u32, chapter: i32) -> Result<()> {
+    let (operation, row) = Operation::begin(db, tracker, Some(revision))?;
+    let mut state = row.snapshot?.ok_or(Stale)?;
+    let Some(link) = state.link(book).filter(|link| link.should_check(chapter)) else {
+        return Ok(());
+    };
+    let client = Client::for_account(&state)?;
+    let Some(remote) = client.lookup(&link.title.id)? else {
+        return Ok(());
+    };
+    let Some(mut reading) = remote.reading.advance(chapter) else {
+        return Ok(());
+    };
+    operation.current()?;
+    client.push(&link.title.id, reading, Some(&remote))?;
+    reading.score = remote.reading.score.or(link.last.and_then(|r| r.score));
+    state.binding(book)?.reading = Some(reading);
+    operation.save(Some(&state))
+}
+
+/// A missed update never blocks reading or becomes a later unsolicited push.
+/// At most one operation per provider is allowed across processes.
+pub fn record(
+    db: &str,
+    book_id: u32,
+    chapter: i32,
+    total: i32,
+    incognito: bool,
+) -> Result<(), String> {
+    if incognito || book_id == 0 || !(1..=1_000_000).contains(&chapter) || chapter > total {
+        return Ok(());
+    }
+    let Ok(mut candidates) = storage::scan(db, |tracker, row| {
+        row.snapshot
+            .ok()??
+            .link(book_id)?
+            .should_check(chapter)
+            .then_some((tracker, row.revision))
+    }) else {
+        return Ok(());
+    };
+    let run = |tracker: Tracker, revision: &str| {
+        if let Err(issue) = advance(db, tracker, revision, book_id, chapter) {
+            remember(revision, issue);
+        }
+    };
+    if let Some((first, key)) = candidates.pop() {
+        std::thread::scope(|scope| {
+            for (tracker, revision) in &candidates {
+                if std::thread::Builder::new()
+                    .name("tracker-progress".into())
+                    .spawn_scoped(scope, || run(*tracker, revision))
+                    .is_err()
+                {
+                    remember(revision, Busy)
+                }
+            }
+            run(first, &key)
+        });
+    }
+    Ok(())
+}

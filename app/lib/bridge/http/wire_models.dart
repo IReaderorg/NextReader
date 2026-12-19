@@ -47,7 +47,17 @@ enum CloudEntity { librarySnapshot, book }
 
 enum CloudFailure { network, rejected }
 
-enum CloudOperation { queue, library_, keptLocal, keptRemote }
+enum CloudOperation {
+  queue('queue'),
+  library_('library'),
+  keptLocal('keptLocal'),
+  keptRemote('keptRemote');
+
+  const CloudOperation(this.wireName);
+  final String wireName;
+  static CloudOperation fromWire(String value) =>
+      values.firstWhere((e) => e.wireName == value);
+}
 
 enum CloudStrategy { keepLocal, keepRemote, mergeLatest }
 
@@ -71,6 +81,42 @@ enum TranslationIssue {
 enum TranslationTaskStatus { queued, running, completed, failed, cancelled }
 
 enum SpeechProvider { coqui, gradio, piper, openai }
+
+enum SyncProject {
+  single('single'),
+  auth('auth'),
+  reading('reading'),
+  library_('library'),
+  bookReviews('bookReviews'),
+  chapterReviews('chapterReviews'),
+  badges('badges'),
+  analytics('analytics');
+
+  const SyncProject(this.wireName);
+  final String wireName;
+  static SyncProject fromWire(String value) =>
+      values.firstWhere((e) => e.wireName == value);
+}
+
+enum ReadingStatus { reading, complete, hold, dropped, planned, repeating }
+
+enum TrackIssue {
+  unavailable,
+  credentials,
+  busy,
+  rejected,
+  invalidResponse,
+  storage,
+  stale,
+  conflict,
+  pending,
+}
+
+enum Tracker { aniList, myAnimeList, kitsu, mangaUpdates, myNovelList }
+
+enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
+
+enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
 enum ShelfFilter {
   unread,
@@ -1390,14 +1436,14 @@ class CloudReport {
   });
 
   factory CloudReport.fromJson(Map<String, dynamic> json) => CloudReport(
-    operation: CloudOperation.values.byName(json['operation'] as String),
+    operation: CloudOperation.fromWire(json['operation'] as String),
     pushed: (json['pushed'] as num).toInt(),
     pulled: (json['pulled'] as num).toInt(),
     failed: (json['failed'] as num).toInt(),
   );
 
   Map<String, dynamic> toJson() => {
-    'operation': operation.name,
+    'operation': operation.wireName,
     'pushed': pushed,
     'pulled': pulled,
     'failed': failed,
@@ -2207,6 +2253,443 @@ class SpeechProfiles {
     'items': [for (final e in items) e.toJson()],
     'activeId': activeId,
     'revision': revision,
+  };
+}
+
+class SyncConfigView {
+  final int revision;
+  final String singleUrl;
+  final bool hasSingleKey;
+  final bool configured;
+  final bool hasOverrides;
+  final bool requiresReview;
+  final String? authUrl;
+  final String? readingUrl;
+  final String? libraryUrl;
+  final bool autoBackupEnabled;
+  final int backupIntervalHours;
+  final int maxLocalBackups;
+  final bool includeCovers;
+  final bool wifiSyncEnabled;
+  final int wifiSyncPort;
+
+  const SyncConfigView({
+    required this.revision,
+    required this.singleUrl,
+    required this.hasSingleKey,
+    required this.configured,
+    required this.hasOverrides,
+    required this.requiresReview,
+    this.authUrl,
+    this.readingUrl,
+    this.libraryUrl,
+    required this.autoBackupEnabled,
+    required this.backupIntervalHours,
+    required this.maxLocalBackups,
+    required this.includeCovers,
+    required this.wifiSyncEnabled,
+    required this.wifiSyncPort,
+  });
+
+  factory SyncConfigView.fromJson(Map<String, dynamic> json) => SyncConfigView(
+    revision: (json['revision'] as num).toInt(),
+    singleUrl: json['singleUrl'] as String,
+    hasSingleKey: json['hasSingleKey'] as bool,
+    configured: json['configured'] as bool,
+    hasOverrides: json['hasOverrides'] as bool,
+    requiresReview: json['requiresReview'] as bool,
+    authUrl: json['authUrl'] as String?,
+    readingUrl: json['readingUrl'] as String?,
+    libraryUrl: json['libraryUrl'] as String?,
+    autoBackupEnabled: json['autoBackupEnabled'] as bool,
+    backupIntervalHours: (json['backupIntervalHours'] as num).toInt(),
+    maxLocalBackups: (json['maxLocalBackups'] as num).toInt(),
+    includeCovers: json['includeCovers'] as bool,
+    wifiSyncEnabled: json['wifiSyncEnabled'] as bool,
+    wifiSyncPort: (json['wifiSyncPort'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'singleUrl': singleUrl,
+    'hasSingleKey': hasSingleKey,
+    'configured': configured,
+    'hasOverrides': hasOverrides,
+    'requiresReview': requiresReview,
+    'authUrl': authUrl,
+    'readingUrl': readingUrl,
+    'libraryUrl': libraryUrl,
+    'autoBackupEnabled': autoBackupEnabled,
+    'backupIntervalHours': backupIntervalHours,
+    'maxLocalBackups': maxLocalBackups,
+    'includeCovers': includeCovers,
+    'wifiSyncEnabled': wifiSyncEnabled,
+    'wifiSyncPort': wifiSyncPort,
+  };
+}
+
+class SyncConnections {
+  final int revision;
+  final List<SyncProjectInput> projects;
+  final List<SyncProject> sessionProjects;
+  final String pluginRepoUrl;
+  final String communityProxyUrl;
+
+  const SyncConnections({
+    required this.revision,
+    required this.projects,
+    required this.sessionProjects,
+    required this.pluginRepoUrl,
+    required this.communityProxyUrl,
+  });
+
+  factory SyncConnections.fromJson(Map<String, dynamic> json) =>
+      SyncConnections(
+        revision: (json['revision'] as num).toInt(),
+        projects: [
+          for (final e in json['projects'] as List)
+            SyncProjectInput.fromJson(e as Map<String, dynamic>),
+        ],
+        sessionProjects: [
+          for (final e in json['sessionProjects'] as List)
+            SyncProject.fromWire(e as String),
+        ],
+        pluginRepoUrl: json['pluginRepoUrl'] as String,
+        communityProxyUrl: json['communityProxyUrl'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'projects': [for (final e in projects) e.toJson()],
+    'sessionProjects': sessionProjects.map((e) => e.wireName).toList(),
+    'pluginRepoUrl': pluginRepoUrl,
+    'communityProxyUrl': communityProxyUrl,
+  };
+}
+
+class SyncDefaults {
+  final List<SyncProjectInput> projects;
+  final String? communityProxyUrl;
+  final String? pluginRepoUrl;
+
+  const SyncDefaults({
+    required this.projects,
+    this.communityProxyUrl,
+    this.pluginRepoUrl,
+  });
+
+  factory SyncDefaults.fromJson(Map<String, dynamic> json) => SyncDefaults(
+    projects: [
+      for (final e in json['projects'] as List)
+        SyncProjectInput.fromJson(e as Map<String, dynamic>),
+    ],
+    communityProxyUrl: json['communityProxyUrl'] as String?,
+    pluginRepoUrl: json['pluginRepoUrl'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'projects': [for (final e in projects) e.toJson()],
+    'communityProxyUrl': communityProxyUrl,
+    'pluginRepoUrl': pluginRepoUrl,
+  };
+}
+
+class SyncProjectInput {
+  final SyncProject project;
+  final String url;
+  final String anonKey;
+
+  const SyncProjectInput({
+    required this.project,
+    required this.url,
+    required this.anonKey,
+  });
+
+  factory SyncProjectInput.fromJson(Map<String, dynamic> json) =>
+      SyncProjectInput(
+        project: SyncProject.fromWire(json['project'] as String),
+        url: json['url'] as String,
+        anonKey: json['anonKey'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'project': project.wireName,
+    'url': url,
+    'anonKey': anonKey,
+  };
+}
+
+class SyncSettingsPatch {
+  final bool? autoBackupEnabled;
+  final int? backupIntervalHours;
+  final int? maxLocalBackups;
+  final bool? includeCovers;
+  final bool? wifiSyncEnabled;
+  final int? wifiSyncPort;
+
+  const SyncSettingsPatch({
+    this.autoBackupEnabled,
+    this.backupIntervalHours,
+    this.maxLocalBackups,
+    this.includeCovers,
+    this.wifiSyncEnabled,
+    this.wifiSyncPort,
+  });
+
+  factory SyncSettingsPatch.fromJson(Map<String, dynamic> json) =>
+      SyncSettingsPatch(
+        autoBackupEnabled: json['autoBackupEnabled'] as bool?,
+        backupIntervalHours: (json['backupIntervalHours'] as num?)?.toInt(),
+        maxLocalBackups: (json['maxLocalBackups'] as num?)?.toInt(),
+        includeCovers: json['includeCovers'] as bool?,
+        wifiSyncEnabled: json['wifiSyncEnabled'] as bool?,
+        wifiSyncPort: (json['wifiSyncPort'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'autoBackupEnabled': autoBackupEnabled,
+    'backupIntervalHours': backupIntervalHours,
+    'maxLocalBackups': maxLocalBackups,
+    'includeCovers': includeCovers,
+    'wifiSyncEnabled': wifiSyncEnabled,
+    'wifiSyncPort': wifiSyncPort,
+  };
+}
+
+class Reading {
+  final int chapter;
+  final ReadingStatus status;
+  final int? score;
+
+  const Reading({required this.chapter, required this.status, this.score});
+
+  factory Reading.fromJson(Map<String, dynamic> json) => Reading(
+    chapter: (json['chapter'] as num).toInt(),
+    status: ReadingStatus.values.byName(json['status'] as String),
+    score: (json['score'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'chapter': chapter,
+    'status': status.name,
+    'score': score,
+  };
+}
+
+class TrackerInfo {
+  final Tracker tracker;
+  final bool connected;
+  final String name;
+  final String? host;
+  final int count;
+  final TrackingLink? link;
+  final TrackIssue? issue;
+  final bool unreadable;
+  final String revision;
+  final String? registration;
+  final String? redirect;
+  final bool scores;
+  final bool rereading;
+
+  const TrackerInfo({
+    required this.tracker,
+    required this.connected,
+    required this.name,
+    this.host,
+    required this.count,
+    this.link,
+    this.issue,
+    required this.unreadable,
+    required this.revision,
+    this.registration,
+    this.redirect,
+    required this.scores,
+    required this.rereading,
+  });
+
+  factory TrackerInfo.fromJson(Map<String, dynamic> json) => TrackerInfo(
+    tracker: Tracker.values.byName(json['tracker'] as String),
+    connected: json['connected'] as bool,
+    name: json['name'] as String,
+    host: json['host'] as String?,
+    count: (json['count'] as num).toInt(),
+    link: json['link'] == null
+        ? null
+        : TrackingLink.fromJson(json['link'] as Map<String, dynamic>),
+    issue: json['issue'] == null
+        ? null
+        : TrackIssue.values.byName(json['issue'] as String),
+    unreadable: json['unreadable'] as bool,
+    revision: json['revision'] as String,
+    registration: json['registration'] as String?,
+    redirect: json['redirect'] as String?,
+    scores: json['scores'] as bool,
+    rereading: json['rereading'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'tracker': tracker.name,
+    'connected': connected,
+    'name': name,
+    'host': host,
+    'count': count,
+    'link': link?.toJson(),
+    'issue': issue?.name,
+    'unreadable': unreadable,
+    'revision': revision,
+    'registration': registration,
+    'redirect': redirect,
+    'scores': scores,
+    'rereading': rereading,
+  };
+}
+
+class TrackerTitle {
+  final String id;
+  final String title;
+  final int chapters;
+
+  const TrackerTitle({
+    required this.id,
+    required this.title,
+    required this.chapters,
+  });
+
+  factory TrackerTitle.fromJson(Map<String, dynamic> json) => TrackerTitle(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    chapters: (json['chapters'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'chapters': chapters,
+  };
+}
+
+class TrackingAuthorization {
+  final String url;
+  final String? attemptId;
+
+  const TrackingAuthorization({required this.url, this.attemptId});
+
+  factory TrackingAuthorization.fromJson(Map<String, dynamic> json) =>
+      TrackingAuthorization(
+        url: json['url'] as String,
+        attemptId: json['attemptId'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {'url': url, 'attemptId': attemptId};
+}
+
+class TrackingChange {
+  final Tracker tracker;
+  final String revision;
+  final TrackingAction action;
+  final int? bookId;
+  final TrackerTitle? title;
+  final bool? enabled;
+  final Reading? reading;
+
+  const TrackingChange({
+    required this.tracker,
+    required this.revision,
+    required this.action,
+    this.bookId,
+    this.title,
+    this.enabled,
+    this.reading,
+  });
+
+  factory TrackingChange.fromJson(Map<String, dynamic> json) => TrackingChange(
+    tracker: Tracker.values.byName(json['tracker'] as String),
+    revision: json['revision'] as String,
+    action: TrackingAction.values.byName(json['action'] as String),
+    bookId: (json['bookId'] as num?)?.toInt(),
+    title: json['title'] == null
+        ? null
+        : TrackerTitle.fromJson(json['title'] as Map<String, dynamic>),
+    enabled: json['enabled'] as bool?,
+    reading: json['reading'] == null
+        ? null
+        : Reading.fromJson(json['reading'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'tracker': tracker.name,
+    'revision': revision,
+    'action': action.name,
+    'bookId': bookId,
+    'title': title?.toJson(),
+    'enabled': enabled,
+    'reading': reading?.toJson(),
+  };
+}
+
+class TrackingLink {
+  final TrackerTitle title;
+  final Reading? last;
+  final bool automatic;
+
+  const TrackingLink({required this.title, this.last, required this.automatic});
+
+  factory TrackingLink.fromJson(Map<String, dynamic> json) => TrackingLink(
+    title: TrackerTitle.fromJson(json['title'] as Map<String, dynamic>),
+    last: json['last'] == null
+        ? null
+        : Reading.fromJson(json['last'] as Map<String, dynamic>),
+    automatic: json['automatic'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title.toJson(),
+    'last': last?.toJson(),
+    'automatic': automatic,
+  };
+}
+
+class TrackingSignIn {
+  final Tracker tracker;
+  final TrackingMethod method;
+  final String secret;
+  final String clientId;
+  final String username;
+  final String code;
+  final String? origin;
+  final String? replaceRevision;
+
+  const TrackingSignIn({
+    required this.tracker,
+    required this.method,
+    required this.secret,
+    required this.clientId,
+    required this.username,
+    required this.code,
+    this.origin,
+    this.replaceRevision,
+  });
+
+  factory TrackingSignIn.fromJson(Map<String, dynamic> json) => TrackingSignIn(
+    tracker: Tracker.values.byName(json['tracker'] as String),
+    method: TrackingMethod.values.byName(json['method'] as String),
+    secret: json['secret'] as String,
+    clientId: json['clientId'] as String,
+    username: json['username'] as String,
+    code: json['code'] as String,
+    origin: json['origin'] as String?,
+    replaceRevision: json['replaceRevision'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'tracker': tracker.name,
+    'method': method.name,
+    'secret': secret,
+    'clientId': clientId,
+    'username': username,
+    'code': code,
+    'origin': origin,
+    'replaceRevision': replaceRevision,
   };
 }
 

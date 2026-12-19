@@ -1,14 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_fixture.dart';
+import 'sync_config_fixture.dart';
 
 const _connected = CloudSyncState(
   drive: CloudDrive(connected: true, hasAccessToken: true),
@@ -37,15 +36,7 @@ Future<void> _show(
   String language = 'en',
   double scale = 1,
 }) async {
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  final settings = SharedPreferencesSyncConfigStore(prefs);
-  await settings.save(
-    const SyncConfig(
-      supabaseUrl: 'https://reader.supabase.co',
-      supabaseAnonKey: 'example-key',
-    ),
-  );
+  final settings = SyncConfigFixture.connected();
   await tester.pumpWidget(
     MaterialApp(
       builder: (context, child) => MediaQuery(

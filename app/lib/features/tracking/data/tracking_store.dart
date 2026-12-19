@@ -1,127 +1,246 @@
-import 'dart:convert';
-
-import 'package:flutter/foundation.dart' show compute;
-
-import '../../../platform/domain/secure_vault.dart';
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' as wire;
+import '../../../platform/engine_vault.dart' show prepareTrackingAccess;
 import '../domain/tracking.dart';
-import 'decode.dart';
 
-/// The Windows implementation shares one encrypted map. Serialize all access
-/// and replace the account and its book bindings together under one key.
-final class TrackingStore implements TrackingRepository {
-  TrackingStore(this._vault);
-  final SecureVault _vault;
-  Future<void> _tail = Future.value();
-  static const _maxLength = 1024 * 1024;
-  static const _maxLinks = 2000;
+/// Rust owns account verification, provider protocols, links and progress.
+/// The device vault is prepared only for operations using the local library.
+final class EngineTrackingService implements TrackingService {
+  EngineTrackingService({
+    String? database,
+    this.onChanged,
+    this.prepare = prepareTrackingAccess,
+  }) : _location = EngineDatabase(database);
 
-  String _key(Tracker tracker) => 'nextreader.tracking.v1.${tracker.name}';
+  final EngineDatabase _location;
+  final Future<void> Function(String) prepare;
+  final void Function()? onChanged;
 
-  Future<T> _access<T>(Future<T> Function() run) {
-    final operation = _tail.then((_) async {
-      try {
-        return await run();
-      } catch (_) {
-        throw TrackIssue.storage;
+  TrackIssue _issue(Object error, TrackIssue fallback) {
+    final code = error is StateError ? error.message : error.toString();
+    const prefix = 'tracking.';
+    if (!code.startsWith(prefix)) return fallback;
+    return TrackIssue.values.asNameMap()[code.substring(prefix.length)] ??
+        fallback;
+  }
+
+  Future<T> _run<T>(
+    String operation,
+    Future<T> Function(String db) action, {
+    bool notify = false,
+    bool vault = true,
+  }) async {
+    try {
+      final db = await _location.path;
+      if (vault) {
+        try {
+          await prepare(db);
+        } catch (error, stack) {
+          Error.throwWithStackTrace(
+            TrackingFailure(
+              _issue(error, TrackIssue.storage),
+              operation,
+              error,
+            ),
+            stack,
+          );
+        }
       }
-    });
-    _tail = operation.then<void>((_) {}, onError: (Object _) {});
-    return operation;
-  }
-
-  @override
-  Future<TrackingState?> load(Tracker tracker) => _access(() async {
-    final data = await _vault.read(_key(tracker));
-    if (data == null) return null;
-    if (data.length > _maxLength) throw TrackIssue.storage;
-    if (data.length > 32768) return compute(_decode, (tracker, data));
-    return _decode((tracker, data));
-  });
-
-  @override
-  Future<void> save(Tracker tracker, TrackingState? state) => _access(() async {
-    if (state == null) return _vault.replace(_key(tracker), null);
-    if (state.links.length > _maxLinks) throw TrackIssue.storage;
-    final data = state.links.length > 100
-        ? await compute(_encode, (tracker, state))
-        : _encode((tracker, state));
-    if (data.length > _maxLength) throw TrackIssue.storage;
-    await _vault.replace(_key(tracker), data);
-  });
-
-  static String _encode((Tracker, TrackingState) args) {
-    final (tracker, state) = args;
-    final user = state.account;
-    return jsonEncode({
-      'provider': tracker.name,
-      'token': user.token,
-      'id': user.id,
-      'name': user.name,
-      'origin': ?user.origin?.toString(),
-      'books': [
-        for (final entry in state.links.entries)
-          {
-            'book': entry.key,
-            'id': entry.value.title.id,
-            'title': entry.value.title.title,
-            'total': entry.value.title.chapters,
-            'auto': entry.value.automatic,
-            if (entry.value.last case final last?)
-              'reading': {
-                'chapter': last.chapter,
-                'status': last.status.name,
-                'score': ?last.score,
-              },
-          },
-      ],
-    });
-  }
-
-  static TrackingState _decode((Tracker, String) args) {
-    final (tracker, data) = args;
-    final map = object(jsonDecode(data));
-    final token = map['token'] as String;
-    final raw = map['books'] as List<Object?>;
-    if (map['provider'] != tracker.name ||
-        !validToken(token) ||
-        raw.length > _maxLinks ||
-        (map['origin'] != null) != (tracker == Tracker.myNovelList)) {
-      throw TrackIssue.storage;
+      final result = await action(db);
+      if (notify) onChanged?.call();
+      return result;
+    } on TrackingFailure {
+      rethrow;
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        TrackingFailure(
+          _issue(error, TrackIssue.unavailable),
+          operation,
+          error,
+        ),
+        stack,
+      );
     }
-    final account = Account(
-      token: token,
-      id: identifier(map['id']),
-      name: label(map['name']),
-      origin: map['origin'] == null
+  }
+
+  wire.Tracker _tracker(Tracker tracker) =>
+      wire.Tracker.values.byName(tracker.name);
+
+  TrackerTitle _title(wire.TrackerTitle title) =>
+      TrackerTitle(title.id, title.title, chapters: title.chapters);
+
+  TrackingLink _link(wire.TrackingLink link) {
+    final last = link.last;
+    return TrackingLink(
+      _title(link.title),
+      last == null
           ? null
-          : trustedServer(map['origin'] as String),
+          : Reading(
+              chapter: last.chapter,
+              status: ReadingStatus.values.byName(last.status.name),
+              score: last.score,
+            ),
+      automatic: link.automatic,
     );
-    final links = <int, TrackingLink>{};
-    for (final item in raw) {
-      final row = object(item);
-      final book = row['book'] as int;
-      if (links.containsKey(book)) throw TrackIssue.storage;
-      final title = TrackerTitle(
-        identifier(row['id']),
-        label(row['title']),
-        chapters: count(row['total']),
-      );
-      final rec = row['reading'];
-      Reading? last;
-      if (rec != null) {
-        final state = object(rec);
-        last = Reading(
-          chapter: count(state['chapter']),
-          status: ReadingStatus.values.byName(state['status'] as String),
-          score: score(state['score']),
+  }
+
+  @override
+  Future<List<TrackerInfo>> accounts({int? bookId}) =>
+      _run('accounts', (db) async {
+        final rows = await api.trackingAccounts(db: db, bookId: bookId);
+        return List.unmodifiable(
+          rows.map(
+            (row) => TrackerInfo(
+              tracker: Tracker.values.byName(row.tracker.name),
+              connected: row.connected,
+              name: row.name,
+              host: row.host,
+              count: row.count,
+              link: row.link == null ? null : _link(row.link!),
+              issue: row.issue == null
+                  ? null
+                  : TrackIssue.values.asNameMap()[row.issue!.name] ??
+                        TrackIssue.unavailable,
+              unreadable: row.unreadable,
+              revision: row.revision,
+              registration: row.registration,
+              redirect: row.redirect,
+              scores: row.scores,
+              rereading: row.rereading,
+            ),
+          ),
         );
-      }
-      links[book] = TrackingLink(
-        title,
-        last,
-        automatic: row['auto'] == true && last != null,
-      );
-    }
-    return TrackingState(account, links);
+      });
+
+  @override
+  Future<String> origin(String address) =>
+      _run('origin', (_) => api.trackingOrigin(address: address), vault: false);
+
+  @override
+  Future<void> connect(
+    Tracker tracker,
+    TrackingMethod method, {
+    required String secret,
+    String clientId = '',
+    String username = '',
+    String code = '',
+    String? origin,
+    String? replaceRevision,
+  }) => _run(
+    'connect',
+    (db) => api.trackingConnect(
+      db: db,
+      input: wire.TrackingSignIn(
+        tracker: _tracker(tracker),
+        method: wire.TrackingMethod.values.byName(method.name),
+        secret: secret,
+        clientId: clientId,
+        username: username,
+        code: code,
+        origin: origin,
+        replaceRevision: replaceRevision,
+      ),
+    ),
+    notify: true,
+  );
+
+  @override
+  Future<TrackingAuthorization> authorize(
+    Tracker tracker, {
+    required String clientId,
+    required String reply,
+  }) => _run('authorize', (db) async {
+    final response = await api.trackingAuthorize(
+      db: db,
+      tracker: _tracker(tracker),
+      clientId: clientId,
+      reply: reply,
+    );
+    return TrackingAuthorization(response.url, response.attemptId);
+  });
+
+  @override
+  Future<void> finish(String attemptId) => _run(
+    'finish',
+    (db) => api.trackingFinish(db: db, attemptId: attemptId),
+    notify: true,
+    vault: false,
+  );
+
+  @override
+  Future<void> cancel(String attemptId) => _run(
+    'cancel',
+    (db) => api.trackingCancel(db: db, attemptId: attemptId),
+    vault: false,
+  );
+
+  @override
+  Future<List<TrackerTitle>> search(TrackerInfo account, String query) =>
+      _run('search', (db) async {
+        final found = await api.trackingSearch(
+          db: db,
+          tracker: _tracker(account.tracker),
+          revision: account.revision,
+          query: query,
+        );
+        return List.unmodifiable(found.map(_title));
+      });
+
+  @override
+  Future<void> change(
+    TrackerInfo account,
+    TrackingAction action, {
+    int? bookId,
+    TrackerTitle? title,
+    bool? enabled,
+    Reading? reading,
+  }) => _run(
+    action.name,
+    (db) => api.trackingChange(
+      db: db,
+      change: wire.TrackingChange(
+        tracker: _tracker(account.tracker),
+        revision: account.revision,
+        action: wire.TrackingAction.values.byName(action.name),
+        bookId: bookId,
+        enabled: enabled,
+        title: title == null
+            ? null
+            : wire.TrackerTitle(
+                id: title.id,
+                title: title.title,
+                chapters: title.chapters,
+              ),
+        reading: reading == null
+            ? null
+            : wire.Reading(
+                chapter: reading.chapter,
+                status: wire.ReadingStatus.values.byName(reading.status.name),
+                score: reading.score,
+              ),
+      ),
+    ),
+    notify: true,
+  );
+
+  @override
+  Future<void> record({
+    required int bookId,
+    required int chapter,
+    required int total,
+    required bool incognito,
+  }) async {
+    if (incognito) return;
+    await _run(
+      'record',
+      (db) => api.trackingRecord(
+        db: db,
+        bookId: bookId,
+        chapter: chapter,
+        total: total,
+        incognito: incognito,
+      ),
+    );
   }
 }

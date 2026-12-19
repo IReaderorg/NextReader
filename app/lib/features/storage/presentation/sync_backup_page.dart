@@ -87,13 +87,18 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     super.dispose();
   }
 
+  void _editProject(SyncConfig config) {
+    _url.text = config.singleUrl;
+    _key.clear();
+    _obscureKey = true;
+  }
+
   Future<void> _load() async {
     if (_failed) setState(() => _failed = false);
     try {
       final config = await _store.load();
       if (!mounted) return;
-      _url.text = config.supabaseUrl;
-      _key.text = config.supabaseAnonKey;
+      _editProject(config);
       _port.text = config.wifiSyncPort.toString();
       setState(() => _config = config);
     } catch (_) {
@@ -101,29 +106,73 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     }
   }
 
+  Future<void> _failure(Object error, {bool port = false}) async {
+    final s = context.l10n;
+    final issue = error is SyncConfigFailure
+        ? error.issue
+        : SyncConfigIssue.storage;
+    if (issue == SyncConfigIssue.stale) {
+      if (await _confirm(context, s.cloudTitle, s.syncConfigStale, s.refresh) &&
+          mounted) {
+        await _load();
+      }
+      return;
+    }
+    notify(context, switch (issue) {
+      SyncConfigIssue.invalid when port => s.cloudPortRange,
+      SyncConfigIssue.invalid ||
+      SyncConfigIssue.unconfigured => s.cloudConfigError,
+      SyncConfigIssue.review => s.syncConfigReview,
+      _ => s.cloudStorage,
+    });
+  }
+
   Future<void> _save(
-    SyncConfig next, {
+    Future<SyncConfig> Function() operation, {
     bool updateProject = false,
-    bool receipt = false,
+    bool port = false,
   }) async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await _store.save(next);
+      final next = await operation();
       if (!mounted) return;
       if (updateProject) {
-        _url.text = next.effectiveAuth.url;
-        _key.text = next.effectiveAuth.anonKey;
-        _obscureKey = true;
+        _editProject(next);
+        AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
       }
-      AppServicesScope.maybeOf(context)?.invalidateSupabaseCaches();
+      if (port) _port.text = next.wifiSyncPort.toString();
       setState(() => _config = next);
-      if (receipt) notify(context, context.l10n.cloudSettingsSaved);
-    } catch (_) {
-      if (mounted) notify(context, context.l10n.cloudStorage);
+      if (updateProject || port) {
+        notify(context, context.l10n.cloudSettingsSaved);
+      }
+    } catch (error) {
+      if (mounted) await _failure(error, port: port);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _saveProject(SyncConfig config) async {
+    final s = context.l10n;
+    if (config.hasOverrides &&
+        !await _confirm(
+          context,
+          s.cloudSaveProject,
+          s.syncConfigReplace,
+          s.cloudSaveProject,
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    await _save(
+      () => _store.project(
+        config.revision,
+        _url.text,
+        anonKey: _key.text.isEmpty ? null : _key.text,
+      ),
+      updateProject: true,
+    );
   }
 
   Future<void> _import(SyncConfig config) async {
@@ -131,17 +180,40 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     final values = await _prompt(
       context,
       title: s.cloudImportConfig,
-      hint: s.cloudImportHint,
+      hint: config.configured || config.hasOverrides
+          ? s.syncConfigImportReplace
+          : s.cloudImportHint,
       action: s.importAction,
       fields: [_Field('supabase-import-input', s.cloudConfigInput, lines: 6)],
     );
     if (values == null || !mounted) return;
-    final imported = config.importIReaderConfig(values.first);
-    if (imported == null) {
-      notify(context, context.l10n.cloudConfigError);
+    await _save(
+      () => _store.importConfig(config.revision, values.first),
+      updateProject: true,
+    );
+  }
+
+  Future<void> _export(SyncConfig config) async {
+    final s = context.l10n;
+    if (!await _confirm(
+          context,
+          s.cloudExportConfig,
+          s.syncConfigCopy,
+          s.cloudExportConfig,
+        ) ||
+        !mounted ||
+        _saving) {
       return;
     }
-    await _save(imported, updateProject: true, receipt: true);
+    setState(() => _saving = true);
+    try {
+      final text = await _store.exportConfig(config.revision);
+      if (mounted) await copyText(context, text);
+    } catch (error) {
+      if (mounted) await _failure(error);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _clear(SyncConfig config) async {
@@ -155,28 +227,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         !mounted) {
       return;
     }
-    await _save(
-      config.copyWith(
-        supabaseUrl: '',
-        supabaseAnonKey: '',
-        authUrl: '',
-        authKey: '',
-        readingUrl: '',
-        readingKey: '',
-        libraryUrl: '',
-        libraryKey: '',
-        bookReviewsUrl: '',
-        bookReviewsKey: '',
-        chapterReviewsUrl: '',
-        chapterReviewsKey: '',
-        badgesUrl: '',
-        badgesKey: '',
-        analyticsUrl: '',
-        analyticsKey: '',
-      ),
-      updateProject: true,
-      receipt: true,
-    );
+    await _save(() => _store.clear(config.revision), updateProject: true);
   }
 
   Widget _network(SyncConfig config) {
@@ -189,7 +240,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         value: config.wifiSyncEnabled,
         onChanged: _saving
             ? null
-            : (value) => _save(config.copyWith(wifiSyncEnabled: value)),
+            : (value) => _save(
+                () => _store.update(config.revision, wifiSyncEnabled: value),
+              ),
       ),
       TextField(
         controller: _port,
@@ -204,11 +257,14 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
               ? null
               : () {
                   final value = int.tryParse(_port.text.trim());
-                  if (value == null || value < 1024 || value > 65535) {
+                  if (value == null || value < 0 || value > 0xffffffff) {
                     notify(context, s.cloudPortRange);
                     return;
                   }
-                  _save(config.copyWith(wifiSyncPort: value), receipt: true);
+                  _save(
+                    () => _store.update(config.revision, wifiSyncPort: value),
+                    port: true,
+                  );
                 },
           child: Text(s.cloudSavePort),
         ),
@@ -229,20 +285,34 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     final s = context.l10n;
     return _Section(s.supabaseConfiguration, [
       Text(
-        config.hasSupabase ? s.cloudConfigured : s.cloudProjectHint,
+        config.requiresReview
+            ? s.syncConfigReview
+            : config.hasOverrides && config.authUrl != null
+            ? s.syncConfigRouting(config.authUrl!)
+            : config.configured
+            ? s.cloudConfigured
+            : s.cloudProjectHint,
         style: Theme.of(context).textTheme.bodySmall,
       ),
       const SizedBox(height: Space.md),
       TextField(
+        key: const ValueKey('sync-project-url'),
+        enabled: !_saving,
         controller: _url,
         textDirection: TextDirection.ltr,
         keyboardType: TextInputType.url,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: InputDecoration(labelText: s.cloudProjectUrl),
+        decoration: InputDecoration(
+          labelText: config.hasOverrides
+              ? s.syncConfigSingleUrl
+              : s.cloudProjectUrl,
+        ),
       ),
       const SizedBox(height: Space.sm),
       TextField(
+        key: const ValueKey('sync-project-key'),
+        enabled: !_saving,
         controller: _key,
         textDirection: TextDirection.ltr,
         obscureText: _obscureKey,
@@ -250,6 +320,10 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         enableSuggestions: false,
         decoration: InputDecoration(
           labelText: s.cloudAnonKey,
+          helperText: config.hasSingleKey && !config.requiresReview
+              ? s.syncConfigKeepKey
+              : null,
+          helperMaxLines: 5,
           suffixIcon: IconButton(
             tooltip: _obscureKey ? s.cloudShowKey : s.cloudHideKey,
             icon: Icon(
@@ -264,22 +338,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       const SizedBox(height: Space.md),
       _Actions([
         FilledButton(
-          onPressed: _saving
-              ? null
-              : () {
-                  final url = _url.text.trim();
-                  final key = _key.text.trim();
-                  if (SyncConfig.validateSupabaseUrl(url) != null ||
-                      url.isEmpty != key.isEmpty) {
-                    notify(context, s.cloudConfigError);
-                    return;
-                  }
-                  _save(
-                    config.copyWith(supabaseUrl: url, supabaseAnonKey: key),
-                    updateProject: true,
-                    receipt: true,
-                  );
-                },
+          onPressed: _saving ? null : () => _saveProject(config),
           child: Text(s.cloudSaveProject),
         ),
         OutlinedButton.icon(
@@ -287,29 +346,17 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
           icon: const Icon(Icons.file_download_outlined),
           label: Text(s.cloudImportConfig),
         ),
-        if (config.hasSupabase || config.hasMultiProjectOverrides) ...[
+        if (config.configured)
           OutlinedButton.icon(
-            onPressed: _saving
-                ? null
-                : () async {
-                    if (await _confirm(
-                          context,
-                          s.cloudExportConfig,
-                          s.cloudCopyConfig,
-                          s.cloudExportConfig,
-                        ) &&
-                        mounted) {
-                      await copyText(context, config.exportIReaderJson());
-                    }
-                  },
+            onPressed: _saving ? null : () => _export(config),
             icon: const Icon(Icons.copy_rounded),
             label: Text(s.cloudExportConfig),
           ),
+        if (config.configured || config.hasOverrides || config.requiresReview)
           TextButton(
             onPressed: _saving ? null : () => _clear(config),
             child: Text(s.clear),
           ),
-        ],
       ]),
     ]);
   }
@@ -324,7 +371,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         value: config.autoBackupEnabled,
         onChanged: _saving
             ? null
-            : (value) => _save(config.copyWith(autoBackupEnabled: value)),
+            : (value) => _save(
+                () => _store.update(config.revision, autoBackupEnabled: value),
+              ),
       ),
       _Actions([
         for (final (hours, label) in [
@@ -337,7 +386,12 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
             selected: config.backupIntervalHours == hours,
             onSelected: _saving
                 ? null
-                : (_) => _save(config.copyWith(backupIntervalHours: hours)),
+                : (_) => _save(
+                    () => _store.update(
+                      config.revision,
+                      backupIntervalHours: hours,
+                    ),
+                  ),
           ),
       ]),
       SwitchListTile.adaptive(
@@ -346,7 +400,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         value: config.includeCovers,
         onChanged: _saving
             ? null
-            : (value) => _save(config.copyWith(includeCovers: value)),
+            : (value) => _save(
+                () => _store.update(config.revision, includeCovers: value),
+              ),
       ),
       if (widget.library case final library?)
         Align(

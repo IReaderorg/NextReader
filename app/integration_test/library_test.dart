@@ -27,6 +27,8 @@ import 'review_cases.dart';
 import 'shelf_query_cases.dart';
 import 'source_comparison_cases.dart';
 import 'speech_service_cases.dart';
+import 'sync_config_cases.dart';
+import 'tracking_service_cases.dart';
 import 'reading_rule_cases.dart';
 import 'reader_media_cases.dart';
 import 'download_queue_cases.dart';
@@ -51,6 +53,8 @@ void main() {
   shelfQueryTests();
   sourceComparisonTests();
   speechServiceTests();
+  syncConfigTests();
+  trackingServiceTests();
   readingRuleTests();
   readerMediaTests();
   downloadQueueTests();

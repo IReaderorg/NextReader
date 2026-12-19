@@ -5,7 +5,6 @@ use crate::data::{credentials, sqlite::SqliteLibrary};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use url::Url;
 use zeroize::{Zeroize, Zeroizing};
 
 // A sealed legacy or unreadable session may save offline work, but no account
@@ -28,31 +27,8 @@ impl Drop for Session {
     }
 }
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct Projects {
-    supabase_url: String,
-    auth_url: String,
-    reading_url: String,
-    library_url: String,
-}
-
 fn origin(value: &str) -> Result<String, String> {
-    let value = value.trim();
-    if value.len() > 2048
-        || value.chars().any(|c| c.is_whitespace() || c.is_control())
-        || value.contains(['\\', '@', '?', '#'])
-    {
-        return Err("cloud.config".into());
-    }
-    let parsed = Url::parse(value).map_err(|_| "cloud.config")?;
-    if parsed.scheme() != "https"
-        || parsed.domain().is_none()
-        || !parsed.path().trim_matches('/').is_empty()
-    {
-        return Err("cloud.config".into());
-    }
-    Ok(parsed.origin().ascii_serialization())
+    crate::data::sync_config::origin(value).map_err(|_| "cloud.config".into())
 }
 
 fn checked_header(value: &str) -> bool {
@@ -84,44 +60,6 @@ fn session(conn: &Connection) -> Result<Session, String> {
         return Err(ACCOUNT.into());
     }
     Ok(session)
-}
-
-fn configured(conn: &Connection, library: bool, signed: bool) -> Result<Option<String>, String> {
-    let mut configured = None;
-    let mut select = conn
-        .prepare_cached(
-            "SELECT value_json FROM app_kv WHERE key IN ('flutter.syncConfig.v1','syncConfig.v1')",
-        )
-        .map_err(db_error)?;
-    let mut rows = select.query([]).map_err(db_error)?;
-    while let Some(row) = rows.next().map_err(db_error)? {
-        let outer: String = row.get(0).map_err(|_| ACCOUNT)?;
-        if outer.len() > crate::data::kv::MAX_VALUE_JSON_BYTES {
-            return Err(ACCOUNT.into());
-        }
-        let inner: String = serde_json::from_str(&outer).map_err(|_| ACCOUNT)?;
-        let config: Projects = serde_json::from_str(&inner).map_err(|_| ACCOUNT)?;
-        let service = if library {
-            &config.library_url
-        } else {
-            &config.reading_url
-        };
-        for candidate in std::iter::once(service).chain(signed.then_some(&config.auth_url)) {
-            let value = if candidate.trim().is_empty() {
-                &config.supabase_url
-            } else {
-                candidate
-            };
-            if !value.trim().is_empty() {
-                let next = origin(value).map_err(|_| ACCOUNT)?;
-                if configured.as_ref().is_some_and(|old| old != &next) {
-                    return Err(ACCOUNT.into());
-                }
-                configured = Some(next);
-            }
-        }
-    }
-    Ok(configured)
 }
 
 fn device_identity(conn: &Connection) -> Result<String, String> {
@@ -158,7 +96,9 @@ pub(super) fn queued_scope(conn: &Connection) -> Result<[u8; 32], String> {
         });
         return Ok(owner.unwrap_or(UNBOUND));
     }
-    let configured = configured(conn, false, false)?.unwrap_or_default();
+    let configured = crate::data::sync_config::reading_origin(conn)
+        .map_err(|_| ACCOUNT)?
+        .unwrap_or_default();
     Ok(scope(&configured, &guest_id(&configured, &device)))
 }
 
@@ -235,11 +175,13 @@ impl Account {
         if self.expires > 0 && self.expires <= now()? {
             return Err(ACCOUNT.into());
         }
-        if configured(conn, self.library, self.credential.is_some())?
-            .is_some_and(|saved| saved != self.project)
-        {
-            return Err(ACCOUNT.into());
-        }
-        Ok(())
+        crate::data::sync_config::check_cloud_project(
+            conn,
+            self.library,
+            self.credential.is_some(),
+            &self.project,
+            &self.key,
+        )
+        .map_err(|_| ACCOUNT.to_owned())
     }
 }

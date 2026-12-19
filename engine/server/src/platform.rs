@@ -18,6 +18,7 @@ use std::sync::atomic::Ordering;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
 const MAX_BACKUP_BYTES: usize = 128 * 1024 * 1024;
 const CLOUD_NAMESPACE: &str = "nextreader_cloud";
+const TRACKING_NAMESPACE: &str = "nextreader_tracking";
 
 type VaultMap = BTreeMap<String, BTreeMap<String, String>>;
 
@@ -98,6 +99,9 @@ pub fn vault_read(
     namespace: &str,
     key: &str,
 ) -> Result<Option<String>, String> {
+    if namespace == TRACKING_NAMESPACE {
+        return Err("tracking.rejected".into());
+    }
     check_identifier("namespace", namespace)?;
     check_identifier("key", key)?;
     let _guard = state
@@ -119,6 +123,9 @@ pub fn vault_replace(
     key: &str,
     value: Option<String>,
 ) -> Result<(), String> {
+    if namespace == TRACKING_NAMESPACE {
+        return Err("tracking.rejected".into());
+    }
     check_identifier("namespace", namespace)?;
     check_identifier("key", key)?;
     if let Some(ref v) = value {
@@ -189,6 +196,52 @@ pub(crate) fn prepare_cloud_service(state: &ServerState) -> Result<(), String> {
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     prepare_cloud_vault(state).map_err(|_| "cloud.storage".into())
+}
+
+/// Serialize legacy reads and cleanup with other platform writers. A
+/// successful import is idempotent if the process exits before replacement.
+/// A damaged provider stays in the old vault until repaired or disconnected.
+pub(crate) fn prepare_tracking_service(state: &ServerState) -> Result<(), String> {
+    use nextreader_engine::domain::tracking::Tracker;
+    const STORAGE: &str = "tracking.storage";
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if state.tracking_credentials_migrated.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let mut vault = read_vault(&state.vault_path()).map_err(|_| STORAGE)?;
+    let mut changed = false;
+    let mut pending = false;
+    if let Some(namespace) = vault.get_mut(TRACKING_NAMESPACE) {
+        let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
+        for tracker in Tracker::ALL {
+            let key = format!("nextreader.tracking.v1.{}", tracker.key());
+            if let Some(legacy) = namespace.get(&key) {
+                if nextreader_engine::api::tracking_import(
+                    state.db_path(),
+                    tracker,
+                    legacy.clone(),
+                )? {
+                    namespace.remove(&key);
+                    changed = true;
+                } else {
+                    pending = true;
+                }
+            }
+        }
+        if namespace.is_empty() {
+            vault.remove(TRACKING_NAMESPACE);
+        }
+    }
+    if changed {
+        write_vault(state, &vault).map_err(|_| STORAGE)?;
+    }
+    state
+        .tracking_credentials_migrated
+        .store(!pending, Ordering::Relaxed);
+    Ok(())
 }
 
 fn prepare_cloud_vault(state: &ServerState) -> Result<(), String> {

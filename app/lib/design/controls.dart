@@ -142,7 +142,7 @@ Future<T?> sheet<T>(BuildContext context, Widget child) =>
       ),
     );
 
-Future<bool> confirmRemovalDialog(
+Future<bool> confirmReaderAction(
   BuildContext context,
   String title,
   String detail, {

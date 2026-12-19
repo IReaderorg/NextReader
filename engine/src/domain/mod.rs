@@ -18,6 +18,8 @@ pub mod source_comparison;
 pub mod speech_profiles;
 pub mod speech_service;
 pub mod statistics;
+pub mod sync_config;
+pub mod tracking;
 pub mod translation_service;
 pub mod translations;
 pub mod waveform;

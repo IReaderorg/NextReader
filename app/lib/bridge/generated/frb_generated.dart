@@ -32,6 +32,8 @@ import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
+import 'domain/sync_config.dart';
+import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -93,7 +95,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1182952959;
+  int get rustContentHash => -1517874670;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -817,6 +819,100 @@ abstract class RustLibApi extends BaseApi {
     required int index,
     required String url,
     required String text,
+  });
+
+  Future<SyncConfigView> crateApiSyncConfigClear({
+    required String db,
+    required PlatformInt64 revision,
+  });
+
+  Future<SyncConnections> crateApiSyncConfigConnections({
+    required String db,
+    PlatformInt64? revision,
+  });
+
+  Future<String> crateApiSyncConfigExport({
+    required String db,
+    required PlatformInt64 revision,
+  });
+
+  Future<SyncConfigView> crateApiSyncConfigImport({
+    required String db,
+    required PlatformInt64 revision,
+    required String text,
+  });
+
+  Future<SyncConfigView> crateApiSyncConfigLoad({
+    required String db,
+    SyncDefaults? defaults,
+  });
+
+  Future<SyncConfigView> crateApiSyncConfigProject({
+    required String db,
+    required PlatformInt64 revision,
+    required String url,
+    String? anonKey,
+  });
+
+  Future<SyncConfigView> crateApiSyncConfigUpdate({
+    required String db,
+    required PlatformInt64 revision,
+    required SyncSettingsPatch patch,
+  });
+
+  Future<List<TrackerInfo>> crateApiTrackingAccounts({
+    required String db,
+    int? bookId,
+  });
+
+  Future<TrackingAuthorization> crateApiTrackingAuthorize({
+    required String db,
+    required Tracker tracker,
+    required String clientId,
+    required String reply,
+  });
+
+  Future<void> crateApiTrackingCancel({
+    required String db,
+    required String attemptId,
+  });
+
+  Future<void> crateApiTrackingChange({
+    required String db,
+    required TrackingChange change,
+  });
+
+  Future<void> crateApiTrackingConnect({
+    required String db,
+    required TrackingSignIn input,
+  });
+
+  Future<void> crateApiTrackingFinish({
+    required String db,
+    required String attemptId,
+  });
+
+  Future<bool> crateApiTrackingImport({
+    required String db,
+    required Tracker tracker,
+    required String legacy,
+  });
+
+  Future<String> crateApiTrackingOrigin({required String address});
+
+  Future<void> crateApiTrackingRecord({
+    required String db,
+    required int bookId,
+    required int chapter,
+    required int total,
+    required bool incognito,
+  });
+
+  Future<List<TrackerTitle>> crateApiTrackingSearch({
+    required String db,
+    required Tracker tracker,
+    required String revision,
+    required String query,
   });
 
   Future<String> crateApiTranslationBilingual({
@@ -5821,6 +5917,603 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<SyncConfigView> crateApiSyncConfigClear({
+    required String db,
+    required PlatformInt64 revision,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_i_64(revision, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 140,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_config_view,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigClearConstMeta,
+        argValues: [db, revision],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigClearConstMeta => const TaskConstMeta(
+    debugName: "sync_config_clear",
+    argNames: ["db", "revision"],
+  );
+
+  @override
+  Future<SyncConnections> crateApiSyncConfigConnections({
+    required String db,
+    PlatformInt64? revision,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_opt_box_autoadd_i_64(revision, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 141,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_connections,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigConnectionsConstMeta,
+        argValues: [db, revision],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigConnectionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "sync_config_connections",
+        argNames: ["db", "revision"],
+      );
+
+  @override
+  Future<String> crateApiSyncConfigExport({
+    required String db,
+    required PlatformInt64 revision,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_i_64(revision, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 142,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigExportConstMeta,
+        argValues: [db, revision],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigExportConstMeta => const TaskConstMeta(
+    debugName: "sync_config_export",
+    argNames: ["db", "revision"],
+  );
+
+  @override
+  Future<SyncConfigView> crateApiSyncConfigImport({
+    required String db,
+    required PlatformInt64 revision,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_i_64(revision, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 143,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_config_view,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigImportConstMeta,
+        argValues: [db, revision, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigImportConstMeta => const TaskConstMeta(
+    debugName: "sync_config_import",
+    argNames: ["db", "revision", "text"],
+  );
+
+  @override
+  Future<SyncConfigView> crateApiSyncConfigLoad({
+    required String db,
+    SyncDefaults? defaults,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_opt_box_autoadd_sync_defaults(defaults, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 144,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_config_view,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigLoadConstMeta,
+        argValues: [db, defaults],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigLoadConstMeta => const TaskConstMeta(
+    debugName: "sync_config_load",
+    argNames: ["db", "defaults"],
+  );
+
+  @override
+  Future<SyncConfigView> crateApiSyncConfigProject({
+    required String db,
+    required PlatformInt64 revision,
+    required String url,
+    String? anonKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_i_64(revision, serializer);
+          sse_encode_String(url, serializer);
+          sse_encode_opt_String(anonKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 145,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_config_view,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigProjectConstMeta,
+        argValues: [db, revision, url, anonKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigProjectConstMeta => const TaskConstMeta(
+    debugName: "sync_config_project",
+    argNames: ["db", "revision", "url", "anonKey"],
+  );
+
+  @override
+  Future<SyncConfigView> crateApiSyncConfigUpdate({
+    required String db,
+    required PlatformInt64 revision,
+    required SyncSettingsPatch patch,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_i_64(revision, serializer);
+          sse_encode_box_autoadd_sync_settings_patch(patch, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 146,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_config_view,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSyncConfigUpdateConstMeta,
+        argValues: [db, revision, patch],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSyncConfigUpdateConstMeta => const TaskConstMeta(
+    debugName: "sync_config_update",
+    argNames: ["db", "revision", "patch"],
+  );
+
+  @override
+  Future<List<TrackerInfo>> crateApiTrackingAccounts({
+    required String db,
+    int? bookId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_opt_box_autoadd_u_32(bookId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 147,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_tracker_info,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAccountsConstMeta,
+        argValues: [db, bookId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAccountsConstMeta => const TaskConstMeta(
+    debugName: "tracking_accounts",
+    argNames: ["db", "bookId"],
+  );
+
+  @override
+  Future<TrackingAuthorization> crateApiTrackingAuthorize({
+    required String db,
+    required Tracker tracker,
+    required String clientId,
+    required String reply,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_tracker(tracker, serializer);
+          sse_encode_String(clientId, serializer);
+          sse_encode_String(reply, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 148,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tracking_authorization,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAuthorizeConstMeta,
+        argValues: [db, tracker, clientId, reply],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAuthorizeConstMeta => const TaskConstMeta(
+    debugName: "tracking_authorize",
+    argNames: ["db", "tracker", "clientId", "reply"],
+  );
+
+  @override
+  Future<void> crateApiTrackingCancel({
+    required String db,
+    required String attemptId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(attemptId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 149,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingCancelConstMeta,
+        argValues: [db, attemptId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingCancelConstMeta => const TaskConstMeta(
+    debugName: "tracking_cancel",
+    argNames: ["db", "attemptId"],
+  );
+
+  @override
+  Future<void> crateApiTrackingChange({
+    required String db,
+    required TrackingChange change,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_box_autoadd_tracking_change(change, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 150,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingChangeConstMeta,
+        argValues: [db, change],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingChangeConstMeta => const TaskConstMeta(
+    debugName: "tracking_change",
+    argNames: ["db", "change"],
+  );
+
+  @override
+  Future<void> crateApiTrackingConnect({
+    required String db,
+    required TrackingSignIn input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_box_autoadd_tracking_sign_in(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 151,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingConnectConstMeta,
+        argValues: [db, input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingConnectConstMeta => const TaskConstMeta(
+    debugName: "tracking_connect",
+    argNames: ["db", "input"],
+  );
+
+  @override
+  Future<void> crateApiTrackingFinish({
+    required String db,
+    required String attemptId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(attemptId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 152,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingFinishConstMeta,
+        argValues: [db, attemptId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingFinishConstMeta => const TaskConstMeta(
+    debugName: "tracking_finish",
+    argNames: ["db", "attemptId"],
+  );
+
+  @override
+  Future<bool> crateApiTrackingImport({
+    required String db,
+    required Tracker tracker,
+    required String legacy,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_tracker(tracker, serializer);
+          sse_encode_String(legacy, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 153,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingImportConstMeta,
+        argValues: [db, tracker, legacy],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingImportConstMeta => const TaskConstMeta(
+    debugName: "tracking_import",
+    argNames: ["db", "tracker", "legacy"],
+  );
+
+  @override
+  Future<String> crateApiTrackingOrigin({required String address}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(address, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 154,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingOriginConstMeta,
+        argValues: [address],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingOriginConstMeta =>
+      const TaskConstMeta(debugName: "tracking_origin", argNames: ["address"]);
+
+  @override
+  Future<void> crateApiTrackingRecord({
+    required String db,
+    required int bookId,
+    required int chapter,
+    required int total,
+    required bool incognito,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_u_32(bookId, serializer);
+          sse_encode_i_32(chapter, serializer);
+          sse_encode_i_32(total, serializer);
+          sse_encode_bool(incognito, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 155,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingRecordConstMeta,
+        argValues: [db, bookId, chapter, total, incognito],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingRecordConstMeta => const TaskConstMeta(
+    debugName: "tracking_record",
+    argNames: ["db", "bookId", "chapter", "total", "incognito"],
+  );
+
+  @override
+  Future<List<TrackerTitle>> crateApiTrackingSearch({
+    required String db,
+    required Tracker tracker,
+    required String revision,
+    required String query,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_tracker(tracker, serializer);
+          sse_encode_String(revision, serializer);
+          sse_encode_String(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 156,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_tracker_title,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingSearchConstMeta,
+        argValues: [db, tracker, revision, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingSearchConstMeta => const TaskConstMeta(
+    debugName: "tracking_search",
+    argNames: ["db", "tracker", "revision", "query"],
+  );
+
+  @override
   Future<String> crateApiTranslationBilingual({
     required String original,
     required String translated,
@@ -5834,7 +6527,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 140,
+            funcId: 157,
             port: port_,
           );
         },
@@ -5873,7 +6566,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 141,
+            funcId: 158,
             port: port_,
           );
         },
@@ -5909,7 +6602,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 142,
+            funcId: 159,
             port: port_,
           );
         },
@@ -5947,7 +6640,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 143,
+            funcId: 160,
             port: port_,
           );
         },
@@ -5981,7 +6674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 144,
+            funcId: 161,
             port: port_,
           );
         },
@@ -6015,7 +6708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 145,
+            funcId: 162,
             port: port_,
           );
         },
@@ -6051,7 +6744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 146,
+            funcId: 163,
             port: port_,
           );
         },
@@ -6085,7 +6778,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 147,
+            funcId: 164,
             port: port_,
           );
         },
@@ -6115,7 +6808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 148,
+            funcId: 165,
             port: port_,
           );
         },
@@ -6149,7 +6842,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 149,
+            funcId: 166,
             port: port_,
           );
         },
@@ -6183,7 +6876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 150,
+            funcId: 167,
             port: port_,
           );
         },
@@ -6217,7 +6910,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 151,
+            funcId: 168,
             port: port_,
           );
         },
@@ -6251,7 +6944,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 152,
+            funcId: 169,
             port: port_,
           );
         },
@@ -6285,7 +6978,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 153,
+            funcId: 170,
             port: port_,
           );
         },
@@ -6319,7 +7012,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 154,
+            funcId: 171,
             port: port_,
           );
         },
@@ -6357,7 +7050,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 155,
+            funcId: 172,
             port: port_,
           );
         },
@@ -6395,7 +7088,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 156,
+            funcId: 173,
             port: port_,
           );
         },
@@ -6427,7 +7120,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 157,
+            funcId: 174,
             port: port_,
           );
         },
@@ -6460,7 +7153,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 158,
+            funcId: 175,
             port: port_,
           );
         },
@@ -6498,7 +7191,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 159,
+            funcId: 176,
             port: port_,
           );
         },
@@ -6541,7 +7234,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 160,
+            funcId: 177,
             port: port_,
           );
         },
@@ -6585,7 +7278,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 161,
+            funcId: 178,
             port: port_,
           );
         },
@@ -6618,7 +7311,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 162,
+            funcId: 179,
             port: port_,
           );
         },
@@ -6650,7 +7343,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 163,
+            funcId: 180,
             port: port_,
           );
         },
@@ -6687,7 +7380,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 164,
+            funcId: 181,
             port: port_,
           );
         },
@@ -6724,7 +7417,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 165,
+            funcId: 182,
             port: port_,
           );
         },
@@ -6763,7 +7456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 166,
+            funcId: 183,
             port: port_,
           );
         },
@@ -6805,7 +7498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 167,
+            funcId: 184,
             port: port_,
           );
         },
@@ -6842,7 +7535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 168,
+            funcId: 185,
             port: port_,
           );
         },
@@ -6881,7 +7574,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 169,
+            funcId: 186,
             port: port_,
           );
         },
@@ -6917,7 +7610,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 170,
+            funcId: 187,
             port: port_,
           );
         },
@@ -6952,7 +7645,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 171,
+            funcId: 188,
             port: port_,
           );
         },
@@ -6987,7 +7680,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 172,
+            funcId: 189,
             port: port_,
           );
         },
@@ -7023,7 +7716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 173,
+            funcId: 190,
             port: port_,
           );
         },
@@ -7062,7 +7755,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 174,
+            funcId: 191,
             port: port_,
           );
         },
@@ -7100,7 +7793,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 175,
+            funcId: 192,
             port: port_,
           );
         },
@@ -7130,7 +7823,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 176,
+            funcId: 193,
             port: port_,
           );
         },
@@ -7162,7 +7855,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 177,
+            funcId: 194,
             port: port_,
           );
         },
@@ -7328,6 +8021,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_i_64(raw);
@@ -7361,6 +8060,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_quote_record(raw);
+  }
+
+  @protected
+  Reading dco_decode_box_autoadd_reading(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_reading(raw);
   }
 
   @protected
@@ -7406,9 +8111,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SyncDefaults dco_decode_box_autoadd_sync_defaults(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_sync_defaults(raw);
+  }
+
+  @protected
+  SyncSettingsPatch dco_decode_box_autoadd_sync_settings_patch(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_sync_settings_patch(raw);
+  }
+
+  @protected
   TextRule dco_decode_box_autoadd_text_rule(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_text_rule(raw);
+  }
+
+  @protected
+  TrackIssue dco_decode_box_autoadd_track_issue(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_track_issue(raw);
+  }
+
+  @protected
+  TrackerTitle dco_decode_box_autoadd_tracker_title(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tracker_title(raw);
+  }
+
+  @protected
+  TrackingChange dco_decode_box_autoadd_tracking_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tracking_change(raw);
+  }
+
+  @protected
+  TrackingLink dco_decode_box_autoadd_tracking_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tracking_link(raw);
+  }
+
+  @protected
+  TrackingSignIn dco_decode_box_autoadd_tracking_sign_in(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tracking_sign_in(raw);
   }
 
   @protected
@@ -8134,9 +8881,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SyncProject> dco_decode_list_sync_project(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_sync_project).toList();
+  }
+
+  @protected
+  List<SyncProjectInput> dco_decode_list_sync_project_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_sync_project_input).toList();
+  }
+
+  @protected
   List<TextRule> dco_decode_list_text_rule(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_text_rule).toList();
+  }
+
+  @protected
+  List<TrackerInfo> dco_decode_list_tracker_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tracker_info).toList();
+  }
+
+  @protected
+  List<TrackerTitle> dco_decode_list_tracker_title(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tracker_title).toList();
   }
 
   @protected
@@ -8361,6 +9132,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_32(raw);
+  }
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
@@ -8385,6 +9162,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Reading? dco_decode_opt_box_autoadd_reading(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_reading(raw);
+  }
+
+  @protected
   ReadingServer? dco_decode_opt_box_autoadd_reading_server(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_reading_server(raw);
@@ -8394,6 +9177,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReviewRecord? dco_decode_opt_box_autoadd_review_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_review_record(raw);
+  }
+
+  @protected
+  SyncDefaults? dco_decode_opt_box_autoadd_sync_defaults(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_sync_defaults(raw);
+  }
+
+  @protected
+  TrackIssue? dco_decode_opt_box_autoadd_track_issue(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_track_issue(raw);
+  }
+
+  @protected
+  TrackerTitle? dco_decode_opt_box_autoadd_tracker_title(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tracker_title(raw);
+  }
+
+  @protected
+  TrackingLink? dco_decode_opt_box_autoadd_tracking_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tracking_link(raw);
   }
 
   @protected
@@ -8513,6 +9320,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Reading dco_decode_reading(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Reading(
+      chapter: dco_decode_i_32(arr[0]),
+      status: dco_decode_reading_status(arr[1]),
+      score: dco_decode_opt_box_autoadd_i_32(arr[2]),
+    );
+  }
+
+  @protected
   ReadingDay dco_decode_reading_day(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -8612,6 +9432,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       goals: dco_decode_reading_goals(arr[15]),
       days: dco_decode_list_reading_day(arr[16]),
     );
+  }
+
+  @protected
+  ReadingStatus dco_decode_reading_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ReadingStatus.values[raw as int];
   }
 
   @protected
@@ -8884,6 +9710,94 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SyncConfigView dco_decode_sync_config_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return SyncConfigView(
+      revision: dco_decode_i_64(arr[0]),
+      singleUrl: dco_decode_String(arr[1]),
+      hasSingleKey: dco_decode_bool(arr[2]),
+      configured: dco_decode_bool(arr[3]),
+      hasOverrides: dco_decode_bool(arr[4]),
+      requiresReview: dco_decode_bool(arr[5]),
+      authUrl: dco_decode_opt_String(arr[6]),
+      readingUrl: dco_decode_opt_String(arr[7]),
+      libraryUrl: dco_decode_opt_String(arr[8]),
+      autoBackupEnabled: dco_decode_bool(arr[9]),
+      backupIntervalHours: dco_decode_u_32(arr[10]),
+      maxLocalBackups: dco_decode_u_32(arr[11]),
+      includeCovers: dco_decode_bool(arr[12]),
+      wifiSyncEnabled: dco_decode_bool(arr[13]),
+      wifiSyncPort: dco_decode_u_32(arr[14]),
+    );
+  }
+
+  @protected
+  SyncConnections dco_decode_sync_connections(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SyncConnections(
+      revision: dco_decode_i_64(arr[0]),
+      projects: dco_decode_list_sync_project_input(arr[1]),
+      sessionProjects: dco_decode_list_sync_project(arr[2]),
+      pluginRepoUrl: dco_decode_String(arr[3]),
+      communityProxyUrl: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
+  SyncDefaults dco_decode_sync_defaults(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SyncDefaults(
+      projects: dco_decode_list_sync_project_input(arr[0]),
+      communityProxyUrl: dco_decode_opt_String(arr[1]),
+      pluginRepoUrl: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  SyncProject dco_decode_sync_project(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SyncProject.values[raw as int];
+  }
+
+  @protected
+  SyncProjectInput dco_decode_sync_project_input(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SyncProjectInput(
+      project: dco_decode_sync_project(arr[0]),
+      url: dco_decode_String(arr[1]),
+      anonKey: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  SyncSettingsPatch dco_decode_sync_settings_patch(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return SyncSettingsPatch(
+      autoBackupEnabled: dco_decode_opt_box_autoadd_bool(arr[0]),
+      backupIntervalHours: dco_decode_opt_box_autoadd_u_32(arr[1]),
+      maxLocalBackups: dco_decode_opt_box_autoadd_u_32(arr[2]),
+      includeCovers: dco_decode_opt_box_autoadd_bool(arr[3]),
+      wifiSyncEnabled: dco_decode_opt_box_autoadd_bool(arr[4]),
+      wifiSyncPort: dco_decode_opt_box_autoadd_u_32(arr[5]),
+    );
+  }
+
+  @protected
   TermType dco_decode_term_type(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TermType.values[raw as int];
@@ -8906,6 +9820,126 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       bookId: dco_decode_opt_box_autoadd_u_32(arr[7]),
       termType: dco_decode_term_type(arr[8]),
       note: dco_decode_String(arr[9]),
+    );
+  }
+
+  @protected
+  TrackIssue dco_decode_track_issue(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TrackIssue.values[raw as int];
+  }
+
+  @protected
+  Tracker dco_decode_tracker(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Tracker.values[raw as int];
+  }
+
+  @protected
+  TrackerInfo dco_decode_tracker_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return TrackerInfo(
+      tracker: dco_decode_tracker(arr[0]),
+      connected: dco_decode_bool(arr[1]),
+      name: dco_decode_String(arr[2]),
+      host: dco_decode_opt_String(arr[3]),
+      count: dco_decode_i_32(arr[4]),
+      link: dco_decode_opt_box_autoadd_tracking_link(arr[5]),
+      issue: dco_decode_opt_box_autoadd_track_issue(arr[6]),
+      unreadable: dco_decode_bool(arr[7]),
+      revision: dco_decode_String(arr[8]),
+      registration: dco_decode_opt_String(arr[9]),
+      redirect: dco_decode_opt_String(arr[10]),
+      scores: dco_decode_bool(arr[11]),
+      rereading: dco_decode_bool(arr[12]),
+    );
+  }
+
+  @protected
+  TrackerTitle dco_decode_tracker_title(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TrackerTitle(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      chapters: dco_decode_i_32(arr[2]),
+    );
+  }
+
+  @protected
+  TrackingAction dco_decode_tracking_action(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TrackingAction.values[raw as int];
+  }
+
+  @protected
+  TrackingAuthorization dco_decode_tracking_authorization(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TrackingAuthorization(
+      url: dco_decode_String(arr[0]),
+      attemptId: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
+  TrackingChange dco_decode_tracking_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return TrackingChange(
+      tracker: dco_decode_tracker(arr[0]),
+      revision: dco_decode_String(arr[1]),
+      action: dco_decode_tracking_action(arr[2]),
+      bookId: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      title: dco_decode_opt_box_autoadd_tracker_title(arr[4]),
+      enabled: dco_decode_opt_box_autoadd_bool(arr[5]),
+      reading: dco_decode_opt_box_autoadd_reading(arr[6]),
+    );
+  }
+
+  @protected
+  TrackingLink dco_decode_tracking_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TrackingLink(
+      title: dco_decode_tracker_title(arr[0]),
+      last: dco_decode_opt_box_autoadd_reading(arr[1]),
+      automatic: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  TrackingMethod dco_decode_tracking_method(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TrackingMethod.values[raw as int];
+  }
+
+  @protected
+  TrackingSignIn dco_decode_tracking_sign_in(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return TrackingSignIn(
+      tracker: dco_decode_tracker(arr[0]),
+      method: dco_decode_tracking_method(arr[1]),
+      secret: dco_decode_String(arr[2]),
+      clientId: dco_decode_String(arr[3]),
+      username: dco_decode_String(arr[4]),
+      code: dco_decode_String(arr[5]),
+      origin: dco_decode_opt_String(arr[6]),
+      replaceRevision: dco_decode_opt_String(arr[7]),
     );
   }
 
@@ -9412,6 +10446,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_32(deserializer));
+  }
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_i_64(deserializer));
@@ -9455,6 +10495,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_quote_record(deserializer));
+  }
+
+  @protected
+  Reading sse_decode_box_autoadd_reading(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_reading(deserializer));
   }
 
   @protected
@@ -9512,9 +10558,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SyncDefaults sse_decode_box_autoadd_sync_defaults(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_sync_defaults(deserializer));
+  }
+
+  @protected
+  SyncSettingsPatch sse_decode_box_autoadd_sync_settings_patch(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_sync_settings_patch(deserializer));
+  }
+
+  @protected
   TextRule sse_decode_box_autoadd_text_rule(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_text_rule(deserializer));
+  }
+
+  @protected
+  TrackIssue sse_decode_box_autoadd_track_issue(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_track_issue(deserializer));
+  }
+
+  @protected
+  TrackerTitle sse_decode_box_autoadd_tracker_title(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tracker_title(deserializer));
+  }
+
+  @protected
+  TrackingChange sse_decode_box_autoadd_tracking_change(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tracking_change(deserializer));
+  }
+
+  @protected
+  TrackingLink sse_decode_box_autoadd_tracking_link(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tracking_link(deserializer));
+  }
+
+  @protected
+  TrackingSignIn sse_decode_box_autoadd_tracking_sign_in(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tracking_sign_in(deserializer));
   }
 
   @protected
@@ -10500,6 +11600,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<SyncProject> sse_decode_list_sync_project(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SyncProject>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_sync_project(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SyncProjectInput> sse_decode_list_sync_project_input(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SyncProjectInput>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_sync_project_input(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TextRule> sse_decode_list_text_rule(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -10507,6 +11633,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <TextRule>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_text_rule(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TrackerInfo> sse_decode_list_tracker_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TrackerInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tracker_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TrackerTitle> sse_decode_list_tracker_title(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TrackerTitle>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tracker_title(deserializer));
     }
     return ans_;
   }
@@ -10874,6 +12026,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -10924,6 +12087,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Reading? sse_decode_opt_box_autoadd_reading(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_reading(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ReadingServer? sse_decode_opt_box_autoadd_reading_server(
     SseDeserializer deserializer,
   ) {
@@ -10944,6 +12118,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_review_record(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SyncDefaults? sse_decode_opt_box_autoadd_sync_defaults(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_sync_defaults(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TrackIssue? sse_decode_opt_box_autoadd_track_issue(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_track_issue(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TrackerTitle? sse_decode_opt_box_autoadd_tracker_title(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tracker_title(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TrackingLink? sse_decode_opt_box_autoadd_tracking_link(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tracking_link(deserializer));
     } else {
       return null;
     }
@@ -11099,6 +12325,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Reading sse_decode_reading(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_chapter = sse_decode_i_32(deserializer);
+    var var_status = sse_decode_reading_status(deserializer);
+    var var_score = sse_decode_opt_box_autoadd_i_32(deserializer);
+    return Reading(chapter: var_chapter, status: var_status, score: var_score);
+  }
+
+  @protected
   ReadingDay sse_decode_reading_day(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_day = sse_decode_u_32(deserializer);
@@ -11226,6 +12461,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       goals: var_goals,
       days: var_days,
     );
+  }
+
+  @protected
+  ReadingStatus sse_decode_reading_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ReadingStatus.values[inner];
   }
 
   @protected
@@ -11524,6 +12766,114 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SyncConfigView sse_decode_sync_config_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_revision = sse_decode_i_64(deserializer);
+    var var_singleUrl = sse_decode_String(deserializer);
+    var var_hasSingleKey = sse_decode_bool(deserializer);
+    var var_configured = sse_decode_bool(deserializer);
+    var var_hasOverrides = sse_decode_bool(deserializer);
+    var var_requiresReview = sse_decode_bool(deserializer);
+    var var_authUrl = sse_decode_opt_String(deserializer);
+    var var_readingUrl = sse_decode_opt_String(deserializer);
+    var var_libraryUrl = sse_decode_opt_String(deserializer);
+    var var_autoBackupEnabled = sse_decode_bool(deserializer);
+    var var_backupIntervalHours = sse_decode_u_32(deserializer);
+    var var_maxLocalBackups = sse_decode_u_32(deserializer);
+    var var_includeCovers = sse_decode_bool(deserializer);
+    var var_wifiSyncEnabled = sse_decode_bool(deserializer);
+    var var_wifiSyncPort = sse_decode_u_32(deserializer);
+    return SyncConfigView(
+      revision: var_revision,
+      singleUrl: var_singleUrl,
+      hasSingleKey: var_hasSingleKey,
+      configured: var_configured,
+      hasOverrides: var_hasOverrides,
+      requiresReview: var_requiresReview,
+      authUrl: var_authUrl,
+      readingUrl: var_readingUrl,
+      libraryUrl: var_libraryUrl,
+      autoBackupEnabled: var_autoBackupEnabled,
+      backupIntervalHours: var_backupIntervalHours,
+      maxLocalBackups: var_maxLocalBackups,
+      includeCovers: var_includeCovers,
+      wifiSyncEnabled: var_wifiSyncEnabled,
+      wifiSyncPort: var_wifiSyncPort,
+    );
+  }
+
+  @protected
+  SyncConnections sse_decode_sync_connections(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_revision = sse_decode_i_64(deserializer);
+    var var_projects = sse_decode_list_sync_project_input(deserializer);
+    var var_sessionProjects = sse_decode_list_sync_project(deserializer);
+    var var_pluginRepoUrl = sse_decode_String(deserializer);
+    var var_communityProxyUrl = sse_decode_String(deserializer);
+    return SyncConnections(
+      revision: var_revision,
+      projects: var_projects,
+      sessionProjects: var_sessionProjects,
+      pluginRepoUrl: var_pluginRepoUrl,
+      communityProxyUrl: var_communityProxyUrl,
+    );
+  }
+
+  @protected
+  SyncDefaults sse_decode_sync_defaults(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_projects = sse_decode_list_sync_project_input(deserializer);
+    var var_communityProxyUrl = sse_decode_opt_String(deserializer);
+    var var_pluginRepoUrl = sse_decode_opt_String(deserializer);
+    return SyncDefaults(
+      projects: var_projects,
+      communityProxyUrl: var_communityProxyUrl,
+      pluginRepoUrl: var_pluginRepoUrl,
+    );
+  }
+
+  @protected
+  SyncProject sse_decode_sync_project(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SyncProject.values[inner];
+  }
+
+  @protected
+  SyncProjectInput sse_decode_sync_project_input(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_project = sse_decode_sync_project(deserializer);
+    var var_url = sse_decode_String(deserializer);
+    var var_anonKey = sse_decode_String(deserializer);
+    return SyncProjectInput(
+      project: var_project,
+      url: var_url,
+      anonKey: var_anonKey,
+    );
+  }
+
+  @protected
+  SyncSettingsPatch sse_decode_sync_settings_patch(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_autoBackupEnabled = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_backupIntervalHours = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_maxLocalBackups = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_includeCovers = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_wifiSyncEnabled = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_wifiSyncPort = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return SyncSettingsPatch(
+      autoBackupEnabled: var_autoBackupEnabled,
+      backupIntervalHours: var_backupIntervalHours,
+      maxLocalBackups: var_maxLocalBackups,
+      includeCovers: var_includeCovers,
+      wifiSyncEnabled: var_wifiSyncEnabled,
+      wifiSyncPort: var_wifiSyncPort,
+    );
+  }
+
+  @protected
   TermType sse_decode_term_type(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -11554,6 +12904,143 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       bookId: var_bookId,
       termType: var_termType,
       note: var_note,
+    );
+  }
+
+  @protected
+  TrackIssue sse_decode_track_issue(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TrackIssue.values[inner];
+  }
+
+  @protected
+  Tracker sse_decode_tracker(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return Tracker.values[inner];
+  }
+
+  @protected
+  TrackerInfo sse_decode_tracker_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tracker = sse_decode_tracker(deserializer);
+    var var_connected = sse_decode_bool(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_host = sse_decode_opt_String(deserializer);
+    var var_count = sse_decode_i_32(deserializer);
+    var var_link = sse_decode_opt_box_autoadd_tracking_link(deserializer);
+    var var_issue = sse_decode_opt_box_autoadd_track_issue(deserializer);
+    var var_unreadable = sse_decode_bool(deserializer);
+    var var_revision = sse_decode_String(deserializer);
+    var var_registration = sse_decode_opt_String(deserializer);
+    var var_redirect = sse_decode_opt_String(deserializer);
+    var var_scores = sse_decode_bool(deserializer);
+    var var_rereading = sse_decode_bool(deserializer);
+    return TrackerInfo(
+      tracker: var_tracker,
+      connected: var_connected,
+      name: var_name,
+      host: var_host,
+      count: var_count,
+      link: var_link,
+      issue: var_issue,
+      unreadable: var_unreadable,
+      revision: var_revision,
+      registration: var_registration,
+      redirect: var_redirect,
+      scores: var_scores,
+      rereading: var_rereading,
+    );
+  }
+
+  @protected
+  TrackerTitle sse_decode_tracker_title(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_chapters = sse_decode_i_32(deserializer);
+    return TrackerTitle(id: var_id, title: var_title, chapters: var_chapters);
+  }
+
+  @protected
+  TrackingAction sse_decode_tracking_action(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TrackingAction.values[inner];
+  }
+
+  @protected
+  TrackingAuthorization sse_decode_tracking_authorization(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_url = sse_decode_String(deserializer);
+    var var_attemptId = sse_decode_opt_String(deserializer);
+    return TrackingAuthorization(url: var_url, attemptId: var_attemptId);
+  }
+
+  @protected
+  TrackingChange sse_decode_tracking_change(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tracker = sse_decode_tracker(deserializer);
+    var var_revision = sse_decode_String(deserializer);
+    var var_action = sse_decode_tracking_action(deserializer);
+    var var_bookId = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_title = sse_decode_opt_box_autoadd_tracker_title(deserializer);
+    var var_enabled = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_reading = sse_decode_opt_box_autoadd_reading(deserializer);
+    return TrackingChange(
+      tracker: var_tracker,
+      revision: var_revision,
+      action: var_action,
+      bookId: var_bookId,
+      title: var_title,
+      enabled: var_enabled,
+      reading: var_reading,
+    );
+  }
+
+  @protected
+  TrackingLink sse_decode_tracking_link(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_title = sse_decode_tracker_title(deserializer);
+    var var_last = sse_decode_opt_box_autoadd_reading(deserializer);
+    var var_automatic = sse_decode_bool(deserializer);
+    return TrackingLink(
+      title: var_title,
+      last: var_last,
+      automatic: var_automatic,
+    );
+  }
+
+  @protected
+  TrackingMethod sse_decode_tracking_method(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TrackingMethod.values[inner];
+  }
+
+  @protected
+  TrackingSignIn sse_decode_tracking_sign_in(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tracker = sse_decode_tracker(deserializer);
+    var var_method = sse_decode_tracking_method(deserializer);
+    var var_secret = sse_decode_String(deserializer);
+    var var_clientId = sse_decode_String(deserializer);
+    var var_username = sse_decode_String(deserializer);
+    var var_code = sse_decode_String(deserializer);
+    var var_origin = sse_decode_opt_String(deserializer);
+    var var_replaceRevision = sse_decode_opt_String(deserializer);
+    return TrackingSignIn(
+      tracker: var_tracker,
+      method: var_method,
+      secret: var_secret,
+      clientId: var_clientId,
+      username: var_username,
+      code: var_code,
+      origin: var_origin,
+      replaceRevision: var_replaceRevision,
     );
   }
 
@@ -12105,6 +13592,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -12156,6 +13649,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_quote_record(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_reading(Reading self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_reading(self, serializer);
   }
 
   @protected
@@ -12222,12 +13721,75 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_sync_defaults(
+    SyncDefaults self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sync_defaults(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_sync_settings_patch(
+    SyncSettingsPatch self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sync_settings_patch(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_text_rule(
     TextRule self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_text_rule(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_track_issue(
+    TrackIssue self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_track_issue(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tracker_title(
+    TrackerTitle self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracker_title(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tracking_change(
+    TrackingChange self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracking_change(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tracking_link(
+    TrackingLink self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracking_link(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tracking_sign_in(
+    TrackingSignIn self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracking_sign_in(self, serializer);
   }
 
   @protected
@@ -13042,6 +14604,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_sync_project(
+    List<SyncProject> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_sync_project(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_sync_project_input(
+    List<SyncProjectInput> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_sync_project_input(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_text_rule(
     List<TextRule> self,
     SseSerializer serializer,
@@ -13050,6 +14636,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_text_rule(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_tracker_info(
+    List<TrackerInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tracker_info(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_tracker_title(
+    List<TrackerTitle> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tracker_title(item, serializer);
     }
   }
 
@@ -13375,6 +14985,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_32(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -13427,6 +15047,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_reading(
+    Reading? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_reading(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_reading_server(
     ReadingServer? self,
     SseSerializer serializer,
@@ -13449,6 +15082,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_review_record(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_sync_defaults(
+    SyncDefaults? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_sync_defaults(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_track_issue(
+    TrackIssue? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_track_issue(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tracker_title(
+    TrackerTitle? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tracker_title(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tracking_link(
+    TrackingLink? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tracking_link(self, serializer);
     }
   }
 
@@ -13583,6 +15268,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_reading(Reading self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.chapter, serializer);
+    sse_encode_reading_status(self.status, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.score, serializer);
+  }
+
+  @protected
   void sse_encode_reading_day(ReadingDay self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.day, serializer);
@@ -13661,6 +15354,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_32(self.lastDay, serializer);
     sse_encode_reading_goals(self.goals, serializer);
     sse_encode_list_reading_day(self.days, serializer);
+  }
+
+  @protected
+  void sse_encode_reading_status(ReadingStatus self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -13874,6 +15573,81 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_sync_config_view(
+    SyncConfigView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.revision, serializer);
+    sse_encode_String(self.singleUrl, serializer);
+    sse_encode_bool(self.hasSingleKey, serializer);
+    sse_encode_bool(self.configured, serializer);
+    sse_encode_bool(self.hasOverrides, serializer);
+    sse_encode_bool(self.requiresReview, serializer);
+    sse_encode_opt_String(self.authUrl, serializer);
+    sse_encode_opt_String(self.readingUrl, serializer);
+    sse_encode_opt_String(self.libraryUrl, serializer);
+    sse_encode_bool(self.autoBackupEnabled, serializer);
+    sse_encode_u_32(self.backupIntervalHours, serializer);
+    sse_encode_u_32(self.maxLocalBackups, serializer);
+    sse_encode_bool(self.includeCovers, serializer);
+    sse_encode_bool(self.wifiSyncEnabled, serializer);
+    sse_encode_u_32(self.wifiSyncPort, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_connections(
+    SyncConnections self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.revision, serializer);
+    sse_encode_list_sync_project_input(self.projects, serializer);
+    sse_encode_list_sync_project(self.sessionProjects, serializer);
+    sse_encode_String(self.pluginRepoUrl, serializer);
+    sse_encode_String(self.communityProxyUrl, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_defaults(SyncDefaults self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_sync_project_input(self.projects, serializer);
+    sse_encode_opt_String(self.communityProxyUrl, serializer);
+    sse_encode_opt_String(self.pluginRepoUrl, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_project(SyncProject self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_project_input(
+    SyncProjectInput self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_sync_project(self.project, serializer);
+    sse_encode_String(self.url, serializer);
+    sse_encode_String(self.anonKey, serializer);
+  }
+
+  @protected
+  void sse_encode_sync_settings_patch(
+    SyncSettingsPatch self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_bool(self.autoBackupEnabled, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.backupIntervalHours, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.maxLocalBackups, serializer);
+    sse_encode_opt_box_autoadd_bool(self.includeCovers, serializer);
+    sse_encode_opt_box_autoadd_bool(self.wifiSyncEnabled, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.wifiSyncPort, serializer);
+  }
+
+  @protected
   void sse_encode_term_type(TermType self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -13892,6 +15666,111 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_32(self.bookId, serializer);
     sse_encode_term_type(self.termType, serializer);
     sse_encode_String(self.note, serializer);
+  }
+
+  @protected
+  void sse_encode_track_issue(TrackIssue self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_tracker(Tracker self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_tracker_info(TrackerInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracker(self.tracker, serializer);
+    sse_encode_bool(self.connected, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.host, serializer);
+    sse_encode_i_32(self.count, serializer);
+    sse_encode_opt_box_autoadd_tracking_link(self.link, serializer);
+    sse_encode_opt_box_autoadd_track_issue(self.issue, serializer);
+    sse_encode_bool(self.unreadable, serializer);
+    sse_encode_String(self.revision, serializer);
+    sse_encode_opt_String(self.registration, serializer);
+    sse_encode_opt_String(self.redirect, serializer);
+    sse_encode_bool(self.scores, serializer);
+    sse_encode_bool(self.rereading, serializer);
+  }
+
+  @protected
+  void sse_encode_tracker_title(TrackerTitle self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_i_32(self.chapters, serializer);
+  }
+
+  @protected
+  void sse_encode_tracking_action(
+    TrackingAction self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_tracking_authorization(
+    TrackingAuthorization self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.url, serializer);
+    sse_encode_opt_String(self.attemptId, serializer);
+  }
+
+  @protected
+  void sse_encode_tracking_change(
+    TrackingChange self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracker(self.tracker, serializer);
+    sse_encode_String(self.revision, serializer);
+    sse_encode_tracking_action(self.action, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.bookId, serializer);
+    sse_encode_opt_box_autoadd_tracker_title(self.title, serializer);
+    sse_encode_opt_box_autoadd_bool(self.enabled, serializer);
+    sse_encode_opt_box_autoadd_reading(self.reading, serializer);
+  }
+
+  @protected
+  void sse_encode_tracking_link(TrackingLink self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracker_title(self.title, serializer);
+    sse_encode_opt_box_autoadd_reading(self.last, serializer);
+    sse_encode_bool(self.automatic, serializer);
+  }
+
+  @protected
+  void sse_encode_tracking_method(
+    TrackingMethod self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_tracking_sign_in(
+    TrackingSignIn self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tracker(self.tracker, serializer);
+    sse_encode_tracking_method(self.method, serializer);
+    sse_encode_String(self.secret, serializer);
+    sse_encode_String(self.clientId, serializer);
+    sse_encode_String(self.username, serializer);
+    sse_encode_String(self.code, serializer);
+    sse_encode_opt_String(self.origin, serializer);
+    sse_encode_opt_String(self.replaceRevision, serializer);
   }
 
   @protected

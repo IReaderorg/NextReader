@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
@@ -72,10 +73,13 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       _error = null;
     });
     try {
-      final sync = await syncConfigStore.load();
+      final services = context
+          .getInheritedWidgetOfExactType<AppServicesScope>()
+          ?.services;
+      final sync = await (services?.syncConfig ?? syncConfigStore).load();
       CloudProfile? profile;
       List<RemoteAchievementItem> achievements = const [];
-      if (sync.hasSupabase) {
+      if (sync.configured) {
         profile = await widget.repository.getCurrentProfile(
           forceRefresh: forceRefresh,
         );
@@ -96,10 +100,10 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = '$err';
+        _error = 'syncConfig.community';
         _loading = false;
       });
     }
@@ -180,7 +184,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       );
       await _load(forceRefresh: true);
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -266,7 +272,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       setState(() => _profile = updated);
       notify(context, 'Supabase profile updated.');
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       usernameCtrl.dispose();
       displayCtrl.dispose();
@@ -286,7 +294,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       appBar: AppBar(
         title: Text(l10n.profile),
         actions: [
-          if (_syncConfig.hasSupabase)
+          if (_syncConfig.configured)
             IconButton(
               tooltip: l10n.refresh,
               icon: const Icon(Icons.refresh_rounded),
@@ -301,7 +309,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: !_syncConfig.hasSupabase
+                  child: !_syncConfig.configured
                       ? Padding(
                           padding: const EdgeInsets.all(Space.page),
                           child: Column(
@@ -350,7 +358,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        _syncConfig.effectiveAuth.url,
+                                        _syncConfig.authUrl ?? '',
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(
                                               color: colors.onSurfaceVariant,
@@ -388,7 +396,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                       if (_error != null) ...[
                                         const SizedBox(height: Space.sm),
                                         Text(
-                                          _error!,
+                                          context.l10n.syncCommunityFailure(
+                                            _error!,
+                                          ),
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(color: colors.error),
                                         ),
@@ -714,10 +724,10 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = '$err';
+        _error = 'syncConfig.community';
         _loading = false;
       });
     }
@@ -745,7 +755,9 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
       notify(context, 'Reading stats synced to Supabase leaderboard.');
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -804,7 +816,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
                       EmptyPanel(
                         icon: Icons.cloud_off_rounded,
                         title: 'Could not load leaderboard',
-                        message: _error!,
+                        message: context.l10n.syncCommunityFailure(_error!),
                       ),
                       const SizedBox(height: Space.md),
                       Wrap(

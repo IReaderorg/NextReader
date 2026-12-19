@@ -57,13 +57,15 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
         _snapshot = snap;
         _loading = false;
       });
-    } catch (err) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _snapshot = CommunityHubSnapshot(
           supabaseConfigured: false,
           supabaseUrl: '',
-          errorMessage: '$err',
+          errorMessage: error is CommunityBackendException
+              ? error.message
+              : 'syncConfig.community',
         );
         _loading = false;
       });
@@ -94,7 +96,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
       }
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -307,7 +311,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                   if (snap?.errorMessage != null) ...[
                                     const SizedBox(height: Space.sm),
                                     Text(
-                                      snap!.errorMessage!,
+                                      context.l10n.syncCommunityFailure(
+                                        snap!.errorMessage!,
+                                      ),
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(color: colors.error),
                                     ),

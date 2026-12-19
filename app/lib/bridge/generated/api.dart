@@ -27,6 +27,8 @@ import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
+import 'domain/sync_config.dart';
+import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -1352,3 +1354,130 @@ Future<SpeechMetadata> speechProbe({
 
 Future<void> speechCancel({required String requestId}) =>
     RustLib.instance.api.crateApiSpeechCancel(requestId: requestId);
+
+Future<SyncConfigView> syncConfigLoad({
+  required String db,
+  SyncDefaults? defaults,
+}) => RustLib.instance.api.crateApiSyncConfigLoad(db: db, defaults: defaults);
+
+Future<SyncConfigView> syncConfigUpdate({
+  required String db,
+  required PlatformInt64 revision,
+  required SyncSettingsPatch patch,
+}) => RustLib.instance.api.crateApiSyncConfigUpdate(
+  db: db,
+  revision: revision,
+  patch: patch,
+);
+
+Future<SyncConfigView> syncConfigProject({
+  required String db,
+  required PlatformInt64 revision,
+  required String url,
+  String? anonKey,
+}) => RustLib.instance.api.crateApiSyncConfigProject(
+  db: db,
+  revision: revision,
+  url: url,
+  anonKey: anonKey,
+);
+
+Future<SyncConfigView> syncConfigImport({
+  required String db,
+  required PlatformInt64 revision,
+  required String text,
+}) => RustLib.instance.api.crateApiSyncConfigImport(
+  db: db,
+  revision: revision,
+  text: text,
+);
+
+Future<SyncConfigView> syncConfigClear({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiSyncConfigClear(db: db, revision: revision);
+
+Future<String> syncConfigExport({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiSyncConfigExport(db: db, revision: revision);
+
+Future<SyncConnections> syncConfigConnections({
+  required String db,
+  PlatformInt64? revision,
+}) => RustLib.instance.api.crateApiSyncConfigConnections(
+  db: db,
+  revision: revision,
+);
+
+Future<List<TrackerInfo>> trackingAccounts({required String db, int? bookId}) =>
+    RustLib.instance.api.crateApiTrackingAccounts(db: db, bookId: bookId);
+
+Future<String> trackingOrigin({required String address}) =>
+    RustLib.instance.api.crateApiTrackingOrigin(address: address);
+
+Future<void> trackingConnect({
+  required String db,
+  required TrackingSignIn input,
+}) => RustLib.instance.api.crateApiTrackingConnect(db: db, input: input);
+
+Future<TrackingAuthorization> trackingAuthorize({
+  required String db,
+  required Tracker tracker,
+  required String clientId,
+  required String reply,
+}) => RustLib.instance.api.crateApiTrackingAuthorize(
+  db: db,
+  tracker: tracker,
+  clientId: clientId,
+  reply: reply,
+);
+
+Future<void> trackingFinish({required String db, required String attemptId}) =>
+    RustLib.instance.api.crateApiTrackingFinish(db: db, attemptId: attemptId);
+
+Future<void> trackingCancel({required String db, required String attemptId}) =>
+    RustLib.instance.api.crateApiTrackingCancel(db: db, attemptId: attemptId);
+
+Future<List<TrackerTitle>> trackingSearch({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+  required String query,
+}) => RustLib.instance.api.crateApiTrackingSearch(
+  db: db,
+  tracker: tracker,
+  revision: revision,
+  query: query,
+);
+
+Future<void> trackingChange({
+  required String db,
+  required TrackingChange change,
+}) => RustLib.instance.api.crateApiTrackingChange(db: db, change: change);
+
+Future<void> trackingRecord({
+  required String db,
+  required int bookId,
+  required int chapter,
+  required int total,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiTrackingRecord(
+  db: db,
+  bookId: bookId,
+  chapter: chapter,
+  total: total,
+  incognito: incognito,
+);
+
+/// One-time import from a native platform vault. The server handles its own
+/// migration and never accepts credentials through this operation.
+Future<bool> trackingImport({
+  required String db,
+  required Tracker tracker,
+  required String legacy,
+}) => RustLib.instance.api.crateApiTrackingImport(
+  db: db,
+  tracker: tracker,
+  legacy: legacy,
+);

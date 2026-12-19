@@ -4,57 +4,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/presentation/source_report_sheet.dart';
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/domain/sync_config.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_fixture.dart';
+import 'sync_config_fixture.dart';
 
 void main() {
-  test(
-    'SyncConfig validates Supabase URLs and persists via SharedPreferences',
-    () async {
-      expect(SyncConfig.validateSupabaseUrl(''), isNull);
-      expect(
-        SyncConfig.validateSupabaseUrl('https://demo.supabase.co'),
-        isNull,
-      );
-      expect(SyncConfig.validateSupabaseUrl('http://127.0.0.1:54321'), isNull);
-      expect(
-        SyncConfig.validateSupabaseUrl('http://public.example.org'),
-        isNotNull,
-      );
-
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final store = SharedPreferencesSyncConfigStore(prefs);
-      const config = SyncConfig(
-        supabaseUrl: 'https://demo.supabase.co',
-        supabaseAnonKey: 'anon-key-xyz',
-        autoBackupEnabled: true,
-        backupIntervalHours: 168,
-        wifiSyncEnabled: true,
-        wifiSyncPort: 19000,
-      );
-      await store.save(config);
-
-      final reopened = await SharedPreferencesSyncConfigStore(prefs).load();
-      expect(reopened.hasSupabase, isTrue);
-      expect(reopened.supabaseUrl, 'https://demo.supabase.co');
-      expect(reopened.backupIntervalHours, 168);
-      expect(reopened.wifiSyncEnabled, isTrue);
-      expect(reopened.wifiSyncPort, 19000);
-    },
-  );
-
   testWidgets(
     'SyncAndBackupPage saves WiFi Sync, Supabase, and backup preferences',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final store = SharedPreferencesSyncConfigStore(prefs);
+      final store = SyncConfigFixture();
 
       await tester.pumpWidget(
         MaterialApp(
@@ -82,9 +43,12 @@ void main() {
       addTearDown(
         () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
+      store.next = const SyncConfig(revision: 1, wifiSyncEnabled: true);
       await tester.tap(find.text('Enable LAN WiFi access'));
       await tester.pumpAndSettle();
+      expect(store.wifi, isTrue);
       await tester.ensureVisible(command);
+      await tester.pumpAndSettle();
       await tester.tap(command);
       await tester.pumpAndSettle();
       expect(copied, './tool/dev.ps1 serve -Lan -Bind 0.0.0.0:18787');
@@ -99,28 +63,43 @@ void main() {
       );
       await tester.ensureVisible(find.text('Save Supabase'));
       await tester.pumpAndSettle();
+      store.next = const SyncConfig(
+        revision: 2,
+        singleUrl: 'https://reader.supabase.co',
+        hasSingleKey: true,
+        configured: true,
+        wifiSyncEnabled: true,
+      );
       await tester.tap(find.text('Save Supabase'));
       await tester.pumpAndSettle();
 
-      final saved = await store.load();
-      expect(saved.wifiSyncEnabled, isTrue);
-      expect(saved.hasSupabase, isTrue);
-      expect(saved.supabaseUrl, 'https://reader.supabase.co');
+      expect(store.calls, [('update', 0), ('project', 1)]);
+      expect(store.urls, ['https://reader.supabase.co']);
+      expect(store.keys, ['public-anon-token']);
+      final savedKey = tester.widget<TextField>(
+        find.byKey(const ValueKey('sync-project-key')),
+      );
+      expect(savedKey.controller!.text, isEmpty);
+      expect(find.text('Your Supabase project is configured.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Scheduled local backups'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scheduled local backups'));
+      await tester.pumpAndSettle();
+      expect(store.scheduled, isTrue);
+      expect(store.calls.last, ('update', 2));
     },
   );
 
   testWidgets('WiFi controls follow the selected interface language', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('es'),
         localizationsDelegates: AppStrings.delegates,
         supportedLocales: AppStrings.supportedLocales,
         home: SyncAndBackupPage(
-          store: SharedPreferencesSyncConfigStore(prefs),
+          store: SyncConfigFixture(),
           cloudStore: CloudFixture(),
           focusWifi: true,
         ),

@@ -1,24 +1,21 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/features/platform/data/platform_services_impl.dart';
 import 'package:nextreader/features/platform/platform_services.dart';
 import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
 import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/features/storage/storage_scope.dart';
-import 'package:nextreader/features/tracking/data/authorization.dart';
-import 'package:nextreader/features/tracking/data/tracker_http.dart';
+import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../storage/cloud_fixture.dart';
+import '../storage/sync_config_fixture.dart';
+import '../tracking/tracking_fixture.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -99,71 +96,48 @@ void main() {
     },
   );
 
-  test(
-    'Tracker OAuth exchange and refresh remain independent from Drive',
-    () async {
-      // Real Tracker OAuth token exchange & refresh (MAL, AniList, Kitsu).
-      final trackerHttp = TrackerHttp(
-        createClient: () => MockClient((req) async {
-          if (req.url.host == 'myanimelist.net') {
-            return http.Response(
-              jsonEncode({
-                'access_token': 'mal_access_token_123456',
-                'refresh_token': 'mal_refresh_token_123456',
-                'expires_in': 2592000,
-              }),
-              200,
-            );
-          }
-          if (req.url.host == 'anilist.co') {
-            return http.Response(
-              jsonEncode({
-                'access_token': 'al_access_token_123456',
-                'expires_in': 31536000,
-              }),
-              200,
-            );
-          }
-          if (req.url.host == 'kitsu.app') {
-            return http.Response(
-              jsonEncode({
-                'access_token': 'kitsu_access_token_123456',
-                'refresh_token': 'kitsu_refresh_token_123456',
-                'expires_in': 2592000,
-              }),
-              200,
-            );
-          }
-          return http.Response('{}', 404);
-        }),
+  testWidgets(
+    'the AniList code exchange is one-way and leaves sync preferences alone',
+    (tester) async {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('sync-enabled', false);
+      final tracker = TrackingFixture();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrackingPage(service: tracker, createBrowser: FakeBrowser.new),
+        ),
       );
-      final malRef = await MalGrant.refresh(
-        trackerHttp,
-        clientId: 'mal-client-id',
-        refreshToken: 'old_refresh_token_12345',
-      );
-      expect(malRef.accessToken, 'mal_access_token_123456');
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
 
-      final alTok = await AniListGrant.exchange(
-        trackerHttp,
-        clientId: '12345',
-        clientSecret: 'secret-val',
-        code: 'anilist_auth_code_12345',
-        redirectUri: 'nextreader://oauth/callback',
+      await tap(find.text('AniList'));
+      await tap(find.text('Sign in with your browser'));
+      expect(find.text('https://list.example.org/return'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('tracker-client')),
+        'public-id',
       );
-      expect(alTok.accessToken, 'al_access_token_123456');
-
-      final kitsuTok = await KitsuGrant.signIn(
-        trackerHttp,
-        username: 'reader@example.org',
-        password: 'secret',
+      await tester.enterText(
+        find.byKey(const Key('anilist-secret')),
+        'sample-secret',
       );
-      expect(kitsuTok.accessToken, 'kitsu_access_token_123456');
-      final kitsuRef = await KitsuGrant.refresh(
-        trackerHttp,
-        refreshToken: kitsuTok.refreshToken,
-      );
-      expect(kitsuRef.accessToken, 'kitsu_access_token_123456');
+      final code = find.byKey(const Key('anilist-code'));
+      expect(tester.widget<TextField>(code).obscureText, isTrue);
+      await tester.enterText(code, 'sample-code');
+      expect(tracker.calls, isEmpty);
+      await tap(find.byKey(const Key('anilist-exchange-btn')));
+      expect(tracker.calls, ['aniListCode']);
+      expect(tracker.code, 'sample-code');
+      expect(tracker.client, 'public-id');
+      expect(tracker.secret, 'sample-secret');
+      expect(find.textContaining('sample-'), findsNothing);
+      expect(preferences.getKeys(), {'sync-enabled'});
+      expect(preferences.getBool('sync-enabled'), isFalse);
     },
   );
 
@@ -300,13 +274,12 @@ void main() {
       expect(received?.kind, DeepLinkKind.book);
       expect(received?.bookId, 1);
 
-      final prefs = await SharedPreferences.getInstance();
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppStrings.delegates,
           supportedLocales: AppStrings.supportedLocales,
           home: SyncAndBackupPage(
-            store: SharedPreferencesSyncConfigStore(prefs),
+            store: SyncConfigFixture(),
             cloudStore: CloudFixture(),
           ),
         ),

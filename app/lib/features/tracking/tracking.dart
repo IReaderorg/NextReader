@@ -1,36 +1,23 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../bridge/engine.dart' show useTestStores;
 import '../../design/controls.dart';
-import '../../platform/secure_vault.dart';
-import 'data/anilist.dart';
+import '../../l10n/app_strings.dart';
 import 'data/authorization.dart';
-import 'data/kitsu.dart';
-import 'data/manga_updates.dart';
-import 'data/my_anime_list.dart';
-import 'data/my_novel_list.dart';
-import 'data/tracker_http.dart';
 import 'data/tracking_store.dart';
-import 'domain/manage_tracking.dart';
 import 'domain/tracking.dart';
 import 'presentation/tracking_page.dart';
 
 final _revision = ValueNotifier<int>(0);
-const _http = TrackerHttp();
-final _tracking = ManageTracking(
-  TrackingStore(PlatformVault('nextreader_tracking')),
-  (tracker, origin) => switch (tracker) {
-    Tracker.aniList => const AniList(_http),
-    Tracker.myAnimeList => const MyAnimeList(_http),
-    Tracker.kitsu => const Kitsu(_http),
-    Tracker.mangaUpdates => const MangaUpdates(_http),
-    Tracker.myNovelList => MyNovelList(
-      origin ?? (throw TrackIssue.rejected),
-      _http,
-    ),
-  },
-  onChanged: () => _revision.value++,
-);
+final _engine = EngineTrackingService(onChanged: () => _revision.value++);
+
+@visibleForTesting
+TrackingService? testTrackingService;
+
+TrackingService get _tracking => useTestStores && testTrackingService != null
+    ? testTrackingService!
+    : _engine;
 
 Listenable get trackingChanges => _revision;
 bool get trackingSupported =>
@@ -41,8 +28,9 @@ bool get trackingSupported =>
 Future<bool> isTracked(int bookId) async {
   if (!trackingSupported) return false;
   try {
-    return await _tracking.isTracked(bookId);
-  } on TrackIssue {
+    return (await _tracking.accounts(bookId: bookId))
+        .any((account) => account.link != null);
+  } on TrackingFailure {
     return false;
   }
 }
@@ -54,7 +42,16 @@ Future<void> recordTrackingProgress({
   required bool incognito,
 }) async {
   if (!trackingSupported || incognito) return;
-  await _tracking.record(bookId, chapter, chapterCount, incognito: incognito);
+  try {
+    await _tracking.record(
+      bookId: bookId,
+      chapter: chapter,
+      total: chapterCount,
+      incognito: incognito,
+    );
+  } on TrackingFailure {
+    // An optional provider update must never interrupt reading or be replayed.
+  }
 }
 
 Future<void> showTrackingSettings(BuildContext context) => _open(context);
@@ -77,14 +74,15 @@ Future<void> showBookTracking(
 
 Future<void> _open(BuildContext context, [TrackingBook? book]) async {
   if (!trackingSupported) {
-    notify(context, 'Open the Android or Windows app to use tracking.');
+    notify(context, context.l10n.trackerUnsupported);
     return;
   }
+  final service = _tracking;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => TrackingPage(
-        manage: _tracking,
-        createSignIn: TrackerAuthorization.new,
+        service: service,
+        createBrowser: () => TrackerAuthorization(service),
         book: book,
       ),
     ),

@@ -111,7 +111,9 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
       notify(context, 'Plugin registered on Supabase developer_plugins.');
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -203,7 +205,7 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                               if (_error != null) ...[
                                 const SizedBox(height: Space.sm),
                                 Text(
-                                  _error!,
+                                  context.l10n.syncCommunityFailure(_error!),
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(color: colors.error),
                                 ),
@@ -353,7 +355,9 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
       notify(context, ok);
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -418,7 +422,10 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? EmptyPanel(title: 'Admin tools unavailable', message: _error!)
+          ? EmptyPanel(
+              title: context.l10n.syncConfigAdmin,
+              message: context.l10n.syncCommunityFailure(_error!),
+            )
           : profile == null || !profile.isAdmin
           ? EmptyPanel(
               icon: Icons.admin_panel_settings_outlined,

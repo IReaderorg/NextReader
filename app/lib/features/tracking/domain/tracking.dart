@@ -1,4 +1,4 @@
-enum TrackIssue implements Exception {
+enum TrackIssue {
   unavailable,
   credentials,
   busy,
@@ -7,29 +7,23 @@ enum TrackIssue implements Exception {
   storage,
   stale,
   conflict,
+  pending,
 }
 
-bool validToken(String value) =>
-    value.isNotEmpty &&
-    value.length <= 8192 &&
-    value.codeUnits.every((v) => v > 32 && v < 127);
+final class TrackingFailure implements Exception {
+  const TrackingFailure(this.issue, this.operation, [this.cause]);
+  final TrackIssue issue;
+  final String operation;
+  final Object? cause;
+}
 
 enum Tracker { aniList, myAnimeList, kitsu, mangaUpdates, myNovelList }
 
 enum ReadingStatus { reading, complete, hold, dropped, planned, repeating }
 
-final class Account {
-  const Account({
-    required this.token,
-    required this.name,
-    required this.id,
-    this.origin,
-  });
-  final Uri? origin;
-  final String token;
-  final String name;
-  final String id;
-}
+enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
+
+enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
 
 final class TrackerTitle {
   const TrackerTitle(this.id, this.title, {this.chapters = 0});
@@ -43,55 +37,8 @@ final class Reading {
   final int chapter;
   final ReadingStatus status;
 
-  /// Optional 1–10 score. A null score always leaves the provider's rating alone.
+  /// A missing score preserves the online rating.
   final int? score;
-}
-
-final class RemoteEntry {
-  const RemoteEntry(this.reading, {this.entryId});
-  final Reading reading;
-  final String? entryId;
-}
-
-abstract interface class TrackerApi {
-  Future<Account> connect(String token);
-  Future<List<TrackerTitle>> search(Account account, String query);
-  Future<RemoteEntry?> lookup(Account account, String id);
-  Future<void> push(
-    Account account,
-    String id,
-    Reading reading,
-    RemoteEntry? previous,
-  );
-}
-
-Uri trustedServer(String text) {
-  final uri = Uri.tryParse(text.trim());
-  if (uri == null ||
-      uri.scheme != 'https' ||
-      uri.host.isEmpty ||
-      uri.port != 443 ||
-      uri.userInfo.isNotEmpty ||
-      uri.hasQuery ||
-      uri.hasFragment ||
-      (uri.path.isNotEmpty && uri.path != '/') ||
-      !RegExp(r'^[a-z0-9.-]+$').hasMatch(uri.host)) {
-    throw TrackIssue.rejected;
-  }
-  return Uri.https(uri.host);
-}
-
-extension TrackerCapabilities on Tracker {
-  String? get apiHost => switch (this) {
-    Tracker.aniList => 'graphql.anilist.co',
-    Tracker.myAnimeList => 'api.myanimelist.net',
-    Tracker.kitsu => 'kitsu.app',
-    Tracker.mangaUpdates => 'api.mangaupdates.com',
-    Tracker.myNovelList => null,
-  };
-  bool get scores => this != Tracker.mangaUpdates;
-  bool get rereading =>
-      this != Tracker.mangaUpdates && this != Tracker.myNovelList;
 }
 
 final class TrackingLink {
@@ -101,70 +48,85 @@ final class TrackingLink {
   final bool automatic;
 }
 
-final class TrackingState {
-  TrackingState(this.account, Map<int, TrackingLink> links)
-    : links = Map.unmodifiable(links);
-  final Account account;
-  final Map<int, TrackingLink> links;
-
-  TrackingLink link(int id) => links[id] ?? (throw TrackIssue.stale);
-
-  TrackingState change(int id, TrackingLink? link) {
-    final copy = Map.of(links);
-    if (link == null) {
-      copy.remove(id);
-    } else {
-      copy[id] = link;
-    }
-    return TrackingState(account, copy);
-  }
-}
-
-/// UI snapshots deliberately exclude account secrets and unrelated books.
+/// A provider row contains only the requested book's link. Disconnected
+/// providers still supply their supported operations and browser settings.
 final class TrackerInfo {
-  const TrackerInfo(
-    this.name,
+  const TrackerInfo({
+    required this.tracker,
+    required this.connected,
+    required this.name,
+    required this.count,
+    required this.revision,
+    required this.scores,
+    required this.rereading,
     this.host,
-    this.count,
     this.link,
-    this.issue, {
+    this.issue,
     this.unreadable = false,
+    this.registration,
+    this.redirect,
   });
-  final String name;
-  final String? host;
+  final Tracker tracker;
+  final bool connected, unreadable, scores, rereading;
+  final String name, revision;
   final int count;
+  final String? host, registration, redirect;
   final TrackingLink? link;
   final TrackIssue? issue;
-  final bool unreadable;
 }
 
-abstract interface class TrackingRepository {
-  Future<TrackingState?> load(Tracker tracker);
-  Future<void> save(Tracker tracker, TrackingState? state);
+final class TrackingAuthorization {
+  const TrackingAuthorization(this.url, this.attemptId);
+  final String url;
+  final String? attemptId;
 }
 
-typedef ProviderFor = TrackerApi Function(Tracker tracker, Uri? origin);
-
-abstract interface class SignIn {
-  String redirect(Tracker tracker);
-  Future<void> register(Tracker tracker);
-  Future<String?> authorize(Tracker tracker, String clientId);
-  Future<String> signInWithPassword(
-    Tracker tracker, {
-    required String username,
-    required String password,
+/// A one-way sign-in operation. No account secret is returned to the caller.
+abstract interface class TrackingService {
+  Future<List<TrackerInfo>> accounts({int? bookId});
+  Future<String> origin(String address);
+  Future<void> connect(
+    Tracker tracker,
+    TrackingMethod method, {
+    required String secret,
+    String clientId = '',
+    String username = '',
+    String code = '',
+    String? origin,
+    String? replaceRevision,
   });
-  Future<String> refreshToken(
-    Tracker tracker, {
-    required String refreshToken,
-    String? clientId,
-  });
-  Future<String> exchangeCode(
+  Future<TrackingAuthorization> authorize(
     Tracker tracker, {
     required String clientId,
-    required String clientSecret,
-    required String code,
-    required String redirectUri,
+    required String reply,
+  });
+  Future<void> finish(String attemptId);
+  Future<void> cancel(String attemptId);
+  Future<List<TrackerTitle>> search(TrackerInfo account, String query);
+  Future<void> change(
+    TrackerInfo account,
+    TrackingAction action, {
+    int? bookId,
+    TrackerTitle? title,
+    bool? enabled,
+    Reading? reading,
+  });
+  Future<void> record({
+    required int bookId,
+    required int chapter,
+    required int total,
+    required bool incognito,
+  });
+}
+
+/// The platform opens URLs supplied by the engine. A completed browser
+/// authorization connects the account without exposing an access token.
+abstract interface class TrackerBrowser {
+  Future<void> register(String address);
+  Future<bool> authorize(
+    Tracker tracker, {
+    required String clientId,
+    required String reply,
   });
   void cancel();
 }

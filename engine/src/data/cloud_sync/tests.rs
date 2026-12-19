@@ -398,14 +398,34 @@ fn legacy_text_never_crosses_the_wire_and_an_explicit_snapshot_replaces_it() {
 }
 
 fn configure(db: &str, url: &str) {
-    let config = json!({"supabaseUrl":url,"supabaseAnonKey":"test-key"});
-    crate::data::kv::set(
-        db,
-        "flutter.syncConfig.v1".into(),
-        "String".into(),
-        serde_json::to_string(&config.to_string()).expect("configuration"),
+    use crate::data::sync_config;
+    let config = sync_config::load(db, None).expect("settings");
+    sync_config::project(db, config.revision, url.into(), Some("test-key".into()))
+        .expect("configure");
+}
+
+#[test]
+fn replacing_or_clearing_a_public_key_invalidates_a_pending_transfer() {
+    use crate::data::sync_config;
+    let (_dir, db, _) = library();
+    configure(&db, ORIGIN);
+    let queued = snapshot(&db);
+    let config = sync_config::load(&db, None).expect("settings");
+    let changed = sync_config::project(
+        &db,
+        config.revision,
+        ORIGIN.into(),
+        Some("rotated-key".into()),
     )
-    .expect("configure");
+    .expect("rotate");
+    serve(
+        |_| panic!("A stale approval must not send a request"),
+        || {
+            assert_eq!(run(&db, queued.revision).expect_err("rotated"), ACCOUNT);
+            sync_config::clear(&db, changed.revision).expect("clear");
+            assert_eq!(run(&db, queued.revision).expect_err("cleared"), ACCOUNT);
+        },
+    );
 }
 
 #[test]
@@ -597,4 +617,27 @@ fn entered_reading_after_snapshot_requires_an_explicit_new_capture_before_any_pu
     );
     assert_eq!(result.expect_err("stale snapshot"), "cloud.requeue");
     assert_eq!(requests, 0);
+}
+
+#[test]
+fn http_development_projects_must_be_explicitly_configured() {
+    let (_dir, db, _) = library();
+    let url = "http://localhost:54321";
+    let key = "test-key";
+    let revision = load(&db, PLATFORM.into()).expect("initial").revision;
+    let check = || {
+        let project = account::Account::open(&db, url, key.into(), false)?;
+        project.check(&Connection::open(&db).expect("db"), revision)
+    };
+    assert!(
+        check().is_err(),
+        "fresh headless API cannot target a local service"
+    );
+    configure(&db, url);
+    assert_eq!(check(), Ok(()));
+    configure(&db, "http://127.0.0.1:54321");
+    assert!(
+        check().is_err(),
+        "an approved hostname cannot silently change"
+    );
 }

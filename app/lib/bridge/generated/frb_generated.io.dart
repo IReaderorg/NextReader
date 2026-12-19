@@ -33,6 +33,8 @@ import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
+import 'domain/sync_config.dart';
+import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -102,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -118,6 +123,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw);
+
+  @protected
+  Reading dco_decode_box_autoadd_reading(dynamic raw);
 
   @protected
   ReadingGoals dco_decode_box_autoadd_reading_goals(dynamic raw);
@@ -141,7 +149,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechServer dco_decode_box_autoadd_speech_server(dynamic raw);
 
   @protected
+  SyncDefaults dco_decode_box_autoadd_sync_defaults(dynamic raw);
+
+  @protected
+  SyncSettingsPatch dco_decode_box_autoadd_sync_settings_patch(dynamic raw);
+
+  @protected
   TextRule dco_decode_box_autoadd_text_rule(dynamic raw);
+
+  @protected
+  TrackIssue dco_decode_box_autoadd_track_issue(dynamic raw);
+
+  @protected
+  TrackerTitle dco_decode_box_autoadd_tracker_title(dynamic raw);
+
+  @protected
+  TrackingChange dco_decode_box_autoadd_tracking_change(dynamic raw);
+
+  @protected
+  TrackingLink dco_decode_box_autoadd_tracking_link(dynamic raw);
+
+  @protected
+  TrackingSignIn dco_decode_box_autoadd_tracking_sign_in(dynamic raw);
 
   @protected
   TranslationIssue dco_decode_box_autoadd_translation_issue(dynamic raw);
@@ -383,7 +412,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SpeechProfile> dco_decode_list_speech_profile(dynamic raw);
 
   @protected
+  List<SyncProject> dco_decode_list_sync_project(dynamic raw);
+
+  @protected
+  List<SyncProjectInput> dco_decode_list_sync_project_input(dynamic raw);
+
+  @protected
   List<TextRule> dco_decode_list_text_rule(dynamic raw);
+
+  @protected
+  List<TrackerInfo> dco_decode_list_tracker_info(dynamic raw);
+
+  @protected
+  List<TrackerTitle> dco_decode_list_tracker_title(dynamic raw);
 
   @protected
   List<TranslationSummary> dco_decode_list_translation_summary(dynamic raw);
@@ -473,6 +514,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -485,10 +529,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
 
   @protected
+  Reading? dco_decode_opt_box_autoadd_reading(dynamic raw);
+
+  @protected
   ReadingServer? dco_decode_opt_box_autoadd_reading_server(dynamic raw);
 
   @protected
   ReviewRecord? dco_decode_opt_box_autoadd_review_record(dynamic raw);
+
+  @protected
+  SyncDefaults? dco_decode_opt_box_autoadd_sync_defaults(dynamic raw);
+
+  @protected
+  TrackIssue? dco_decode_opt_box_autoadd_track_issue(dynamic raw);
+
+  @protected
+  TrackerTitle? dco_decode_opt_box_autoadd_tracker_title(dynamic raw);
+
+  @protected
+  TrackingLink? dco_decode_opt_box_autoadd_tracking_link(dynamic raw);
 
   @protected
   TranslationIssue? dco_decode_opt_box_autoadd_translation_issue(dynamic raw);
@@ -524,6 +583,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderFontInfo dco_decode_reader_font_info(dynamic raw);
 
   @protected
+  Reading dco_decode_reading(dynamic raw);
+
+  @protected
   ReadingDay dco_decode_reading_day(dynamic raw);
 
   @protected
@@ -540,6 +602,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingStatistics dco_decode_reading_statistics(dynamic raw);
+
+  @protected
+  ReadingStatus dco_decode_reading_status(dynamic raw);
 
   @protected
   RestoreNotice dco_decode_restore_notice(dynamic raw);
@@ -605,10 +670,58 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechServer dco_decode_speech_server(dynamic raw);
 
   @protected
+  SyncConfigView dco_decode_sync_config_view(dynamic raw);
+
+  @protected
+  SyncConnections dco_decode_sync_connections(dynamic raw);
+
+  @protected
+  SyncDefaults dco_decode_sync_defaults(dynamic raw);
+
+  @protected
+  SyncProject dco_decode_sync_project(dynamic raw);
+
+  @protected
+  SyncProjectInput dco_decode_sync_project_input(dynamic raw);
+
+  @protected
+  SyncSettingsPatch dco_decode_sync_settings_patch(dynamic raw);
+
+  @protected
   TermType dco_decode_term_type(dynamic raw);
 
   @protected
   TextRule dco_decode_text_rule(dynamic raw);
+
+  @protected
+  TrackIssue dco_decode_track_issue(dynamic raw);
+
+  @protected
+  Tracker dco_decode_tracker(dynamic raw);
+
+  @protected
+  TrackerInfo dco_decode_tracker_info(dynamic raw);
+
+  @protected
+  TrackerTitle dco_decode_tracker_title(dynamic raw);
+
+  @protected
+  TrackingAction dco_decode_tracking_action(dynamic raw);
+
+  @protected
+  TrackingAuthorization dco_decode_tracking_authorization(dynamic raw);
+
+  @protected
+  TrackingChange dco_decode_tracking_change(dynamic raw);
+
+  @protected
+  TrackingLink dco_decode_tracking_link(dynamic raw);
+
+  @protected
+  TrackingMethod dco_decode_tracking_method(dynamic raw);
+
+  @protected
+  TrackingSignIn dco_decode_tracking_sign_in(dynamic raw);
 
   @protected
   TranslationAction dco_decode_translation_action(dynamic raw);
@@ -753,6 +866,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -775,6 +891,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   QuoteRecord sse_decode_box_autoadd_quote_record(SseDeserializer deserializer);
+
+  @protected
+  Reading sse_decode_box_autoadd_reading(SseDeserializer deserializer);
 
   @protected
   ReadingGoals sse_decode_box_autoadd_reading_goals(
@@ -810,7 +929,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SyncDefaults sse_decode_box_autoadd_sync_defaults(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncSettingsPatch sse_decode_box_autoadd_sync_settings_patch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TextRule sse_decode_box_autoadd_text_rule(SseDeserializer deserializer);
+
+  @protected
+  TrackIssue sse_decode_box_autoadd_track_issue(SseDeserializer deserializer);
+
+  @protected
+  TrackerTitle sse_decode_box_autoadd_tracker_title(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingChange sse_decode_box_autoadd_tracking_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingLink sse_decode_box_autoadd_tracking_link(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingSignIn sse_decode_box_autoadd_tracking_sign_in(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TranslationIssue sse_decode_box_autoadd_translation_issue(
@@ -1098,7 +1250,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<SyncProject> sse_decode_list_sync_project(SseDeserializer deserializer);
+
+  @protected
+  List<SyncProjectInput> sse_decode_list_sync_project_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TextRule> sse_decode_list_text_rule(SseDeserializer deserializer);
+
+  @protected
+  List<TrackerInfo> sse_decode_list_tracker_info(SseDeserializer deserializer);
+
+  @protected
+  List<TrackerTitle> sse_decode_list_tracker_title(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<TranslationSummary> sse_decode_list_translation_summary(
@@ -1214,6 +1382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -1232,12 +1403,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Reading? sse_decode_opt_box_autoadd_reading(SseDeserializer deserializer);
+
+  @protected
   ReadingServer? sse_decode_opt_box_autoadd_reading_server(
     SseDeserializer deserializer,
   );
 
   @protected
   ReviewRecord? sse_decode_opt_box_autoadd_review_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncDefaults? sse_decode_opt_box_autoadd_sync_defaults(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackIssue? sse_decode_opt_box_autoadd_track_issue(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackerTitle? sse_decode_opt_box_autoadd_tracker_title(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingLink? sse_decode_opt_box_autoadd_tracking_link(
     SseDeserializer deserializer,
   );
 
@@ -1279,6 +1473,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderFontInfo sse_decode_reader_font_info(SseDeserializer deserializer);
 
   @protected
+  Reading sse_decode_reading(SseDeserializer deserializer);
+
+  @protected
   ReadingDay sse_decode_reading_day(SseDeserializer deserializer);
 
   @protected
@@ -1297,6 +1494,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingStatistics sse_decode_reading_statistics(SseDeserializer deserializer);
+
+  @protected
+  ReadingStatus sse_decode_reading_status(SseDeserializer deserializer);
 
   @protected
   RestoreNotice sse_decode_restore_notice(SseDeserializer deserializer);
@@ -1364,10 +1564,62 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechServer sse_decode_speech_server(SseDeserializer deserializer);
 
   @protected
+  SyncConfigView sse_decode_sync_config_view(SseDeserializer deserializer);
+
+  @protected
+  SyncConnections sse_decode_sync_connections(SseDeserializer deserializer);
+
+  @protected
+  SyncDefaults sse_decode_sync_defaults(SseDeserializer deserializer);
+
+  @protected
+  SyncProject sse_decode_sync_project(SseDeserializer deserializer);
+
+  @protected
+  SyncProjectInput sse_decode_sync_project_input(SseDeserializer deserializer);
+
+  @protected
+  SyncSettingsPatch sse_decode_sync_settings_patch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TermType sse_decode_term_type(SseDeserializer deserializer);
 
   @protected
   TextRule sse_decode_text_rule(SseDeserializer deserializer);
+
+  @protected
+  TrackIssue sse_decode_track_issue(SseDeserializer deserializer);
+
+  @protected
+  Tracker sse_decode_tracker(SseDeserializer deserializer);
+
+  @protected
+  TrackerInfo sse_decode_tracker_info(SseDeserializer deserializer);
+
+  @protected
+  TrackerTitle sse_decode_tracker_title(SseDeserializer deserializer);
+
+  @protected
+  TrackingAction sse_decode_tracking_action(SseDeserializer deserializer);
+
+  @protected
+  TrackingAuthorization sse_decode_tracking_authorization(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingChange sse_decode_tracking_change(SseDeserializer deserializer);
+
+  @protected
+  TrackingLink sse_decode_tracking_link(SseDeserializer deserializer);
+
+  @protected
+  TrackingMethod sse_decode_tracking_method(SseDeserializer deserializer);
+
+  @protected
+  TrackingSignIn sse_decode_tracking_sign_in(SseDeserializer deserializer);
 
   @protected
   TranslationAction sse_decode_translation_action(SseDeserializer deserializer);
@@ -1543,6 +1795,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -1577,6 +1832,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     QuoteRecord self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_reading(Reading self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_reading_goals(
@@ -1621,8 +1879,50 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_sync_defaults(
+    SyncDefaults self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_sync_settings_patch(
+    SyncSettingsPatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_text_rule(
     TextRule self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_track_issue(
+    TrackIssue self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracker_title(
+    TrackerTitle self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracking_change(
+    TrackingChange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracking_link(
+    TrackingLink self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracking_sign_in(
+    TrackingSignIn self,
     SseSerializer serializer,
   );
 
@@ -1996,7 +2296,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_sync_project(
+    List<SyncProject> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_project_input(
+    List<SyncProjectInput> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_text_rule(List<TextRule> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_tracker_info(
+    List<TrackerInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_tracker_title(
+    List<TrackerTitle> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_translation_summary(
@@ -2143,6 +2467,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
     SseSerializer serializer,
@@ -2167,6 +2494,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_reading(
+    Reading? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reading_server(
     ReadingServer? self,
     SseSerializer serializer,
@@ -2175,6 +2508,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_review_record(
     ReviewRecord? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_sync_defaults(
+    SyncDefaults? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_track_issue(
+    TrackIssue? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tracker_title(
+    TrackerTitle? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tracking_link(
+    TrackingLink? self,
     SseSerializer serializer,
   );
 
@@ -2230,6 +2587,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_reading(Reading self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reading_day(ReadingDay self, SseSerializer serializer);
 
   @protected
@@ -2255,6 +2615,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ReadingStatistics self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_reading_status(ReadingStatus self, SseSerializer serializer);
 
   @protected
   void sse_encode_restore_notice(RestoreNotice self, SseSerializer serializer);
@@ -2341,10 +2704,85 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_speech_server(SpeechServer self, SseSerializer serializer);
 
   @protected
+  void sse_encode_sync_config_view(
+    SyncConfigView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_connections(
+    SyncConnections self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_defaults(SyncDefaults self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_project(SyncProject self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_project_input(
+    SyncProjectInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_settings_patch(
+    SyncSettingsPatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_term_type(TermType self, SseSerializer serializer);
 
   @protected
   void sse_encode_text_rule(TextRule self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_track_issue(TrackIssue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker(Tracker self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker_info(TrackerInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracker_title(TrackerTitle self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracking_action(
+    TrackingAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracking_authorization(
+    TrackingAuthorization self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracking_change(
+    TrackingChange self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracking_link(TrackingLink self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tracking_method(
+    TrackingMethod self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracking_sign_in(
+    TrackingSignIn self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_translation_action(

@@ -154,12 +154,10 @@ class _CloudPanelState extends State<_CloudPanel> {
 
   Future<void> _sync(CloudSyncState current, {required bool library}) async {
     final config = widget.config;
-    final endpoint = library
-        ? config.effectiveLibrary
-        : config.effectiveReading;
-    final host = Uri.tryParse(endpoint.url)?.host ?? '';
+    final endpoint = library ? config.libraryUrl : config.readingUrl;
+    final host = Uri.tryParse(endpoint ?? '')?.authority ?? '';
     final s = context.l10n;
-    if (host.isEmpty || endpoint.anonKey.isEmpty) {
+    if (host.isEmpty) {
       notify(context, s.cloudConfigError);
       return;
     }

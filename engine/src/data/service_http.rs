@@ -110,6 +110,14 @@ fn request_headers(headers: &[(&str, &str)]) -> Result<HeaderMap, String> {
     Ok(result)
 }
 
+fn transfer_timeout(max_bytes: usize, request_bytes: u64) -> Duration {
+    if max_bytes > 32 * 1024 * 1024 || request_bytes > 1024 * 1024 {
+        Duration::from_secs(300)
+    } else {
+        Duration::from_secs(45)
+    }
+}
+
 pub(crate) fn send(
     method: &str,
     url: &str,
@@ -117,14 +125,23 @@ pub(crate) fn send(
     body: Option<(Stream, u64)>,
     max_bytes: usize,
 ) -> Result<Response, String> {
-    let url = destination(url)?;
+    let timeout = transfer_timeout(max_bytes, body.as_ref().map_or(0, |(_, n)| *n));
+    send_with_timeout(method, destination(url)?, headers, body, max_bytes, timeout)
+}
+
+fn send_with_timeout(
+    method: &str,
+    url: Url,
+    headers: &[(&str, &str)],
+    body: Option<(Stream, u64)>,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<Response, String> {
     let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| INVALID)?;
     let mut request = client()?
         .request(method, url)
         .headers(request_headers(headers)?);
-    if max_bytes > 32 * 1024 * 1024 || body.as_ref().is_some_and(|(_, n)| *n > 1024 * 1024) {
-        request = request.timeout(Duration::from_secs(300));
-    }
+    request = request.timeout(timeout);
     if let Some((stream, length)) = body {
         request = request.body(Body::sized(stream, length));
     }
@@ -155,11 +172,72 @@ pub(crate) fn send_bytes(
     body: Option<Vec<u8>>,
     max_bytes: usize,
 ) -> Result<(u16, Vec<u8>), String> {
+    let timeout = transfer_timeout(
+        max_bytes,
+        body.as_ref().map_or(0, |bytes| bytes.len() as u64),
+    );
+    send_bytes_timeout(method, url, headers, body, max_bytes, timeout)
+}
+
+pub(crate) fn send_bytes_timeout(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<(u16, Vec<u8>), String> {
+    collect(method, destination(url)?, headers, body, max_bytes, timeout)
+}
+
+/// Only for paths on a user-configured project. Local development endpoints
+/// are matched literally before URL parsing, then pinned to loopback. Keep
+/// public catalog, image, Drive and tracker requests on the public client.
+fn project_destination(raw: &str) -> Result<Url, String> {
+    let Some(rest) = raw.strip_prefix("http://") else {
+        return destination(raw);
+    };
+    if raw.contains(['\\', '#']) || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(INVALID.into());
+    }
+    let authority = rest.split(['/', '?']).next().ok_or(INVALID)?;
+    super::sync_config::origin(&format!("http://{authority}")).map_err(|_| INVALID)?;
+    let mut url = Url::parse(raw).map_err(|_| INVALID)?;
+    url.set_host(Some("127.0.0.1")).map_err(|_| INVALID)?;
+    Ok(url)
+}
+
+pub(crate) fn send_project_bytes(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<(u16, Vec<u8>), String> {
+    collect(
+        method,
+        project_destination(url)?,
+        headers,
+        body,
+        max_bytes,
+        timeout,
+    )
+}
+
+fn collect(
+    method: &str,
+    url: Url,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<(u16, Vec<u8>), String> {
     let body = body.map(|bytes| {
         let len = bytes.len() as u64;
         (Box::new(Cursor::new(bytes)) as Stream, len)
     });
-    let mut response = send(method, url, headers, body, max_bytes)?;
+    let mut response = send_with_timeout(method, url, headers, body, max_bytes, timeout)?;
     let mut bytes = Vec::new();
     response
         .body
@@ -238,6 +316,30 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn only_a_configured_project_may_use_a_literal_http_loopback() {
+        let url = "http://localhost:55443/rest/v1/users?select=display_name";
+        assert!(destination(url).is_err());
+        assert_eq!(
+            project_destination(url).expect("configured").as_str(),
+            "http://127.0.0.1:55443/rest/v1/users?select=display_name"
+        );
+        for invalid in [
+            "http://127.1:3333",
+            "http://127.0.0.1:0",
+            "http://localhost.evil.invalid",
+            "http://example.org",
+            "http://@localhost",
+            "http://127.0.0.1\\@remote.example",
+            "http://2130706433",
+            "http://127.0.0.1#private",
+            "http://192.168.10.1",
+            "http://127.0.0.1:123/abc\r\n",
+        ] {
+            assert!(project_destination(invalid).is_err());
+        }
+    }
 
     #[test]
     fn rejects_private_targets_credentials_and_oversized_responses() {

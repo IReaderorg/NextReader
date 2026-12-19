@@ -32,8 +32,18 @@ fn validate_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_value(value: &str) -> Result<(), String> {
-    if value.is_empty() || value.len() > MAX_CREDENTIAL_BYTES || value.contains('\0') {
+// A tracker snapshot also holds up to one million UTF-16 code units
+// of private account and link metadata. Other credentials keep the 64 KiB cap.
+const TRACKER_CONTEXT: &str = "tracking.v1/";
+const MAX_TRACKER_BYTES: usize = 3 * 1024 * 1024;
+
+fn validate_value(kind: &str, value: &str) -> Result<(), String> {
+    let limit = if kind.starts_with(TRACKER_CONTEXT) {
+        MAX_TRACKER_BYTES
+    } else {
+        MAX_CREDENTIAL_BYTES
+    };
+    if value.is_empty() || value.len() > limit || value.contains('\0') {
         return Err("Invalid cloud credential value.".into());
     }
     Ok(())
@@ -44,7 +54,7 @@ use device::{open, seal};
 
 #[cfg(target_os = "windows")]
 fn seal(_conn: &Connection, key: &str, value: &str) -> Result<Vec<u8>, String> {
-    validate_value(value)?;
+    validate_value(key, value)?;
     // Include the account type in the encrypted payload to prevent accidental
     // reuse of a valid Drive secret as a Supabase session, or vice versa.
     let contents = Zeroizing::new(format!("{key}\0{value}"));
@@ -65,8 +75,46 @@ fn open(_conn: &Connection, key: &str, sealed: &[u8]) -> Result<String, String> 
     if bound != key {
         return Err(INVALID.into());
     }
-    validate_value(value)?;
+    validate_value(key, value)?;
     Ok(value.to_owned())
+}
+
+/// Bind a private tracking snapshot to its provider and opaque row revision.
+/// There is no client-facing generic key or decryption operation.
+pub(super) fn seal_tracker(
+    conn: &Connection,
+    provider: &str,
+    revision: &str,
+    value: &str,
+) -> Result<Vec<u8>, String> {
+    seal(
+        conn,
+        &format!("{TRACKER_CONTEXT}{provider}/{revision}"),
+        value,
+    )
+}
+
+pub(super) fn open_tracker(
+    conn: &Connection,
+    provider: &str,
+    revision: &str,
+    sealed: &[u8],
+) -> Result<Zeroizing<String>, String> {
+    if sealed.len() > MAX_TRACKER_BYTES + MAX_CREDENTIAL_BYTES {
+        return Err(INVALID.into());
+    }
+    open(
+        conn,
+        &format!("{TRACKER_CONTEXT}{provider}/{revision}"),
+        sealed,
+    )
+    .map(Zeroizing::new)
+}
+
+pub(super) fn require_unlocked(_conn: &Connection) -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    device::require_unlocked(_conn)?;
+    Ok(())
 }
 
 // Absence permits a one-time import. A present row containing NULL is a
@@ -111,8 +159,7 @@ pub fn read(db: &str, key: &str) -> Result<Option<String>, String> {
 
 pub(crate) fn read_in(conn: &Connection, key: &str) -> Result<Option<String>, String> {
     validate_key(key)?;
-    #[cfg(not(target_os = "windows"))]
-    device::require_unlocked(conn)?;
+    require_unlocked(conn)?;
     Ok(stored(conn, key)?.flatten())
 }
 
@@ -141,8 +188,7 @@ fn write_with(
         .connection()
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    #[cfg(not(target_os = "windows"))]
-    device::require_unlocked(&tx)?;
+    require_unlocked(&tx)?;
     match change {
         Change::Import if stored(&tx, key)?.is_some() => return Ok(false),
         Change::Compare(expected) if stored(&tx, key)?.flatten() != expected => return Ok(false),

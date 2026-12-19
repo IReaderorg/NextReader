@@ -1,11 +1,10 @@
 part of 'tracking_page.dart';
 
 class _LinkTitle extends StatefulWidget {
-  const _LinkTitle(this.tracker, this.manage, this.book, this.info);
-  final Tracker tracker;
-  final ManageTracking manage;
-  final TrackingBook book;
+  const _LinkTitle(this.info, this.service, this.book);
   final TrackerInfo info;
+  final TrackingService service;
+  final TrackingBook book;
   @override
   State<_LinkTitle> createState() => _LinkTitleState();
 }
@@ -22,71 +21,80 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
 
   Future<void> _search() => run(() async {
     _results = null;
-    final results = await widget.manage.search(widget.tracker, _query.text);
-    if (mounted) setState(() => _results = results);
+    final query = _query.text;
+    final results = await widget.service.search(widget.info, query);
+    if (mounted && _query.text == query) setState(() => _results = results);
   });
 
   Future<void> _link(TrackerTitle result) async {
-    final approved = await _confirm(
+    final strings = context.l10n;
+    final approved = await confirmReaderAction(
       context,
-      'Link this title?',
-      'Check “${result.title}” on ${widget.info.host ?? widget.tracker.display} and save its link on this device. Your online list stays intact.',
-      'Link title',
+      strings.trackerLinkPrompt,
+      strings.trackerLinkHint(result.title, widget.info.destination(strings)),
+      action: strings.trackerLink,
     );
     if (approved) {
-      await run(
-        () => widget.manage.link(widget.tracker, widget.book.id, result),
-        close: true,
+      await runAndClose(
+        () => widget.service.change(
+          widget.info,
+          TrackingAction.link,
+          bookId: widget.book.id,
+          title: result,
+        ),
       );
     }
   }
 
   @override
-  Widget build(BuildContext context) => panel(widget.tracker.display, [
-    Text(
-      'Search sends only the text below to ${widget.info.host ?? widget.tracker.display}.',
-    ),
-    TextField(
-      controller: _query,
-      enabled: !busy,
-      maxLength: 200,
-      decoration: InputDecoration(labelText: context.l10n.bookTitle),
-      textInputAction: TextInputAction.search,
-      onChanged: (_) {
-        if (_results != null) setState(() => _results = null);
-      },
-      onSubmitted: (_) => _search(),
-    ),
-    FilledButton(
-      onPressed: busy ? null : _search,
-      child: Text(context.l10n.search),
-    ),
-    if (_results case final results?)
-      if (results.isEmpty)
-        const Text('No matches. Try a shorter title.')
-      else
-        SettingsGroup(
-          children: [
-            for (final result in results)
-              ActionTile(
-                icon: Icons.link_rounded,
-                title: result.title,
-                subtitle: result.chapters > 0
-                    ? '${result.chapters} ${context.l10n.chapters} · #${result.id}'
-                    : '#${result.id}',
-                onTap: busy ? null : () => _link(result),
-              ),
-          ],
-        ),
-  ]);
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    return panel(widget.info.tracker.display(strings), [
+      Text(strings.trackerSearchHint(widget.info.destination(strings))),
+      TextField(
+        controller: _query,
+        enabled: !busy,
+        maxLength: 200,
+        decoration: InputDecoration(labelText: strings.bookTitle),
+        textInputAction: TextInputAction.search,
+        onChanged: (_) {
+          if (_results != null) setState(() => _results = null);
+        },
+        onSubmitted: (_) => _search(),
+      ),
+      FilledButton(
+        onPressed: busy ? null : _search,
+        child: Text(strings.search),
+      ),
+      if (_results case final results?)
+        if (results.isEmpty)
+          Text(strings.trackerNoMatches)
+        else
+          SettingsGroup(
+            children: [
+              for (final result in results)
+                ActionTile(
+                  icon: Icons.link_rounded,
+                  title: result.title,
+                  subtitle: result.chapters > 0
+                      ? strings.trackerResult(
+                          strings.trackerChapters(result.chapters),
+                          result.id,
+                        )
+                      : strings.trackerResultId(result.id),
+                  onTap: busy ? null : () => _link(result),
+                ),
+            ],
+          ),
+    ]);
+  }
 }
 
 class _EditTracking extends StatefulWidget {
-  const _EditTracking(this.tracker, this.manage, this.book, this.info);
-  final Tracker tracker;
-  final ManageTracking manage;
-  final TrackingBook book;
+  const _EditTracking(this.info, this.service, this.book);
   final TrackerInfo info;
+  final TrackingService service;
+  final TrackingBook book;
   @override
   State<_EditTracking> createState() => _EditTrackingState();
 }
@@ -109,9 +117,24 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     super.dispose();
   }
 
+  Future<void> _change(
+    TrackingAction action, {
+    bool? enabled,
+    Reading? reading,
+  }) => runAndClose(
+    () => widget.service.change(
+      widget.info,
+      action,
+      bookId: widget.book.id,
+      enabled: enabled,
+      reading: reading,
+    ),
+  );
+
   Future<void> _send() async {
-    final value = int.tryParse(_chapter.text.trim());
-    if (value == null || value < 0 || value > 1000000) {
+    final value = int.tryParse(_chapter.text.trim(), radix: 10);
+    // Only representable chapter input can cross either transport.
+    if (value == null || value < 0 || value > 0x7fffffff) {
       setState(() => issue = TrackIssue.rejected);
       return;
     }
@@ -121,83 +144,77 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
       score: _rating == 0 ? null : _rating,
     );
     final lower = value < (_link.last?.chapter ?? 0);
-    final approved = await _confirm(
+    final strings = context.l10n;
+    final destination = widget.info.destination(strings);
+    final approved = await confirmReaderAction(
       context,
-      lower ? 'Move progress back?' : 'Send this update?',
-      '${widget.info.host ?? widget.tracker.display} · ${widget.info.name}\n${_link.title.title}\n${_status.label(context)} · ${context.l10n.chapter} $value${_rating == 0 ? '' : ' · $_rating/10'}',
-      'Send',
+      lower ? strings.trackerMoveBack : strings.trackerSendPrompt,
+      '${strings.trackerAccount(widget.info.name, destination)}\n${_link.title.title}\n${reading.label(strings)}',
+      action: strings.trackerSend,
     );
-    if (approved) {
-      await run(
-        () => widget.manage.send(widget.tracker, widget.book.id, reading),
-        close: true,
-      );
-    }
+    if (approved) await _change(TrackingAction.send, reading: reading);
   }
 
-  Future<void> _auto(bool active) async {
-    if (active &&
-        !await _confirm(
+  Future<void> _auto(bool enable) async {
+    final strings = context.l10n;
+    if (enable &&
+        !await confirmReaderAction(
           context,
-          'Send progress automatically?',
-          'After each completed chapter, check ${widget.info.host ?? widget.tracker.display} and advance this book while its status is Reading or Rereading. Incognito reading is excluded.',
-          context.l10n.enable,
+          strings.trackerAutomaticPrompt,
+          strings.trackerAutomaticHint(widget.info.destination(strings)),
+          action: strings.enable,
         )) {
       return;
     }
-    await run(
-      () => widget.manage.automatic(widget.tracker, widget.book.id, active),
-      close: true,
-    );
+    await _change(TrackingAction.automatic, enabled: enable);
   }
 
   Future<void> _unlink() async {
-    final approved = await _confirm(
+    final strings = context.l10n;
+    final approved = await confirmReaderAction(
       context,
-      'Unlink this book?',
-      'Remove the local link and stop updates. Your online entry stays intact.',
-      'Unlink',
+      strings.trackerUnlinkPrompt,
+      strings.trackerUnlinkHint,
+      action: strings.trackerUnlink,
     );
-    if (approved) {
-      await run(
-        () => widget.manage.unlink(widget.tracker, widget.book.id),
-        close: true,
-      );
-    }
+    if (approved) await _change(TrackingAction.unlink);
   }
 
   @override
   Widget build(BuildContext context) {
     final saved = _link.last;
-    final tracker = widget.tracker;
+    final strings = context.l10n;
+    final provider = widget.info.tracker.display(strings);
     return panel(_link.title.title, [
       Text(
         saved == null
-            ? 'No entry yet on ${tracker.display}. Sending will create it.'
-            : '${tracker.display} · ${saved.status.label(context)} · ${context.l10n.chapter} ${saved.chapter}${saved.score == null ? '' : ' · ${saved.score}/10'}',
+            ? strings.trackerMissingEntry(provider)
+            : strings.trackerAccount(provider, saved.label(strings)),
       ),
       TextField(
         controller: _chapter,
         enabled: !busy,
         keyboardType: TextInputType.number,
         decoration: InputDecoration(
-          labelText: context.l10n.chapter,
-          helperText:
-              '${widget.book.chapter} of ${widget.book.chapterCount} completed locally',
+          labelText: strings.chapter,
+          helperText: strings.trackerLocalProgress(
+            widget.book.chapter,
+            widget.book.chapterCount,
+          ),
           helperMaxLines: 3,
         ),
       ),
       DropdownButtonFormField<ReadingStatus>(
         initialValue: _status,
         isExpanded: true,
-        decoration: InputDecoration(labelText: context.l10n.status),
+        decoration: InputDecoration(labelText: strings.status),
         items: [
           for (final state in ReadingStatus.values)
-            if (tracker.rereading || state != ReadingStatus.repeating)
+            if (widget.info.rereading || state != ReadingStatus.repeating)
               DropdownMenuItem(
                 value: state,
                 child: Text(
-                  state.label(context),
+                  state.label(strings),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -206,18 +223,21 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             ? null
             : (value) => setState(() => _status = value ?? _status),
       ),
-      if (tracker.scores)
+      if (widget.info.scores)
         DropdownButtonFormField<int>(
           initialValue: _rating,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Score'),
+          decoration: InputDecoration(labelText: strings.trackerScore),
           items: [
-            const DropdownMenuItem(
+            DropdownMenuItem(
               value: 0,
-              child: Text('No change', overflow: TextOverflow.ellipsis),
+              child: Text(
+                strings.trackerNoChange,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             for (var n = 1; n <= 10; n++)
-              DropdownMenuItem(value: n, child: Text('$n / 10')),
+              DropdownMenuItem(value: n, child: Text(strings.trackerRating(n))),
           ],
           onChanged: busy
               ? null
@@ -225,27 +245,22 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         ),
       FilledButton(
         onPressed: busy ? null : _send,
-        child: const Text('Send update'),
+        child: Text(strings.trackerSendUpdate),
       ),
       if (saved != null)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Automatic updates'),
+          title: Text(strings.trackerAutomatic),
           value: _link.automatic,
           onChanged: busy ? null : _auto,
         ),
       OutlinedButton(
-        onPressed: busy
-            ? null
-            : () => run(
-                () => widget.manage.refresh(tracker, widget.book.id),
-                close: true,
-              ),
-        child: const Text('Refresh entry'),
+        onPressed: busy ? null : () => _change(TrackingAction.refresh),
+        child: Text(strings.trackerRefreshEntry),
       ),
       TextButton(
         onPressed: busy ? null : _unlink,
-        child: const Text('Unlink book'),
+        child: Text(strings.trackerUnlinkBook),
       ),
     ]);
   }

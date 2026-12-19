@@ -67,8 +67,8 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
       plugins = await widget.repository.fetchOfficialPlugins();
     } on CommunityBackendException catch (err) {
       pluginError = err.message;
-    } catch (err) {
-      pluginError = '$err';
+    } catch (_) {
+      pluginError = 'syncConfig.community';
     }
 
     try {
@@ -103,7 +103,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
       notify(context, 'Unlocked ${badge.name}. Remaining balance: $balance.');
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -152,7 +154,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                         EmptyPanel(
                           icon: Icons.cloud_off_rounded,
                           title: 'Could not load plugin repository',
-                          message: _pluginError!,
+                          message: context.l10n.syncCommunityFailure(
+                            _pluginError!,
+                          ),
                         )
                       else if (_plugins.isEmpty)
                         const EmptyPanel(
@@ -383,7 +387,9 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
       }
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -454,7 +460,9 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
         );
       }
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       badgeCtrl.dispose();
       txCtrl.dispose();
@@ -494,7 +502,7 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                         EmptyPanel(
                           icon: Icons.cloud_off_rounded,
                           title: 'Could not reach Supabase',
-                          message: _error!,
+                          message: context.l10n.syncCommunityFailure(_error!),
                         )
                       else if (profile == null)
                         Material(

@@ -1,0 +1,86 @@
+{
+  "syncConfig.stale": {
+    "en": "These settings changed in another window. Reload the latest settings and discard unsaved changes?",
+    "es": "La configuración cambió en otra ventana. ¿Quieres volver a cargarla y descartar los cambios sin guardar?",
+    "fa": "این تنظیمات در پنجرهٔ دیگری تغییر کرده‌اند. آخرین تنظیمات بارگیری شوند و تغییرات ذخیره‌نشده کنار گذاشته شوند؟",
+    "ar": "تغيّرت هذه الإعدادات في نافذة أخرى. هل تريد إعادة تحميلها وتجاهل التغييرات غير المحفوظة؟"
+  },
+  "syncConfig.review": {
+    "en": "Some saved project settings are incomplete or conflict. Enter the URL and public key again, import a configuration or clear the projects to resume sync.",
+    "es": "Faltan datos de algunos proyectos guardados o hay datos en conflicto. Vuelve a ingresar la URL y la clave pública, importa una configuración o borra los proyectos para reanudar la sincronización.",
+    "fa": "برخی تنظیمات ذخیره‌شدهٔ پروژه ناقص یا ناسازگارند. برای ادامهٔ همگام‌سازی، نشانی و کلید عمومی را دوباره وارد کنید، تنظیمات را وارد کنید یا پروژه‌ها را پاک کنید.",
+    "ar": "بعض إعدادات المشاريع المحفوظة ناقصة أو متعارضة. لاستئناف المزامنة، أدخل الرابط والمفتاح العام مجددًا أو استورد الإعدادات أو امسح المشاريع."
+  },
+  "syncConfig.replace": {
+    "en": "This will replace all separate project settings with the single project shown here. Continue?",
+    "es": "Esto sustituirá la configuración de todos los proyectos por el único proyecto que se muestra aquí. ¿Continuar?",
+    "fa": "تنظیمات همهٔ پروژه‌های جداگانه با همین یک پروژه جایگزین می‌شوند. ادامه می‌دهید؟",
+    "ar": "سيحلّ المشروع المعروض هنا محل إعدادات كل المشاريع المنفصلة. هل تريد المتابعة؟"
+  },
+  "syncConfig.importReplace": {
+    "en": "Paste IReader JSON or properties. Importing replaces all saved Supabase projects.",
+    "es": "Pega el JSON o las propiedades de IReader. La importación sustituirá todos los proyectos de Supabase guardados.",
+    "fa": "تنظیمات IReader را به‌صورت JSON یا properties بچسبانید. با وارد کردن آن، همهٔ پروژه‌های ذخیره‌شدهٔ Supabase جایگزین می‌شوند.",
+    "ar": "ألصق إعدادات IReader بصيغة JSON أو properties. سيحلّ الاستيراد محل كل مشاريع Supabase المحفوظة."
+  },
+  "syncConfig.copy": {
+    "en": "Copy the sign-in project URL and public key to the clipboard? The export omits separate service projects.",
+    "es": "¿Copiar al portapapeles la URL y la clave pública del proyecto de inicio de sesión? La exportación excluye los proyectos de otros servicios.",
+    "fa": "نشانی و کلید عمومی پروژهٔ ورود در کلیپ‌بورد کپی شوند؟ پروژه‌های جداگانهٔ سرویس‌ها در خروجی نمی‌آیند.",
+    "ar": "هل تريد نسخ رابط مشروع تسجيل الدخول ومفتاحه العام إلى الحافظة؟ لا يشمل التصدير مشاريع الخدمات المنفصلة."
+  },
+  "syncConfig.routing": {
+    "en": "Sign-in uses {0}. Services can use separate projects.",
+    "es": "El inicio de sesión usa {0}. Los servicios pueden usar proyectos distintos.",
+    "fa": "ورود از طریق {0} انجام می‌شود. سرویس‌ها می‌توانند از پروژه‌های جداگانه استفاده کنند.",
+    "ar": "تستخدم خدمة تسجيل الدخول {0}. يمكن للخدمات استخدام مشاريع منفصلة."
+  },
+  "syncConfig.singleUrl": {
+    "en": "Single project URL",
+    "es": "URL del proyecto único",
+    "fa": "نشانی پروژهٔ واحد",
+    "ar": "رابط المشروع الموحّد"
+  },
+  "syncConfig.keepKey": {
+    "en": "Leave blank to keep the saved key for this URL. A different URL needs a new key.",
+    "es": "Deja este campo vacío para conservar la clave de esta URL. Si cambias la URL, ingresa una clave nueva.",
+    "fa": "برای حفظ کلید ذخیره‌شدهٔ این نشانی، این بخش را خالی بگذارید. نشانی دیگر به کلید تازه نیاز دارد.",
+    "ar": "اترك الحقل فارغًا للاحتفاظ بالمفتاح المحفوظ لهذا الرابط. يتطلب تغيير الرابط مفتاحًا جديدًا."
+  },
+  "syncConfig.origin": {
+    "en": "This service uses a different project from sign-in. Use the same project in Sync & Cloud Backup for private data and posting.",
+    "es": "Este servicio usa un proyecto distinto al de inicio de sesión. Para acceder a datos privados y publicar, usa el mismo proyecto en Sincronización y copia de seguridad.",
+    "fa": "پروژهٔ این سرویس با پروژهٔ ورود متفاوت است. برای دسترسی به داده‌های خصوصی و انتشار، در بخش همگام‌سازی و پشتیبان‌گیری ابری یک پروژهٔ مشترک انتخاب کنید.",
+    "ar": "يستخدم هذا القسم مشروعًا مختلفًا عن مشروع تسجيل الدخول. للوصول إلى البيانات الخاصة والنشر، اختر المشروع نفسه في إعدادات المزامنة والنسخ الاحتياطي السحابي."
+  },
+  "syncConfig.service": {
+    "en": "Could not complete the community request. Check your connection and try again.",
+    "es": "No se pudo completar la solicitud a la comunidad. Revisa la conexión e inténtalo de nuevo.",
+    "fa": "درخواست انجمن انجام نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر إكمال طلب المجتمع. تحقق من اتصالك وأعد المحاولة."
+  },
+  "syncConfig.chapterLoad": {
+    "en": "Could not load chapters",
+    "es": "No se pudieron cargar los capítulos",
+    "fa": "فصل‌ها بارگیری نشدند",
+    "ar": "تعذّر تحميل الفصول"
+  },
+  "syncConfig.admin": {
+    "en": "Admin tools unavailable",
+    "es": "Herramientas de administración no disponibles",
+    "fa": "ابزارهای مدیریت در دسترس نیستند",
+    "ar": "أدوات الإدارة غير متاحة"
+  },
+  "syncConfig.signIn": {
+    "en": "Sign in to your Supabase account first.",
+    "es": "Primero inicia sesión en tu cuenta de Supabase.",
+    "fa": "ابتدا وارد حساب Supabase خود شوید.",
+    "ar": "سجّل الدخول إلى حساب Supabase أولًا."
+  },
+  "syncConfig.adminOnly": {
+    "en": "Sign in with a Supabase administrator account.",
+    "es": "Inicia sesión con una cuenta de administrador de Supabase.",
+    "fa": "با حساب مدیر Supabase وارد شوید.",
+    "ar": "سجّل الدخول باستخدام حساب مشرف في Supabase."
+  }
+}

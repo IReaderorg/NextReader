@@ -97,7 +97,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
 
   Future<void> _delete(AudioEngineProfile profile) async {
     final s = context.l10n;
-    if (!await confirmRemovalDialog(
+    if (!await confirmReaderAction(
           context,
           s.speechRemoveEngine(profile.name),
           s.speechRemoveHint,

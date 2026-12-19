@@ -446,7 +446,7 @@ class _EditorFrameState extends State<_EditorFrame> {
     if (saving || conflict) return;
     final s = context.l10n;
     if (remove &&
-        !await confirmRemovalDialog(
+        !await confirmReaderAction(
           context,
           s.readingRuleRemoveTitle,
           s.readingRuleRemoveHint,

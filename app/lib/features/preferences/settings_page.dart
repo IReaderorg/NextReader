@@ -208,7 +208,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _SettingEntry(
               icon: Icons.sync_outlined,
               title: strings.tracking,
-              subtitle: 'Sync reading progress with AniList & MAL',
+              subtitle: strings.trackerSettings,
               keywords: 'anilist myanimelist tracker progress',
               onTap: () => showTrackingSettings(context),
             ),

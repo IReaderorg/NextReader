@@ -145,6 +145,12 @@ browsers.
 
 Schema 19 moves the old `storage.cloudSync.v1` collection into SQLite. Use `cloud_load` to get local state and its revision. Edits include the revision they started from. After a stale result, reload before editing again. `cloud_enqueue_snapshot` captures the current positions locally. `cloud_sync_queue` and `cloud_sync_library` are explicit network operations. The latter batches up to 100 books per request and sends the optional manifest only when requested.
 
+Schema 22 imports `syncConfig.v1` into device-local project and backup settings. Use `sync_config_load` for the settings view. It shows which keys are present and omits the keys themselves. Save a project with `sync_config_project`, change local settings with `sync_config_update`, and pass the current settings revision on each edit. A blank key can retain the saved key for the same project. A different project requires its own key. Explicit export includes public project keys. Keep the export private. Invalid legacy settings require review before connecting.
+
+Use public HTTPS for projects. A local development project may use HTTP on literal `localhost` or `127.0.0.1` after saving it in the server's settings. Loopback always refers to the computer hosting the library. Sync rechecks the approved destination and key before every transfer. An authenticated request also requires a matching account origin.
+
+Schema 23 imports [reading tracker](tracking.md) records into protected per-provider storage. The server migrates its own vault on the first tracker operation. Generic vault access to the retired tracking namespace is disabled. Read `tracking_accounts` with an optional book ID, pass the current account revision to search and change operations, and reload after a stale response.
+
 Credentials belong to the configured project. A session saved without a project needs a fresh sign-in. Legacy queue summaries remain local. Capture a new snapshot to sync current positions. Local device registration does not grant remote access or revoke a provider session.
 
 The [Drive workflow](drive.md) uses the engine for authorization and file transfers. `drive_preview` returns the restore report and a short-lived approval token. Use it exactly once with `drive_apply` or release it with `drive_discard`. Transfer IDs support cancellation and progress. Drive access and refresh tokens cannot be read through generic vault RPCs. Changing the account invalidates pending transfers and approvals.

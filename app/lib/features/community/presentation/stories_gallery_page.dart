@@ -73,10 +73,10 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = '$err';
+        _error = 'syncConfig.community';
         _loading = false;
       });
     }
@@ -164,7 +164,9 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
       notify(context, 'Published to Supabase community_books.');
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       titleCtrl.dispose();
       authorCtrl.dispose();
@@ -245,7 +247,7 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
                       EmptyPanel(
                         icon: Icons.cloud_off_rounded,
                         title: 'Could not load community stories',
-                        message: _error!,
+                        message: context.l10n.syncCommunityFailure(_error!),
                       ),
                       const SizedBox(height: Space.md),
                       Wrap(
@@ -426,7 +428,9 @@ class _CommunityBookChaptersPageState
         ),
       );
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     }
   }
 
@@ -437,7 +441,10 @@ class _CommunityBookChaptersPageState
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? EmptyPanel(title: 'Could not load chapters', message: _error!)
+          ? EmptyPanel(
+              title: context.l10n.syncConfigChapterLoad,
+              message: context.l10n.syncCommunityFailure(_error!),
+            )
           : _chapters.isEmpty
           ? const EmptyPanel(
               title: 'No chapters yet',
@@ -503,10 +510,10 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = '$err';
+        _error = 'syncConfig.community';
         _loading = false;
       });
     }
@@ -585,7 +592,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
       notify(context, 'Character art submitted to Supabase (pending review).');
       await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     } finally {
       characterCtrl.dispose();
       bookCtrl.dispose();
@@ -600,7 +609,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
       await widget.repository.toggleCharacterArtLike(artId);
       if (mounted) await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (mounted) {
+        notify(context, context.l10n.syncCommunityFailure(err.message));
+      }
     }
   }
 
@@ -642,7 +653,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                         EmptyPanel(
                           icon: Icons.cloud_off_rounded,
                           title: 'Could not load gallery',
-                          message: _error!,
+                          message: context.l10n.syncCommunityFailure(_error!),
                         ),
                         const SizedBox(height: Space.md),
                         Wrap(

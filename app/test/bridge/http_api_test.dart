@@ -1505,6 +1505,194 @@ void main() {
     await api.speechCancel(requestId: 'stop-me');
     expect(calls, hasLength(9));
   });
+
+  test(
+    'sync web projects and report enums preserve the Rust library spelling',
+    () async {
+      const db = 'local-only';
+      const project = {
+        'project': 'library',
+        'url': 'https://reader.supabase.co',
+        'anonKey': 'synthetic',
+      };
+      const state = {
+        'revision': 2,
+        'singleUrl': '',
+        'hasSingleKey': false,
+        'hasOverrides': true,
+        'configured': true,
+        'requiresReview': false,
+        'libraryUrl': 'https://reader.supabase.co',
+        'autoBackupEnabled': false,
+        'backupIntervalHours': 24,
+        'maxLocalBackups': 4,
+        'includeCovers': true,
+        'wifiSyncEnabled': false,
+        'wifiSyncPort': 19199,
+      };
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('db'), isFalse);
+          if (call.method == 'sync_config_load') {
+            expect(call.params['defaults'], {
+              'projects': [project],
+              'communityProxyUrl': null,
+              'pluginRepoUrl': null,
+            });
+            return state;
+          }
+          expect(call.params['revision'], 2);
+          if (call.method == 'sync_config_connections') {
+            return {
+              'revision': 2,
+              'projects': [project],
+              'sessionProjects': ['library'],
+              'pluginRepoUrl': '',
+              'communityProxyUrl': '',
+            };
+          }
+          if (call.method == 'sync_config_export') return 'fixture';
+          return state;
+        }, log: calls),
+      );
+      final initial = await api.syncConfigLoad(
+        db: db,
+        defaults: wire.SyncDefaults(
+          projects: [wire.SyncProjectInput.fromJson(project)],
+        ),
+      );
+      expect(initial.wifiSyncPort, 19199);
+      await api.syncConfigProject(
+        db: db,
+        revision: 2,
+        url: 'https://reader.supabase.co',
+      );
+      await api.syncConfigUpdate(
+        db: db,
+        revision: 2,
+        patch: const wire.SyncSettingsPatch(maxLocalBackups: 4),
+      );
+      final connections = await api.syncConfigConnections(db: db, revision: 2);
+      expect(connections.sessionProjects.single, wire.SyncProject.library_);
+      expect(connections.toJson()['sessionProjects'], ['library']);
+      final document = await api.syncConfigExport(db: db, revision: 2);
+      await api.syncConfigClear(db: db, revision: 2);
+      await api.syncConfigImport(db: db, revision: 2, text: document);
+      expect(calls.last.params['text'], 'fixture');
+      const report = {
+        'operation': 'library',
+        'pushed': 3,
+        'pulled': 0,
+        'failed': 0,
+      };
+      final result = wire.CloudReport.fromJson(report);
+      expect(result.operation, wire.CloudOperation.library_);
+      expect(result.toJson(), report);
+    },
+  );
+
+  test('web tracker operations use provider names and revisions without a vault API', () async {
+    const db = 'local-only';
+    const tracker = wire.Tracker.myAnimeList;
+    const title = {'id': '42', 'title': 'Example', 'chapters': 12};
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('db'), isFalse);
+        return switch (call.method) {
+          'tracking_origin' => 'https://example.org',
+          'tracking_accounts' => [
+            {
+              'tracker': 'myAnimeList',
+              'connected': true,
+              'name': 'Reader',
+              'count': 1,
+              'revision': 'saved',
+              'unreadable': false,
+              'rereading': true,
+              'scores': true,
+              'link': {
+                'title': title,
+                'automatic': true,
+                'last': {'chapter': 3, 'status': 'reading'},
+              },
+            },
+          ],
+          'tracking_authorize' => {
+            'url': 'https://example.org/authorize',
+            'attemptId': 'one',
+          },
+          'tracking_search' => [title],
+          'tracking_connect' ||
+          'tracking_change' ||
+          'tracking_finish' ||
+          'tracking_cancel' ||
+          'tracking_record' => null,
+          _ => fail('Only typed tracker calls are allowed'),
+        };
+      }, log: calls),
+    );
+    final rows = await api.trackingAccounts(db: db, bookId: 8);
+    expect(rows.single.link!.last!.status, wire.ReadingStatus.reading);
+    final origin = await api.trackingOrigin(address: 'https://example.org/');
+    expect(origin, 'https://example.org');
+    final attempt = await api.trackingAuthorize(
+      db: db,
+      tracker: tracker,
+      clientId: '1234',
+      reply: 'OK',
+    );
+    await api.trackingFinish(db: db, attemptId: attempt.attemptId!);
+    await api.trackingCancel(db: db, attemptId: attempt.attemptId!);
+    await api.trackingConnect(
+      db: db,
+      input: const wire.TrackingSignIn(
+        tracker: tracker,
+        method: wire.TrackingMethod.token,
+        secret: 'one-use',
+        clientId: '',
+        username: '',
+        code: '',
+      ),
+    );
+    final titles = await api.trackingSearch(
+      db: db,
+      tracker: tracker,
+      revision: rows.single.revision,
+      query: 'Example',
+    );
+    expect(calls.last.params, {
+      'tracker': 'myAnimeList',
+      'revision': 'saved',
+      'query': 'Example',
+    });
+    await api.trackingChange(
+      db: db,
+      change: wire.TrackingChange(
+        tracker: tracker,
+        revision: 'saved',
+        action: wire.TrackingAction.link,
+        bookId: 8,
+        title: titles.single,
+      ),
+    );
+    expect((calls.last.params['change'] as Map)['title'], title);
+    await api.trackingRecord(
+      db: db,
+      bookId: 8,
+      chapter: 4,
+      total: 12,
+      incognito: false,
+    );
+    expect(
+      calls
+          .where((call) => call.params.toString().contains('one-use'))
+          .single
+          .method,
+      'tracking_connect',
+    );
+  });
 }
 
 final class SocketFailure implements Exception {

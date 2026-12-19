@@ -4,6 +4,8 @@ mod cloud;
 mod comparison;
 mod downloads;
 mod speech;
+mod sync_config;
+mod tracking;
 mod translation;
 
 use crate::ServerState;
@@ -960,6 +962,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             };
             encode(platform::prefs_clear(state, &prefix, allow.as_deref())?)
         }
+        "sync_config_load"
+        | "sync_config_update"
+        | "sync_config_project"
+        | "sync_config_import"
+        | "sync_config_clear"
+        | "sync_config_export"
+        | "sync_config_connections" => sync_config::dispatch(state, method, params),
+        "tracking_accounts" | "tracking_origin" | "tracking_connect" | "tracking_authorize"
+        | "tracking_finish" | "tracking_cancel" | "tracking_search" | "tracking_change"
+        | "tracking_record" => tracking::dispatch(state, method, params),
         "speech_profiles_load"
         | "speech_profile_save"
         | "speech_profile_delete"

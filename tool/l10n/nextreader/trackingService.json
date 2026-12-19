@@ -1,0 +1,584 @@
+{
+  "trackingService.aniList": {
+    "en": "AniList",
+    "es": "AniList",
+    "fa": "AniList",
+    "ar": "AniList"
+  },
+  "trackingService.myAnimeList": {
+    "en": "MyAnimeList",
+    "es": "MyAnimeList",
+    "fa": "MyAnimeList",
+    "ar": "MyAnimeList"
+  },
+  "trackingService.kitsu": {
+    "en": "Kitsu",
+    "es": "Kitsu",
+    "fa": "Kitsu",
+    "ar": "Kitsu"
+  },
+  "trackingService.mangaUpdates": {
+    "en": "MangaUpdates",
+    "es": "MangaUpdates",
+    "fa": "MangaUpdates",
+    "ar": "MangaUpdates"
+  },
+  "trackingService.myNovelList": {
+    "en": "MyNovelList",
+    "es": "MyNovelList",
+    "fa": "MyNovelList",
+    "ar": "MyNovelList"
+  },
+  "trackingService.unsupported": {
+    "en": "Open the Android, Windows or web app to use tracking.",
+    "es": "Abre la aplicación para Android, Windows o la web para usar el seguimiento.",
+    "fa": "برای پیگیری، برنامهٔ اندروید، ویندوز یا وب را باز کنید.",
+    "ar": "افتح تطبيق أندرويد أو ويندوز أو الويب لاستخدام التتبّع."
+  },
+  "trackingService.connectedAccounts": {
+    "en": "Manage connected accounts",
+    "es": "Gestionar cuentas vinculadas",
+    "fa": "مدیریت حساب‌های متصل",
+    "ar": "إدارة الحسابات المتصلة"
+  },
+  "trackingService.settings": {
+    "en": "Sync reading progress with AniList & MAL",
+    "es": "Sincronizar el progreso de lectura con AniList y MAL",
+    "fa": "همگام‌سازی پیشرفت مطالعه با AniList و MAL",
+    "ar": "مزامنة تقدّم القراءة مع AniList وMAL"
+  },
+  "trackingService.hold": {
+    "en": "On hold",
+    "es": "En pausa",
+    "fa": "متوقف‌شده",
+    "ar": "قيد الانتظار"
+  },
+  "trackingService.dropped": {
+    "en": "Dropped",
+    "es": "Abandonado",
+    "fa": "رهاشده",
+    "ar": "متروك"
+  },
+  "trackingService.planned": {
+    "en": "Plan to read",
+    "es": "Por leer",
+    "fa": "در برنامهٔ مطالعه",
+    "ar": "أخطط لقراءته"
+  },
+  "trackingService.repeating": {
+    "en": "Rereading",
+    "es": "Releyendo",
+    "fa": "بازخوانی",
+    "ar": "إعادة القراءة"
+  },
+  "trackingService.unavailable": {
+    "en": "Unable to reach this service. Check your connection and try again.",
+    "es": "No se pudo acceder al servicio. Comprueba la conexión y vuelve a intentarlo.",
+    "fa": "اتصال به سرویس ممکن نشد. اتصال را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر الوصول إلى الخدمة. تحقق من اتصالك وأعد المحاولة."
+  },
+  "trackingService.credentials": {
+    "en": "Authorization failed. Check your token or sign in again.",
+    "es": "Error de autorización. Comprueba el token o inicia sesión de nuevo.",
+    "fa": "مجوز داده نشد. توکن را بررسی کنید یا دوباره وارد شوید.",
+    "ar": "تعذّر الحصول على الإذن. تحقق من الرمز أو سجّل الدخول مجددًا."
+  },
+  "trackingService.busy": {
+    "en": "The service is busy. Try again later.",
+    "es": "El servicio está ocupado. Vuelve a intentarlo más tarde.",
+    "fa": "سرویس مشغول است. بعداً دوباره تلاش کنید.",
+    "ar": "الخدمة مشغولة. أعد المحاولة لاحقًا."
+  },
+  "trackingService.rejected": {
+    "en": "The service could not accept this request. Check the values and try again.",
+    "es": "El servicio rechazó la solicitud. Comprueba los datos y vuelve a intentarlo.",
+    "fa": "سرویس درخواست را نپذیرفت. مقادیر را بررسی و دوباره تلاش کنید.",
+    "ar": "لم تقبل الخدمة هذا الطلب. تحقق من القيم وأعد المحاولة."
+  },
+  "trackingService.invalidResponse": {
+    "en": "The service returned an unexpected response. Review your list before retrying.",
+    "es": "El servicio devolvió una respuesta inesperada. Revisa tu lista antes de volver a intentarlo.",
+    "fa": "پاسخ سرویس غیرمنتظره بود. پیش از تلاش دوباره فهرست را بررسی کنید.",
+    "ar": "أعادت الخدمة ردًا غير متوقع. راجع قائمتك قبل إعادة المحاولة."
+  },
+  "trackingService.unreadable": {
+    "en": "Could not read the saved account. Retry before disconnecting to keep your book links.",
+    "es": "No se pudo leer la cuenta guardada. Vuelve a intentarlo antes de desconectarla para conservar los vínculos de tus libros.",
+    "fa": "خواندن حساب ذخیره‌شده ممکن نیست. برای حفظ پیوندهای کتاب‌ها، پیش از قطع اتصال دوباره تلاش کنید.",
+    "ar": "تعذّرت قراءة الحساب المحفوظ. أعد المحاولة قبل قطع الاتصال للحفاظ على روابط كتبك."
+  },
+  "trackingService.storage": {
+    "en": "Private storage is unavailable. Unlock your device and try again.",
+    "es": "El almacenamiento privado no está disponible. Desbloquea el dispositivo y vuelve a intentarlo.",
+    "fa": "فضای ذخیره‌سازی خصوصی در دسترس نیست. قفل دستگاه را باز کنید و دوباره تلاش کنید.",
+    "ar": "التخزين الخاص غير متاح. افتح قفل الجهاز وأعد المحاولة."
+  },
+  "trackingService.stale": {
+    "en": "This action has expired. Reopen tracking to continue.",
+    "es": "Esta acción ha caducado. Vuelve a abrir el seguimiento para continuar.",
+    "fa": "این عملیات منقضی شده است. برای ادامه بخش پیگیری را دوباره باز کنید.",
+    "ar": "انتهت صلاحية الإجراء. أعد فتح التتبّع للمتابعة."
+  },
+  "trackingService.conflict": {
+    "en": "The entry changed. Refresh it and review the latest details before sending.",
+    "es": "La entrada cambió. Actualízala y revisa los datos antes de enviar.",
+    "fa": "مدخل تغییر کرده است. پیش از ارسال آن را به‌روز کنید و جزئیات جدید را بررسی کنید.",
+    "ar": "تغيّر السجلّ. حدّثه وراجع أحدث التفاصيل قبل الإرسال."
+  },
+  "trackingService.pending": {
+    "en": "Waiting for your browser…",
+    "es": "Esperando al navegador…",
+    "fa": "در انتظار مرورگر…",
+    "ar": "بانتظار المتصفح…"
+  },
+  "trackingService.callback": {
+    "en": "Return to NextReader to finish connecting your reading list.",
+    "es": "Vuelve a NextReader para terminar de conectar tu lista de lectura.",
+    "fa": "برای تکمیل اتصال فهرست مطالعه به NextReader برگردید.",
+    "ar": "عُد إلى NextReader لإكمال ربط قائمة القراءة."
+  },
+  "trackingService.loadFailed": {
+    "en": "Unable to open tracking",
+    "es": "No se pudo abrir el seguimiento",
+    "fa": "باز کردن پیگیری ممکن نشد",
+    "ar": "تعذّر فتح التتبّع"
+  },
+  "trackingService.connectAccount": {
+    "en": "Connect an account",
+    "es": "Conectar una cuenta",
+    "fa": "اتصال حساب",
+    "ar": "ربط حساب"
+  },
+  "trackingService.find": {
+    "en": "Find this book on {0}",
+    "es": "Buscar este libro en {0}",
+    "fa": "یافتن این کتاب در {0}",
+    "ar": "ابحث عن هذا الكتاب على {0}"
+  },
+  "trackingService.locally": {
+    "en": "Linked locally",
+    "es": "Vinculado localmente",
+    "fa": "پیوند محلی",
+    "ar": "مرتبط محليًا"
+  },
+  "trackingService.autoStatus": {
+    "en": "{0} · Auto",
+    "es": "{0} · Auto",
+    "fa": "{0} · خودکار",
+    "ar": "{0} · تلقائي"
+  },
+  "trackingService.reading": {
+    "en": "{0} · Chapter {1}",
+    "es": "{0} · Capítulo {1}",
+    "fa": "{0} · فصل {1}",
+    "ar": "{0} · الفصل {1}"
+  },
+  "trackingService.readingScore": {
+    "en": "{0} · Chapter {1} · {2}/10",
+    "es": "{0} · Capítulo {1} · {2}/10",
+    "fa": "{0} · فصل {1} · {2}/۱۰",
+    "ar": "{0} · الفصل {1} · {2}/10"
+  },
+  "trackingService.summary": {
+    "en": "Connect a reading list, then link a title from its book page. You decide which books share progress.",
+    "es": "Conecta una lista de lectura y vincula un título desde la página del libro. Tú eliges qué libros comparten el progreso.",
+    "fa": "یک فهرست مطالعه را متصل کنید، سپس از صفحهٔ کتاب عنوانی را پیوند دهید. خودتان انتخاب می‌کنید پیشرفت کدام کتاب‌ها به اشتراک گذاشته شود.",
+    "ar": "اربط قائمة قراءة ثم اربط عنوانًا من صفحة الكتاب. أنت تحدد الكتب التي تشارك تقدّم القراءة."
+  },
+  "trackingService.bookSummary": {
+    "en": "Search shares your query with one service. Linking checks its current entry. Updates are manual until you enable them.",
+    "es": "La búsqueda envía tu consulta a un solo servicio. Vincular comprueba la entrada actual. Las actualizaciones son manuales hasta que actives las automáticas.",
+    "fa": "جست‌وجو عبارت شما را با یک سرویس به اشتراک می‌گذارد. پیوند، مدخل کنونی را بررسی می‌کند. تا وقتی به‌روزرسانی خودکار را فعال نکنید، تغییرات دستی‌اند.",
+    "ar": "يرسل البحث استعلامك إلى خدمة واحدة. يتحقق الربط من السجلّ الحالي. تبقى التحديثات يدوية حتى تفعّلها تلقائيًا."
+  },
+  "trackingService.privacy": {
+    "en": "Your library stores tokens and book links in encrypted storage. Tracking never sends chapter text.",
+    "es": "La biblioteca guarda los tokens y vínculos de libros cifrados. El seguimiento nunca envía el texto de los capítulos.",
+    "fa": "کتابخانه توکن‌ها و پیوندهای کتاب را به‌صورت رمزگذاری‌شده نگه می‌دارد. پیگیری هرگز متن فصل را ارسال نمی‌کند.",
+    "ar": "تحفظ المكتبة رموز الدخول وروابط الكتب مشفّرة. لا يرسل التتبّع نصوص الفصول أبدًا."
+  },
+  "trackingService.connect": {
+    "en": "Connect {0}",
+    "es": "Conectar {0}",
+    "fa": "اتصال به {0}",
+    "ar": "ربط {0}"
+  },
+  "trackingService.useCustom": {
+    "en": "Use a trusted MyNovelList v1 server. Enter the HTTPS origin without a path.",
+    "es": "Usa un servidor MyNovelList v1 de confianza. Introduce el origen HTTPS sin ruta.",
+    "fa": "از سرور مطمئن MyNovelList نسخهٔ ۱ استفاده کنید. نشانی HTTPS را بدون مسیر وارد کنید.",
+    "ar": "استخدم خادم MyNovelList v1 موثوقًا. أدخل عنوان HTTPS الأساسي دون مسار."
+  },
+  "trackingService.verifyToken": {
+    "en": "Use a token issued by {0}. Connecting sends it to {1} to verify the account.",
+    "es": "Usa un token emitido por {0}. Al conectar se enviará a {1} para verificar la cuenta.",
+    "fa": "از توکن صادرشده توسط {0} استفاده کنید. هنگام اتصال، توکن برای تأیید حساب به {1} ارسال می‌شود.",
+    "ar": "استخدم رمزًا صادرًا من {0}. عند الربط سيُرسل إلى {1} للتحقق من الحساب."
+  },
+  "trackingService.sessionToken": {
+    "en": "Session token",
+    "es": "Token de sesión",
+    "fa": "توکن نشست",
+    "ar": "رمز الجلسة"
+  },
+  "trackingService.httpsServer": {
+    "en": "HTTPS server",
+    "es": "Servidor HTTPS",
+    "fa": "سرور HTTPS",
+    "ar": "خادم HTTPS"
+  },
+  "trackingService.trustTitle": {
+    "en": "Trust this server?",
+    "es": "¿Confiar en este servidor?",
+    "fa": "به این سرور اعتماد دارید؟",
+    "ar": "هل تثق بهذا الخادم؟"
+  },
+  "trackingService.trustBody": {
+    "en": "Only continue if you control or trust {0}. It will receive your API token, searches and any updates you send.",
+    "es": "Continúa solo si controlas o confías en {0}. Recibirá tu token de API, búsquedas y actualizaciones.",
+    "fa": "فقط اگر {0} را مدیریت می‌کنید یا به آن اعتماد دارید ادامه دهید. توکن API، جست‌وجوها و به‌روزرسانی‌هایتان به آن فرستاده می‌شود.",
+    "ar": "تابع فقط إذا كنت تدير {0} أو تثق به. سيتلقى رمز واجهة البرمجة وعمليات البحث والتحديثات التي ترسلها."
+  },
+  "trackingService.trustConnect": {
+    "en": "Trust and connect",
+    "es": "Confiar y conectar",
+    "fa": "اعتماد و اتصال",
+    "ar": "الوثوق والربط"
+  },
+  "trackingService.kitsuSignIn": {
+    "en": "Sign in with Kitsu email & password",
+    "es": "Entrar con correo y contraseña de Kitsu",
+    "fa": "ورود با ایمیل و گذرواژهٔ Kitsu",
+    "ar": "الدخول ببريد Kitsu وكلمة المرور"
+  },
+  "trackingService.kitsuHint": {
+    "en": "NextReader sends these credentials to {0} to obtain a token. Your password is never saved.",
+    "es": "NextReader envía tus credenciales a {0} para obtener un token. Nunca guarda la contraseña.",
+    "fa": "NextReader برای دریافت توکن این اطلاعات را به {0} ارسال می‌کند. گذرواژه هرگز ذخیره نمی‌شود.",
+    "ar": "يرسل NextReader بيانات الدخول إلى {0} للحصول على رمز. لا تُحفظ كلمة المرور أبدًا."
+  },
+  "trackingService.kitsuUsername": {
+    "en": "Kitsu email or username",
+    "es": "Correo o usuario de Kitsu",
+    "fa": "ایمیل یا نام کاربری Kitsu",
+    "ar": "البريد أو اسم المستخدم في Kitsu"
+  },
+  "trackingService.kitsuPassword": {
+    "en": "Kitsu password",
+    "es": "Contraseña de Kitsu",
+    "fa": "گذرواژهٔ Kitsu",
+    "ar": "كلمة مرور Kitsu"
+  },
+  "trackingService.kitsuConnect": {
+    "en": "Sign in to Kitsu",
+    "es": "Iniciar sesión en Kitsu",
+    "fa": "ورود به Kitsu",
+    "ar": "تسجيل الدخول إلى Kitsu"
+  },
+  "trackingService.browser": {
+    "en": "Sign in with your browser",
+    "es": "Iniciar sesión con el navegador",
+    "fa": "ورود از طریق مرورگر",
+    "ar": "تسجيل الدخول بالمتصفح"
+  },
+  "trackingService.register": {
+    "en": "Register a public client and use this exact redirect address. Keep client secrets private.",
+    "es": "Registra un cliente público con esta dirección de redirección exacta. Protege los secretos del cliente.",
+    "fa": "یک کلاینت عمومی با همین نشانی بازگشت ثبت کنید. رمزهای کلاینت را خصوصی نگه دارید.",
+    "ar": "سجّل تطبيق عميل عام واستخدم عنوان إعادة التوجيه هذا بالضبط. حافظ على سرية بيانات العميل."
+  },
+  "trackingService.developerSettings": {
+    "en": "Open developer settings",
+    "es": "Abrir ajustes de desarrollador",
+    "fa": "باز کردن تنظیمات توسعه‌دهنده",
+    "ar": "فتح إعدادات المطوّر"
+  },
+  "trackingService.clientId": {
+    "en": "Public client ID",
+    "es": "ID de cliente público",
+    "fa": "شناسهٔ کلاینت عمومی",
+    "ar": "معرّف العميل العام"
+  },
+  "trackingService.aniListHint": {
+    "en": "After approval, paste the displayed token below or exchange an authorization code.",
+    "es": "Tras autorizar el acceso, pega aquí el token mostrado o canjea un código de autorización.",
+    "fa": "پس از تأیید، توکن نمایش‌داده‌شده را در پایین بچسبانید یا کد مجوز را مبادله کنید.",
+    "ar": "بعد الموافقة، ألصق الرمز المعروض أدناه أو استبدل رمز التفويض."
+  },
+  "trackingService.myAnimeListHint": {
+    "en": "NextReader waits two minutes for approval. Use a browser on the device running NextReader.",
+    "es": "NextReader esperará dos minutos tu aprobación. Usa un navegador en el dispositivo donde se ejecuta NextReader.",
+    "fa": "NextReader دو دقیقه منتظر تأیید می‌ماند. از مرورگری روی دستگاهی استفاده کنید که NextReader را اجرا می‌کند.",
+    "ar": "ينتظر NextReader الموافقة دقيقتين. استخدم متصفحًا على الجهاز الذي يشغّل NextReader."
+  },
+  "trackingService.open": {
+    "en": "Open {0}",
+    "es": "Abrir {0}",
+    "fa": "باز کردن {0}",
+    "ar": "فتح {0}"
+  },
+  "trackingService.secret": {
+    "en": "Client secret (for auth-code flow)",
+    "es": "Secreto de cliente para el código de autorización",
+    "fa": "رمز کلاینت برای کد مجوز",
+    "ar": "سرّ العميل لتفويض الرمز"
+  },
+  "trackingService.code": {
+    "en": "Authorization code",
+    "es": "Código de autorización",
+    "fa": "کد مجوز",
+    "ar": "رمز التفويض"
+  },
+  "trackingService.exchange": {
+    "en": "Exchange AniList code",
+    "es": "Canjear código de AniList",
+    "fa": "مبادلهٔ کد AniList",
+    "ar": "استبدال رمز AniList"
+  },
+  "trackingService.refreshExisting": {
+    "en": "Refresh existing OAuth token",
+    "es": "Renovar token OAuth existente",
+    "fa": "نوسازی توکن فعلی OAuth",
+    "ar": "تجديد رمز OAuth الحالي"
+  },
+  "trackingService.malClient": {
+    "en": "MAL client ID",
+    "es": "ID de cliente de MAL",
+    "fa": "شناسهٔ کلاینت MAL",
+    "ar": "معرّف عميل MAL"
+  },
+  "trackingService.refresh": {
+    "en": "Refresh {0} token",
+    "es": "Renovar token de {0}",
+    "fa": "نوسازی توکن {0}",
+    "ar": "تجديد رمز {0}"
+  },
+  "trackingService.refreshConnected": {
+    "en": "Refresh OAuth token",
+    "es": "Renovar token OAuth",
+    "fa": "نوسازی توکن OAuth",
+    "ar": "تجديد رمز OAuth"
+  },
+  "trackingService.updateToken": {
+    "en": "Update access token",
+    "es": "Actualizar token de acceso",
+    "fa": "به‌روزرسانی توکن دسترسی",
+    "ar": "تحديث رمز الوصول"
+  },
+  "trackingService.disconnect": {
+    "en": "Disconnect {0}?",
+    "es": "¿Desconectar {0}?",
+    "fa": "اتصال {0} قطع شود؟",
+    "ar": "هل تريد قطع اتصال {0}؟"
+  },
+  "trackingService.disconnectUnknown": {
+    "en": "This removes the entire local record for this provider, including its token and any book links. Your online list stays intact.",
+    "es": "Se eliminará todo el registro local de este servicio, incluidos el token y los vínculos de libros. Tu lista en línea no cambiará.",
+    "fa": "همهٔ اطلاعات محلی این سرویس، از جمله توکن و پیوندهای کتاب، حذف می‌شود. فهرست آنلاین دست‌نخورده می‌ماند.",
+    "ar": "سيُحذف السجل المحلي بالكامل لهذه الخدمة بما فيه الرمز وروابط الكتب. ستبقى قائمتك على الإنترنت كما هي."
+  },
+  "trackingService.disconnectDetail": {
+    "en": "This removes the token and local book links. Your online list stays intact. Revoke access on the service to invalidate the token.",
+    "es": "Se eliminarán el token y los vínculos locales. La lista en línea no cambiará. Revoca el acceso en el servicio para invalidar el token.",
+    "fa": "توکن و پیوندهای محلی کتاب‌ها حذف می‌شود. فهرست آنلاین دست‌نخورده می‌ماند. برای باطل کردن توکن، دسترسی را در سرویس لغو کنید.",
+    "ar": "سيُحذف الرمز وروابط الكتب المحلية. ستبقى قائمتك على الإنترنت كما هي. ألغِ إذن الوصول لدى الخدمة لإبطال الرمز."
+  },
+  "trackingService.connectedAs": {
+    "en": "Connected as {0}. Open a book and choose Tracking to manage its link and automatic updates.",
+    "es": "Sesión iniciada como {0}. Abre un libro y elige Seguimiento para gestionar el vínculo y las actualizaciones automáticas.",
+    "fa": "با حساب {0} متصل هستید. کتابی را باز کنید و برای مدیریت پیوند و به‌روزرسانی خودکار، پیگیری را انتخاب کنید.",
+    "ar": "متصل بالحساب {0}. افتح كتابًا واختر التتبّع لإدارة الربط والتحديثات التلقائية."
+  },
+  "trackingService.linkPrompt": {
+    "en": "Link this title?",
+    "es": "¿Vincular este título?",
+    "fa": "این عنوان پیوند داده شود؟",
+    "ar": "هل تريد ربط هذا العنوان؟"
+  },
+  "trackingService.linkHint": {
+    "en": "Check “{0}” on {1} and save its link locally. Your online list stays intact.",
+    "es": "Comprueba «{0}» en {1} y guarda el vínculo localmente. Tu lista en línea no cambiará.",
+    "fa": "«{0}» در {1} بررسی و پیوند آن به‌صورت محلی ذخیره می‌شود. فهرست آنلاین دست‌نخورده می‌ماند.",
+    "ar": "تحقق من «{0}» على {1} واحفظ الرابط محليًا. ستبقى قائمتك على الإنترنت كما هي."
+  },
+  "trackingService.link": {
+    "en": "Link title",
+    "es": "Vincular título",
+    "fa": "پیوند عنوان",
+    "ar": "ربط العنوان"
+  },
+  "trackingService.searchHint": {
+    "en": "Search sends only the text below to {0}.",
+    "es": "La búsqueda solo envía el texto de abajo a {0}.",
+    "fa": "جست‌وجو فقط متن زیر را به {0} می‌فرستد.",
+    "ar": "يرسل البحث النص أدناه فقط إلى {0}."
+  },
+  "trackingService.noMatches": {
+    "en": "No matches. Try a shorter title.",
+    "es": "Sin coincidencias. Prueba con un título más corto.",
+    "fa": "نتیجه‌ای یافت نشد. عنوان کوتاه‌تری را امتحان کنید.",
+    "ar": "لا توجد نتائج مطابقة. جرّب عنوانًا أقصر."
+  },
+  "trackingService.moveBack": {
+    "en": "Move progress back?",
+    "es": "¿Retroceder el progreso?",
+    "fa": "پیشرفت به عقب برگردد؟",
+    "ar": "هل تريد التراجع في التقدّم؟"
+  },
+  "trackingService.sendPrompt": {
+    "en": "Send this update?",
+    "es": "¿Enviar esta actualización?",
+    "fa": "این به‌روزرسانی ارسال شود؟",
+    "ar": "هل تريد إرسال هذا التحديث؟"
+  },
+  "trackingService.send": {
+    "en": "Send",
+    "es": "Enviar",
+    "fa": "ارسال",
+    "ar": "إرسال"
+  },
+  "trackingService.automaticPrompt": {
+    "en": "Send progress automatically?",
+    "es": "¿Enviar el progreso automáticamente?",
+    "fa": "پیشرفت به‌صورت خودکار ارسال شود؟",
+    "ar": "هل تريد إرسال التقدّم تلقائيًا؟"
+  },
+  "trackingService.automaticHint": {
+    "en": "After each completed chapter, update this book on {0} while you are reading or rereading it. Incognito reading is excluded.",
+    "es": "Al completar cada capítulo se actualizará el libro en {0} mientras lo lees o relees. Se excluye la lectura de incógnito.",
+    "fa": "پس از پایان هر فصل، در زمان مطالعه یا بازخوانی، این کتاب در {0} به‌روز می‌شود. مطالعه در حالت ناشناس در نظر گرفته نمی‌شود.",
+    "ar": "بعد إكمال كل فصل، حدّث الكتاب على {0} أثناء قراءته أو إعادة قراءته. تُستثنى القراءة في وضع التصفّح الخفي."
+  },
+  "trackingService.unlinkPrompt": {
+    "en": "Unlink this book?",
+    "es": "¿Desvincular este libro?",
+    "fa": "پیوند این کتاب حذف شود؟",
+    "ar": "هل تريد إلغاء ربط هذا الكتاب؟"
+  },
+  "trackingService.unlinkHint": {
+    "en": "Remove the local link and stop updates. Your online entry stays intact.",
+    "es": "Elimina el vínculo local y detén las actualizaciones. Tu entrada en línea no cambiará.",
+    "fa": "پیوند محلی حذف و به‌روزرسانی متوقف می‌شود. مدخل آنلاین دست‌نخورده می‌ماند.",
+    "ar": "احذف الرابط المحلي وأوقف التحديثات. سيبقى سجلك على الإنترنت كما هو."
+  },
+  "trackingService.unlink": {
+    "en": "Unlink",
+    "es": "Desvincular",
+    "fa": "حذف پیوند",
+    "ar": "إلغاء الربط"
+  },
+  "trackingService.missingEntry": {
+    "en": "No entry yet on {0}. Sending will create it.",
+    "es": "No hay ninguna entrada en {0}. Se creará al enviar.",
+    "fa": "هنوز مدخلی در {0} نیست. با ارسال، مدخل ساخته می‌شود.",
+    "ar": "لا يوجد سجل بعد على {0}. سيُنشأ عند الإرسال."
+  },
+  "trackingService.localProgress": {
+    "en": "{0} of {1} completed locally",
+    "es": "{0} de {1} completados localmente",
+    "fa": "{0} از {1} به‌صورت محلی تکمیل شده",
+    "ar": "اكتمل {0} من {1} محليًا"
+  },
+  "trackingService.score": {
+    "en": "Score",
+    "es": "Puntuación",
+    "fa": "امتیاز",
+    "ar": "التقييم"
+  },
+  "trackingService.noChange": {
+    "en": "No change",
+    "es": "Sin cambios",
+    "fa": "بدون تغییر",
+    "ar": "بلا تغيير"
+  },
+  "trackingService.sendUpdate": {
+    "en": "Send update",
+    "es": "Enviar actualización",
+    "fa": "ارسال به‌روزرسانی",
+    "ar": "إرسال التحديث"
+  },
+  "trackingService.automatic": {
+    "en": "Automatic updates",
+    "es": "Actualizaciones automáticas",
+    "fa": "به‌روزرسانی خودکار",
+    "ar": "التحديثات التلقائية"
+  },
+  "trackingService.refreshEntry": {
+    "en": "Refresh entry",
+    "es": "Actualizar entrada",
+    "fa": "نوسازی مدخل",
+    "ar": "تحديث السجل"
+  },
+  "trackingService.unlinkBook": {
+    "en": "Unlink book",
+    "es": "Desvincular libro",
+    "fa": "حذف پیوند کتاب",
+    "ar": "إلغاء ربط الكتاب"
+  },
+  "trackingService.linked": {
+    "en": {
+      "one": "{0} linked book",
+      "other": "{0} linked books"
+    },
+    "es": {
+      "one": "{0} libro vinculado",
+      "other": "{0} libros vinculados"
+    },
+    "fa": {
+      "one": "{0} کتاب پیوندخورده",
+      "other": "{0} کتاب پیوندخورده"
+    },
+    "ar": {
+      "one": "كتاب واحد مرتبط ({0})",
+      "two": "كتابان مرتبطان ({0})",
+      "few": "{0} كتب مرتبطة",
+      "many": "{0} كتابًا مرتبطًا",
+      "other": "{0} كتاب مرتبط"
+    }
+  },
+  "trackingService.chapters": {
+    "en": {
+      "one": "{0} chapter",
+      "other": "{0} chapters"
+    },
+    "es": {
+      "one": "{0} capítulo",
+      "other": "{0} capítulos"
+    },
+    "fa": {
+      "one": "{0} فصل",
+      "other": "{0} فصل"
+    },
+    "ar": {
+      "one": "فصل واحد ({0})",
+      "two": "فصلان ({0})",
+      "few": "{0} فصول",
+      "many": "{0} فصلًا",
+      "other": "{0} فصل"
+    }
+  },
+  "trackingService.rating": {
+    "en": "{0} / 10",
+    "es": "{0} / 10",
+    "fa": "{0} / ۱۰",
+    "ar": "{0} / ١٠"
+  },
+  "trackingService.account": {
+    "en": "{0} · {1}",
+    "es": "{0} · {1}",
+    "fa": "{0} · {1}",
+    "ar": "{0} · {1}"
+  },
+  "trackingService.result": {
+    "en": "{0} · #{1}",
+    "es": "{0} · n.º {1}",
+    "fa": "{0} · شمارهٔ {1}",
+    "ar": "{0} · رقم {1}"
+  },
+  "trackingService.resultId": {
+    "en": "#{0}",
+    "es": "n.º {0}",
+    "fa": "شمارهٔ {0}",
+    "ar": "رقم {0}"
+  }
+}

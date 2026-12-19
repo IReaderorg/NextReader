@@ -42,8 +42,15 @@ pub(crate) fn slot(db: &str) -> Result<String, String> {
 }
 
 fn fresh(conn: &Connection) -> Result<bool, String> {
-    conn.query_row("SELECT proof IS NULL AND NOT EXISTS(SELECT 1 FROM cloud_credentials WHERE sealed IS NOT NULL)
-                    FROM device_vault WHERE singleton=1",[],|r| r.get(0)).map_err(|_|LOCKED.into())
+    conn.query_row(
+        "SELECT proof IS NULL
+             AND NOT EXISTS(SELECT 1 FROM cloud_credentials WHERE sealed IS NOT NULL)
+             AND NOT EXISTS(SELECT 1 FROM tracker_accounts WHERE sealed IS NOT NULL)
+         FROM device_vault WHERE singleton=1",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(|_| LOCKED.into())
 }
 
 /// Only a brand new, unbound slot may be provisioned. The platform must
@@ -100,7 +107,7 @@ pub(crate) fn unlock(db: &str, encoded: String) -> Result<(), String> {
 }
 
 fn encrypt(key: &LessSafeKey, slot: &str, kind: &str, value: &str) -> Result<Vec<u8>, String> {
-    validate_value(value)?;
+    validate_value(kind, value)?;
     let mut bytes = [0u8; aead::NONCE_LEN];
     getrandom::fill(&mut bytes).map_err(|_| LOCKED)?;
     let mut sealed = Zeroizing::new(value.as_bytes().to_vec());
@@ -129,7 +136,7 @@ fn decrypt(key: &LessSafeKey, slot: &str, kind: &str, raw: &[u8]) -> Result<Stri
         )
         .map_err(|_| INVALID)?;
     let value = std::str::from_utf8(data).map_err(|_| INVALID)?;
-    validate_value(value)?;
+    validate_value(kind, value)?;
     Ok(value.to_owned())
 }
 
@@ -162,9 +169,36 @@ pub(super) fn open(conn: &Connection, kind: &str, raw: &[u8]) -> Result<String, 
     decrypt(&key, &slot, kind, raw)
 }
 
+#[cfg(all(test, not(target_os = "windows")))]
+pub(crate) fn release_slot(id: &str) {
+    keys().lock().expect("test key registry").remove(id);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tracking_context_keeps_large_metadata_private_and_prevents_reprovisioning() {
+        let root = tempfile::tempdir().expect("temporary library");
+        let db = root.path().join("tracking.sqlite").display().to_string();
+        let id = slot(&db).expect("slot");
+        unlock(&db, create(&db).expect("key")).expect("unlock");
+        let mut library = SqliteLibrary::open(&db).expect("library");
+        let conn = library.connection();
+        let text = "秘密".repeat(36_000);
+        let context = "tracking.v1/aniList/account-a";
+        assert!(seal(conn, "drive", &text).is_err());
+        let sealed = seal(conn, context, &text).expect("tracking snapshot");
+        assert_eq!(open(conn, context, &sealed).expect("verify"), text);
+        assert!(open(conn, "tracking.v1/aniList/account-b", &sealed).is_err());
+        assert!(open(conn, "tracking.v1/kitsu/account-a", &sealed).is_err());
+        conn.execute("INSERT INTO tracker_accounts(provider,revision,sealed) VALUES ('aniList',hex(randomblob(16)),?)",[sealed]).expect("store");
+        conn.execute("UPDATE device_vault SET proof=NULL", [])
+            .expect("damaged proof");
+        keys().lock().expect("registry").remove(&id);
+        assert!(create(&db).is_err());
+    }
 
     #[test]
     fn key_is_scoped_verified_and_never_rotated_after_an_outage() {

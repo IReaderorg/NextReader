@@ -125,7 +125,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
 
   Future<void> _dismiss(TranslationTask task) async {
     final s = context.l10n;
-    if (await confirmRemovalDialog(
+    if (await confirmReaderAction(
           context,
           s.translationRemoveTask,
           s.translationRemoveTaskHint,
@@ -149,7 +149,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
               task.done > 0 && !task.saved,
         );
     if (affectsOthers &&
-        !await confirmRemovalDialog(
+        !await confirmReaderAction(
           context,
           s.translationClearTasks,
           s.translationClearTasksHint,

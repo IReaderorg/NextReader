@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
-import '../domain/manage_tracking.dart';
 import '../domain/tracking.dart';
 
 part 'account_sheet.dart';
@@ -26,87 +25,92 @@ final class TrackingBook {
 class TrackingPage extends StatefulWidget {
   const TrackingPage({
     super.key,
-    required this.manage,
-    required this.createSignIn,
+    required this.service,
+    required this.createBrowser,
     this.book,
   });
-  final ManageTracking manage;
-  final SignIn Function() createSignIn;
+  final TrackingService service;
+  final TrackerBrowser Function() createBrowser;
   final TrackingBook? book;
   @override
   State<TrackingPage> createState() => _TrackingPageState();
 }
 
 class _TrackingPageState extends State<TrackingPage> {
-  late Future<Map<Tracker, TrackerInfo>> _accounts = widget.manage.accounts(
-    widget.book?.id,
-  );
+  Future<List<TrackerInfo>>? _accounts;
 
-  void _reload() {
-    final accounts = widget.manage.accounts(widget.book?.id);
-    setState(() {
-      _accounts = accounts;
-    });
+  void _reload() => setState(() => _accounts = null);
+
+  @override
+  void didUpdateWidget(TrackingPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.service != oldWidget.service ||
+        widget.book?.id != oldWidget.book?.id) {
+      _accounts = null;
+    }
   }
 
-  Future<void> _open(Tracker tracker, TrackerInfo? info) async {
+  Future<void> _open(TrackerInfo info) async {
     final book = widget.book;
-    final manage = widget.manage;
+    final service = widget.service;
     final Widget panel;
-    if (info == null) {
-      panel = _Connect(tracker, manage, widget.createSignIn());
-    } else if (book == null || info.unreadable) {
-      panel = _ManageAccount(tracker, manage, info, widget.createSignIn());
+    if (info.unreadable) {
+      panel = _ManageAccount(info, service);
+    } else if (!info.connected) {
+      panel = _Connect(info, service, widget.createBrowser());
+    } else if (book == null) {
+      panel = _ManageAccount(info, service);
     } else if (info.link == null) {
-      panel = _LinkTitle(tracker, manage, book, info);
+      panel = _LinkTitle(info, service, book);
     } else {
-      panel = _EditTracking(tracker, manage, book, info);
+      panel = _EditTracking(info, service, book);
     }
     await sheet<bool>(context, panel);
     if (mounted) _reload();
   }
 
-  String _description(Tracker tracker, TrackerInfo? info) {
-    if (info == null) return 'Connect an account';
-    if (info.issue case final problem?) return _message(problem);
+  String _description(TrackerInfo info) {
+    final strings = context.l10n;
+    if (info.unreadable) return strings.trackerUnreadable;
+    if (info.issue case final problem?) return _message(strings, problem);
+    if (!info.connected) return strings.trackerConnectAccount;
     if (widget.book == null) {
-      return '${info.name} · ${info.count} linked ${info.count == 1 ? 'book' : 'books'}';
+      return strings.trackerAccount(
+        info.name,
+        strings.trackerLinked(info.count),
+      );
     }
     final link = info.link;
-    if (link == null) {
-      return 'Find this book on ${info.host ?? tracker.display}';
-    }
-    final last = link.last;
-    final detail = last == null
-        ? 'Linked locally'
-        : '${last.status.label(context)} · ${last.chapter}';
-    return '${link.title.title}\n$detail${link.automatic ? ' · Auto' : ''}';
+    if (link == null) return strings.trackerFind(info.destination(strings));
+    final detail = link.last?.label(strings) ?? strings.trackerLocally;
+    final status = link.automatic ? strings.trackerAutoStatus(detail) : detail;
+    return '${link.title.title}\n$status';
   }
 
   @override
   Widget build(BuildContext context) {
     final book = widget.book;
     final theme = Theme.of(context);
+    final strings = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.tracking)),
+      appBar: AppBar(title: Text(strings.tracking)),
       body: SafeArea(
-        child: FutureBuilder<Map<Tracker, TrackerInfo>>(
-          future: _accounts,
+        child: FutureBuilder<List<TrackerInfo>>(
+          future: _accounts ??= widget.service.accounts(bookId: book?.id),
           builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
             if (snapshot.hasError) {
               return EmptyPanel(
-                title: 'Unable to open tracking',
-                message: _message(TrackIssue.storage),
+                title: strings.trackerLoadFailed,
+                message: _message(strings, _failure(snapshot.error)),
                 action: FilledButton(
                   onPressed: _reload,
-                  child: Text(context.l10n.retry),
+                  child: Text(strings.retry),
                 ),
               );
             }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final accounts = snapshot.requireData;
             return Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -120,29 +124,29 @@ class _TrackingPageState extends State<TrackingPage> {
                     ],
                     Text(
                       book == null
-                          ? 'Connect a reading list, then link a title from its book page. You decide which books share progress.'
-                          : 'Search shares your query with one service. Linking checks its current entry. Updates are manual until you enable them.',
+                          ? strings.trackerSummary
+                          : strings.trackerBookSummary,
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: Space.xl),
                     SettingsGroup(
                       children: [
-                        for (final tracker in Tracker.values)
+                        for (final info in snapshot.requireData)
                           ActionTile(
-                            icon: accounts[tracker]?.link != null
+                            icon: info.link != null
                                 ? Icons.link_rounded
-                                : accounts.containsKey(tracker)
+                                : info.connected
                                 ? Icons.check_circle_outline_rounded
                                 : Icons.add_circle_outline_rounded,
-                            title: tracker.display,
-                            subtitle: _description(tracker, accounts[tracker]),
-                            onTap: () => _open(tracker, accounts[tracker]),
+                            title: info.tracker.display(strings),
+                            subtitle: _description(info),
+                            onTap: () => _open(info),
                           ),
                       ],
                     ),
                     const SizedBox(height: Space.lg),
                     Text(
-                      'Tokens and book links stay in encrypted storage on this device. Tracking never sends chapter text.',
+                      strings.trackerPrivacy,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

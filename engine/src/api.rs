@@ -1172,3 +1172,104 @@ pub fn speech_probe(
 pub fn speech_cancel(request_id: String) -> Result<(), String> {
     speech_service::cancel(&request_id)
 }
+
+use crate::data::sync_config;
+use crate::domain::sync_config::{
+    SyncConfigView, SyncConnections, SyncDefaults, SyncSettingsPatch,
+};
+
+pub fn sync_config_load(
+    db: String,
+    defaults: Option<SyncDefaults>,
+) -> Result<SyncConfigView, String> {
+    sync_config::load(&db, defaults)
+}
+pub fn sync_config_update(
+    db: String,
+    revision: i64,
+    patch: SyncSettingsPatch,
+) -> Result<SyncConfigView, String> {
+    sync_config::update(&db, revision, patch)
+}
+pub fn sync_config_project(
+    db: String,
+    revision: i64,
+    url: String,
+    anon_key: Option<String>,
+) -> Result<SyncConfigView, String> {
+    sync_config::project(&db, revision, url, anon_key)
+}
+pub fn sync_config_import(
+    db: String,
+    revision: i64,
+    text: String,
+) -> Result<SyncConfigView, String> {
+    sync_config::import(&db, revision, text)
+}
+pub fn sync_config_clear(db: String, revision: i64) -> Result<SyncConfigView, String> {
+    sync_config::clear(&db, revision)
+}
+pub fn sync_config_export(db: String, revision: i64) -> Result<String, String> {
+    sync_config::export(&db, revision)
+}
+pub fn sync_config_connections(
+    db: String,
+    revision: Option<i64>,
+) -> Result<SyncConnections, String> {
+    sync_config::connections(&db, revision)
+}
+
+use crate::data::tracking;
+use crate::domain::tracking::{
+    Tracker, TrackerInfo, TrackerTitle, TrackingAuthorization, TrackingChange, TrackingSignIn,
+};
+
+pub fn tracking_accounts(db: String, book_id: Option<u32>) -> Result<Vec<TrackerInfo>, String> {
+    tracking::accounts(&db, book_id)
+}
+pub fn tracking_origin(address: String) -> Result<String, String> {
+    tracking::origin(&address)
+}
+pub fn tracking_connect(db: String, input: TrackingSignIn) -> Result<(), String> {
+    tracking::connect(&db, input)
+}
+pub fn tracking_authorize(
+    db: String,
+    tracker: Tracker,
+    client_id: String,
+    reply: String,
+) -> Result<TrackingAuthorization, String> {
+    tracking::authorize(&db, tracker, &client_id, &reply)
+}
+pub fn tracking_finish(db: String, attempt_id: String) -> Result<(), String> {
+    tracking::finish(&db, &attempt_id)
+}
+pub fn tracking_cancel(db: String, attempt_id: String) -> Result<(), String> {
+    tracking::cancel(&db, &attempt_id)
+}
+pub fn tracking_search(
+    db: String,
+    tracker: Tracker,
+    revision: String,
+    query: String,
+) -> Result<Vec<TrackerTitle>, String> {
+    tracking::search(&db, tracker, &revision, &query)
+}
+pub fn tracking_change(db: String, change: TrackingChange) -> Result<(), String> {
+    tracking::change(&db, change)
+}
+pub fn tracking_record(
+    db: String,
+    book_id: u32,
+    chapter: i32,
+    total: i32,
+    incognito: bool,
+) -> Result<(), String> {
+    tracking::record(&db, book_id, chapter, total, incognito)
+}
+
+/// One-time import from a native platform vault. The server handles its own
+/// migration and never accepts credentials through this operation.
+pub fn tracking_import(db: String, tracker: Tracker, legacy: String) -> Result<bool, String> {
+    tracking::import(&db, tracker, legacy)
+}

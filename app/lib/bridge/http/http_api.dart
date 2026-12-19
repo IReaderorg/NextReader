@@ -1691,3 +1691,142 @@ Future<Uint8List> speechRender({
 Future<void> speechCancel({required String requestId}) async {
   await httpApiClient.call('speech_cancel', {'requestId': requestId});
 }
+
+Future<SyncConfigView> _syncView(
+  String method,
+  Map<String, dynamic> parameters,
+) async =>
+    _one(await httpApiClient.call(method, parameters), SyncConfigView.fromJson);
+
+Future<SyncConfigView> syncConfigLoad({
+  required String db,
+  SyncDefaults? defaults,
+}) => _syncView('sync_config_load', {'defaults': defaults?.toJson()});
+
+Future<SyncConfigView> syncConfigUpdate({
+  required String db,
+  required int revision,
+  required SyncSettingsPatch patch,
+}) => _syncView('sync_config_update', {
+  'revision': revision,
+  'patch': patch.toJson(),
+});
+
+Future<SyncConfigView> syncConfigProject({
+  required String db,
+  required int revision,
+  required String url,
+  String? anonKey,
+}) => _syncView('sync_config_project', {
+  'revision': revision,
+  'url': url,
+  'anonKey': anonKey,
+});
+
+Future<SyncConfigView> syncConfigImport({
+  required String db,
+  required int revision,
+  required String text,
+}) => _syncView('sync_config_import', {'revision': revision, 'text': text});
+
+Future<SyncConfigView> syncConfigClear({
+  required String db,
+  required int revision,
+}) => _syncView('sync_config_clear', {'revision': revision});
+
+Future<String> syncConfigExport({
+  required String db,
+  required int revision,
+}) async =>
+    await httpApiClient.call('sync_config_export', {'revision': revision})
+        as String;
+
+Future<SyncConnections> syncConfigConnections({
+  required String db,
+  int? revision,
+}) async => _one(
+  await httpApiClient.call('sync_config_connections', {'revision': revision}),
+  SyncConnections.fromJson,
+);
+
+Future<List<TrackerInfo>> trackingAccounts({
+  required String db,
+  int? bookId,
+}) async => _many(
+  await httpApiClient.call('tracking_accounts', {'bookId': bookId}),
+  TrackerInfo.fromJson,
+);
+
+Future<String> trackingOrigin({required String address}) async =>
+    await httpApiClient.call('tracking_origin', {'address': address}) as String;
+
+Future<void> trackingConnect({
+  required String db,
+  required TrackingSignIn input,
+}) async {
+  await httpApiClient.call('tracking_connect', {'input': input.toJson()});
+}
+
+Future<TrackingAuthorization> trackingAuthorize({
+  required String db,
+  required Tracker tracker,
+  required String clientId,
+  required String reply,
+}) async => _one(
+  await httpApiClient.call('tracking_authorize', {
+    'tracker': tracker.name,
+    'clientId': clientId,
+    'reply': reply,
+  }),
+  TrackingAuthorization.fromJson,
+);
+
+Future<void> trackingFinish({
+  required String db,
+  required String attemptId,
+}) async {
+  await httpApiClient.call('tracking_finish', {'attemptId': attemptId});
+}
+
+Future<void> trackingCancel({
+  required String db,
+  required String attemptId,
+}) async {
+  await httpApiClient.call('tracking_cancel', {'attemptId': attemptId});
+}
+
+Future<List<TrackerTitle>> trackingSearch({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+  required String query,
+}) async => _many(
+  await httpApiClient.call('tracking_search', {
+    'tracker': tracker.name,
+    'revision': revision,
+    'query': query,
+  }),
+  TrackerTitle.fromJson,
+);
+
+Future<void> trackingChange({
+  required String db,
+  required TrackingChange change,
+}) async {
+  await httpApiClient.call('tracking_change', {'change': change.toJson()});
+}
+
+Future<void> trackingRecord({
+  required String db,
+  required int bookId,
+  required int chapter,
+  required int total,
+  required bool incognito,
+}) async {
+  await httpApiClient.call('tracking_record', {
+    'bookId': bookId,
+    'chapter': chapter,
+    'total': total,
+    'incognito': incognito,
+  });
+}

@@ -2,6 +2,7 @@
 //! their replacement rows. OS and server snapshots can arrive after the first
 //! library open, including after a user has already deleted the last row.
 use super::speech_profiles;
+use super::sync_config;
 use super::{
     category_rules, cloud_sync, downloads, kv::KvEntry, quotes, reading_rules, reviews,
     sqlite::db_error,
@@ -40,6 +41,7 @@ fn importer(name: &str) -> Option<Import> {
         reading_rules::FEATURE_KEY => Some(reading_rules::import_legacy),
         downloads::FEATURE_KEY => Some(downloads::import_legacy),
         cloud_sync::FEATURE_KEY => Some(cloud_sync::import_legacy),
+        sync_config::FEATURE_KEY => Some(sync_config::import_legacy),
         speech_profiles::PROFILES => Some(speech_profiles::import_legacy),
         speech_profiles::ACTIVE => Some(speech_profiles::import_active),
         _ => None,
@@ -79,9 +81,13 @@ pub(super) fn upgrade(conn: &Connection, name: &str) -> Result<(), String> {
             .map_err(db_error)?;
         if let Some(raw) = raw {
             let (complete, safe) = match raw.as_deref() {
-                Some(json) if decode(conn, import, "String", json)? => (true, None),
+                Some(json) if decode(conn, name, import, "String", json)? => (true, None),
                 Some(json) => (false, Some(recovery(name, json))),
                 // A corrupt account snapshot cannot be safely redacted.
+                None if name == sync_config::FEATURE_KEY => {
+                    sync_config::import_legacy(conn, "")?;
+                    (false, Some(Cow::Borrowed("\"{}\"")))
+                }
                 None if name == speech_profiles::PROFILES || name == speech_profiles::ACTIVE => {
                     (false, Some(Cow::Borrowed("\"[]\"")))
                 }
@@ -103,12 +109,21 @@ pub(super) fn upgrade(conn: &Connection, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn decode(conn: &Connection, import: Import, kind: &str, json: &str) -> Result<bool, String> {
+fn decode(
+    conn: &Connection,
+    name: &str,
+    import: Import,
+    kind: &str,
+    json: &str,
+) -> Result<bool, String> {
     if kind == "String"
         && json.len() <= super::kv::MAX_LEGACY_BYTES
         && let Ok(raw) = serde_json::from_str::<String>(json)
     {
         return import(conn, &raw);
+    }
+    if name == sync_config::FEATURE_KEY {
+        return import(conn, "");
     }
     Ok(false)
 }
@@ -118,6 +133,8 @@ fn recovery<'a>(name: &str, json: &'a str) -> Cow<'a, str> {
         reading_rules::recovery_json(json)
     } else if name == cloud_sync::FEATURE_KEY {
         cloud_sync::recovery_json(json)
+    } else if name == sync_config::FEATURE_KEY {
+        sync_config::recovery_json(json)
     } else if name == speech_profiles::PROFILES {
         speech_profiles::recovery_json(json)
     } else if name == speech_profiles::ACTIVE {
@@ -139,7 +156,7 @@ pub(super) fn import_missing(conn: &Connection, name: &str, entry: &KvEntry) -> 
         )
         .map_err(db_error)?
         == 1
-        && !decode(conn, import, &entry.value_type, &entry.value_json)?
+        && !decode(conn, name, import, &entry.value_type, &entry.value_json)?
     {
         conn.execute(
             "UPDATE feature_imports SET recovery_type=?2,recovery_json=?3 WHERE name=?1",
