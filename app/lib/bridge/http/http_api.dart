@@ -865,6 +865,16 @@ Future<void> vaultReplace({
   });
 }
 
+Future<bool> cloudReplaceIfUnchanged({
+  required String key,
+  required String? expected,
+  required String? value,
+}) async => await httpApiClient.call('cloud_replace_if_unchanged', {
+  'key': key,
+  'expected': expected,
+  'value': value,
+}) as bool;
+
 Future<({String id, String label})> storageBackupDir() async {
   final raw =
       await httpApiClient.call('storage_backup_dir') as Map<String, dynamic>;

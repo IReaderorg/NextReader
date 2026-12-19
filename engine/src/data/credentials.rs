@@ -1,0 +1,262 @@
+//! Device-bound cloud credentials shared between native Windows and the server.
+
+use super::sqlite::{SqliteLibrary, db_error};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use zeroize::Zeroizing;
+
+pub mod dpapi;
+
+pub const KEYS: [&str; 2] = [
+    "storage.googleDriveTokens.v1",
+    "community.supabaseSession.v1",
+];
+const MAX_CREDENTIAL_BYTES: usize = 64 * 1024;
+const INVALID: &str = "Could not verify the encrypted cloud credential.";
+
+fn validate_key(key: &str) -> Result<(), String> {
+    if !cfg!(target_os = "windows") {
+        return Err("Encrypted cloud credential storage is unavailable on this device.".into());
+    }
+    if !KEYS.contains(&key) {
+        return Err("Invalid cloud credential key.".into());
+    }
+    Ok(())
+}
+
+fn validate_value(value: &str) -> Result<(), String> {
+    if value.is_empty() || value.len() > MAX_CREDENTIAL_BYTES || value.contains('\0') {
+        return Err("Invalid cloud credential value.".into());
+    }
+    Ok(())
+}
+
+fn seal(key: &str, value: &str) -> Result<Vec<u8>, String> {
+    validate_value(value)?;
+    // Include the account type in the encrypted payload to prevent accidental
+    // reuse of a valid Drive secret as a Supabase session, or vice versa.
+    let contents = Zeroizing::new(format!("{key}\0{value}"));
+    dpapi::protect_vault_bytes(contents.as_bytes())
+}
+
+fn open(key: &str, sealed: &[u8]) -> Result<String, String> {
+    // The file vault accepts its historical JSON format. New SQL rows never do.
+    if !sealed.starts_with(dpapi::DPAPI_MAGIC) {
+        return Err(INVALID.into());
+    }
+    let contents = Zeroizing::new(dpapi::unprotect_vault_bytes(sealed).map_err(|_| INVALID)?);
+    let (bound, value) = std::str::from_utf8(&contents)
+        .ok()
+        .and_then(|text| text.split_once('\0'))
+        .ok_or(INVALID)?;
+    if bound != key {
+        return Err(INVALID.into());
+    }
+    validate_value(value)?;
+    Ok(value.to_owned())
+}
+
+// Absence permits a one-time import. A present row containing NULL is a
+// tombstone and only an explicit sign-in may replace it.
+fn stored(conn: &Connection, key: &str) -> Result<Option<Option<String>>, String> {
+    let row: Option<Option<Vec<u8>>> = conn
+        .query_row(
+            "SELECT CASE WHEN length(sealed)>131072 THEN x'' ELSE sealed END
+         FROM cloud_credentials WHERE key=?",
+            [key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(db_error)?;
+    row.map(|sealed| sealed.as_deref().map(|raw| open(key, raw)).transpose())
+        .transpose()
+}
+
+pub fn read(db: &str, key: &str) -> Result<Option<String>, String> {
+    validate_key(key)?;
+    let mut library = SqliteLibrary::open(db)?;
+    Ok(stored(library.connection(), key)?.flatten())
+}
+
+enum Change {
+    Set,
+    Import,
+    Compare(Option<String>),
+}
+
+fn write(db: &str, key: &str, value: Option<String>, change: Change) -> Result<bool, String> {
+    validate_key(key)?;
+    let value = value.map(Zeroizing::new);
+    let mut library = SqliteLibrary::open(db)?;
+    // SQLite serializes refresh, import and sign-out even across processes.
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    match change {
+        Change::Import if stored(&tx, key)?.is_some() => return Ok(false),
+        Change::Compare(expected) if stored(&tx, key)?.flatten() != expected => return Ok(false),
+        _ => {}
+    }
+    let sealed = value.as_ref().map(|secret| seal(key, secret)).transpose()?;
+    tx.execute(
+        "INSERT INTO cloud_credentials(key, sealed) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET sealed=excluded.sealed",
+        params![key, sealed],
+    )
+    .map_err(db_error)?;
+    let verified = stored(&tx, key)?.ok_or(INVALID)?.map(Zeroizing::new);
+    if verified != value {
+        return Err(INVALID.into());
+    }
+    tx.commit().map_err(db_error)?;
+    Ok(true)
+}
+
+pub fn replace(db: &str, key: &str, value: Option<String>) -> Result<(), String> {
+    write(db, key, value, Change::Set).map(|_| ())
+}
+
+pub fn import(db: &str, key: &str, value: String) -> Result<(), String> {
+    write(db, key, Some(value), Change::Import).map(|_| ())
+}
+
+pub fn replace_if_unchanged(
+    db: &str,
+    key: &str,
+    expected: Option<String>,
+    value: Option<String>,
+) -> Result<bool, String> {
+    write(db, key, value, Change::Compare(expected))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn concurrent_token_refresh_cannot_overwrite_a_newer_session_or_sign_out() {
+        let dir = tempfile::tempdir().expect("temporary library");
+        let db = dir.path().join("library.sqlite3").display().to_string();
+        let key = KEYS[0];
+        assert!(
+            replace_if_unchanged(&db, key, None, Some("current".into())).expect("first session")
+        );
+        let updated = std::thread::scope(|scope| {
+            let tasks = ["first", "second"].map(|value| {
+                let db = &db;
+                scope.spawn(move || {
+                    replace_if_unchanged(db, key, Some("current".into()), Some(value.into()))
+                        .expect("refresh")
+                })
+            });
+            tasks
+                .into_iter()
+                .map(|task| task.join().expect("worker"))
+                .filter(|result| *result)
+                .count()
+        });
+        assert_eq!(updated, 1);
+        let current = read(&db, key).expect("winner");
+        assert!(replace_if_unchanged(&db, key, current.clone(), None).expect("sign out"));
+        assert!(
+            !replace_if_unchanged(&db, key, current, Some("late".into())).expect("late refresh")
+        );
+        assert_eq!(read(&db, key).expect("still signed out"), None);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn encrypted_credentials_migrate_once_and_revoke_across_clients() {
+        use crate::data::{backup, kv, sqlite::evict_path};
+        use rusqlite::Connection;
+        let dir = tempfile::tempdir().expect("temporary library");
+        let db = dir.path().join("library.sqlite3").display().to_string();
+        kv::set(
+            &db,
+            "flutter.theme".into(),
+            "String".into(),
+            "\"dark\"".into(),
+        )
+        .expect("user setting");
+        let sql = Connection::open(&db).expect("open library");
+        sql.execute_batch("DROP TABLE IF EXISTS cloud_credentials; PRAGMA user_version=9;")
+            .expect("version 9");
+        let key = KEYS[0];
+        let value = "synthetic-device-session";
+        import(&db, key, value.into()).expect("migrate from previous store");
+        assert_eq!(read(&db, key).expect("get").as_deref(), Some(value));
+        let sealed: Vec<u8> = sql
+            .query_row(
+                "SELECT sealed FROM cloud_credentials WHERE key=?",
+                [key],
+                |row| row.get(0),
+            )
+            .expect("ciphertext");
+        assert!(sealed.starts_with(b"NRDPAPI1"));
+        assert!(
+            !sealed
+                .windows(value.len())
+                .any(|bytes| bytes == value.as_bytes())
+        );
+        assert_eq!(kv::get_all(&db).expect("ordinary preferences").len(), 1);
+        replace(&db, key, Some("newer".into())).expect("rotate");
+        import(&db, key, "older".into()).expect("retry prior upgrade");
+        assert_eq!(
+            read(&db, key).expect("read after retry").as_deref(),
+            Some("newer")
+        );
+        assert_eq!(read(&db, KEYS[1]).expect("independent key"), None);
+        let archive = backup::export(&db).expect("create backup");
+        let path = dir.path().join("library.nrb");
+        std::fs::write(&path, archive).expect("write backup");
+        let other = dir.path().join("other.db").display().to_string();
+        backup::restore(&other, &path.display().to_string(), true).expect("restore");
+        assert_eq!(
+            read(&other, key).expect("credentials excluded from backup"),
+            None
+        );
+        replace(&db, key, None).expect("revoke");
+        evict_path(&db);
+        import(&db, key, "stale".into()).expect("legacy user preferences reappear");
+        assert_eq!(read(&db, key).expect("after restart"), None);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn invalid_keys_or_corrupt_envelopes_never_leak_or_destroy_credentials() {
+        use rusqlite::Connection;
+        let dir = tempfile::tempdir().expect("temporary library");
+        let db = dir.path().join("library.sqlite3").display().to_string();
+        let key = KEYS[0];
+        replace(&db, key, Some("original".into())).expect("store");
+        assert!(replace(&db, "wrong", Some("rejected".into())).is_err());
+        assert!(replace(&db, key, Some("x".repeat(65537))).is_err());
+        assert!(replace(&db, key, Some("x\0".into())).is_err());
+        assert_eq!(
+            read(&db, key).expect("original kept").as_deref(),
+            Some("original")
+        );
+        let sql = Connection::open(&db).expect("open library");
+        sql.execute("INSERT INTO cloud_credentials (key,sealed) SELECT ?,sealed FROM cloud_credentials WHERE key=?", [KEYS[1], key]).expect("simulate swapped row");
+        assert!(read(&db, KEYS[1]).is_err());
+        for damaged in [b"unsealed".as_slice(), b"NRDPAPI1corrupt".as_slice()] {
+            sql.execute(
+                "UPDATE cloud_credentials SET sealed=?1 WHERE key=?2",
+                rusqlite::params![damaged, key],
+            )
+            .expect("simulate damaged row");
+            assert!(read(&db, key).is_err());
+            assert!(import(&db, key, "legacy".into()).is_err());
+            assert!(read(&db, key).is_err());
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn never_falls_back_to_plaintext_on_unsupported_hosts() {
+        assert!(replace(":memory:", KEYS[0], Some("test".into())).is_err());
+        assert!(read(":memory:", KEYS[0]).is_err());
+        assert!(import(":memory:", KEYS[0], "test".into()).is_err());
+    }
+}

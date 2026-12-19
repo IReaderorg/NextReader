@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../platform/cloud_credentials.dart';
 import '../domain/cloud_sync.dart';
 
 /// Persisted [CloudSyncStore] implementing Supabase REST remote sync queue +
@@ -17,7 +18,6 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
     : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   static const _storageKey = 'storage.cloudSync.v1';
-  static const _googleTokenKey = 'storage.googleDriveTokens.v1';
 
   final http.Client? client;
   final int Function() _nowMs;
@@ -26,9 +26,10 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
       GoogleDriveBackupClient(client: client);
 
   Future<({String accessToken, String refreshToken})>
-  _loadGoogleTokens() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_googleTokenKey);
+  _loadGoogleTokens() async =>
+      _decodeGoogleTokens(await cloudVault.read(driveCredentialKey));
+
+  ({String accessToken, String refreshToken}) _decodeGoogleTokens(String? raw) {
     if (raw == null || raw.isEmpty) {
       return (accessToken: '', refreshToken: '');
     }
@@ -48,23 +49,13 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
     return (accessToken: '', refreshToken: '');
   }
 
-  Future<void> _saveGoogleTokens({
+  String _encodeGoogleTokens({
     required String accessToken,
     required String refreshToken,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (accessToken.isEmpty && refreshToken.isEmpty) {
-      await prefs.remove(_googleTokenKey);
-    } else {
-      await prefs.setString(
-        _googleTokenKey,
-        jsonEncode({
-          'accessToken': accessToken.trim(),
-          'refreshToken': refreshToken.trim(),
-        }),
-      );
-    }
-  }
+  }) => jsonEncode({
+    'accessToken': accessToken.trim(),
+    'refreshToken': refreshToken.trim(),
+  });
 
   String _currentPlatformLabel() {
     if (kIsWeb) return 'Web (nextreader-server)';
@@ -216,10 +207,9 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
       );
     }
 
-    final prefs = await SharedPreferences.getInstance();
     String? accessToken;
     String userId = activeDevice?.id ?? 'device-current';
-    final rawSession = prefs.getString('community.supabaseSession.v1');
+    final rawSession = await cloudVault.read(supabaseCredentialKey);
     if (rawSession != null && rawSession.trim().isNotEmpty) {
       try {
         final decodedSession = jsonDecode(rawSession);
@@ -377,10 +367,9 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
       );
     }
 
-    final prefs = await SharedPreferences.getInstance();
     String? accessToken;
     String userId = activeDevice?.id ?? 'device-current';
-    final rawSession = prefs.getString('community.supabaseSession.v1');
+    final rawSession = await cloudVault.read(supabaseCredentialKey);
     if (rawSession != null && rawSession.trim().isNotEmpty) {
       try {
         final decodedSession = jsonDecode(rawSession);
@@ -616,9 +605,12 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
       redirectUri: CloudOAuthState.callbackUri,
       clientSecret: clientSecret,
     );
-    await _saveGoogleTokens(
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
+    await cloudVault.replace(
+      driveCredentialKey,
+      _encodeGoogleTokens(
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      ),
     );
     return _persist(
       current.copyWith(
@@ -647,9 +639,9 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
     final nextRefresh = refreshToken != null
         ? refreshToken.trim()
         : existing.refreshToken;
-    await _saveGoogleTokens(
-      accessToken: trimmed,
-      refreshToken: nextRefresh,
+    await cloudVault.replace(
+      driveCredentialKey,
+      _encodeGoogleTokens(accessToken: trimmed, refreshToken: nextRefresh),
     );
     final current = await load();
     return _persist(
@@ -666,28 +658,50 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
 
   @override
   Future<CloudSyncState> refreshGoogleDriveToken({String? clientSecret}) async {
-    final current = await load();
-    final clientId = current.oauth.googleClientId.trim();
-    final tokens = await _loadGoogleTokens();
+    final clientId = (await load()).oauth.googleClientId.trim();
+    final expected = await cloudVault.read(driveCredentialKey);
+    final tokens = _decodeGoogleTokens(expected);
     if (clientId.isEmpty || tokens.refreshToken.isEmpty) {
       throw const FormatException(
         'Google Client ID and refresh token are required to refresh access.',
       );
     }
-    final refreshed = await _driveClient.refreshAccessToken(
-      clientId: clientId,
-      refreshToken: tokens.refreshToken,
-      clientSecret: clientSecret,
-    );
-    await _saveGoogleTokens(
+    final ({String accessToken, int expiresIn}) refreshed;
+    try {
+      refreshed = await _driveClient.refreshAccessToken(
+        clientId: clientId,
+        refreshToken: tokens.refreshToken,
+        clientSecret: clientSecret,
+      );
+    } on _InvalidDriveGrant catch (error) {
+      if (!await cloudVault.replaceIfUnchanged(
+        driveCredentialKey,
+        expected,
+        null,
+      )) {
+        return load();
+      }
+      return _disconnectedDriveState(error.message);
+    }
+    final updated = _encodeGoogleTokens(
       accessToken: refreshed.accessToken,
       refreshToken: tokens.refreshToken,
     );
+    if (!await cloudVault.replaceIfUnchanged(
+      driveCredentialKey,
+      expected,
+      updated,
+    )) {
+      return load();
+    }
+    final current = await load();
+    if (await cloudVault.read(driveCredentialKey) != updated) return load();
     return _persist(
       current.copyWith(
         oauth: current.oauth.copyWith(
           googleConnected: true,
           hasGoogleAccessToken: true,
+          hasGoogleRefreshToken: true,
           lastCallbackSummary:
               'Refreshed Google Drive access token (${refreshed.expiresIn}s).',
         ),
@@ -758,8 +772,13 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
 
   @override
   Future<CloudSyncState> disconnectGoogleDrive() async {
-    await _saveGoogleTokens(accessToken: '', refreshToken: '');
+    await cloudVault.replace(driveCredentialKey, null);
+    return _disconnectedDriveState('Disconnected Google Drive OAuth session.');
+  }
+
+  Future<CloudSyncState> _disconnectedDriveState(String message) async {
     final current = await load();
+    if (await cloudVault.read(driveCredentialKey) != null) return load();
     return _persist(
       current.copyWith(
         oauth: current.oauth.copyWith(
@@ -767,11 +786,16 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
           hasGoogleAccessToken: false,
           hasGoogleRefreshToken: false,
           pendingStateToken: '',
-          lastCallbackSummary: 'Disconnected Google Drive OAuth session.',
+          lastCallbackSummary: message,
         ),
       ),
     );
   }
+}
+
+final class _InvalidDriveGrant extends FormatException {
+  const _InvalidDriveGrant()
+    : super('Google Drive authorization expired. Connect again.');
 }
 
 /// Real Google Drive `appDataFolder` backup client supporting OAuth2 token
@@ -859,13 +883,21 @@ final class GoogleDriveBackupClient {
             },
           )
           .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 400) {
+        final error = jsonDecode(response.body);
+        if (error is Map && error['error'] == 'invalid_grant') {
+          throw const _InvalidDriveGrant();
+        }
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw FormatException(
           'Google OAuth token refresh failed (HTTP ${response.statusCode}).',
         );
       }
       final body = jsonDecode(response.body);
-      if (body is! Map || body['access_token'] is! String) {
+      if (body is! Map ||
+          body['access_token'] is! String ||
+          (body['access_token'] as String).trim().isEmpty) {
         throw const FormatException(
           'Missing access_token in refresh response.',
         );

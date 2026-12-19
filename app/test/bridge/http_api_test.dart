@@ -359,6 +359,31 @@ void main() {
     );
   });
 
+  test(
+    'the web vault sends the previous session for a conditional refresh',
+    () async {
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.method, 'cloud_replace_if_unchanged');
+          expect(call.params, {
+            'key': 'community.supabaseSession.v1',
+            'expected': 'old',
+            'value': null,
+          });
+          return false;
+        }),
+      );
+      expect(
+        await api.cloudReplaceIfUnchanged(
+          key: 'community.supabaseSession.v1',
+          expected: 'old',
+          value: null,
+        ),
+        isFalse,
+      );
+    },
+  );
+
   test('server platform RPCs round-trip vault, storage, and fonts', () async {
     final calls = <Map<String, dynamic>>[];
     api.configureHttpApi(

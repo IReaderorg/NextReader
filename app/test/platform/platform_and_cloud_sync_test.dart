@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +18,7 @@ import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/features/tracking/data/authorization.dart';
 import 'package:nextreader/features/tracking/data/tracker_http.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,7 +49,76 @@ class _TestRestorableLibrary extends PreviewLibrary
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  for (final replaceAccount in [false, true]) {
+    test(
+      'a late Drive refresh cannot undo ${replaceAccount ? 'a new login' : 'disconnect'}',
+      () async {
+        final started = Completer<void>();
+        final pending = Completer<http.Response>();
+        final store = SharedPreferencesCloudSyncStore(
+          client: MockClient((request) async {
+            started.complete();
+            return pending.future;
+          }),
+        );
+        await store.saveGoogleOAuthConfig(clientId: 'client');
+        await store.saveGoogleAccessToken(
+          accessToken: 'old',
+          refreshToken: 'old-refresh',
+        );
+        final refreshing = store.refreshGoogleDriveToken();
+        await started.future.timeout(const Duration(seconds: 3));
+        final other = SharedPreferencesCloudSyncStore();
+        await other.disconnectGoogleDrive();
+        if (replaceAccount) {
+          await other.saveGoogleAccessToken(
+            accessToken: 'new',
+            refreshToken: 'new-refresh',
+          );
+        }
+        final expected = await cloudVault.read(driveCredentialKey);
+        pending.complete(http.Response('{"access_token":"rotated"}', 200));
+        final result = await refreshing;
+        expect(await cloudVault.read(driveCredentialKey), expected);
+        for (final state in [result, await other.load()]) {
+          expect(state.oauth.googleConnected, replaceAccount);
+          expect(state.oauth.hasGoogleAccessToken, replaceAccount);
+          expect(state.oauth.hasGoogleRefreshToken, replaceAccount);
+        }
+      },
+    );
+  }
+
+  test('Drive retains the refresh token on a temporary error and clears revoked credentials', () async {
+    var unavailable = true;
+    final store = SharedPreferencesCloudSyncStore(
+      client: MockClient(
+        (_) async => unavailable
+            ? http.Response('', 503)
+            : http.Response('{"error":"invalid_grant"}', 400),
+      ),
+    );
+    await store.saveGoogleOAuthConfig(clientId: 'client');
+    await store.saveGoogleAccessToken(
+      accessToken: 'expired',
+      refreshToken: 'retryable',
+    );
+    final original = await cloudVault.read(driveCredentialKey);
+    await expectLater(store.refreshGoogleDriveToken(), throwsFormatException);
+    expect(await cloudVault.read(driveCredentialKey), original);
+    unavailable = false;
+    final state = await store.refreshGoogleDriveToken();
+    expect(await cloudVault.read(driveCredentialKey), isNull);
+    expect(state.oauth.googleConnected, isFalse);
+    expect(state.oauth.hasGoogleAccessToken, isFalse);
+    expect(state.oauth.hasGoogleRefreshToken, isFalse);
+    expect((await store.load()).oauth.googleConnected, isFalse);
+  });
 
   test(
     'AppDeepLink parses nextreader:// schemes and web multi-window URIs',

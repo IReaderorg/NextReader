@@ -613,6 +613,44 @@ Future<void> wasmSourceCacheWebview({
   cookies: cookies,
 );
 
+/// Windows native and nextreader-server share the same device-bound store.
+Future<String?> cloudCredentialRead({
+  required String db,
+  required String key,
+}) => RustLib.instance.api.crateApiCloudCredentialRead(db: db, key: key);
+
+Future<void> cloudCredentialReplace({
+  required String db,
+  required String key,
+  String? value,
+}) => RustLib.instance.api.crateApiCloudCredentialReplace(
+  db: db,
+  key: key,
+  value: value,
+);
+
+Future<void> importCloudCredential({
+  required String db,
+  required String key,
+  required String value,
+}) => RustLib.instance.api.crateApiImportCloudCredential(
+  db: db,
+  key: key,
+  value: value,
+);
+
+Future<bool> cloudReplaceIfUnchanged({
+  required String db,
+  required String key,
+  String? expected,
+  String? value,
+}) => RustLib.instance.api.crateApiCloudReplaceIfUnchanged(
+  db: db,
+  key: key,
+  expected: expected,
+  value: value,
+);
+
 Future<List<KvEntry>> kvGetAll({required String db}) =>
     RustLib.instance.api.crateApiKvGetAll(db: db);
 

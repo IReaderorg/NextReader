@@ -7,6 +7,19 @@
 #include "speech_plugin.h"
 #include "vault_plugin.h"
 
+#ifdef NEXTREADER_INTEGRATION_TEST
+#include "utils.h"
+
+namespace {
+const std::filesystem::path& IntegrationVaultPath() {
+  static const auto path = std::filesystem::temp_directory_path() /
+      (L"nextreader-vault-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+       std::to_wstring(GetTickCount64()) + L".dpapi");
+  return path;
+}
+}  // namespace
+#endif
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
@@ -30,8 +43,13 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   speech_ = std::make_unique<nextreader::SpeechPlugin>(
       GetHandle(), flutter_controller_->engine()->messenger());
+#ifdef NEXTREADER_INTEGRATION_TEST
+  vault_ = std::make_unique<nextreader::VaultPlugin>(
+      flutter_controller_->engine()->messenger(), IntegrationVaultPath());
+#else
   vault_ = std::make_unique<nextreader::VaultPlugin>(
       flutter_controller_->engine()->messenger());
+#endif
   using Value = flutter::EncodableValue;
   display_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "dev.nextreader.app/display",
@@ -39,6 +57,12 @@ bool FlutterWindow::OnCreate() {
   display_->SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
+#ifdef NEXTREADER_INTEGRATION_TEST
+        if (call.method_name() == "integrationVaultPath") {
+          result->Success(Value(Utf8FromUtf16(IntegrationVaultPath().c_str())));
+          return;
+        }
+#endif
         if (call.method_name() != "keepScreenOn" &&
             call.method_name() != "secureScreen") {
           result->NotImplemented();

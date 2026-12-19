@@ -1,14 +1,11 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../platform/cloud_credentials.dart';
 import '../../storage/domain/sync_config.dart';
 import '../domain/community_models.dart';
 import '../domain/community_repository.dart';
-
-/// SharedPreferences key holding the active Supabase Auth JWT session JSON.
-const supabaseAuthSessionStorageKey = 'community.supabaseSession.v1';
 
 enum _SupabaseProject {
   auth,
@@ -36,7 +33,6 @@ final class SupabaseCommunityRepository implements CommunityRepository {
   final http.Client? client;
   final int Function() _nowMs;
 
-  SupabaseAuthSession? _sessionCache;
   CloudProfile? _profileCache;
 
   Future<T> _withClient<T>(
@@ -119,42 +115,56 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     return _SupabaseProject.auth;
   }
 
-  Future<SupabaseAuthSession?> _loadSession() async {
-    if (_sessionCache != null) return _sessionCache;
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(supabaseAuthSessionStorageKey);
+  Future<SupabaseAuthSession?> _loadSession() async =>
+      _decodeSession(await cloudVault.read(supabaseCredentialKey));
+
+  SupabaseAuthSession? _decodeSession(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     try {
-      _sessionCache = SupabaseAuthSession.fromJson(jsonDecode(raw));
-      return _sessionCache;
+      return SupabaseAuthSession.fromJson(jsonDecode(raw));
     } catch (_) {
       return null;
     }
   }
 
   Future<void> _saveSession(SupabaseAuthSession? session) async {
-    _sessionCache = session;
-    final prefs = await SharedPreferences.getInstance();
-    if (session == null) {
-      await prefs.remove(supabaseAuthSessionStorageKey);
-    } else {
-      await prefs.setString(
-        supabaseAuthSessionStorageKey,
-        jsonEncode(session.toJson()),
-      );
-    }
+    await cloudVault.replace(
+      supabaseCredentialKey,
+      session == null ? null : jsonEncode(session.toJson()),
+    );
   }
 
+  // Several screens can request a profile together. A refresh token may
+  // rotate on use, so only one request may use the same saved session.
+  static final _refreshes = <(String, String), Future<SupabaseAuthSession?>>{};
+
   Future<SupabaseAuthSession?> _ensureFreshSession(SyncConfig config) async {
-    final current = await _loadSession();
+    if (!config.hasSupabase) return null;
+    final raw = await cloudVault.read(supabaseCredentialKey);
+    if (raw == null) return null;
+    final current = _decodeSession(raw);
     if (current == null) return null;
-    if (!current.isExpiredAt(_nowMs()) || current.refreshToken.isEmpty) {
-      return current;
-    }
+    if (!current.isExpiredAt(_nowMs())) return current;
+    if (current.refreshToken.isEmpty) return null;
     final auth = _endpoint(config, _SupabaseProject.auth);
+    final key = (auth.url, raw);
+    return _refreshes.putIfAbsent(
+      key,
+      () => _refreshSession(auth, current, raw).whenComplete(() {
+        _refreshes.remove(key);
+      }),
+    );
+  }
+
+  Future<SupabaseAuthSession?> _refreshSession(
+    ({String url, String anonKey}) auth,
+    SupabaseAuthSession current,
+    String expected,
+  ) async {
+    SupabaseAuthSession? refreshed;
     try {
-      final refreshed = await _withClient((httpClient) async {
-        final response = await httpClient
+      final response = await _withClient(
+        (httpClient) => httpClient
             .post(
               Uri.parse('${auth.url}/auth/v1/token?grant_type=refresh_token'),
               headers: {
@@ -163,23 +173,46 @@ final class SupabaseCommunityRepository implements CommunityRepository {
               },
               body: jsonEncode({'refresh_token': current.refreshToken}),
             )
-            .timeout(const Duration(seconds: 12));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
+            .timeout(const Duration(seconds: 12)),
+      );
+      if (response.statusCode == 400 || response.statusCode == 401) {
+        final body = jsonDecode(response.body);
+        if (body is! Map) return null;
+        final code = body['error_code'] ?? body['code'];
+        if (code != 'refresh_token_not_found' &&
+            code != 'refresh_token_already_used' &&
+            code != 'session_not_found') {
           return null;
         }
-        return _parseAuthSession(response.body);
-      });
-      if (refreshed != null) {
-        await _saveSession(refreshed);
-        return refreshed;
+      } else if (response.statusCode >= 200 && response.statusCode < 300) {
+        refreshed = _parseAuthSession(
+          response.body,
+          fallbackRefreshToken: current.refreshToken,
+        );
+        if (refreshed == null || refreshed.userId != current.userId) {
+          return null;
+        }
+      } else {
+        return null;
       }
-    } catch (_) {}
-    await _saveSession(null);
-    _profileCache = null;
-    return null;
+    } on Exception {
+      // A timeout, lost connection or malformed reply can be retried.
+      return null;
+    }
+    final applied = await cloudVault.replaceIfUnchanged(
+      supabaseCredentialKey,
+      expected,
+      refreshed == null ? null : jsonEncode(refreshed.toJson()),
+    );
+    if (!applied) return null;
+    if (refreshed == null) _profileCache = null;
+    return refreshed;
   }
 
-  SupabaseAuthSession? _parseAuthSession(String body) {
+  SupabaseAuthSession? _parseAuthSession(
+    String body, {
+    String fallbackRefreshToken = '',
+  }) {
     final decoded = jsonDecode(body);
     if (decoded is! Map) return null;
     final accessToken = decoded['access_token'];
@@ -194,11 +227,12 @@ final class SupabaseCommunityRepository implements CommunityRepository {
     final expiresAtMs = expiresAt is num
         ? expiresAt.toInt() * 1000
         : (expiresIn is num ? _nowMs() + expiresIn.toInt() * 1000 : 0);
+    final refreshToken = decoded['refresh_token'];
     return SupabaseAuthSession(
       accessToken: accessToken,
-      refreshToken: decoded['refresh_token'] is String
-          ? decoded['refresh_token'] as String
-          : '',
+      refreshToken: refreshToken is String && refreshToken.isNotEmpty
+          ? refreshToken
+          : fallbackRefreshToken,
       userId: userId,
       email: user['email'] is String ? user['email'] as String : '',
       expiresAtMs: expiresAtMs,
@@ -1872,7 +1906,6 @@ final class SupabaseCommunityRepository implements CommunityRepository {
 
   @override
   void invalidateCache() {
-    _sessionCache = null;
     _profileCache = null;
   }
 }

@@ -1,16 +1,19 @@
 //! Server-owned platform storage for web/desktop-window mode:
-//! - Namespaced key-value vault (`<data-dir>/vault.json`) for app lock and trackers
+//! - Shared device-bound cloud credentials and a file vault for app lock and trackers
 //! - Atomic backup destination (`<data-dir>/backups/`)
 //! - Content-addressed custom reader font storage (`<data-dir>/reader-fonts-v1/`)
 
 use crate::ServerState;
+use nextreader_engine::data::credentials as cloud;
 use nextreader_source_host::runtime::sha256_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 const MAX_KEY_BYTES: usize = 256;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
@@ -18,6 +21,7 @@ const MAX_PREF_VALUE_BYTES: usize = 512 * 1024;
 const MAX_BACKUP_BYTES: usize = 128 * 1024 * 1024;
 const MAX_FONT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TRANSLATION_BYTES: usize = 2 * 1024 * 1024;
+const CLOUD_NAMESPACE: &str = "nextreader_cloud";
 
 type VaultMap = BTreeMap<String, BTreeMap<String, String>>;
 
@@ -105,18 +109,10 @@ fn write_atomic_replace(path: &Path, bytes: &[u8], nonce: u64) -> Result<(), Str
         let _ = fs::remove_file(&tmp);
         return Err(format!("cannot write file: {e}"));
     }
+    // Never unlink a working vault to retry a failed atomic replacement.
     if let Err(e) = fs::rename(&tmp, path) {
-        // Windows rename fails if the destination already exists.
-        if path.exists() {
-            let _ = fs::remove_file(path);
-            if let Err(e2) = fs::rename(&tmp, path) {
-                let _ = fs::remove_file(&tmp);
-                return Err(format!("cannot replace file: {e2}"));
-            }
-        } else {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("cannot commit file: {e}"));
-        }
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("cannot commit file: {e}"));
     }
     Ok(())
 }
@@ -148,6 +144,10 @@ pub fn vault_read(
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if namespace == CLOUD_NAMESPACE {
+        prepare_cloud_vault(state)?;
+        return cloud::read(&state.db_path(), key);
+    }
     let map = read_vault(&state.vault_path())?;
     Ok(map.get(namespace).and_then(|ns| ns.get(key)).cloned())
 }
@@ -160,17 +160,18 @@ pub fn vault_replace(
 ) -> Result<(), String> {
     check_identifier("namespace", namespace)?;
     check_identifier("key", key)?;
-    if let Some(ref v) = value
-        && (v.len() > MAX_VALUE_BYTES || v.contains('\0'))
-    {
-        return Err("invalid vault value".into());
+    if let Some(ref v) = value {
+        validate_vault_value(v)?;
     }
     let _guard = state
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let path = state.vault_path();
-    let mut map = read_vault(&path)?;
+    if namespace == CLOUD_NAMESPACE {
+        prepare_cloud_vault(state)?;
+        return cloud::replace(&state.db_path(), key, value);
+    }
+    let mut map = read_vault(&state.vault_path())?;
     match value {
         Some(v) => {
             map.entry(namespace.to_string())
@@ -186,10 +187,49 @@ pub fn vault_replace(
             }
         }
     }
+    write_vault(state, &map)
+}
+
+pub fn cloud_replace_if_unchanged(
+    state: &ServerState,
+    key: &str,
+    expected: Option<String>,
+    value: Option<String>,
+) -> Result<bool, String> {
+    let _guard = state
+        .platform_lock
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    prepare_cloud_vault(state)?;
+    cloud::replace_if_unchanged(&state.db_path(), key, expected, value)
+}
+
+fn validate_vault_value(value: &str) -> Result<(), String> {
+    if value.len() > MAX_VALUE_BYTES || value.contains('\0') {
+        return Err("invalid vault value".into());
+    }
+    Ok(())
+}
+
+fn write_vault(state: &ServerState, map: &VaultMap) -> Result<(), String> {
     let encoded =
-        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode vault: {e}"))?;
+        serde_json::to_vec_pretty(map).map_err(|e| format!("cannot encode vault: {e}"))?;
     let sealed = crate::dpapi::protect_vault_bytes(&encoded)?;
-    write_atomic_replace(&path, &sealed, state.next_upload_id())
+    write_atomic_replace(&state.vault_path(), &sealed, state.next_upload_id())
+}
+
+// The caller holds platform_lock. Acquire db_lock in the same order as prefs_*.
+// Migrate before a sign-out too, so a stale preference cannot revive a session.
+fn prepare_cloud_vault(state: &ServerState) -> Result<(), String> {
+    if !cfg!(target_os = "windows") {
+        return Err("Encrypted cloud credential storage is unavailable on this server.".into());
+    }
+    if state.cloud_credentials_migrated.load(Ordering::Relaxed) && !state.prefs_path().exists() {
+        return Ok(());
+    }
+    let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
+    migrate_preferences(state, true)?;
+    Ok(())
 }
 
 pub fn storage_backup_dir(state: &ServerState) -> Result<(String, String), String> {
@@ -353,55 +393,133 @@ fn validate_pref(kind: &str, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn migrate_legacy_prefs_to_sqlite(state: &ServerState) -> Result<(), String> {
-    let legacy_path = state.prefs_path();
-    if !legacy_path.exists() {
-        return Ok(());
+fn is_cloud_credential(key: &str) -> bool {
+    cloud::KEYS.contains(&key.strip_prefix("flutter.").unwrap_or(key))
+}
+
+/// The shared store wins over the file vault, app_kv and old preference file.
+/// Each insert verifies the encrypted replacement before plaintext cleanup.
+fn migrate_credentials(
+    state: &ServerState,
+    current: &mut PrefsMap,
+    legacy: &mut PrefsMap,
+) -> Result<bool, String> {
+    let mut credentials = PrefsMap::new();
+    let mut remove = Vec::new();
+    for key in cloud::KEYS {
+        for name in [format!("flutter.{key}"), key.to_owned()] {
+            if let Some(entry) = current.remove(&name) {
+                credentials.entry(key.to_owned()).or_insert(entry);
+                remove.push(name);
+            }
+        }
+        for name in [format!("flutter.{key}"), key.to_owned()] {
+            if let Some(entry) = legacy.remove(&name) {
+                credentials.entry(key.to_owned()).or_insert(entry);
+            }
+        }
     }
+    // The non-Windows server lacks an encrypted vault. Keep the original
+    // stores for recovery without exposing their secrets to prefs_get_all.
+    if !cfg!(target_os = "windows") {
+        return Ok(credentials.is_empty());
+    }
+    let path = state.vault_path();
+    let mut vault = read_vault(&path)?;
     let db = state.db_path();
-    let existing = nextreader_engine::api::kv_get_all(db.clone())?;
-    if !existing.is_empty() {
-        return Ok(());
+    let mut changed = false;
+    if let Some(namespace) = vault.get_mut(CLOUD_NAMESPACE) {
+        for key in cloud::KEYS {
+            if let Some(value) = namespace.remove(key) {
+                cloud::import(&db, key, value)?;
+                credentials.remove(key);
+                changed = true;
+            }
+        }
+        if namespace.is_empty() {
+            vault.remove(CLOUD_NAMESPACE);
+        }
     }
-    let legacy = read_prefs(&legacy_path)?;
-    for (key, entry) in legacy {
-        let Ok(json) = serde_json::to_string(&entry.value) else {
-            continue;
+    for (key, entry) in credentials {
+        let Value::String(secret) = entry.value else {
+            return Err("Invalid legacy cloud credential.".into());
         };
-        let _ = nextreader_engine::api::kv_set(db.clone(), key, entry.kind, json);
+        cloud::import(&db, &key, secret)?;
     }
-    let _ = fs::remove_file(&legacy_path);
-    Ok(())
+    if changed {
+        write_vault(state, &vault)?;
+    }
+    if !remove.is_empty() {
+        nextreader_engine::api::kv_clear(db, String::new(), Some(remove))?;
+    }
+    Ok(true)
+}
+
+/// Caller holds platform_lock and db_lock. Only non-credential values are
+/// ever returned or imported into ordinary preferences.
+fn migrate_preferences(state: &ServerState, require_vault: bool) -> Result<PrefsMap, String> {
+    state
+        .cloud_credentials_migrated
+        .store(false, Ordering::Relaxed);
+    let db = state.db_path();
+    let legacy_path = state.prefs_path();
+    let mut legacy = read_prefs(&legacy_path)?;
+    let entries = nextreader_engine::api::kv_get_all(db.clone())?;
+    let mut map = BTreeMap::new();
+    for entry in entries {
+        let value = serde_json::from_str::<Value>(&entry.value_json)
+            .map_err(|_| "Invalid stored preference.")?;
+        map.insert(
+            entry.key,
+            PrefEntry {
+                kind: entry.value_type,
+                value,
+            },
+        );
+    }
+    // Normal settings must remain usable when the OS vault is unavailable.
+    // The originals stay in place, and the next credential operation retries.
+    let secured = match migrate_credentials(state, &mut map, &mut legacy) {
+        Ok(secured) => secured,
+        Err(_) if require_vault => return Err("Could not migrate cloud credentials to the encrypted vault. Retry when the vault is available.".into()),
+        Err(_) => false,
+    };
+    for (key, entry) in legacy {
+        if let Entry::Vacant(slot) = map.entry(key) {
+            let json =
+                serde_json::to_string(&entry.value).map_err(|_| "Invalid legacy preference.")?;
+            nextreader_engine::api::kv_set(
+                db.clone(),
+                slot.key().clone(),
+                entry.kind.clone(),
+                json,
+            )?;
+            slot.insert(entry);
+        }
+    }
+    if secured && legacy_path.exists() {
+        fs::remove_file(legacy_path).map_err(|_| "Cannot remove migrated preferences.")?;
+    }
+    state
+        .cloud_credentials_migrated
+        .store(secured, Ordering::Relaxed);
+    Ok(map)
 }
 
 pub fn prefs_get_all(state: &ServerState) -> Result<PrefsMap, String> {
     let _guard = state
         .platform_lock
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let _db_guard = state
-        .db_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    migrate_legacy_prefs_to_sqlite(state)?;
-    let entries = nextreader_engine::api::kv_get_all(state.db_path())?;
-    let mut map = BTreeMap::new();
-    for entry in entries {
-        if let Ok(value) = serde_json::from_str::<Value>(&entry.value_json) {
-            map.insert(
-                entry.key,
-                PrefEntry {
-                    kind: entry.value_type,
-                    value,
-                },
-            );
-        }
-    }
-    Ok(map)
+        .unwrap_or_else(|e| e.into_inner());
+    let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
+    migrate_preferences(state, false)
 }
 
 pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Result<(), String> {
     check_identifier("preference key", key)?;
+    if is_cloud_credential(key) {
+        return Err("Cloud credentials must be stored in the vault.".into());
+    }
     validate_pref(kind, &value)?;
     let _guard = state
         .platform_lock
@@ -411,7 +529,9 @@ pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Re
         .db_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    migrate_legacy_prefs_to_sqlite(state)?;
+    if state.prefs_path().exists() {
+        migrate_preferences(state, false)?;
+    }
     let value_json =
         serde_json::to_string(&value).map_err(|e| format!("cannot encode preference: {e}"))?;
     nextreader_engine::api::kv_set(
@@ -424,6 +544,9 @@ pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Re
 
 pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
     check_identifier("preference key", key)?;
+    if is_cloud_credential(key) {
+        return Err("Cloud credentials must be removed from the vault.".into());
+    }
     let _guard = state
         .platform_lock
         .lock()
@@ -432,7 +555,9 @@ pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
         .db_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    migrate_legacy_prefs_to_sqlite(state)?;
+    if state.prefs_path().exists() {
+        migrate_preferences(state, false)?;
+    }
     nextreader_engine::api::kv_remove(state.db_path(), key.to_string())
 }
 
@@ -449,12 +574,19 @@ pub fn prefs_clear(
         .db_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    migrate_legacy_prefs_to_sqlite(state)?;
-    nextreader_engine::api::kv_clear(
-        state.db_path(),
-        prefix.to_string(),
-        allow_list.map(|items| items.to_vec()),
-    )
+    let visible = migrate_preferences(state, false)?;
+    let allowed = if state.cloud_credentials_migrated.load(Ordering::Relaxed) {
+        allow_list.map(<[String]>::to_vec)
+    } else {
+        // A preferences reset must not discard credentials waiting for recovery.
+        Some(
+            visible
+                .into_keys()
+                .filter(|key| allow_list.is_none_or(|items| items.contains(key)))
+                .collect(),
+        )
+    };
+    nextreader_engine::api::kv_clear(state.db_path(), prefix.to_string(), allowed)
 }
 
 fn translation_file(state: &ServerState, book_id: u32, chapter_index: u32) -> PathBuf {

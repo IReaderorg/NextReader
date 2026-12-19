@@ -532,6 +532,32 @@ pub fn wasm_source_cache_webview(
     wasm_sources::source_cache_webview(&dir, &source_id, &url, &final_url, body, cookies)
 }
 
+/// Windows native and nextreader-server share the same device-bound store.
+pub fn cloud_credential_read(db: String, key: String) -> Result<Option<String>, String> {
+    crate::data::credentials::read(&db, &key)
+}
+
+pub fn cloud_credential_replace(
+    db: String,
+    key: String,
+    value: Option<String>,
+) -> Result<(), String> {
+    crate::data::credentials::replace(&db, &key, value)
+}
+
+pub fn import_cloud_credential(db: String, key: String, value: String) -> Result<(), String> {
+    crate::data::credentials::import(&db, &key, value)
+}
+
+pub fn cloud_replace_if_unchanged(
+    db: String,
+    key: String,
+    expected: Option<String>,
+    value: Option<String>,
+) -> Result<bool, String> {
+    crate::data::credentials::replace_if_unchanged(&db, &key, expected, value)
+}
+
 pub fn kv_get_all(db: String) -> Result<Vec<KvEntry>, String> {
     kv::get_all(&db)
 }

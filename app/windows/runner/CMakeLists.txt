@@ -36,6 +36,18 @@ target_compile_definitions(nextreader_vault PRIVATE NOMINMAX)
 target_link_libraries(nextreader_vault PRIVATE flutter flutter_wrapper_app crypt32.lib shell32.lib ole32.lib)
 target_link_libraries(${BINARY_NAME} PRIVATE nextreader_vault)
 
+# Only Flutter's generated integration-test listener gets a disposable vault.
+# A normal Debug build and all installed Release builds use the real vault.
+get_directory_property(flutter_env DIRECTORY "${FLUTTER_MANAGED_DIR}"
+  DEFINITION FLUTTER_TOOL_ENVIRONMENT)
+foreach(entry IN LISTS flutter_env)
+  string(REPLACE "\\" "/" normalized "${entry}")
+  if(normalized MATCHES "^FLUTTER_TARGET=.*/build/test/listener_[0-9]+[.]dart$")
+    target_compile_definitions(${BINARY_NAME} PRIVATE
+      "$<$<CONFIG:Debug>:NEXTREADER_INTEGRATION_TEST>")
+  endif()
+endforeach()
+
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")

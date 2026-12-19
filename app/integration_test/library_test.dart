@@ -14,9 +14,11 @@ import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
 import 'statistics_cases.dart';
+import 'vault_cases.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  vaultTests();
   statisticsTests();
   testWidgets(
     'local authentication availability can be checked without a system prompt',

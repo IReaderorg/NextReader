@@ -3,6 +3,7 @@ pub mod annotations;
 pub mod backup;
 mod categories;
 pub(crate) mod cover;
+pub mod credentials;
 pub mod epub;
 pub mod kv;
 pub mod legacy;

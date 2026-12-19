@@ -725,6 +725,15 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             &string(params, "key")?,
             opt_string(params, "value")?,
         )?),
+        "cloud_replace_if_unchanged" => {
+            // A missing expected value must not be confused with explicit null.
+            encode(platform::cloud_replace_if_unchanged(
+                state,
+                &string(params, "key")?,
+                typed::<Option<String>>(params, "expected")?,
+                typed::<Option<String>>(params, "value")?,
+            )?)
+        }
         "storage_backup_dir" => {
             let (id, label) = platform::storage_backup_dir(state)?;
             Ok(json!({ "id": id, "label": label }))

@@ -45,6 +45,8 @@ pub struct ServerState {
     pub db_lock: Mutex<()>,
     pub source_lock: Mutex<()>,
     pub platform_lock: Mutex<()>,
+    // Only accessed while holding platform_lock. A restart rechecks the stores.
+    cloud_credentials_migrated: AtomicBool,
     pub challenge_solver: Option<Arc<dyn ChallengeSolver>>,
 }
 
@@ -65,6 +67,7 @@ impl ServerState {
             db_lock: Mutex::new(()),
             source_lock: Mutex::new(()),
             platform_lock: Mutex::new(()),
+            cloud_credentials_migrated: AtomicBool::new(false),
             challenge_solver,
         })
     }

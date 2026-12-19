@@ -468,7 +468,7 @@ fn preview_never_upgrades_a_v5_database_and_apply_preserves_positions() {
     assert_eq!(state.revision, 0);
     assert_eq!(version(), 5);
     let saved = api::apply_migration(db.clone(), draft, review.token).expect("upgrade");
-    assert_eq!(version(), 9);
+    assert_eq!(version(), nextreader_engine::data::sqlite::SCHEMA_VERSION);
     assert_eq!((saved.id, saved.progress, saved.last_read), (7, 0.25, 42.0));
     assert_eq!(
         api::read_chapter(db, 7, 0).expect("original").text,

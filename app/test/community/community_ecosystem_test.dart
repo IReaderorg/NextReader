@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,10 +15,14 @@ import 'package:nextreader/features/community/presentation/feature_store_page.da
 import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
 import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/storage_scope.dart';
+import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
 
   test(
     'SyncConfig parses IReader single-project JSON and 7-project properties',
@@ -89,6 +95,135 @@ supabase.analytics.key=analytics-key-000
       );
     },
   );
+
+  final expired = jsonEncode({
+    'accessToken': 'expired',
+    'refreshToken': 'retryable',
+    'userId': 'reader',
+    'expiresAtMs': 1,
+  });
+
+  Future<SharedPreferencesSyncConfigStore> expiredReader() async {
+    final config = SharedPreferencesSyncConfigStore();
+    await config.save(
+      const SyncConfig(
+        supabaseUrl: 'https://auth.supabase.co',
+        supabaseAnonKey: 'anon-auth',
+      ),
+    );
+    await cloudVault.replace(supabaseCredentialKey, expired);
+    return config;
+  }
+
+  test(
+    'failed refresh leaves a retryable session in the secure vault',
+    () async {
+      final repo = SupabaseCommunityRepository(
+        syncConfigStore: await expiredReader(),
+        client: MockClient((_) async => http.Response('', 503)),
+      );
+      expect(await repo.getCurrentProfile(), isNull);
+      expect(await cloudVault.read(supabaseCredentialKey), expired);
+      await repo.signOut();
+      expect(await cloudVault.read(supabaseCredentialKey), isNull);
+    },
+  );
+
+  test('revoked Supabase refresh credentials are removed', () async {
+    final repo = SupabaseCommunityRepository(
+      syncConfigStore: await expiredReader(),
+      client: MockClient(
+        (_) async =>
+            http.Response('{"code":"refresh_token_already_used"}', 400),
+      ),
+    );
+    expect(await repo.getCurrentProfile(), isNull);
+    expect(await cloudVault.read(supabaseCredentialKey), isNull);
+  });
+
+  test('concurrent profile requests share one refresh and retain an unrotated token', () async {
+    final config = await expiredReader();
+    var renewals = 0;
+    final client = MockClient((request) async {
+      if (request.url.queryParameters['grant_type'] == 'refresh_token') {
+        renewals++;
+        await Future<void>.delayed(Duration.zero);
+        return http.Response(
+          jsonEncode({
+            'access_token': 'rotated',
+            'user': {'id': 'reader'},
+          }),
+          200,
+        );
+      }
+      return http.Response('[]', 200);
+    });
+    final profiles = await Future.wait([
+      for (var i = 0; i < 2; i++)
+        SupabaseCommunityRepository(
+          syncConfigStore: config,
+          client: client,
+        ).getCurrentProfile(),
+    ]);
+    expect(renewals, 1);
+    expect(profiles.map((profile) => profile?.id), ['reader', 'reader']);
+    final updated = jsonDecode((await cloudVault.read(supabaseCredentialKey))!);
+    expect(updated, containsPair('accessToken', 'rotated'));
+    expect(updated, containsPair('refreshToken', 'retryable'));
+  });
+
+  for (final replaceAccount in [false, true]) {
+    test(
+      'a late Supabase refresh cannot undo ${replaceAccount ? 'a new login' : 'sign-out'}',
+      () async {
+        final config = await expiredReader();
+        final started = Completer<void>();
+        final pending = Completer<http.Response>();
+        final client = MockClient((request) async {
+          if (request.url.queryParameters['grant_type'] == 'refresh_token') {
+            started.complete();
+            return pending.future;
+          }
+          return http.Response('[]', 200);
+        });
+        final repo = SupabaseCommunityRepository(
+          syncConfigStore: config,
+          client: client,
+        );
+        final refreshing = repo.getCurrentProfile();
+        await started.future.timeout(const Duration(seconds: 3));
+        final other = SupabaseCommunityRepository(
+          syncConfigStore: config,
+          client: client,
+        );
+        await other.signOut();
+        final newer = replaceAccount
+            ? jsonEncode({
+                'accessToken': 'new',
+                'refreshToken': 'new-refresh',
+                'userId': 'other',
+              })
+            : null;
+        if (newer != null) {
+          await cloudVault.replace(supabaseCredentialKey, newer);
+        }
+        pending.complete(
+          replaceAccount
+              ? http.Response('{"error_code":"refresh_token_not_found"}', 400)
+              : http.Response(
+                  jsonEncode({
+                    'access_token': 'rotated',
+                    'refresh_token': 'rotated-refresh',
+                    'user': {'id': 'reader'},
+                  }),
+                  200,
+                ),
+        );
+        expect(await refreshing, isNull);
+        expect(await cloudVault.read(supabaseCredentialKey), newer);
+      },
+    );
+  }
 
   test('SupabaseCommunityRepository talks to real IReader Supabase REST, Auth, RPC, and Plugin Repo endpoints', () async {
     final configStore = SharedPreferencesSyncConfigStore();
@@ -319,6 +454,16 @@ supabase.analytics.key=analytics-key-000
       password: 'password123',
     );
     expect(profile.effectiveName, 'Real Reader');
+    expect(
+      (await SharedPreferences.getInstance()).containsKey(
+        supabaseCredentialKey,
+      ),
+      isFalse,
+    );
+    expect(
+      await cloudVault.read(supabaseCredentialKey),
+      contains('accessToken'),
+    );
     expect(profile.spiritStones, 120);
     expect(profile.isAdmin, isFalse);
 
@@ -359,6 +504,11 @@ supabase.analytics.key=analytics-key-000
       calls,
       contains('POST badges.supabase.co/rest/v1/rpc/grant_badge_to_user'),
     );
+    await SupabaseCommunityRepository(
+      syncConfigStore: configStore,
+      client: client,
+    ).signOut();
+    expect(await repo.getCurrentProfile(), isNull);
   });
 
   testWidgets(

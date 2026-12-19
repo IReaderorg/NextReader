@@ -554,6 +554,317 @@ fn webview_challenge_cancelled_reports_error_to_web_ui() {
 }
 
 #[test]
+fn cloud_credentials_are_rejected_in_preferences() {
+    let server = TestServer::start();
+    for key in [
+        "flutter.storage.googleDriveTokens.v1",
+        "storage.googleDriveTokens.v1",
+        "flutter.community.supabaseSession.v1",
+        "community.supabaseSession.v1",
+    ] {
+        let error = rpc_err(
+            server.addr(),
+            "prefs_set",
+            json!({"key": key, "valueType": "String", "value": "sensitive"}),
+        );
+        assert!(error.contains("vault"));
+        assert!(!error.contains("sensitive"));
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .to_string_lossy()
+        .into_owned();
+    let old = server.data_dir().join("preferences.json");
+    let drive = "storage.googleDriveTokens.v1";
+    let session = "community.supabaseSession.v1";
+    let drive_secret = json!({"accessToken":"syntheticDrive","refreshToken":"refresh"}).to_string();
+    let session_secret = json!({"accessToken":"syntheticSession"}).to_string();
+    nextreader_engine::api::kv_set(
+        db.clone(),
+        format!("flutter.{drive}"),
+        "String".into(),
+        json!(drive_secret).to_string(),
+    )
+    .expect("seed old DB");
+    std::fs::write(
+        &old,
+        json!({
+            "storage.googleDriveTokens.v1": {"type":"String", "value":"stale"},
+            "community.supabaseSession.v1": {"type":"String", "value":session_secret},
+            "flutter.theme": {"type":"String", "value":"dark"}
+        })
+        .to_string(),
+    )
+    .expect("seed old file");
+    let prefs = rpc_ok(addr, "prefs_get_all", json!({}));
+    assert_eq!(
+        prefs,
+        json!({"flutter.theme":{"type":"String","value":"dark"}})
+    );
+    assert!(!old.exists());
+    let remaining = nextreader_engine::api::kv_get_all(db.clone()).expect("read DB");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].key, "flutter.theme");
+    for (key, expected) in [(drive, drive_secret), (session, session_secret)] {
+        assert_eq!(
+            nextreader_engine::data::credentials::read(&db, key).expect("shared secret"),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            rpc_ok(
+                addr,
+                "vault_read",
+                json!({"namespace":"nextreader_cloud","key":key})
+            ),
+            json!(expected),
+        );
+    }
+    assert!(
+        !server.data_dir().join("vault.json").exists(),
+        "cloud credentials have a single owner"
+    );
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), prefs);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_protection() {
+    use nextreader_engine::data::credentials;
+    let server = TestServer::start();
+    let addr = server.addr();
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .display()
+        .to_string();
+    let key = "community.supabaseSession.v1";
+    let request = json!({"namespace":"nextreader_cloud","key":key});
+    credentials::replace(&db, key, Some("native".into())).expect("native sign in");
+    assert_eq!(rpc_ok(addr, "vault_read", request.clone()), json!("native"));
+    let cas = |expected: &str| {
+        rpc_ok(
+            addr,
+            "cloud_replace_if_unchanged",
+            json!({"key":key,"expected":expected,"value":"web"}),
+        )
+    };
+    assert_eq!(cas("native"), json!(true));
+    assert_eq!(
+        credentials::read(&db, key).expect("web token"),
+        Some("web".into())
+    );
+    credentials::replace(&db, key, None).expect("native sign out");
+    assert_eq!(cas("web"), json!(false));
+    let stale = server.data_dir().join("preferences.json");
+    std::fs::write(
+        &stale,
+        json!({"flutter.community.supabaseSession.v1":{"type":"String","value":"stale"}})
+            .to_string(),
+    )
+    .expect("stale legacy file");
+    assert!(rpc_ok(addr, "vault_read", request.clone()).is_null());
+    assert!(!stale.exists());
+    let mut signed_in = request.clone();
+    signed_in["value"] = json!("web-new");
+    rpc_ok(addr, "vault_replace", signed_in);
+    assert_eq!(
+        credentials::read(&db, key).expect("website sign in"),
+        Some("web-new".into())
+    );
+    rpc_ok(addr, "vault_replace", request);
+    credentials::import(&db, key, "legacy native value".into()).expect("old native preferences");
+    assert_eq!(credentials::read(&db, key).expect("web sign out"), None);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn cloud_credentials_upgrade_preserves_other_vault_namespaces() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .display()
+        .to_string();
+    let path = server.data_dir().join("vault.json");
+    let previous = json!({"nextreader_cloud":{"storage.googleDriveTokens.v1":"protected"},"nextreader_lock":{"pin":"hash"}});
+    let encrypted = nextreader_server::dpapi::protect_vault_bytes(previous.to_string().as_bytes())
+        .expect("legacy file");
+    std::fs::write(&path, encrypted).expect("old encrypted vault");
+    rpc_ok(addr, "prefs_get_all", json!({}));
+    assert_eq!(
+        nextreader_engine::data::credentials::read(&db, "storage.googleDriveTokens.v1")
+            .expect("migrated"),
+        Some("protected".into())
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "vault_read",
+            json!({"namespace":"nextreader_lock","key":"pin"})
+        ),
+        json!("hash")
+    );
+    let bytes = std::fs::read(path).expect("preserved namespace");
+    assert!(bytes.starts_with(b"NRDPAPI1"));
+    let clear = nextreader_server::dpapi::unprotect_vault_bytes(&bytes).expect("open");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&clear).expect("vault"),
+        json!({"nextreader_lock":{"pin":"hash"}})
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
+    use nextreader_server::{ServerState, platform};
+    let data = tempfile::tempdir().expect("isolated data");
+    let state = ServerState::new(ServerConfig::new(data.path())).expect("server state");
+    platform::prefs_get_all(&state).expect("initial preference migration");
+    let state = &state;
+    std::thread::scope(|scope| {
+        let db = state
+            .db_lock
+            .lock()
+            .expect("simulate an active book import");
+        let (tx, rx) = std::sync::mpsc::channel();
+        scope.spawn(move || {
+            let result =
+                platform::vault_read(state, "nextreader_cloud", "storage.googleDriveTokens.v1");
+            let _ = tx.send(result);
+        });
+        let result = rx.recv_timeout(Duration::from_secs(2));
+        drop(db);
+        assert_eq!(
+            result.expect("cloud read is independent after migration"),
+            Ok(None)
+        );
+    });
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn cloud_credentials_never_overwrite_newer_vault_or_return_after_logout() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let old = server.data_dir().join("preferences.json");
+    let entry = json!({"namespace":"nextreader_cloud","key":"storage.googleDriveTokens.v1"});
+    let mut newer = entry.clone();
+    newer["value"] = json!("newer");
+    rpc_ok(addr, "vault_replace", newer);
+    let stale = json!({"flutter.storage.googleDriveTokens.v1":{"type":"String","value":"older"}});
+    std::fs::write(&old, stale.to_string()).expect("simulate interrupted previous upgrade");
+    assert_eq!(rpc_ok(addr, "vault_read", entry.clone()), json!("newer"));
+    assert!(!old.exists());
+    std::fs::write(&old, stale.to_string()).expect("simulate interruption before sign-out");
+    rpc_ok(addr, "vault_replace", entry.clone());
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert!(rpc_ok(addr, "vault_read", entry).is_null());
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let old = server.data_dir().join("preferences.json");
+    let vault = server.data_dir().join("vault.json");
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .to_string_lossy()
+        .into_owned();
+    let secret = "syntheticPrivate";
+    let key = "community.supabaseSession.v1";
+    nextreader_engine::api::kv_set(
+        db.clone(),
+        key.to_string(),
+        "String".into(),
+        json!(secret).to_string(),
+    )
+    .expect("seed DB");
+    let legacy = json!({"flutter.storage.googleDriveTokens.v1":{"type":"String","value":secret}});
+    std::fs::write(&old, legacy.to_string()).expect("seed file");
+    std::fs::write(&vault, b"NRDPAPI1invalid").expect("unreadable vault");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({"key":"flutter.theme","valueType":"String","value":"light"}),
+    );
+    assert_eq!(
+        rpc_ok(addr, "prefs_get_all", json!({})),
+        json!({"flutter.theme":{"type":"String","value":"light"}})
+    );
+    rpc_ok(addr, "prefs_clear", json!({"prefix":""}));
+    let error = rpc_err(
+        addr,
+        "vault_read",
+        json!({"namespace":"nextreader_cloud","key":key}),
+    );
+    assert!(error.contains("vault"));
+    assert!(!error.contains(secret));
+    assert_eq!(
+        std::fs::read_to_string(&old).expect("legacy original survives"),
+        legacy.to_string()
+    );
+    assert_eq!(
+        nextreader_engine::api::kv_get_all(db.clone()).expect("DB survives")[0].key,
+        key
+    );
+    std::fs::remove_file(vault).expect("restore vault availability");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "vault_read",
+            json!({"namespace":"nextreader_cloud","key":key})
+        ),
+        json!(secret)
+    );
+    assert!(!old.exists());
+    assert!(
+        nextreader_engine::api::kv_get_all(db)
+            .expect("DB cleaned")
+            .is_empty()
+    );
+}
+
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn cloud_credentials_stay_private_on_an_unsupported_server() {
+    let server = TestServer::start();
+    let old = server.data_dir().join("preferences.json");
+    std::fs::write(
+        &old,
+        json!({
+            "flutter.theme":{"type":"String","value":"dark"},
+            "flutter.storage.googleDriveTokens.v1":{"type":"String","value":"secret"}
+        })
+        .to_string(),
+    )
+    .expect("seed legacy credentials");
+    assert_eq!(
+        rpc_ok(server.addr(), "prefs_get_all", json!({})),
+        json!({"flutter.theme":{"type":"String","value":"dark"}})
+    );
+    assert!(old.exists());
+    let entry = json!({"namespace":"nextreader_cloud","key":"storage.googleDriveTokens.v1","value":"token"});
+    for method in ["vault_read", "vault_replace"] {
+        assert!(rpc_err(server.addr(), method, entry.clone()).contains("unavailable"));
+    }
+    assert!(!server.data_dir().join("vault.json").exists());
+}
+
+#[test]
 fn vault_storage_and_fonts_work_across_rpc() {
     let server = TestServer::start();
     let addr = server.addr();
