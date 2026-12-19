@@ -91,7 +91,9 @@ try {
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {
             if (!$Device) { $Device='windows' }
-            if ($Device -ne 'windows') {
+            # Flutter selects the emulator ABI. The physical-device probe
+            # packages ARM64 explicitly and cannot run on an x86_64 AVD.
+            if ($Device -ne 'windows' -and $Device -notmatch '^emulator-\d+$') {
                 & "$PSScriptRoot/android-probe.ps1" -Device $Device
                 break
             }

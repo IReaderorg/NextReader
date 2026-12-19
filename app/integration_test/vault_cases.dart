@@ -22,6 +22,40 @@ class _TestVault implements SecureVault {
 
 void vaultTests() {
   testWidgets(
+    'Android migrates secrets once and rejects a refresh after sign-out',
+    (tester) async {
+      final namespace = 'integration_cloud_$pid';
+      final vault = PlatformVault(namespace);
+      final reopened = PlatformVault(namespace);
+      const key = supabaseCredentialKey;
+      const session = 'synthetic migration session';
+      final legacy = <String, Object>{'flutter.$key': session};
+      addTearDown(() => vault.replace(key, null));
+      await vault.replace(key, null);
+      await importCloudCredentials(
+        vault: vault,
+        values: legacy,
+        remove: (oldKey) async {
+          expect(await reopened.read(key), session);
+          legacy.remove(oldKey);
+        },
+      );
+      expect(legacy, isEmpty);
+      expect(
+        await reopened.replaceIfUnchanged(key, session, 'refreshed'),
+        isTrue,
+      );
+      await vault.replace(key, null);
+      expect(
+        await reopened.replaceIfUnchanged(key, 'refreshed', 'late'),
+        isFalse,
+      );
+      expect(await vault.read(key), isNull);
+    },
+    skip: !Platform.isAndroid,
+  );
+
+  testWidgets(
     'Windows encrypted cloud rows survive restart and honor sign-out',
     (tester) async {
       final dir = await Directory.systemTemp.createTemp(
