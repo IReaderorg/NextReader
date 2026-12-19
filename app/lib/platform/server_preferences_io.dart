@@ -4,18 +4,14 @@ import 'dart:io';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
 
-import '../bridge/engine_io.dart';
-import '../bridge/generated/api.dart' as api;
+import '../bridge/api_client_io.dart' as api;
+import '../bridge/engine.dart';
 import '../bridge/generated/data/kv.dart' show KvEntry;
-import '../bridge/platform_paths_io.dart';
 import 'cloud_credentials.dart';
 import 'windows_cloud_vault.dart';
 
-/// Registers the Rust SQLite-backed preferences store (`app_kv` table inside
-/// `library.sqlite3`) on native platforms (Windows/Android), transparently
-/// migrating any existing OS SharedPreferences entries on first read so all
-/// reviews, category rules, sync config, cloud sync state, TTS profiles, and
-/// reader settings live in the same SQLite database as books & chapters.
+/// Migrate the native OS snapshot once, after SQLite establishes whether
+/// this installation already has settings or a signed-out cloud account.
 void configureServerPreferences() {
   final legacy = SharedPreferencesStorePlatform.instance;
   if (legacy is SqlitePreferencesStore) return;
@@ -24,26 +20,32 @@ void configureServerPreferences() {
 }
 
 final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
-  SqlitePreferencesStore(this._legacy, {this.database, CloudVault? credentials})
-    : _credentials = credentials ?? cloudVault;
+  SqlitePreferencesStore(
+    this._legacy, {
+    EngineDatabase? database,
+    CloudVault? credentials,
+  }) : _database = database ?? EngineDatabase(),
+       _credentials = credentials ?? cloudVault;
 
   static const _defaultPrefix = 'flutter.';
 
   final SharedPreferencesStorePlatform _legacy;
-  final String? database;
+  final EngineDatabase _database;
   final CloudVault _credentials;
-  Future<String?>? _dbFuture;
   Future<void>? _migration;
   bool _originRecorded = false;
 
-  Future<String?> _db() => _dbFuture ??= () async {
+  Future<String?> _db({bool retry = false}) async {
     try {
-      await ensureEngine();
-      return database ?? await libraryDatabasePath();
+      return await _database.path;
     } catch (_) {
+      // SharedPreferences caches its initial read. Give a transient startup
+      // failure one retry. A later access can also retry via EngineDatabase.
+      // Never use the OS snapshot until we know if SQLite superseded it.
+      if (retry) return _db();
       return null;
     }
-  }();
+  }
 
   Object? _decodeValue(String valueType, String valueJson) {
     try {
@@ -131,7 +133,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
 
   Future<void> _importLegacyCredentials(
     Map<String, Object> values, {
-    bool superseded = false,
+    required bool superseded,
   }) async {
     // A blocked vault may hold on to a retry. Keep unrelated books, reviews
     // and settings out of that closure.
@@ -170,12 +172,8 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
   Future<Map<String, Object>> getAllWithParameters(
     GetAllParameters parameters,
   ) async {
-    final db = await _db();
-    if (db == null) {
-      final legacy = await _legacy.getAllWithParameters(parameters);
-      await _importLegacyCredentials(legacy);
-      return Map.of(legacy)..removeWhere((key, _) => isCloudCredential(key));
-    }
+    final db = await _db(retry: true);
+    if (db == null) return {};
     await _ensureMigrated(db);
     final entries = await api.kvGetAll(db: db);
     final filter = parameters.filter;
@@ -197,7 +195,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
       throw ArgumentError('Credentials must be stored in the secure vault.');
     }
     final db = await _db();
-    if (db == null) return _legacy.setValue(valueType, key, value);
+    if (db == null) return false;
     if (!await _ensureMigrated(db) && !_originRecorded) return false;
     await api.kvSet(
       db: db,
@@ -214,7 +212,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
       throw ArgumentError('Credentials must be removed from the secure vault.');
     }
     final db = await _db();
-    if (db == null) return _legacy.remove(key);
+    if (db == null) return false;
     if (!await _ensureMigrated(db)) return false;
     await api.kvRemove(db: db, key: key);
     return true;
@@ -234,15 +232,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
   @override
   Future<bool> clearWithParameters(ClearParameters parameters) async {
     final db = await _db();
-    if (db == null) {
-      final legacy = await getAllWithParameters(
-        GetAllParameters(filter: parameters.filter),
-      );
-      for (final key in legacy.keys) {
-        if (!await _legacy.remove(key)) return false;
-      }
-      return true;
-    }
+    if (db == null) return false;
     if (!await _ensureMigrated(db)) return false;
     final filter = parameters.filter;
     await api.kvClear(

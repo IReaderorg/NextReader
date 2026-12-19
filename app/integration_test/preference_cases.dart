@@ -2,69 +2,16 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/bridge/api_client_io.dart' as api;
-import 'package:nextreader/bridge/engine_io.dart';
+import 'package:nextreader/bridge/engine.dart';
 import 'package:nextreader/platform/cloud_credentials.dart';
-import 'package:nextreader/platform/domain/secure_vault.dart';
 import 'package:nextreader/platform/server_preferences_io.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
-import 'package:shared_preferences_platform_interface/types.dart';
 
-class _Legacy extends InMemorySharedPreferencesStore {
-  _Legacy(super.data) : super.withData();
-
-  int reads = 0;
-  bool available = true;
-  bool allowRemove = true;
-
-  @override
-  Future<bool> remove(String key) async =>
-      allowRemove && await super.remove(key);
-
-  @override
-  Future<Map<String, Object>> getAllWithParameters(
-    GetAllParameters parameters,
-  ) async {
-    reads++;
-    if (!available) throw StateError('OS preferences unavailable');
-    return super.getAllWithParameters(parameters);
-  }
-}
-
-class _Secrets implements ConditionalVault {
-  final entries = <String, String>{};
-  bool locked = false;
-
-  @override
-  Future<String?> read(String key) async {
-    if (locked) throw StateError('Device locked');
-    return entries[key];
-  }
-
-  @override
-  Future<void> replace(String key, String? value) async {
-    if (value == null) {
-      entries.remove(key);
-    } else {
-      entries[key] = value;
-    }
-  }
-
-  @override
-  Future<bool> replaceIfUnchanged(
-    String key,
-    String? expected,
-    String? value,
-  ) async {
-    if (entries[key] != expected) return false;
-    await replace(key, value);
-    return true;
-  }
-}
+import '../test/support/preference_fixtures.dart';
 
 void preferenceTests() {
   group('Native preferences', () {
     late String db;
-    late _Secrets secrets;
+    late FakeCredentialVault secrets;
 
     setUp(() async {
       await ensureEngine();
@@ -72,14 +19,52 @@ void preferenceTests() {
       addTearDown(() => dir.delete(recursive: true));
       db = '${dir.path}/library.sqlite3';
       addTearDown(() => api.releaseIdleLibrary(db: db));
-      secrets = _Secrets();
+      secrets = FakeCredentialVault();
     });
 
-    SqlitePreferencesStore open(_Legacy legacy) => SqlitePreferencesStore(
-      legacy,
-      database: db,
-      credentials: CloudVault(secrets),
-    );
+    SqlitePreferencesStore open(FakeLegacyPreferences legacy) =>
+        SqlitePreferencesStore(
+          legacy,
+          database: EngineDatabase(db),
+          credentials: CloudVault(secrets),
+        );
+
+    testWidgets('a temporary engine outage retries before trusting OS data', (
+      tester,
+    ) async {
+      const secret = 'flutter.$driveCredentialKey';
+      final legacy = FakeLegacyPreferences({
+        secret: 'obsolete',
+        'flutter.size': 10,
+        'flutter.dark': true,
+      });
+      await api.kvSet(
+        db: db,
+        key: 'flutter.size',
+        valueType: 'Int',
+        valueJson: '24',
+      );
+      var attempts = 0;
+      final database = EngineDatabase.withResolver(() async {
+        if (++attempts == 1) throw StateError('temporary path outage');
+        return db;
+      });
+      final store = SqlitePreferencesStore(
+        legacy,
+        database: database,
+        credentials: CloudVault(secrets),
+      );
+      expect(await store.getAll(), {'flutter.size': 24, 'flutter.dark': true});
+      expect(attempts, 2);
+      expect(legacy.reads, 1);
+      expect(secrets.entries, isEmpty);
+      expect(await api.kvNativeImported(db: db), isTrue);
+      expect(await store.setValue('Int', 'flutter.size', 26), isTrue);
+      expect((await open(legacy).getAll())['flutter.size'], 26);
+      expect(legacy.reads, 1);
+      expect((await legacy.getAll())['flutter.size'], 10);
+      expect(await legacy.getAll(), isNot(contains(secret)));
+    });
 
     testWidgets('merges missing OS settings once and respects clear', (
       tester,
@@ -90,7 +75,7 @@ void preferenceTests() {
         valueType: 'Int',
         valueJson: '23',
       );
-      final legacy = _Legacy({
+      final legacy = FakeLegacyPreferences({
         'flutter.size': 12,
         'flutter.dark': true,
         'flutter.spacing': 1.25,
@@ -115,7 +100,8 @@ void preferenceTests() {
     testWidgets('a failed OS read can retry on the next access', (
       tester,
     ) async {
-      final legacy = _Legacy({'flutter.book': 7})..available = false;
+      final legacy = FakeLegacyPreferences({'flutter.book': 7})
+        ..available = false;
       final store = open(legacy);
       expect(await store.getAll(), isEmpty);
       await store.setValue('String', 'flutter.theme', 'light');
@@ -131,7 +117,7 @@ void preferenceTests() {
       tester,
     ) async {
       const bad = 'flutter.bad';
-      final legacy = _Legacy({
+      final legacy = FakeLegacyPreferences({
         'flutter.first': true,
         bad: ''.padRight(512 * 1024 + 1, 'a'),
       });
@@ -150,8 +136,10 @@ void preferenceTests() {
       tester,
     ) async {
       const secret = 'flutter.$supabaseCredentialKey';
-      final legacy = _Legacy({secret: 'synthetic', 'flutter.dark': true})
-        ..allowRemove = false;
+      final legacy = FakeLegacyPreferences({
+        secret: 'synthetic',
+        'flutter.dark': true,
+      })..allowRemove = false;
       final store = open(legacy);
       expect(await store.getAll(), isEmpty);
       expect(secrets.entries[supabaseCredentialKey], 'synthetic');
@@ -174,7 +162,10 @@ void preferenceTests() {
         valueJson: '28',
       );
       const secret = 'flutter.$driveCredentialKey';
-      final legacy = _Legacy({secret: 'obsolete', 'flutter.dark': true});
+      final legacy = FakeLegacyPreferences({
+        secret: 'obsolete',
+        'flutter.dark': true,
+      });
       expect(await open(legacy).getAll(), {
         'flutter.size': 28,
         'flutter.dark': true,
@@ -187,7 +178,10 @@ void preferenceTests() {
       tester,
     ) async {
       const secret = 'flutter.$driveCredentialKey';
-      final legacy = _Legacy({secret: 'synthetic', 'flutter.size': 17});
+      final legacy = FakeLegacyPreferences({
+        secret: 'synthetic',
+        'flutter.size': 17,
+      });
       secrets.locked = true;
       final store = open(legacy);
       final first = await store.getAll();
