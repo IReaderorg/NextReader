@@ -1,0 +1,203 @@
+{
+  "savedTranslation.title": {
+    "en": "Saved translations",
+    "es": "Traducciones guardadas",
+    "fa": "ترجمه‌های ذخیره‌شده",
+    "ar": "الترجمات المحفوظة"
+  },
+  "savedTranslation.chapters": {
+    "en": "Saved chapters",
+    "es": "Capítulos guardados",
+    "fa": "فصل‌های ذخیره‌شده",
+    "ar": "الفصول المحفوظة"
+  },
+  "savedTranslation.queue": {
+    "en": "Background queue",
+    "es": "Cola en segundo plano",
+    "fa": "صف پس‌زمینه",
+    "ar": "قائمة الانتظار في الخلفية"
+  },
+  "savedTranslation.removed": {
+    "en": "Removed saved translation",
+    "es": "Se eliminó la traducción guardada",
+    "fa": "ترجمهٔ ذخیره‌شده حذف شد",
+    "ar": "حُذفت الترجمة المحفوظة"
+  },
+  "savedTranslation.removeFailed": {
+    "en": "Could not remove saved translation.",
+    "es": "No se pudo eliminar la traducción guardada.",
+    "fa": "حذف ترجمهٔ ذخیره‌شده ممکن نشد.",
+    "ar": "تعذّر حذف الترجمة المحفوظة."
+  },
+  "savedTranslation.loadFailed": {
+    "en": "Could not load the saved translation.",
+    "es": "No se pudo cargar la traducción guardada.",
+    "fa": "بارگذاری ترجمهٔ ذخیره‌شده ممکن نشد.",
+    "ar": "تعذّر تحميل الترجمة المحفوظة."
+  },
+  "savedTranslation.saveFailed": {
+    "en": "Could not save this translation.",
+    "es": "No se pudo guardar esta traducción.",
+    "fa": "ذخیرهٔ این ترجمه ممکن نشد.",
+    "ar": "تعذّر حفظ هذه الترجمة."
+  },
+  "savedTranslation.listFailed": {
+    "en": "Could not load saved translations",
+    "es": "No se pudieron cargar las traducciones guardadas",
+    "fa": "بارگذاری ترجمه‌های ذخیره‌شده ممکن نشد",
+    "ar": "تعذّر تحميل الترجمات المحفوظة"
+  },
+  "savedTranslation.storageHint": {
+    "en": "Check your storage connection and retry.",
+    "es": "Comprueba el acceso al almacenamiento y vuelve a intentarlo.",
+    "fa": "دسترسی به فضای ذخیره‌سازی را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقّق من إمكانية الوصول إلى مساحة التخزين ثم أعد المحاولة."
+  },
+  "savedTranslation.empty": {
+    "en": "No saved translations",
+    "es": "No hay traducciones guardadas",
+    "fa": "ترجمه‌ای ذخیره نشده است",
+    "ar": "لا توجد ترجمات محفوظة"
+  },
+  "savedTranslation.emptyHint": {
+    "en": "Translated chapters are saved automatically so you do not have to translate them twice.",
+    "es": "Los capítulos traducidos se guardan automáticamente para que no tengas que volver a traducirlos.",
+    "fa": "فصل‌های ترجمه‌شده به‌طور خودکار ذخیره می‌شوند تا نیازی به ترجمهٔ دوباره نباشد.",
+    "ar": "تُحفظ الفصول المترجمة تلقائيًا حتى لا تضطر إلى ترجمتها مرة أخرى."
+  },
+  "savedTranslation.delete": {
+    "en": "Delete saved translation",
+    "es": "Eliminar traducción guardada",
+    "fa": "حذف ترجمهٔ ذخیره‌شده",
+    "ar": "حذف الترجمة المحفوظة"
+  },
+  "savedTranslation.clear": {
+    "en": "Clear saved translation",
+    "es": "Borrar traducción guardada",
+    "fa": "پاک کردن ترجمهٔ ذخیره‌شده",
+    "ar": "مسح الترجمة المحفوظة"
+  },
+  "savedTranslation.paused": {
+    "en": "Paused",
+    "es": "En pausa",
+    "fa": "متوقف‌شده",
+    "ar": "متوقفة مؤقتًا"
+  },
+  "savedTranslation.queued": {
+    "en": "Queued",
+    "es": "En cola",
+    "fa": "در صف",
+    "ar": "في قائمة الانتظار"
+  },
+  "savedTranslation.preparing": {
+    "en": "Preparing…",
+    "es": "Preparando…",
+    "fa": "در حال آماده‌سازی…",
+    "ar": "جارٍ التحضير…"
+  },
+  "savedTranslation.saved": {
+    "en": "Saved",
+    "es": "Guardada",
+    "fa": "ذخیره شد",
+    "ar": "تم الحفظ"
+  },
+  "savedTranslation.cancelled": {
+    "en": "Translation cancelled.",
+    "es": "Traducción cancelada.",
+    "fa": "ترجمه لغو شد.",
+    "ar": "أُلغيت الترجمة."
+  },
+  "savedTranslation.failed": {
+    "en": "Translation failed. Try again.",
+    "es": "No se pudo traducir. Vuelve a intentarlo.",
+    "fa": "ترجمه انجام نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت الترجمة. أعد المحاولة."
+  },
+  "savedTranslation.timeout": {
+    "en": "The server took too long. Retry when ready.",
+    "es": "El servidor tardó demasiado en responder. Vuelve a intentarlo.",
+    "fa": "پاسخ سرور بیش از حد طول کشید. دوباره تلاش کنید.",
+    "ar": "استغرق الخادم وقتًا طويلًا للرد. أعد المحاولة."
+  },
+  "savedTranslation.rejected": {
+    "en": "Check the language codes and server settings.",
+    "es": "Comprueba los códigos de idioma y la configuración del servidor.",
+    "fa": "کدهای زبان و تنظیمات سرور را بررسی کنید.",
+    "ar": "تحقّق من رموز اللغات وإعدادات الخادم."
+  },
+  "savedTranslation.credentials": {
+    "en": "Check the API key for this server.",
+    "es": "Comprueba la clave de API de este servidor.",
+    "fa": "کلید API این سرور را بررسی کنید.",
+    "ar": "تحقّق من مفتاح API لهذا الخادم."
+  },
+  "savedTranslation.busy": {
+    "en": "The server is busy. Wait a moment, then retry.",
+    "es": "El servidor está ocupado. Espera un momento y vuelve a intentarlo.",
+    "fa": "سرور مشغول است. کمی صبر کنید و دوباره تلاش کنید.",
+    "ar": "الخادم مشغول. انتظر قليلًا ثم أعد المحاولة."
+  },
+  "savedTranslation.unavailable": {
+    "en": "Could not reach your server. Check its address and connection.",
+    "es": "No se pudo contactar con el servidor. Comprueba la dirección y la conexión.",
+    "fa": "اتصال به سرور برقرار نشد. نشانی سرور و اتصال را بررسی کنید.",
+    "ar": "تعذّر الوصول إلى الخادم. تحقّق من عنوانه ومن الاتصال."
+  },
+  "savedTranslation.tooLarge": {
+    "en": "The chapter or translation exceeds the size limit.",
+    "es": "El capítulo o la traducción supera el límite de tamaño.",
+    "fa": "حجم فصل یا ترجمه بیشتر از حد مجاز است.",
+    "ar": "يتجاوز حجم الفصل أو الترجمة الحد المسموح به."
+  },
+  "savedTranslation.badResponse": {
+    "en": "The server returned an incomplete translation.",
+    "es": "El servidor devolvió una traducción incompleta.",
+    "fa": "سرور ترجمه‌ای ناقص برگرداند.",
+    "ar": "أعاد الخادم ترجمة غير مكتملة."
+  },
+  "savedTranslation.noText": {
+    "en": "This chapter has no text left to translate.",
+    "es": "No queda texto por traducir en este capítulo.",
+    "fa": "متنی برای ترجمه در این فصل باقی نمانده است.",
+    "ar": "لم يتبقَّ نص لترجمته في هذا الفصل."
+  },
+  "savedTranslation.progress": {
+    "en": "Translating {0}/{1}…",
+    "es": "Traduciendo {0} de {1}…",
+    "fa": "در حال ترجمهٔ {0} از {1}…",
+    "ar": "جارٍ ترجمة {0} من {1}…"
+  },
+  "savedTranslation.chapter": {
+    "en": "{0} {1}",
+    "es": "{0} {1}",
+    "fa": "{0} {1}",
+    "ar": "{0} {1}"
+  },
+  "savedTranslation.summary": {
+    "en": "{0} → {1} · {2}",
+    "es": "{0} → {1} · {2}",
+    "fa": "از {0} به {1} · {2}",
+    "ar": "من {0} إلى {1} · {2}"
+  },
+  "savedTranslation.characters": {
+    "en": {
+      "one": "{0} char",
+      "other": "{0} chars"
+    },
+    "es": {
+      "one": "{0} carácter",
+      "other": "{0} caracteres"
+    },
+    "fa": {
+      "other": "{0} نویسه"
+    },
+    "ar": {
+      "zero": "لا أحرف",
+      "one": "حرف واحد",
+      "two": "حرفان",
+      "few": "{0} أحرف",
+      "many": "{0} حرفًا",
+      "other": "{0} حرف"
+    }
+  }
+}

@@ -384,7 +384,7 @@ class _BookPageState extends State<BookPage> {
                       if (mounted) {
                         notify(
                           context,
-                          'Queued ${indices.length} chapter(s) for re-download.',
+                          context.l10n.healthQueued(indices.length),
                         );
                       }
                     },
@@ -641,9 +641,9 @@ class _BookPageState extends State<BookPage> {
                                   value: 'notes',
                                   child: Text('Notes'),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'health',
-                                  child: Text('Check chapter health'),
+                                  child: Text(context.l10n.healthCheck),
                                 ),
                                 const PopupMenuItem(
                                   value: 'compare',

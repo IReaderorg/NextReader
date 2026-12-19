@@ -19,6 +19,7 @@ void healthTests() {
           text: switch (i) {
             1 => 'Tiny',
             64 => '404 not found',
+            65 => 'Blue 🌊',
             _ => 'Long enough to be a normal chapter. ' * 4,
           },
         ),
@@ -38,12 +39,19 @@ void healthTests() {
     final full = await library.scanChapterHealth(book.id, onProgress: record);
     expect(progress, [(64, 66), (66, 66)]);
     expect(full.scannedChapters, 66);
-    expect(full.healthyChapters, 64);
-    expect(full.issues.map((issue) => issue.index), [1, 64]);
+    expect(full.healthyChapters, 63);
+    expect(full.issues.map((issue) => issue.index), [1, 64, 65]);
     expect(full.issues.map((issue) => issue.kind), [
       ChapterIssueKind.tooShort,
       ChapterIssueKind.errorPage,
+      ChapterIssueKind.tooShort,
     ]);
+    expect(full.issues.first.reason, ChapterIssueReason.tooShort);
+    expect(full.issues.first.wordCount, 1);
+    expect(full.issues.first.characterCount, 4);
+    expect(full.issues[1].reason, ChapterIssueReason.errorPage);
+    expect(full.issues.last.wordCount, 2);
+    expect(full.issues.last.characterCount, 6);
     expect(full.repairableIndices, isEmpty);
   });
 }

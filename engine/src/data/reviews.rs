@@ -253,7 +253,7 @@ impl<'de> serde::de::Visitor<'de> for LegacyPayload<'de> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LegacyBook {
+struct LegacyBookReview {
     book_id: u32,
     rating: u32,
     #[serde(default)]
@@ -267,7 +267,7 @@ struct LegacyBook {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LegacyChapter {
+struct LegacyChapterReview {
     book_id: u32,
     chapter_index: u32,
     rating: u32,
@@ -289,7 +289,7 @@ fn timestamp(value: &str) -> Option<i64> {
 
 fn parse_legacy(raw: &str, chapter: bool) -> Option<ReviewRecord> {
     let entry = if chapter {
-        let old: LegacyChapter = serde_json::from_str(raw).ok()?;
+        let old: LegacyChapterReview = serde_json::from_str(raw).ok()?;
         ReviewRecord {
             book_id: old.book_id,
             chapter_index: Some(old.chapter_index),
@@ -302,7 +302,7 @@ fn parse_legacy(raw: &str, chapter: bool) -> Option<ReviewRecord> {
             updated_at_us: timestamp(&old.updated_at)?,
         }
     } else {
-        let old: LegacyBook = serde_json::from_str(raw).ok()?;
+        let old: LegacyBookReview = serde_json::from_str(raw).ok()?;
         ReviewRecord {
             book_id: old.book_id,
             chapter_index: None,

@@ -4,6 +4,15 @@
 
 import 'dart:typed_data';
 
+enum ChapterHealthReason {
+  empty,
+  unreadable,
+  tooShort,
+  errorPage,
+  replacements,
+  html,
+}
+
 class BookSummary {
   final int id;
   final String title;
@@ -308,15 +317,19 @@ class SearchPage {
 class ChapterHealthFinding {
   final int index;
   final String title;
-  final String kind;
-  final String detail;
+  final ChapterHealthReason reason;
+  final int? wordCount;
+  final int? characterCount;
+  final int? replacementCount;
   final bool canRepair;
 
   const ChapterHealthFinding({
     required this.index,
     required this.title,
-    required this.kind,
-    required this.detail,
+    required this.reason,
+    this.wordCount,
+    this.characterCount,
+    this.replacementCount,
     required this.canRepair,
   });
 
@@ -324,16 +337,20 @@ class ChapterHealthFinding {
       ChapterHealthFinding(
         index: (json['index'] as num).toInt(),
         title: json['title'] as String,
-        kind: json['kind'] as String,
-        detail: json['detail'] as String,
+        reason: ChapterHealthReason.values.byName(json['reason'] as String),
+        wordCount: (json['wordCount'] as num?)?.toInt(),
+        characterCount: (json['characterCount'] as num?)?.toInt(),
+        replacementCount: (json['replacementCount'] as num?)?.toInt(),
         canRepair: json['canRepair'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
     'index': index,
     'title': title,
-    'kind': kind,
-    'detail': detail,
+    'reason': reason.name,
+    'wordCount': wordCount,
+    'characterCount': characterCount,
+    'replacementCount': replacementCount,
     'canRepair': canRepair,
   };
 }

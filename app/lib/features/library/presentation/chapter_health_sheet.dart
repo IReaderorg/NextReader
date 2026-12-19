@@ -6,6 +6,47 @@ import '../../../l10n/app_strings.dart';
 import '../domain/chapter_health.dart';
 import '../domain/library.dart';
 
+extension _HealthPresentation on AppStrings {
+  String _label(ChapterIssueKind kind) => switch (kind) {
+    ChapterIssueKind.empty => healthEmpty,
+    ChapterIssueKind.tooShort => healthTooShort,
+    ChapterIssueKind.errorPage => healthErrorPage,
+    ChapterIssueKind.garbled => healthGarbled,
+  };
+
+  String _detail(ChapterHealthIssue issue) => switch (issue.reason) {
+    ChapterIssueReason.empty => healthNoText,
+    ChapterIssueReason.unreadable => healthUnreadable,
+    ChapterIssueReason.errorPage => healthPageError,
+    ChapterIssueReason.html => healthHtml,
+    ChapterIssueReason.replacements => healthReplacements(
+      issue.replacementCount,
+    ),
+    ChapterIssueReason.tooShort => healthLength(
+      issue.wordCount,
+      issue.characterCount,
+    ),
+  };
+
+  String _summary(ChapterHealthReport report, String bookTitle) => [
+    healthReportHeading(bookTitle),
+    healthReportStats(
+      total: report.totalChapters,
+      scanned: report.scannedChapters,
+      healthy: report.healthyChapters,
+      issues: report.issues.length,
+      missing: report.missingOffline,
+    ),
+    for (final issue in report.issues)
+      healthReportIssue(
+        issue.index + 1,
+        issue.title,
+        _label(issue.kind),
+        _detail(issue),
+      ),
+  ].join('\n');
+}
+
 /// Modal sheet inspecting offline chapter health and offering one-tap repair
 /// for linked chapters or navigation to inspect a broken chapter.
 class ChapterHealthSheet extends StatefulWidget {
@@ -88,7 +129,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
       if (mounted && request == _request) Navigator.pop(context);
     } catch (_) {
       if (mounted && request == _request) {
-        notify(context, 'Could not queue chapter re-downloads.');
+        notify(context, context.l10n.healthQueueFailed);
         setState(() => _repairing = false);
       }
     }
@@ -96,8 +137,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final report = _report;
     final repairable = report?.repairableIndices ?? const <int>[];
 
@@ -115,24 +156,24 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Chapter health',
+                    strings.healthTitle,
                     style: theme.textTheme.titleLarge,
                   ),
                 ),
                 if (report != null)
                   IconButton(
-                    tooltip: 'Copy report',
+                    tooltip: strings.healthCopy,
                     icon: const Icon(Icons.copy_rounded),
                     onPressed: () => copyText(
                       context,
-                      report.formatSummary(widget.bookTitle),
+                      strings._summary(report, widget.bookTitle),
                     ),
                   ),
               ],
             ),
             const SizedBox(height: Space.sm),
             if (_failed) ...[
-              const Text('Could not check downloaded chapters.'),
+              Text(strings.healthScanFailed),
               const SizedBox(height: Space.md),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
@@ -140,13 +181,13 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Close'),
+                    child: Text(strings.close),
                   ),
                   FilledButton(
                     onPressed: () {
                       if (_failed) _scan();
                     },
-                    child: Text(context.l10n.retry),
+                    child: Text(strings.retry),
                   ),
                 ],
               ),
@@ -157,8 +198,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
               const SizedBox(height: Space.sm),
               Text(
                 _total == 0
-                    ? 'Checking chapters…'
-                    : 'Scanned $_done of $_total downloaded chapters…',
+                    ? strings.healthChecking
+                    : strings.healthProgress(_done, _total),
                 style: theme.textTheme.bodyMedium,
               ),
               Align(
@@ -168,97 +209,16 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                     _request++;
                     Navigator.pop(context);
                   },
-                  child: Text(context.l10n.cancel),
+                  child: Text(strings.cancel),
                 ),
               ),
             ] else ...[
-              Wrap(
-                spacing: Space.sm,
-                runSpacing: Space.sm,
-                children: [
-                  _StatBadge(
-                    label: 'Healthy',
-                    value: '${report.healthyChapters}',
-                    color: colors.primaryContainer,
-                    foreground: colors.onPrimaryContainer,
-                  ),
-                  _StatBadge(
-                    label: 'Issues',
-                    value: '${report.issues.length}',
-                    color: report.isHealthy
-                        ? colors.surfaceContainerHighest
-                        : colors.errorContainer,
-                    foreground: report.isHealthy
-                        ? colors.onSurfaceVariant
-                        : colors.onErrorContainer,
-                  ),
-                  if (report.missingOffline > 0)
-                    _StatBadge(
-                      label: 'Not downloaded',
-                      value: '${report.missingOffline}',
-                      color: colors.surfaceContainerHighest,
-                      foreground: colors.onSurfaceVariant,
-                    ),
-                ],
-              ),
-              const SizedBox(height: Space.md),
-              if (report.scannedChapters == 0)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: Space.lg),
-                  child: Text(
-                    'No downloaded chapters to inspect yet. Download chapters to check them for missing or broken text.',
-                  ),
-                )
-              else if (report.isHealthy)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.lg),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.check_circle_outline_rounded,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: Space.sm),
-                      Expanded(
-                        child: Text(
-                          'All ${report.scannedChapters} downloaded chapters look healthy.',
-                          style: theme.textTheme.bodyLarge,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: report.issues.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, i) {
-                      final issue = report.issues[i];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          Icons.warning_amber_rounded,
-                          color: colors.error,
-                        ),
-                        title: Text(
-                          '#${issue.index + 1} · ${issue.title}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text('${issue.kind.label} — ${issue.detail}'),
-                        trailing: TextButton(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            widget.onOpenChapter(issue.index);
-                          },
-                          child: const Text('Open'),
-                        ),
-                      );
-                    },
-                  ),
+              Flexible(
+                child: _ChapterResults(
+                  report: report,
+                  onOpenChapter: widget.onOpenChapter,
                 ),
+              ),
               const SizedBox(height: Space.lg),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
@@ -266,7 +226,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                 children: [
                   TextButton(
                     onPressed: _repairing ? null : () => Navigator.pop(context),
-                    child: const Text('Close'),
+                    child: Text(strings.close),
                   ),
                   if (repairable.isNotEmpty && widget.onRepair != null)
                     FilledButton.icon(
@@ -276,8 +236,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                       icon: const Icon(Icons.refresh_rounded),
                       label: Text(
                         _repairing
-                            ? 'Re-downloading…'
-                            : 'Re-download ${repairable.length}',
+                            ? strings.healthRepairing
+                            : strings.healthRepair(repairable.length),
                       ),
                     ),
                 ],
@@ -290,16 +250,120 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   }
 }
 
+/// Keep long translated messages and badges scrollable alongside the issues,
+/// leaving the sheet's close and repair actions in view.
+class _ChapterResults extends StatelessWidget {
+  const _ChapterResults({required this.report, required this.onOpenChapter});
+
+  final ChapterHealthReport report;
+  final ValueChanged<int> onOpenChapter;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return CustomScrollView(
+      shrinkWrap: true,
+      primary: false,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Space.md),
+            child: Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                _StatBadge(
+                  label: strings.healthHealthy(report.healthyChapters),
+                  color: colors.primaryContainer,
+                  foreground: colors.onPrimaryContainer,
+                ),
+                _StatBadge(
+                  label: strings.healthIssues(report.issues.length),
+                  color: report.isHealthy
+                      ? colors.surfaceContainerHighest
+                      : colors.errorContainer,
+                  foreground: report.isHealthy
+                      ? colors.onSurfaceVariant
+                      : colors.onErrorContainer,
+                ),
+                if (report.missingOffline > 0)
+                  _StatBadge(
+                    label: strings.healthMissing(report.missingOffline),
+                    color: colors.surfaceContainerHighest,
+                    foreground: colors.onSurfaceVariant,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (report.scannedChapters == 0 || report.isHealthy)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.lg),
+              child: report.scannedChapters == 0
+                  ? Text(strings.healthNone)
+                  : Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: Space.sm),
+                        Expanded(
+                          child: Text(
+                            strings.healthAllGood(report.scannedChapters),
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          )
+        else
+          SliverList.separated(
+            itemCount: report.issues.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, i) {
+              final issue = report.issues[i];
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.warning_amber_rounded, color: colors.error),
+                title: Text(
+                  strings.healthChapterTitle(issue.index + 1, issue.title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  strings.healthIssue(
+                    strings._label(issue.kind),
+                    strings._detail(issue),
+                  ),
+                ),
+                trailing: TextButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    onOpenChapter(issue.index);
+                  },
+                  child: Text(strings.open),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
 class _StatBadge extends StatelessWidget {
   const _StatBadge({
     required this.label,
-    required this.value,
     required this.color,
     required this.foreground,
   });
 
   final String label;
-  final String value;
   final Color color;
   final Color foreground;
 
@@ -309,7 +373,7 @@ class _StatBadge extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Text(
-        '$label: $value',
+        label,
         style: Theme.of(context).textTheme.labelMedium
             ?.copyWith(color: foreground),
       ),

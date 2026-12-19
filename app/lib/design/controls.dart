@@ -1,24 +1,25 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_strings.dart';
 import 'theme.dart';
 import 'open_book.dart';
 
 Future<void> copyText(
   BuildContext context,
   String text, {
-  String success = 'Copied',
+  String? success,
   VoidCallback? onFailure,
 }) async {
   try {
     await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) notify(context, success);
+    if (context.mounted) notify(context, success ?? context.l10n.copied);
   } catch (_) {
     if (!context.mounted) return;
     if (onFailure != null) {
       onFailure();
     } else {
-      notify(context, 'Could not copy this text.');
+      notify(context, context.l10n.copyFailed);
     }
   }
 }
@@ -146,21 +147,59 @@ class ActionTile extends StatelessWidget {
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({super.key, required this.children});
   final List<Widget> children;
+
+  static const _divider = Divider(height: 1, indent: 56, endIndent: Space.lg);
+
+  static Widget _surface(
+    BuildContext context, {
+    required Widget child,
+    bool first = true,
+    bool last = true,
+  }) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    borderRadius: BorderRadius.vertical(
+      top: first ? Space.card.topLeft : Radius.zero,
+      bottom: last ? Space.card.bottomLeft : Radius.zero,
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: Space.card,
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (final (i, child) in children.indexed) ...[
-            if (i > 0) const Divider(height: 1, indent: 56, endIndent: 16),
-            child,
-          ],
+  Widget build(BuildContext context) => _surface(
+    context,
+    child: Column(
+      children: [
+        for (final (i, child) in children.indexed) ...[
+          if (i > 0) _divider,
+          child,
         ],
+      ],
+    ),
+  );
+}
+
+/// A [SettingsGroup] for long lists. Only the outer rows have rounded edges.
+class SliverSettingsGroup extends StatelessWidget {
+  const SliverSettingsGroup({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => SliverList.builder(
+    itemCount: itemCount,
+    itemBuilder: (context, i) => SettingsGroup._surface(
+      context,
+      first: i == 0,
+      last: i == itemCount - 1,
+      child: Column(
+        children: [if (i > 0) SettingsGroup._divider, itemBuilder(context, i)],
       ),
-    );
-  }
+    ),
+  );
 }

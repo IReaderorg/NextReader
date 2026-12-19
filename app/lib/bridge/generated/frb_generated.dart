@@ -4229,14 +4229,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChapterHealthFinding dco_decode_chapter_health_finding(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ChapterHealthFinding(
       index: dco_decode_u_32(arr[0]),
       title: dco_decode_String(arr[1]),
-      kind: dco_decode_String(arr[2]),
-      detail: dco_decode_String(arr[3]),
-      canRepair: dco_decode_bool(arr[4]),
+      reason: dco_decode_chapter_health_reason(arr[2]),
+      wordCount: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      characterCount: dco_decode_opt_box_autoadd_u_32(arr[4]),
+      replacementCount: dco_decode_opt_box_autoadd_u_32(arr[5]),
+      canRepair: dco_decode_bool(arr[6]),
     );
   }
 
@@ -4253,6 +4255,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       nextIndex: dco_decode_opt_box_autoadd_u_32(arr[3]),
       issues: dco_decode_list_chapter_health_finding(arr[4]),
     );
+  }
+
+  @protected
+  ChapterHealthReason dco_decode_chapter_health_reason(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ChapterHealthReason.values[raw as int];
   }
 
   @protected
@@ -4279,6 +4287,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -5272,14 +5286,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_index = sse_decode_u_32(deserializer);
     var var_title = sse_decode_String(deserializer);
-    var var_kind = sse_decode_String(deserializer);
-    var var_detail = sse_decode_String(deserializer);
+    var var_reason = sse_decode_chapter_health_reason(deserializer);
+    var var_wordCount = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_characterCount = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_replacementCount = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_canRepair = sse_decode_bool(deserializer);
     return ChapterHealthFinding(
       index: var_index,
       title: var_title,
-      kind: var_kind,
-      detail: var_detail,
+      reason: var_reason,
+      wordCount: var_wordCount,
+      characterCount: var_characterCount,
+      replacementCount: var_replacementCount,
       canRepair: var_canRepair,
     );
   }
@@ -5301,6 +5319,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       nextIndex: var_nextIndex,
       issues: var_issues,
     );
+  }
+
+  @protected
+  ChapterHealthReason sse_decode_chapter_health_reason(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ChapterHealthReason.values[inner];
   }
 
   @protected
@@ -5328,6 +5355,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
   }
 
   @protected
@@ -6434,12 +6467,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
@@ -6623,8 +6650,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.index, serializer);
     sse_encode_String(self.title, serializer);
-    sse_encode_String(self.kind, serializer);
-    sse_encode_String(self.detail, serializer);
+    sse_encode_chapter_health_reason(self.reason, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.wordCount, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.characterCount, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.replacementCount, serializer);
     sse_encode_bool(self.canRepair, serializer);
   }
 
@@ -6639,6 +6668,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.scannedChapters, serializer);
     sse_encode_opt_box_autoadd_u_32(self.nextIndex, serializer);
     sse_encode_list_chapter_health_finding(self.issues, serializer);
+  }
+
+  @protected
+  void sse_encode_chapter_health_reason(
+    ChapterHealthReason self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -6660,6 +6698,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
   }
 
   @protected
@@ -7544,11 +7588,5 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.supportsLatest, serializer);
     sse_encode_String(self.description, serializer);
     sse_encode_String(self.sha256, serializer);
-  }
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
   }
 }

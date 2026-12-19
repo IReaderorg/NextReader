@@ -273,9 +273,13 @@ fn chapter_health_pages_keep_chapter_bodies_on_the_server() {
         let issue = &result["issues"][0];
         assert_eq!(issue["index"], index);
         assert_eq!(issue["title"], format!("Part {index}"));
-        assert_eq!(issue["kind"], kind);
+        assert_eq!(issue["reason"], kind);
         assert_eq!(issue["canRepair"], false);
-        assert!(issue["detail"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(issue.get("detail").is_none());
+        if index == 1 {
+            assert_eq!(issue["wordCount"], 3);
+            assert_eq!(issue["characterCount"], 18);
+        }
         assert!(!result.to_string().contains("Private chapter body"));
     }
     assert!(!rpc_err(addr, "chapter_health", json!({"id":id, "start":-1})).is_empty());
@@ -311,7 +315,7 @@ fn chapter_health_skips_missing_downloads_and_marks_mapped_issues_for_repair() {
     assert_eq!(report["scannedChapters"], 1);
     assert_eq!(report["issues"].as_array().map(Vec::len), Some(1));
     assert_eq!(report["issues"][0]["index"], 1);
-    assert_eq!(report["issues"][0]["kind"], "garbled");
+    assert_eq!(report["issues"][0]["reason"], "html");
     assert_eq!(report["issues"][0]["canRepair"], true);
     assert!(!report.to_string().contains("<html>Leak"));
 }

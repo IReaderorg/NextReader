@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
+import '../../l10n/app_strings.dart';
 import 'data/saved_translations_store.dart';
 import 'data/settings_store.dart';
 import 'data/translation_providers.dart';
@@ -155,7 +156,7 @@ Future<String?> showChapterTranslation(
       );
     } catch (_) {
       if (context.mounted) {
-        notify(context, 'Could not save this translation.');
+        notify(context, context.l10n.savedTranslationSaveFailed);
       }
     }
   }

@@ -10,15 +10,19 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 class ChapterHealthFinding {
   final int index;
   final String title;
-  final String kind;
-  final String detail;
+  final ChapterHealthReason reason;
+  final int? wordCount;
+  final int? characterCount;
+  final int? replacementCount;
   final bool canRepair;
 
   const ChapterHealthFinding({
     required this.index,
     required this.title,
-    required this.kind,
-    required this.detail,
+    required this.reason,
+    this.wordCount,
+    this.characterCount,
+    this.replacementCount,
     required this.canRepair,
   });
 
@@ -26,8 +30,10 @@ class ChapterHealthFinding {
   int get hashCode =>
       index.hashCode ^
       title.hashCode ^
-      kind.hashCode ^
-      detail.hashCode ^
+      reason.hashCode ^
+      wordCount.hashCode ^
+      characterCount.hashCode ^
+      replacementCount.hashCode ^
       canRepair.hashCode;
 
   @override
@@ -37,8 +43,10 @@ class ChapterHealthFinding {
           runtimeType == other.runtimeType &&
           index == other.index &&
           title == other.title &&
-          kind == other.kind &&
-          detail == other.detail &&
+          reason == other.reason &&
+          wordCount == other.wordCount &&
+          characterCount == other.characterCount &&
+          replacementCount == other.replacementCount &&
           canRepair == other.canRepair;
 }
 
@@ -75,4 +83,13 @@ class ChapterHealthPage {
           scannedChapters == other.scannedChapters &&
           nextIndex == other.nextIndex &&
           issues == other.issues;
+}
+
+enum ChapterHealthReason {
+  empty,
+  unreadable,
+  tooShort,
+  errorPage,
+  replacements,
+  html,
 }

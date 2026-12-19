@@ -105,6 +105,11 @@ zero, then use the returned `nextIndex` until it is null. The server inspects
 up to 64 downloaded chapters per page. `totalChapters` and `missingOffline`
 describe the whole book, while `scannedChapters` and `issues` cover this
 page. Closing the sheet stops further requests. Chapter bodies stay in Rust.
+Each finding includes a `reason` of `empty`, `unreadable`, `tooShort`,
+`errorPage`, `html` or `replacements`. Short chapters carry `wordCount` and
+`characterCount` (non-whitespace UTF-16 units). Encoding issues include
+`replacementCount`. Flutter formats those values in the selected language
+for both the sheet and copied reports.
 
 Native and web use the same translation store. `translation_save` accepts the
 original text with the entry so Rust can reject a result for an outdated

@@ -1,0 +1,14 @@
+{
+  "common.copied": {
+    "en": "Copied",
+    "es": "Copiado",
+    "fa": "کپی شد",
+    "ar": "تم النسخ"
+  },
+  "common.copyFailed": {
+    "en": "Could not copy this text.",
+    "es": "No se pudo copiar el texto.",
+    "fa": "کپی کردن این متن ممکن نشد.",
+    "ar": "تعذّر نسخ هذا النص."
+  }
+}

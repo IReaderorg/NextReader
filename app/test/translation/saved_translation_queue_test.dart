@@ -110,6 +110,119 @@ TranslationSettings _configuredSettings() => TranslationSettings(
 );
 
 void main() {
+  for (final language in ['ar', 'fa']) {
+    testWidgets(
+      'RTL saved translations localize counts, controls and paused jobs in $language',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 820));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final saved = MemorySavedTranslationRepository();
+        await saved.save(
+          const SavedTranslation(
+            bookId: 2,
+            chapterIndex: 0,
+            title: '',
+            sourceLang: 'ja',
+            targetLang: 'en',
+            text: '海🌊',
+            updatedAtMs: 1700000000,
+          ),
+          original: '原文',
+        );
+        final queue = TranslationQueue(
+          settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+          savedRepository: saved,
+          provider: _FakeProvider((items) async => items),
+          prepare: PrepareTranslation((task) => Future.sync(task)),
+        )..pause();
+        addTearDown(queue.dispose);
+        queue.enqueue(bookId: 2, chapterIndex: 1, title: '', text: '空');
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.4)),
+                child: SavedTranslationsPage(
+                  savedRepository: saved,
+                  queue: queue,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(SavedTranslationsPage));
+        final strings = context.l10n;
+        expect(Directionality.of(context), TextDirection.rtl);
+        expect(
+          find.text(
+            language == 'ar' ? 'الترجمات المحفوظة' : 'ترجمه‌های ذخیره‌شده',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(language == 'ar' ? 'متوقفة مؤقتًا' : 'متوقف‌شده'),
+          findsOneWidget,
+        );
+        final count = strings.formatNumber(3);
+        expect(
+          find.textContaining(
+            language == 'ar' ? '$count أحرف' : '$count نویسه',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(strings.resume), findsOneWidget);
+        await tester.tap(find.byTooltip(strings.cancel));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip(strings.retry), findsOneWidget);
+        expect(find.text(strings.clear), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'Spanish queue errors expose the recovery action, never provider codes',
+    (tester) async {
+      final saved = MemorySavedTranslationRepository();
+      final queue = TranslationQueue(
+        settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+        savedRepository: saved,
+        provider: _FakeProvider(
+          (_) async =>
+              throw const TranslationFailure(TranslationIssue.credentials),
+        ),
+        prepare: PrepareTranslation((task) => Future.sync(task)),
+      );
+      addTearDown(queue.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: SavedTranslationsPage(savedRepository: saved, queue: queue),
+        ),
+      );
+      await tester.pumpAndSettle();
+      queue.enqueue(bookId: 2, chapterIndex: 3, title: '', text: '海');
+      await tester.pumpAndSettle();
+      final strings = tester.element(find.byType(SavedTranslationsPage)).l10n;
+      expect(strings.locale.languageCode, 'es');
+      expect(find.byTooltip(strings.retry), findsOneWidget);
+      expect(find.byTooltip(strings.refresh), findsOneWidget);
+      expect(find.text('Traducciones guardadas'), findsOneWidget);
+      expect(find.text('Capítulo 4'), findsOneWidget);
+      expect(
+        find.text('Comprueba la clave de API de este servidor.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('credentials'), findsNothing);
+    },
+  );
+
   testWidgets('large libraries only mount visible saved chapters', (
     tester,
   ) async {

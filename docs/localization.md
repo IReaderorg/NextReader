@@ -21,7 +21,7 @@ Use `context.l10n.library`, `context.l10n.bookAdded(title)` and `context.l10n.ru
 
 The catalog combines IReader messages with NextReader-specific labels. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
 
-Coverage varies by language. Missing translations use the English fallback for that message. The importer prints current key counts for every locale. Local book and chapter review messages are available in English, Arabic, Persian and Spanish.
+Coverage varies by language. Missing translations use the English fallback for that message. The importer prints current key counts for every locale. Local book and chapter reviews, chapter health reports and saved translation messages are available in English, Arabic, Persian and Spanish.
 
 - Reading Hub counters use the selected locale’s decimal digits and separators. Reading speed uses the corresponding IReader unit where available.
 - Some newer IReader controls such as Reading goals and Connect have English source strings only. Explanations specific to NextReader retain their original English until a verified translation is available.

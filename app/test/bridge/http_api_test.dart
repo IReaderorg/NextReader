@@ -75,8 +75,9 @@ void main() {
               {
                 'index': 65,
                 'title': 'Spring',
-                'kind': 'errorPage',
-                'detail': 'Verification page',
+                'reason': 'tooShort',
+                'wordCount': 3,
+                'characterCount': 17,
                 'canRepair': true,
               },
             ],
@@ -106,8 +107,11 @@ void main() {
       final issue = page.issues.single;
       expect(issue.index, 65);
       expect(issue.title, 'Spring');
-      expect(issue.kind, 'errorPage');
-      expect(issue.detail, 'Verification page');
+      expect(issue.reason, wire.ChapterHealthReason.tooShort);
+      expect(issue.wordCount, 3);
+      expect(issue.characterCount, 17);
+      expect(issue.replacementCount, isNull);
+      expect(issue.toJson()['reason'], 'tooShort');
       expect(issue.canRepair, isTrue);
     },
   );

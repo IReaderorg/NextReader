@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../domain/reading_rules.dart';
 import '../domain/translation_job.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
+import 'translation_messages.dart';
 
 class TranslationSheet extends StatefulWidget {
   const TranslationSheet({
@@ -204,7 +206,7 @@ class _TranslationSheetState extends State<TranslationSheet> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    _message(issue),
+                    translationIssueMessage(context.l10n, issue),
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
@@ -236,7 +238,11 @@ class _TranslationSheetState extends State<TranslationSheet> {
                   if (!_busy && ready)
                     FilledButton(
                       onPressed: () => _translate(data!),
-                      child: Text(_issue == null ? 'Translate' : 'Retry'),
+                      child: Text(
+                        _issue == null
+                            ? context.l10n.translate
+                            : context.l10n.retry,
+                      ),
                     ),
                 ],
               ),
@@ -246,22 +252,6 @@ class _TranslationSheetState extends State<TranslationSheet> {
       },
     ),
   );
-
-  String _message(TranslationIssue issue) => switch (issue) {
-    TranslationIssue.cancelled => 'Translation cancelled.',
-    TranslationIssue.timeout => 'The server took too long. Retry when ready.',
-    TranslationIssue.rejected =>
-      'Check the language codes and server settings.',
-    TranslationIssue.credentials => 'Check the API key for this server.',
-    TranslationIssue.busy => 'The server is busy. Wait a moment, then retry.',
-    TranslationIssue.unavailable =>
-      'Could not reach your server. Check its address and connection.',
-    TranslationIssue.tooLarge =>
-      'The chapter or translation exceeds the size limit.',
-    TranslationIssue.badResponse =>
-      'The server returned an incomplete translation.',
-    TranslationIssue.empty => 'This chapter has no text left to translate.',
-  };
 }
 
 class BatchTranslationSheet extends StatefulWidget {

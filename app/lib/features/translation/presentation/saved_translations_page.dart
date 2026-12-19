@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../domain/saved_translation.dart';
 import '../domain/translation_queue.dart';
+import 'translation_messages.dart';
 
 /// Displays active/queued background translation jobs and saved chapter
 /// translations with pause/resume/cancel/retry and delete controls.
@@ -78,21 +80,21 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
         chapterIndex: item.chapterIndex,
       );
       if (mounted) {
-        notify(context, 'Removed saved translation');
+        notify(context, context.l10n.savedTranslationRemoved);
         _reload();
       }
     } catch (_) {
-      if (mounted) notify(context, 'Could not remove saved translation.');
+      if (mounted) notify(context, context.l10n.savedTranslationRemoveFailed);
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Saved translations'),
+      title: Text(context.l10n.savedTranslationTitle),
       actions: [
         IconButton(
-          tooltip: 'Refresh',
+          tooltip: context.l10n.refresh,
           onPressed: _reload,
           icon: const Icon(Icons.refresh_rounded),
         ),
@@ -112,8 +114,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
                   stream: widget.queue.changes,
                   builder: (context, _) => _queueSection(),
                 ),
-                const SliverToBoxAdapter(
-                  child: SectionHeader('Saved chapters'),
+                SliverToBoxAdapter(
+                  child: SectionHeader(context.l10n.savedTranslationChapters),
                 ),
                 FutureBuilder<List<SavedTranslationSummary>>(
                   future: _saved,
@@ -133,27 +135,49 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
         .where((t) => widget.bookId == null || t.bookId == widget.bookId)
         .toList();
     if (tasks.isEmpty) return const SliverToBoxAdapter();
+    final strings = context.l10n;
+    final title = SectionHeader(strings.savedTranslationQueue);
+    final actions = [
+      TextButton(
+        onPressed: widget.queue.paused
+            ? widget.queue.resume
+            : widget.queue.pause,
+        child: Text(widget.queue.paused ? strings.resume : strings.pause),
+      ),
+      if (tasks.any((task) => !task.isActive))
+        TextButton(
+          onPressed: widget.queue.clearFinished,
+          child: Text(strings.clear),
+        ),
+    ];
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: Row(
-            children: [
-              const Expanded(child: SectionHeader('Background queue')),
-              TextButton(
-                onPressed: widget.queue.paused
-                    ? widget.queue.resume
-                    : widget.queue.pause,
-                child: Text(widget.queue.paused ? 'Resume' : 'Pause'),
-              ),
-              if (tasks.any((task) => !task.isActive))
-                TextButton(
-                  onPressed: widget.queue.clearFinished,
-                  child: const Text('Clear'),
-                ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(360)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    title,
+                    Wrap(alignment: WrapAlignment.end, children: actions),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: title),
+                  ...actions,
+                ],
+              );
+            },
           ),
         ),
-        _groupedRows(tasks.length, (i) => _taskTile(tasks[i])),
+        SliverSettingsGroup(
+          itemCount: tasks.length,
+          itemBuilder: (_, i) => _taskTile(tasks[i]),
+        ),
         const SliverToBoxAdapter(child: SizedBox(height: Space.section)),
       ],
     );
@@ -163,9 +187,12 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
     if (snapshot.hasError) {
       return SliverToBoxAdapter(
         child: EmptyPanel(
-          title: 'Could not load saved translations',
-          message: 'Check your storage connection and retry.',
-          action: TextButton(onPressed: _reload, child: const Text('Retry')),
+          title: context.l10n.savedTranslationListFailed,
+          message: context.l10n.savedTranslationStorageHint,
+          action: TextButton(
+            onPressed: _reload,
+            child: Text(context.l10n.retry),
+          ),
         ),
       );
     }
@@ -179,72 +206,65 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       );
     }
     if (items.isEmpty) {
-      return const SliverToBoxAdapter(
+      return SliverToBoxAdapter(
         child: SettingsGroup(
           children: [
             ListTile(
-              leading: Icon(Icons.translate_rounded),
-              title: Text('No saved translations'),
-              subtitle: Text(
-                'Translated chapters are saved automatically so you do not have to translate them twice.',
-              ),
+              leading: const Icon(Icons.translate_rounded),
+              title: Text(context.l10n.savedTranslationEmpty),
+              subtitle: Text(context.l10n.savedTranslationEmptyHint),
             ),
           ],
         ),
       );
     }
-    return _groupedRows(items.length, (index) {
-      final item = items[index];
-      return ListTile(
-        leading: const Icon(Icons.translate_rounded),
-        title: Text(
-          item.title.isEmpty ? 'Chapter ${item.chapterIndex + 1}' : item.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          '${item.sourceLang} → ${item.targetLang} · ${item.charCount} chars',
-        ),
-        trailing: IconButton(
-          tooltip: 'Delete saved translation',
-          icon: const Icon(Icons.delete_outline_rounded),
-          onPressed: () => _delete(item),
-        ),
-      );
-    });
+    return SliverSettingsGroup(
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return ListTile(
+          leading: const Icon(Icons.translate_rounded),
+          title: Text(
+            item.title.isEmpty
+                ? context.l10n.savedTranslationChapter(item.chapterIndex + 1)
+                : item.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            context.l10n.savedTranslationSummary(
+              item.sourceLang,
+              item.targetLang,
+              item.charCount,
+            ),
+          ),
+          trailing: IconButton(
+            tooltip: context.l10n.savedTranslationDelete,
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: () => _delete(item),
+          ),
+        );
+      },
+    );
   }
 
-  /// Match SettingsGroup while keeping off-screen rows unmounted.
-  Widget _groupedRows(int count, Widget Function(int) row) =>
-      SliverList.builder(
-        itemCount: count,
-        itemBuilder: (context, i) => Material(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.vertical(
-            top: i == 0 ? Space.card.topLeft : Radius.zero,
-            bottom: i == count - 1 ? Space.card.bottomLeft : Radius.zero,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (i > 0)
-                const Divider(height: 1, indent: 56, endIndent: Space.lg),
-              row(i),
-            ],
-          ),
-        ),
-      );
-
   Widget _taskTile(TranslationTask task) {
+    final strings = context.l10n;
     final subtitle = switch (task.status) {
-      TranslationTaskStatus.queued => widget.queue.paused ? 'Paused' : 'Queued',
+      TranslationTaskStatus.queued =>
+        widget.queue.paused
+            ? strings.savedTranslationPaused
+            : strings.savedTranslationQueued,
       TranslationTaskStatus.running =>
         task.total == 0
-            ? 'Preparing…'
-            : 'Translating ${task.done}/${task.total}…',
-      TranslationTaskStatus.completed => 'Saved',
-      TranslationTaskStatus.failed => 'Failed (${task.issue?.name ?? 'error'})',
-      TranslationTaskStatus.cancelled => 'Cancelled',
+            ? strings.savedTranslationPreparing
+            : strings.savedTranslationProgress(task.done, task.total),
+      TranslationTaskStatus.completed => strings.savedTranslationSaved,
+      TranslationTaskStatus.failed => translationIssueMessage(
+        strings,
+        task.issue,
+      ),
+      TranslationTaskStatus.cancelled => strings.savedTranslationCancelled,
     };
     return ListTile(
       leading: Icon(switch (task.status) {
@@ -254,7 +274,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
         _ => Icons.schedule_rounded,
       }),
       title: Text(
-        task.title.isEmpty ? 'Chapter ${task.chapterIndex + 1}' : task.title,
+        task.title.isEmpty
+            ? strings.savedTranslationChapter(task.chapterIndex + 1)
+            : task.title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -273,14 +295,14 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       ),
       trailing: task.isActive
           ? IconButton(
-              tooltip: 'Cancel',
+              tooltip: context.l10n.cancel,
               icon: const Icon(Icons.close_rounded),
               onPressed: () => widget.queue.cancel(task.id),
             )
           : task.status == TranslationTaskStatus.failed ||
                 task.status == TranslationTaskStatus.cancelled
           ? IconButton(
-              tooltip: 'Retry',
+              tooltip: context.l10n.retry,
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => widget.queue.retry(task.id),
             )

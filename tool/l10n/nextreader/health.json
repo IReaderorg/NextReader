@@ -1,0 +1,261 @@
+{
+  "health.check": {
+    "en": "Check chapter health",
+    "es": "Comprobar el estado de los capítulos",
+    "fa": "بررسی سلامت فصل‌ها",
+    "ar": "فحص سلامة الفصول"
+  },
+  "health.title": {
+    "en": "Chapter health",
+    "es": "Estado de los capítulos",
+    "fa": "سلامت فصل‌ها",
+    "ar": "سلامة الفصول"
+  },
+  "health.copy": {
+    "en": "Copy report",
+    "es": "Copiar informe",
+    "fa": "کپی گزارش",
+    "ar": "نسخ التقرير"
+  },
+  "health.queueFailed": {
+    "en": "Could not queue chapter re-downloads.",
+    "es": "No se pudieron poner los capítulos en cola para volver a descargarlos.",
+    "fa": "افزودن فصل‌ها به صف دانلود مجدد ممکن نشد.",
+    "ar": "تعذّرت إضافة الفصول إلى قائمة انتظار إعادة التنزيل."
+  },
+  "health.scanFailed": {
+    "en": "Could not check downloaded chapters.",
+    "es": "No se pudieron comprobar los capítulos descargados.",
+    "fa": "بررسی فصل‌های دانلودشده ممکن نشد.",
+    "ar": "تعذّر فحص الفصول المنزّلة."
+  },
+  "health.checking": {
+    "en": "Checking chapters…",
+    "es": "Comprobando capítulos…",
+    "fa": "در حال بررسی فصل‌ها…",
+    "ar": "جارٍ فحص الفصول…"
+  },
+  "health.none": {
+    "en": "No downloaded chapters to inspect yet. Download chapters to check them for missing or broken text.",
+    "es": "Aún no hay capítulos descargados. Descarga capítulos para comprobar si falta texto o está dañado.",
+    "fa": "هنوز فصلی دانلود نشده است. برای بررسی متن ناقص یا خراب، ابتدا فصل‌ها را دانلود کنید.",
+    "ar": "لم تُنزّل أي فصول بعد. نزّل الفصول لفحص النصوص الناقصة أو التالفة."
+  },
+  "health.repairing": {
+    "en": "Re-downloading…",
+    "es": "Descargando de nuevo…",
+    "fa": "در حال دانلود مجدد…",
+    "ar": "جارٍ إعادة التنزيل…"
+  },
+  "health.empty": {
+    "en": "Empty",
+    "es": "Vacío",
+    "fa": "خالی",
+    "ar": "فارغ"
+  },
+  "health.tooShort": {
+    "en": "Too short",
+    "es": "Demasiado corto",
+    "fa": "بیش از حد کوتاه",
+    "ar": "قصير جدًا"
+  },
+  "health.errorPage": {
+    "en": "Error page",
+    "es": "Página de error",
+    "fa": "صفحهٔ خطا",
+    "ar": "صفحة خطأ"
+  },
+  "health.garbled": {
+    "en": "Garbled text",
+    "es": "Texto dañado",
+    "fa": "متن مخدوش",
+    "ar": "نص مشوّه"
+  },
+  "health.noText": {
+    "en": "Chapter has no readable text",
+    "es": "El capítulo no contiene texto legible",
+    "fa": "فصل متن خواندنی ندارد",
+    "ar": "لا يحتوي الفصل على نص مقروء"
+  },
+  "health.unreadable": {
+    "en": "Could not read offline chapter data",
+    "es": "No se pudieron leer los datos sin conexión del capítulo",
+    "fa": "خواندن داده‌های آفلاین فصل ممکن نشد",
+    "ar": "تعذّرت قراءة بيانات الفصل المحفوظة دون اتصال"
+  },
+  "health.pageError": {
+    "en": "Looks like an HTTP or verification error page",
+    "es": "Parece una página de error HTTP o de verificación",
+    "fa": "به نظر می‌رسد صفحهٔ خطای HTTP یا تأیید هویت باشد",
+    "ar": "يبدو أنها صفحة خطأ HTTP أو صفحة تحقّق"
+  },
+  "health.html": {
+    "en": "Contains unparsed HTML markup",
+    "es": "Contiene etiquetas HTML sin procesar",
+    "fa": "حاوی برچسب‌های پردازش‌نشدهٔ HTML است",
+    "ar": "يحتوي على وسوم HTML لم تُعالَج"
+  },
+  "health.progress": {
+    "en": "Scanned {0} of {1} downloaded chapters…",
+    "es": "Se han comprobado {0} de {1} capítulos descargados…",
+    "fa": "{0} از {1} فصل دانلودشده بررسی شد…",
+    "ar": "تم فحص {0} من أصل {1} من الفصول المنزّلة…"
+  },
+  "health.healthy": {
+    "en": "Healthy: {0}",
+    "es": "En buen estado: {0}",
+    "fa": "سالم: {0}",
+    "ar": "سليمة: {0}"
+  },
+  "health.issues": {
+    "en": "Issues: {0}",
+    "es": "Problemas: {0}",
+    "fa": "دارای مشکل: {0}",
+    "ar": "المشكلات: {0}"
+  },
+  "health.missing": {
+    "en": "Not downloaded: {0}",
+    "es": "Sin descargar: {0}",
+    "fa": "دانلودنشده: {0}",
+    "ar": "غير منزّلة: {0}"
+  },
+  "health.chapterTitle": {
+    "en": "#{0} · {1}",
+    "es": "N.º {0} · {1}",
+    "fa": "فصل {0} · {1}",
+    "ar": "الفصل {0} · {1}"
+  },
+  "health.repair": {
+    "en": "Re-download {0}",
+    "es": "Volver a descargar {0}",
+    "fa": "دانلود مجدد {0}",
+    "ar": "إعادة تنزيل {0}"
+  },
+  "health.issue": {
+    "en": "{0} — {1}",
+    "es": "{0} — {1}",
+    "fa": "{0} — {1}",
+    "ar": "{0} — {1}"
+  },
+  "health.length": {
+    "en": "{0} ({1})",
+    "es": "{0} ({1})",
+    "fa": "{0} ({1})",
+    "ar": "{0} ({1})"
+  },
+  "health.reportHeading": {
+    "en": "Chapter Health Report — {0}",
+    "es": "Informe del estado de los capítulos — {0}",
+    "fa": "گزارش سلامت فصل‌ها — {0}",
+    "ar": "تقرير سلامة الفصول — {0}"
+  },
+  "health.reportStats": {
+    "en": "Total: {0} | Scanned: {1} | Healthy: {2} | Issues: {3} | Not downloaded: {4}",
+    "es": "Total: {0} | Comprobados: {1} | En buen estado: {2} | Problemas: {3} | Sin descargar: {4}",
+    "fa": "کل: {0} | بررسی‌شده: {1} | سالم: {2} | دارای مشکل: {3} | دانلودنشده: {4}",
+    "ar": "الإجمالي: {0} | المفحوصة: {1} | السليمة: {2} | المشكلات: {3} | غير المنزّلة: {4}"
+  },
+  "health.reportIssue": {
+    "en": "- #{0} {1}: {2} ({3})",
+    "es": "- N.º {0} {1}: {2} ({3})",
+    "fa": "- فصل {0} {1}: {2} ({3})",
+    "ar": "- الفصل {0} {1}: {2} ({3})"
+  },
+  "health.allGood": {
+    "en": {
+      "one": "{0} downloaded chapter looks healthy.",
+      "other": "All {0} downloaded chapters look healthy."
+    },
+    "es": {
+      "one": "El capítulo descargado está en buen estado.",
+      "other": "Los {0} capítulos descargados están en buen estado."
+    },
+    "fa": {
+      "other": "هر {0} فصل دانلودشده سالم به نظر می‌رسد."
+    },
+    "ar": {
+      "one": "يبدو الفصل المنزّل سليمًا.",
+      "two": "يبدو الفصلان المنزّلان سليمين.",
+      "few": "تبدو الفصول المنزّلة وعددها {0} سليمة.",
+      "other": "تبدو الفصول المنزّلة وعددها {0} سليمة."
+    }
+  },
+  "health.queued": {
+    "en": {
+      "one": "Queued {0} chapter for re-download.",
+      "other": "Queued {0} chapters for re-download."
+    },
+    "es": {
+      "one": "Se ha puesto en cola {0} capítulo para volver a descargarlo.",
+      "other": "Se han puesto en cola {0} capítulos para volver a descargarlos."
+    },
+    "fa": {
+      "other": "{0} فصل به صف دانلود مجدد اضافه شد."
+    },
+    "ar": {
+      "one": "أُضيف فصل واحد إلى قائمة انتظار إعادة التنزيل.",
+      "two": "أُضيف فصلان إلى قائمة انتظار إعادة التنزيل.",
+      "few": "أُضيفت {0} فصول إلى قائمة انتظار إعادة التنزيل.",
+      "other": "أُضيف {0} فصلًا إلى قائمة انتظار إعادة التنزيل."
+    }
+  },
+  "health.replacements": {
+    "en": {
+      "one": "Contains {0} corrupted replacement character",
+      "other": "Contains {0} corrupted replacement characters"
+    },
+    "es": {
+      "one": "Contiene {0} carácter de sustitución",
+      "other": "Contiene {0} caracteres de sustitución"
+    },
+    "fa": {
+      "other": "حاوی {0} نویسهٔ جایگزین به دلیل خرابی متن است"
+    },
+    "ar": {
+      "one": "يحتوي على رمز استبدال واحد",
+      "two": "يحتوي على رمزَي استبدال",
+      "few": "يحتوي على {0} رموز استبدال",
+      "other": "يحتوي على {0} رمز استبدال"
+    }
+  },
+  "health.words": {
+    "en": {
+      "one": "{0} word",
+      "other": "{0} words"
+    },
+    "es": {
+      "one": "{0} palabra",
+      "other": "{0} palabras"
+    },
+    "fa": {
+      "other": "{0} واژه"
+    },
+    "ar": {
+      "zero": "لا كلمات",
+      "one": "كلمة واحدة",
+      "two": "كلمتان",
+      "few": "{0} كلمات",
+      "other": "{0} كلمة"
+    }
+  },
+  "health.characters": {
+    "en": {
+      "one": "{0} character",
+      "other": "{0} characters"
+    },
+    "es": {
+      "one": "{0} carácter",
+      "other": "{0} caracteres"
+    },
+    "fa": {
+      "other": "{0} نویسه"
+    },
+    "ar": {
+      "zero": "لا أحرف",
+      "one": "حرف واحد",
+      "two": "حرفان",
+      "few": "{0} أحرف",
+      "other": "{0} حرفًا"
+    }
+  }
+}

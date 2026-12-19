@@ -1,6 +1,7 @@
 use nextreader_engine::{
     api,
     data::health::scan,
+    domain::health::ChapterHealthReason as Reason,
     domain::linked::{LinkedChapter, LinkedDetails},
 };
 use rusqlite::{Connection, params};
@@ -73,8 +74,7 @@ fn scans_only_offline_text_and_reports_compact_repairable_findings() {
         serde_json::to_value(&page).expect("wire"),
         serde_json::json!({
             "totalChapters":3,"missingOffline":1,"scannedChapters":2,"nextIndex":null,
-            "issues":[{"index":1,"kind":"errorPage","title":"Chapter 2",
-                "detail":"Looks like an HTTP or verification error page","canRepair":true}]
+            "issues":[{"index":1,"reason":"errorPage","title":"Chapter 2","canRepair":true}]
         })
     );
     assert!(api::read_chapter(db.clone(), id, 2).is_err());
@@ -128,7 +128,14 @@ fn real_local_import_reports_known_error_and_html_markers_without_offering_repai
     for (index, issue) in page.issues.iter().enumerate() {
         assert_eq!(issue.index, index as u32);
         assert_eq!(issue.title, format!("Chapter {index}"));
-        assert_eq!(issue.kind, if index < 10 { "errorPage" } else { "garbled" });
+        assert_eq!(
+            issue.reason,
+            if index < 10 {
+                Reason::ErrorPage
+            } else {
+                Reason::Html
+            }
+        );
         assert!(!issue.can_repair);
         assert_eq!(
             api::read_chapter(db.clone(), book.id, issue.index)
@@ -173,28 +180,23 @@ fn issue_priority_and_unreadable_chapters_match_the_reader() {
     let issues = page
         .issues
         .iter()
-        .map(|item| (item.index, item.kind.as_str(), item.can_repair))
+        .map(|item| (item.index, item.reason, item.can_repair))
         .collect::<Vec<_>>();
     assert_eq!(
         issues,
         [
-            (0, "empty", true),
-            (1, "errorPage", true),
-            (2, "garbled", false),
-            (3, "garbled", true),
-            (4, "tooShort", true),
-            (5, "garbled", true),
-            (6, "empty", false)
+            (0, Reason::Empty, true),
+            (1, Reason::ErrorPage, true),
+            (2, Reason::Html, false),
+            (3, Reason::Replacements, true),
+            (4, Reason::TooShort, true),
+            (5, Reason::Html, true),
+            (6, Reason::Unreadable, false)
         ]
     );
-    assert_eq!(page.issues[0].detail, "Chapter has no readable text");
-    assert_eq!(page.issues[2].detail, "Contains unparsed HTML markup");
-    assert_eq!(
-        page.issues[3].detail,
-        "Contains 6 corrupted replacement characters"
-    );
-    assert_eq!(page.issues[4].detail, "2 words (9 characters)");
-    assert_eq!(page.issues[6].detail, "Could not read offline chapter data");
+    assert_eq!(page.issues[3].replacement_count, Some(6));
+    assert_eq!(page.issues[4].word_count, Some(2));
+    assert_eq!(page.issues[4].character_count, Some(9));
 }
 
 #[test]
@@ -227,11 +229,14 @@ fn preserves_utf16_thresholds_for_short_errors_and_replacement_characters() {
             .collect::<Vec<_>>(),
         [0, 3, 4, 6, 8]
     );
-    assert_eq!(page.issues[0].detail, "1 words (58 characters)");
-    assert_eq!(page.issues[1].detail, "19 words (19 characters)");
-    assert_eq!(page.issues[2].kind, "errorPage");
-    assert_eq!(page.issues[3].kind, "garbled");
-    assert_eq!(page.issues[4].detail, "3 words (7 characters)");
+    for (index, words, units) in [(0, 1, 58), (1, 19, 19), (4, 3, 7)] {
+        let issue = &page.issues[index];
+        assert_eq!(issue.reason, Reason::TooShort);
+        assert_eq!(issue.word_count, Some(words));
+        assert_eq!(issue.character_count, Some(units));
+    }
+    assert_eq!(page.issues[2].reason, Reason::ErrorPage);
+    assert_eq!(page.issues[3].reason, Reason::Replacements);
 }
 
 #[test]

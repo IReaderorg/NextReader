@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
 import 'package:nextreader/features/tracking/domain/manage_tracking.dart';
@@ -19,6 +21,38 @@ void main() {
     supportedLocales: AppStrings.supportedLocales,
     home: child,
   );
+
+  testWidgets('clipboard failures use localized copy without device details', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        throw PlatformException(code: 'raw-device-error');
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      localized(
+        Scaffold(
+          body: Builder(
+            builder: (context) => IconButton(
+              onPressed: () => copyText(context, 'User text'),
+              icon: const Icon(Icons.copy),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.copy));
+    await tester.pumpAndSettle();
+    expect(find.text('No se pudo copiar el texto.'), findsOneWidget);
+    expect(find.textContaining('raw-device-error'), findsNothing);
+  });
 
   testWidgets(
     'the Reading Hub, account list and note editor read the same Spanish catalog',

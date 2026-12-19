@@ -176,8 +176,10 @@ class NativeLibrary
           ChapterHealthIssue(
             index: issue.index,
             title: issue.title,
-            kind: ChapterIssueKind.values.byName(issue.kind),
-            detail: issue.detail,
+            reason: ChapterIssueReason.values.byName(issue.reason.name),
+            wordCount: issue.wordCount ?? 0,
+            characterCount: issue.characterCount ?? 0,
+            replacementCount: issue.replacementCount ?? 0,
             canRepair: issue.canRepair,
           ),
         );

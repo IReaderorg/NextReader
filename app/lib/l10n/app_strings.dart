@@ -11,6 +11,9 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'common_strings.dart';
+part 'health_strings.dart';
+part 'saved_translation_strings.dart';
 part 'review_strings.dart';
 
 extension LocalizedReader on BuildContext {
@@ -128,8 +131,11 @@ final class AppStrings with _Messages {
     final selected = localeFor(requested.toLanguageTag());
     if (selected == null || selected == _english.locale) return _english;
     try {
+      // Localizations holds the decoded catalog. Avoid retaining a second
+      // copy and a bundle future tied to a previous app instance.
       final raw = await rootBundle.loadString(
         'assets/l10n/${selected.toLanguageTag()}.json',
+        cache: false,
       );
       final data = jsonDecode(raw);
       if (data is Map<String, dynamic>) return AppStrings._(selected, data);

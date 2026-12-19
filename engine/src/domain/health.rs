@@ -3,13 +3,29 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChapterHealthReason {
+    Empty,
+    Unreadable,
+    TooShort,
+    ErrorPage,
+    Replacements,
+    Html,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChapterHealthFinding {
     pub index: u32,
     pub title: String,
-    pub kind: String,
-    pub detail: String,
+    pub reason: ChapterHealthReason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub character_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replacement_count: Option<u32>,
     pub can_repair: bool,
 }
 
@@ -42,47 +58,48 @@ static HTML: LazyLock<Regex> = LazyLock::new(|| {
         .expect("static HTML leak pattern")
 });
 
+#[derive(Default)]
+struct Counts {
+    replacements: u32,
+    compact: u32,
+    words: u32,
+}
+
 /// The reader counts UTF-16 code units for both thresholds and displayed
 /// lengths. Compute all counts together without splitting or copying the text.
-fn inspect(text: &str) -> Option<(&'static str, String)> {
+fn inspect(text: &str, counts: &mut Counts) -> Option<ChapterHealthReason> {
     let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if text.is_empty() {
-        return Some(("empty", "Chapter has no readable text".into()));
+        return Some(ChapterHealthReason::Empty);
     }
-    let (mut length, mut replacements, mut compact, mut words) = (0usize, 0usize, 0usize, 0usize);
+    let mut length = 0u32;
     let mut in_word = false;
     for ch in text.chars() {
-        let units = ch.len_utf16();
+        let units = ch.len_utf16() as u32;
         length += units;
-        replacements += usize::from(ch == char::REPLACEMENT_CHARACTER);
+        counts.replacements += u32::from(ch == char::REPLACEMENT_CHARACTER);
         if (ch.is_whitespace() && ch != '\u{85}') || ch == '\u{feff}' {
             in_word = false;
         } else {
-            compact += units;
-            words += usize::from(!in_word);
+            counts.compact += units;
+            counts.words += u32::from(!in_word);
             in_word = true;
         }
     }
     if length < 2400 {
         let lower = text.to_lowercase();
         if ERROR_MARKERS.iter().any(|marker| lower.contains(marker)) {
-            return Some((
-                "errorPage",
-                "Looks like an HTTP or verification error page".into(),
-            ));
+            return Some(ChapterHealthReason::ErrorPage);
         }
     }
-    if replacements >= 5 && replacements * 50 >= length {
-        return Some((
-            "garbled",
-            format!("Contains {replacements} corrupted replacement characters"),
-        ));
+    if counts.replacements >= 5 && counts.replacements >= length.div_ceil(50) {
+        return Some(ChapterHealthReason::Replacements);
     }
     if HTML.is_match(text) {
-        return Some(("garbled", "Contains unparsed HTML markup".into()));
+        return Some(ChapterHealthReason::Html);
     }
-    if compact < 60 && words < 20 {
-        return Some(("tooShort", format!("{words} words ({compact} characters)")));
+    if counts.compact < 60 && counts.words < 20 {
+        return Some(ChapterHealthReason::TooShort);
     }
     None
 }
@@ -93,15 +110,20 @@ pub(crate) fn finding(
     text: Option<&str>,
     can_repair: bool,
 ) -> Option<ChapterHealthFinding> {
-    let (kind, detail) = match text {
-        Some(text) => inspect(text)?,
-        None => ("empty", "Could not read offline chapter data".into()),
+    let mut counts = Counts::default();
+    let reason = match text {
+        Some(text) => inspect(text, &mut counts)?,
+        None => ChapterHealthReason::Unreadable,
     };
+    let short = reason == ChapterHealthReason::TooShort;
     Some(ChapterHealthFinding {
         index,
         title: title.to_owned(),
-        kind: kind.into(),
-        detail,
+        reason,
+        word_count: short.then_some(counts.words),
+        character_count: short.then_some(counts.compact),
+        replacement_count: (reason == ChapterHealthReason::Replacements)
+            .then_some(counts.replacements),
         can_repair,
     })
 }

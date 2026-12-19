@@ -268,7 +268,7 @@ class _ReaderPageState extends State<ReaderPage> {
           await savedTranslations.delete(widget.book.id, chapterIndex: index);
         } catch (_) {
           if (mounted && request == generation && original == raw) {
-            notify(context, 'Could not remove saved translation.');
+            notify(context, context.l10n.savedTranslationRemoveFailed);
           }
           return;
         }
@@ -419,7 +419,7 @@ class _ReaderPageState extends State<ReaderPage> {
         cached = saved?.text;
       } catch (_) {
         if (mounted && revision == generation) {
-          notify(context, 'Could not load the saved translation.');
+          notify(context, context.l10n.savedTranslationLoadFailed);
         }
       }
       if (!mounted || revision != generation) return;
@@ -808,17 +808,17 @@ class _ReaderPageState extends State<ReaderPage> {
                   child: Text(context.l10n.translate),
                 ),
                 if (translated != null)
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'clear_translation',
-                    child: Text('Clear saved translation'),
+                    child: Text(context.l10n.savedTranslationClear),
                   ),
                 const PopupMenuItem(
                   value: 'rules',
                   child: Text('Text & translation'),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'review',
-                  child: Text('Chapter review'),
+                  child: Text(context.l10n.reviewChapter),
                 ),
                 const PopupMenuItem(
                   value: 'share',

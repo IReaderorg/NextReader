@@ -9,6 +9,7 @@ import 'package:nextreader/features/library/presentation/chapter_health_sheet.da
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/source_comparison.dart';
 import 'package:nextreader/features/sources/presentation/source_comparison_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import '../chapters/fixtures.dart';
 
@@ -20,8 +21,7 @@ const _health = ChapterHealthReport(
     ChapterHealthIssue(
       index: 1,
       title: 'Broken Chapter',
-      kind: ChapterIssueKind.errorPage,
-      detail: 'Could not load this page',
+      reason: ChapterIssueReason.errorPage,
       canRepair: true,
     ),
   ],
@@ -93,7 +93,11 @@ Widget _sheet(
   ValueChanged<int>? onOpen,
   Future<void> Function(List<int>)? onRepair,
   bool compact = false,
+  Locale? locale,
 }) => MaterialApp(
+  locale: locale,
+  supportedLocales: AppStrings.supportedLocales,
+  localizationsDelegates: locale == null ? null : AppStrings.delegates,
   theme: compact ? ThemeData.dark() : null,
   builder: !compact
       ? null
@@ -116,7 +120,157 @@ Widget _sheet(
   ),
 );
 
+String? Function() _captureClipboard(WidgetTester tester) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  String? copied;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      copied = (call.arguments as Map)['text'] as String;
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return () => copied;
+}
+
 void main() {
+  testWidgets('chapter health renders and copies a Spanish report', (
+    tester,
+  ) async {
+    final clipboard = _captureClipboard(tester);
+    final library = _HealthLibrary();
+    await tester.pumpWidget(
+      _sheet(library, locale: const Locale('es'), onRepair: (_) async {}),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Estado de los capítulos'), findsOneWidget);
+    expect(find.text('Sin descargar: 1'), findsOneWidget);
+    expect(find.text('Volver a descargar 1'), findsOneWidget);
+    expect(find.textContaining('Página de error'), findsOneWidget);
+    await tester.tap(find.byTooltip('Copiar informe'));
+    await tester.pumpAndSettle();
+    final copied = clipboard();
+    expect(copied, contains('Informe del estado de los capítulos — Harbor'));
+    expect(copied, contains('Broken Chapter: Página de error'));
+    expect(copied, contains('Sin descargar: 1'));
+    expect(copied, isNot(contains('Error page')));
+    expect(find.text('Copiado'), findsOneWidget);
+    expect(library.scans, [41]);
+  });
+
+  testWidgets(
+    'changing locale translates existing findings without a new scan',
+    (tester) async {
+      final clipboard = _captureClipboard(tester);
+      final library = _HealthLibrary()
+        ..pending = (Completer<ChapterHealthReport>()
+          ..complete(
+            ChapterHealthReport(
+              totalChapters: ChapterIssueReason.values.length,
+              scannedChapters: ChapterIssueReason.values.length,
+              missingOffline: 0,
+              issues: [
+                for (final reason in ChapterIssueReason.values)
+                  ChapterHealthIssue(
+                    index: reason.index,
+                    title: r'Chapter {0} $1',
+                    reason: reason,
+                    canRepair: false,
+                    wordCount: 1,
+                    characterCount: 4,
+                    replacementCount: 1234,
+                  ),
+              ],
+            ),
+          ));
+      await tester.pumpWidget(_sheet(library, locale: const Locale('en')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Copy report'));
+      await tester.pumpAndSettle();
+      expect(clipboard(), contains('1 word (4 characters)'));
+      expect(clipboard(), contains('1,234 corrupted replacement characters'));
+      await tester.pumpWidget(_sheet(library, locale: const Locale('fa')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('کپی گزارش'));
+      await tester.pumpAndSettle();
+      expect(library.scans, [41]);
+      final report = clipboard();
+      expect(report, contains(r'Chapter {0} $1'));
+      expect(report, contains('۱ واژه (۴ نویسه)'));
+      expect(report, contains('۱٬۲۳۴ نویسه'));
+      expect(report, contains('فصل متن خواندنی ندارد'));
+      expect(report, contains('خواندن داده‌های آفلاین فصل ممکن نشد'));
+      expect(report, contains('صفحهٔ خطا'));
+      expect(report, contains('برچسب‌های پردازش‌نشدهٔ HTML'));
+      expect(report, isNot(contains('Garbled text')));
+    },
+  );
+
+  testWidgets('narrow RTL chapter health handles an empty offline library', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final library = _HealthLibrary()
+      ..pending = (Completer<ChapterHealthReport>()
+        ..complete(
+          const ChapterHealthReport(
+            totalChapters: 20,
+            scannedChapters: 0,
+            missingOffline: 20,
+            issues: [],
+          ),
+        ));
+    await tester.pumpWidget(
+      _sheet(library, compact: true, locale: const Locale('ar')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('لم تُنزّل أي فصول بعد'), findsOneWidget);
+    final strings = tester.element(find.byType(ChapterHealthSheet)).l10n;
+    expect(
+      find.text('غير منزّلة: ${strings.formatNumber(20)}'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Spanish repair failure stays actionable at large text sizes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var attempts = 0;
+    await tester.pumpWidget(
+      _sheet(
+        _HealthLibrary(),
+        locale: const Locale('es'),
+        compact: true,
+        onRepair: (_) async {
+          attempts++;
+          if (attempts == 1) throw StateError('Private queue error');
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Volver a descargar 1'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('No se pudieron poner los capítulos en cola'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Private queue'), findsNothing);
+    // The floating error message can cover the footer at a large text scale.
+    await tester.pump(tester.widget<SnackBar>(find.byType(SnackBar)).duration);
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.text('Volver a descargar 1'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Check chapter health requests one scan without reading bodies', (
     tester,
   ) async {
@@ -180,14 +334,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('report summary keeps repair indices and offline counts', () {
+  test('report keeps repair indices and offline counts', () {
     expect(_health.healthyChapters, 1);
     expect(_health.repairableIndices, [1]);
-    expect(
-      _health.formatSummary('Harbor'),
-      contains('Broken Chapter: Error page'),
-    );
-    expect(_health.formatSummary('Harbor'), contains('Not downloaded: 1'));
+    expect(_health.missingOffline, 1);
+    expect(_health.issues.single.kind, ChapterIssueKind.errorPage);
   });
 
   testWidgets('ChapterHealthSheet displays issues and triggers repair', (

@@ -3699,14 +3699,18 @@ impl SseDecode for crate::domain::health::ChapterHealthFinding {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_index = <u32>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
-        let mut var_kind = <String>::sse_decode(deserializer);
-        let mut var_detail = <String>::sse_decode(deserializer);
+        let mut var_reason = <crate::domain::health::ChapterHealthReason>::sse_decode(deserializer);
+        let mut var_wordCount = <Option<u32>>::sse_decode(deserializer);
+        let mut var_characterCount = <Option<u32>>::sse_decode(deserializer);
+        let mut var_replacementCount = <Option<u32>>::sse_decode(deserializer);
         let mut var_canRepair = <bool>::sse_decode(deserializer);
         return crate::domain::health::ChapterHealthFinding {
             index: var_index,
             title: var_title,
-            kind: var_kind,
-            detail: var_detail,
+            reason: var_reason,
+            word_count: var_wordCount,
+            character_count: var_characterCount,
+            replacement_count: var_replacementCount,
             can_repair: var_canRepair,
         };
     }
@@ -3727,6 +3731,22 @@ impl SseDecode for crate::domain::health::ChapterHealthPage {
             scanned_chapters: var_scannedChapters,
             next_index: var_nextIndex,
             issues: var_issues,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::health::ChapterHealthReason {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::health::ChapterHealthReason::Empty,
+            1 => crate::domain::health::ChapterHealthReason::Unreadable,
+            2 => crate::domain::health::ChapterHealthReason::TooShort,
+            3 => crate::domain::health::ChapterHealthReason::ErrorPage,
+            4 => crate::domain::health::ChapterHealthReason::Replacements,
+            5 => crate::domain::health::ChapterHealthReason::Html,
+            _ => unreachable!("Invalid variant for ChapterHealthReason: {}", inner),
         };
     }
 }
@@ -3758,6 +3778,13 @@ impl SseDecode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_f64::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for i32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_i32::<NativeEndian>().unwrap()
     }
 }
 
@@ -4910,13 +4937,6 @@ impl SseDecode for crate::data::wasm_sources::WasmSourceInspect {
     }
 }
 
-impl SseDecode for i32 {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        deserializer.cursor.read_i32::<NativeEndian>().unwrap()
-    }
-}
-
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -5156,8 +5176,10 @@ impl flutter_rust_bridge::IntoDart for crate::domain::health::ChapterHealthFindi
         [
             self.index.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
-            self.kind.into_into_dart().into_dart(),
-            self.detail.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+            self.word_count.into_into_dart().into_dart(),
+            self.character_count.into_into_dart().into_dart(),
+            self.replacement_count.into_into_dart().into_dart(),
             self.can_repair.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -5195,6 +5217,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::health::ChapterHealthPage>
     for crate::domain::health::ChapterHealthPage
 {
     fn into_into_dart(self) -> crate::domain::health::ChapterHealthPage {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::health::ChapterHealthReason {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Empty => 0.into_dart(),
+            Self::Unreadable => 1.into_dart(),
+            Self::TooShort => 2.into_dart(),
+            Self::ErrorPage => 3.into_dart(),
+            Self::Replacements => 4.into_dart(),
+            Self::Html => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::health::ChapterHealthReason
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::health::ChapterHealthReason>
+    for crate::domain::health::ChapterHealthReason
+{
+    fn into_into_dart(self) -> crate::domain::health::ChapterHealthReason {
         self
     }
 }
@@ -6100,8 +6147,10 @@ impl SseEncode for crate::domain::health::ChapterHealthFinding {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.index, serializer);
         <String>::sse_encode(self.title, serializer);
-        <String>::sse_encode(self.kind, serializer);
-        <String>::sse_encode(self.detail, serializer);
+        <crate::domain::health::ChapterHealthReason>::sse_encode(self.reason, serializer);
+        <Option<u32>>::sse_encode(self.word_count, serializer);
+        <Option<u32>>::sse_encode(self.character_count, serializer);
+        <Option<u32>>::sse_encode(self.replacement_count, serializer);
         <bool>::sse_encode(self.can_repair, serializer);
     }
 }
@@ -6114,6 +6163,26 @@ impl SseEncode for crate::domain::health::ChapterHealthPage {
         <u32>::sse_encode(self.scanned_chapters, serializer);
         <Option<u32>>::sse_encode(self.next_index, serializer);
         <Vec<crate::domain::health::ChapterHealthFinding>>::sse_encode(self.issues, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::health::ChapterHealthReason {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::health::ChapterHealthReason::Empty => 0,
+                crate::domain::health::ChapterHealthReason::Unreadable => 1,
+                crate::domain::health::ChapterHealthReason::TooShort => 2,
+                crate::domain::health::ChapterHealthReason::ErrorPage => 3,
+                crate::domain::health::ChapterHealthReason::Replacements => 4,
+                crate::domain::health::ChapterHealthReason::Html => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -6138,6 +6207,13 @@ impl SseEncode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_f64::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for i32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
     }
 }
 
@@ -6926,13 +7002,6 @@ impl SseEncode for crate::data::wasm_sources::WasmSourceInspect {
         <bool>::sse_encode(self.supports_latest, serializer);
         <String>::sse_encode(self.description, serializer);
         <String>::sse_encode(self.sha256, serializer);
-    }
-}
-
-impl SseEncode for i32 {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
     }
 }
 

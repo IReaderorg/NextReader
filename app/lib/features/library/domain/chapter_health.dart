@@ -1,31 +1,41 @@
-enum ChapterIssueKind {
-  empty,
-  tooShort,
-  errorPage,
-  garbled;
+enum ChapterIssueKind { empty, tooShort, errorPage, garbled }
 
-  String get label => switch (this) {
-    ChapterIssueKind.empty => 'Empty',
-    ChapterIssueKind.tooShort => 'Too short',
-    ChapterIssueKind.errorPage => 'Error page',
-    ChapterIssueKind.garbled => 'Garbled text',
-  };
+enum ChapterIssueReason {
+  empty,
+  unreadable,
+  errorPage,
+  html,
+  replacements,
+  tooShort,
 }
 
 final class ChapterHealthIssue {
   const ChapterHealthIssue({
     required this.index,
     required this.title,
-    required this.kind,
-    required this.detail,
+    required this.reason,
     required this.canRepair,
+    this.wordCount = 0,
+    this.characterCount = 0,
+    this.replacementCount = 0,
   });
 
   final int index;
   final String title;
-  final ChapterIssueKind kind;
-  final String detail;
+  final ChapterIssueReason reason;
   final bool canRepair;
+  final int wordCount;
+  final int characterCount;
+  final int replacementCount;
+
+  ChapterIssueKind get kind => switch (reason) {
+    ChapterIssueReason.empty ||
+    ChapterIssueReason.unreadable => ChapterIssueKind.empty,
+    ChapterIssueReason.errorPage => ChapterIssueKind.errorPage,
+    ChapterIssueReason.html ||
+    ChapterIssueReason.replacements => ChapterIssueKind.garbled,
+    ChapterIssueReason.tooShort => ChapterIssueKind.tooShort,
+  };
 }
 
 final class ChapterHealthReport {
@@ -50,20 +60,4 @@ final class ChapterHealthReport {
     for (final issue in issues)
       if (issue.canRepair) issue.index,
   ];
-
-  String formatSummary(String bookTitle) {
-    final buffer = StringBuffer()
-      ..writeln('Chapter Health Report — $bookTitle')
-      ..writeln(
-        'Total: $totalChapters | Scanned: $scannedChapters | '
-        'Healthy: $healthyChapters | Issues: ${issues.length} | '
-        'Not downloaded: $missingOffline',
-      );
-    for (final issue in issues) {
-      buffer.writeln(
-        '- #${issue.index + 1} ${issue.title}: ${issue.kind.label} (${issue.detail})',
-      );
-    }
-    return buffer.toString().trimRight();
-  }
 }
