@@ -31,7 +31,8 @@ python -B tool/dev.py verify --level release --dry-run
 | `verify` or `--level fast` | Defaults to changed files. Formats, analyzes and tests the affected side. Rust uses library tests and named integration targets. Flutter uses feature tests and representative callers. |
 | `--feature downloads` or `--level feature` | Expands affected features across both clients and engine, including relevant HTTP model, server and Dart contracts. Repeat `--feature` to combine scopes. |
 | `--full` or `--level milestone` | Checks the complete Rust workspace, Flutter suites, architecture, tooling, localization, Windows native integration, web build and authenticated loopback server. |
-| `--level release` | Adds Android and Windows packages, Android unit and package checks, and a release web build. The full workspace includes historical migration tests. Release remains blocked until the performance regression runner and baseline are registered. |
+| `--feature cli` | Builds the existing WASM fixture and verifies both command-line programs, the source SDK and the host without launching Flutter. |
+| `--level release` | Adds Android and Windows packages, Android unit and package checks, a release web build and a [release benchmark comparison](benchmarking.md). Place a compatible `nextreader-benchmark.json` in the checkout root before running. Missing or incompatible baselines fail the check. |
 
 `test` runs the selected suites without the extra format and analysis passes. Its default is Flutter. The PowerShell command retains its existing `test -TestPath` behavior when no verification scopes are provided. Explicit suites combine with changed files and features. `--rust` and `--flutter` request the entire respective suite. `--web` includes the server tests, contract checks and web build. `--integration` combines web and native checks. Milestone and release keep every required suite and reject narrowing flags.
 

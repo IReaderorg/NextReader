@@ -18,6 +18,7 @@ See the [performance report](performance-baselines.md) for the comparable 15-sam
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| 2cab29a | Independent CLI, ownership, fixtures, scenarios and performance | Windows verification above. The release executable ran outside the checkout. The WebView2 app, Chrome and all three CLI modes agreed on the isolated library. Two 15-sample release runs passed the comparison thresholds. |
 | f43467e | Coordinated workspaces | Creation, status, overlap, isolated verification and confirmation-aware cleanup exercised locally. 70 Python tests passed and one skipped in this batch. |
 | 132c640 | Web build reuse | Checked input manifest, invalidation, rebuild and repeat launch. A 44.3 s rebuild became an 85–90 ms cache check. The Windows-backed server and Spanish library filtering passed in Chrome. |
 | 85f6f0b | Smart verification and comparison | Planner and wrapper tests including file moves, fallback and argument redaction. Downloads and full results above. All 142 affected Flutter tests passed with bounded parallelism. |

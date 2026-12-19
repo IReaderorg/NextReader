@@ -108,6 +108,8 @@ def _rust(steps, selection, verify):
         packages.add("nextreader_server")
     if "source_host" in gates or "cli" in gates:
         packages.update(("nextreader_source_host", "nextreader_source_sdk", "nextreader_source_cli"))
+    if "cli" in gates:
+        packages.add("nextreader_cli")
     if selection.rust:
         packages.add("nextreader_engine")
     if not workspace and not packages:
@@ -137,7 +139,8 @@ def _rust(steps, selection, verify):
                 "cargo", "test", "-p", "nextreader_engine", *locked, "--lib", *integration,
             ), "engine", ("rust.fixture",)))
         for name, package in (("server", "nextreader_server"), ("sources", "nextreader_source_host"),
-                              ("sdk", "nextreader_source_sdk"), ("source-cli", "nextreader_source_cli")):
+                              ("sdk", "nextreader_source_sdk"), ("source-cli", "nextreader_source_cli"),
+                              ("cli", "nextreader_cli")):
             if package in packages:
                 steps.append(Step(name + ".test", ("cargo", "test", "-p", package, *locked),
                                   "engine", ("rust.fixture",)))
@@ -214,8 +217,8 @@ def _platforms(steps, selection, windows, device):
                 "flutter", "build", "windows", "--no-pub", "--release",
             ), "app", ("flutter.pub",)))
     if "performance" in gates:
-        steps.append(Step("performance.regression", (), unavailable=(
-            "The compatible performance baseline and regression runner are not registered yet."
+        steps.append(Step("performance.regression", (
+            "python", "-B", "tool/dev.py", "benchmark", "baseline", "compare", "--json",
         )))
 
 

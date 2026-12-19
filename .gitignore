@@ -2,6 +2,7 @@
 /engine/*/target/
 /engine/source_examples/*/target/
 /.local/
+/nextreader-benchmark.json
 *.log
 .idea/
 *.iml

@@ -24,6 +24,9 @@ def configure_sdk():
 
 def main(args):
     configure_sdk()
+    if args and args[0] in ("benchmark", "cli"):
+        from terminal import launch
+        return launch(args)
     if args and args[0] == "workspace":
         from workspaces import main as workspace
         return workspace(args[1:])

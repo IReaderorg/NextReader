@@ -1,0 +1,97 @@
+name: NextReader CLI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "nextreader-cli-${{ github.ref }}"
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: "1.98.1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  package:
+    name: "CLI on ${{ matrix.os }}"
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: "nextreader-cli-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/**/Cargo.lock', 'engine/rust-toolchain.toml') }}"
+      - name: Install host tools and WebAssembly target
+        run: rustup toolchain install 1.98.1 --profile minimal --component clippy --target wasm32-unknown-unknown --no-self-update
+      - name: Compile the existing source fixture
+        working-directory: engine
+        run: cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --locked --release --jobs 3
+      - name: Check standalone headless dependencies
+        working-directory: engine
+        run: cargo clippy --locked -p nextreader_cli --all-targets --jobs 3 -- -D warnings
+      - name: Test process, loopback and source behavior without Flutter
+        working-directory: engine
+        run: cargo test --locked -p nextreader_cli --jobs 3
+      - name: Verify real process interruption and retry
+        run: "python -B tool/test_cli_cancel.py engine/target/debug/nextreader${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - name: Verify the release archive and executable
+        run: python -B tool/cli_package.py --output cli-dist
+      - name: Store checked CLI packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: "nextreader-cli-${{ runner.os }}-${{ runner.arch }}"
+          path: |
+            cli-dist/*.zip
+            cli-dist/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  performance:
+    name: Compare release performance on the same runner
+    if: "github.event_name == 'pull_request'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: .local/benchmark-base
+          ref: "${{ github.event.pull_request.base.sha }}"
+          persist-credentials: false
+      - name: Install pinned host compiler
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
+      - name: Report missing historical CLI
+        if: "hashFiles('.local/benchmark-base/engine/cli/Cargo.toml') == ''"
+        run: echo "::notice::Base revision predates the CLI. A compatible comparison is unavailable."
+      - name: Measure base and compare candidate
+        if: "hashFiles('.local/benchmark-base/engine/cli/Cargo.toml') != ''"
+        run: |
+          cargo build --manifest-path .local/benchmark-base/engine/Cargo.toml --locked --release -p nextreader_cli --jobs 3
+          cargo build --manifest-path engine/Cargo.toml --locked --release -p nextreader_cli --jobs 3
+          .local/benchmark-base/engine/target/release/nextreader benchmark baseline save --books 1000 --iterations 15 --file before.json --json --quiet > baseline-result.json
+          engine/target/release/nextreader benchmark baseline compare --file before.json --threshold-percent 25 --min-delta-us 2000 --json --quiet > comparison.json
+      - name: Preserve the measurement reports on regression
+        if: "always() && hashFiles('before.json') != ''"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: engine-performance
+          path: |
+            before.json
+            comparison.json
+          retention-days: 14

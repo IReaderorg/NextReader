@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace')]
+    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace','cli','benchmark')]
     [string] $Task = 'preview',
     [string] $Device,
     [string] $TestPath = 'test',
@@ -33,6 +33,7 @@ param(
     [switch] $Server,
     [switch] $Browser,
     [switch] $IsolatedBuild,
+    [string[]] $CliArgs,
     [switch] $Yes
 )
 $ErrorActionPreference = 'Stop'
@@ -59,9 +60,24 @@ function Invoke-ReaderTool {
     if ($LASTEXITCODE -ne 0) { throw "$Executable $Arguments exited with $LASTEXITCODE" }
 }
 
+$caller = Get-Location
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
+    if ($Task -in @('cli','benchmark')) {
+        Set-Location -LiteralPath $caller.Path
+        $supported = @('Task','CliArgs','Json','DryRun','Verbose','Debug','ErrorAction')
+        if ($PSBoundParameters.Keys | Where-Object { $_ -notin $supported }) {
+            throw 'Pass terminal options as separate strings with -CliArgs.'
+        }
+        $options = @('-B', (Join-Path $PSScriptRoot 'dev.py'), $Task.ToLowerInvariant())
+        if ($CliArgs) { $options += $CliArgs }
+        if ($Json) { $options += '--json' }
+        if ($DryRun) { $options += '--dry-run' }
+        & python @options
+        exit $LASTEXITCODE
+    }
+    if ($CliArgs) { throw 'Use -CliArgs only with cli or benchmark.' }
     $workspaceFlags = @('Create','Verify','Cleanup','Name','Scope','ReserveDevice','Server','Browser','IsolatedBuild','Yes')
     if ($Task -eq 'workspace') {
         $action = @('Create','Status','Verify','Cleanup') | Where-Object { $PSBoundParameters[$_] }

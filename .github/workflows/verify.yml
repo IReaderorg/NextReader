@@ -30,11 +30,13 @@ jobs:
       - name: Check dependency direction and interface translations
         if: "matrix.target == 'desktop'"
         env:
-          ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+          ARCHITECTURE_BASE: "${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}"
         run: |
           python -B tool/architecture_test.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tool/architecture.py --base "$env:ARCHITECTURE_BASE"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tool -p 'test_*.py'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B -m unittest discover -s tool/l10n -p test_import.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -47,28 +49,26 @@ jobs:
           # Keep Kotlin plugin sources and Gradle outputs on the checkout drive.
           cache-path: '${{ runner.temp }}/flutter-sdk'
           pub-cache-path: '${{ runner.temp }}/pub-cache'
+      - name: Build controlled WASM before tests
+        if: "matrix.target == 'desktop'"
+        working-directory: engine
+        run: cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --locked --release --jobs 3
       - name: Verify engine, boundaries, widget tests and formatting
         if: "matrix.target == 'desktop'"
         run: ./tool/dev.ps1 check
       - name: Test native library on Windows
         if: "matrix.target == 'desktop'"
         run: ./tool/dev.ps1 native
-      - name: Verify Rust WASM source SDK, host and CLI
+      - name: Check mutual TLS and DNS-dependent source verification
         if: "matrix.target == 'desktop'"
         run: |
           Set-Location engine
-          cargo build --manifest-path source_examples/fixture_novel/Cargo.toml --target wasm32-unknown-unknown --release --jobs 3
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --workspace --locked --jobs 3
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --locked -p nextreader_server --jobs 3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B ../tool/test_lan.py target/debug/nextreader-server.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # The public DNS preflight stays separate from offline tests.
           cargo test --locked -p nextreader_server --test server download_worker_opens_verification -- --ignored
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo clippy --workspace --locked --all-targets --jobs 3 -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build web preview
         if: "matrix.target == 'desktop'"

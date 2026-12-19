@@ -107,6 +107,13 @@ class Selection(unittest.TestCase):
         plan = self.plan(*paths, **kwargs)
         return {step.key: step.argv for step in plan.steps}
 
+    def test_headless_cli_path_runs_both_command_contracts(self):
+        steps = self.commands("engine/cli/src/context.rs")
+        self.assertIn("nextreader_cli", steps["cli.test"])
+        self.assertIn("nextreader_source_cli", steps["source-cli.test"])
+        self.assertIn("nextreader_cli", steps["rust.clippy"])
+        self.assertNotIn("flutter.pub", steps)
+
     def test_worker_selects_persistence_and_retry_with_fixture_first(self):
         steps = self.commands("engine/src/data/downloads/worker.rs")
         self.assertIn("downloads", steps["rust.test"])
