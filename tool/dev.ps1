@@ -1,8 +1,9 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace','queue','cli','benchmark')]
+    [ValidateSet('preview','playground','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace','queue','cli','benchmark')]
     [string] $Task = 'preview',
     [string] $Device,
+    [string] $Story,
     [string] $TestPath = 'test',
     [string] $Bind = '127.0.0.1:8787',
     [string] $DataDir,
@@ -72,6 +73,20 @@ $caller = Get-Location
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
+    if ($Task -eq 'playground') {
+        $supported = @('Task','Story','Device','DryRun','Json','Verbose','Debug','ErrorAction')
+        if ($PSBoundParameters.Keys | Where-Object { $_ -notin $supported }) {
+            throw 'Use -Story, -Device and optionally -DryRun with playground.'
+        }
+        $options = @('-B',(Join-Path $PSScriptRoot 'dev.py'),'playground')
+        if ($PSBoundParameters.ContainsKey('Story')) { $options += "--story=$Story" }
+        if ($PSBoundParameters.ContainsKey('Device')) { $options += "--device=$Device" }
+        if ($DryRun) { $options += '--dry-run' }
+        if ($Json) { $options += '--json' }
+        & python @options
+        exit $LASTEXITCODE
+    }
+    if ($PSBoundParameters.ContainsKey('Story')) { throw 'Use -Story with playground.' }
     if ($Task -in @('cli','benchmark')) {
         Set-Location -LiteralPath $caller.Path
         $supported = @('Task','CliArgs','Json','DryRun','Verbose','Debug','ErrorAction')
@@ -198,7 +213,7 @@ try {
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
             if (Test-Path (Join-Path $webRoot 'index.html')) {
-                $serverArgs += @('--web-root',$webRoot)
+                $serverArgs += @('--web-root',$webRoot,'--web-gzip-dir',(Join-Path $root '.local/build/web-gzip'))
             }
             Push-Location $root
             $previousKey = $env:NEXTREADER_SERVED_WORKSPACE
@@ -227,7 +242,7 @@ try {
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
             if (Test-Path (Join-Path $webRoot 'index.html')) {
-                $serverArgs += @('--web-root',$webRoot)
+                $serverArgs += @('--web-root',$webRoot,'--web-gzip-dir',(Join-Path $root '.local/build/web-gzip'))
             }
             Push-Location $root
             try { Invoke-ReaderTool cargo $serverArgs } finally { Pop-Location }

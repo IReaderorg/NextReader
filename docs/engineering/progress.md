@@ -4,6 +4,10 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
+The [component playground](playground.md) uses 29 entries with one independent launcher. All 61 playground tests passed, including 16 reviewed Windows images. Initial review caught an untranslated online status, a clipped rail hit area and a frozen loading indicator. The real Spanish rail also truncated Updates. Each has a regression test. Chrome exercised Persian E-Ink reading, large text, catalog search, a Spanish paused download fixture, then source pinning and book navigation against the isolated Windows-backed server. The WebView2 server returned the same four books and 73 available chapters.
+
+See the [server comparison](performance-baselines.md#server-readiness) and [transfer checks](web-transfer.md). The idle connection loop now waits for socket readiness. The static server negotiated gzip on approved public files and validated the original representation. Three listener tests passed in 40 consecutive isolated runs. The separate mutual TLS and compiled WASM verification tests also passed.
+
 The application build passed the browser, device and service identity checks on Windows. The reserved server accepted the matching workspace and refused mismatched identity and port checks. Its readiness probe rejected the stopped server. The real browser check distinguished the open and closed browser. The service check distinguished two fixture presets. The reserved workspace was released after the probes. The physical Samsung remains the Android target. The test runner can now report elapsed times to stderr with `-Json -ShowProgress`. Seven focused tests failed before that change and passed after it.
 
 On the Windows-backed release web build, Spanish storage showed four books and 73 available chapters. Previewing removal of one read download and then cancelling preserved all 73 after restart in WebView2. The CLI on that server counted the same four books. Chrome also showed the translated help, About and platform preferences with their current limitations. The [v2 performance comparison](performance-baselines.md) covers 17 CLI cases with 15 warm samples each. The two small HTTP calls suggest a server scheduling delay worth measuring separately.
@@ -26,6 +30,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Owner | In progress or ready | Handoff and next verification |
 | --- | --- | --- |
+| dfa0223 | Warm resources, private reproduction, fixture snapshots, HTTP benchmarks and localized application workflows | All 18 fresh checks passed in 306.451 s using two jobs. The tested inputs were unchanged. Physical Samsung took 112.425 s and Windows took 22.550 s. Per-step times totalled 469.549 s with overlap. Cache state and build cost changed from the earlier run, so the wall time difference does not isolate a scheduler effect. |
 | ecc2853 | Faster clean Git discovery | Five tooling checks passed. Synthetic planning and validation fell from 28 to 16 Git launches with complete independent before and after checks. |
 | 3764a2a | Pinned queue, receipts and metrics | All 18 milestone checks passed in 609.275 s with two jobs on Windows. The source and environment fingerprints stayed unchanged. The physical Samsung step took 321.887 s including the first ARM64 build in this Cargo target. |
 | cf05167 | Traces and storage snapshots | Full Rust and Flutter checks, interactive Spanish Chrome flow, Windows native, WebView2 server, 51 physical Android probe cases and recording overhead checked. |

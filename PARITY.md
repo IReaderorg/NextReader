@@ -4,6 +4,8 @@ Use the [workflow inventory and platform release gates](docs/engineering/product
 
 ## Rust engine migrations
 
+- Installed-source rows use one production tile across the app and [component playground](docs/engineering/playground.md). The tablet and desktop rail keeps equal targets and allows translated labels more width. Chrome on Windows exercised pin and unpin with an existing compiled fixture, the Spanish rail and the phone-width bottom bar. The 16 reviewed widget images cover layout. They do not establish device or provider behavior.
+
 - Rust derives [reading profiles and badges](docs/reading-insights.md) from saved activity. Both transports use the same snapshot. Older servers can omit the profile and still show activity and goals.
 - [Catalog covers](docs/cover-preview.md) use a single preview request per image. Rust enforces permissions, fetches approved images and keeps a bounded thumbnail cache. A setting or verification change made in the current app refreshes visible artwork. An open card in a different browser tab can retain the previous image until reload.
 - Storage cleanup, platform preferences, About, release notes, help and the quick-start tour now use typed labels and localized fallback strings. Stored quiet hours are displayed. Several notification, scheduling, playback and window preferences still lack OS consumers. Saving them does not establish background operation.

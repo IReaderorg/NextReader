@@ -44,6 +44,10 @@ class DevEntryPoints(unittest.TestCase):
 
     @unittest.skipUnless(SHELL, "requires PowerShell")
     def test_powershell_and_portable_plans_match(self):
+        self.assertEqual(self.ps("playground", "-Story", "reader"),
+                         self.portable("playground", "--story", "reader"))
+        self.assertEqual(self.ps("playground", "-Device", "secret-marker", expected=2),
+                         self.portable("playground", "--device", "secret-marker", expected=2))
         self.assertEqual(
             self.ps("verify", "-Reuse", "-Feature", "tooling"),
             self.portable("verify", "--reuse", "--feature", "tooling"),

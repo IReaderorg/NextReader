@@ -51,6 +51,8 @@ pub enum Rejection {
 pub struct Headers {
     pub length: Option<String>,
     pub expect: Option<String>,
+    pub accept_encoding: Option<String>,
+    pub no_transform: bool,
     host: Option<String>,
     origin: Option<String>,
     content_type: Option<String>,
@@ -85,6 +87,24 @@ impl Headers {
                 "referer" => &mut headers.referer,
                 "access-control-request-method" => &mut headers.request_method,
                 "access-control-request-headers" => &mut headers.request_headers,
+                "accept-encoding" => {
+                    let codings = headers.accept_encoding.get_or_insert_with(String::new);
+                    if !codings.is_empty() {
+                        codings.push(',');
+                    }
+                    codings.push_str(value);
+                    continue;
+                }
+                "authorization" | "proxy-authorization" | "cookie" | "range" | "if-range" => {
+                    headers.no_transform = true;
+                    continue;
+                }
+                "cache-control" => {
+                    headers.no_transform |= value
+                        .split(',')
+                        .any(|part| part.trim().eq_ignore_ascii_case("no-transform"));
+                    continue;
+                }
                 "transfer-encoding" => return Err("unsupported request framing".into()),
                 _ => continue,
             };

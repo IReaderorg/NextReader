@@ -30,6 +30,9 @@ def main(args):
         from warm import main as warm
         return warm(args[1:])
     configure_sdk()
+    if args and args[0] == "playground":
+        from playground import main as playground
+        return playground(args[1:])
     if args and args[0] in ("benchmark", "cli"):
         from terminal import launch
         return launch(args)

@@ -170,9 +170,11 @@ def _flutter(root, steps, selection, verify):
         })
         if "shelf" in selection.features or "backup" in selection.features:
             libraries.append("lib/features/library")
+        if "playground" in selection.features:
+            libraries.append("playground")
         targets = sorted(set(libraries + tests))
         if full or not libraries:
-            targets = ["lib", "hook", "test", "integration_test"]
+            targets = ["lib", "hook", "test", "integration_test", "playground"]
         steps.append(Step("flutter.format", (
             "dart", "format", "--output=none", "--set-exit-if-changed", *targets,
         ), "app", requires))

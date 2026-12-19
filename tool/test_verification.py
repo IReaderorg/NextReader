@@ -250,6 +250,15 @@ class Selection(unittest.TestCase):
             self.assertIn("--workspace", self.commands(path)["rust.test"])
         self.assertIn("tooling.verification", self.commands("tool/dev.ps1"))
 
+    def test_playground_and_the_shared_source_control_have_focused_coverage(self):
+        for path in ("app/playground/main.dart", "app/test/playground/visual_test.dart",
+                     "app/lib/features/sources/presentation/installed_source_tile.dart"):
+            steps = self.commands(path)
+            self.assertIn("playground", steps["flutter.format"])
+            self.assertIn("test/playground", steps["flutter.test"])
+            if "installed_source_tile" in path:
+                self.assertIn("test/sources", steps["flutter.test"])
+
     def test_queue_and_metrics_changes_require_the_tooling_suite(self):
         for path in ("tool/integration_candidate.py", "tool/integration_queue.py",
                      "tool/test_integration_queue.py", "tool/dev_metrics.py",

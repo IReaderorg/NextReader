@@ -1,4 +1,9 @@
 {
+  "online": {
+    "es": "En línea",
+    "fa": "آنلاین",
+    "ar": "عبر الإنترنت"
+  },
   "configurePreferences": {
     "es": "Configura las preferencias de la aplicación",
     "fa": "تنظیمات برنامه را تغییر دهید",

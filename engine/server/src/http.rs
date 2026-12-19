@@ -1,5 +1,7 @@
 //! Minimal HTTP/1.1 server: static web build + JSON RPC endpoint.
 
+mod web_gzip;
+
 use crate::{
     ServerState,
     origin::{Headers, Rejection},
@@ -31,7 +33,7 @@ struct Response {
     reason: &'static str,
     content_type: &'static str,
     body: Vec<u8>,
-    cache: bool,
+    variant: web_gzip::Variant,
 }
 
 impl Response {
@@ -41,7 +43,7 @@ impl Response {
             reason,
             content_type: "application/json; charset=utf-8",
             body: body.to_string().into_bytes(),
-            cache: false,
+            variant: web_gzip::Variant::Ordinary,
         }
     }
 
@@ -51,7 +53,7 @@ impl Response {
             reason,
             content_type: "text/plain; charset=utf-8",
             body: body.into().into_bytes(),
-            cache: false,
+            variant: web_gzip::Variant::Ordinary,
         }
     }
 
@@ -61,7 +63,7 @@ impl Response {
             reason,
             content_type,
             body,
-            cache: false,
+            variant: web_gzip::Variant::Ordinary,
         }
     }
 }
@@ -151,7 +153,7 @@ pub(super) fn exchange(
     let response = if request.method == "OPTIONS" {
         Response::bytes(204, "No Content", "text/plain; charset=utf-8", Vec::new())
     } else if request.method == "GET" || request.method == "HEAD" {
-        route_get(state, &request)
+        route_get(state, &request, &headers)
     } else if request.method == "POST" {
         route_post(state, &request)
     } else {
@@ -205,7 +207,8 @@ fn read_head(stream: &mut impl Read) -> Result<Option<(Request, Headers)>, Strin
     }
     let path = target.split(['?', '#']).next().unwrap_or("/").to_string();
 
-    let headers = Headers::parse(lines)?;
+    let mut headers = Headers::parse(lines)?;
+    headers.no_transform |= target != path;
     let body = buffer[header_end + 4..].to_vec();
     Ok(Some((Request { method, path, body }, headers)))
 }
@@ -241,7 +244,7 @@ fn find_header_end(buffer: &[u8]) -> Option<usize> {
     buffer.windows(4).position(|window| window == b"\r\n\r\n")
 }
 
-fn route_get(state: &ServerState, request: &Request) -> Response {
+fn route_get(state: &ServerState, request: &Request, headers: &Headers) -> Response {
     match request.path.as_str() {
         "/health" if state.lan_tls.is_some() => Response::json(
             200,
@@ -260,7 +263,7 @@ fn route_get(state: &ServerState, request: &Request) -> Response {
                 "webRoot": state.config.web_root.as_ref().map(|p| p.to_string_lossy().into_owned()),
             }),
         ),
-        _ => serve_static(state, &request.path),
+        _ => serve_static(state, &request.path, headers),
     }
 }
 
@@ -341,7 +344,7 @@ fn route_post(state: &ServerState, request: &Request) -> Response {
     result
 }
 
-fn serve_static(state: &ServerState, raw_path: &str) -> Response {
+fn serve_static(state: &ServerState, raw_path: &str, headers: &Headers) -> Response {
     let Some(root) = state.config.web_root.as_ref() else {
         return Response::text(
             503,
@@ -358,7 +361,8 @@ fn serve_static(state: &ServerState, raw_path: &str) -> Response {
         return Response::text(403, "Forbidden", "invalid path");
     };
     if safe.is_file() {
-        return file_response(&safe);
+        return web_gzip::serve(state, headers, raw_path, &safe)
+            .unwrap_or_else(|| file_response(&safe));
     }
     if !relative.contains('.')
         && let Some(index) = safe_join(root, "index.html")
@@ -390,12 +394,7 @@ fn safe_join(root: &Path, relative: &str) -> Option<PathBuf> {
 
 fn file_response(path: &Path) -> Response {
     match fs::read(path) {
-        Ok(bytes) => {
-            let content_type = content_type(path);
-            let mut response = Response::bytes(200, "OK", content_type, bytes);
-            response.cache = false;
-            response
-        }
+        Ok(bytes) => Response::bytes(200, "OK", content_type(path), bytes),
         Err(_) => Response::text(500, "Internal Server Error", "cannot read file"),
     }
 }
@@ -466,17 +465,13 @@ fn write_response(
     };
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
-         Connection: close\r\nVary: Origin\r\nX-Content-Type-Options: nosniff\r\n\
-         X-Frame-Options: SAMEORIGIN\r\n{cors}Cache-Control: {}\r\n\r\n",
+         Connection: close\r\n{}X-Content-Type-Options: nosniff\r\n\
+         X-Frame-Options: SAMEORIGIN\r\n{cors}Cache-Control: no-store\r\n\r\n",
         response.status,
         response.reason,
         response.content_type,
         response.body.len(),
-        if response.cache {
-            "max-age=60"
-        } else {
-            "no-store"
-        },
+        response.variant.fields(),
     )
     .into_bytes();
     stream.write_all(&head)?;

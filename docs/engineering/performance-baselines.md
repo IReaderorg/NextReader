@@ -32,6 +32,21 @@ The [v2 Windows baseline](baselines/windows-cli-v2.json) adds four loopback call
 
 HTTP uses a fresh loopback connection with instance validation, server dispatch and response decoding. The small page and chapter cases both take about 5.4 ms, close to the server's 5 ms idle accept interval. Compare a readiness-driven listener against this baseline before attributing the difference. Browser frames and physical-device performance require their own measurements.
 
+### Server readiness
+
+The server listener now waits for socket readiness. The internal `incoming` adapter uses [Mio's readiness API](https://docs.rs/mio/1.2.6/mio/struct.Poll.html) and its [shutdown wakeup](https://docs.rs/mio/1.2.6/mio/struct.Waker.html). Mio was already locked through Tokio. The server uses its network and OS polling features directly, without changing Android or Flutter dependencies. Workers retain the existing blocking stream protocol, instance verification, TLS checks and 32-worker cap.
+
+Two release comparisons on the same host used the v2 settings above and the same 17 cases. All medians passed the saved regression gate. The candidate includes optional static transfer support, unused by these RPCs. The executable grew by 68,096 bytes. The cases below kept identical request and response body sizes.
+
+| Loopback RPC | Baseline median (ms) | First median (ms) | Second median (ms) | Baseline p95 (ms) | First p95 (ms) | Second p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `httpShelf` | 26.043 | 21.041 | 22.028 | 27.438 | 25.654 | 26.098 |
+| `httpSearch` | 21.409 | 18.093 | 19.053 | 24.066 | 24.070 | 21.642 |
+| `httpShelfPage` | 5.384 | 2.150 | 2.103 | 7.657 | 7.711 | 7.050 |
+| `httpChapterText` | 5.467 | 3.292 | 2.906 | 6.174 | 6.802 | 4.024 |
+
+With 15 samples p95 is the slowest warm observation. Tail results vary. In particular, two first-run tails increased slightly even though the medians improved. Retain the full sample distribution and repeat on the target device before setting a UI budget.
+
 ## Initial CLI release, Windows
 
 Measured the same executable twice with other build work stopped. This establishes repeatability for the first CLI build. A change to the code needs its own measurements. Use the [machine-readable baseline](baselines/windows-cli-v1.json) only on compatible hardware with matching fixture and build settings. Prefer measuring the merge base on the same runner before measuring a candidate.

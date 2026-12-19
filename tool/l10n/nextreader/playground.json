@@ -1,0 +1,350 @@
+{
+  "playground.title": {
+    "en": "NextReader Playground",
+    "es": "Taller de NextReader",
+    "fa": "محیط آزمایش NextReader",
+    "ar": "مِختبر NextReader"
+  },
+  "playground.catalog": {
+    "en": "Component catalog",
+    "es": "Catálogo de componentes",
+    "fa": "فهرست اجزا",
+    "ar": "دليل المكونات"
+  },
+  "playground.options": {
+    "en": "Preview controls",
+    "es": "Controles de vista previa",
+    "fa": "تنظیمات پیش‌نمایش",
+    "ar": "إعدادات المعاينة"
+  },
+  "playground.foundations": {
+    "en": "Foundations",
+    "es": "Bases",
+    "fa": "پایه‌ها",
+    "ar": "الأساسيات"
+  },
+  "playground.primitives": {
+    "en": "Primitives",
+    "es": "Controles básicos",
+    "fa": "کنترل‌های پایه",
+    "ar": "العناصر الأساسية"
+  },
+  "playground.components": {
+    "en": "Components",
+    "es": "Componentes",
+    "fa": "اجزا",
+    "ar": "المكونات"
+  },
+  "playground.features": {
+    "en": "Features",
+    "es": "Funciones",
+    "fa": "امکانات",
+    "ar": "الميزات"
+  },
+  "playground.states": {
+    "en": "States",
+    "es": "Estados",
+    "fa": "وضعیت‌ها",
+    "ar": "الحالات"
+  },
+  "playground.colors": {
+    "en": "Colors",
+    "es": "Colores",
+    "fa": "رنگ‌ها",
+    "ar": "الألوان"
+  },
+  "playground.typography": {
+    "en": "Typography",
+    "es": "Tipografía",
+    "fa": "تایپوگرافی",
+    "ar": "الخطوط"
+  },
+  "playground.spacing": {
+    "en": "Spacing",
+    "es": "Espaciado",
+    "fa": "فاصله‌ها",
+    "ar": "التباعد"
+  },
+  "playground.shapes": {
+    "en": "Shapes",
+    "es": "Formas",
+    "fa": "شکل‌ها",
+    "ar": "الأشكال"
+  },
+  "playground.motion": {
+    "en": "Motion",
+    "es": "Movimiento",
+    "fa": "حرکت",
+    "ar": "الحركة"
+  },
+  "playground.elevation": {
+    "en": "Elevation",
+    "es": "Elevación",
+    "fa": "ارتفاع",
+    "ar": "الارتفاع"
+  },
+  "playground.buttons": {
+    "en": "Buttons",
+    "es": "Botones",
+    "fa": "دکمه‌ها",
+    "ar": "الأزرار"
+  },
+  "playground.fields": {
+    "en": "Text fields",
+    "es": "Campos de texto",
+    "fa": "کادرهای متن",
+    "ar": "حقول النص"
+  },
+  "playground.icons": {
+    "en": "Icons",
+    "es": "Iconos",
+    "fa": "نمادها",
+    "ar": "الأيقونات"
+  },
+  "playground.switches": {
+    "en": "Switches",
+    "es": "Interruptores",
+    "fa": "کلیدها",
+    "ar": "مفاتيح التبديل"
+  },
+  "playground.checkboxes": {
+    "en": "Checkboxes",
+    "es": "Casillas",
+    "fa": "کادرهای انتخاب",
+    "ar": "مربعات الاختيار"
+  },
+  "playground.sliders": {
+    "en": "Sliders",
+    "es": "Deslizadores",
+    "fa": "لغزنده‌ها",
+    "ar": "أشرطة التمرير"
+  },
+  "playground.bookCard": {
+    "en": "Book cards",
+    "es": "Tarjetas de libros",
+    "fa": "کارت کتاب",
+    "ar": "بطاقات الكتب"
+  },
+  "playground.chapterRow": {
+    "en": "Chapter rows",
+    "es": "Filas de capítulos",
+    "fa": "ردیف فصل",
+    "ar": "صفوف الفصول"
+  },
+  "playground.dialog": {
+    "en": "Dialogs",
+    "es": "Diálogos",
+    "fa": "گفتگوها",
+    "ar": "مربعات الحوار"
+  },
+  "playground.sheet": {
+    "en": "Bottom sheets",
+    "es": "Paneles inferiores",
+    "fa": "پنل‌های پایین",
+    "ar": "اللوحات السفلية"
+  },
+  "playground.navigation": {
+    "en": "Navigation",
+    "es": "Navegación",
+    "fa": "پیمایش",
+    "ar": "التنقل"
+  },
+  "playground.search": {
+    "en": "Search bars",
+    "es": "Barras de búsqueda",
+    "fa": "نوارهای جستجو",
+    "ar": "أشرطة البحث"
+  },
+  "playground.emptyPanel": {
+    "en": "Empty states",
+    "es": "Vistas vacías",
+    "fa": "حالت‌های خالی",
+    "ar": "الحالات الفارغة"
+  },
+  "playground.bookDetails": {
+    "en": "Book details",
+    "es": "Detalles del libro",
+    "fa": "جزئیات کتاب",
+    "ar": "تفاصيل الكتاب"
+  },
+  "playground.speech": {
+    "en": "Speech",
+    "es": "Lectura en voz alta",
+    "fa": "خواندن با صدا",
+    "ar": "القراءة بصوت عالٍ"
+  },
+  "playground.empty": {
+    "en": "Empty",
+    "es": "Vacío",
+    "fa": "خالی",
+    "ar": "فارغ"
+  },
+  "playground.offline": {
+    "en": "Offline",
+    "es": "Sin conexión",
+    "fa": "آفلاین",
+    "ar": "بلا اتصال"
+  },
+  "playground.partial": {
+    "en": "Partial",
+    "es": "Parcial",
+    "fa": "ناقص",
+    "ar": "جزئي"
+  },
+  "playground.success": {
+    "en": "Success",
+    "es": "Correcto",
+    "fa": "موفق",
+    "ar": "نجاح"
+  },
+  "playground.light": {
+    "en": "Light",
+    "es": "Claro",
+    "fa": "روشن",
+    "ar": "فاتح"
+  },
+  "playground.ink": {
+    "en": "E-Ink",
+    "es": "Tinta electrónica",
+    "fa": "جوهر الکترونیکی",
+    "ar": "الحبر الإلكتروني"
+  },
+  "playground.locale": {
+    "en": "Language",
+    "es": "Idioma",
+    "fa": "زبان",
+    "ar": "اللغة"
+  },
+  "playground.direction": {
+    "en": "Text direction",
+    "es": "Dirección del texto",
+    "fa": "جهت متن",
+    "ar": "اتجاه النص"
+  },
+  "playground.auto": {
+    "en": "Follow language",
+    "es": "Según el idioma",
+    "fa": "بر اساس زبان",
+    "ar": "حسب اللغة"
+  },
+  "playground.rtl": {
+    "en": "Right to left",
+    "es": "De derecha a izquierda",
+    "fa": "راست به چپ",
+    "ar": "من اليمين إلى اليسار"
+  },
+  "playground.ltr": {
+    "en": "Left to right",
+    "es": "De izquierda a derecha",
+    "fa": "چپ به راست",
+    "ar": "من اليسار إلى اليمين"
+  },
+  "playground.viewport": {
+    "en": "Screen size",
+    "es": "Tamaño de pantalla",
+    "fa": "اندازهٔ صفحه",
+    "ar": "حجم الشاشة"
+  },
+  "playground.phone": {
+    "en": "Phone",
+    "es": "Teléfono",
+    "fa": "تلفن",
+    "ar": "هاتف"
+  },
+  "playground.tablet": {
+    "en": "Tablet",
+    "es": "Tableta",
+    "fa": "تبلت",
+    "ar": "جهاز لوحي"
+  },
+  "playground.desktop": {
+    "en": "Desktop",
+    "es": "Escritorio",
+    "fa": "رایانه",
+    "ar": "حاسوب"
+  },
+  "playground.rotate": {
+    "en": "Rotate screen",
+    "es": "Girar pantalla",
+    "fa": "چرخاندن صفحه",
+    "ar": "تدوير الشاشة"
+  },
+  "playground.width": {
+    "en": "Width",
+    "es": "Ancho",
+    "fa": "عرض",
+    "ar": "العرض"
+  },
+  "playground.height": {
+    "en": "Height",
+    "es": "Alto",
+    "fa": "ارتفاع",
+    "ar": "الارتفاع"
+  },
+  "playground.scale": {
+    "en": "Text size",
+    "es": "Tamaño del texto",
+    "fa": "اندازهٔ متن",
+    "ar": "حجم النص"
+  },
+  "playground.longText": {
+    "en": "Long text",
+    "es": "Texto largo",
+    "fa": "متن بلند",
+    "ar": "نص طويل"
+  },
+  "playground.link": {
+    "en": "Story link",
+    "es": "Enlace a la vista",
+    "fa": "پیوند پیش‌نمایش",
+    "ar": "رابط المعاينة"
+  },
+  "playground.sampleTitle": {
+    "en": "The Glass Harbor",
+    "es": "El puerto de cristal",
+    "fa": "بندر شیشه‌ای",
+    "ar": "الميناء الزجاجي"
+  },
+  "playground.sampleAuthor": {
+    "en": "Nora Salim",
+    "es": "Nora Salim",
+    "fa": "نورا سلیم",
+    "ar": "نورا سليم"
+  },
+  "playground.sampleChapter": {
+    "en": "From the old lighthouse",
+    "es": "Desde el viejo faro",
+    "fa": "از فانوس دریایی قدیمی",
+    "ar": "من المنارة القديمة"
+  },
+  "playground.sampleProse": {
+    "en": "By sunrise the small boats were already past the bridge. A gull skimmed the water and circled back toward the lighthouse.",
+    "es": "Al amanecer, los pequeños barcos ya habían pasado el puente. Una gaviota rozó el agua y volvió a volar en círculos hacia el faro.",
+    "fa": "هنگام طلوع، قایق‌های کوچک از پل گذشته بودند. مرغی دریایی بر سطح آب پر کشید و به سوی فانوس دریایی بازگشت.",
+    "ar": "عند الشروق كانت القوارب الصغيرة قد تجاوزت الجسر. لامست نورسة سطح الماء وعادت تحوم حول المنارة."
+  },
+  "playground.longTitle": {
+    "en": "The Glass Harbor and the last boat across the moonlit bay",
+    "es": "El puerto de cristal y la última embarcación que cruzó la bahía a la luz de la luna",
+    "fa": "بندر شیشه‌ای و آخرین قایقی که زیر نور ماه از خلیج گذشت",
+    "ar": "الميناء الزجاجي وآخر قارب عبر الخليج تحت ضوء القمر"
+  },
+  "playground.sampleSource": {
+    "en": "Harbor collection",
+    "es": "Colección del puerto",
+    "fa": "مجموعهٔ بندر",
+    "ar": "مجموعة الميناء"
+  },
+  "playground.synthetic": {
+    "en": "Sample data only. Changes last until you leave this preview.",
+    "es": "Solo datos de ejemplo. Los cambios se descartan al salir de esta vista.",
+    "fa": "داده‌های نمونه. تغییرات با خروج از پیش‌نمایش از بین می‌روند.",
+    "ar": "بيانات تجريبية فقط. تُلغى التغييرات عند مغادرة المعاينة."
+  },
+  "playground.speechHint": {
+    "en": "Try the playback controls without audio.",
+    "es": "Prueba los controles de reproducción sin audio.",
+    "fa": "کنترل‌های پخش را بدون صدا امتحان کنید.",
+    "ar": "جرّب أدوات التشغيل من دون صوت."
+  }
+}

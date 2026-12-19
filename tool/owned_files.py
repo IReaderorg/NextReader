@@ -75,13 +75,19 @@ def lease(path: Path):
 
 
 def atomic_record(path: Path, record: dict):
+    atomic_bytes(path, json.dumps(record, sort_keys=True).encode("utf-8"))
+
+
+def atomic_bytes(path: Path, *chunks: bytes):
+    """Publish a complete file inside a guarded parent under the caller's lease."""
     plain(path)
     with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, delete=False,
+        mode="wb", dir=path.parent, delete=False,
     ) as stream:
         temporary = Path(stream.name)
         try:
-            json.dump(record, stream, sort_keys=True)
+            for chunk in chunks:
+                stream.write(chunk)
             stream.flush()
             os.fsync(stream.fileno())
         except BaseException:

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+import web_gzip
 from owned_files import Busy, UnsafePath, atomic_record, directory, lease, plain
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,7 @@ class BuildError(RuntimeError):
     pass
 
 
-def fingerprint(root, paths):
+def fingerprint(root, paths, *, digests=None):
     digest = hashlib.sha256()
     for path in sorted(paths):
         relative = path.relative_to(root).as_posix()
@@ -32,7 +33,10 @@ def fingerprint(root, paths):
             digest.update(str((meta.st_size, meta.st_mtime_ns, meta.st_ctime_ns)).encode())
         else:
             with path.open("rb") as stream:
-                digest.update(hashlib.file_digest(stream, "sha256").digest())
+                member = hashlib.file_digest(stream, "sha256").digest()
+            digest.update(member)
+            if digests is not None:
+                digests[relative] = member
     return digest.hexdigest()
 
 
@@ -83,11 +87,11 @@ class Artifacts:
         signature = [OWNER, BUILD, flags, fingerprint(self.app, watched)]
         return hashlib.sha256(json.dumps(signature).encode()).hexdigest()
 
-    def outputs(self):
+    def outputs(self, digests=None):
         for name in ("index.html", "main.dart.js"):
             if not plain(self.output / name):
                 return None
-        return fingerprint(self.output, files(self.output))
+        return fingerprint(self.output, files(self.output), digests=digests)
 
     def record(self):
         try:
@@ -104,14 +108,17 @@ class Artifacts:
             pass
         raise BuildError("Unrecognized web metadata. Inspect the local build directory.")
 
+    def _reusable(self, record, digests=None):
+        return bool(record and record.get("inputs") == self.inputs() and record.get("outputs")
+                    and record["outputs"] == self.outputs(digests))
+
     def status(self):
         record = self.record()
         return {
             "version": 1,
             "cache": "web",
             "tracked": bool(record),
-            "reusable": bool(record and record.get("inputs") == self.inputs()
-                             and record.get("outputs") and record["outputs"] == self.outputs()),
+            "reusable": self._reusable(record),
         }
 
     def invalidate(self):
@@ -121,16 +128,20 @@ class Artifacts:
 
     def ensure(self, compile_web):
         with self.lease():
-            if self.status()["reusable"]:
+            digests = {}
+            if self._reusable(self.record(), digests):
+                web_gzip.prepare(self.root, digests)
                 return "reused"
             before = self.inputs()
             if self.record():
                 self.stamp.unlink()
             compile_web()
-            after = self.outputs()
+            digests.clear()
+            after = self.outputs(digests)
             if not after or before != self.inputs():
                 raise BuildError("Web inputs changed or the build was incomplete. Rebuild before serving.")
             atomic_record(self.stamp, {"owner": OWNER, "inputs": before, "outputs": after})
+            web_gzip.prepare(self.root, digests)
             return "built"
 
 

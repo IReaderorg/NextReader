@@ -19,6 +19,7 @@ desktop = ["dep:tao", "dep:wry"]
 [dependencies]
 base64 = "0.23"
 getrandom = "0.4"
+mio = { version = "1.2", default-features = false, features = ["net", "os-poll"] }
 tempfile = "3.27.0"
 nextreader_engine = { path = "..", default-features = false }
 nextreader_source_host = { path = "../source_host" }

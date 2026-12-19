@@ -60,6 +60,7 @@ FEATURES = {
     "web": Feature("", "", "web contracts"),
     "android": Feature("", "platform speech storage", "android"),
     "tooling": Feature("", "", "tools"),
+    "playground": Feature("", "playground", "localization"),
     "cli": Feature("", "", "cli"),
 }
 ALIASES = {"l10n": "localization", "cloud": "sync", "schema": "database",
@@ -125,6 +126,14 @@ class Selection:
             self.reasons.add("Documentation changes have no executable test targets.")
         elif path.startswith(("tool/l10n/", "app/lib/l10n/", "app/assets/l10n/")):
             self.add("localization")
+        elif path.startswith(("app/playground/", "app/test/playground/")):
+            self.add("playground", "flutter")
+        elif path in ("tool/playground.py", "tool/test_playground.py"):
+            self.add("tooling")
+            self.add("playground", "flutter")
+        elif path == "app/lib/features/sources/presentation/installed_source_tile.dart":
+            self.add("sources", "flutter")
+            self.add("playground", "flutter")
         elif path.startswith(("tool/gen_http_models", "tool/test_gen_http_models")):
             self.add("bridge")
             self.add("tooling")

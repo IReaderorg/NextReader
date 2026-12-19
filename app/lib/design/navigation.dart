@@ -39,18 +39,24 @@ class ReaderNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     if (rail) {
-      return SizedBox(
-        width: 96,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(Space.sm),
-          child: Column(
-            children: [
-              for (final item in ReaderTab.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _destination(context, item),
-                ),
-            ],
+      // Only the five rail buttons participate. Grow for translated labels
+      // in fixed steps so a change of selection does not shift the shelf.
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 96, maxWidth: 144),
+        child: IntrinsicWidth(
+          stepWidth: 24,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(Space.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final item in ReaderTab.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _destination(context, item),
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -131,7 +137,10 @@ class ReaderNavigation extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 56),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    padding: EdgeInsets.symmetric(
+                      vertical: 5,
+                      horizontal: rail ? Space.sm : 0,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,

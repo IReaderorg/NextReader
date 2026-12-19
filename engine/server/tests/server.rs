@@ -23,6 +23,8 @@ mod diagnostics;
 mod engine_jobs;
 #[path = "cases/speech.rs"]
 mod speech;
+#[path = "cases/web_gzip.rs"]
+mod web_gzip;
 
 /// Poll without blocking for the first connection. Windows can pass the
 /// listener's nonblocking mode on to the stream, before any body is ready.
@@ -96,6 +98,7 @@ impl TestServer {
             lan: None,
             data_dir: data.path().to_path_buf(),
             web_root: Some(web.path().to_path_buf()),
+            web_gzip_dir: None,
         };
         let server = start_with_challenge(config, solver).expect("start server");
         Self {

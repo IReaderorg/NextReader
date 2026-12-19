@@ -10,7 +10,7 @@ use std::time::Duration;
 
 fn usage() {
     eprintln!(
-        "Usage: nextreader-server [--headless | --window] [--no-webview] [--lan] [--bind 127.0.0.1:8787] [--allow-origin <origin>] [--data-dir <dir>] [--web-root <dir>]\n\
+        "Usage: nextreader-server [--headless | --window] [--no-webview] [--lan] [--bind 127.0.0.1:8787] [--allow-origin <origin>] [--data-dir <dir>] [--web-root <dir>] [--web-gzip-dir <dir>]\n\
          \n\
          Without flags the Windows build opens the NextReader desktop window (web UI in\n\
          an embedded WebView2 window); other platforms serve the web UI only.\n\
@@ -21,6 +21,7 @@ fn usage() {
          --bind        loopback address and port, or a private LAN listener with --lan\n\
          --lan         headless HTTPS with mandatory client certificates. Set PEM paths in\n\
                        NEXTREADER_LAN_CERT, NEXTREADER_LAN_KEY and NEXTREADER_LAN_CLIENT_CA\n\
+         --web-gzip-dir  optional precompressed variants prepared by the build tool\n\
          --allow-origin  exact development UI origin, for example http://localhost:8080\n\
          \n\
          Environment: NEXTREADER_BIND, NEXTREADER_ALLOWED_ORIGIN, NEXTREADER_DATA_DIR, NEXTREADER_WEB_ROOT, NEXTREADER_HEADLESS, NEXTREADER_NO_WEBVIEW\n\
@@ -60,6 +61,11 @@ fn run() -> Result<(), String> {
             "--web-root" => {
                 config.web_root = Some(PathBuf::from(
                     args.next().ok_or("--web-root needs a value")?,
+                ));
+            }
+            "--web-gzip-dir" => {
+                config.web_gzip_dir = Some(PathBuf::from(
+                    args.next().ok_or("--web-gzip-dir needs a value")?,
                 ));
             }
             "--headless" => window = Some(false),

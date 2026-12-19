@@ -20,6 +20,8 @@ Run these commands from the repository root in PowerShell.
 | Preview an [integration queue](docs/engineering/integration-queue.md) | `./tool/dev.ps1 queue -Plan -Manifest .local/tasks.json` |
 | Inspect local [verification timings](docs/engineering/dev-metrics.md) | `python -B tool/dev.py metrics bottlenecks --json` |
 | Check [warm tools](docs/engineering/warm-tools.md) | `python -B tool/dev.py warm status --resource web --resource gradle` |
+| Open the [component playground](docs/engineering/playground.md) | `./tool/dev.ps1 playground -Device chrome -Story reader` |
+| Measure [static web transfers](docs/engineering/web-transfer.md) on your local preview | `python -B tool/web_transfer.py --port 8787 --json` |
 | Replay a [synthetic case](docs/engineering/reproductions.md) | `nextreader dev reproduce <id> --dry-run` |
 | Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
 | Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |

@@ -56,6 +56,44 @@ class WebBuild(unittest.TestCase):
         self.assertIn("reused", output.getvalue())
         self.assertEqual(self.built, 1)
 
+    def test_prepares_verified_variants_without_changing_the_web_output(self):
+        def compile_web():
+            self.compile()
+            self.write("build/web/main.dart.js", "const value = 'A';\n" * 2048)
+            self.write("build/web/assets/book.js", "private" * 1024)
+
+        self.assertEqual(self.cache.ensure(compile_web), "built")
+        encoded = self.root / ".local/build/web-gzip/main.dart.js.nrgz"
+        self.assertTrue(encoded.is_file())
+        first = encoded.read_bytes()
+        self.assertEqual(list(encoded.parent.iterdir()), [encoded])
+        self.assertFalse(any(self.cache.output.rglob("*.nrgz")))
+        self.assertTrue(self.cache.status()["reusable"])
+        with patch("web_gzip.asset", side_effect=AssertionError("re-read hashed file")):
+            self.assertEqual(self.cache.ensure(self.compile), "reused")
+        self.assertEqual(encoded.read_bytes(), first)
+        encoded.unlink()
+        self.assertEqual(self.cache.ensure(self.compile), "reused")
+        self.assertEqual(encoded.read_bytes(), first)
+        self.assertEqual(self.built, 1)
+        self.write("lib/main.dart", "changed")
+        self.assertEqual(self.cache.ensure(lambda: self.write(
+            "build/web/main.dart.js", "const value = 'B';\n" * 2048)), "built")
+        self.assertNotEqual(encoded.read_bytes(), first)
+
+    def test_unknown_variant_never_blocks_an_ordinary_build_or_gets_replaced(self):
+        foreign = self.root / ".local/build/web-gzip/main.dart.js.nrgz"
+        foreign.parent.mkdir(parents=True)
+        foreign.write_bytes(b"foreign")
+
+        def compile_web():
+            self.compile()
+            self.write("build/web/main.dart.js", "a" * 4096)
+
+        self.assertEqual(self.cache.ensure(compile_web), "built")
+        self.assertEqual(foreign.read_bytes(), b"foreign")
+        self.assertTrue(self.cache.status()["reusable"])
+
     def test_hit_and_invalidation(self):
         self.assertFalse(self.cache.status()["reusable"])
         self.assertFalse((self.root / ".local").exists())

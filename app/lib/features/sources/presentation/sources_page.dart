@@ -10,6 +10,7 @@ import '../repositories.dart';
 import '../source_services.dart';
 import 'add_source_page.dart';
 import 'browse_page.dart';
+import 'installed_source_tile.dart';
 import 'shared.dart';
 import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
@@ -311,136 +312,16 @@ class _SourcesPageState extends State<SourcesPage> {
 
     Widget sourceRow(InstalledSource item) {
       final source = item.source;
-      final isPinned = _pinned.contains(source.id);
-      final monogram = source.name.trim().isEmpty
-          ? '?'
-          : source.name.trim().characters.first.toUpperCase();
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          alignment: Alignment.center,
-          child: ExcludeSemantics(
-            child: Text(
-              monogram,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: colors.onPrimaryContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                source.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (item.enabled) ...[
-              const SizedBox(width: 6),
-              Icon(
-                Icons.check_circle_rounded,
-                semanticLabel: s.sourceHubEnabled,
-                size: 16,
-                color: const Color(0xFF2E7D32),
-              ),
-            ],
-          ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 3),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                source.language.toUpperCase(),
-                semanticsLabel: s.sourceInstallLanguage(source.language),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                s.sourceInstallVersion(source.version),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: .16),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  child: Text(
-                    s.sourceInstallWasm,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              if (source.adult)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.errorContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    child: Text(
-                      s.sourceHubAdult,
-                      semanticsLabel: s.adultContentWarning,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        trailing: discover
-            ? IconButton(
-                tooltip: isPinned ? s.sourceHubUnpin : s.sourceHubPin,
-                icon: Icon(
-                  isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                  color: isPinned ? colors.primary : colors.onSurfaceVariant,
-                ),
-                onPressed: () => _togglePin(source.id),
-              )
-            : Semantics(
-                label: item.enabled
-                    ? s.sourceHubDisable(source.name)
-                    : s.sourceHubEnable(source.name),
-                child: Switch(
-                  value: item.enabled,
-                  onChanged: (value) =>
-                      _apply(_registry.enable(source.id, value)),
-                ),
-              ),
+      return InstalledSourceTile(
+        name: source.name,
+        language: source.language,
+        version: source.version,
+        adult: source.adult,
+        enabled: item.enabled,
+        discover: discover,
+        isPinned: _pinned.contains(source.id),
+        togglePin: () => _togglePin(source.id),
+        setEnabled: (value) => _apply(_registry.enable(source.id, value)),
         onTap: () => discover ? _open([source]) : _manage(item),
         onLongPress: () => _manage(item),
       );

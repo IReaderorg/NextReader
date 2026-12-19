@@ -9,6 +9,7 @@
 pub mod challenge;
 pub mod dpapi;
 pub mod http;
+mod incoming;
 pub mod instance;
 mod lan;
 pub use lan::LanIdentity;
@@ -35,6 +36,8 @@ pub struct ServerConfig {
     pub lan: Option<LanIdentity>,
     pub data_dir: PathBuf,
     pub web_root: Option<PathBuf>,
+    /// Optional trusted build cache, kept outside the public web root and profile.
+    pub web_gzip_dir: Option<PathBuf>,
 }
 
 impl ServerConfig {
@@ -45,6 +48,7 @@ impl ServerConfig {
             lan: None,
             data_dir: data_dir.into(),
             web_root: None,
+            web_gzip_dir: None,
         }
     }
 }
@@ -137,7 +141,7 @@ impl ServerState {
 pub struct RunningServer {
     pub addr: SocketAddr,
     secure: bool,
-    stop: Arc<AtomicBool>,
+    shutdown: incoming::Shutdown,
     join: Option<JoinHandle<()>>,
 }
 
@@ -147,17 +151,14 @@ impl RunningServer {
         format!("{scheme}://{}", self.addr)
     }
 
-    pub fn stop(mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(join) = self.join.take() {
-            let _ = join.join();
-        }
+    pub fn stop(self) {
+        drop(self);
     }
 }
 
 impl Drop for RunningServer {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.shutdown.stop();
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }
@@ -183,58 +184,49 @@ pub fn start_with_challenge(
     };
     let mut state = ServerState::with_challenge(config, challenge_solver)?;
     let listener = TcpListener::bind(address).map_err(|e| format!("cannot bind {address}: {e}"))?;
-    listener
-        .set_nonblocking(true)
-        .map_err(|e| format!("cannot configure listener: {e}"))?;
     let addr = listener
         .local_addr()
         .map_err(|e| format!("cannot read listener address: {e}"))?;
+    let (mut incoming, shutdown) =
+        incoming::Incoming::new(listener).map_err(|e| format!("cannot configure listener: {e}"))?;
     state.registration = Some(instance::Registration::new(
         &state.config.data_dir,
         addr,
         secure,
     )?);
     let state = Arc::new(state);
-    let stop = Arc::new(AtomicBool::new(false));
-    let stop_flag = Arc::clone(&stop);
-    let join = thread::spawn(move || {
-        let mut workers = Vec::<JoinHandle<()>>::new();
-        while !stop_flag.load(Ordering::Relaxed) {
-            match listener.accept() {
-                Ok((stream, peer)) => {
-                    if secure
-                        && (!lan::local_ip(peer.ip())
-                            || !stream
-                                .local_addr()
-                                .is_ok_and(|addr| lan::local_ip(addr.ip())))
-                    {
-                        continue;
-                    }
-                    workers.retain(|worker| !worker.is_finished());
-                    if workers.len() >= 32 {
-                        continue;
-                    }
-                    let _ = stream.set_nonblocking(false);
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
-                    let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
-                    let state = Arc::clone(&state);
-                    if let Ok(worker) = thread::Builder::new().spawn(move || {
-                        let _ = http::handle_connection(stream, &state);
-                    }) {
-                        workers.push(worker);
-                    }
+    let join = thread::Builder::new()
+        .name("nextreader-http".into())
+        .spawn(move || {
+            let mut workers = Vec::<JoinHandle<()>>::new();
+            while let Ok(Some((stream, peer))) = incoming.accept() {
+                if secure
+                    && (!lan::local_ip(peer.ip())
+                        || !stream
+                            .local_addr()
+                            .is_ok_and(|addr| lan::local_ip(addr.ip())))
+                {
+                    continue;
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(5));
+                workers.retain(|worker| !worker.is_finished());
+                if workers.len() >= 32 {
+                    continue;
                 }
-                Err(_) => break,
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
+                let state = Arc::clone(&state);
+                if let Ok(worker) = thread::Builder::new().spawn(move || {
+                    let _ = http::handle_connection(stream, &state);
+                }) {
+                    workers.push(worker);
+                }
             }
-        }
-    });
+        })
+        .map_err(|e| format!("cannot start HTTP listener: {e}"))?;
     Ok(RunningServer {
         addr,
         secure,
-        stop,
+        shutdown,
         join: Some(join),
     })
 }
