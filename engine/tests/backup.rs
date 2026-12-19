@@ -5,6 +5,8 @@ use nextreader_engine::{
 };
 use rusqlite::Connection;
 
+#[path = "backup/quotes.rs"]
+mod quotes;
 #[path = "backup/reviews.rs"]
 mod reviews;
 
@@ -342,12 +344,7 @@ fn translation_backup_includes_legacy_files_before_first_list_and_remaps_book_id
     );
     std::fs::write(&path, bytes).expect("archive");
     let preview = restore(&target, &path, false).expect("preview");
-    assert!(
-        preview
-            .warnings
-            .iter()
-            .any(|line| line.contains("translation"))
-    );
+    assert_eq!(preview.translations, 1);
     assert!(!std::path::Path::new(&target).exists());
     let local = seed(&target, "An unrelated story.");
     assert_eq!(local, id);

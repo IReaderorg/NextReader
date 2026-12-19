@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
+import '../../library/presentation/backup_preview.dart';
 import '../../tracking/tracking.dart';
 import '../domain/destination.dart';
 import '../storage_scope.dart';
@@ -608,51 +609,14 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   Future<bool> _approveDriveRestore(BackupReport report) async {
     if (!mounted) return false;
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Restore Google Drive backup?'),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${report.added} ${report.added == 1 ? 'book' : 'books'} to add',
-                ),
-                Text('${report.duplicates} already in your library'),
-                if (report.unavailable > 0)
-                  Text('${report.unavailable} unavailable chapters'),
-                for (final w in report.warnings)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.xs),
-                    child: Text(w),
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Restore'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    return showBackupPreview(context, report, fromDrive: true);
   }
 
   Future<void> _restoreDriveBackup(GoogleDriveBackupFile file) async {
     final archive = widget.library;
     if (_driveBusy || archive is! RestorableBackupArchive) {
       if (archive is! RestorableBackupArchive) {
-        setState(
-          () => _error =
-              'Current library backend does not support restoring .nrb bytes.',
-        );
+        setState(() => _error = context.l10n.backupDriveUnsupported);
       }
       return;
     }
@@ -673,17 +637,13 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         if (mounted) {
           notify(
             context,
-            'Restored ${report.added} book(s) from ${file.name} (${report.duplicates} duplicates skipped).',
+            backupRestoreMessage(context, report, driveFile: file.name),
           );
         }
       }
-    } on FormatException catch (err) {
-      if (mounted) setState(() => _error = err.message);
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error = 'Could not restore ${file.name} from Google Drive.',
-        );
+        setState(() => _error = context.l10n.backupDriveFailed(file.name));
       }
     } finally {
       if (mounted) setState(() => _driveBusy = false);
@@ -1261,7 +1221,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                     dense: true,
                                     leading: const Icon(Icons.archive_outlined),
                                     title: Text(file.name),
-                                    subtitle: Text('ID: ${file.id}'),
+                                    subtitle: Text(
+                                      context.l10n.backupDriveId(file.id),
+                                    ),
                                     trailing: Wrap(
                                       spacing: Space.xs,
                                       children: [
@@ -1272,10 +1234,11 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                                 ? null
                                                 : () =>
                                                       _restoreDriveBackup(file),
-                                            child: const Text('Restore'),
+                                            child: Text(context.l10n.restore),
                                           ),
                                         IconButton(
-                                          tooltip: 'Delete backup',
+                                          tooltip:
+                                              context.l10n.backupDeleteDrive,
                                           icon: const Icon(
                                             Icons.delete_outline_rounded,
                                             size: 18,
@@ -1412,9 +1375,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                       Icons.settings_backup_restore_rounded,
                                       size: 18,
                                     ),
-                                    label: const Text(
-                                      'Create or restore backup now',
-                                    ),
+                                    label: Text(context.l10n.backupManageNow),
                                   ),
                                 ),
                             ],

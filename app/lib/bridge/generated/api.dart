@@ -12,6 +12,7 @@ import 'domain/annotations.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/quotes.dart';
 import 'domain/reviews.dart';
 import 'domain/statistics.dart';
 import 'domain/translations.dart';
@@ -767,3 +768,40 @@ Future<List<ReviewRecord>> chapterReviews({
 
 Future<int> chapterReviewCount({required String db, required int bookId}) =>
     RustLib.instance.api.crateApiChapterReviewCount(db: db, bookId: bookId);
+
+Future<List<QuoteRecord>> quoteList({required String db, String? query}) =>
+    RustLib.instance.api.crateApiQuoteList(db: db, query: query);
+
+Future<int> quoteCount({required String db}) =>
+    RustLib.instance.api.crateApiQuoteCount(db: db);
+
+Future<QuoteRecord> quoteSave({
+  required String db,
+  required QuoteRecord entry,
+}) => RustLib.instance.api.crateApiQuoteSave(db: db, entry: entry);
+
+Future<void> quoteDelete({
+  required String db,
+  required String id,
+  required PlatformInt64 updatedAtMs,
+}) => RustLib.instance.api.crateApiQuoteDelete(
+  db: db,
+  id: id,
+  updatedAtMs: updatedAtMs,
+);
+
+Future<QuoteExports> quoteExports({
+  required String db,
+  required String id,
+  required PlatformInt64 updatedAtMs,
+  required int background,
+  required int foreground,
+  required int accent,
+}) => RustLib.instance.api.crateApiQuoteExports(
+  db: db,
+  id: id,
+  updatedAtMs: updatedAtMs,
+  background: background,
+  foreground: foreground,
+  accent: accent,
+);

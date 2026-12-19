@@ -1,14 +1,37 @@
 //! Retire whole-collection preferences in the same transaction that writes
 //! their replacement rows. OS and server snapshots can arrive after the first
 //! library open, including after a user has already deleted the last row.
-use super::{kv::KvEntry, reviews, sqlite::db_error};
+use super::{kv::KvEntry, quotes, reviews, sqlite::db_error};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use serde_json::value::RawValue;
+
 type Import = fn(&Connection, &str) -> Result<bool, String>;
+
+// Keep SQL errors distinct from malformed input. Parsing finishes before
+// writing a group, and at most one bounded array of borrowed slices is kept.
+pub(super) struct LegacyRows;
+impl<'de> serde::de::Visitor<'de> for LegacyRows {
+    type Value = Vec<&'de RawValue>;
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("an array of legacy rows")
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut rows = Vec::new();
+        while let Some(raw) = seq.next_element::<&RawValue>()? {
+            if rows.len() >= super::kv::MAX_LEGACY_ENTRIES {
+                return Err(serde::de::Error::custom("Too many legacy rows"));
+            }
+            rows.push(raw);
+        }
+        Ok(rows)
+    }
+}
 
 fn importer(name: &str) -> Option<Import> {
     match name {
         reviews::FEATURE_KEY => Some(reviews::import_legacy),
+        quotes::FEATURE_KEY => Some(quotes::import_legacy),
         _ => None,
     }
 }

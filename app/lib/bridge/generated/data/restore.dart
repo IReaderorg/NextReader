@@ -14,12 +14,20 @@ class RestoreReport {
 
   /// Newly added chapters with metadata but no offline text.
   final int unavailable;
+
+  /// Library-wide saved items in the archive, including existing IDs.
+  final int quotes;
+  final int reviews;
+  final int translations;
   final List<String> warnings;
 
   const RestoreReport({
     required this.added,
     required this.duplicates,
     required this.unavailable,
+    required this.quotes,
+    required this.reviews,
+    required this.translations,
     required this.warnings,
   });
 
@@ -28,6 +36,9 @@ class RestoreReport {
       added.hashCode ^
       duplicates.hashCode ^
       unavailable.hashCode ^
+      quotes.hashCode ^
+      reviews.hashCode ^
+      translations.hashCode ^
       warnings.hashCode;
 
   @override
@@ -38,5 +49,8 @@ class RestoreReport {
           added == other.added &&
           duplicates == other.duplicates &&
           unavailable == other.unavailable &&
+          quotes == other.quotes &&
+          reviews == other.reviews &&
+          translations == other.translations &&
           warnings == other.warnings;
 }

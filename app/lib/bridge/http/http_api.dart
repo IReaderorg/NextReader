@@ -1050,3 +1050,51 @@ Future<int> chapterReviewCount({
 }) async =>
     (await httpApiClient.call('chapter_review_count', {'bookId': bookId}))
         as int;
+
+Future<int> quoteCount({required String db}) async =>
+    (await httpApiClient.call('quote_count')) as int;
+
+Future<List<QuoteRecord>> quoteList({
+  required String db,
+  String? query,
+}) async => _many(
+  await httpApiClient.call('quote_list', {'query': query}),
+  QuoteRecord.fromJson,
+);
+
+Future<QuoteRecord> quoteSave({
+  required String db,
+  required QuoteRecord entry,
+}) async => _one(
+  await httpApiClient.call('quote_save', {'entry': entry.toJson()}),
+  QuoteRecord.fromJson,
+);
+
+Future<void> quoteDelete({
+  required String db,
+  required String id,
+  required int updatedAtMs,
+}) async {
+  await httpApiClient.call('quote_delete', {
+    'id': id,
+    'updatedAtMs': updatedAtMs,
+  });
+}
+
+Future<QuoteExports> quoteExports({
+  required String db,
+  required String id,
+  required int updatedAtMs,
+  required int background,
+  required int foreground,
+  required int accent,
+}) async => _one(
+  await httpApiClient.call('quote_exports', {
+    'id': id,
+    'updatedAtMs': updatedAtMs,
+    'background': background,
+    'foreground': foreground,
+    'accent': accent,
+  }),
+  QuoteExports.fromJson,
+);

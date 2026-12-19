@@ -127,6 +127,15 @@ chapter index. An omitted index selects the book review. The book page uses
 transactionally and stores unreadable originals locally for recovery.
 The replacement rows travel in version 7 library backups.
 
+Saved quotes live in `saved_quotes`. Use `quote_count` for the Reading Hub
+and `quote_list` with an optional literal search query for the gallery.
+`quote_save` assigns an ID and timestamps to new quotes. An edit includes the
+last known `updatedAtMs`, as do `quote_delete` and `quote_exports`. Refresh the
+gallery after a conflict. Pass the theme's background, foreground and accent
+colors as unsigned ARGB values to export a card. The response contains plain
+text, Markdown and SVG rendered from the same revision. Version 8 backups
+carry the cards separately so deleting a book keeps its quotes.
+
 Drive tokens and Supabase sessions use DPAPI-encrypted rows in the Windows
 library. The server and native app share these rows. A refresh can only replace
 the session that initiated it. Signing out prevents older copies being imported

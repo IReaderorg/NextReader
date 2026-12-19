@@ -11,6 +11,8 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'backup_strings.dart';
+part 'quote_strings.dart';
 part 'common_strings.dart';
 part 'health_strings.dart';
 part 'saved_translation_strings.dart';

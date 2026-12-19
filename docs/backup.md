@@ -7,6 +7,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 - Book titles, authors, cover bytes, chapter order and offline text
 - Saved chapter translations, language pairs, original-text fingerprints and update times
 - Local book and chapter reviews, including ratings, review text, spoiler flags and update times
+- Saved quote cards with their attribution, style and edit times, including cards from removed books
 - Chapter availability, read flags, bookmarks, addition and visit timestamps, favorites and reading positions
 - Highlight colors, quotes, notes, original text positions, passage context, edit revisions and timestamps
 - [Timed reading and listening sessions](statistics.md) and the daily, weekly and monthly goals you saved
@@ -44,6 +45,12 @@ Text selections use the original chapter's UTF-16 offsets. The start is inclusiv
 
 Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an older editor from overwriting or deleting a newer note. Reviewing a backup reports the number of annotations that would be added.
 
+## Saved quotes
+
+Quote cards have their own identities. You can back them up or restore them with an empty bookshelf. Restoring the same card twice keeps the more recent edit. A tie leaves your existing card unchanged. Preview and restore both check the combined limit of 500 unique cards. If a merge would exceed it, the whole merge stops before dropping any cards.
+
+The preview counts saved quotes, reviews and translations in the file. These counts include records you may already have.
+
 ## Local reviews
 
 The backup contains one review per book and one per reviewed chapter. Restore maps them to the destination library, including chapters that have moved within a linked book. Existing reviews win when the timestamps are equal. A newer review replaces an older one. Chapters without a matching identity are skipped. Restoring a local review never publishes it.
@@ -71,8 +78,9 @@ The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte
 | 5 | Reading goals and sessions |
 | 6 | Saved chapter translations |
 | 7 | Local book and chapter reviews |
+| 8 | Standalone saved quote cards |
 
-A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. Session records follow the books. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
+A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. Session records follow the books, followed by standalone quote cards. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -85,6 +93,8 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Saved translations | One per chapter, up to 2 MiB of UTF-8 text each |
 | Review title and body | 8 KiB and 512 KiB of UTF-8 text |
 | Chapter reviews per book | 16,384 reviews and 16 MiB of text |
+| Saved quote cards | 500 per library, 8 KiB per encoded record |
+| Quote card text and attribution | 1,000 UTF-16 units for the text and 200 per attribution field |
 | Annotations | 1,000 per chapter, 100,000 per archive |
 | Quote and note | 8 KiB and 16 KiB of UTF-8 text |
 | Encoded annotation record | 25 KiB |

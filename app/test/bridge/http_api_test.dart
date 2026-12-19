@@ -286,6 +286,9 @@ void main() {
           'added': 0,
           'duplicates': 2,
           'unavailable': 0,
+          'quotes': 17,
+          'reviews': 3,
+          'translations': 1,
           'warnings': ['already present'],
         };
       }),
@@ -298,6 +301,9 @@ void main() {
       apply: false,
     );
     expect(report.duplicates, 2);
+    expect(report.quotes, 17);
+    expect(report.reviews, 3);
+    expect(report.translations, 1);
     expect(report.warnings, ['already present']);
   });
 
@@ -663,6 +669,74 @@ void main() {
     );
     await api.reviewDelete(db: db, bookId: 12, chapterIndex: 0);
   });
+
+  test(
+    'quote RPCs preserve style, colors and the revision of a card',
+    () async {
+      const db = 'local-only';
+      const quote = wire.QuoteRecord(
+        id: 'q1',
+        createdAtMs: 1,
+        updatedAtMs: 1700000000123,
+        style: wire.QuoteStyle.ocean,
+        text: 'Light',
+        bookTitle: 'SÉANCE',
+        author: '',
+        chapterTitle: 'First',
+      );
+      final revision = {'id': quote.id, 'updatedAtMs': quote.updatedAtMs};
+      api.configureHttpApi(
+        _client((call) {
+          final params = call.params;
+          expect(params, isNot(contains('db')));
+          switch (call.method) {
+            case 'quote_count':
+              return 1;
+            case 'quote_list':
+              expect(params, {'query': 'séa'});
+              return [quote.toJson()];
+            case 'quote_save':
+              expect(params['entry'], quote.toJson());
+              expect((params['entry'] as Map)['style'], 'ocean');
+              return quote.toJson();
+            case 'quote_exports':
+              expect(params, {
+                ...revision,
+                'background': 0xff0d2538,
+                'foreground': 1,
+                'accent': 2,
+              });
+              return {'plain': 'Light', 'markdown': '> Light', 'svg': '<svg/>'};
+            case 'quote_delete':
+              expect(params, revision);
+              return null;
+          }
+          throw StateError('Unexpected request');
+        }),
+      );
+      expect(
+        (await api.quoteSave(db: db, entry: quote)).style,
+        wire.QuoteStyle.ocean,
+      );
+      expect(await api.quoteCount(db: db), 1);
+      final saved = (await api.quoteList(db: db, query: 'séa')).single;
+      expect(saved.updatedAtMs, quote.updatedAtMs);
+      final card = await api.quoteExports(
+        db: db,
+        id: saved.id,
+        updatedAtMs: saved.updatedAtMs,
+        background: 0xff0d2538,
+        foreground: 1,
+        accent: 2,
+      );
+      expect(card.markdown, '> Light');
+      await api.quoteDelete(
+        db: db,
+        id: saved.id,
+        updatedAtMs: saved.updatedAtMs,
+      );
+    },
+  );
 }
 
 final class SocketFailure implements Exception {

@@ -10,7 +10,7 @@ import 'domain/quotes.dart';
 import 'domain/reading_clock.dart';
 import 'domain/statistics.dart';
 
-final QuoteRepository quoteRepository = LocalQuoteStore();
+final QuoteRepository quoteRepository = createQuoteStore();
 
 /// The visual reader and Android/Windows narration share one active interval.
 /// Only associate speech from this app session with a book, never a title match.

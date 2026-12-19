@@ -1,6 +1,6 @@
 //! Indexed storage for local book and chapter reviews.
 use super::{
-    feature_preferences,
+    feature_preferences::{self, LegacyRows},
     sqlite::{SqliteLibrary, db_error},
 };
 use crate::domain::reviews::{MAX_CHAPTER_REVIEWS, MAX_LIST_BYTES, ReviewRecord};
@@ -378,26 +378,6 @@ fn import_entry(
     }
     *current = next;
     Ok(true)
-}
-
-// Keep SQL errors distinct from malformed input. Parsing finishes before
-// writing a group, and at most one bounded array of borrowed slices is kept.
-struct LegacyRows;
-impl<'de> serde::de::Visitor<'de> for LegacyRows {
-    type Value = Vec<&'de RawValue>;
-    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("an array of reviews")
-    }
-    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let mut rows = Vec::new();
-        while let Some(raw) = seq.next_element::<&RawValue>()? {
-            if rows.len() >= super::kv::MAX_LEGACY_ENTRIES {
-                return Err(serde::de::Error::custom("Too many legacy reviews"));
-            }
-            rows.push(raw);
-        }
-        Ok(rows)
-    }
 }
 
 /// Run in the caller's preference migration transaction. False requests that

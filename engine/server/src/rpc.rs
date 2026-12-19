@@ -819,6 +819,37 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 opt_u32(params, "chapterIndex")?,
             )?)
         }
+        "quote_list" => {
+            let _guard = collection_lock(state)?;
+            encode(api::quote_list(db(), opt_string(params, "query")?)?)
+        }
+        "quote_count" => {
+            let _guard = collection_lock(state)?;
+            encode(api::quote_count(db())?)
+        }
+        "quote_save" => {
+            let _guard = collection_lock(state)?;
+            encode(api::quote_save(db(), typed(params, "entry")?)?)
+        }
+        "quote_delete" => {
+            let _guard = collection_lock(state)?;
+            encode(api::quote_delete(
+                db(),
+                string(params, "id")?,
+                typed(params, "updatedAtMs")?,
+            )?)
+        }
+        "quote_exports" => {
+            let _guard = collection_lock(state)?;
+            encode(api::quote_exports(
+                db(),
+                string(params, "id")?,
+                typed(params, "updatedAtMs")?,
+                u32_of(params, "background")?,
+                u32_of(params, "foreground")?,
+                u32_of(params, "accent")?,
+            )?)
+        }
         "review_get" => {
             let _guard = collection_lock(state)?;
             encode(api::review_get(

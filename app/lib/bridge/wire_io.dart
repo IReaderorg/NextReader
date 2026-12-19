@@ -4,6 +4,7 @@ export 'generated/domain/annotations.dart';
 export 'generated/domain/health.dart';
 export 'generated/domain/linked.dart';
 export 'generated/domain/migration.dart';
+export 'generated/domain/quotes.dart';
 export 'generated/domain/statistics.dart';
 export 'generated/domain/translations.dart';
 export 'generated/domain/reviews.dart';

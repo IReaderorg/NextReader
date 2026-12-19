@@ -276,12 +276,7 @@ fn v7_checks_review_contract_before_opening_destination() {
     let valid = with_reviews(&raw, &[book, chapter]);
     std::fs::write(&path, &valid).expect("archive");
     let preview = restore(&target, &path, false).expect("v7 preview");
-    assert!(
-        preview
-            .warnings
-            .iter()
-            .any(|line| line.contains("2 reviews"))
-    );
+    assert_eq!(preview.reviews, 2);
     let mut downgraded = valid;
     downgraded[MAGIC.len() - 1] = 6;
     for (case, forged) in [

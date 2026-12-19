@@ -40,6 +40,9 @@ class _TestRestorableLibrary extends PreviewLibrary
       added: 2,
       duplicates: 1,
       unavailable: 0,
+      quotes: 0,
+      reviews: 0,
+      translations: 0,
       warnings: <String>[],
     );
     if (!await approve(report)) return null;

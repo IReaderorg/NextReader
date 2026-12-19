@@ -1,0 +1,275 @@
+{
+  "quote.saved": {
+    "en": "Saved quotes",
+    "es": "Citas guardadas",
+    "fa": "نقل‌قول‌های ذخیره‌شده",
+    "ar": "الاقتباسات المحفوظة"
+  },
+  "quote.new": {
+    "en": "New quote",
+    "es": "Nueva cita",
+    "fa": "نقل‌قول جدید",
+    "ar": "اقتباس جديد"
+  },
+  "quote.hubHint": {
+    "en": "Capture favorite passages and style literary quote cards.",
+    "es": "Guarda tus pasajes favoritos y personaliza las tarjetas de citas.",
+    "fa": "بخش‌های دلخواهتان را ذخیره کنید و به کارت‌های نقل‌قول جلوه بدهید.",
+    "ar": "احفظ مقاطعك المفضلة وخصّص بطاقات الاقتباسات."
+  },
+  "quote.countFailed": {
+    "en": "Could not load the quote count.",
+    "es": "No se pudo cargar el número de citas.",
+    "fa": "بارگذاری تعداد نقل‌قول‌ها ممکن نشد.",
+    "ar": "تعذّر تحميل عدد الاقتباسات."
+  },
+  "quote.loadFailed": {
+    "en": "Could not load saved quotes",
+    "es": "No se pudieron cargar las citas guardadas",
+    "fa": "بارگذاری نقل‌قول‌های ذخیره‌شده ممکن نشد",
+    "ar": "تعذّر تحميل الاقتباسات المحفوظة"
+  },
+  "quote.retryHint": {
+    "en": "Check access to your library and try again.",
+    "es": "Comprueba el acceso a tu biblioteca y vuelve a intentarlo.",
+    "fa": "دسترسی به کتابخانه را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقّق من إمكانية الوصول إلى مكتبتك ثم أعد المحاولة."
+  },
+  "quote.search": {
+    "en": "Search quotes",
+    "es": "Buscar citas",
+    "fa": "جستجوی نقل‌قول‌ها",
+    "ar": "البحث في الاقتباسات"
+  },
+  "quote.empty": {
+    "en": "No saved quotes yet",
+    "es": "Aún no hay citas guardadas",
+    "fa": "هنوز نقل‌قولی ذخیره نشده است",
+    "ar": "لا توجد اقتباسات محفوظة بعد"
+  },
+  "quote.emptyHint": {
+    "en": "Save memorable passages from your novels and customize literary quote cards.",
+    "es": "Guarda fragmentos memorables de tus novelas y personaliza las tarjetas de citas.",
+    "fa": "بخش‌های به‌یادماندنی کتاب‌هایتان را ذخیره و کارت‌های نقل‌قول را شخصی‌سازی کنید.",
+    "ar": "احفظ مقاطع لا تُنسى من رواياتك وخصّص بطاقات الاقتباسات."
+  },
+  "quote.create": {
+    "en": "Create quote",
+    "es": "Crear cita",
+    "fa": "ساخت نقل‌قول",
+    "ar": "إنشاء اقتباس"
+  },
+  "quote.noMatch": {
+    "en": "No matching quotes",
+    "es": "No hay citas coincidentes",
+    "fa": "نقل‌قولی پیدا نشد",
+    "ar": "لا توجد اقتباسات مطابقة"
+  },
+  "quote.searchHint": {
+    "en": "Try a different keyword or book title.",
+    "es": "Prueba con otra palabra clave o título de libro.",
+    "fa": "کلیدواژه یا عنوان کتاب دیگری را امتحان کنید.",
+    "ar": "جرّب كلمة أخرى أو عنوان كتاب مختلفًا."
+  },
+  "quote.export": {
+    "en": "Export quote card",
+    "es": "Exportar tarjeta de cita",
+    "fa": "خروجی کارت نقل‌قول",
+    "ar": "تصدير بطاقة الاقتباس"
+  },
+  "quote.exportFailed": {
+    "en": "Could not prepare this quote for export.",
+    "es": "No se pudo preparar esta cita para exportarla.",
+    "fa": "آماده‌سازی نقل‌قول برای خروجی ممکن نشد.",
+    "ar": "تعذّر تجهيز هذا الاقتباس للتصدير."
+  },
+  "quote.copy": {
+    "en": "Copy quote",
+    "es": "Copiar cita",
+    "fa": "کپی کردن نقل‌قول",
+    "ar": "نسخ الاقتباس"
+  },
+  "quote.copied": {
+    "en": "Quote copied.",
+    "es": "Cita copiada.",
+    "fa": "نقل‌قول کپی شد.",
+    "ar": "نُسخ الاقتباس."
+  },
+  "quote.copyFailed": {
+    "en": "Could not copy this quote.",
+    "es": "No se pudo copiar esta cita.",
+    "fa": "کپی کردن این نقل‌قول ممکن نشد.",
+    "ar": "تعذّر نسخ هذا الاقتباس."
+  },
+  "quote.edit": {
+    "en": "Edit quote",
+    "es": "Editar cita",
+    "fa": "ویرایش نقل‌قول",
+    "ar": "تعديل الاقتباس"
+  },
+  "quote.delete": {
+    "en": "Delete quote",
+    "es": "Eliminar cita",
+    "fa": "حذف نقل‌قول",
+    "ar": "حذف الاقتباس"
+  },
+  "quote.removed": {
+    "en": "Quote removed.",
+    "es": "Cita eliminada.",
+    "fa": "نقل‌قول حذف شد.",
+    "ar": "حُذف الاقتباس."
+  },
+  "quote.deleteFailed": {
+    "en": "Could not delete this quote. Refresh and try again.",
+    "es": "No se pudo eliminar la cita. Actualiza la lista y vuelve a intentarlo.",
+    "fa": "نقل‌قول حذف نشد. فهرست را تازه کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر حذف هذا الاقتباس. حدّث القائمة ثم أعد المحاولة."
+  },
+  "quote.preview": {
+    "en": "Your quote preview appears here…",
+    "es": "Aquí verás la vista previa de tu cita…",
+    "fa": "پیش‌نمایش نقل‌قول اینجا نمایش داده می‌شود…",
+    "ar": "ستظهر معاينة الاقتباس هنا…"
+  },
+  "quote.editor": {
+    "en": "Quote editor",
+    "es": "Editor de citas",
+    "fa": "ویرایشگر نقل‌قول",
+    "ar": "محرر الاقتباسات"
+  },
+  "quote.text": {
+    "en": "Quote text",
+    "es": "Texto de la cita",
+    "fa": "متن نقل‌قول",
+    "ar": "نص الاقتباس"
+  },
+  "quote.author": {
+    "en": "Author (optional)",
+    "es": "Autor (opcional)",
+    "fa": "نویسنده (اختیاری)",
+    "ar": "المؤلف (اختياري)"
+  },
+  "quote.chapter": {
+    "en": "Chapter (optional)",
+    "es": "Capítulo (opcional)",
+    "fa": "فصل (اختیاری)",
+    "ar": "الفصل (اختياري)"
+  },
+  "quote.save": {
+    "en": "Save quote",
+    "es": "Guardar cita",
+    "fa": "ذخیرهٔ نقل‌قول",
+    "ar": "حفظ الاقتباس"
+  },
+  "quote.saveFailed": {
+    "en": "Could not save this quote. Check the text and book title, then try again.",
+    "es": "No se pudo guardar la cita. Comprueba el texto y el título del libro y vuelve a intentarlo.",
+    "fa": "نقل‌قول ذخیره نشد. متن و عنوان کتاب را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ الاقتباس. تحقّق من النص وعنوان الكتاب ثم أعد المحاولة."
+  },
+  "quote.copyPlain": {
+    "en": "Copy plain quote",
+    "es": "Copiar cita como texto",
+    "fa": "کپی کردن متن سادهٔ نقل‌قول",
+    "ar": "نسخ الاقتباس كنص عادي"
+  },
+  "quote.plainHint": {
+    "en": "Formatted text with book & author attribution",
+    "es": "Texto con el título del libro y el autor",
+    "fa": "متن به همراه نام کتاب و نویسنده",
+    "ar": "نص يتضمن عنوان الكتاب واسم المؤلف"
+  },
+  "quote.copyMarkdown": {
+    "en": "Copy Markdown blockquote",
+    "es": "Copiar cita en Markdown",
+    "fa": "کپی کردن نقل‌قول با قالب Markdown",
+    "ar": "نسخ الاقتباس بتنسيق Markdown"
+  },
+  "quote.markdownHint": {
+    "en": "Ready for notes, Obsidian, or Notion",
+    "es": "Para tus notas, Obsidian o Notion",
+    "fa": "آماده برای یادداشت‌ها، Obsidian یا Notion",
+    "ar": "جاهز للملاحظات أو Obsidian أو Notion"
+  },
+  "quote.markdownCopied": {
+    "en": "Markdown quote copied.",
+    "es": "Cita en Markdown copiada.",
+    "fa": "نقل‌قول با قالب Markdown کپی شد.",
+    "ar": "نُسخ الاقتباس بتنسيق Markdown."
+  },
+  "quote.copySvg": {
+    "en": "Copy styled SVG card",
+    "es": "Copiar tarjeta SVG con estilo",
+    "fa": "کپی کردن کارت گرافیکی SVG",
+    "ar": "نسخ بطاقة SVG المنسّقة"
+  },
+  "quote.svgCopied": {
+    "en": "SVG quote card copied.",
+    "es": "Tarjeta de cita en SVG copiada.",
+    "fa": "کارت نقل‌قول SVG کپی شد.",
+    "ar": "نُسخت بطاقة الاقتباس بصيغة SVG."
+  },
+  "quote.paper": {
+    "en": "Paper",
+    "es": "Papel",
+    "fa": "کاغذ",
+    "ar": "ورق"
+  },
+  "quote.midnight": {
+    "en": "Midnight",
+    "es": "Medianoche",
+    "fa": "نیمه‌شب",
+    "ar": "منتصف الليل"
+  },
+  "quote.sepia": {
+    "en": "Sepia",
+    "es": "Sepia",
+    "fa": "سپیا",
+    "ar": "بني داكن"
+  },
+  "quote.ocean": {
+    "en": "Ocean",
+    "es": "Océano",
+    "fa": "اقیانوس",
+    "ar": "محيط"
+  },
+  "quote.forest": {
+    "en": "Forest",
+    "es": "Bosque",
+    "fa": "جنگل",
+    "ar": "غابة"
+  },
+  "quote.attribution": {
+    "en": "— {0}",
+    "es": "— {0}",
+    "fa": "— {0}",
+    "ar": "— {0}"
+  },
+  "quote.svgHint": {
+    "en": "Self-contained {0} vector card markup",
+    "es": "Código de una tarjeta vectorial con el estilo {0}",
+    "fa": "کد کامل کارت برداری با سبک {0}",
+    "ar": "شفرة بطاقة متجهية مستقلة بنمط {0}"
+  },
+  "quote.count": {
+    "en": {
+      "one": "{0} saved quote card",
+      "other": "{0} saved quote cards"
+    },
+    "es": {
+      "one": "{0} tarjeta de cita guardada",
+      "other": "{0} tarjetas de citas guardadas"
+    },
+    "fa": {
+      "other": "{0} کارت نقل‌قول ذخیره‌شده"
+    },
+    "ar": {
+      "zero": "لا توجد بطاقات اقتباس محفوظة",
+      "one": "بطاقة اقتباس واحدة محفوظة",
+      "two": "بطاقتا اقتباس محفوظتان",
+      "few": "{0} بطاقات اقتباس محفوظة",
+      "many": "{0} بطاقة اقتباس محفوظة",
+      "other": "{0} بطاقة اقتباس محفوظة"
+    }
+  }
+}

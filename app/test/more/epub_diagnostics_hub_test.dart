@@ -217,7 +217,7 @@ void main() {
     expect(find.text('Done'), findsOneWidget);
   });
 
-  test('buildReadingProfile and SavedQuote exports format accurately', () {
+  test('buildReadingProfile reports level and streak', () {
     final stats = _stats();
     final profile = buildReadingProfile(stats);
     expect(profile.level, greaterThanOrEqualTo(2));
@@ -225,34 +225,24 @@ void main() {
     expect(profile.listeningShare, closeTo(0.5, 0.01));
     expect(profile.buddyMessage, contains('4-day streak'));
     expect(profile.formatShareSummary(stats), contains('NextReader Profile'));
-
-    const quote = SavedQuote(
-      id: 'q-export',
-      text: 'Light <falls> & lingers.',
-      bookTitle: 'Lanterns',
-      author: 'M. Vale',
-      style: QuoteStyle.ocean,
-      createdAtMs: 1700000000,
-    );
-    expect(quote.formatMarkdown(), contains('> Light <falls> & lingers.'));
-    final svg = quote.formatSvgCard();
-    expect(svg, contains('<svg '));
-    expect(svg, contains('#0D2538'));
-    expect(svg, contains('Light &lt;falls&gt; &amp; lingers.'));
   });
 
   testWidgets(
     'ReadingHub displays Reading Buddy, mix chart, and QuotesPage exports quote card',
     (tester) async {
-      final quotes = LocalQuoteStore();
+      final quotes = MemoryQuoteStore(
+        exportFixture: const (
+          plain: 'Fixture',
+          markdown: '> Fixture',
+          svg: '<svg/>',
+        ),
+      );
       await quotes.save(
         const SavedQuote(
-          id: 'q1',
           text: 'Lanterns glowed over the tide.',
           bookTitle: 'Harbor',
           author: 'E. Vance',
           style: QuoteStyle.sepia,
-          createdAtMs: 1700000000,
         ),
       );
       await tester.pumpWidget(

@@ -660,3 +660,33 @@ pub fn chapter_reviews(db: String, book_id: u32) -> Result<Vec<ReviewRecord>, St
 pub fn chapter_review_count(db: String, book_id: u32) -> Result<u32, String> {
     reviews::chapter_count(&db, book_id)
 }
+
+use crate::data::{quote_export, quotes};
+use crate::domain::quotes::{QuoteExports, QuoteRecord};
+
+pub fn quote_list(db: String, query: Option<String>) -> Result<Vec<QuoteRecord>, String> {
+    quotes::list(&db, query)
+}
+
+pub fn quote_count(db: String) -> Result<u32, String> {
+    quotes::count(&db)
+}
+
+pub fn quote_save(db: String, entry: QuoteRecord) -> Result<QuoteRecord, String> {
+    quotes::save(&db, entry)
+}
+
+pub fn quote_delete(db: String, id: String, updated_at_ms: i64) -> Result<(), String> {
+    quotes::delete(&db, &id, updated_at_ms)
+}
+
+pub fn quote_exports(
+    db: String,
+    id: String,
+    updated_at_ms: i64,
+    background: u32,
+    foreground: u32,
+    accent: u32,
+) -> Result<QuoteExports, String> {
+    quote_export::export(&db, &id, updated_at_ms, background, foreground, accent)
+}

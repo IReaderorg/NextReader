@@ -13,6 +13,8 @@ enum ChapterHealthReason {
   html,
 }
 
+enum QuoteStyle { paper, midnight, sepia, ocean, forest }
+
 class BookSummary {
   final int id;
   final String title;
@@ -624,6 +626,74 @@ class MigrationRow {
   };
 }
 
+class QuoteExports {
+  final String plain;
+  final String markdown;
+  final String svg;
+
+  const QuoteExports({
+    required this.plain,
+    required this.markdown,
+    required this.svg,
+  });
+
+  factory QuoteExports.fromJson(Map<String, dynamic> json) => QuoteExports(
+    plain: json['plain'] as String,
+    markdown: json['markdown'] as String,
+    svg: json['svg'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'plain': plain,
+    'markdown': markdown,
+    'svg': svg,
+  };
+}
+
+class QuoteRecord {
+  final String id;
+  final String text;
+  final String bookTitle;
+  final String author;
+  final String chapterTitle;
+  final QuoteStyle style;
+  final int createdAtMs;
+  final int updatedAtMs;
+
+  const QuoteRecord({
+    required this.id,
+    required this.text,
+    required this.bookTitle,
+    required this.author,
+    required this.chapterTitle,
+    required this.style,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+  });
+
+  factory QuoteRecord.fromJson(Map<String, dynamic> json) => QuoteRecord(
+    id: json['id'] as String,
+    text: json['text'] as String,
+    bookTitle: json['bookTitle'] as String,
+    author: json['author'] as String,
+    chapterTitle: json['chapterTitle'] as String,
+    style: QuoteStyle.values.byName(json['style'] as String),
+    createdAtMs: (json['createdAtMs'] as num).toInt(),
+    updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'text': text,
+    'bookTitle': bookTitle,
+    'author': author,
+    'chapterTitle': chapterTitle,
+    'style': style.name,
+    'createdAtMs': createdAtMs,
+    'updatedAtMs': updatedAtMs,
+  };
+}
+
 class ReadingDay {
   final int day;
   final int seconds;
@@ -938,12 +1008,18 @@ class RestoreReport {
   final int added;
   final int duplicates;
   final int unavailable;
+  final int quotes;
+  final int reviews;
+  final int translations;
   final List<String> warnings;
 
   const RestoreReport({
     required this.added,
     required this.duplicates,
     required this.unavailable,
+    required this.quotes,
+    required this.reviews,
+    required this.translations,
     required this.warnings,
   });
 
@@ -951,6 +1027,9 @@ class RestoreReport {
     added: (json['added'] as num).toInt(),
     duplicates: (json['duplicates'] as num).toInt(),
     unavailable: (json['unavailable'] as num).toInt(),
+    quotes: (json['quotes'] as num).toInt(),
+    reviews: (json['reviews'] as num).toInt(),
+    translations: (json['translations'] as num).toInt(),
     warnings: List<String>.from(json['warnings'] as List),
   );
 
@@ -958,6 +1037,9 @@ class RestoreReport {
     'added': added,
     'duplicates': duplicates,
     'unavailable': unavailable,
+    'quotes': quotes,
+    'reviews': reviews,
+    'translations': translations,
     'warnings': List<String>.from(warnings),
   };
 }

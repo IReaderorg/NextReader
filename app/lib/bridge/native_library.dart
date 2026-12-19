@@ -262,55 +262,50 @@ class NativeLibrary
     );
   }
 
-  // Keep backup preview and apply tied to one immutable, bounded selection.
-  Future<BackupReport?> restorePath(
-    String path,
+  // Keep preview and apply tied to one immutable, bounded selection.
+  Future<BackupReport?> _restore(
+    Future<wire.RestoreReport> Function(bool apply) request,
     Future<bool> Function(BackupReport) approve,
   ) async {
     Future<BackupReport> run(bool apply) async {
-      final result = await api.restoreBackup(
-        db: await _db,
-        path: path,
-        apply: apply,
-      );
+      final result = await request(apply);
       return (
         added: result.added,
         duplicates: result.duplicates,
         unavailable: result.unavailable,
+        quotes: result.quotes,
+        reviews: result.reviews,
+        translations: result.translations,
         warnings: result.warnings,
       );
     }
 
-    final plan = await run(false);
-    if (!await approve(plan)) return null;
+    if (!await approve(await run(false))) return null;
     return run(true);
   }
+
+  Future<BackupReport?> restorePath(
+    String path,
+    Future<bool> Function(BackupReport) approve,
+  ) => _restore(
+    (apply) async => api.restoreBackup(db: await _db, path: path, apply: apply),
+    approve,
+  );
 
   @override
   Future<BackupReport?> restoreBytes(
     String name,
     List<int> bytes,
     Future<bool> Function(BackupReport) approve,
-  ) async {
-    Future<BackupReport> run(bool apply) async {
-      final result = await api.restoreBackupUpload(
-        db: await _db,
-        name: name,
-        bytes: bytes,
-        apply: apply,
-      );
-      return (
-        added: result.added,
-        duplicates: result.duplicates,
-        unavailable: result.unavailable,
-        warnings: result.warnings,
-      );
-    }
-
-    final plan = await run(false);
-    if (!await approve(plan)) return null;
-    return run(true);
-  }
+  ) => _restore(
+    (apply) async => api.restoreBackupUpload(
+      db: await _db,
+      name: name,
+      bytes: bytes,
+      apply: apply,
+    ),
+    approve,
+  );
 
   @override
   Future<Uint8List> thumbnail(Uint8List bytes) async {

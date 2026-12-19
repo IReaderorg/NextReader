@@ -18,6 +18,7 @@ import 'domain/annotations.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/quotes.dart';
 import 'domain/reviews.dart';
 import 'domain/statistics.dart';
 import 'domain/translations.dart';
@@ -71,6 +72,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MigrationOrigin dco_decode_box_autoadd_migration_origin(dynamic raw);
+
+  @protected
+  QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw);
 
   @protected
   ReadingGoals dco_decode_box_autoadd_reading_goals(dynamic raw);
@@ -177,6 +181,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<QuoteRecord> dco_decode_list_quote_record(dynamic raw);
+
+  @protected
   List<ReaderAnnotation> dco_decode_list_reader_annotation(dynamic raw);
 
   @protected
@@ -267,6 +274,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  QuoteExports dco_decode_quote_exports(dynamic raw);
+
+  @protected
+  QuoteRecord dco_decode_quote_record(dynamic raw);
+
+  @protected
+  QuoteStyle dco_decode_quote_style(dynamic raw);
 
   @protected
   ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
@@ -397,6 +413,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  QuoteRecord sse_decode_box_autoadd_quote_record(SseDeserializer deserializer);
+
+  @protected
   ReadingGoals sse_decode_box_autoadd_reading_goals(
     SseDeserializer deserializer,
   );
@@ -521,6 +540,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<QuoteRecord> sse_decode_list_quote_record(SseDeserializer deserializer);
+
+  @protected
   List<ReaderAnnotation> sse_decode_list_reader_annotation(
     SseDeserializer deserializer,
   );
@@ -637,6 +659,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  QuoteExports sse_decode_quote_exports(SseDeserializer deserializer);
+
+  @protected
+  QuoteRecord sse_decode_quote_record(SseDeserializer deserializer);
+
+  @protected
+  QuoteStyle sse_decode_quote_style(SseDeserializer deserializer);
 
   @protected
   ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
@@ -788,6 +819,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_quote_record(
+    QuoteRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reading_goals(
     ReadingGoals self,
     SseSerializer serializer,
@@ -934,6 +971,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_quote_record(
+    List<QuoteRecord> self,
     SseSerializer serializer,
   );
 
@@ -1095,6 +1138,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_quote_exports(QuoteExports self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_quote_record(QuoteRecord self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_quote_style(QuoteStyle self, SseSerializer serializer);
 
   @protected
   void sse_encode_reader_annotation(

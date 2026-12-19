@@ -15,6 +15,10 @@ pub struct RestoreReport {
     pub duplicates: u32,
     /// Newly added chapters with metadata but no offline text.
     pub unavailable: u32,
+    /// Library-wide saved items in the archive, including existing IDs.
+    pub quotes: u32,
+    pub reviews: u32,
+    pub translations: u32,
     pub warnings: Vec<String>,
 }
 
@@ -41,6 +45,9 @@ fn plan(
         added: 0,
         duplicates: 0,
         unavailable: 0,
+        quotes: 0,
+        reviews: 0,
+        translations: 0,
         warnings: backup.warnings,
     };
     let mut additions = Vec::new();

@@ -7,6 +7,7 @@ import '../domain/library.dart';
 import '../../../l10n/app_strings.dart';
 import '../../storage/domain/destination.dart';
 import '../../storage/storage_scope.dart';
+import 'backup_preview.dart';
 
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key, required this.library, required this.onChanged});
@@ -23,47 +24,7 @@ class _BackupPageState extends State<BackupPage> {
     if (!mounted) return false;
     setState(() => reviewing = true);
     try {
-      return await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Review backup'),
-              scrollable: true,
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${report.added} ${report.added == 1 ? 'book' : 'books'} to add',
-                  ),
-                  Text('${report.duplicates} already in your library'),
-                  if (report.unavailable > 0)
-                    Text(
-                      '${report.unavailable} ${report.unavailable == 1 ? 'chapter has' : 'chapters have'} no offline text.',
-                    ),
-                  const SizedBox(height: Space.md),
-                  const Text(
-                    'Existing books stay unchanged. No extensions will be installed.',
-                  ),
-                  for (final warning in report.warnings)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Space.sm),
-                      child: Text(warning),
-                    ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Restore'),
-                ),
-              ],
-            ),
-          ) ??
-          false;
+      return await showBackupPreview(context, report);
     } finally {
       if (mounted) setState(() => reviewing = false);
     }
@@ -103,10 +64,7 @@ class _BackupPageState extends State<BackupPage> {
       }
     } catch (_) {
       if (mounted) {
-        notify(
-          context,
-          'Could not change the backup folder. Try a writable folder.',
-        );
+        notify(context, context.l10n.backupFolderFailed);
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -123,10 +81,7 @@ class _BackupPageState extends State<BackupPage> {
         if (report != null) {
           widget.onChanged();
           if (mounted) {
-            notify(
-              context,
-              'Restored ${report.added} ${report.added == 1 ? 'book' : 'books'}. Skipped ${report.duplicates} duplicates.',
-            );
+            notify(context, backupRestoreMessage(context, report));
           }
         }
       } else {
@@ -141,15 +96,15 @@ class _BackupPageState extends State<BackupPage> {
         } else {
           saved = await widget.library.backup();
         }
-        if (saved && mounted) notify(context, 'Backup saved.');
+        if (saved && mounted) notify(context, context.l10n.backupSaved);
       }
     } catch (_) {
       if (mounted) {
         notify(
           context,
           restore
-              ? 'Couldn’t restore this backup. Choose an intact IReader or NextReader backup up to 128 MiB.'
-              : 'Couldn’t save the backup. Check file access and available space.',
+              ? context.l10n.backupRestoreFailed
+              : context.l10n.backupSaveFailed,
         );
       }
     } finally {
@@ -159,13 +114,14 @@ class _BackupPageState extends State<BackupPage> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
     final storage = StorageScope.of(context);
     final folders =
         storage != null &&
         storage.canChooseFolder &&
         widget.library is BackupArchive;
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.backupAndRestore)),
+      appBar: AppBar(title: Text(strings.backupAndRestore)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -179,56 +135,52 @@ class _BackupPageState extends State<BackupPage> {
                   if (folders)
                     ActionTile(
                       icon: Icons.folder_outlined,
-                      title: 'Backup folder',
-                      subtitle:
-                          storage.label ?? 'Ask where to save each backup',
+                      title: strings.backupFolder,
+                      subtitle: storage.label ?? strings.backupAskFolder,
                       onTap: busy ? null : () => _folder(storage),
                     ),
                   ActionTile(
                     icon: Icons.backup_outlined,
-                    title: context.l10n.createBackup,
-                    subtitle: 'Save this library, offline chapters, progress, bookmarks and categories in a NextReader file.',
+                    title: strings.createBackup,
+                    subtitle: strings.backupContents,
                     onTap: busy ? null : () => _run(restore: false),
                   ),
                   if (folders && storage.label != null)
                     ActionTile(
                       icon: Icons.save_as_outlined,
-                      title: 'Save backup as…',
+                      title: strings.backupSaveAs,
                       onTap: busy
                           ? null
                           : () => _run(restore: false, saveAs: true),
                     ),
                   ActionTile(
                     icon: Icons.restore_rounded,
-                    title: context.l10n.restoreBackup,
-                    subtitle: 'Choose an IReader backup or a NextReader .nrb file to review.',
+                    title: strings.restoreBackup,
+                    subtitle: strings.backupSelect,
                     onTap: busy ? null : () => _run(restore: true),
                   ),
                   const SizedBox(height: Space.lg),
-                  const SectionHeader(
-                    'Local folders & formats',
+                  SectionHeader(
+                    strings.backupFoldersFormats,
                     icon: Icons.folder_special_outlined,
                   ),
                   SettingsGroup(
                     children: [
-                      const ListTile(
-                        leading: Icon(Icons.inventory_2_outlined),
-                        title: Text('Library storage'),
-                        subtitle: Text(
-                          'Private app SQLite database (offline chapters, progress & annotations)',
-                        ),
+                      ListTile(
+                        leading: const Icon(Icons.inventory_2_outlined),
+                        title: Text(strings.backupLibraryStorage),
+                        subtitle: Text(strings.backupDatabase),
                       ),
                       if (!folders)
                         ListTile(
                           leading: const Icon(Icons.folder_outlined),
-                          title: const Text('Backup destination'),
+                          title: Text(strings.backupDestination),
                           subtitle: Text(
-                            storage?.label ??
-                                'Browser download / private app storage',
+                            storage?.label ?? strings.backupFallback,
                           ),
                         ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
                           Space.lg,
                           Space.xs,
                           Space.lg,
@@ -238,11 +190,11 @@ class _BackupPageState extends State<BackupPage> {
                           spacing: Space.xs,
                           runSpacing: Space.xs,
                           children: [
-                            Chip(label: Text('EPUB import/export')),
-                            Chip(label: Text('TXT / Markdown')),
-                            Chip(label: Text('Text PDF ≤ 32 MiB')),
-                            Chip(label: Text('NextReader .nrb')),
-                            Chip(label: Text('IReader legacy backup')),
+                            Chip(label: Text(strings.backupEpub)),
+                            Chip(label: Text(strings.backupMarkdown)),
+                            Chip(label: Text(strings.backupPdf)),
+                            Chip(label: Text(strings.backupNrb)),
+                            Chip(label: Text(strings.backupLegacy)),
                           ],
                         ),
                       ),
@@ -252,7 +204,7 @@ class _BackupPageState extends State<BackupPage> {
                   Padding(
                     padding: const EdgeInsets.all(Space.lg),
                     child: Text(
-                      'The backup contains readable, unencrypted books and reading history. Keep it in a private location. Source packages and account credentials are excluded.',
+                      strings.backupPrivacy,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),

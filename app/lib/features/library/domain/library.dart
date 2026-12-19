@@ -14,6 +14,9 @@ typedef BackupReport = ({
   int added,
   int duplicates,
   int unavailable,
+  int quotes,
+  int reviews,
+  int translations,
   List<String> warnings,
 });
 

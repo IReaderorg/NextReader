@@ -40,7 +40,9 @@ class _ReadingHubState extends State<ReadingHub> {
   late final AppLifecycleListener _lifecycle;
   int _revision = 0;
   ReadingStatistics? _value;
-  int _quoteCount = 0;
+  int _quoteRevision = 0;
+  int? _quoteCount;
+  bool _quoteFailed = false;
   bool _failed = false;
   bool _resetting = false;
 
@@ -57,19 +59,44 @@ class _ReadingHubState extends State<ReadingHub> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(ReadingHub oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.quotes != widget.quotes) {
+      _quoteCount = null;
+      _quoteFailed = false;
+      unawaited(_loadQuoteCount());
+    }
+  }
+
+  Future<void> _loadQuoteCount() async {
+    final revision = ++_quoteRevision;
+    final quotes = widget.quotes;
+    if (quotes == null) return;
+    try {
+      final count = await quotes.count();
+      if (!mounted || revision != _quoteRevision) return;
+      setState(() {
+        _quoteCount = count;
+        _quoteFailed = false;
+      });
+    } catch (_) {
+      if (mounted && revision == _quoteRevision) {
+        setState(() => _quoteFailed = true);
+      }
+    }
+  }
+
   Future<void> _load() async {
     final revision = ++_revision;
+    unawaited(_loadQuoteCount());
     try {
       final next = await widget.repository.readingStatistics(
         readingDay(DateTime.now()),
       );
-      final savedQuotes = widget.quotes != null
-          ? await widget.quotes!.load()
-          : const <SavedQuote>[];
       if (!mounted || revision != _revision) return;
       setState(() {
         _value = next;
-        _quoteCount = savedQuotes.length;
         _failed = false;
       });
     } catch (_) {
@@ -166,32 +193,45 @@ class _ReadingHubState extends State<ReadingHub> {
                 if (widget.quotes != null) ...[
                   const SizedBox(height: Space.lg),
                   _Section(
-                    title: 'Saved quotes',
+                    title: context.l10n.quoteSaved,
                     action: TextButton.icon(
                       onPressed: () async {
                         await showQuotesPage(
                           context,
                           repository: widget.quotes!,
                         );
-                        if (mounted) await _load();
+                        if (mounted) await _loadQuoteCount();
                       },
                       icon: const Icon(Icons.format_quote_rounded),
-                      label: const Text('Open'),
+                      label: Text(context.l10n.open),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          _quoteCount == 0
-                              ? 'Capture favorite passages and style literary quote cards.'
-                              : _quoteCount == 1
-                              ? '1 saved quote card'
-                              : '$_quoteCount saved quote cards',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
+                        if (_quoteFailed)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(context.l10n.quoteCountFailed),
+                              ),
+                              TextButton(
+                                onPressed: _loadQuoteCount,
+                                child: Text(context.l10n.retry),
+                              ),
+                            ],
+                          )
+                        else if (_quoteCount case final count?)
+                          Text(
+                            count == 0
+                                ? context.l10n.quoteHubHint
+                                : context.l10n.quoteCount(count),
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          )
+                        else
+                          const LinearProgressIndicator(),
                         const SizedBox(height: Space.sm),
                         Align(
-                          alignment: Alignment.centerLeft,
+                          alignment: AlignmentDirectional.centerStart,
                           child: FilledButton.tonalIcon(
                             onPressed: () async {
                               if (await showQuoteEditor(
@@ -199,11 +239,11 @@ class _ReadingHubState extends State<ReadingHub> {
                                     repository: widget.quotes!,
                                   ) &&
                                   mounted) {
-                                await _load();
+                                await _loadQuoteCount();
                               }
                             },
                             icon: const Icon(Icons.add_rounded),
-                            label: const Text('New quote'),
+                            label: Text(context.l10n.quoteNew),
                           ),
                         ),
                       ],

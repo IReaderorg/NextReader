@@ -1,5 +1,6 @@
 //! EPUB files are read entirely in memory. Archive paths never touch the filesystem.
 use super::cover::{MAX_COVER, cover_media};
+use super::xml_text::escape;
 use crate::domain::{Chapter, Manuscript};
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
@@ -319,21 +320,6 @@ fn visible_text(
         paragraph(out);
     }
     Ok(())
-}
-
-fn escape(text: &str) -> String {
-    let mut output = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '<' => output.push_str("&lt;"),
-            '>' => output.push_str("&gt;"),
-            '&' => output.push_str("&amp;"),
-            '\t' | '\n' | '\r' => output.push(c),
-            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => output.push('\u{fffd}'),
-            _ => output.push(c),
-        }
-    }
-    output
 }
 
 /// Emit an EPUB 2 publication with a navigable NCX and an optional raster cover.

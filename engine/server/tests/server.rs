@@ -1555,3 +1555,56 @@ fn review_rpc_migrates_before_export_and_isolates_book_and_first_chapter() {
     assert!(rpc_ok(addr, "review_get", book).is_null());
     assert_eq!(rpc_ok(addr, "review_get", chapter), row);
 }
+
+#[test]
+fn quote_rpc_enforces_revisions_and_preserves_standalone_cards() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let draft = json!({"id":"","createdAtMs":0,"updatedAtMs":0,"style":"ocean",
+        "text":"Light <falls> & lingers.","bookTitle":"SÉANCE","author":"A. Walker","chapterTitle":"First"});
+    let saved = rpc_ok(addr, "quote_save", json!({"entry":draft}));
+    let id = saved["id"].as_str().expect("assigned id");
+    assert!(!id.is_empty());
+    assert_eq!(rpc_ok(addr, "quote_count", json!({})), 1);
+    assert_eq!(
+        rpc_ok(addr, "quote_list", json!({"query":"séa"})),
+        json!([saved])
+    );
+    let card = json!({"id":id,"updatedAtMs":saved["updatedAtMs"],
+        "background":0xff0d2538u32,"foreground":0xffe6f4fau32,"accent":0xff64b5f6u32});
+    let exports = rpc_ok(addr, "quote_exports", card.clone());
+    assert_eq!(
+        exports["plain"],
+        "“Light <falls> & lingers.”\n— SÉANCE · A. Walker · First"
+    );
+    assert_eq!(
+        exports["markdown"],
+        "> Light &lt;falls&gt; &amp; lingers.\n>\n> — *SÉANCE* · A. Walker · First"
+    );
+    let svg = exports["svg"].as_str().expect("SVG export");
+    assert!(svg.contains("Light &lt;falls&gt; &amp; lingers.") && svg.contains("#0D2538"));
+    let backup = rpc_ok(addr, "backup_library", json!({}));
+    let mut next = saved.clone();
+    next["text"] = json!("Sunrise.");
+    let edited = rpc_ok(addr, "quote_save", json!({"entry":next}));
+    assert_eq!(edited["createdAtMs"], saved["createdAtMs"]);
+    assert!(!rpc_err(addr, "quote_save", json!({"entry":next})).is_empty());
+    assert!(!rpc_err(addr, "quote_exports", card.clone()).is_empty());
+    assert!(!rpc_err(addr, "quote_delete", card).is_empty());
+    assert!(!rpc_err(addr, "quote_delete", json!({"id":id})).is_empty());
+    let restore = |apply: bool| json!({"name":"quotes.nrb","data":backup,"apply":apply});
+    assert_eq!(
+        rpc_ok(addr, "restore_backup_upload", restore(false))["quotes"],
+        1
+    );
+    rpc_ok(addr, "restore_backup_upload", restore(true));
+    assert_eq!(rpc_ok(addr, "quote_list", json!({})), json!([edited]));
+    rpc_ok(
+        addr,
+        "quote_delete",
+        json!({"id":id,"updatedAtMs":edited["updatedAtMs"]}),
+    );
+    assert_eq!(rpc_ok(addr, "quote_count", json!({})), 0);
+    rpc_ok(addr, "restore_backup_upload", restore(true));
+    assert_eq!(rpc_ok(addr, "quote_list", json!({})), json!([saved]));
+}
