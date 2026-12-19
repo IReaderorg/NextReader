@@ -50,6 +50,68 @@ final class _Failure {
 }
 
 void main() {
+  test(
+    'chapter health sends only the book and cursor and decodes issue metadata',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.method, 'chapter_health');
+          if (call.params['start'] == 0) {
+            return {
+              'totalChapters': 68,
+              'missingOffline': 1,
+              'scannedChapters': 64,
+              'nextIndex': 64,
+              'issues': <Object>[],
+            };
+          }
+          return {
+            'totalChapters': 68,
+            'missingOffline': 1,
+            'scannedChapters': 3,
+            'nextIndex': null,
+            'issues': [
+              {
+                'index': 65,
+                'title': 'Spring',
+                'kind': 'errorPage',
+                'detail': 'Verification page',
+                'canRepair': true,
+              },
+            ],
+          };
+        }, log: calls),
+      );
+      final first = await api.chapterHealth(
+        db: 'private.sqlite3',
+        id: 12,
+        start: 0,
+      );
+      expect(first.nextIndex, 64);
+      expect(first.issues, isEmpty);
+      final page = await api.chapterHealth(
+        db: 'private.sqlite3',
+        id: 12,
+        start: first.nextIndex!,
+      );
+      expect(calls.map((call) => call.params), [
+        {'id': 12, 'start': 0},
+        {'id': 12, 'start': 64},
+      ]);
+      expect(page.totalChapters, 68);
+      expect(page.missingOffline, 1);
+      expect(page.scannedChapters, 3);
+      expect(page.nextIndex, isNull);
+      final issue = page.issues.single;
+      expect(issue.index, 65);
+      expect(issue.title, 'Spring');
+      expect(issue.kind, 'errorPage');
+      expect(issue.detail, 'Verification page');
+      expect(issue.canRepair, isTrue);
+    },
+  );
+
   test('releasing idle connections never transmits a local path', () async {
     final calls = <_Call>[];
     api.configureHttpApi(_client((_) => null, log: calls));

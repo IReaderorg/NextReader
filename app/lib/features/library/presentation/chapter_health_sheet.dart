@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../domain/chapter_health.dart';
 import '../domain/library.dart';
 
@@ -10,18 +11,16 @@ import '../domain/library.dart';
 class ChapterHealthSheet extends StatefulWidget {
   const ChapterHealthSheet({
     super.key,
+    required this.library,
+    required this.bookId,
     required this.bookTitle,
-    required this.rows,
-    required this.mapped,
-    required this.readChapter,
     required this.onOpenChapter,
     this.onRepair,
   });
 
+  final LibraryRepository library;
+  final int bookId;
   final String bookTitle;
-  final List<ChapterInfo> rows;
-  final Set<int> mapped;
-  final Future<Chapter> Function(int index) readChapter;
   final ValueChanged<int> onOpenChapter;
   final Future<void> Function(List<int> indices)? onRepair;
 
@@ -30,7 +29,8 @@ class ChapterHealthSheet extends StatefulWidget {
 }
 
 class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
-  bool _cancelled = false;
+  int _request = 0;
+  bool _failed = false;
   bool _repairing = false;
   int _done = 0;
   int _total = 0;
@@ -43,45 +43,51 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   }
 
   @override
-  void dispose() {
-    _cancelled = true;
-    super.dispose();
+  void didUpdateWidget(ChapterHealthSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bookId != widget.bookId ||
+        !identical(oldWidget.library, widget.library)) {
+      _scan();
+    }
   }
 
   Future<void> _scan() async {
+    final request = ++_request;
+    bool cancelled() => !mounted || request != _request;
     setState(() {
       _report = null;
-      _done = 0;
-      _total = widget.rows.where((r) => r.available).length;
+      _failed = false;
+      _repairing = false;
+      _done = _total = 0;
     });
-    final report = await scanBookHealth(
-      rows: widget.rows,
-      mapped: widget.mapped,
-      read: widget.readChapter,
-      cancelled: () => _cancelled,
-      onProgress: (done, total) {
-        if (mounted && !_cancelled) {
+    try {
+      final report = await widget.library.scanChapterHealth(
+        widget.bookId,
+        cancelled: cancelled,
+        onProgress: (done, total) {
+          if (cancelled() || _report != null || _failed) return;
           setState(() {
             _done = done;
             _total = total;
           });
-        }
-      },
-    );
-    if (mounted && !_cancelled) {
-      setState(() => _report = report);
+        },
+      );
+      if (!cancelled()) setState(() => _report = report);
+    } catch (_) {
+      if (!cancelled()) setState(() => _failed = true);
     }
   }
 
   Future<void> _repairAll(List<int> indices) async {
     final repair = widget.onRepair;
     if (repair == null || indices.isEmpty || _repairing) return;
+    final request = _request;
     setState(() => _repairing = true);
     try {
       await repair(indices);
-      if (mounted) Navigator.pop(context);
+      if (mounted && request == _request) Navigator.pop(context);
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _request) {
         notify(context, 'Could not queue chapter re-downloads.');
         setState(() => _repairing = false);
       }
@@ -93,6 +99,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final report = _report;
+    final repairable = report?.repairableIndices ?? const <int>[];
 
     return Padding(
       padding: Space.sheet,
@@ -124,7 +131,26 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
               ],
             ),
             const SizedBox(height: Space.sm),
-            if (report == null) ...[
+            if (_failed) ...[
+              const Text('Could not check downloaded chapters.'),
+              const SizedBox(height: Space.md),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: Space.sm,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      if (_failed) _scan();
+                    },
+                    child: Text(context.l10n.retry),
+                  ),
+                ],
+              ),
+            ] else if (report == null) ...[
               LinearProgressIndicator(
                 value: _total == 0 ? null : _done / _total,
               ),
@@ -134,6 +160,16 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                     ? 'Checking chapters…'
                     : 'Scanned $_done of $_total downloaded chapters…',
                 style: theme.textTheme.bodyMedium,
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () {
+                    _request++;
+                    Navigator.pop(context);
+                  },
+                  child: Text(context.l10n.cancel),
+                ),
               ),
             ] else ...[
               Wrap(
@@ -232,17 +268,16 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                     onPressed: _repairing ? null : () => Navigator.pop(context),
                     child: const Text('Close'),
                   ),
-                  if (report.repairableIndices.isNotEmpty &&
-                      widget.onRepair != null)
+                  if (repairable.isNotEmpty && widget.onRepair != null)
                     FilledButton.icon(
                       onPressed: _repairing
                           ? null
-                          : () => _repairAll(report.repairableIndices),
+                          : () => _repairAll(repairable),
                       icon: const Icon(Icons.refresh_rounded),
                       label: Text(
                         _repairing
                             ? 'Re-downloading…'
-                            : 'Re-download ${report.repairableIndices.length}',
+                            : 'Re-download ${repairable.length}',
                       ),
                     ),
                 ],

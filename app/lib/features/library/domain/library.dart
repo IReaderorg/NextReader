@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'chapter_health.dart';
 import 'notebook.dart';
 
 typedef Chapter = ({String title, String text});
@@ -108,6 +109,15 @@ abstract interface class LibraryRepository
   Future<Uint8List?> cover(int id);
   Future<List<ChapterInfo>> contents(int id);
   Future<Chapter> read(int id, int chapter);
+
+  /// Inspect downloaded chapters without fetching missing text. Progress
+  /// counts only available chapters. Callers discard cancelled results.
+  Future<ChapterHealthReport> scanChapterHealth(
+    int id, {
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  });
+
   Future<void> position(int id, int chapter, double progress);
   Future<void> bookmark(int id, int chapter, bool value);
   Future<void> favorite(int id, bool value);

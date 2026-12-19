@@ -5,6 +5,7 @@ mod categories;
 pub(crate) mod cover;
 pub mod credentials;
 pub mod epub;
+pub mod health;
 pub mod kv;
 pub mod legacy;
 pub mod linked;

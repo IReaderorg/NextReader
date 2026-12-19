@@ -100,6 +100,12 @@ Clearing preferences leaves that record intact. A failed import preserves the
 old store for retry. Each source is limited to 16,384 entries and 16 MiB in total,
 with at most 512 KiB of encoded JSON per value.
 
+`chapter_health` takes a book `id` and a zero-based `start` index. Start at
+zero, then use the returned `nextIndex` until it is null. The server inspects
+up to 64 downloaded chapters per page. `totalChapters` and `missingOffline`
+describe the whole book, while `scannedChapters` and `issues` cover this
+page. Closing the sheet stops further requests. Chapter bodies stay in Rust.
+
 Drive tokens and Supabase sessions use DPAPI-encrypted rows in the Windows
 library. The server and native app share these rows. A refresh can only replace
 the session that initiated it. Signing out prevents older copies being imported

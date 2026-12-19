@@ -13,12 +13,14 @@ import 'package:nextreader/features/security/data/device_auth.dart';
 import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
+import 'health_cases.dart';
 import 'preference_cases.dart';
 import 'statistics_cases.dart';
 import 'vault_cases.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  healthTests();
   preferenceTests();
   vaultTests();
   statisticsTests();
@@ -344,6 +346,11 @@ void main() {
     expect(refreshed.progress, 0.6);
     expect((await reopened.read(saved.id, 0)).text, 'Rain and clouds.');
     expect((await reopened.contents(saved.id)).last.available, isFalse);
+    final health = await reopened.scanChapterHealth(saved.id);
+    expect(health.scannedChapters, 1);
+    expect(health.missingOffline, 1);
+    expect(health.repairableIndices, [0]);
+    expect(health.issues.single.title, first.title);
     final archive = File('${dir.path}/linked.nrb');
     await archive.writeAsBytes(await reopened.backupBytes());
     final restored = NativeLibrary(database: '${dir.path}/restored.sqlite3');
@@ -358,6 +365,10 @@ void main() {
     final evicted = (await restored.contents(id)).first;
     expect(evicted.available, isFalse);
     expect(evicted.bookmarked, isTrue);
+    final unavailable = await restored.scanChapterHealth(id);
+    expect(unavailable.missingOffline, 2);
+    expect(unavailable.scannedChapters, 0);
+    expect(unavailable.issues, isEmpty);
     expect((await restored.books()).single.progress, 0.6);
     await restored.remove(id);
     expect(await restored.linkedIds(), isEmpty);

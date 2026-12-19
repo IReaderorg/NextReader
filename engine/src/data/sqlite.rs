@@ -97,7 +97,7 @@ pub(super) fn by_digest(conn: &Connection, digest: &[u8]) -> rusqlite::Result<Bo
     conn.query_row(&format!("{FIELDS} WHERE digest=?"), [digest], summary)
 }
 
-pub const SCHEMA_VERSION: u32 = 11;
+pub const SCHEMA_VERSION: u32 = 12;
 
 // Two first-time openers can both hold a read lock when switching to WAL.
 // SQLite can report a failed lock upgrade before its normal busy timeout.
@@ -205,6 +205,10 @@ impl SqliteLibrary {
             }
             if current < 11 {
                 txn.execute_batch(include_str!("preference_imports.sql"))
+                    .map_err(db_error)?;
+            }
+            if current < 12 {
+                txn.execute_batch(include_str!("offline_chapters.sql"))
                     .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;

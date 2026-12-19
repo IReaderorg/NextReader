@@ -32,6 +32,7 @@ pub fn set_position(db: String, id: u32, index: u32, progress: f64) -> Result<()
     save_position(&SqliteLibrary::open(&db)?, id, index, progress)
 }
 
+use crate::domain::health::ChapterHealthPage;
 use crate::domain::{ChapterInfo, Manuscript};
 
 pub fn save_book(
@@ -53,6 +54,12 @@ pub fn save_book(
 
 pub fn contents(db: String, id: u32) -> Result<Vec<ChapterInfo>, String> {
     SqliteLibrary::open(&db)?.contents(id)
+}
+
+/// Inspect one bounded page of available chapters without copying their text
+/// to either the native caller or the HTTP response.
+pub fn chapter_health(db: String, id: u32, start: u32) -> Result<ChapterHealthPage, String> {
+    crate::data::health::scan(&db, id, start)
 }
 
 pub fn set_favorite(db: String, id: u32, value: bool) -> Result<(), String> {

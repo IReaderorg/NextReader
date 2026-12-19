@@ -372,10 +372,9 @@ class _BookPageState extends State<BookPage> {
           await sheet<void>(
             context,
             ChapterHealthSheet(
+              library: widget.library,
+              bookId: book.id,
               bookTitle: book.title,
-              rows: current.rows,
-              mapped: current.mapped,
-              readChapter: (index) => widget.library.read(book.id, index),
               onOpenChapter: (index) => openIndex = index,
               onRepair: current.mapped.isEmpty
                   ? null

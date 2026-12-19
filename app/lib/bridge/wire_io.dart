@@ -1,6 +1,7 @@
 export 'generated/domain.dart';
 export 'generated/domain/activity.dart';
 export 'generated/domain/annotations.dart';
+export 'generated/domain/health.dart';
 export 'generated/domain/linked.dart';
 export 'generated/domain/migration.dart';
 export 'generated/domain/statistics.dart';

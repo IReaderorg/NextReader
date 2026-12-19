@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../features/downloads/domain/linked_library.dart';
 import '../features/downloads/domain/source_covers.dart';
+import '../features/library/domain/chapter_health.dart';
 import '../features/library/domain/library.dart';
 import '../features/library/domain/shelf/shelf_mutations.dart';
 import '../features/storage/domain/destination.dart';
@@ -155,6 +156,55 @@ class NativeLibrary
   Future<Chapter> read(int id, int chapter) async {
     final value = await api.readChapter(db: await _db, id: id, index: chapter);
     return (title: value.title, text: value.text);
+  }
+
+  @override
+  Future<ChapterHealthReport> scanChapterHealth(
+    int id, {
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final db = await _db;
+    final issues = <ChapterHealthIssue>[];
+    var start = 0;
+    var total = 0;
+    var missing = 0;
+    var scanned = 0;
+    while (cancelled?.call() != true) {
+      final page = await api.chapterHealth(db: db, id: id, start: start);
+      if (cancelled?.call() == true) break;
+      final next = page.nextIndex;
+      if (start != 0 &&
+          (page.totalChapters != total || page.missingOffline != missing)) {
+        throw StateError('Chapter availability changed during the scan.');
+      }
+      total = page.totalChapters;
+      missing = page.missingOffline;
+      scanned += page.scannedChapters;
+      if (next == null ? scanned != total - missing : next <= start) {
+        throw StateError('The chapter scan returned an inconsistent page.');
+      }
+      for (final issue in page.issues) {
+        issues.add(
+          ChapterHealthIssue(
+            index: issue.index,
+            title: issue.title,
+            kind: ChapterIssueKind.values.byName(issue.kind),
+            detail: issue.detail,
+            canRepair: issue.canRepair,
+          ),
+        );
+      }
+      onProgress?.call(scanned, total - missing);
+      if (next == null) break;
+      start = next;
+    }
+    return ChapterHealthReport(
+      totalChapters: total,
+      scannedChapters: scanned,
+      missingOffline: missing,
+      issues: List.unmodifiable(issues),
+    );
   }
 
   @override

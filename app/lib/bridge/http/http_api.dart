@@ -170,6 +170,15 @@ Future<List<ChapterInfo>> contents({
   ChapterInfo.fromJson,
 );
 
+Future<ChapterHealthPage> chapterHealth({
+  required String db,
+  required int id,
+  required int start,
+}) async => _one(
+  await httpApiClient.call('chapter_health', {'id': id, 'start': start}),
+  ChapterHealthPage.fromJson,
+);
+
 Future<void> setFavorite({
   required String db,
   required int id,

@@ -305,6 +305,75 @@ class SearchPage {
   };
 }
 
+class ChapterHealthFinding {
+  final int index;
+  final String title;
+  final String kind;
+  final String detail;
+  final bool canRepair;
+
+  const ChapterHealthFinding({
+    required this.index,
+    required this.title,
+    required this.kind,
+    required this.detail,
+    required this.canRepair,
+  });
+
+  factory ChapterHealthFinding.fromJson(Map<String, dynamic> json) =>
+      ChapterHealthFinding(
+        index: (json['index'] as num).toInt(),
+        title: json['title'] as String,
+        kind: json['kind'] as String,
+        detail: json['detail'] as String,
+        canRepair: json['canRepair'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'index': index,
+    'title': title,
+    'kind': kind,
+    'detail': detail,
+    'canRepair': canRepair,
+  };
+}
+
+class ChapterHealthPage {
+  final int totalChapters;
+  final int missingOffline;
+  final int scannedChapters;
+  final int? nextIndex;
+  final List<ChapterHealthFinding> issues;
+
+  const ChapterHealthPage({
+    required this.totalChapters,
+    required this.missingOffline,
+    required this.scannedChapters,
+    this.nextIndex,
+    required this.issues,
+  });
+
+  factory ChapterHealthPage.fromJson(Map<String, dynamic> json) =>
+      ChapterHealthPage(
+        totalChapters: (json['totalChapters'] as num).toInt(),
+        missingOffline: (json['missingOffline'] as num).toInt(),
+        scannedChapters: (json['scannedChapters'] as num).toInt(),
+        nextIndex: (json['nextIndex'] as num?)?.toInt(),
+        issues: [
+          for (final e in json['issues'] as List)
+            ChapterHealthFinding.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'totalChapters': totalChapters,
+    'missingOffline': missingOffline,
+    'scannedChapters': scannedChapters,
+    'nextIndex': nextIndex,
+    'issues': [for (final e in issues) e.toJson()],
+  };
+}
+
 class LinkedChapter {
   final String title;
   final String url;

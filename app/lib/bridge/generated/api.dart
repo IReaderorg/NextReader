@@ -9,6 +9,7 @@ import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
+import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/statistics.dart';
@@ -70,6 +71,14 @@ Future<BookSummary> saveBook({
 
 Future<List<ChapterInfo>> contents({required String db, required int id}) =>
     RustLib.instance.api.crateApiContents(db: db, id: id);
+
+/// Inspect one bounded page of available chapters without copying their text
+/// to either the native caller or the HTTP response.
+Future<ChapterHealthPage> chapterHealth({
+  required String db,
+  required int id,
+  required int start,
+}) => RustLib.instance.api.crateApiChapterHealth(db: db, id: id, start: start);
 
 Future<void> setFavorite({
   required String db,

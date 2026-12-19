@@ -2,6 +2,37 @@ use std::time::Instant;
 
 use nextreader_engine::{api::*, domain::Chapter};
 
+#[test]
+fn upgrading_keeps_availability_counts_off_the_chapter_body_pages() {
+    let dir = tempfile::tempdir().expect("directory");
+    let db = dir.path().join("scan.db").display().to_string();
+    let book = save_book(
+        db.clone(),
+        "Crossing".into(),
+        "Vale".into(),
+        vec![Chapter {
+            title: "First".into(),
+            text: "A quiet evening at the docks.".into(),
+        }],
+    )
+    .expect("seed");
+    let conn = rusqlite::Connection::open(&db).expect("open");
+    conn.execute_batch("DROP INDEX IF EXISTS offline_chapters; PRAGMA user_version=11;")
+        .expect("simulate previous schema");
+    drop(conn);
+    assert!(contents(db.clone(), book.id).expect("upgrade")[0].available);
+    let conn = rusqlite::Connection::open(&db).expect("reopen after upgrade");
+    let plan: String = conn
+        .query_row(
+            "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM chapters WHERE book_id=? AND available=0",
+            [book.id],
+            |row| row.get(3),
+        )
+        .expect("plan");
+    assert!(plan.contains("COVERING INDEX"), "{plan}");
+    release_idle_library(db);
+}
+
 /// Long-library benchmark verifying that 1,000 books and 10,000 chapters
 /// stay responsive in SQLite (list, category filter, chapter TOC, progress).
 #[test]

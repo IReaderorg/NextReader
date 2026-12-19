@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'features/downloads/domain/linked_library.dart';
 import 'features/sources/domain/source.dart';
+import 'features/library/domain/chapter_health.dart';
 import 'features/library/domain/library.dart';
 import 'features/library/domain/notebook.dart';
 
@@ -211,6 +212,24 @@ class PreviewLibrary
   ];
   @override
   Future<Chapter> read(int id, int chapter) async => _text[id]![chapter];
+
+  @override
+  Future<ChapterHealthReport> scanChapterHealth(
+    int id, {
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    // Preview chapters are fixtures. Only the engine inspects actual content.
+    final rows = await contents(id);
+    final available = rows.where((row) => row.available).length;
+    if (cancelled?.call() != true) onProgress?.call(available, available);
+    return ChapterHealthReport(
+      totalChapters: rows.length,
+      scannedChapters: available,
+      missingOffline: rows.length - available,
+      issues: const [],
+    );
+  }
 
   @override
   void _update(int id, {int? chapter, double? progress, bool? favorite}) {

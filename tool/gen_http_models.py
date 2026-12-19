@@ -22,6 +22,7 @@ SOURCES = [
     GENERATED / "domain.dart",
     GENERATED / "domain" / "activity.dart",
     GENERATED / "domain" / "annotations.dart",
+    GENERATED / "domain" / "health.dart",
     GENERATED / "domain" / "linked.dart",
     GENERATED / "domain" / "migration.dart",
     GENERATED / "domain" / "statistics.dart",

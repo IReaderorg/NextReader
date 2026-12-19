@@ -239,6 +239,84 @@ fn serves_health_static_build_and_spa_fallback() {
 }
 
 #[test]
+fn chapter_health_pages_keep_chapter_bodies_on_the_server() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let chapters: Vec<_> = (0..66)
+        .map(|index| {
+            let text = match index {
+                1 => "Private chapter body".to_string(),
+                64 => "404 not found: Private chapter body".to_string(),
+                _ => "Private chapter body with several lines of a healthy book. ".repeat(4),
+            };
+            json!({"title": format!("Part {index}"), "text": text})
+        })
+        .collect();
+    let saved = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title": "Weather", "author": "M. Vale", "chapters": chapters
+        }),
+    );
+    let id = &saved["id"];
+    let page = |start| rpc_ok(addr, "chapter_health", json!({"id":id, "start":start}));
+    let first = page(0);
+    assert_eq!(first["nextIndex"], 64);
+    let last = page(64);
+    assert_eq!(last.get("nextIndex"), Some(&Value::Null));
+    for (result, scanned, index, kind) in [(first, 64, 1, "tooShort"), (last, 2, 64, "errorPage")] {
+        assert_eq!(result["totalChapters"], 66);
+        assert_eq!(result["missingOffline"], 0);
+        assert_eq!(result["scannedChapters"], scanned);
+        assert_eq!(result["issues"].as_array().map(Vec::len), Some(1));
+        let issue = &result["issues"][0];
+        assert_eq!(issue["index"], index);
+        assert_eq!(issue["title"], format!("Part {index}"));
+        assert_eq!(issue["kind"], kind);
+        assert_eq!(issue["canRepair"], false);
+        assert!(issue["detail"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(!result.to_string().contains("Private chapter body"));
+    }
+    assert!(!rpc_err(addr, "chapter_health", json!({"id":id, "start":-1})).is_empty());
+}
+
+#[test]
+fn chapter_health_skips_missing_downloads_and_marks_mapped_issues_for_repair() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let url = "https://fiction.example.org/river/summer";
+    let book = rpc_ok(
+        addr,
+        "link_source_book",
+        json!({"details":{
+            "sourceId": "-8910629616352283624",
+            "bookUrl": "https://fiction.example.org/river/",
+            "title": "River", "author": "M. Vale", "synopsis": "Seasons",
+            "chapters":[
+                {"title":"Spring", "url":"https://fiction.example.org/river/spring"},
+                {"title":"Summer", "url":url}
+            ]
+        }}),
+    );
+    let id = &book["id"];
+    rpc_ok(
+        addr,
+        "store_download",
+        json!({"id":id, "url":url, "text":"<html>Leak"}),
+    );
+    let report = rpc_ok(addr, "chapter_health", json!({"id":id, "start":0}));
+    assert_eq!(report["totalChapters"], 2);
+    assert_eq!(report["missingOffline"], 1);
+    assert_eq!(report["scannedChapters"], 1);
+    assert_eq!(report["issues"].as_array().map(Vec::len), Some(1));
+    assert_eq!(report["issues"][0]["index"], 1);
+    assert_eq!(report["issues"][0]["kind"], "garbled");
+    assert_eq!(report["issues"][0]["canRepair"], true);
+    assert!(!report.to_string().contains("<html>Leak"));
+}
+
+#[test]
 fn library_rpc_round_trip_and_error_envelopes() {
     let server = TestServer::start();
     let addr = server.addr();

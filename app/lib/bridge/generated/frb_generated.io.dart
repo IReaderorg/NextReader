@@ -15,6 +15,7 @@ import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
+import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/statistics.dart';
@@ -85,6 +86,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Chapter dco_decode_chapter(dynamic raw);
 
   @protected
+  ChapterHealthFinding dco_decode_chapter_health_finding(dynamic raw);
+
+  @protected
+  ChapterHealthPage dco_decode_chapter_health_page(dynamic raw);
+
+  @protected
   ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
@@ -122,6 +129,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Chapter> dco_decode_list_chapter(dynamic raw);
+
+  @protected
+  List<ChapterHealthFinding> dco_decode_list_chapter_health_finding(
+    dynamic raw,
+  );
 
   @protected
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
@@ -369,6 +381,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Chapter sse_decode_chapter(SseDeserializer deserializer);
 
   @protected
+  ChapterHealthFinding sse_decode_chapter_health_finding(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterHealthPage sse_decode_chapter_health_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
@@ -406,6 +428,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Chapter> sse_decode_list_chapter(SseDeserializer deserializer);
+
+  @protected
+  List<ChapterHealthFinding> sse_decode_list_chapter_health_finding(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
@@ -701,6 +728,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter(Chapter self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapter_health_finding(
+    ChapterHealthFinding self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chapter_health_page(
+    ChapterHealthPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
@@ -741,6 +780,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_chapter(List<Chapter> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chapter_health_finding(
+    List<ChapterHealthFinding> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_chapter_info(
