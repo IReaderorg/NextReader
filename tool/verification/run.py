@@ -10,6 +10,7 @@ import sys
 import time
 
 from . import VerificationError
+from .ledger import FOCUSED
 from .resources import groups, reserve
 
 
@@ -62,7 +63,7 @@ def _check(step, root):
     return {**row, "elapsedMs": round((time.monotonic() - started) * 1000)}
 
 
-def execute(steps, root, *, progress=None, jobs=1):
+def execute(steps, root, *, progress=None, jobs=1, reuse=()):
     """Run a bounded DAG. Return results in plan order, even after failures.
 
     Only the coordinator admits work, acquires locks and reports progress.
@@ -82,17 +83,20 @@ def execute(steps, root, *, progress=None, jobs=1):
         while remaining or running:
             made_progress = False
             for step in remaining.copy():
-                if len(running) >= jobs:
-                    break
                 requires = set(step.requires)
                 if not requires.issubset(rows) or any(rows[k]["status"] == "running" for k in requires):
                     continue
                 key = step.key
                 ready.setdefault(key, elapsed())
+                if len(running) >= jobs:
+                    continue
                 if step.unavailable or any(rows[dep]["status"] != "passed" for dep in requires):
                     rows[key] = {"id": key, "status": "unavailable" if step.unavailable else "blocked",
                                  "hint": step.unavailable or "Fix the failed prerequisite and rerun.",
                                  "elapsedMs": 0, "waitMs": 0}
+                elif key in reuse and key in FOCUSED:
+                    rows[key] = {"id": key, "status": "passed", "exitCode": 0, "elapsedMs": 0,
+                                 "waitMs": 0, "reused": True}
                 else:
                     resources = set(groups(key))
                     active = {name for _, names, _ in running.values() for name in names}

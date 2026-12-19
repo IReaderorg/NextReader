@@ -4,6 +4,8 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
+A2, A3, A5 and A6 now include a [pinned integration queue](integration-queue.md), [verification receipts](smart-tests.md#verification-receipts) and [developer metrics](dev-metrics.md). Preserve explicit ownership and the verification gates below. Focused tooling tests cover overlapping and dependent tasks, real detached Git candidates, attribution of failures, staleness during checks, bounded receipts and deterministic reuse. A real four-run synthetic checkout executed all work initially, reused four eligible checks once, ran them again, and refused reuse after a source edit. Next integrate the owned service checks and private replay, then the remaining application phases.
+
 [Local diagnostics](diagnostics.md) now link terminal and server operations, capture bounded engine and worker observations, export redacted aggregates, and display saved storage and queue counts in Flutter. Rust passed 643 tests with two ignored by default. The separate mutual TLS and compiled WASM verification runs passed. Formatting, strict Clippy, analyzer, architecture and catalog checks passed. Flutter passed 578 tests, including HTTP. Windows native passed 64 with two skips. The isolated physical Samsung API 34 probe passed all 51 cases with a matching completion marker after the Android launch timer timed out at 11.717 seconds. This measured the debug probe and provides no production startup verdict.
 
 On Windows, Chrome showed the Spanish storage and queue counts and passed the interactive integrity check. CLI queries on that server and a separate WebView2 window server returned one correlated search across five layers and matching aggregate counts. Both exports excluded operation IDs and fixture text and refused an existing destination. Recording was cleared. The [90-sample comparison](diagnostics.md#measurement-example) covers this local count request only. Screen rendering, native gesture correlation and real device power measurements still need separate evidence.
@@ -16,6 +18,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Owner | In progress or ready | Handoff and next verification |
 | --- | --- | --- |
+| cf05167 | Traces and storage snapshots | Full Rust and Flutter checks, interactive Spanish Chrome flow, Windows native, WebView2 server, 51 physical Android probe cases and recording overhead checked. |
 | a8d709f | Parallel verification | Eight scheduler tests and an integrated tooling plan passed. The two-run warm sample averaged 34.189 s with two jobs and 48.056 s serially. |
 | 1e8ce4b | Production acceptance plan | All 33 phases, the additional priorities, acceptance evidence and 30 local links checked. No platform has received release approval. |
 | b19c293 | Ordered acceleration work | Preserved phases 0–21 and recorded the seven immediate priorities, task specialties, verification levels and follow-on work. |

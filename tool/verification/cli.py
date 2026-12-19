@@ -7,8 +7,9 @@ import re
 import sys
 import time
 
-from . import VerificationError
+from . import VerificationError, ledger
 from .changes import discover
+from .evidence import capture, recipe
 from .plan import build_plan
 from .run import execute
 from .resources import Budget
@@ -36,6 +37,8 @@ def parse(argv):
                         choices=sorted(FEATURES.keys() | ALIASES.keys()))
     parser.add_argument("--level", choices=LEVELS, type=str.lower)
     parser.add_argument("--full", action="store_true", help="Run the complete milestone checks")
+    parser.add_argument("--reuse", action="store_true",
+                        help="Reuse matching focused deterministic tooling checks in a clean checkout")
     parser.add_argument("--jobs", type=int, choices=(1, 2, 3),
                         help="Maximum simultaneous checks. Use 1 for serial execution.")
     for suite in SUITES:
@@ -53,6 +56,8 @@ def parse(argv):
         raise VerificationError("Choose --full or a focused verification level.")
     args.level = args.level or ("milestone" if args.full else "feature" if args.feature else "fast")
     if args.level in ("milestone", "release"):
+        if args.reuse:
+            raise VerificationError("Milestone and release checks always run afresh.")
         if args.suites or args.compare_full:
             raise VerificationError("Milestone and release checks cannot be narrowed to selected suites.")
     elif not (args.suites or args.changed or args.feature):
@@ -86,18 +91,24 @@ def _show(report):
             if check.get("unavailable"):
                 print("    " + check["unavailable"])
         for result in plan.get("results", []):
-            print(f'  {result["id"]} {result["status"]} ({result["elapsedMs"]} ms)')
+            source = "reused" if result.get("reused") else result["status"]
+            print(f'  {result["id"]} {source} ({result["elapsedMs"]} ms)')
             if result.get("hint"):
                 print("    " + result["hint"])
     if "comparison" in report:
         print("Comparison " + report["comparison"]["status"])
         for key in report["comparison"]["possibleOmissions"]:
             print("  Review broader failure " + key)
+    if "hint" in report:
+        print(report["hint"])
+    if "runId" in report:
+        print("Local verification receipt " + (report["runId"] or "unavailable"))
     print("Verification " + report["status"])
 
 
 def report_for(root: Path, args):
     """Run only the project-defined plan against an explicitly selected root."""
+    snapshot = None if args.dry_run else capture(root)
     base = args.base if args.base is not None else "HEAD"
     changes = discover(root, base) if args.changed else None
     paths = changes.paths if changes else ()
@@ -113,21 +124,31 @@ def report_for(root: Path, args):
     }
     for plan in plans:
         part = plan.describe()
+        part["recipeDigest"] = recipe(plan.steps)
         part["requestedJobs"] = args.jobs
+        part["reuseRequested"] = args.reuse and plan.level in ("fast", "feature")
         report["plans"].append(part)
         if not args.dry_run:
             progress = None if args.json else lambda key: print(f"Running {key}", flush=True)
             part["capacity"] = Budget.measure(root).describe(args.jobs)
             started = time.monotonic()
+            reuse = (ledger.reusable(root, snapshot, args.command, plan.level, part["recipeDigest"],
+                                     tuple(step.key for step in plan.steps))
+                     if part["reuseRequested"] else set())
             # Always execute the complete milestone, including when a focused
             # plan with overlapping checks has just finished.
-            part["results"] = execute(plan.steps, root, progress=progress,
+            part["results"] = execute(plan.steps, root, progress=progress, reuse=reuse,
                                       jobs=part["capacity"]["jobs"])
             part["elapsedMs"] = round((time.monotonic() - started) * 1000)
             if any(row["status"] != "passed" for row in part["results"]):
                 report["status"] = "failed"
     if not args.dry_run and not any(p.steps for p in plans):
         report["status"] = "no_changes"
+    if snapshot is not None:
+        report["evidence"] = snapshot.report(capture(root))
+        if not report["evidence"]["unchanged"]:
+            report["status"] = "failed"
+            report["hint"] = "Inputs changed during verification. Rerun against the integrated revision."
     if args.compare_full:
         focused, broad = report["plans"]
         missing = [step.key for step in plans[1].steps if step not in plans[0].steps]
@@ -148,6 +169,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
         report = report_for(ROOT, parse(argv))
+        if "evidence" in report:
+            report["runId"] = ledger.save(ROOT, report)
         status = int(report["status"] == "failed")
     except (ValueError, OSError, KeyboardInterrupt) as error:
         status = 130 if isinstance(error, KeyboardInterrupt) else 2

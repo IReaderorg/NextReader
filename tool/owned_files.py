@@ -28,6 +28,24 @@ def plain(path: Path, *, directory=False):
     return True
 
 
+def _unique_record(fields):
+    record = dict(fields)
+    if len(record) != len(fields):
+        raise UnsafePath
+    return record
+
+
+def read_record(path, limit=512 * 1024):
+    """Reject oversized or ambiguous metadata before making an ownership decision."""
+    if not plain(path):
+        raise UnsafePath
+    with path.open("rb") as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise UnsafePath
+    return json.loads(data, object_pairs_hook=_unique_record)
+
+
 def directory(root: Path, *names: str) -> Path:
     for name in names:
         if name in ("", ".", "..") or Path(name).name != name or ":" in name:

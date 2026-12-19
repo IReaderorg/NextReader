@@ -69,6 +69,14 @@ The same six commands covered HTTP model tests, a release build of the compiled 
 
 The two concurrent runs averaged 28.9% less wall time here. Individual compiler and widget timings increased under contention. Two warm samples per condition describe this workload only. An earlier failed run exposed a concurrent SQLite journal close. It was investigated and excluded, then the server suite passed five consecutive runs before measurement. Earlier runs with the emulator active and the initial cold build used different conditions.
 
+## Verification receipts
+
+The planner records Git revision, source digest, environment digest and recipe digests in the report. It checks the input snapshot before and after execution. This includes staged, unstaged and untracked project files. Ignored build output and private profiles are excluded. A changed input fails the check even if every individual command passed. The two snapshots cannot detect a file edited and restored between them. Use the [integration queue](integration-queue.md) to freeze separate candidate trees while other work continues.
+
+The private ledger under `.local/verification/evidence` keeps up to 64 bounded version 1 records. It stores check identifiers, status, exit codes, resource capacity and measured timings. It omits command lines, individual filenames, SDK output, paths, credentials and device IDs. Inspect [developer metrics](dev-metrics.md) for comparisons. An unavailable receipt leaves the underlying test result intact. A dry run neither launches checks nor creates receipts.
+
+Optional `--reuse` or `-Reuse` applies only to focused runs in a clean checkout. It requires the same revision, inputs, environment, ordered checks, recipe, command and level, with matching successful execution evidence. Eligible checks cover Python architecture, localization and HTTP model verification. An absent, corrupted, out-of-date, failed or previously reused result runs again. Runtime, build, network and device work always runs afresh. Full and release plans reject reuse. The full side of `--compare-full` always runs independently.
+
 ## Interpreting results
 
 `--json` returns one versioned report with status, change counts and ordered plans. Each plan lists features, reasons, fallback use, check IDs, relative working directories, arguments and prerequisites. Executions add elapsed milliseconds, status, exit codes when available and recovery hints. Results omit raw tool output, changed filenames, absolute SDK paths and device identifiers. Run the identified command locally to inspect detailed failures. Substitute the current device or Cargo target directory for placeholders.

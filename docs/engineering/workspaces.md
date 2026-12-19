@@ -40,6 +40,8 @@ Use the port and relative runtime directory reported by status. For a server res
 
 ## Verify a worker
 
+Record the worker's feature, reserved paths, pinned base and head, prerequisites, focused checks, limitations and next step. For local commits, the [integration queue](integration-queue.md) can test disjoint changes and isolate a failing subset. Keep development outside a frozen candidate. Recheck the integrated result after applying changes. A workspace reservation does not lock the Git index.
+
 ```powershell
 ./tool/dev.ps1 workspace -Verify -Name downloads -DryRun
 ./tool/dev.ps1 workspace -Verify -Name downloads

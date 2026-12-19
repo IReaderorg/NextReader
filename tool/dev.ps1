@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace','cli','benchmark')]
+    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app','cache','workspace','queue','cli','benchmark')]
     [string] $Task = 'preview',
     [string] $Device,
     [string] $TestPath = 'test',
@@ -20,10 +20,15 @@ param(
     [switch] $Web,
     [switch] $Integration,
     [switch] $CompareFull,
+    [switch] $Reuse,
     [ValidateRange(1,3)] [int] $Jobs,
     [switch] $DryRun,
     [switch] $Json,
     [switch] $Status,
+    [switch] $Plan,
+    [switch] $Check,
+    [string] $Manifest,
+    [switch] $TrustCode,
     [switch] $Invalidate,
     [switch] $Create,
     [switch] $Verify,
@@ -79,6 +84,28 @@ try {
         exit $LASTEXITCODE
     }
     if ($CliArgs) { throw 'Use -CliArgs only with cli or benchmark.' }
+    $queueFlags = @('Plan','Check','Manifest','TrustCode')
+    if ($Task -eq 'queue') {
+        $action = @('Plan','Check','Status') | Where-Object { $PSBoundParameters[$_] }
+        $supported = $queueFlags + @('Task','Status','Level','Json','DryRun','Verbose','Debug','ErrorAction')
+        $unknown = $PSBoundParameters.Keys | Where-Object { $_ -notin $supported }
+        if (@($action).Count -ne 1 -or $unknown -or !$Manifest -or ($TrustCode -and !$Check)) {
+            if ($Json) {
+                @{ schemaVersion = 1; command = 'queue'; status = 'error'; code = 'arguments' } | ConvertTo-Json -Compress
+            } else { [Console]::Error.WriteLine('Choose one queue action and supply its manifest. Only -Check accepts -TrustCode.') }
+            exit 2
+        }
+        $options = @('-B',(Join-Path $PSScriptRoot 'dev.py'),'queue',$action.ToLowerInvariant(),"--manifest=$Manifest")
+        if ($Level) { $options += "--level=$Level" }
+        if ($TrustCode) { $options += '--trust-code' }
+        if ($DryRun) { $options += '--dry-run' }
+        if ($Json) { $options += '--json' }
+        & python @options
+        exit $LASTEXITCODE
+    }
+    if ($queueFlags | Where-Object { $PSBoundParameters.ContainsKey($_) }) {
+        throw 'Queue options require the queue task.'
+    }
     $workspaceFlags = @('Create','Verify','Cleanup','Name','Scope','ReserveDevice','Server','Browser','IsolatedBuild','Yes')
     if ($Task -eq 'workspace') {
         $action = @('Create','Status','Verify','Cleanup') | Where-Object { $PSBoundParameters[$_] }
@@ -118,7 +145,7 @@ try {
     }
     if ($Invalidate -or $Status) { throw 'Cache options require the cache task.' }
     $selection = $Changed -or $Feature -or $Base -or $Level -or $Full -or $Rust -or
-        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json -or $Jobs
+        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json -or $Jobs -or $Reuse
     if ($Task -eq 'verify' -or ($Task -eq 'test' -and $selection)) {
         if ($PSBoundParameters.ContainsKey('TestPath')) {
             throw 'Choose a single legacy -TestPath or verification scopes.'
@@ -132,6 +159,7 @@ try {
             if ($PSBoundParameters[$key]) { $options += '--' + $key.ToLowerInvariant() }
         }
         if ($CompareFull) { $options += '--compare-full' }
+        if ($Reuse) { $options += '--reuse' }
         if ($Jobs) { $options += "--jobs=$Jobs" }
         if ($DryRun) { $options += '--dry-run' }
         & python @options

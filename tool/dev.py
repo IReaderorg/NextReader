@@ -23,6 +23,9 @@ def configure_sdk():
 
 
 def main(args):
+    if args and args[0] == "metrics":
+        from dev_metrics import main as metrics
+        return metrics(args[1:])
     configure_sdk()
     if args and args[0] in ("benchmark", "cli"):
         from terminal import launch
@@ -30,6 +33,9 @@ def main(args):
     if args and args[0] == "workspace":
         from workspaces import main as workspace
         return workspace(args[1:])
+    if args and args[0] == "queue":
+        from integration_queue import main as queue
+        return queue(args[1:])
     if args and args[0] == "cache":
         from web_build import main as web_build
         return web_build(args[1:] or ["status"])

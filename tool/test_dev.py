@@ -45,6 +45,10 @@ class DevEntryPoints(unittest.TestCase):
     @unittest.skipUnless(SHELL, "requires PowerShell")
     def test_powershell_and_portable_plans_match(self):
         self.assertEqual(
+            self.ps("verify", "-Reuse", "-Feature", "tooling"),
+            self.portable("verify", "--reuse", "--feature", "tooling"),
+        )
+        self.assertEqual(
             self.ps("test", "-Jobs", "1", "-Feature", "diagnostics"),
             self.portable("test", "--jobs", "1", "--feature", "diagnostics"),
         )
@@ -62,6 +66,17 @@ class DevEntryPoints(unittest.TestCase):
         self.assertEqual(
             self.ps("verify", "-Feature", "secret-marker", expected=2)["status"], "error"
         )
+
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_queue_wrapper_has_no_implicit_trust_or_unreviewed_arguments(self):
+        self.assertEqual(
+            self.ps("queue", "-Plan", "-Manifest", "../secret-marker.json", expected=2),
+            self.portable("queue", "plan", "--manifest", "../secret-marker.json", expected=2),
+        )
+        for args in (["-Plan", "-Status"], ["-Check", "-Full"], ["-Check", "-Device", "secret-marker"],
+                     ["-Plan", "-TrustCode"], ["-Status", "-TrustCode"], ["-TrustCode"]):
+            report = self.ps("queue", "-Manifest", ".local/test.json", *args, expected=2)
+            self.assertEqual(report["code"], "arguments")
 
     @unittest.skipUnless(SHELL, "requires PowerShell")
     def test_workspace_entry_points_match_and_reject_unused_arguments(self):

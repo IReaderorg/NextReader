@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from owned_files import Busy, UnsafePath, atomic_record, directory, lease, plain
+from owned_files import Busy, UnsafePath, atomic_record, directory, lease, plain, read_record
 from verification.changes import discover
 from verification.cli import parse
 from verification.plan import build_plan
@@ -95,29 +95,12 @@ def _reserve(items, name, candidate):
     items[name] = candidate
 
 
-def _unique_record(fields):
-    record = dict(fields)
-    if len(record) != len(fields):
-        raise UnsafePath
-    return record
-
-
-def _read(path):
-    if not plain(path):
-        raise UnsafePath
-    with path.open("rb") as source:
-        data = source.read(512 * 1024 + 1)
-    if len(data) > 512 * 1024:
-        raise UnsafePath
-    return json.loads(data, object_pairs_hook=_unique_record)
-
-
 def _registry(state):
     path = state / "registry.json"
     items = {}
     if not plain(path):
         return items
-    record = _read(path)
+    record = read_record(path)
     if not isinstance(record, dict) or record.get("owner") != OWNER or set(record) != {"owner", "items"}:
         raise UnsafePath
     if not isinstance(record["items"], dict):
@@ -195,7 +178,7 @@ def _runtime(state, name, item, *, create=False, cleanup=False, dry=False):
         for folder in folders:
             directory(root, folder.name)
     if (not plain(root, directory=True)
-            or _read(marker) != {"owner": OWNER, "id": item["runtime"]}
+            or read_record(marker) != {"owner": OWNER, "id": item["runtime"]}
             or not all(plain(folder, directory=True) for folder in folders)):
         raise UnsafePath
     if cleanup:

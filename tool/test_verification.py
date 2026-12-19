@@ -170,6 +170,16 @@ class Selection(unittest.TestCase):
             self.assertIn("--workspace", self.commands(path)["rust.test"])
         self.assertIn("tooling.verification", self.commands("tool/dev.ps1"))
 
+    def test_queue_and_metrics_changes_require_the_tooling_suite(self):
+        for path in ("tool/integration_candidate.py", "tool/integration_queue.py",
+                     "tool/test_integration_queue.py", "tool/dev_metrics.py",
+                     "tool/test_dev_metrics.py", "tool/test_ledger.py", "tool/test_evidence.py"):
+            with self.subTest(path=path):
+                commands = self.commands(path)
+                self.assertIn("tooling.verification", commands)
+                self.assertNotIn("rust.test", commands)
+                self.assertNotIn("flutter.test", commands)
+
     def test_unknown_changes_fall_back_and_missing_test_mapping_cannot_skip(self):
         for name in ("plugins/custom/tool.bin", "engine/src/new_model.rs",
                      "app/lib/features/drama/presentation/a.dart"):
@@ -243,6 +253,12 @@ class Selection(unittest.TestCase):
 
 
 class Invocation(unittest.TestCase):
+    def setUp(self):
+        # A mocked invocation must never issue a real verification receipt.
+        self.enterContext(patch("verification.cli.ledger.save", return_value=None))
+        self.enterContext(patch("verification.run.reserve",
+                                side_effect=lambda *args: contextlib.nullcontext(True)))
+
     def cli(self, *args):
         output, error = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):

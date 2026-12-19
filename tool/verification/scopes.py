@@ -132,7 +132,12 @@ class Selection:
             self.add("tooling")
             self.gates.update(("all_rust", "all_flutter", "web", "contracts", "localization"))
             self.reasons.add("Build or CI changes affect the full development workflow.")
-        elif path.startswith(("tool/verification/", "tool/test_verification.", "tool/architecture")):
+        elif (path.startswith(("tool/verification/", "tool/test_verification.", "tool/architecture"))
+              or path in {"tool/integration_candidate.py", "tool/integration_queue.py",
+                          "tool/test_integration_queue.py", "tool/dev_metrics.py",
+                          "tool/test_dev_metrics.py", "tool/test_ledger.py", "tool/test_parallel.py",
+                          "tool/test_evidence.py", "tool/owned_files.py", "tool/workspaces.py",
+                          "tool/test_workspaces.py"}):
             self.add("tooling")
         elif path.startswith(("app/android/", "tool/android-", "tool/check-android", "tool/install-android")):
             self.add("android")
