@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../statistics/domain/statistics.dart';
 import '../../statistics/reading_activity.dart';
 import '../../storage/presentation/sync_backup_page.dart';
@@ -280,13 +281,14 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cloud Profile'),
+        title: Text(l10n.profile),
         actions: [
           if (_syncConfig.hasSupabase)
             IconButton(
-              tooltip: 'Refresh profile',
+              tooltip: l10n.refresh,
               icon: const Icon(Icons.refresh_rounded),
               onPressed: _loading ? null : () => _load(forceRefresh: true),
             ),
@@ -566,7 +568,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                               ),
                               const SizedBox(height: Space.lg),
                               SectionHeader(
-                                'Badges',
+                                l10n.badges,
                                 icon: Icons.workspace_premium_outlined,
                                 count: profile.badges.length,
                               ),
@@ -597,7 +599,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                               ),
                               const SizedBox(height: Space.lg),
                               SectionHeader(
-                                'Supabase achievements',
+                                l10n.achievements,
                                 icon: Icons.emoji_events_outlined,
                                 count: _achievements.length,
                               ),
@@ -645,7 +647,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                               OutlinedButton.icon(
                                 onPressed: _busy ? null : _signOut,
                                 icon: const Icon(Icons.logout_rounded),
-                                label: const Text('Sign out'),
+                                label: Text(l10n.signOut),
                               ),
                             ],
                           ),
@@ -756,7 +758,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Online Leaderboards'),
+        title: Text(context.l10n.leaderboard),
         actions: [
           if (_profile != null && _kind == LeaderboardKind.reading)
             IconButton(

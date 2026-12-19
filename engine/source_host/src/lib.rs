@@ -1,3 +1,4 @@
+pub mod cache;
 pub mod cookies;
 pub mod html;
 pub mod http;

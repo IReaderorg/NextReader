@@ -1,7 +1,8 @@
+use crate::cache::{DEFAULT_HTTP_CACHE_TTL_SECS, HttpCache};
 use crate::cookies::CookieJar;
 use crate::html::HtmlTable;
 use crate::http::{
-    DEFAULT_MAX_REDIRECTS, DEFAULT_MAX_RESPONSE_BYTES, HttpBroker, HttpTransport, UreqTransport,
+    BrowserTransport, DEFAULT_MAX_REDIRECTS, DEFAULT_MAX_RESPONSE_BYTES, HttpBroker, HttpTransport,
 };
 use crate::policy::NetworkPolicy;
 use crate::webview::{UnavailableWebView, WebViewFetcher};
@@ -84,6 +85,7 @@ impl ResourceLimiter for StoreLimiter {
 pub struct SourceContext {
     pub policy: NetworkPolicy,
     pub cookies: CookieJar,
+    pub http_cache: HttpCache,
     pub settings: BTreeMap<String, String>,
     pub limits: ExecutionLimits,
     pub cancelled: Arc<AtomicBool>,
@@ -94,6 +96,7 @@ impl SourceContext {
         Self {
             policy,
             cookies: CookieJar::new(),
+            http_cache: HttpCache::new(),
             settings: BTreeMap::new(),
             limits: ExecutionLimits::default(),
             cancelled: Arc::new(AtomicBool::new(false)),
@@ -135,7 +138,10 @@ pub struct WasmSourceHost {
 
 impl Default for WasmSourceHost {
     fn default() -> Self {
-        Self::new(Arc::new(UreqTransport::new()), Arc::new(UnavailableWebView))
+        Self::new(
+            Arc::new(BrowserTransport::new()),
+            Arc::new(UnavailableWebView),
+        )
     }
 }
 
@@ -557,6 +563,10 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let req: HostHttpRequest = serde_json::from_slice(&req_bytes)
                             .map_err(|e| format!("invalid http request: {e}"))?;
                         let state = caller.data_mut();
+                        // Serve fresh persistent HTTP cache hits before touching the network.
+                        if let Some(cached) = state.ctx.http_cache.get(&req) {
+                            return Ok(cached);
+                        }
                         if state.requests_made >= state.ctx.limits.max_requests {
                             return Err(format!(
                                 "request limit ({}) exceeded",
@@ -571,13 +581,21 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             .saturating_sub(state.started_at.elapsed());
                         let max_bytes = state.ctx.limits.max_response_bytes;
                         let max_redirects = state.ctx.limits.max_redirects;
-                        let mut broker = HttpBroker::new(
-                            state.transport,
-                            &state.ctx.policy,
-                            &mut state.ctx.cookies,
-                        )
-                        .with_limits(remaining, max_bytes, max_redirects);
-                        broker.execute(&req)
+                        let resp = {
+                            let mut broker = HttpBroker::new(
+                                state.transport,
+                                &state.ctx.policy,
+                                &mut state.ctx.cookies,
+                            )
+                            .with_limits(
+                                remaining,
+                                max_bytes,
+                                max_redirects,
+                            );
+                            broker.execute(&req)?
+                        };
+                        state.ctx.http_cache.put_request(&req, &resp);
+                        Ok(resp)
                     })();
                 encode_json_to_guest(&mut caller, &result)
             },
@@ -597,6 +615,9 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             .map_err(|e| format!("invalid webview request: {e}"))?;
                         let state = caller.data_mut();
                         let _ = state.ctx.policy.validate_request_url(&req.url, false)?;
+                        if let Some(cached) = state.ctx.http_cache.get_url(&req.url) {
+                            return Ok(cached);
+                        }
                         if state.requests_made >= state.ctx.limits.max_requests {
                             return Err("request limit exceeded".into());
                         }
@@ -605,6 +626,11 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         for cookie in fetched.cookies {
                             state.ctx.cookies.insert(cookie);
                         }
+                        state.ctx.http_cache.put_url(
+                            &req.url,
+                            &fetched.response,
+                            Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
+                        );
                         Ok(fetched.response)
                     })();
                 encode_json_to_guest(&mut caller, &result)

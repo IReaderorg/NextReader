@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
 /// Per-source isolated cookie entry. Cookies never cross source boundaries.
@@ -9,6 +10,14 @@ pub struct StoredCookie {
     pub domain: String,
     pub path: String,
     pub secure: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at_unix: Option<i64>,
+}
+
+impl StoredCookie {
+    pub fn is_expired(&self, now_unix: i64) -> bool {
+        self.expires_at_unix.is_some_and(|exp| exp <= now_unix)
+    }
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -31,8 +40,21 @@ impl CookieJar {
         self.cookies.clear();
     }
 
+    pub fn prune_expired(&mut self) {
+        let now = now_unix_i64();
+        self.cookies.retain(|c| !c.is_expired(now));
+    }
+
     pub fn insert(&mut self, cookie: StoredCookie) {
         if cookie.name.is_empty() || cookie.domain.is_empty() {
+            return;
+        }
+        if cookie.is_expired(now_unix_i64()) {
+            self.cookies.retain(|c| {
+                !(c.name == cookie.name
+                    && c.domain.eq_ignore_ascii_case(&cookie.domain)
+                    && c.path == cookie.path)
+            });
             return;
         }
         if let Some(existing) = self.cookies.iter_mut().find(|c| {
@@ -42,6 +64,7 @@ impl CookieJar {
         }) {
             existing.value = cookie.value;
             existing.secure = cookie.secure;
+            existing.expires_at_unix = cookie.expires_at_unix;
             return;
         }
         if self.cookies.len() >= MAX_COOKIES_PER_SOURCE {
@@ -71,6 +94,7 @@ impl CookieJar {
         let mut path = "/".to_string();
         let mut secure = false;
         let mut remove = false;
+        let mut expires_at_unix: Option<i64> = None;
 
         for attr in parts {
             let trimmed = attr.trim();
@@ -91,9 +115,12 @@ impl CookieJar {
                     path = val.to_string();
                 } else if key.eq_ignore_ascii_case("max-age")
                     && let Ok(secs) = val.parse::<i64>()
-                    && secs <= 0
                 {
-                    remove = true;
+                    if secs <= 0 {
+                        remove = true;
+                    } else {
+                        expires_at_unix = Some(now_unix_i64().saturating_add(secs));
+                    }
                 }
             }
         }
@@ -111,6 +138,7 @@ impl CookieJar {
             domain,
             path,
             secure,
+            expires_at_unix,
         });
     }
 
@@ -118,8 +146,12 @@ impl CookieJar {
         let host = url.host_str()?.to_ascii_lowercase();
         let req_path = url.path();
         let is_https = url.scheme() == "https";
+        let now = now_unix_i64();
         let mut pairs = Vec::new();
         for cookie in &self.cookies {
+            if cookie.is_expired(now) {
+                continue;
+            }
             if cookie.secure && !is_https {
                 continue;
             }
@@ -137,6 +169,13 @@ impl CookieJar {
             Some(pairs.join("; "))
         }
     }
+}
+
+fn now_unix_i64() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn host_matches_domain(host: &str, domain: &str) -> bool {

@@ -34,6 +34,98 @@ pub trait HttpTransport: Send + Sync {
     ) -> Result<RawHttpResponse, String>;
 }
 
+/// Pure-Rust HTTP/2 + `rustls` (ring) transport using `reqwest::blocking::Client`
+/// with gzip/brotli/deflate, pooled keep-alive, and bounded streaming read.
+/// Redirects are disabled so `HttpBroker` validates every hop against `NetworkPolicy`
+/// and updates the per-source `CookieJar`.
+pub struct BrowserTransport {
+    client: reqwest::blocking::Client,
+}
+
+impl Default for BrowserTransport {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl BrowserTransport {
+    pub fn new() -> Self {
+        // Ensure rustls has the ring crypto provider installed (idempotent).
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::blocking::Client::builder()
+            .use_rustls_tls()
+            .redirect(reqwest::redirect::Policy::none())
+            .pool_max_idle_per_host(8)
+            .pool_idle_timeout(Duration::from_secs(90))
+            .tcp_keepalive(Duration::from_secs(60))
+            .user_agent(DEFAULT_USER_AGENT)
+            .build()
+            .unwrap_or_else(|_| reqwest::blocking::Client::new());
+        Self { client }
+    }
+}
+
+impl HttpTransport for BrowserTransport {
+    fn send_once(
+        &self,
+        url: &Url,
+        method: &str,
+        headers: &[(String, String)],
+        body: Option<&[u8]>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<RawHttpResponse, String> {
+        let http_method = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes())
+            .map_err(|_| format!("unsupported HTTP method '{method}'"))?;
+        if !matches!(
+            http_method,
+            reqwest::Method::GET
+                | reqwest::Method::POST
+                | reqwest::Method::PUT
+                | reqwest::Method::HEAD
+        ) {
+            return Err(format!("unsupported HTTP method '{method}'"));
+        }
+        let mut req = self
+            .client
+            .request(http_method.clone(), url.as_str())
+            .timeout(timeout);
+        for (k, v) in headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        if matches!(http_method, reqwest::Method::POST | reqwest::Method::PUT) {
+            req = req.body(body.unwrap_or(&[]).to_vec());
+        }
+
+        let resp = req
+            .send()
+            .map_err(|e| format!("HTTP {} failed: {e}", method.to_ascii_uppercase()))?;
+        let status = resp.status().as_u16();
+        let mut resp_headers = Vec::new();
+        for (name, value) in resp.headers() {
+            if let Ok(val) = value.to_str() {
+                resp_headers.push((name.as_str().to_ascii_lowercase(), val.to_string()));
+            }
+        }
+
+        let mut body_bytes = Vec::new();
+        let limit = max_bytes.saturating_add(1) as u64;
+        resp.take(limit)
+            .read_to_end(&mut body_bytes)
+            .map_err(|e| format!("failed reading HTTP body: {e}"))?;
+        if body_bytes.len() > max_bytes {
+            return Err(format!("response exceeded {max_bytes}-byte limit"));
+        }
+
+        Ok(RawHttpResponse {
+            status,
+            headers: resp_headers,
+            body: body_bytes,
+        })
+    }
+}
+
 /// Pure-Rust `ureq` transport using `rustls` (ring) + gzip/brotli + bounded streaming read.
 pub struct UreqTransport {
     agent: ureq::Agent,
@@ -202,19 +294,39 @@ impl<'a> HttpBroker<'a> {
 
         for hop in 0..=self.max_redirects {
             let mut out_headers: Vec<(String, String)> = Vec::new();
-            let mut has_ua = false;
+            let mut seen_lower: Vec<String> = Vec::new();
             for (k, v) in &req.headers {
                 let lower = k.to_ascii_lowercase();
                 if lower == "host" || lower == "content-length" || lower == "cookie" {
                     continue;
                 }
-                if lower == "user-agent" {
-                    has_ua = true;
-                }
+                seen_lower.push(lower);
                 out_headers.push((k.clone(), v.clone()));
             }
-            if !has_ua {
-                out_headers.push(("User-Agent".into(), DEFAULT_USER_AGENT.into()));
+            const DEFAULT_BROWSER_HEADERS: &[(&str, &str)] = &[
+                ("User-Agent", DEFAULT_USER_AGENT),
+                (
+                    "Accept",
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                ),
+                ("Accept-Language", "en-US,en;q=0.9"),
+                ("Upgrade-Insecure-Requests", "1"),
+                ("Sec-Fetch-Dest", "document"),
+                ("Sec-Fetch-Mode", "navigate"),
+                ("Sec-Fetch-Site", "none"),
+                ("Sec-Fetch-User", "?1"),
+                (
+                    "Sec-Ch-Ua",
+                    "\"Google Chrome\";v=\"131\", \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",
+                ),
+                ("Sec-Ch-Ua-Mobile", "?0"),
+                ("Sec-Ch-Ua-Platform", "\"Windows\""),
+            ];
+            for &(name, value) in DEFAULT_BROWSER_HEADERS {
+                let lower = name.to_ascii_lowercase();
+                if !seen_lower.iter().any(|existing| existing == &lower) {
+                    out_headers.push((name.into(), value.into()));
+                }
             }
             if req.use_cookies
                 && let Some(cookie_hdr) = self.cookies.cookie_header(&current_url)

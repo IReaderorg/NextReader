@@ -1,5 +1,6 @@
+use nextreader_source_host::cache::DEFAULT_HTTP_CACHE_TTL_SECS;
 use nextreader_source_host::cookies::StoredCookie;
-use nextreader_source_host::http::{HttpTransport, UreqTransport};
+use nextreader_source_host::http::{BrowserTransport, HttpTransport};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_host::repository::{
     InstalledWasmSource, RepoSourceEntry, SourceInstaller, parse_repository_index,
@@ -15,7 +16,7 @@ const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 
 static HOST: OnceLock<WasmSourceHost> = OnceLock::new();
-static TRANSPORT: OnceLock<UreqTransport> = OnceLock::new();
+static TRANSPORT: OnceLock<BrowserTransport> = OnceLock::new();
 static WEBVIEW_CACHE: OnceLock<Arc<WebViewChallengeCache>> = OnceLock::new();
 
 fn webview_cache() -> &'static Arc<WebViewChallengeCache> {
@@ -24,12 +25,12 @@ fn webview_cache() -> &'static Arc<WebViewChallengeCache> {
 
 fn host() -> &'static WasmSourceHost {
     HOST.get_or_init(|| {
-        WasmSourceHost::new(Arc::new(UreqTransport::new()), webview_cache().clone())
+        WasmSourceHost::new(Arc::new(BrowserTransport::new()), webview_cache().clone())
     })
 }
 
-fn transport() -> &'static UreqTransport {
-    TRANSPORT.get_or_init(UreqTransport::new)
+fn transport() -> &'static BrowserTransport {
+    TRANSPORT.get_or_init(BrowserTransport::new)
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -253,12 +254,14 @@ fn load_source_runtime(
         .with_cover_origins(installed.cover_origins);
     let mut ctx = SourceContext::new(policy);
     ctx.cookies = installer.load_cookies(source_id);
+    ctx.http_cache = installer.load_http_cache(source_id);
     ctx.settings = installer.load_settings(source_id);
     Ok((installer, wasm, ctx))
 }
 
 fn persist_context(installer: &SourceInstaller, source_id: &str, ctx: &SourceContext) {
     let _ = installer.save_cookies(source_id, &ctx.cookies);
+    let _ = installer.save_http_cache(source_id, &ctx.http_cache);
     let _ = installer.save_settings(source_id, &ctx.settings);
 }
 
@@ -355,9 +358,9 @@ pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
 
 pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let listings = host().listings(&wasm, &mut ctx)?;
+    let listings = host().listings(&wasm, &mut ctx);
     persist_context(&installer, source_id, &ctx);
-    Ok(listings
+    Ok(listings?
         .into_iter()
         .map(|l| WasmListing {
             id: l.id,
@@ -373,9 +376,9 @@ pub fn source_book_list(
     page: u32,
 ) -> Result<WasmBookPage, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = host().book_list(&wasm, listing_id, page, Vec::new(), &mut ctx)?;
+    let result = host().book_list(&wasm, listing_id, page, Vec::new(), &mut ctx);
     persist_context(&installer, source_id, &ctx);
-    Ok(map_book_page(result))
+    Ok(map_book_page(result?))
 }
 
 pub fn source_search(
@@ -385,9 +388,9 @@ pub fn source_search(
     page: u32,
 ) -> Result<WasmBookPage, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = host().search(&wasm, query, page, Vec::new(), &mut ctx)?;
+    let result = host().search(&wasm, query, page, Vec::new(), &mut ctx);
     persist_context(&installer, source_id, &ctx);
-    Ok(map_book_page(result))
+    Ok(map_book_page(result?))
 }
 
 pub fn source_book_details(
@@ -396,8 +399,9 @@ pub fn source_book_details(
     book_key: &str,
 ) -> Result<WasmBookDetails, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let details = host().book_details(&wasm, book_key, &mut ctx)?;
+    let details = host().book_details(&wasm, book_key, &mut ctx);
     persist_context(&installer, source_id, &ctx);
+    let details = details?;
     Ok(WasmBookDetails {
         key: details.key,
         title: details.title,
@@ -416,8 +420,9 @@ pub fn source_chapters(
     page: Option<u32>,
 ) -> Result<WasmChapterPage, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = host().chapters(&wasm, book_key, page, &mut ctx)?;
+    let result = host().chapters(&wasm, book_key, page, &mut ctx);
     persist_context(&installer, source_id, &ctx);
+    let result = result?;
     Ok(WasmChapterPage {
         chapters: result
             .chapters
@@ -439,9 +444,9 @@ pub fn source_chapter_content(
     chapter_key: &str,
 ) -> Result<Vec<WasmChapterPageContent>, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let pages = host().chapter_content(&wasm, chapter_key, &mut ctx)?;
+    let pages = host().chapter_content(&wasm, chapter_key, &mut ctx);
     persist_context(&installer, source_id, &ctx);
-    Ok(pages
+    Ok(pages?
         .into_iter()
         .map(|p| match p {
             ChapterPageContent::Text { text } => WasmChapterPageContent {
@@ -510,6 +515,7 @@ pub fn source_merge_cookies(
             domain: c.domain,
             path: c.path,
             secure: c.secure,
+            expires_at_unix: None,
         });
     }
     installer.save_cookies(source_id, &jar)
@@ -550,6 +556,7 @@ pub fn source_cache_webview(
                 c.path
             },
             secure: c.secure,
+            expires_at_unix: None,
         })
         .collect();
     if !stored.is_empty() {
@@ -564,17 +571,26 @@ pub fn source_cache_webview(
         "content-type".to_string(),
         "text/html; charset=utf-8".to_string(),
     );
-    let result = WebViewResult {
-        response: HostHttpResponse {
-            status: 200,
-            final_url: if final_url.trim().is_empty() {
-                url.to_string()
-            } else {
-                final_url.to_string()
-            },
-            headers,
-            body,
+    let response = HostHttpResponse {
+        status: 200,
+        final_url: if final_url.trim().is_empty() {
+            url.to_string()
+        } else {
+            final_url.to_string()
         },
+        headers,
+        body,
+    };
+    let mut http_cache = installer.load_http_cache(source_id);
+    http_cache.put_url(
+        url,
+        &response,
+        Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
+    );
+    let _ = installer.save_http_cache(source_id, &http_cache);
+
+    let result = WebViewResult {
+        response,
         cookies: stored,
     };
     webview_cache().store(url, result);

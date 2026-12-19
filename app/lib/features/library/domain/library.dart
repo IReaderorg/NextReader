@@ -28,6 +28,15 @@ abstract interface class BackupRepository {
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve);
 }
 
+abstract interface class RestorableBackupArchive {
+  Future<Uint8List> backupBytes();
+  Future<BackupReport?> restoreBytes(
+    String name,
+    List<int> bytes,
+    Future<bool> Function(BackupReport) approve,
+  );
+}
+
 abstract interface class CollectionRepository {
   Future<List<Collection>> collections();
   Future<Set<int>> members(int category);

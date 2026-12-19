@@ -67,7 +67,7 @@ fn saves_metadata_and_unique_chapter_urls_without_inventing_downloads() {
     assert_eq!(
         conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .expect("schema"),
-        8
+        9
     );
 }
 
@@ -438,7 +438,7 @@ fn upgrading_v3_leaves_existing_books_unlinked_and_keeps_history_intact() {
     assert_eq!(
         old.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .expect("upgraded"),
-        8
+        9
     );
 }
 

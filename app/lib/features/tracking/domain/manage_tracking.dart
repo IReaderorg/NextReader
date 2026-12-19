@@ -69,6 +69,19 @@ final class ManageTracking {
         await _save(tracker, TrackingState(account, {}));
       });
 
+  /// Replaces an existing tracker's OAuth access token while preserving all
+  /// linked books on this device.
+  Future<void> updateToken(Tracker tracker, String token) =>
+      _run(tracker, () async {
+        if (!validToken(token)) throw TrackIssue.credentials;
+        final state = await _state(tracker);
+        final account = await _provider(
+          tracker,
+          state.account.origin,
+        ).connect(token);
+        await _save(tracker, TrackingState(account, state.links));
+      });
+
   Future<void> disconnect(Tracker tracker) =>
       _run(tracker, () => _save(tracker, null));
 

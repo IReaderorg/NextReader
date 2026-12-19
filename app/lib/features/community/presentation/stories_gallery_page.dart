@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 
@@ -608,12 +609,13 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Character Art Gallery'),
+        title: Text(l10n.characterArtGallery),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loading ? null : _load,
           ),

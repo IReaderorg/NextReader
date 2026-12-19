@@ -56,7 +56,7 @@ class _TrackingPageState extends State<TrackingPage> {
     if (info == null) {
       panel = _Connect(tracker, manage, widget.createSignIn());
     } else if (book == null || info.unreadable) {
-      panel = _ManageAccount(tracker, manage, info);
+      panel = _ManageAccount(tracker, manage, info, widget.createSignIn());
     } else if (info.link == null) {
       panel = _LinkTitle(tracker, manage, book, info);
     } else {

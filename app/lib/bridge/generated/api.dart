@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'data/kv.dart';
 import 'data/restore.dart';
 import 'data/wasm_sources.dart';
 import 'domain.dart';
@@ -605,4 +606,32 @@ Future<void> wasmSourceCacheWebview({
   finalUrl: finalUrl,
   body: body,
   cookies: cookies,
+);
+
+Future<List<KvEntry>> kvGetAll({required String db}) =>
+    RustLib.instance.api.crateApiKvGetAll(db: db);
+
+Future<void> kvSet({
+  required String db,
+  required String key,
+  required String valueType,
+  required String valueJson,
+}) => RustLib.instance.api.crateApiKvSet(
+  db: db,
+  key: key,
+  valueType: valueType,
+  valueJson: valueJson,
+);
+
+Future<void> kvRemove({required String db, required String key}) =>
+    RustLib.instance.api.crateApiKvRemove(db: db, key: key);
+
+Future<void> kvClear({
+  required String db,
+  required String prefix,
+  List<String>? allowList,
+}) => RustLib.instance.api.crateApiKvClear(
+  db: db,
+  prefix: prefix,
+  allowList: allowList,
 );

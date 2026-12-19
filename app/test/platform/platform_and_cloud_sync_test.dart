@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/platform/data/platform_services_impl.dart';
 import 'package:nextreader/features/platform/platform_services.dart';
 import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
@@ -14,7 +16,34 @@ import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/features/tracking/data/authorization.dart';
 import 'package:nextreader/features/tracking/data/tracker_http.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _TestRestorableLibrary extends PreviewLibrary
+    implements RestorableBackupArchive {
+  List<int>? lastRestoredBytes;
+
+  @override
+  Future<Uint8List> backupBytes() async =>
+      Uint8List.fromList([0x4E, 0x52, 0x42, 0x31]);
+
+  @override
+  Future<BackupReport?> restoreBytes(
+    String name,
+    List<int> bytes,
+    Future<bool> Function(BackupReport) approve,
+  ) async {
+    const report = (
+      added: 2,
+      duplicates: 1,
+      unavailable: 0,
+      warnings: <String>[],
+    );
+    if (!await approve(report)) return null;
+    lastRestoredBytes = bytes;
+    return report;
+  }
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -410,6 +439,97 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Trusted Devices'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SyncAndBackupPage Google Drive .nrb upload, list, restore, and delete UI',
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final uploaded = <int>[];
+      var deleted = false;
+      final mockClient = MockClient((req) async {
+        if (req.url.path == '/upload/drive/v3/files' && req.method == 'POST') {
+          uploaded.addAll(req.bodyBytes);
+          return http.Response(jsonEncode({'id': 'drv-ui-1'}), 200);
+        }
+        if (req.url.path == '/drive/v3/files' && req.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'files': [
+                {'id': 'drv-ui-1', 'name': 'NextReader-cloud.nrb'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (req.url.path == '/drive/v3/files/drv-ui-1' && req.method == 'GET') {
+          return http.Response.bytes([0x4E, 0x52, 0x42, 0x31], 200);
+        }
+        if (req.url.path == '/drive/v3/files/drv-ui-1' &&
+            req.method == 'DELETE') {
+          deleted = true;
+          return http.Response('', 204);
+        }
+        return http.Response('unexpected ${req.method} ${req.url}', 404);
+      });
+
+      final cloud = SharedPreferencesCloudSyncStore(client: mockClient);
+      await cloud.saveGoogleAccessToken(accessToken: 'ya29.ui-test-token');
+      final library = _TestRestorableLibrary();
+      var changedCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: SyncAndBackupPage(
+            store: SharedPreferencesSyncConfigStore(prefs),
+            cloudStore: cloud,
+            library: library,
+            onChanged: () => changedCalls++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('drive-upload-nrb-btn')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('drive-upload-nrb-btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('drive-upload-nrb-btn')));
+      await tester.pumpAndSettle();
+      expect(uploaded, isNotEmpty);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('drive-list-nrb-btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('drive-list-nrb-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('NextReader-cloud.nrb'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Restore').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Restore Google Drive backup?'), findsOneWidget);
+      await tester.tap(find.text('Restore').last);
+      await tester.pumpAndSettle();
+      expect(library.lastRestoredBytes, [0x4E, 0x52, 0x42, 0x31]);
+      expect(changedCalls, 1);
+
+      await tester.ensureVisible(find.byTooltip('Delete backup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete backup'));
+      await tester.pumpAndSettle();
+      expect(deleted, isTrue);
+      expect(find.text('NextReader-cloud.nrb'), findsNothing);
     },
   );
 }

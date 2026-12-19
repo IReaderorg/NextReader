@@ -10,6 +10,26 @@ class FakeSignIn implements SignIn {
   @override
   Future<String?> authorize(Tracker tracker, String clientId) async => 'unused';
   @override
+  Future<String> signInWithPassword(
+    Tracker tracker, {
+    required String username,
+    required String password,
+  }) async => 'kitsu-password-token';
+  @override
+  Future<String> refreshToken(
+    Tracker tracker, {
+    required String refreshToken,
+    String? clientId,
+  }) async => 'refreshed-oauth-token';
+  @override
+  Future<String> exchangeCode(
+    Tracker tracker, {
+    required String clientId,
+    required String clientSecret,
+    required String code,
+    required String redirectUri,
+  }) async => 'exchanged-anilist-token';
+  @override
   String redirect(Tracker tracker) => 'https://example.invalid/';
   @override
   Future<void> register(Tracker tracker) async {}
@@ -90,6 +110,41 @@ void main() {
       await tap(tester, 'AniList');
       expect(tester.takeException(), isNull);
       expect(api.calls, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Kitsu email/password sign-in and connected token refresh preserve links',
+    (tester) async {
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+
+      await tap(tester, 'Kitsu');
+      await tap(tester, 'Sign in with Kitsu email & password');
+      await tester.enterText(
+        find.byKey(const Key('kitsu-username')),
+        'reader@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const Key('kitsu-password')),
+        'secret-pass',
+      );
+      await tester.ensureVisible(find.byKey(const Key('kitsu-signin-btn')));
+      await tester.tap(find.byKey(const Key('kitsu-signin-btn')));
+      await tester.pumpAndSettle();
+      expect(api.calls, ['connect']);
+
+      // Reopen connected Kitsu account and refresh its OAuth token.
+      await tap(tester, 'Kitsu');
+      await tap(tester, 'Refresh OAuth token');
+      await tester.enterText(
+        find.byKey(const Key('manage-refresh-token')),
+        'kitsu-refresh-123',
+      );
+      await tester.ensureVisible(find.byKey(const Key('manage-refresh-btn')));
+      await tester.tap(find.byKey(const Key('manage-refresh-btn')));
+      await tester.pumpAndSettle();
+      expect(api.calls, ['connect', 'connect']);
     },
   );
 }

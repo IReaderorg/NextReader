@@ -17,9 +17,54 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
     : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   static const _storageKey = 'storage.cloudSync.v1';
+  static const _googleTokenKey = 'storage.googleDriveTokens.v1';
 
   final http.Client? client;
   final int Function() _nowMs;
+
+  GoogleDriveBackupClient get _driveClient =>
+      GoogleDriveBackupClient(client: client);
+
+  Future<({String accessToken, String refreshToken})>
+  _loadGoogleTokens() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_googleTokenKey);
+    if (raw == null || raw.isEmpty) {
+      return (accessToken: '', refreshToken: '');
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return (
+          accessToken: decoded['accessToken'] is String
+              ? decoded['accessToken'] as String
+              : '',
+          refreshToken: decoded['refreshToken'] is String
+              ? decoded['refreshToken'] as String
+              : '',
+        );
+      }
+    } catch (_) {}
+    return (accessToken: '', refreshToken: '');
+  }
+
+  Future<void> _saveGoogleTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (accessToken.isEmpty && refreshToken.isEmpty) {
+      await prefs.remove(_googleTokenKey);
+    } else {
+      await prefs.setString(
+        _googleTokenKey,
+        jsonEncode({
+          'accessToken': accessToken.trim(),
+          'refreshToken': refreshToken.trim(),
+        }),
+      );
+    }
+  }
 
   String _currentPlatformLabel() {
     if (kIsWeb) return 'Web (nextreader-server)';
@@ -554,12 +599,173 @@ final class SharedPreferencesCloudSyncStore implements CloudSyncStore {
   }
 
   @override
+  Future<CloudSyncState> exchangeGoogleOAuthCode({
+    required String code,
+    String? clientSecret,
+  }) async {
+    final current = await load();
+    final clientId = current.oauth.googleClientId.trim();
+    if (clientId.isEmpty) {
+      throw const FormatException(
+        'Enter your Google OAuth Client ID before exchanging an authorization code.',
+      );
+    }
+    final tokens = await _driveClient.exchangeAuthCode(
+      clientId: clientId,
+      code: code,
+      redirectUri: CloudOAuthState.callbackUri,
+      clientSecret: clientSecret,
+    );
+    await _saveGoogleTokens(
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+    );
+    return _persist(
+      current.copyWith(
+        oauth: current.oauth.copyWith(
+          googleConnected: true,
+          hasGoogleAccessToken: tokens.accessToken.isNotEmpty,
+          hasGoogleRefreshToken: tokens.refreshToken.isNotEmpty,
+          pendingStateToken: '',
+          lastCallbackSummary:
+              'Connected to Google Drive (expires in ${tokens.expiresIn}s).',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<CloudSyncState> saveGoogleAccessToken({
+    required String accessToken,
+    String? refreshToken,
+  }) async {
+    final trimmed = accessToken.trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Enter a Google Drive OAuth access token.');
+    }
+    final existing = await _loadGoogleTokens();
+    final nextRefresh = refreshToken != null
+        ? refreshToken.trim()
+        : existing.refreshToken;
+    await _saveGoogleTokens(
+      accessToken: trimmed,
+      refreshToken: nextRefresh,
+    );
+    final current = await load();
+    return _persist(
+      current.copyWith(
+        oauth: current.oauth.copyWith(
+          googleConnected: true,
+          hasGoogleAccessToken: true,
+          hasGoogleRefreshToken: nextRefresh.isNotEmpty,
+          lastCallbackSummary: 'Google Drive access token saved.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<CloudSyncState> refreshGoogleDriveToken({String? clientSecret}) async {
+    final current = await load();
+    final clientId = current.oauth.googleClientId.trim();
+    final tokens = await _loadGoogleTokens();
+    if (clientId.isEmpty || tokens.refreshToken.isEmpty) {
+      throw const FormatException(
+        'Google Client ID and refresh token are required to refresh access.',
+      );
+    }
+    final refreshed = await _driveClient.refreshAccessToken(
+      clientId: clientId,
+      refreshToken: tokens.refreshToken,
+      clientSecret: clientSecret,
+    );
+    await _saveGoogleTokens(
+      accessToken: refreshed.accessToken,
+      refreshToken: tokens.refreshToken,
+    );
+    return _persist(
+      current.copyWith(
+        oauth: current.oauth.copyWith(
+          googleConnected: true,
+          hasGoogleAccessToken: true,
+          lastCallbackSummary:
+              'Refreshed Google Drive access token (${refreshed.expiresIn}s).',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<List<GoogleDriveBackupFile>> listGoogleDriveBackups() async {
+    final tokens = await _loadGoogleTokens();
+    if (tokens.accessToken.isEmpty) {
+      throw const FormatException(
+        'Connect Google Drive with an access token before listing backups.',
+      );
+    }
+    final files = await _driveClient.listAppDataBackups(tokens.accessToken);
+    return [
+      for (final file in files)
+        GoogleDriveBackupFile(id: file.id, name: file.name),
+    ];
+  }
+
+  @override
+  Future<String> uploadGoogleDriveBackup({
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    final tokens = await _loadGoogleTokens();
+    if (tokens.accessToken.isEmpty) {
+      throw const FormatException(
+        'Connect Google Drive with an access token before uploading a backup.',
+      );
+    }
+    return _driveClient.uploadAppDataBackup(
+      accessToken: tokens.accessToken,
+      fileName: fileName,
+      bytes: bytes,
+    );
+  }
+
+  @override
+  Future<Uint8List> downloadGoogleDriveBackup(String fileId) async {
+    final tokens = await _loadGoogleTokens();
+    if (tokens.accessToken.isEmpty) {
+      throw const FormatException(
+        'Connect Google Drive with an access token before downloading a backup.',
+      );
+    }
+    return _driveClient.downloadAppDataBackup(
+      accessToken: tokens.accessToken,
+      fileId: fileId,
+    );
+  }
+
+  @override
+  Future<void> deleteGoogleDriveBackup(String fileId) async {
+    final tokens = await _loadGoogleTokens();
+    if (tokens.accessToken.isEmpty) {
+      throw const FormatException(
+        'Connect Google Drive with an access token before deleting a backup.',
+      );
+    }
+    await _driveClient.deleteAppDataBackup(
+      accessToken: tokens.accessToken,
+      fileId: fileId,
+    );
+  }
+
+  @override
   Future<CloudSyncState> disconnectGoogleDrive() async {
+    await _saveGoogleTokens(accessToken: '', refreshToken: '');
     final current = await load();
     return _persist(
       current.copyWith(
         oauth: current.oauth.copyWith(
           googleConnected: false,
+          hasGoogleAccessToken: false,
+          hasGoogleRefreshToken: false,
           pendingStateToken: '',
           lastCallbackSummary: 'Disconnected Google Drive OAuth session.',
         ),

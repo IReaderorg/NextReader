@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 
+import 'data/kv.dart';
 import 'data/restore.dart';
 import 'data/wasm_sources.dart';
 import 'domain.dart';
@@ -96,6 +97,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  KvEntry dco_decode_kv_entry(dynamic raw);
+
+  @protected
   LinkedChapter dco_decode_linked_chapter(dynamic raw);
 
   @protected
@@ -121,6 +125,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
+
+  @protected
+  List<KvEntry> dco_decode_list_kv_entry(dynamic raw);
 
   @protected
   List<LinkedChapter> dco_decode_list_linked_chapter(dynamic raw);
@@ -216,6 +223,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  List<String>? dco_decode_opt_list_String(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -371,6 +381,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  KvEntry sse_decode_kv_entry(SseDeserializer deserializer);
+
+  @protected
   LinkedChapter sse_decode_linked_chapter(SseDeserializer deserializer);
 
   @protected
@@ -396,6 +409,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
+
+  @protected
+  List<KvEntry> sse_decode_list_kv_entry(SseDeserializer deserializer);
 
   @protected
   List<LinkedChapter> sse_decode_list_linked_chapter(
@@ -515,6 +531,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -694,6 +713,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_kv_entry(KvEntry self, SseSerializer serializer);
+
+  @protected
   void sse_encode_linked_chapter(LinkedChapter self, SseSerializer serializer);
 
   @protected
@@ -725,6 +747,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<ChapterInfo> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_kv_entry(List<KvEntry> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_linked_chapter(
@@ -890,6 +915,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(

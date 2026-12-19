@@ -707,7 +707,16 @@ fn vault_storage_and_fonts_work_across_rpc() {
     assert_eq!(all["flutter.columns"]["value"], 4);
     assert_eq!(all["flutter.scale"]["value"], 1.25);
     assert_eq!(all["flutter.repos"]["value"][0], "https://a.example");
-    assert!(server.data_dir().join("preferences.json").is_file());
+    assert!(server.data_dir().join("library.sqlite3").is_file());
+    let kv_rows = nextreader_engine::api::kv_get_all(
+        server
+            .data_dir()
+            .join("library.sqlite3")
+            .to_string_lossy()
+            .into_owned(),
+    )
+    .expect("kv_get_all");
+    assert_eq!(kv_rows.len(), 5);
 
     rpc_ok(addr, "prefs_remove", json!({ "key": "flutter.columns" }));
     let after_rm = rpc_ok(addr, "prefs_get_all", json!({}));

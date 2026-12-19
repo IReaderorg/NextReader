@@ -1,0 +1,291 @@
+use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Default TTL for cached HTTP GET 200 responses (15 minutes).
+pub const DEFAULT_HTTP_CACHE_TTL_SECS: u64 = 15 * 60;
+/// Maximum number of cached responses persisted per source.
+pub const MAX_CACHED_RESPONSES: usize = 128;
+/// Maximum combined cached body bytes persisted per source (12 MiB).
+pub const MAX_CACHE_TOTAL_BYTES: usize = 12 * 1024 * 1024;
+/// Maximum single response body cached on disk (2 MiB).
+pub const MAX_CACHED_ENTRY_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CachedHttpEntry {
+    pub url: String,
+    pub response: HostHttpResponse,
+    pub stored_at_unix: u64,
+    pub ttl_secs: u64,
+}
+
+impl CachedHttpEntry {
+    fn is_expired(&self, now_unix: u64) -> bool {
+        now_unix.saturating_sub(self.stored_at_unix) >= self.ttl_secs
+    }
+}
+
+/// Persistent per-source HTTP response cache (mirrors IReader's OkHttp/Ktor GET 200 cache).
+///
+/// Only caches successful `GET 200` responses that are not Cloudflare/WAF challenges.
+/// Persisted atomically to `<sources_dir>/state/<source_id>.http_cache.json` so
+/// listings, book details, TOCs, and WebView-verified pages survive restarts.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HttpCache {
+    #[serde(default)]
+    entries: BTreeMap<String, CachedHttpEntry>,
+}
+
+impl HttpCache {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub fn prune_expired(&mut self) {
+        let now = now_unix_secs();
+        self.entries.retain(|_, entry| !entry.is_expired(now));
+    }
+
+    /// Looks up a fresh cached response for a cacheable GET request.
+    pub fn get(&mut self, req: &HostHttpRequest) -> Option<HostHttpResponse> {
+        if !is_cacheable_request(req) {
+            return None;
+        }
+        self.get_url(&req.url)
+    }
+
+    /// Looks up a fresh cached response by URL.
+    pub fn get_url(&mut self, url: &str) -> Option<HostHttpResponse> {
+        let key = normalize_cache_url(url);
+        let now = now_unix_secs();
+        if let Some(entry) = self.entries.get(&key) {
+            if !entry.is_expired(now) {
+                return Some(entry.response.clone());
+            }
+            self.entries.remove(&key);
+        }
+        None
+    }
+
+    /// Caches a `GET 200` non-challenge response under the request URL (and final URL if redirected).
+    pub fn put_request(&mut self, req: &HostHttpRequest, resp: &HostHttpResponse) {
+        if !is_cacheable_request(req) {
+            return;
+        }
+        self.put_url(
+            &req.url,
+            resp,
+            Duration::from_secs(DEFAULT_HTTP_CACHE_TTL_SECS),
+        );
+    }
+
+    /// Stores a `200 OK` non-challenge response directly under `url` (and `resp.final_url`).
+    pub fn put_url(&mut self, url: &str, resp: &HostHttpResponse, ttl: Duration) {
+        if !is_cacheable_response(resp) {
+            return;
+        }
+        let now = now_unix_secs();
+        self.entries.retain(|_, entry| !entry.is_expired(now));
+        let ttl_secs = ttl.as_secs().max(1);
+
+        let key = normalize_cache_url(url);
+        self.entries.insert(
+            key.clone(),
+            CachedHttpEntry {
+                url: key,
+                response: resp.clone(),
+                stored_at_unix: now,
+                ttl_secs,
+            },
+        );
+        if !resp.final_url.trim().is_empty() {
+            let final_key = normalize_cache_url(&resp.final_url);
+            if !self.entries.contains_key(&final_key) {
+                self.entries.insert(
+                    final_key.clone(),
+                    CachedHttpEntry {
+                        url: final_key,
+                        response: resp.clone(),
+                        stored_at_unix: now,
+                        ttl_secs,
+                    },
+                );
+            }
+        }
+        self.enforce_bounds();
+    }
+
+    fn enforce_bounds(&mut self) {
+        while self.entries.len() > MAX_CACHED_RESPONSES
+            || self.total_bytes() > MAX_CACHE_TOTAL_BYTES
+        {
+            let Some(oldest_key) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.stored_at_unix)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            self.entries.remove(&oldest_key);
+        }
+    }
+
+    fn total_bytes(&self) -> usize {
+        self.entries
+            .values()
+            .map(|entry| entry.response.body.len())
+            .sum()
+    }
+}
+
+pub fn is_cacheable_request(req: &HostHttpRequest) -> bool {
+    if !req.method.eq_ignore_ascii_case("GET") {
+        return false;
+    }
+    if req.body.as_deref().is_some_and(|b| !b.is_empty()) {
+        return false;
+    }
+    for (k, v) in &req.headers {
+        if k.eq_ignore_ascii_case("cache-control")
+            && (v.to_ascii_lowercase().contains("no-cache")
+                || v.to_ascii_lowercase().contains("no-store"))
+        {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn is_cacheable_response(resp: &HostHttpResponse) -> bool {
+    if resp.status != 200 || resp.body.trim().is_empty() || resp.body.len() > MAX_CACHED_ENTRY_BYTES
+    {
+        return false;
+    }
+    if is_challenge_interstitial(resp) {
+        return false;
+    }
+    for (k, v) in &resp.headers {
+        if k.eq_ignore_ascii_case("cache-control") && v.to_ascii_lowercase().contains("no-store") {
+            return false;
+        }
+    }
+    true
+}
+
+/// Detects Cloudflare / DDoS-Guard interstitials so they are never mistakenly cached.
+pub fn is_challenge_interstitial(resp: &HostHttpResponse) -> bool {
+    let has_cf_header = resp.headers.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("cf-mitigated") && v.to_ascii_lowercase().contains("challenge")
+    });
+    if has_cf_header {
+        return true;
+    }
+    if matches!(resp.status, 403 | 503) {
+        return resp.body.contains("challenges.cloudflare.com")
+            || resp.body.contains("Just a moment")
+            || resp.body.contains("cf-turnstile");
+    }
+    resp.body.contains("challenges.cloudflare.com/turnstile")
+        || resp.body.contains("<title>Just a moment...</title>")
+}
+
+pub fn normalize_cache_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Ok(mut parsed) = url::Url::parse(trimmed) {
+        parsed.set_fragment(None);
+        return parsed.to_string();
+    }
+    trimmed.to_string()
+}
+
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ok_response(url: &str, body: &str) -> HostHttpResponse {
+        HostHttpResponse {
+            status: 200,
+            final_url: url.into(),
+            headers: BTreeMap::new(),
+            body: body.into(),
+        }
+    }
+
+    #[test]
+    fn caches_get_200_and_skips_post_and_challenges() {
+        let mut cache = HttpCache::new();
+        let req = HostHttpRequest::get("https://example.org/sort/most-popular#top");
+        let resp = ok_response("https://example.org/sort/most-popular", "<html>ok</html>");
+        cache.put_request(&req, &resp);
+
+        let hit = cache.get(&HostHttpRequest::get(
+            "https://example.org/sort/most-popular",
+        ));
+        assert_eq!(
+            hit.as_ref().map(|r| r.body.as_str()),
+            Some("<html>ok</html>")
+        );
+
+        let post = HostHttpRequest {
+            url: "https://example.org/sort/most-popular".into(),
+            method: "POST".into(),
+            headers: BTreeMap::new(),
+            body: Some("a=1".into()),
+            allow_redirects: true,
+            use_cookies: true,
+        };
+        assert!(cache.get(&post).is_none());
+
+        let challenge = HostHttpResponse {
+            status: 200,
+            final_url: "https://example.org/cf".into(),
+            headers: BTreeMap::new(),
+            body: "<title>Just a moment...</title>".into(),
+        };
+        cache.put_url(
+            "https://example.org/cf",
+            &challenge,
+            Duration::from_secs(600),
+        );
+        assert!(cache.get_url("https://example.org/cf").is_none());
+    }
+
+    #[test]
+    fn serializes_and_deserializes_cleanly() {
+        let mut cache = HttpCache::new();
+        cache.put_url(
+            "https://example.org/book/1",
+            &ok_response("https://example.org/book/1", "<h1>Book 1</h1>"),
+            Duration::from_secs(600),
+        );
+        let bytes = serde_json::to_vec(&cache).expect("serialize");
+        let mut restored: HttpCache = serde_json::from_slice(&bytes).expect("deserialize");
+        assert_eq!(
+            restored
+                .get_url("https://example.org/book/1")
+                .map(|r| r.body),
+            Some("<h1>Book 1</h1>".to_string())
+        );
+    }
+}

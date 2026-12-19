@@ -282,6 +282,7 @@ impl WebViewFetcher for MockWebView {
                 domain: host,
                 path: "/".into(),
                 secure: false,
+                expires_at_unix: None,
             }],
         })
     }
@@ -607,6 +608,7 @@ fn webview_challenge_cache_round_trip_serves_solved_page() {
                 domain: "127.0.0.1".into(),
                 path: "/".into(),
                 secure: false,
+                expires_at_unix: None,
             }],
         },
     );

@@ -83,6 +83,64 @@ final class TrackerAuthorization implements SignIn {
       if (identical(_cancelled, stopped)) _cancelled = null;
     }
   }
+
+  @override
+  Future<String> signInWithPassword(
+    Tracker tracker, {
+    required String username,
+    required String password,
+  }) async {
+    if (tracker != Tracker.kitsu) throw TrackIssue.rejected;
+    final tokens = await KitsuGrant.signIn(
+      http,
+      username: username,
+      password: password,
+    );
+    return tokens.accessToken;
+  }
+
+  @override
+  Future<String> refreshToken(
+    Tracker tracker, {
+    required String refreshToken,
+    String? clientId,
+  }) async {
+    if (tracker == Tracker.kitsu) {
+      final tokens = await KitsuGrant.refresh(
+        http,
+        refreshToken: refreshToken,
+      );
+      return tokens.accessToken;
+    }
+    if (tracker == Tracker.myAnimeList) {
+      final tokens = await MalGrant.refresh(
+        http,
+        clientId: clientId?.trim() ?? '',
+        refreshToken: refreshToken,
+      );
+      return tokens.accessToken;
+    }
+    throw TrackIssue.rejected;
+  }
+
+  @override
+  Future<String> exchangeCode(
+    Tracker tracker, {
+    required String clientId,
+    required String clientSecret,
+    required String code,
+    required String redirectUri,
+  }) async {
+    if (tracker != Tracker.aniList) throw TrackIssue.rejected;
+    final tokens = await AniListGrant.exchange(
+      http,
+      clientId: clientId,
+      clientSecret: clientSecret,
+      code: code,
+      redirectUri: redirectUri,
+    );
+    return tokens.accessToken;
+  }
 }
 
 /// MyAnimeList supports only the plain PKCE method. The verifier stays in

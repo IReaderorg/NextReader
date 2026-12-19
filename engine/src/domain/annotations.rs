@@ -196,19 +196,120 @@ impl AnchorCursor {
 }
 pub(crate) const CHANGED_PASSAGE: &str = "The original passage has changed.";
 
+/// Collapses cross-device whitespace/newline differences (`\r\n`, `\n`, tabs,
+/// multiple spaces) to single ASCII spaces while recording each emitted byte's
+/// original byte span `(start_byte, end_byte)` in `raw`.
+fn normalize_with_spans(raw: &str) -> (String, Vec<(usize, usize)>) {
+    let mut normalized = String::with_capacity(raw.len());
+    let mut spans = Vec::with_capacity(raw.len());
+    let mut pending_ws: Option<(usize, usize)> = None;
+    for (idx, ch) in raw.char_indices() {
+        let end = idx + ch.len_utf8();
+        if ch.is_whitespace() {
+            pending_ws = Some(match pending_ws {
+                Some((start, _)) => (start, end),
+                None => (idx, end),
+            });
+            continue;
+        }
+        if let Some(ws_span) = pending_ws.take()
+            && !normalized.is_empty()
+        {
+            normalized.push(' ');
+            spans.push(ws_span);
+        }
+        let mut buf = [0u8; 4];
+        let encoded = ch.encode_utf8(&mut buf);
+        normalized.push_str(encoded);
+        for _ in 0..encoded.len() {
+            spans.push((idx, end));
+        }
+    }
+    (normalized, spans)
+}
+
+fn try_unique_exact(
+    text: &str,
+    needle: &str,
+    quote_offset_in_needle: usize,
+    quote_len: usize,
+) -> Option<(usize, usize)> {
+    let i = text.find(needle)?;
+    if text.rfind(needle) != Some(i) {
+        return None;
+    }
+    let start = i + quote_offset_in_needle;
+    let end = start + quote_len;
+    (boundary(text, start) && boundary(text, end)).then_some((start, end))
+}
+
 /// Match even overlapping repeats conservatively: both searches must agree.
+/// Supports cross-device line-ending/whitespace reflow normalization while
+/// strictly refusing ambiguous matches.
 pub(crate) fn relocate(text: &str, mark: &mut ReaderAnnotation, prefix: &str, suffix: &str) {
     let passage = [prefix, &mark.quote, suffix].concat();
-    if let Some(i) = text.find(&passage)
-        && text.rfind(&passage) == Some(i)
-        && boundary(text, i + prefix.len())
-        && boundary(text, i + prefix.len() + mark.quote.len())
-    {
-        mark.start_utf16 = text[..i + prefix.len()].encode_utf16().count() as u32;
-        mark.end_utf16 = mark.start_utf16 + mark.quote.encode_utf16().count() as u32;
-    } else {
-        mark.status = Some(CHANGED_PASSAGE.into());
+    // Stage 1: Exact byte match on prefix + quote + suffix.
+    if let Some((start, end)) = try_unique_exact(text, &passage, prefix.len(), mark.quote.len()) {
+        mark.start_utf16 = text[..start].encode_utf16().count() as u32;
+        mark.end_utf16 = text[..end].encode_utf16().count() as u32;
+        return;
     }
+
+    // Stage 2: Cross-device whitespace/newline-normalized match (CRLF vs LF / reflow).
+    let (norm_text, spans) = normalize_with_spans(text);
+    let (norm_prefix, _) = normalize_with_spans(prefix);
+    let (norm_quote, _) = normalize_with_spans(&mark.quote);
+    let (norm_suffix, _) = normalize_with_spans(suffix);
+    if !norm_quote.is_empty() {
+        let mut norm_passage = String::new();
+        if !norm_prefix.is_empty() {
+            norm_passage.push_str(&norm_prefix);
+            norm_passage.push(' ');
+        }
+        let quote_start_in_passage = norm_passage.len();
+        norm_passage.push_str(&norm_quote);
+        let quote_end_in_passage = norm_passage.len();
+        if !norm_suffix.is_empty() {
+            norm_passage.push(' ');
+            norm_passage.push_str(&norm_suffix);
+        }
+        if let Some(pos) = norm_text.find(&norm_passage)
+            && norm_text.rfind(&norm_passage) == Some(pos)
+        {
+            let first_norm = pos + quote_start_in_passage;
+            let last_norm = pos + quote_end_in_passage - 1;
+            if let (Some(&(orig_start, _)), Some(&(_, orig_end))) =
+                (spans.get(first_norm), spans.get(last_norm))
+                && orig_start < orig_end
+                && boundary(text, orig_start)
+                && boundary(text, orig_end)
+            {
+                mark.start_utf16 = text[..orig_start].encode_utf16().count() as u32;
+                mark.end_utf16 = text[..orig_end].encode_utf16().count() as u32;
+                return;
+            }
+        }
+    }
+
+    // Stage 3: Single-side unique context match (when only neighboring prefix OR suffix changed).
+    if prefix.chars().count() >= 8 {
+        let left = [prefix, &mark.quote].concat();
+        if let Some((start, end)) = try_unique_exact(text, &left, prefix.len(), mark.quote.len()) {
+            mark.start_utf16 = text[..start].encode_utf16().count() as u32;
+            mark.end_utf16 = text[..end].encode_utf16().count() as u32;
+            return;
+        }
+    }
+    if suffix.chars().count() >= 8 {
+        let right = [mark.quote.as_str(), suffix].concat();
+        if let Some((start, end)) = try_unique_exact(text, &right, 0, mark.quote.len()) {
+            mark.start_utf16 = text[..start].encode_utf16().count() as u32;
+            mark.end_utf16 = text[..end].encode_utf16().count() as u32;
+            return;
+        }
+    }
+
+    mark.status = Some(CHANGED_PASSAGE.into());
 }
 
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]

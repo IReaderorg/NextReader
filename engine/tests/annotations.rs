@@ -562,3 +562,40 @@ fn result_previews_bound_large_headings_and_keep_joined_characters_intact() {
         format!("{}here{}", "a".repeat(31), "b".repeat(31))
     );
 }
+
+#[test]
+fn cross_device_annotation_anchors_survive_crlf_reflow_and_neighbor_edits() {
+    let (_tmp, db) = fixture();
+    let (id, url, _) = linked(&db);
+    let mut repo = open(&db).expect("open");
+    let save =
+        |body: &str| api::store_download(db.clone(), id, url.clone(), body.into()).expect("save");
+    let read = |repo: &mut _| {
+        list_annotations(repo, id, None, 0, 10)
+            .expect("read")
+            .remove(0)
+    };
+
+    // Original chapter created on Android (\n newlines).
+    save("Before sunrise,\nthe quiet lantern glowed brightly\nover the silent harbor.");
+    let quote = "the quiet lantern glowed";
+    let start = "Before sunrise,\n".encode_utf16().count() as u32;
+    create_annotation(&mut repo, draft(id, quote, start)).expect("highlight");
+
+    // Re-downloaded on Windows with CRLF + extra spaces (whitespace reflow).
+    save("Before sunrise,\r\n  the quiet  lantern   glowed   brightly\r\nover the silent harbor.");
+    let reflowed = read(&mut repo);
+    assert!(reflowed.status.is_none());
+    let body = api::read_chapter(db.clone(), id, 0).expect("chapter").text;
+    let utf16: Vec<u16> = body.encode_utf16().collect();
+    let sliced = String::from_utf16(
+        &utf16[reflowed.start_utf16 as usize..reflowed.end_utf16 as usize],
+    )
+    .expect("utf16");
+    assert_eq!(sliced, "the quiet  lantern   glowed");
+
+    // Neighboring paragraph after the highlight is edited; prefix anchor still uniquely relocates.
+    save("Intro banner.\nBefore sunrise,\nthe quiet lantern glowed — completely revised ending.");
+    let prefix_only = read(&mut repo);
+    assert!(prefix_only.status.is_none());
+}

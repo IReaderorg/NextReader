@@ -1,3 +1,4 @@
+use crate::cache::HttpCache;
 use crate::cookies::CookieJar;
 use crate::policy::{NetworkPolicy, validate_public_https_url};
 use crate::runtime::{SourceContext, WasmSourceHost, sha256_hex};
@@ -382,6 +383,7 @@ impl SourceInstaller {
         let _ = fs::remove_file(self.wasm_dir().join(removed.wasm_filename));
         let _ = fs::remove_file(self.cookie_path(source_id));
         let _ = fs::remove_file(self.settings_path(source_id));
+        let _ = fs::remove_file(self.http_cache_path(source_id));
         Ok(())
     }
 
@@ -393,17 +395,43 @@ impl SourceInstaller {
         self.state_dir().join(format!("{source_id}.settings.json"))
     }
 
+    fn http_cache_path(&self, source_id: &str) -> PathBuf {
+        self.state_dir()
+            .join(format!("{source_id}.http_cache.json"))
+    }
+
     pub fn load_cookies(&self, source_id: &str) -> CookieJar {
-        fs::read(self.cookie_path(source_id))
+        let mut jar: CookieJar = fs::read(self.cookie_path(source_id))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        jar.prune_expired();
+        jar
     }
 
     pub fn save_cookies(&self, source_id: &str, jar: &CookieJar) -> Result<(), String> {
         fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
-        let bytes = serde_json::to_vec(jar).map_err(|e| format!("encode cookies: {e}"))?;
+        let mut clean = jar.clone();
+        clean.prune_expired();
+        let bytes = serde_json::to_vec(&clean).map_err(|e| format!("encode cookies: {e}"))?;
         atomic_write(&self.cookie_path(source_id), &bytes)
+    }
+
+    pub fn load_http_cache(&self, source_id: &str) -> HttpCache {
+        let mut cache: HttpCache = fs::read(self.http_cache_path(source_id))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        cache.prune_expired();
+        cache
+    }
+
+    pub fn save_http_cache(&self, source_id: &str, cache: &HttpCache) -> Result<(), String> {
+        fs::create_dir_all(self.state_dir()).map_err(|e| format!("create state dir: {e}"))?;
+        let mut clean = cache.clone();
+        clean.prune_expired();
+        let bytes = serde_json::to_vec(&clean).map_err(|e| format!("encode http cache: {e}"))?;
+        atomic_write(&self.http_cache_path(source_id), &bytes)
     }
 
     pub fn load_settings(&self, source_id: &str) -> BTreeMap<String, String> {

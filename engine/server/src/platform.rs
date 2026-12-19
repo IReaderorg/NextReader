@@ -353,12 +353,51 @@ fn validate_pref(kind: &str, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn migrate_legacy_prefs_to_sqlite(state: &ServerState) -> Result<(), String> {
+    let legacy_path = state.prefs_path();
+    if !legacy_path.exists() {
+        return Ok(());
+    }
+    let db = state.db_path();
+    let existing = nextreader_engine::api::kv_get_all(db.clone())?;
+    if !existing.is_empty() {
+        return Ok(());
+    }
+    let legacy = read_prefs(&legacy_path)?;
+    for (key, entry) in legacy {
+        let Ok(json) = serde_json::to_string(&entry.value) else {
+            continue;
+        };
+        let _ = nextreader_engine::api::kv_set(db.clone(), key, entry.kind, json);
+    }
+    let _ = fs::remove_file(&legacy_path);
+    Ok(())
+}
+
 pub fn prefs_get_all(state: &ServerState) -> Result<PrefsMap, String> {
     let _guard = state
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    read_prefs(&state.prefs_path())
+    let _db_guard = state
+        .db_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    migrate_legacy_prefs_to_sqlite(state)?;
+    let entries = nextreader_engine::api::kv_get_all(state.db_path())?;
+    let mut map = BTreeMap::new();
+    for entry in entries {
+        if let Ok(value) = serde_json::from_str::<Value>(&entry.value_json) {
+            map.insert(
+                entry.key,
+                PrefEntry {
+                    kind: entry.value_type,
+                    value,
+                },
+            );
+        }
+    }
+    Ok(map)
 }
 
 pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Result<(), String> {
@@ -368,18 +407,19 @@ pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Re
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let path = state.prefs_path();
-    let mut map = read_prefs(&path)?;
-    map.insert(
+    let _db_guard = state
+        .db_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    migrate_legacy_prefs_to_sqlite(state)?;
+    let value_json =
+        serde_json::to_string(&value).map_err(|e| format!("cannot encode preference: {e}"))?;
+    nextreader_engine::api::kv_set(
+        state.db_path(),
         key.to_string(),
-        PrefEntry {
-            kind: kind.to_string(),
-            value,
-        },
-    );
-    let encoded =
-        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode preferences: {e}"))?;
-    write_atomic_replace(&path, &encoded, state.next_upload_id())
+        kind.to_string(),
+        value_json,
+    )
 }
 
 pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
@@ -388,14 +428,12 @@ pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let path = state.prefs_path();
-    let mut map = read_prefs(&path)?;
-    if map.remove(key).is_none() {
-        return Ok(());
-    }
-    let encoded =
-        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode preferences: {e}"))?;
-    write_atomic_replace(&path, &encoded, state.next_upload_id())
+    let _db_guard = state
+        .db_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    migrate_legacy_prefs_to_sqlite(state)?;
+    nextreader_engine::api::kv_remove(state.db_path(), key.to_string())
 }
 
 pub fn prefs_clear(
@@ -407,22 +445,16 @@ pub fn prefs_clear(
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let path = state.prefs_path();
-    let mut map = read_prefs(&path)?;
-    let allowed: Option<HashSet<&str>> =
-        allow_list.map(|list| list.iter().map(String::as_str).collect());
-    let before = map.len();
-    map.retain(|k, _| {
-        let matches_prefix = k.starts_with(prefix);
-        let matches_allow = allowed.as_ref().is_none_or(|set| set.contains(k.as_str()));
-        !(matches_prefix && matches_allow)
-    });
-    if map.len() == before {
-        return Ok(());
-    }
-    let encoded =
-        serde_json::to_vec_pretty(&map).map_err(|e| format!("cannot encode preferences: {e}"))?;
-    write_atomic_replace(&path, &encoded, state.next_upload_id())
+    let _db_guard = state
+        .db_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    migrate_legacy_prefs_to_sqlite(state)?;
+    nextreader_engine::api::kv_clear(
+        state.db_path(),
+        prefix.to_string(),
+        allow_list.map(|items| items.to_vec()),
+    )
 }
 
 fn translation_file(state: &ServerState, book_id: u32, chapter_index: u32) -> PathBuf {

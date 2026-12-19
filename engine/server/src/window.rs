@@ -80,6 +80,9 @@ mod imp {
 
     const POLL_INTERVAL: Duration = Duration::from_millis(400);
     const CHALLENGE_TIMEOUT: Duration = Duration::from_secs(300);
+    /// Stay hidden while polling so pages with warm cookies or automatic JS
+    /// checks complete invisibly without popping a window in front of the user.
+    const SILENT_GRACE: Duration = Duration::from_secs(5);
     const DEFAULT_BIND: &str = "127.0.0.1:8787";
 
     enum UserEvent {
@@ -131,19 +134,97 @@ mod imp {
         Capturing,
     }
 
-    struct ActiveChallenge {
-        id: u64,
+    /// Single reusable persistent WebView2 challenge worker backed by
+    /// `data_dir/webview/challenge` so Chromium cookies stay warm across
+    /// requests and restarts without creating a new OS window every time.
+    struct ReusableChallengeHost {
         // Dropped first so the webview tears down before its host window.
         webview: WebView,
         _context: WebContext,
         window: Window,
+        visible: bool,
+    }
+
+    impl ReusableChallengeHost {
+        fn new(target: &EventLoopWindowTarget<UserEvent>, data_dir: &Path) -> Result<Self, ()> {
+            let window = WindowBuilder::new()
+                .with_title("Verify — NextReader")
+                .with_inner_size(LogicalSize::new(1000.0, 780.0))
+                .with_min_inner_size(LogicalSize::new(560.0, 480.0))
+                .with_visible(false)
+                .build(target)
+                .map_err(|_| ())?;
+            let mut context = WebContext::new(Some(data_dir.join("webview").join("challenge")));
+            let webview = WebViewBuilder::new_with_web_context(&mut context)
+                .with_url("about:blank")
+                .with_user_agent(nextreader_engine::api::wasm_source_user_agent())
+                .with_theme(Theme::Auto)
+                .build(&window)
+                .map_err(|_| ())?;
+            Ok(Self {
+                webview,
+                _context: context,
+                window,
+                visible: false,
+            })
+        }
+
+        fn begin_job(&mut self, url: &str) {
+            let host = host_of(url);
+            let title = if host.is_empty() {
+                "Verify — NextReader".to_string()
+            } else {
+                format!("Verify {host} — NextReader")
+            };
+            self.window.set_title(&title);
+            self.hide();
+            let _ = self.webview.load_url(url);
+        }
+
+        fn reveal(&mut self) {
+            if !self.visible {
+                self.window.set_visible(true);
+                self.window.set_focus();
+                self.window
+                    .request_user_attention(Some(UserAttentionType::Critical));
+                self.visible = true;
+            }
+        }
+
+        fn hide(&mut self) {
+            if self.visible {
+                self.window.set_visible(false);
+                self.visible = false;
+            }
+        }
+
+        fn park(&mut self) {
+            self.hide();
+            let _ = self.webview.load_url("about:blank");
+        }
+    }
+
+    struct ActiveChallenge {
+        id: u64,
         job: ChallengeJob,
         phase: Phase,
         next_poll: Instant,
+        reveal_at: Instant,
     }
 
     impl ActiveChallenge {
-        fn poll(&mut self, proxy: &EventLoopProxy<UserEvent>) {
+        fn new(job: ChallengeJob) -> Self {
+            let now = Instant::now();
+            Self {
+                id: job.id,
+                job,
+                phase: Phase::Polling,
+                next_poll: now + POLL_INTERVAL,
+                reveal_at: now + SILENT_GRACE,
+            }
+        }
+
+        fn poll(&mut self, webview: &WebView, proxy: &EventLoopProxy<UserEvent>) {
             if self.phase != Phase::Polling {
                 return;
             }
@@ -151,25 +232,21 @@ mod imp {
             let script = status_script(self.job.request.wait_selector.as_deref());
             let id = self.id;
             let proxy = proxy.clone();
-            let _ = self
-                .webview
-                .evaluate_script_with_callback(&script, move |raw| {
-                    let _ = proxy.send_event(UserEvent::Status { id, raw });
-                });
+            let _ = webview.evaluate_script_with_callback(&script, move |raw| {
+                let _ = proxy.send_event(UserEvent::Status { id, raw });
+            });
         }
 
-        fn capture(&mut self, proxy: &EventLoopProxy<UserEvent>) {
+        fn capture(&mut self, webview: &WebView, proxy: &EventLoopProxy<UserEvent>) {
             if self.phase == Phase::Capturing {
                 return;
             }
             self.phase = Phase::Capturing;
             let id = self.id;
             let proxy = proxy.clone();
-            let _ = self
-                .webview
-                .evaluate_script_with_callback(CAPTURE_SCRIPT, move |raw| {
-                    let _ = proxy.send_event(UserEvent::Captured { id, raw });
-                });
+            let _ = webview.evaluate_script_with_callback(CAPTURE_SCRIPT, move |raw| {
+                let _ = proxy.send_event(UserEvent::Captured { id, raw });
+            });
         }
     }
 
@@ -246,6 +323,7 @@ mod imp {
 
         let data_dir = options.data_dir.clone();
         let mut server = Some(server);
+        let mut challenge_host: Option<ReusableChallengeHost> = None;
         let mut active: Option<ActiveChallenge> = None;
         let mut queue: VecDeque<ChallengeJob> = VecDeque::new();
 
@@ -255,8 +333,10 @@ mod imp {
                 Event::UserEvent(UserEvent::Challenge(job)) => {
                     if active.is_some() {
                         queue.push_back(job);
-                    } else if let Ok(challenge) = start_challenge(job, target, &data_dir) {
-                        active = Some(challenge);
+                    } else if let Some(started) =
+                        begin_challenge(job, &mut challenge_host, target, &data_dir)
+                    {
+                        active = Some(started);
                     }
                 }
                 Event::UserEvent(UserEvent::Status { id, raw }) => {
@@ -265,21 +345,26 @@ mod imp {
                         .is_some_and(|current| current.id == id && current.phase == Phase::Polling);
                     if polling
                         && parse_status(&raw).is_some_and(|status| status.ready)
-                        && let Some(current) = active.as_mut()
+                        && let (Some(current), Some(host)) =
+                            (active.as_mut(), challenge_host.as_ref())
                     {
-                        current.capture(&proxy);
+                        current.capture(&host.webview, &proxy);
                     }
                 }
                 Event::UserEvent(UserEvent::Captured { id, raw }) => {
                     let matched = active.as_ref().is_some_and(|current| current.id == id);
                     if matched {
-                        if let Some(current) = active.take() {
-                            let outcome = solve_captured(&current, &raw);
+                        if let (Some(current), Some(host)) =
+                            (active.take(), challenge_host.as_mut())
+                        {
+                            let outcome = solve_captured(&host.webview, &current, &raw);
                             let _ = current.job.respond.send(outcome);
-                            drop(current);
+                            host.park();
                         }
-                        if let Ok(challenge) = next_challenge(&mut queue, target, &data_dir) {
-                            active = Some(challenge);
+                        if let Some(next) =
+                            next_challenge(&mut queue, &mut challenge_host, target, &data_dir)
+                        {
+                            active = Some(next);
                         }
                     }
                 }
@@ -289,22 +374,25 @@ mod imp {
                     ..
                 } => {
                     if main_id == Some(window_id) {
+                        challenge_host = None;
                         if let Some(server) = server.take() {
                             server.stop();
                         }
                         *control_flow = ControlFlow::Exit;
-                    } else {
-                        let is_challenge = active
-                            .as_ref()
-                            .is_some_and(|current| current.window.id() == window_id);
-                        if is_challenge {
-                            if let Some(current) = active.take() {
-                                let _ = current.job.respond.send(Ok(None));
-                                drop(current);
-                            }
-                            if let Ok(challenge) = next_challenge(&mut queue, target, &data_dir) {
-                                active = Some(challenge);
-                            }
+                    } else if challenge_host
+                        .as_ref()
+                        .is_some_and(|host| host.window.id() == window_id)
+                    {
+                        if let Some(current) = active.take() {
+                            let _ = current.job.respond.send(Ok(None));
+                        }
+                        if let Some(host) = challenge_host.as_mut() {
+                            host.park();
+                        }
+                        if let Some(next) =
+                            next_challenge(&mut queue, &mut challenge_host, target, &data_dir)
+                        {
+                            active = Some(next);
                         }
                     }
                 }
@@ -316,18 +404,36 @@ mod imp {
                     if expired {
                         if let Some(current) = active.take() {
                             let _ = current.job.respond.send(Ok(None));
-                            drop(current);
                         }
-                        if let Ok(challenge) = next_challenge(&mut queue, target, &data_dir) {
-                            active = Some(challenge);
+                        if let Some(host) = challenge_host.as_mut() {
+                            host.park();
+                        }
+                        if let Some(next) =
+                            next_challenge(&mut queue, &mut challenge_host, target, &data_dir)
+                        {
+                            active = Some(next);
                         }
                     }
-                    if let Some(current) = active.as_mut() {
-                        if now >= current.next_poll {
-                            current.poll(&proxy);
+                    if let (Some(current), Some(host)) = (active.as_mut(), challenge_host.as_mut())
+                    {
+                        // Reveal the hidden challenge window ONLY if silent polling did
+                        // not pass within SILENT_GRACE (human verification needed).
+                        if current.phase == Phase::Polling && now >= current.reveal_at {
+                            host.reveal();
                         }
-                        *control_flow =
-                            ControlFlow::WaitUntil(current.next_poll.min(current.job.deadline));
+                        if now >= current.next_poll {
+                            current.poll(&host.webview, &proxy);
+                        }
+                        let next_wake =
+                            current
+                                .next_poll
+                                .min(current.job.deadline)
+                                .min(if host.visible {
+                                    current.job.deadline
+                                } else {
+                                    current.reveal_at
+                                });
+                        *control_flow = ControlFlow::WaitUntil(next_wake);
                     }
                 }
                 Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
@@ -335,6 +441,7 @@ mod imp {
                     // this event in the same iteration.
                 }
                 Event::LoopDestroyed => {
+                    challenge_host = None;
                     if let Some(server) = server.take() {
                         server.stop();
                     }
@@ -366,55 +473,44 @@ mod imp {
 
     fn next_challenge(
         queue: &mut VecDeque<ChallengeJob>,
+        host: &mut Option<ReusableChallengeHost>,
         target: &EventLoopWindowTarget<UserEvent>,
         data_dir: &Path,
-    ) -> Result<ActiveChallenge, ()> {
+    ) -> Option<ActiveChallenge> {
         while let Some(job) = queue.pop_front() {
-            if let Ok(challenge) = start_challenge(job, target, data_dir) {
-                return Ok(challenge);
+            if let Some(started) = begin_challenge(job, host, target, data_dir) {
+                return Some(started);
             }
         }
-        Err(())
+        None
     }
 
-    fn start_challenge(
+    fn begin_challenge(
         job: ChallengeJob,
+        host_slot: &mut Option<ReusableChallengeHost>,
         target: &EventLoopWindowTarget<UserEvent>,
         data_dir: &Path,
-    ) -> Result<ActiveChallenge, ()> {
-        let host = host_of(&job.request.url);
-        let title = if host.is_empty() {
-            "Verify — NextReader".to_string()
-        } else {
-            format!("Verify {host} — NextReader")
-        };
-        let window = WindowBuilder::new()
-            .with_title(title)
-            .with_inner_size(LogicalSize::new(1000.0, 780.0))
-            .with_min_inner_size(LogicalSize::new(560.0, 480.0))
-            .build(target)
-            .map_err(|_| ())?;
-        let mut context = WebContext::new(Some(data_dir.join("webview").join("challenge")));
-        let webview = WebViewBuilder::new_with_web_context(&mut context)
-            .with_url(&job.request.url)
-            .with_user_agent(nextreader_engine::api::wasm_source_user_agent())
-            .with_theme(Theme::Auto)
-            .build(&window)
-            .map_err(|_| ())?;
-        window.set_focus();
-        window.request_user_attention(Some(UserAttentionType::Critical));
-        Ok(ActiveChallenge {
-            id: job.id,
-            webview,
-            _context: context,
-            window,
-            job,
-            phase: Phase::Polling,
-            next_poll: Instant::now() + POLL_INTERVAL,
-        })
+    ) -> Option<ActiveChallenge> {
+        if host_slot.is_none() {
+            match ReusableChallengeHost::new(target, data_dir) {
+                Ok(created) => *host_slot = Some(created),
+                Err(()) => {
+                    let _ = job
+                        .respond
+                        .send(Err("cannot create hidden verification WebView2".into()));
+                    return None;
+                }
+            }
+        }
+        if let Some(host) = host_slot.as_mut() {
+            host.begin_job(&job.request.url);
+            return Some(ActiveChallenge::new(job));
+        }
+        None
     }
 
     fn solve_captured(
+        webview: &WebView,
         challenge: &ActiveChallenge,
         raw: &str,
     ) -> Result<Option<SolvedChallenge>, String> {
@@ -429,7 +525,7 @@ mod imp {
         } else {
             page.url
         };
-        let cookies = harvest_cookies(&challenge.webview, &final_url);
+        let cookies = harvest_cookies(webview, &final_url);
         Ok(Some(SolvedChallenge {
             final_url,
             html: body,

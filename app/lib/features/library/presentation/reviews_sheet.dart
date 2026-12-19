@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
 import '../reviews_service.dart';
 
@@ -359,7 +360,7 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
           if (_remoteReviews.isNotEmpty) ...[
             const SizedBox(height: Space.lg),
             SectionHeader(
-              'Community reviews',
+              context.l10n.communityReviews,
               icon: Icons.public_rounded,
               count: _remoteReviews.length,
             ),

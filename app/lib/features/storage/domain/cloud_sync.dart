@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 // Pure-Dart domain models for Supabase Remote Sync Queue, Conflict Resolution,
 // Cloud OAuth (Google Drive & Trackers), and Trusted Device Management.
 
@@ -229,6 +231,8 @@ final class CloudOAuthState {
     this.googleClientId = '',
     this.googleAccountLabel = '',
     this.googleConnected = false,
+    this.hasGoogleAccessToken = false,
+    this.hasGoogleRefreshToken = false,
     this.pendingStateToken = '',
     this.lastCallbackSummary = '',
   });
@@ -238,6 +242,8 @@ final class CloudOAuthState {
   final String googleClientId;
   final String googleAccountLabel;
   final bool googleConnected;
+  final bool hasGoogleAccessToken;
+  final bool hasGoogleRefreshToken;
   final String pendingStateToken;
   final String lastCallbackSummary;
 
@@ -296,12 +302,16 @@ final class CloudOAuthState {
     String? googleClientId,
     String? googleAccountLabel,
     bool? googleConnected,
+    bool? hasGoogleAccessToken,
+    bool? hasGoogleRefreshToken,
     String? pendingStateToken,
     String? lastCallbackSummary,
   }) => CloudOAuthState(
     googleClientId: googleClientId ?? this.googleClientId,
     googleAccountLabel: googleAccountLabel ?? this.googleAccountLabel,
     googleConnected: googleConnected ?? this.googleConnected,
+    hasGoogleAccessToken: hasGoogleAccessToken ?? this.hasGoogleAccessToken,
+    hasGoogleRefreshToken: hasGoogleRefreshToken ?? this.hasGoogleRefreshToken,
     pendingStateToken: pendingStateToken ?? this.pendingStateToken,
     lastCallbackSummary: lastCallbackSummary ?? this.lastCallbackSummary,
   );
@@ -310,6 +320,8 @@ final class CloudOAuthState {
     'googleClientId': googleClientId,
     'googleAccountLabel': googleAccountLabel,
     'googleConnected': googleConnected,
+    'hasGoogleAccessToken': hasGoogleAccessToken,
+    'hasGoogleRefreshToken': hasGoogleRefreshToken,
     'pendingStateToken': pendingStateToken,
     'lastCallbackSummary': lastCallbackSummary,
   };
@@ -324,6 +336,8 @@ final class CloudOAuthState {
           ? raw['googleAccountLabel'] as String
           : '',
       googleConnected: raw['googleConnected'] == true,
+      hasGoogleAccessToken: raw['hasGoogleAccessToken'] == true,
+      hasGoogleRefreshToken: raw['hasGoogleRefreshToken'] == true,
       pendingStateToken: raw['pendingStateToken'] is String
           ? raw['pendingStateToken'] as String
           : '',
@@ -332,6 +346,13 @@ final class CloudOAuthState {
           : '',
     );
   }
+}
+
+final class GoogleDriveBackupFile {
+  const GoogleDriveBackupFile({required this.id, required this.name});
+
+  final String id;
+  final String name;
 }
 
 final class CloudSyncState {
@@ -432,5 +453,21 @@ abstract interface class CloudSyncStore {
   });
   Future<CloudSyncState> beginGoogleOAuth();
   Future<CloudSyncState> completeOAuthCallback(String rawCallbackUri);
+  Future<CloudSyncState> exchangeGoogleOAuthCode({
+    required String code,
+    String? clientSecret,
+  });
+  Future<CloudSyncState> saveGoogleAccessToken({
+    required String accessToken,
+    String? refreshToken,
+  });
+  Future<CloudSyncState> refreshGoogleDriveToken({String? clientSecret});
+  Future<List<GoogleDriveBackupFile>> listGoogleDriveBackups();
+  Future<String> uploadGoogleDriveBackup({
+    required String fileName,
+    required List<int> bytes,
+  });
+  Future<Uint8List> downloadGoogleDriveBackup(String fileId);
+  Future<void> deleteGoogleDriveBackup(String fileId);
   Future<CloudSyncState> disconnectGoogleDrive();
 }

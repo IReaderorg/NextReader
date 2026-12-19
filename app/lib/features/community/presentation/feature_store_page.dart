@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../../storage/storage_scope.dart';
 import '../community_services.dart';
@@ -120,12 +121,13 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         ? _plugins
         : _plugins.where((p) => p.type.toUpperCase() == _selectedType).toList();
 
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Feature Store'),
+        title: Text(l10n.featureStore),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loading ? null : _load,
           ),
@@ -242,7 +244,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                                             Icons.link_rounded,
                                             size: 16,
                                           ),
-                                          label: const Text('Copy URL'),
+                                          label: Text(l10n.copyUrl),
                                         ),
                                     ],
                                   ),
@@ -256,7 +258,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                       if (_badges.isNotEmpty) ...[
                         const SizedBox(height: Space.lg),
                         SectionHeader(
-                          'Supabase badges & cosmetics',
+                          l10n.badgeStore,
                           icon: Icons.workspace_premium_rounded,
                           count: _badges.length,
                         ),

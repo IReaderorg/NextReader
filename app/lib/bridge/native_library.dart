@@ -27,7 +27,11 @@ LinkedLibrary createLibrary() => NativeLibrary();
 
 class NativeLibrary
     with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
-    implements LinkedLibrary, BackupArchive, CoverRenderer {
+    implements
+        LinkedLibrary,
+        BackupArchive,
+        RestorableBackupArchive,
+        CoverRenderer {
   NativeLibrary({this.database});
   final String? database;
   Future<String>? _location;
@@ -239,6 +243,7 @@ class NativeLibrary
     return run(true);
   }
 
+  @override
   Future<BackupReport?> restoreBytes(
     String name,
     List<int> bytes,

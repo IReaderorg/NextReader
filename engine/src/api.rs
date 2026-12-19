@@ -359,6 +359,7 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
     )
 }
 
+use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmChapterPage, WasmChapterPageContent, WasmCookie,
     WasmInstalledSource, WasmListing, WasmRepoIndex, WasmSettingEntry, WasmSourceInspect,
@@ -523,4 +524,25 @@ pub fn wasm_source_cache_webview(
     cookies: Vec<WasmCookie>,
 ) -> Result<(), String> {
     wasm_sources::source_cache_webview(&dir, &source_id, &url, &final_url, body, cookies)
+}
+
+pub fn kv_get_all(db: String) -> Result<Vec<KvEntry>, String> {
+    kv::get_all(&db)
+}
+
+pub fn kv_set(
+    db: String,
+    key: String,
+    value_type: String,
+    value_json: String,
+) -> Result<(), String> {
+    kv::set(&db, key, value_type, value_json)
+}
+
+pub fn kv_remove(db: String, key: String) -> Result<(), String> {
+    kv::remove(&db, key)
+}
+
+pub fn kv_clear(db: String, prefix: String, allow_list: Option<Vec<String>>) -> Result<(), String> {
+    kv::clear(&db, prefix, allow_list)
 }

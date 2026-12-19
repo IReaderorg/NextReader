@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../community_services.dart';
 
 Future<void> showDeveloperPortalPage(
@@ -121,12 +122,13 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
     final profile = _profile;
     final colors = Theme.of(context).colorScheme;
 
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Developer Portal'),
+        title: Text(l10n.developerPortal),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loading ? null : _load,
           ),

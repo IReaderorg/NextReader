@@ -149,5 +149,22 @@ abstract interface class SignIn {
   String redirect(Tracker tracker);
   Future<void> register(Tracker tracker);
   Future<String?> authorize(Tracker tracker, String clientId);
+  Future<String> signInWithPassword(
+    Tracker tracker, {
+    required String username,
+    required String password,
+  });
+  Future<String> refreshToken(
+    Tracker tracker, {
+    required String refreshToken,
+    String? clientId,
+  });
+  Future<String> exchangeCode(
+    Tracker tracker, {
+    required String clientId,
+    required String clientSecret,
+    required String code,
+    required String redirectUri,
+  });
   void cancel();
 }

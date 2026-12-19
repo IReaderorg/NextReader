@@ -5,9 +5,11 @@ import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/backup_page.dart';
 import '../../tracking/tracking.dart';
+import '../domain/destination.dart';
 import '../storage_scope.dart';
 
 Future<void> showSyncAndBackupConfig(
@@ -60,8 +62,10 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   SyncConfig _config = const SyncConfig();
   CloudSyncState _cloudState = const CloudSyncState();
+  List<GoogleDriveBackupFile> _driveBackups = const [];
   bool _loading = true;
   bool _syncing = false;
+  bool _driveBusy = false;
   bool _obscureKey = true;
   String? _error;
 
@@ -398,6 +402,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         ),
       );
       if (submitted != true || !mounted) return;
+      final verified = _cloudState.oauth.verifyCallbackUri(ctrl.text);
       final next = await _cloud.completeOAuthCallback(ctrl.text);
       if (!mounted) return;
       setState(() {
@@ -405,10 +410,302 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         _error = null;
       });
       notify(context, 'Google Drive OAuth callback verified.');
+      if (verified.code != null && verified.code!.isNotEmpty && mounted) {
+        await _exchangeGoogleCodeDialog(initialCode: verified.code!);
+      }
     } on FormatException catch (err) {
       if (mounted) setState(() => _error = err.message);
     } finally {
       ctrl.dispose();
+    }
+  }
+
+  Future<void> _exchangeGoogleCodeDialog({String initialCode = ''}) async {
+    final codeCtrl = TextEditingController(text: initialCode);
+    final secretCtrl = TextEditingController();
+    final accessCtrl = TextEditingController();
+    try {
+      final mode = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Connect Google Drive token'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Exchange an OAuth authorization code (requires your Client ID and optional Client Secret) or paste an OAuth access token directly.',
+              ),
+              const SizedBox(height: Space.md),
+              TextField(
+                key: const ValueKey('google-auth-code-input'),
+                controller: codeCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Authorization code',
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                key: const ValueKey('google-client-secret-input'),
+                controller: secretCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Client secret (optional for desktop)',
+                ),
+              ),
+              const Divider(height: Space.lg),
+              TextField(
+                key: const ValueKey('google-access-token-input'),
+                controller: accessCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Or paste OAuth access token',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, 'token'),
+              child: const Text('Save token'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, 'exchange'),
+              child: const Text('Exchange code'),
+            ),
+          ],
+        ),
+      );
+      if (mode == null || !mounted) return;
+      setState(() {
+        _driveBusy = true;
+        _error = null;
+      });
+      final CloudSyncState next;
+      if (mode == 'token') {
+        next = await _cloud.saveGoogleAccessToken(accessToken: accessCtrl.text);
+      } else {
+        next = await _cloud.exchangeGoogleOAuthCode(
+          code: codeCtrl.text,
+          clientSecret: secretCtrl.text.trim().isEmpty ? null : secretCtrl.text,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _cloudState = next);
+      notify(context, next.oauth.lastCallbackSummary);
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not reach Google OAuth token endpoint.');
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+      codeCtrl.dispose();
+      secretCtrl.dispose();
+      accessCtrl.dispose();
+    }
+  }
+
+  Future<void> _refreshGoogleDriveToken() async {
+    if (_driveBusy) return;
+    setState(() {
+      _driveBusy = true;
+      _error = null;
+    });
+    try {
+      final next = await _cloud.refreshGoogleDriveToken();
+      if (!mounted) return;
+      setState(() => _cloudState = next);
+      notify(context, next.oauth.lastCallbackSummary);
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not refresh Google Drive OAuth token.');
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<void> _listDriveBackups() async {
+    if (_driveBusy) return;
+    setState(() {
+      _driveBusy = true;
+      _error = null;
+    });
+    try {
+      final files = await _cloud.listGoogleDriveBackups();
+      if (!mounted) return;
+      setState(() => _driveBackups = files);
+      notify(
+        context,
+        files.isEmpty
+            ? 'No .nrb backups found in Google Drive appDataFolder.'
+            : 'Found ${files.length} backup(s) in Google Drive.',
+      );
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not list Google Drive backups.');
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<void> _uploadDriveBackup() async {
+    final archive = widget.library;
+    if (_driveBusy || archive == null) return;
+    if (archive is! BackupArchive && archive is! RestorableBackupArchive) {
+      setState(
+        () => _error = 'Current library backend does not support .nrb byte export.',
+      );
+      return;
+    }
+    setState(() {
+      _driveBusy = true;
+      _error = null;
+    });
+    try {
+      final bytes = archive is RestorableBackupArchive
+          ? await (archive as RestorableBackupArchive).backupBytes()
+          : await (archive as BackupArchive).backupBytes();
+      final date = DateTime.now().toIso8601String().substring(0, 10);
+      final name = 'NextReader-$date.nrb';
+      final fileId = await _cloud.uploadGoogleDriveBackup(
+        fileName: name,
+        bytes: bytes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _driveBackups = [
+          GoogleDriveBackupFile(id: fileId, name: name),
+          ..._driveBackups.where((f) => f.id != fileId),
+        ];
+      });
+      notify(context, 'Uploaded $name to Google Drive.');
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not upload .nrb backup to Google Drive.');
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<bool> _approveDriveRestore(BackupReport report) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Restore Google Drive backup?'),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${report.added} ${report.added == 1 ? 'book' : 'books'} to add',
+                ),
+                Text('${report.duplicates} already in your library'),
+                if (report.unavailable > 0)
+                  Text('${report.unavailable} unavailable chapters'),
+                for (final w in report.warnings)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: Text(w),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Restore'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _restoreDriveBackup(GoogleDriveBackupFile file) async {
+    final archive = widget.library;
+    if (_driveBusy || archive is! RestorableBackupArchive) {
+      if (archive is! RestorableBackupArchive) {
+        setState(
+          () => _error =
+              'Current library backend does not support restoring .nrb bytes.',
+        );
+      }
+      return;
+    }
+    setState(() {
+      _driveBusy = true;
+      _error = null;
+    });
+    try {
+      final bytes = await _cloud.downloadGoogleDriveBackup(file.id);
+      if (!mounted) return;
+      final report = await (archive as RestorableBackupArchive).restoreBytes(
+        file.name,
+        bytes,
+        _approveDriveRestore,
+      );
+      if (report != null) {
+        widget.onChanged?.call();
+        if (mounted) {
+          notify(
+            context,
+            'Restored ${report.added} book(s) from ${file.name} (${report.duplicates} duplicates skipped).',
+          );
+        }
+      }
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not restore ${file.name} from Google Drive.');
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
+    }
+  }
+
+  Future<void> _deleteDriveBackup(GoogleDriveBackupFile file) async {
+    if (_driveBusy) return;
+    setState(() {
+      _driveBusy = true;
+      _error = null;
+    });
+    try {
+      await _cloud.deleteGoogleDriveBackup(file.id);
+      if (!mounted) return;
+      setState(() {
+        _driveBackups = _driveBackups.where((f) => f.id != file.id).toList();
+      });
+      notify(context, 'Deleted ${file.name} from Google Drive.');
+    } on FormatException catch (err) {
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not delete ${file.name} from Google Drive.');
+      }
+    } finally {
+      if (mounted) setState(() => _driveBusy = false);
     }
   }
 
@@ -479,9 +776,12 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.focusWifi ? 'WiFi Sync' : 'Sync & Cloud Backup'),
+        title: Text(
+          widget.focusWifi ? 'WiFi Sync' : 'Sync & ${l10n.cloudBackup}',
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -564,7 +864,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                         ),
                       ),
                       const SizedBox(height: Space.lg),
-                      const SectionHeader('Supabase Configuration'),
+                      SectionHeader(l10n.supabaseConfiguration),
                       Card(
                         color: colors.surfaceContainerLow,
                         elevation: 0,
@@ -745,7 +1045,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                       size: 18,
                                     ),
                                     label: Text(
-                                      _syncing ? 'Syncing…' : 'Sync now',
+                                      _syncing ? 'Syncing…' : l10n.syncNow,
                                     ),
                                   ),
                                   if (widget.library != null)
@@ -855,16 +1155,41 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                     onPressed: _verifyOAuthCallbackDialog,
                                     child: const Text('Verify callback'),
                                   ),
+                                  OutlinedButton.icon(
+                                    key: const ValueKey('google-connect-token-btn'),
+                                    onPressed: _driveBusy
+                                        ? null
+                                        : _exchangeGoogleCodeDialog,
+                                    icon: const Icon(
+                                      Icons.key_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Exchange / Token'),
+                                  ),
+                                  if (_cloudState.oauth.hasGoogleRefreshToken)
+                                    OutlinedButton.icon(
+                                      onPressed: _driveBusy
+                                          ? null
+                                          : _refreshGoogleDriveToken,
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Refresh token'),
+                                    ),
                                   if (_cloudState.oauth.googleConnected)
                                     TextButton(
                                       onPressed: () async {
                                         final next = await _cloud
                                             .disconnectGoogleDrive();
                                         if (mounted) {
-                                          setState(() => _cloudState = next);
+                                          setState(() {
+                                            _cloudState = next;
+                                            _driveBackups = const [];
+                                          });
                                         }
                                       },
-                                      child: const Text('Disconnect'),
+                                      child: Text(l10n.disconnect),
                                     ),
                                   if (trackingSupported)
                                     TextButton.icon(
@@ -878,6 +1203,83 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                     ),
                                 ],
                               ),
+                              if (_cloudState.oauth.hasGoogleAccessToken) ...[
+                                const Divider(height: Space.lg),
+                                Text(
+                                  'Google Drive .nrb Backups (appDataFolder)',
+                                  style: theme.textTheme.labelLarge,
+                                ),
+                                const SizedBox(height: Space.sm),
+                                Wrap(
+                                  spacing: Space.sm,
+                                  runSpacing: Space.xs,
+                                  children: [
+                                    if (widget.library != null)
+                                      FilledButton.tonalIcon(
+                                        key: const ValueKey('drive-upload-nrb-btn'),
+                                        onPressed: _driveBusy
+                                            ? null
+                                            : _uploadDriveBackup,
+                                        icon: const Icon(
+                                          Icons.cloud_upload_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          _driveBusy
+                                              ? 'Working…'
+                                              : 'Upload .nrb backup',
+                                        ),
+                                      ),
+                                    OutlinedButton.icon(
+                                      key: const ValueKey('drive-list-nrb-btn'),
+                                      onPressed: _driveBusy
+                                          ? null
+                                          : _listDriveBackups,
+                                      icon: const Icon(
+                                        Icons.cloud_download_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('List Drive backups'),
+                                    ),
+                                  ],
+                                ),
+                                for (final file in _driveBackups) ...[
+                                  const SizedBox(height: Space.xs),
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    dense: true,
+                                    leading: const Icon(
+                                      Icons.archive_outlined,
+                                    ),
+                                    title: Text(file.name),
+                                    subtitle: Text('ID: ${file.id}'),
+                                    trailing: Wrap(
+                                      spacing: Space.xs,
+                                      children: [
+                                        if (widget.library
+                                            is RestorableBackupArchive)
+                                          TextButton(
+                                            onPressed: _driveBusy
+                                                ? null
+                                                : () =>
+                                                      _restoreDriveBackup(file),
+                                            child: const Text('Restore'),
+                                          ),
+                                        IconButton(
+                                          tooltip: 'Delete backup',
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 18,
+                                          ),
+                                          onPressed: _driveBusy
+                                              ? null
+                                              : () => _deleteDriveBackup(file),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ],
                           ),
                         ),
@@ -917,7 +1319,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                   ? null
                                   : TextButton(
                                       onPressed: () => _revokeDevice(device),
-                                      child: const Text('Revoke'),
+                                      child: Text(l10n.revoke),
                                     ),
                             ),
                           ActionTile(

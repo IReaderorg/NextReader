@@ -4,6 +4,7 @@ import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 import 'developer_admin_page.dart';
@@ -106,12 +107,13 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Community Hub'),
+        title: Text(l10n.community),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loading ? null : _load,
           ),
@@ -263,7 +265,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                               repository: widget.repository,
                                             ),
                                           ),
-                                          child: const Text('Sign in'),
+                                          child: Text(l10n.signIn),
                                         ),
                                     ],
                                   ),
@@ -279,8 +281,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                         ),
                                         label: Text(
                                           profile == null
-                                              ? 'Sign in / Register'
-                                              : 'Cloud Profile',
+                                              ? l10n.signIn
+                                              : l10n.profile,
                                         ),
                                         onPressed: () => _open(
                                           () => showCloudProfilePage(
@@ -386,7 +388,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                             ActionTile(
                               icon: Icons.palette_outlined,
-                              title: 'Character Art Gallery',
+                              title: l10n.characterArtGallery,
                               subtitle: 'Live character_art submissions & community likes',
                               onTap: () => _open(
                                 () => showCharacterArtGalleryPage(
@@ -406,7 +408,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                           children: [
                             ActionTile(
                               icon: Icons.shopping_bag_outlined,
-                              title: 'Feature Store',
+                              title: l10n.featureStore,
                               subtitle: 'Live official IReader plugin index & Supabase badges',
                               onTap: () => _open(
                                 () => showFeatureStorePage(
@@ -439,7 +441,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                           children: [
                             ActionTile(
                               icon: Icons.code_rounded,
-                              title: 'Developer Portal',
+                              title: l10n.developerPortal,
                               subtitle: profile?.hasDeveloperAccess == true
                                   ? 'Manage developer_plugins & releases on Supabase'
                                   : 'Restricted · requires server developer badge or admin account',

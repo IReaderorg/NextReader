@@ -701,7 +701,7 @@ fn goals_only_preview_does_not_upgrade_a_v6_library_or_invent_time_from_history(
     );
     assert_eq!(version(), 6);
     restore(&db, &archive, true).expect("apply");
-    assert_eq!(version(), 8);
+    assert_eq!(version(), 9);
     let stats = reading_statistics(&mut open(&db).expect("open"), MONDAY).expect("summary");
     assert_eq!(stats.goals, goals);
     assert_eq!(

@@ -189,6 +189,7 @@ mod tests {
                 domain: "example.org".into(),
                 path: "/".into(),
                 secure: true,
+                expires_at_unix: None,
             }],
         }
     }

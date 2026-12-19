@@ -280,3 +280,56 @@ fn ignores_image_only_pages_and_preserves_surrounding_page_order() {
     let chapter = api::read_chapter(db, book.id, 0).expect("chapter");
     assert_eq!(chapter.text, "First\n\nLast");
 }
+
+#[test]
+fn inspects_scanned_pages_and_extracts_embedded_jpeg_cover() {
+    use image::{ImageFormat, RgbImage};
+    use nextreader_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
+    use std::io::Cursor;
+
+    let mut jpeg = Vec::new();
+    let img = RgbImage::from_fn(8, 8, |x, y| image::Rgb([(x * 30) as u8, (y * 30) as u8, 200]));
+    img.write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+        .expect("encode jpeg");
+
+    // Page 1 has both text and an embedded JPEG cover; Page 2 is scan-only.
+    let mut data = objects(&[
+        page("Chapter One text."),
+        stream(b"q 100 0 0 100 0 0 cm /Scan Do Q", ""),
+    ]);
+    // Page 1 is object index 6 (objects() reverses pages into indices 4..8).
+    // Find the two /Type /Page dictionaries and attach our JPEG XObject cleanly.
+    let img_obj_num = data.len() + 1;
+    data.push(stream(
+        &jpeg,
+        "/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
+    ));
+    for obj in &mut data {
+        if obj.starts_with(b"<< /Type /Page ") {
+            let text = String::from_utf8_lossy(obj).replace(
+                "/Resources << /Font << /F1 3 0 R >> >>",
+                &format!(
+                    "/Resources << /Font << /F1 3 0 R >> /XObject << /Scan {img_obj_num} 0 R >> >>"
+                ),
+            );
+            *obj = text.into_bytes();
+        }
+    }
+
+    let raw_pdf = assemble(data, "");
+    let info = inspect_pdf_pages(&raw_pdf).expect("inspect pdf");
+    assert_eq!(info.page_count, 2);
+    assert_eq!(info.text_pages, 1);
+    assert_eq!(info.image_only_pages, 1);
+    assert!(info.has_cover_image);
+
+    let extracted = extract_page_images(&raw_pdf, 2).expect("extract page 2 image");
+    assert_eq!(extracted.len(), 1);
+    assert_eq!(extracted[0], jpeg);
+
+    let (_tmp, path, db) = paths();
+    std::fs::write(&path, &raw_pdf).expect("write pdf");
+    let imported = api::import_file(db.clone(), path).expect("import pdf with cover");
+    assert!(imported.has_cover);
+    assert!(api::cover(db, imported.id).expect("cover").is_some());
+}
