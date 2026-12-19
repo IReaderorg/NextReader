@@ -190,6 +190,9 @@ fn stale_task_cannot_fail_a_replacement_attempt_or_another_owner() {
 #[test]
 fn fail_a_bounded_number_of_times_then_drain_the_other_book_in_user_order() {
     let lib = Library::new();
+    use crate::data::telemetry::{self, Layer, Level};
+    let root = lib._tmp.path();
+    telemetry::configure(root, Level::Detailed).expect("enable");
     let first = lib.enqueue("first", &[0, 1]);
     let second = lib.enqueue("second", &[2, 0]);
     let attempts = RefCell::new(Vec::new());
@@ -206,6 +209,24 @@ fn fail_a_bounded_number_of_times_then_drain_the_other_book_in_user_order() {
         [(first, 0), (first, 0), (first, 0), (second, 2), (second, 0)]
     );
     assert_eq!(lib.body(second, 2), "ready");
+    let rows = telemetry::events(root, None).expect("worker trace");
+    let attempts = rows
+        .iter()
+        .filter(|row| row.layer == Layer::Worker && row.operation == "downloads")
+        .map(|row| (row.retry_count, row.error.as_deref(), row.response_bytes))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        attempts,
+        [
+            (Some(0), Some("network"), None),
+            (Some(1), Some("network"), None),
+            (Some(2), Some("network"), None),
+            (Some(0), None, Some(5)),
+            (Some(0), None, Some(5)),
+        ]
+    );
+    let json = serde_json::to_string(&rows).expect("safe rows");
+    assert!(!json.contains("ready") && !json.contains("example"));
     let queue = downloads::load(&lib.db).expect("failure status");
     assert_eq!(queue.jobs.len(), 1);
     assert_eq!(queue.jobs[0].failure, Some(Failure::Network));

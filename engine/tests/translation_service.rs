@@ -180,6 +180,56 @@ fn read_request(socket: &TcpStream) -> (String, Value) {
 }
 
 #[test]
+fn queued_translation_correlates_with_the_provider_without_logging_private_data() {
+    use nextreader_engine::data::{
+        telemetry::{self, Layer, Level, Trace},
+        trace_scope,
+    };
+
+    let content = "private passage";
+    let fixture = Fixture::new("libreTranslate", content);
+    let root = fixture._root.path();
+    telemetry::configure(root, Level::Detailed).expect("enable");
+    let parent = Trace::start(root, None, Layer::Bridge, "translation_start").expect("trace");
+    service::control(&fixture.db, Action::Pause, None, None).expect("pause");
+    let id = trace_scope::during(Some(&parent), || {
+        service::start(&fixture.db, fixture.request())
+    })
+    .expect("submit")
+    .submitted
+    .remove(0);
+    let server = fixture.serve(1, |_, _, _| (429, "private provider detail".into()));
+    service::control(&fixture.db, Action::Resume, None, None).expect("resume");
+    assert_eq!(fixture.wait(&id, Status::Failed).issue, Some(Issue::Busy));
+    server.join().expect("server");
+    let events = telemetry::events(root, Some(parent.id())).expect("profile events");
+    let worker = events
+        .iter()
+        .find(|row| row.layer == Layer::Worker)
+        .expect("worker");
+    let http = events
+        .iter()
+        .find(|row| row.layer == Layer::Http)
+        .expect("provider");
+    for event in [worker, http] {
+        assert_eq!(event.operation, "translation");
+        assert_eq!(event.error.as_deref(), Some("busy"));
+    }
+    assert!(worker.queue_us.is_some());
+    assert_eq!(http.request_bytes, Some(content.len() as u64));
+    let report = serde_json::to_string(&events).expect("report");
+    for private in [
+        id.as_str(),
+        content,
+        "test-key",
+        "private provider detail",
+        "127.0.0.1",
+    ] {
+        assert!(!report.contains(private));
+    }
+}
+
+#[test]
 fn retry_keeps_validated_batches_and_only_publishes_the_complete_chapter() {
     let fixture = Fixture::new(
         "libreTranslate",

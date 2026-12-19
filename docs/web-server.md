@@ -159,6 +159,10 @@ See [choosing a folder](backup.md#choosing-a-folder) for the other platforms.
 
 ### Diagnostics
 
+`runtime_diagnostics` takes no parameters. It reports database and WAL sizes, saved download and translation counts, and bounded cache metadata. A partial cache scan sets `sourceCacheTruncated`. A saved running job may be awaiting recovery. This call starts no workers.
+
+With [local tracing](engineering/diagnostics.md) enabled, the RPC envelope can include an opaque `operationId`. Browsers cannot choose it. Only a verified CLI request for the registered profile can continue an existing terminal trace. The browser has no endpoint for configuring or retrieving the recording.
+
 `library_diagnostics` takes `checkIntegrity`. The server opens its library
 read-only, without creating, migrating or repairing it. With `false`, a
 completed snapshot has status `counted`. The totals include local and linked

@@ -1,6 +1,10 @@
 //! Admission and storage are process-wide. The first two owners do the work
 //! on their existing bridge threads. Identical callers share a result.
 use super::{Key, Request, UNAVAILABLE};
+use crate::data::{
+    telemetry::{Layer, Metrics},
+    trace_scope,
+};
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -126,6 +130,30 @@ impl Cache {
     }
 
     pub(super) fn preview(&self, request: &Request<'_>, db: &str) -> Outcome {
+        let trace = trace_scope::begin(db, Layer::Cache, "cover_preview");
+        let mut metrics = Metrics::default();
+        let outcome = trace_scope::during(trace.as_ref(), || {
+            self.resolve(request, db, trace.as_ref().map(|_| &mut metrics))
+        });
+        if let Some(trace) = trace {
+            let error = match &outcome {
+                Ok(Some(bytes)) => {
+                    metrics.response_bytes = Some(bytes.len() as u64);
+                    None
+                }
+                Ok(None) | Err(_) => Some("unavailable"),
+            };
+            trace.finish(error, metrics);
+        }
+        outcome
+    }
+
+    fn resolve(
+        &self,
+        request: &Request<'_>,
+        db: &str,
+        mut metrics: Option<&mut Metrics>,
+    ) -> Outcome {
         // Acquire in this order on every path. Never retain either guard
         // during a wait, a network operation, or an image decode.
         let installed = super::source_guard();
@@ -134,7 +162,11 @@ impl Cache {
         };
         let key = request.key(db)?;
         let mut state = self.lock();
-        if let Some(bytes) = state.get(&key, Instant::now()) {
+        let cached = state.get(&key, Instant::now());
+        if let Some(metrics) = metrics.as_deref_mut() {
+            metrics.cache_hit = Some(cached.is_some());
+        }
+        if let Some(bytes) = cached {
             return Ok(Some(bytes));
         }
         let existing = state
@@ -157,6 +189,7 @@ impl Cache {
         #[cfg(test)]
         self.changed.notify_all();
         drop(installed);
+        let queued = metrics.as_ref().map(|_| Instant::now());
         let (state, _) = self
             .changed
             .wait_timeout_while(state, MAX_WAIT, |state| {
@@ -164,6 +197,10 @@ impl Cache {
                     && !(owner && state.jobs.iter().take(ACTIVE).any(|j| Arc::ptr_eq(j, &job)))
             })
             .unwrap_or_else(|e| e.into_inner());
+        if let Some(metrics) = metrics {
+            metrics.queue_us =
+                queued.map(|at| u64::try_from(at.elapsed().as_micros()).unwrap_or(u64::MAX));
+        }
         if !owner {
             drop(state);
             let result = job.result.get().cloned().unwrap_or(Ok(None))?;

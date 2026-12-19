@@ -44,6 +44,8 @@ pub mod speech_service;
 pub mod sqlite;
 pub mod statistics;
 pub mod sync_config;
+pub mod telemetry;
+pub mod trace_scope;
 pub mod tracking;
 pub mod translation_service;
 pub mod translations;

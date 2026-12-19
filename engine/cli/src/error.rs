@@ -36,7 +36,14 @@ impl CliError {
     /// text or responses. Preserve only known categories on this boundary.
     pub(crate) fn engine(cause: String) -> Self {
         let code = match cause.as_str() {
-            "profile.busy" | "database is locked" => "busy",
+            "profile.busy" | "trace.busy" | "diagnostics.busy" | "database is locked" => "busy",
+            "trace.invalid" => "invalid_input",
+            "trace.unsafe" => "permission",
+            "trace.storage" => "storage",
+            "trace.corrupt" | "diagnostics.damaged" => "damaged",
+            "trace.random" => "unavailable",
+            "trace.confirmation" => "confirmation_required",
+            "diagnostics.schema" => "incompatible",
             "profile.storage" | "cloud.storage" => "storage",
             "profile.unsafe" | "profile.locked" => "permission",
             "profile.damaged" => "damaged",

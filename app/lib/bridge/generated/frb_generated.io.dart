@@ -947,6 +947,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleKind dco_decode_rule_kind(dynamic raw);
 
   @protected
+  RuntimeDiagnostics dco_decode_runtime_diagnostics(dynamic raw);
+
+  @protected
   SearchHit dco_decode_search_hit(dynamic raw);
 
   @protected
@@ -2273,6 +2276,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleKind sse_decode_rule_kind(SseDeserializer deserializer);
+
+  @protected
+  RuntimeDiagnostics sse_decode_runtime_diagnostics(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SearchHit sse_decode_search_hit(SseDeserializer deserializer);
@@ -3934,6 +3942,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_rule_kind(RuleKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_runtime_diagnostics(
+    RuntimeDiagnostics self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_search_hit(SearchHit self, SseSerializer serializer);

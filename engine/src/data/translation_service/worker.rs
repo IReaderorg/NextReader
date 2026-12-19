@@ -6,7 +6,12 @@ use super::{
     queue::{self, Job},
 };
 use crate::{
-    data::{reading_rules, sqlite::SqliteLibrary, translations},
+    data::{
+        reading_rules,
+        sqlite::SqliteLibrary,
+        telemetry::{Layer, Metrics},
+        trace_scope, translations,
+    },
     domain::{
         reading_preferences::ReadingServer,
         reading_rules::apply,
@@ -96,7 +101,24 @@ fn drain(db: &str, shared: &Shared, foreground: bool) {
             };
             task
         };
-        let outcome = execute(conn, shared, &id, &permit);
+        let trace = permit
+            .trace
+            .as_ref()
+            .map(|pending| pending.scope.child(Layer::Worker, "translation"));
+        let queue_us = permit.trace.as_ref().and_then(|pending| {
+            pending.dispatched.set(()).ok()?;
+            Some(u64::try_from(pending.queued.elapsed().as_micros()).unwrap_or(u64::MAX))
+        });
+        let outcome = trace_scope::during(trace.as_ref(), || execute(conn, shared, &id, &permit));
+        if let Some(trace) = trace {
+            trace.finish(
+                outcome.as_ref().err().map(trace_error),
+                Metrics {
+                    queue_us,
+                    ..Metrics::default()
+                },
+            );
+        }
         let Ok(mut local) = shared.lock() else { return };
         // A cancelled attempt cannot alter a subsequent retry of the same ID.
         if permit.cancelled.load(Ordering::Acquire) {
@@ -126,6 +148,17 @@ fn drain(db: &str, shared: &Shared, foreground: bool) {
 enum Outcome {
     Completed,
     Paused,
+}
+
+fn trace_error(issue: &Issue) -> &'static str {
+    match issue {
+        Issue::Cancelled | Issue::Interrupted => "interrupted",
+        Issue::Credentials => "permission",
+        Issue::TooLarge => "limit",
+        Issue::Rejected | Issue::BadResponse | Issue::Empty => "provider",
+        Issue::Stale => "conflict",
+        Issue::Timeout | Issue::Busy | Issue::Unavailable | Issue::Storage => issue.key(),
+    }
 }
 
 fn live<'a>(shared: &'a Shared, permit: &Permit) -> Result<MutexGuard<'a, Session>, Issue> {
@@ -185,7 +218,26 @@ fn execute(
             job.current(&tx, &original)?;
             tx.commit()?;
         }
-        let response = provider::translate(&server, &texts, permit.key.trim(), &permit.cancelled)?;
+        let trace = permit
+            .trace
+            .as_ref()
+            .map(|pending| pending.scope.child(Layer::Http, "translation"));
+        let response = provider::translate(&server, &texts, permit.key.trim(), &permit.cancelled);
+        if let Some(trace) = trace {
+            // UTF-8 text bytes only. Provider envelopes can contain credentials.
+            trace.finish(
+                response.as_ref().err().map(trace_error),
+                Metrics {
+                    request_bytes: Some(texts.iter().map(|text| text.len() as u64).sum()),
+                    response_bytes: response
+                        .as_ref()
+                        .ok()
+                        .map(|parts| parts.iter().map(|part| part.len() as u64).sum()),
+                    ..Metrics::default()
+                },
+            );
+        }
+        let response = response?;
         let index = plan.done();
         let fragment = plan.accept(response)?;
         let mut local = live(shared, permit)?;

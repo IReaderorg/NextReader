@@ -1,6 +1,61 @@
 part of 'app_strings.dart';
 
 extension DiagnosticsStrings on AppStrings {
+  String get diagnosticsWork =>
+      _text('diagnostics.work', 'Storage and saved queues');
+  String get diagnosticsRuntimeUnavailable => _text(
+    'diagnostics.runtimeUnavailable',
+    'Storage and queue details are unavailable. Refresh diagnostics to try again.',
+  );
+  String get diagnosticsFiles => _text('diagnostics.files', 'Library files');
+  String get diagnosticsCache => _text('diagnostics.cache', 'Source cache');
+  String get diagnosticsDownloadJobs =>
+      _text('diagnostics.downloadJobs', 'Download jobs');
+  String get diagnosticsPendingChapters =>
+      _text('diagnostics.pendingChapters', 'Pending chapters');
+  String get diagnosticsTranslationJobs =>
+      _text('diagnostics.translationJobs', 'Translation jobs');
+  String get diagnosticsTranslationsPaused =>
+      _text('diagnostics.translationsPaused', 'Translation queue paused');
+  String diagnosticsFileSizes(int database, int wal) => _text(
+    'diagnostics.fileSizes',
+    'Database {0} B · Write-ahead log {1} B',
+    [formatNumber(database), formatNumber(wal)],
+  );
+  String diagnosticsCacheSizes(int files, int bytes, {required bool partial}) {
+    final values = [formatNumber(files), formatNumber(bytes)];
+    return partial
+        ? _text(
+            'diagnostics.cachePartial',
+            'Partial count · Files {0} · Size {1} B',
+            values,
+          )
+        : _text('diagnostics.cacheSizes', 'Files {0} · Size {1} B', values);
+  }
+
+  String diagnosticsJobCounts(int queued, int paused, int failed) => _text(
+    'diagnostics.jobCounts',
+    'Queued {0} · Paused {1} · Failed {2}',
+    [formatNumber(queued), formatNumber(paused), formatNumber(failed)],
+  );
+  String diagnosticsTranslationCounts(
+    int queued,
+    int running,
+    int completed,
+    int failed,
+    int cancelled,
+  ) => _text(
+    'diagnostics.translationCounts',
+    'Queued {0} · Marked running {1} · Completed {2} · Failed {3} · Cancelled {4}',
+    [
+      formatNumber(queued),
+      formatNumber(running),
+      formatNumber(completed),
+      formatNumber(failed),
+      formatNumber(cancelled),
+    ],
+  );
+
   String get diagnosticsPreview =>
       _text('diagnostics.preview', 'A preview has no database to check.');
   String get diagnosticsSupport =>

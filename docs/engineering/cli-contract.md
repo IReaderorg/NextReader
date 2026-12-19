@@ -29,6 +29,9 @@ The integer `version` identifies the envelope. `command` contains canonical subc
 
 ## Selected payloads
 
+- A recorded operation can include an optional top-level `operationId` on success or error. Treat it as opaque. A missing ID is valid. `trace show <id>` accepts 32 lowercase hexadecimal digits and returns `operationId` and an `events` array in completion order. Each retained event includes `version`, `id`, `atMs`, `layer`, `operation`, `elapsedUs` and `success`. Failure codes and detailed metrics are conditional.
+- `diagnostics configure` returns the previous and requested levels, preview flag, clearing decision and retained event count before the change. `diagnostics performance` returns `level`, `eventCount` and `items`. Units are encoded in field names. `diagnostics export` reports `saved`, `dryRun` and `bytes`. Its file has a separate `version` and `diagnostics` object. See [retention, privacy and limitations](diagnostics.md).
+
 - [Library operations](library-cli.md) use stable book IDs, zero-based chapter `index`, one-based `chapter` and page fields `items`, `offset`, `nextOffset`. Follow a non-null cursor with the same options. Chapter text cursors count UTF-8 bytes and always end on a character boundary. Notes and quotations omit their private text unless explicitly selected.
 - [File operations](transfer-cli.md) report format, counts and byte sizes. Import previews return a null book ID. Archive inspection, preview and restore return the engine's compatibility `report` and a separate `applied` flag. Callers must inspect the flag before assuming a write.
 

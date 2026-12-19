@@ -25,12 +25,17 @@ pub(crate) fn request(
     endpoint: &Endpoint,
     method: &str,
     params: Value,
+    operation_id: Option<&str>,
     limit: Instant,
     check: impl Fn() -> CliResult<()>,
 ) -> CliResult<Value> {
     check()?;
-    let request =
-        serde_json::to_vec(&json!({"terminal":endpoint.instance,"method":method,"params":params}))?;
+    let mut envelope = json!({"terminal":endpoint.instance,"method":method,"params":params});
+    if let Some(id) = operation_id {
+        envelope["operationId"] = id.into();
+    }
+    let request = serde_json::to_vec(&envelope)?;
+    drop(envelope);
     if request.len() > MAX_MESSAGE {
         return Err(CliError::new("limit"));
     }

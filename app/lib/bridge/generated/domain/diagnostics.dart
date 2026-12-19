@@ -92,6 +92,93 @@ enum LibraryHealth {
   inconsistent,
 }
 
+/// One read-only snapshot of persisted queue states. A stored running task
+/// need not have an active worker in the current process.
+class RuntimeDiagnostics {
+  final PlatformInt64 databaseBytes;
+  final PlatformInt64 walBytes;
+  final PlatformInt64 queuedDownloads;
+  final PlatformInt64 pausedDownloads;
+  final PlatformInt64 failedDownloads;
+  final PlatformInt64 queuedChapters;
+  final PlatformInt64 pausedChapters;
+  final PlatformInt64 failedChapters;
+  final PlatformInt64 queuedTranslations;
+  final PlatformInt64 runningTranslations;
+  final PlatformInt64 completedTranslations;
+  final PlatformInt64 failedTranslations;
+  final PlatformInt64 cancelledTranslations;
+  final bool translationsPaused;
+  final PlatformInt64 sourceCacheFiles;
+  final PlatformInt64 sourceCacheBytes;
+
+  /// True if the directory budget was reached or any cache metadata was unsafe or unreadable.
+  final bool sourceCacheTruncated;
+
+  const RuntimeDiagnostics({
+    required this.databaseBytes,
+    required this.walBytes,
+    required this.queuedDownloads,
+    required this.pausedDownloads,
+    required this.failedDownloads,
+    required this.queuedChapters,
+    required this.pausedChapters,
+    required this.failedChapters,
+    required this.queuedTranslations,
+    required this.runningTranslations,
+    required this.completedTranslations,
+    required this.failedTranslations,
+    required this.cancelledTranslations,
+    required this.translationsPaused,
+    required this.sourceCacheFiles,
+    required this.sourceCacheBytes,
+    required this.sourceCacheTruncated,
+  });
+
+  @override
+  int get hashCode =>
+      databaseBytes.hashCode ^
+      walBytes.hashCode ^
+      queuedDownloads.hashCode ^
+      pausedDownloads.hashCode ^
+      failedDownloads.hashCode ^
+      queuedChapters.hashCode ^
+      pausedChapters.hashCode ^
+      failedChapters.hashCode ^
+      queuedTranslations.hashCode ^
+      runningTranslations.hashCode ^
+      completedTranslations.hashCode ^
+      failedTranslations.hashCode ^
+      cancelledTranslations.hashCode ^
+      translationsPaused.hashCode ^
+      sourceCacheFiles.hashCode ^
+      sourceCacheBytes.hashCode ^
+      sourceCacheTruncated.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuntimeDiagnostics &&
+          runtimeType == other.runtimeType &&
+          databaseBytes == other.databaseBytes &&
+          walBytes == other.walBytes &&
+          queuedDownloads == other.queuedDownloads &&
+          pausedDownloads == other.pausedDownloads &&
+          failedDownloads == other.failedDownloads &&
+          queuedChapters == other.queuedChapters &&
+          pausedChapters == other.pausedChapters &&
+          failedChapters == other.failedChapters &&
+          queuedTranslations == other.queuedTranslations &&
+          runningTranslations == other.runningTranslations &&
+          completedTranslations == other.completedTranslations &&
+          failedTranslations == other.failedTranslations &&
+          cancelledTranslations == other.cancelledTranslations &&
+          translationsPaused == other.translationsPaused &&
+          sourceCacheFiles == other.sourceCacheFiles &&
+          sourceCacheBytes == other.sourceCacheBytes &&
+          sourceCacheTruncated == other.sourceCacheTruncated;
+}
+
 class SourceDiagnostics {
   final String id;
   final int version;

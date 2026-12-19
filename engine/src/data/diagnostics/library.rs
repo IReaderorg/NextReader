@@ -16,20 +16,20 @@ const MAX_CHECK_PAGES: u32 = 128 * 1024 * 1024;
 static ACTIVE: Mutex<u8> = Mutex::new(0);
 
 /// A stuck filesystem must not consume an unbounded number of workers.
-struct Slot;
+struct Slot(&'static Mutex<u8>);
 impl Slot {
-    fn claim() -> Option<Self> {
-        let mut active = ACTIVE.lock().ok()?;
+    fn claim(pool: &'static Mutex<u8>) -> Option<Self> {
+        let mut active = pool.lock().ok()?;
         if *active >= 2 {
             return None;
         }
         *active += 1;
-        Some(Self)
+        Some(Self(pool))
     }
 }
 impl Drop for Slot {
     fn drop(&mut self) {
-        if let Ok(mut active) = ACTIVE.lock() {
+        if let Ok(mut active) = self.0.lock() {
             *active -= 1;
         }
     }
@@ -124,6 +124,12 @@ fn integrity(conn: &Connection, deadline: Instant) -> rusqlite::Result<LibraryHe
     })
 }
 
+pub(super) fn protect(conn: &Connection) -> rusqlite::Result<()> {
+    conn.busy_timeout(Duration::from_millis(100))?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA cache_size=-512;")?;
+    Ok(())
+}
+
 fn inspect(
     db: &str,
     check: bool,
@@ -149,8 +155,7 @@ fn inspect(
     if Instant::now() >= deadline {
         return Ok(incomplete(LibraryHealth::TimedOut, 0));
     }
-    conn.busy_timeout(Duration::from_millis(100))?;
-    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA cache_size=-512;")?;
+    protect(&conn)?;
     let tx = conn.transaction()?;
     let version: u32 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version != SCHEMA_VERSION {
@@ -197,12 +202,28 @@ pub fn library_diagnostics(db: &str, check_integrity: bool) -> Result<LibraryDia
 }
 
 fn run(db: &str, check: bool, budget: Duration) -> Result<LibraryDiagnostics, String> {
+    match bounded_probe(&ACTIVE, db, budget, move |path, deadline, control| {
+        Ok(inspect(path, check, deadline, control).unwrap_or_else(unavailable))
+    }) {
+        Err(code) if code == BUSY => Ok(incomplete(LibraryHealth::Busy, 0)),
+        Err(code) if code == TIMEOUT => Ok(incomplete(LibraryHealth::TimedOut, 0)),
+        result => result,
+    }
+}
+
+pub(super) const BUSY: &str = "diagnostics.busy";
+pub(super) const TIMEOUT: &str = "diagnostics.timeout";
+
+pub(super) fn bounded_probe<T: Send + 'static>(
+    pool: &'static Mutex<u8>,
+    db: &str,
+    budget: Duration,
+    probe: impl FnOnce(&str, Instant, &OnceLock<InterruptHandle>) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     if db.len() > 32 * 1024 {
         return Err(LIMIT.into());
     }
-    let Some(slot) = Slot::claim() else {
-        return Ok(incomplete(LibraryHealth::Busy, 0));
-    };
+    let slot = Slot::claim(pool).ok_or(BUSY)?;
     let deadline = Instant::now() + budget;
     let interrupt = Arc::new(OnceLock::new());
     let control = interrupt.clone();
@@ -211,7 +232,7 @@ fn run(db: &str, check: bool, budget: Duration) -> Result<LibraryDiagnostics, St
     std::thread::Builder::new()
         .name("library-diagnostics".into())
         .spawn(move || {
-            let report = inspect(&path, check, deadline, &control).unwrap_or_else(unavailable);
+            let report = probe(&path, deadline, &control);
             drop(slot);
             let _ = send.send(report);
         })
@@ -219,13 +240,13 @@ fn run(db: &str, check: bool, budget: Duration) -> Result<LibraryDiagnostics, St
     // A filesystem read may itself block. Return at the deadline, interrupt
     // SQLite if opened, and keep the worker slot until the read unwinds.
     match recv.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        Ok(report) => Ok(report),
+        Ok(report) => report,
         Err(mpsc::RecvTimeoutError::Disconnected) => Err(UNAVAILABLE.into()),
         Err(mpsc::RecvTimeoutError::Timeout) => {
             if let Some(handle) = interrupt.get() {
                 handle.interrupt();
             }
-            Ok(incomplete(LibraryHealth::TimedOut, 0))
+            Err(TIMEOUT.into())
         }
     }
 }
@@ -241,7 +262,10 @@ mod tests {
         db_handle
             .execute_batch("PRAGMA user_version=1; BEGIN EXCLUSIVE;")
             .expect("lock");
-        let guards = [Slot::claim().expect("slot"), Slot::claim().expect("slot")];
+        let guards = [
+            Slot::claim(&ACTIVE).expect("slot"),
+            Slot::claim(&ACTIVE).expect("slot"),
+        ];
         assert_eq!(
             library_diagnostics(&db, true).expect("saturated").status,
             LibraryHealth::Busy

@@ -32,6 +32,15 @@ fn read<T>(
     db: &str,
     operation: impl FnOnce(&Connection) -> Result<T, String>,
 ) -> Result<T, String> {
+    super::trace_scope::measure(db, super::telemetry::Layer::Database, "library", || {
+        snapshot(db, operation)
+    })
+}
+
+fn snapshot<T>(
+    db: &str,
+    operation: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<T, String> {
     // No implicit creation, URI flags or schema migration during dry-run.
     let mut conn = Connection::open_with_flags(
         db,

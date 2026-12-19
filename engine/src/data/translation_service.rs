@@ -5,7 +5,11 @@ mod provider;
 mod queue;
 mod worker;
 
-use super::{sqlite::SqliteLibrary, translations};
+use super::{
+    sqlite::SqliteLibrary,
+    telemetry::{Layer, Trace},
+    trace_scope, translations,
+};
 use crate::domain::translation_service::{
     TranslationAction as Action, TranslationIssue as Issue, TranslationRequest as Request,
     TranslationState as State, TranslationTaskRecord as Task, TranslationTaskStatus as Status,
@@ -37,6 +41,15 @@ impl From<rusqlite::Error> for Issue {
 struct Permit {
     key: Arc<Zeroizing<String>>,
     cancelled: AtomicBool,
+    trace: Option<QueuedTrace>,
+}
+
+// A lane can outlive its submitter and run jobs from different requests.
+// A resumed checkpoint is still the same attempt, not a second queue wait.
+struct QueuedTrace {
+    scope: Trace,
+    queued: Instant,
+    dispatched: OnceLock<()>,
 }
 
 #[derive(Default)]
@@ -108,7 +121,7 @@ impl Session {
         Ok(())
     }
 
-    fn authorize(&mut self, id: String, key: Arc<Zeroizing<String>>) {
+    fn authorize(&mut self, id: String, key: Arc<Zeroizing<String>>, trace: Option<&Trace>) {
         if let Some(view) = self.views.get_mut(&id) {
             view.settled = None;
         }
@@ -117,6 +130,11 @@ impl Session {
             Arc::new(Permit {
                 key,
                 cancelled: AtomicBool::new(false),
+                trace: trace.map(|scope| QueuedTrace {
+                    scope: scope.child(Layer::Worker, "translation"),
+                    queued: Instant::now(),
+                    dispatched: OnceLock::new(),
+                }),
             }),
         ) {
             previous.cancelled.store(true, Ordering::Release);
@@ -219,6 +237,7 @@ pub fn start(db: &str, mut request: Request) -> Result<State, String> {
     if !request.chapter_indices.is_empty() {
         translations::migrate(db).map_err(|_| Issue::Storage.public())?;
     }
+    let trace = trace_scope::begin(db, Layer::Worker, "translation");
     access(db, |conn, shared, local| {
         if foreground && local.views.len() >= MAX_FOREGROUND {
             return Err(Issue::Busy);
@@ -245,7 +264,7 @@ pub fn start(db: &str, mut request: Request) -> Result<State, String> {
                     },
                 );
             }
-            local.authorize(id, key.clone());
+            local.authorize(id, key.clone(), trace.as_ref());
         }
         local.prune(&state);
         Ok(state)
@@ -269,6 +288,11 @@ pub fn control(
     api_key: Option<String>,
 ) -> Result<State, String> {
     let key = secret(api_key.unwrap_or_default()).map_err(Issue::public)?;
+    let trace = if action == Action::Retry {
+        trace_scope::begin(db, Layer::Worker, "translation")
+    } else {
+        None
+    };
     access(db, |conn, shared, local| {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut retry = None;
@@ -322,7 +346,7 @@ pub fn control(
         }
         tx.commit()?;
         if let Some(id) = retry {
-            local.authorize(id, key);
+            local.authorize(id, key, trace.as_ref());
         }
         local.prune(&state);
         Ok(state)

@@ -7,7 +7,7 @@ use crate::{
 use nextreader_engine::{
     api,
     data::ownership,
-    domain::diagnostics::{LibraryDiagnosticCounts, LibraryDiagnostics},
+    domain::diagnostics::{LibraryDiagnosticCounts, LibraryDiagnostics, RuntimeDiagnostics},
 };
 use nextreader_server::{
     ServerConfig, ServerState,
@@ -37,7 +37,8 @@ pub(crate) struct Context {
     owner: OnceLock<Result<Arc<File>, String>>,
     local: OnceLock<Result<ServerState, String>>,
     pub(crate) page_size: u32,
-    deadline: Instant,
+    pub(crate) deadline: Instant,
+    pub(crate) operation_id: Option<String>,
     pub(crate) profile: Option<String>,
     pub(crate) dry_run: bool,
     pub(crate) yes: bool,
@@ -92,6 +93,7 @@ impl Context {
             (root, lease, config, endpoint)
         };
         Ok(Self {
+            operation_id: None,
             root,
             _profile_lease: profile_lease,
             endpoint,
@@ -170,11 +172,23 @@ impl Context {
                 endpoint,
                 "library_diagnostics",
                 json!({"checkIntegrity":check_integrity}),
+                self.operation_id.as_deref(),
                 self.deadline,
                 || self.check(),
             )?)?
         } else {
             api::library_diagnostics(self.db(), check_integrity).map_err(CliError::engine)?
+        };
+        self.check()?;
+        Ok(result)
+    }
+
+    pub(crate) fn runtime(&self) -> CliResult<RuntimeDiagnostics> {
+        self.check()?;
+        let result = if self.is_server() {
+            serde_json::from_value(self.rpc("runtime_diagnostics", json!({}))?)?
+        } else {
+            api::runtime_diagnostics(self.db()).map_err(CliError::engine)?
         };
         self.check()?;
         Ok(result)
@@ -202,9 +216,15 @@ impl Context {
     pub(crate) fn rpc(&self, method: &str, params: Value) -> CliResult<Value> {
         self.check()?;
         if let Some(endpoint) = &self.endpoint {
-            transport::request(&self.root, endpoint, method, params, self.deadline, || {
-                self.check()
-            })
+            transport::request(
+                &self.root,
+                endpoint,
+                method,
+                params,
+                self.operation_id.as_deref(),
+                self.deadline,
+                || self.check(),
+            )
         } else {
             nextreader_server::rpc::terminal(self.local_state()?, method, &params)
                 .map_err(CliError::engine)

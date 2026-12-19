@@ -1,7 +1,7 @@
 //! Synthetic CLI workloads. No command here resolves or opens a user profile.
 mod measure;
 mod report;
-mod resources;
+pub(crate) use measure::percentile;
 mod workloads;
 
 use crate::{CliError, CliResult, Context, files, fixture::FixtureSpec};

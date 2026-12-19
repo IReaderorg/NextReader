@@ -55,12 +55,15 @@ void diagnosticTests() {
       addTearDown(library.releaseIdleConnections);
       Future<LibraryDiagnostics> check() =>
           library.libraryDiagnostics(checkIntegrity: true);
-      expect((await check()).status, LibraryHealth.missing);
+      final missing = await check();
+      expect(missing.status, LibraryHealth.missing);
+      expect(missing.runtime, isNull);
       expect(await file.exists(), isFalse);
       await file.writeAsString('not a database');
       final broken = await check();
       expect(broken.status, LibraryHealth.damaged);
       expect(broken.counts, isNull);
+      expect(broken.runtime, isNull);
       expect(await file.readAsString(), 'not a database');
       final backend = NativeWasmBackend(directory: folder.path);
       await expectLater(
@@ -80,6 +83,12 @@ void diagnosticTests() {
         (title: 'One', text: 'Ferry'),
         (title: 'Two', text: 'Light'),
       ]);
+      final cache = await Directory('${folder.path}/wasm_sources/state')
+          .create(recursive: true);
+      await File('${cache.path}/fixture.test.http_cache.json')
+          .writeAsString('cache');
+      await File('${cache.path}/fixture.test.cookies.json')
+          .writeAsString('ignored');
       final view = await library.libraryDiagnostics(checkIntegrity: false);
       expect(view.status, LibraryHealth.counted);
       expect(view.counts?.books, 1);
@@ -87,10 +96,23 @@ void diagnosticTests() {
       expect(view.counts?.chapters, 2);
       expect(view.counts?.downloadedChapters, 2);
       expect(view.counts?.unreadChapters, 2);
+      expect(view.runtime?.databaseBytes, greaterThan(0));
+      expect(view.runtime?.walBytes, greaterThanOrEqualTo(0));
+      expect(view.runtime?.sourceCacheFiles, 1);
+      expect(view.runtime?.sourceCacheBytes, 5);
+      expect(view.runtime?.sourceCacheTruncated, isFalse);
+      expect(view.runtime?.queuedDownloads, 0);
+      expect(view.runtime?.failedChapters, 0);
+      expect(view.runtime?.runningTranslations, 0);
+      expect(view.runtime?.translationsPaused, isFalse);
+      await Directory('${cache.path}/invalid.test.http_cache.json').create();
       final checked = await library.libraryDiagnostics(checkIntegrity: true);
       expect(checked.status, LibraryHealth.healthy);
       expect(checked.counts, view.counts);
       expect(checked.schemaVersion, greaterThan(0));
+      expect(checked.runtime?.sourceCacheFiles, 1);
+      expect(checked.runtime?.sourceCacheBytes, 5);
+      expect(checked.runtime?.sourceCacheTruncated, isTrue);
     },
   );
 }

@@ -51,6 +51,43 @@ final class _Failure {
 
 void main() {
   test(
+    'only opaque server IDs reach an optional observer, even on failure',
+    () async {
+      final seen = <String>[];
+      var code = 'token or private content';
+      var success = true;
+      final client = api.HttpApiClient(
+        baseUrl: 'http://127.0.0.1:8787',
+        onOperation: (id) {
+          seen.add(id);
+          throw StateError('observer');
+        },
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'ok': success,
+              'operationId': code,
+              'result': 42,
+              'error': 'diagnostics.busy',
+            }),
+            200,
+          ),
+        ),
+      );
+      expect(await client.call('library_diagnostics'), 42);
+      expect(seen, isEmpty);
+      code = '0123456789abcdef0123456789abcdef';
+      expect(await client.call('library_diagnostics'), 42);
+      success = false;
+      await expectLater(
+        client.call('library_diagnostics'),
+        throwsA(isA<api.RpcFailure>()),
+      );
+      expect(seen, [code, code]);
+    },
+  );
+
+  test(
     'chapter health sends only the book and cursor and decodes issue metadata',
     () async {
       final calls = <_Call>[];
@@ -1877,6 +1914,25 @@ void main() {
         expect(call.params.containsKey('db'), isFalse);
         expect(call.params.containsKey('dir'), isFalse);
         return switch (call.method) {
+          'runtime_diagnostics' => {
+            'databaseBytes': 4096,
+            'walBytes': 0,
+            'queuedDownloads': 3,
+            'pausedDownloads': 1,
+            'failedDownloads': 2,
+            'queuedChapters': 25,
+            'pausedChapters': 4,
+            'failedChapters': 1,
+            'queuedTranslations': 6,
+            'runningTranslations': 2,
+            'completedTranslations': 4,
+            'failedTranslations': 1,
+            'cancelledTranslations': 0,
+            'translationsPaused': true,
+            'sourceCacheFiles': 2,
+            'sourceCacheBytes': 1822,
+            'sourceCacheTruncated': true,
+          },
           'library_diagnostics' => {
             'schemaVersion': 23,
             'status': 'healthy',
@@ -1916,6 +1972,12 @@ void main() {
     expect(snapshot.status, wire.LibraryHealth.healthy);
     expect(snapshot.counts?.queuedDownloads, 3);
     expect(calls.single.params, {'checkIntegrity': true});
+    final runtime = await api.runtimeDiagnostics(db: 'ignored');
+    expect(runtime.queuedChapters, 25);
+    expect(runtime.translationsPaused, isTrue);
+    expect(runtime.sourceCacheTruncated, isTrue);
+    expect(runtime.sourceCacheBytes, 1822);
+    expect(calls.last.params, isEmpty);
     final source = await api.sourceDiagnostics(
       dir: 'ignored',
       sourceId: 'fixture',

@@ -1,3 +1,4 @@
+use super::{telemetry::Layer, trace_scope};
 use nextreader_source_host::cache::DEFAULT_HTTP_CACHE_TTL_SECS;
 use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::{BrowserTransport, HttpTransport};
@@ -458,7 +459,9 @@ pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
 
 pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let listings = host().listings(&wasm, &mut ctx);
+    let listings = trace_scope::measure(dir, Layer::Source, "source_listings", || {
+        host().listings(&wasm, &mut ctx)
+    });
     persist_context(&installer, source_id, &ctx);
     Ok(listings?
         .into_iter()
@@ -476,7 +479,9 @@ pub fn source_book_list(
     page: u32,
 ) -> Result<WasmBookPage, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = host().book_list(&wasm, listing_id, page, Vec::new(), &mut ctx);
+    let result = trace_scope::measure(dir, Layer::Source, "source_book_list", || {
+        host().book_list(&wasm, listing_id, page, Vec::new(), &mut ctx)
+    });
     persist_context(&installer, source_id, &ctx);
     Ok(map_book_page(result?))
 }
@@ -488,7 +493,9 @@ pub fn source_search(
     page: u32,
 ) -> Result<WasmBookPage, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = host().search(&wasm, query, page, Vec::new(), &mut ctx);
+    let result = trace_scope::measure(dir, Layer::Source, "source_search", || {
+        host().search(&wasm, query, page, Vec::new(), &mut ctx)
+    });
     persist_context(&installer, source_id, &ctx);
     Ok(map_book_page(result?))
 }
@@ -499,7 +506,9 @@ pub fn source_book_details(
     book_key: &str,
 ) -> Result<WasmBookDetails, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let details = host().book_details(&wasm, book_key, &mut ctx);
+    let details = trace_scope::measure(dir, Layer::Source, "source_book_details", || {
+        host().book_details(&wasm, book_key, &mut ctx)
+    });
     persist_context(&installer, source_id, &ctx);
     let details = details?;
     Ok(WasmBookDetails {
@@ -520,7 +529,9 @@ pub fn source_chapters(
     page: Option<u32>,
 ) -> Result<WasmChapterPage, String> {
     let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = host().chapters(&wasm, book_key, page, &mut ctx);
+    let result = trace_scope::measure(dir, Layer::Source, "source_chapters", || {
+        host().chapters(&wasm, book_key, page, &mut ctx)
+    });
     persist_context(&installer, source_id, &ctx);
     let result = result?;
     Ok(WasmChapterPage {
@@ -563,7 +574,9 @@ pub(super) fn source_chapter_content_checked(
     if let Some(token) = cancellation {
         ctx.cancelled = token;
     }
-    let pages = host().chapter_content(&wasm, chapter_key, &mut ctx);
+    let pages = trace_scope::measure(dir, Layer::Source, "source_chapter_content", || {
+        host().chapter_content(&wasm, chapter_key, &mut ctx)
+    });
     {
         let _guard = source_guard();
         if !valid() {
@@ -739,4 +752,40 @@ pub fn source_cache_webview(
     };
     webview_cache().store(url, result);
     Ok(())
+}
+
+#[test]
+fn compiled_offline_listings_share_only_the_callers_trace_id() {
+    use crate::data::telemetry::{self, Level, Trace};
+
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().join("wasm_sources");
+    let dir = dir.to_str().expect("fixture path");
+    let module = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
+    ))
+    .expect("compiled fixture");
+    let installed = install_from_bytes(dir, &module, vec!["https://8.8.8.8:8443".into()], vec![])
+        .expect("install fixture");
+    telemetry::configure(root.path(), Level::Timings).expect("timings");
+    let parent = Trace::start(root.path(), None, Layer::Bridge, "source_listings").expect("trace");
+    for context in [Some(&parent), None] {
+        let listings = trace_scope::during(context, || source_listings(dir, &installed.id))
+            .expect("offline listings");
+        assert_eq!(listings.len(), 2);
+    }
+    let rows = telemetry::events(root.path(), None).expect("events");
+    let sources = rows
+        .iter()
+        .filter(|row| row.layer == Layer::Source)
+        .collect::<Vec<_>>();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].id, parent.id());
+    assert_eq!(sources[0].operation, "source");
+    assert!(sources[0].success);
+    assert!(
+        !serde_json::to_string(&rows)
+            .expect("safe rows")
+            .contains(&installed.id)
+    );
 }

@@ -8,7 +8,11 @@ use super::{
     source::{self, Issue},
     write,
 };
-use crate::data::{linked, wasm_sources};
+use crate::data::{
+    linked,
+    telemetry::{Layer, Metrics},
+    trace_scope, wasm_sources,
+};
 use crate::domain::{
     downloads::{DownloadChallenge, DownloadFailure as Failure},
     linked::validate_text,
@@ -164,7 +168,34 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
             return task.checkpoint(db, lease, Err(Failure::Changed.into()));
         }
         let active = || !task.cancelled() && task.pending(db).unwrap_or(false);
-        let result = fetch(task, &active);
+        let trace = trace_scope::begin(db, Layer::Worker, "downloads");
+        let result =
+            trace_scope::during(trace.as_ref(), || fetch(task, &active)).and_then(|body| {
+                validate_text(&body).map_err(|_| Failure::Content)?;
+                Ok(body)
+            });
+        if let Some(trace) = trace {
+            let error = if task.cancelled() {
+                Some("interrupted")
+            } else {
+                result.as_ref().err().map(|issue| match issue.failure {
+                    Failure::Unavailable => "unavailable",
+                    Failure::Changed => "conflict",
+                    Failure::Network => "network",
+                    Failure::Content => "provider",
+                    Failure::Verification => "verification_required",
+                    Failure::Storage => "storage",
+                })
+            };
+            trace.finish(
+                error,
+                Metrics {
+                    retry_count: Some((BACKOFF.len() - retries.len()) as u32),
+                    response_bytes: result.as_ref().ok().map(|body| body.len() as u64),
+                    ..Metrics::default()
+                },
+            );
+        }
         if result
             .as_ref()
             .is_err_and(|issue| issue.failure == Failure::Network)
@@ -173,11 +204,9 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
             lease.wait(version, delay);
             continue;
         }
-        let result = result.and_then(|body| {
-            validate_text(&body).map_err(|_| Failure::Content)?;
-            Ok(body)
+        return trace_scope::measure(db, Layer::Database, "downloads", || {
+            task.checkpoint(db, lease, result)
         });
-        return task.checkpoint(db, lease, result);
     }
 }
 
@@ -203,14 +232,29 @@ pub(super) fn start(db: &str, dir: &str) -> Result<(), String> {
     };
     let db = db.to_owned();
     let dir = dir.to_owned();
+    let trace = trace_scope::begin(&db, Layer::Worker, "downloads");
+    let queued = trace.as_ref().map(|_| std::time::Instant::now());
     std::thread::Builder::new()
         .name("nextreader-download".into())
         .spawn(move || {
-            if drain(&db, &lease, &|task, active| {
-                source::fetch(&dir, task, active)
-            })
-            .is_err()
-            {
+            // Dispatch latency for this worker, independent of persisted chapter age.
+            let queue_us =
+                queued.map(|at| u64::try_from(at.elapsed().as_micros()).unwrap_or(u64::MAX));
+            let result = trace_scope::during(trace.as_ref(), || {
+                drain(&db, &lease, &|task, active| {
+                    source::fetch(&dir, task, active)
+                })
+            });
+            if let Some(trace) = trace {
+                trace.finish(
+                    result.as_ref().err().map(|_| "storage"),
+                    Metrics {
+                        queue_us,
+                        ..Metrics::default()
+                    },
+                );
+            }
+            if result.is_err() {
                 // If even the failure checkpoint is unavailable, stop the loop.
                 // Leave the queue intact for explicit retry after storage recovers.
                 let _stop = write(&db, |conn| {

@@ -17,7 +17,10 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let dir = tempfile::tempdir().expect("create isolated source directory");
+        Self::in_dir(tempfile::tempdir().expect("create isolated source directory"))
+    }
+
+    fn in_dir(dir: tempfile::TempDir) -> Self {
         let binary = b"synthetic module identity, never executed";
         let sha256 = sha256_hex(binary);
         let wasm_filename = format!("{SOURCE}-{}.wasm", &sha256[..12]);
@@ -229,6 +232,57 @@ fn compiled_source_lists_a_cover_over_http_and_reuses_the_approved_thumbnail() {
     let decoded = image::load_from_memory(&cold).expect("decode preview");
     assert_eq!((decoded.width(), decoded.height()), (360, 540));
     assert!(!tmp.path().join("state").exists());
+}
+
+#[test]
+fn cover_trace_distinguishes_transfer_from_cache_hit_and_hides_location() {
+    use crate::data::telemetry::{self, Layer, Level};
+    let root = tempfile::tempdir().expect("isolated profile");
+    let fixture = Fixture::in_dir(tempfile::tempdir_in(root.path()).expect("sources"));
+    let db = root.path().join("library.sqlite3");
+    let db = db.to_str().expect("path");
+    let cache = cache::Cache::default();
+    let raw = png(120, 160);
+    let transport = Transport(&|| response(raw.clone()));
+    let request = fixture.request(&transport);
+    telemetry::configure(root.path(), Level::Detailed).expect("enable");
+    let first = cache.preview(&request, db).expect("load").expect("preview");
+    let second = cache.preview(&request, db).expect("hit").expect("preview");
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+
+    let rows = telemetry::events(root.path(), None).expect("events");
+    let cached = rows
+        .iter()
+        .filter(|row| row.layer == Layer::Cache)
+        .collect::<Vec<_>>();
+    assert_eq!(cached.len(), 2);
+    let miss = cached
+        .iter()
+        .find(|row| row.cache_hit == Some(false))
+        .expect("miss");
+    let hit = cached
+        .iter()
+        .find(|row| row.cache_hit == Some(true))
+        .expect("hit");
+    assert!(miss.queue_us.is_some());
+    assert_eq!(hit.queue_us, None);
+    assert_eq!(hit.response_bytes, Some(first.len() as u64));
+    let source = rows
+        .iter()
+        .filter(|row| row.layer == Layer::Source)
+        .collect::<Vec<_>>();
+    assert_eq!(source.len(), 1);
+    assert_eq!(source[0].id, miss.id);
+    assert_eq!(source[0].response_bytes, Some(raw.len() as u64));
+    let json = serde_json::to_string(&rows).expect("report");
+    for private in [
+        SOURCE,
+        IMAGE,
+        fixture.row.sha256.as_str(),
+        "library.sqlite3",
+    ] {
+        assert!(!json.contains(private));
+    }
 }
 
 #[test]

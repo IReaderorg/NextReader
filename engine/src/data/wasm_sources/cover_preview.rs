@@ -1,6 +1,10 @@
 //! Approved, read-only artwork. Full source bytes only leave the engine for
 //! an explicit library save or an older client using the original API.
 use super::{HttpTransport, SourceContext, SourceInstaller, sha256_hex, source_guard, transport};
+use crate::data::{
+    telemetry::{Layer, Metrics},
+    trace_scope,
+};
 use nextreader_source_host::http::{HttpBroker, RawHttpResponse};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
@@ -129,16 +133,27 @@ impl Request<'_> {
         } else {
             limits.deadline
         };
+        let trace = trace_scope::begin(self.dir, Layer::Source, "source_cover");
         let checked = CheckedTransport {
             request: self,
             session,
             current,
             deadline: Instant::now() + budget,
         };
-        HttpBroker::new(&checked, &context.policy, &mut context.cookies)
+        let result = HttpBroker::new(&checked, &context.policy, &mut context.cookies)
             .with_limits(budget, limits.max_response_bytes, limits.max_redirects)
             .fetch_cover(self.image)
-            .map_err(|_| UNAVAILABLE)
+            .map_err(|_| UNAVAILABLE);
+        if let Some(trace) = trace {
+            trace.finish(
+                result.as_ref().err().map(|_| "unavailable"),
+                Metrics {
+                    response_bytes: result.as_ref().ok().map(|bytes| bytes.len() as u64),
+                    ..Metrics::default()
+                },
+            );
+        }
+        result
     }
 }
 

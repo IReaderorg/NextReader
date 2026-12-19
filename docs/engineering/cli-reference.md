@@ -79,6 +79,8 @@ Local application operations acquire ownership before opening a database connect
 
 ## Options and automation
 
+See [local diagnostics and operation traces](diagnostics.md) to inspect worker state, storage, cache totals and database health, correlate one command with the server, or export a redacted report. Tracing is optional and disabled by default.
+
 | Option | Meaning |
 | --- | --- |
 | `--json` | One versioned JSON result or error on stdout. See the [contract](cli-contract.md). |

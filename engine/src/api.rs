@@ -15,7 +15,20 @@ pub fn import_file(db: String, path: String) -> Result<BookSummary, String> {
 }
 
 pub fn list_books(db: String) -> Result<Vec<BookSummary>, String> {
-    SqliteLibrary::open(&db)?.list()
+    measured_query(&db, "list_books", || SqliteLibrary::open(&db)?.list())
+}
+
+fn measured_query<T>(
+    db: &str,
+    operation: &str,
+    query: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    crate::data::trace_scope::measure(
+        db,
+        crate::data::telemetry::Layer::Database,
+        operation,
+        query,
+    )
 }
 
 /// Release cached handles after all work using a library has finished.
@@ -26,11 +39,15 @@ pub fn release_idle_library(db: String) {
 }
 
 pub fn read_chapter(db: String, id: u32, index: u32) -> Result<Chapter, String> {
-    SqliteLibrary::open(&db)?.chapter(id, index)
+    measured_query(&db, "read_chapter", || {
+        SqliteLibrary::open(&db)?.chapter(id, index)
+    })
 }
 
 pub fn set_position(db: String, id: u32, index: u32, progress: f64) -> Result<(), String> {
-    save_position(&SqliteLibrary::open(&db)?, id, index, progress)
+    measured_query(&db, "set_position", || {
+        save_position(&SqliteLibrary::open(&db)?, id, index, progress)
+    })
 }
 
 use crate::domain::health::ChapterHealthPage;
@@ -54,7 +71,7 @@ pub fn save_book(
 }
 
 pub fn contents(db: String, id: u32) -> Result<Vec<ChapterInfo>, String> {
-    SqliteLibrary::open(&db)?.contents(id)
+    measured_query(&db, "contents", || SqliteLibrary::open(&db)?.contents(id))
 }
 
 /// Inspect one bounded page of available chapters without copying their text
@@ -92,7 +109,7 @@ pub fn export_book_with_options(
     id: u32,
     options: EpubOptions,
 ) -> Result<Vec<u8>, String> {
-    let book = local::book_for_export(&db, id)?;
+    let book = measured_query(&db, "export_book", || local::book_for_export(&db, id))?;
     crate::data::epub::export_configured_to(&book, options, std::io::Cursor::new(Vec::new()))
         .map(std::io::Cursor::into_inner)
 }
@@ -275,8 +292,10 @@ pub fn linked_state(db: String, book_id: u32) -> Result<Option<LinkedState>, Str
 }
 
 pub fn refresh_targets(db: String, book_ids: Vec<u32>) -> Result<Vec<RefreshTarget>, String> {
-    let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
-    migration::refresh_targets(&mut repo, &book_ids)
+    measured_query(&db, "refresh_targets", || {
+        let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
+        migration::refresh_targets(&mut repo, &book_ids)
+    })
 }
 
 pub fn refresh_linked_book_counted(
@@ -812,11 +831,11 @@ use crate::domain::category_rules::CategoryEntry;
 use crate::domain::shelf_query::{ShelfQuery, ShelfSnapshot};
 
 pub fn shelf_query(db: String, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
-    shelf_query::query(&db, query)
+    measured_query(&db, "shelf_query", || shelf_query::query(&db, query))
 }
 
 pub fn shelf_page(db: String, ids: Vec<u32>) -> Result<Vec<BookSummary>, String> {
-    shelf_query::page(&db, ids)
+    measured_query(&db, "shelf_page", || shelf_query::page(&db, ids))
 }
 
 pub fn shelf_random(db: String) -> Result<Option<BookSummary>, String> {
@@ -1642,6 +1661,13 @@ pub fn library_diagnostics(
     check_integrity: bool,
 ) -> Result<crate::domain::diagnostics::LibraryDiagnostics, String> {
     crate::data::diagnostics::library_diagnostics(&db, check_integrity)
+}
+
+/// Read-only, bounded runtime counters. No application content or identifiers.
+pub fn runtime_diagnostics(
+    db: String,
+) -> Result<crate::domain::diagnostics::RuntimeDiagnostics, String> {
+    crate::data::diagnostics::runtime_diagnostics(&db)
 }
 
 pub fn source_diagnostics(

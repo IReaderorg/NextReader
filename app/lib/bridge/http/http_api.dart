@@ -26,12 +26,17 @@ String defaultServerBaseUrl() {
 }
 
 final class HttpApiClient {
-  HttpApiClient({String? baseUrl, http.Client? client})
+  HttpApiClient({String? baseUrl, http.Client? client, this.onOperation})
     : baseUrl = baseUrl ?? defaultServerBaseUrl(),
       _client = client ?? http.Client();
 
   final String baseUrl;
   final http.Client _client;
+
+  /// Optional developer observer. Only the server-issued ID crosses this
+  /// boundary. No method parameters, transport errors or user data.
+  final void Function(String)? onOperation;
+  static final _operationId = RegExp(r'^[0-9a-f]{32}$');
 
   Future<Object?> call(
     String method, [
@@ -58,6 +63,14 @@ final class HttpApiClient {
       );
     }
     if (decoded is Map) {
+      final id = decoded['operationId'];
+      if (id is String && id.length == 32 && _operationId.hasMatch(id)) {
+        try {
+          onOperation?.call(id);
+        } catch (_) {
+          // A diagnostic observer must never change the request outcome.
+        }
+      }
       if (decoded['ok'] == true) return decoded['result'];
       final message = decoded['error'];
       if (message is String && message.isNotEmpty) throw RpcFailure(message);
@@ -2350,6 +2363,12 @@ Future<int> communitySyncReadingGlossary({
   'configRevision': configRevision,
   'approvedUrl': approvedUrl,
 }) as num).toInt();
+
+Future<RuntimeDiagnostics> runtimeDiagnostics({required String db}) async =>
+    _one(
+      await httpApiClient.call('runtime_diagnostics', {}),
+      RuntimeDiagnostics.fromJson,
+    );
 
 Future<LibraryDiagnostics> libraryDiagnostics({
   required String db,

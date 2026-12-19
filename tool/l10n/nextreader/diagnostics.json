@@ -1,4 +1,82 @@
 {
+  "diagnostics.work": {
+    "en": "Storage and saved queues",
+    "es": "Almacenamiento y colas guardadas",
+    "fa": "فضای ذخیره‌سازی و صف‌های ذخیره‌شده",
+    "ar": "التخزين وقوائم الانتظار المحفوظة"
+  },
+  "diagnostics.runtimeUnavailable": {
+    "en": "Storage and queue details are unavailable. Refresh diagnostics to try again.",
+    "es": "No se pudieron leer los datos de almacenamiento y colas. Actualiza el diagnóstico para volver a intentarlo.",
+    "fa": "جزئیات فضای ذخیره‌سازی و صف‌ها در دسترس نیست. برای تلاش دوباره، گزارش عیب‌یابی را به‌روز کنید.",
+    "ar": "تعذّر عرض تفاصيل التخزين وقوائم الانتظار. حدّث التشخيص للمحاولة مجددًا."
+  },
+  "diagnostics.files": {
+    "en": "Library files",
+    "es": "Archivos de la biblioteca",
+    "fa": "فایل‌های کتابخانه",
+    "ar": "ملفات المكتبة"
+  },
+  "diagnostics.fileSizes": {
+    "en": "Database {0} B · Write-ahead log {1} B",
+    "es": "Base de datos {0} B · Registro WAL {1} B",
+    "fa": "پایگاه داده {0} بایت · فایل وقایع WAL ‏{1} بایت",
+    "ar": "قاعدة البيانات {0} بايت · سجل الكتابة المسبقة {1} بايت"
+  },
+  "diagnostics.cache": {
+    "en": "Source cache",
+    "es": "Caché de fuentes",
+    "fa": "حافظهٔ نهان منابع",
+    "ar": "ذاكرة التخزين المؤقت للمصادر"
+  },
+  "diagnostics.cacheSizes": {
+    "en": "Files {0} · Size {1} B",
+    "es": "Archivos {0} · Tamaño {1} B",
+    "fa": "فایل‌ها {0} · اندازه {1} بایت",
+    "ar": "الملفات {0} · الحجم {1} بايت"
+  },
+  "diagnostics.cachePartial": {
+    "en": "Partial count · Files {0} · Size {1} B",
+    "es": "Recuento parcial · Archivos {0} · Tamaño {1} B",
+    "fa": "شمارش ناقص · فایل‌ها {0} · اندازه {1} بایت",
+    "ar": "إحصاء جزئي · الملفات {0} · الحجم {1} بايت"
+  },
+  "diagnostics.downloadJobs": {
+    "en": "Download jobs",
+    "es": "Tareas de descarga",
+    "fa": "کارهای دانلود",
+    "ar": "مهام التنزيل"
+  },
+  "diagnostics.pendingChapters": {
+    "en": "Pending chapters",
+    "es": "Capítulos pendientes",
+    "fa": "فصل‌های در انتظار",
+    "ar": "الفصول المعلّقة"
+  },
+  "diagnostics.jobCounts": {
+    "en": "Queued {0} · Paused {1} · Failed {2}",
+    "es": "En cola {0} · En pausa {1} · Con errores {2}",
+    "fa": "در صف {0} · متوقف‌شده {1} · ناموفق {2}",
+    "ar": "في الانتظار {0} · متوقفة مؤقتًا {1} · متعثرة {2}"
+  },
+  "diagnostics.translationJobs": {
+    "en": "Translation jobs",
+    "es": "Tareas de traducción",
+    "fa": "کارهای ترجمه",
+    "ar": "مهام الترجمة"
+  },
+  "diagnostics.translationsPaused": {
+    "en": "Translation queue paused",
+    "es": "Cola de traducción en pausa",
+    "fa": "صف ترجمه متوقف شده است",
+    "ar": "قائمة الترجمة متوقفة مؤقتًا"
+  },
+  "diagnostics.translationCounts": {
+    "en": "Queued {0} · Marked running {1} · Completed {2} · Failed {3} · Cancelled {4}",
+    "es": "En cola {0} · Marcadas en curso {1} · Completadas {2} · Con errores {3} · Canceladas {4}",
+    "fa": "در صف {0} · ثبت‌شده به‌عنوان در حال اجرا {1} · کامل‌شده {2} · ناموفق {3} · لغوشده {4}",
+    "ar": "في الانتظار {0} · مسجّلة كقيد التنفيذ {1} · مكتملة {2} · متعثرة {3} · ملغاة {4}"
+  },
   "diagnostics.preview": {
     "en": "A preview has no database to check.",
     "es": "La vista previa no tiene una base de datos que comprobar.",

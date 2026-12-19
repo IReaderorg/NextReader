@@ -53,3 +53,28 @@ pub struct SourceDiagnostics {
     pub approved_origins: Vec<String>,
     pub cover_origins: Vec<String>,
 }
+
+/// One read-only snapshot of persisted queue states. A stored running task
+/// need not have an active worker in the current process.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeDiagnostics {
+    pub database_bytes: i64,
+    pub wal_bytes: i64,
+    pub queued_downloads: i64,
+    pub paused_downloads: i64,
+    pub failed_downloads: i64,
+    pub queued_chapters: i64,
+    pub paused_chapters: i64,
+    pub failed_chapters: i64,
+    pub queued_translations: i64,
+    pub running_translations: i64,
+    pub completed_translations: i64,
+    pub failed_translations: i64,
+    pub cancelled_translations: i64,
+    pub translations_paused: bool,
+    pub source_cache_files: i64,
+    pub source_cache_bytes: i64,
+    /// True if the directory budget was reached or any cache metadata was unsafe or unreadable.
+    pub source_cache_truncated: bool,
+}

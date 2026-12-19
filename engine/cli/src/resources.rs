@@ -1,6 +1,6 @@
 //! Optional process counters. The kernel peak is a lifetime high water mark.
 #[derive(Default)]
-pub(super) struct Snapshot {
+pub(crate) struct Snapshot {
     pub cpu_us: Option<u64>,
     pub resident_bytes: Option<u64>,
     pub peak_bytes: Option<u64>,

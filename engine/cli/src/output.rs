@@ -40,7 +40,9 @@ fn render(out: &mut impl Write, value: &Value, depth: usize, es: bool) -> io::Re
                     render(out, entry, depth + 1, es)?;
                 } else {
                     let value = match (field.as_str(), entry.as_str()) {
-                        ("status" | "mode", Some(code)) => label(&safe_text(code, 128), es),
+                        ("status" | "mode" | "level" | "previous", Some(code)) => {
+                            label(&safe_text(code, 128), es)
+                        }
                         _ => scalar(entry, es),
                     };
                     writeln!(out, "{inset}{key:<20}  {value}")?;
@@ -63,6 +65,7 @@ fn scalar(value: &Value, es: bool) -> String {
 
 #[derive(Default)]
 pub(crate) struct Output {
+    pub(crate) operation_id: Option<String>,
     pub(crate) json: bool,
     pub(crate) quiet: bool,
     pub(crate) spanish: bool,
@@ -83,6 +86,9 @@ impl Output {
         let mut out = io::BufWriter::new(io::stdout().lock());
         if self.json {
             let mut document = json!({"version":1,"command":command,"ok":result.is_ok()});
+            if let Some(id) = &self.operation_id {
+                document["operationId"] = id.as_str().into();
+            }
             match result {
                 Ok(value) => document["result"] = value,
                 Err(error) => document["error"] = error.body(self.spanish),
@@ -92,6 +98,15 @@ impl Output {
             })?;
             writeln!(out)?;
         } else {
+            if let Some(id) = &self.operation_id
+                && !self.quiet
+            {
+                writeln!(
+                    io::stderr().lock(),
+                    "{}  {id}",
+                    label("operationId", self.spanish)
+                )?;
+            }
             match result {
                 Ok(_) if self.quiet => (),
                 Ok(value) => render(&mut out, &value, 0, self.spanish)?,

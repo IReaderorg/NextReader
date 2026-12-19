@@ -1,4 +1,5 @@
-use super::{report::Case, resources};
+use super::report::Case;
+use crate::resources;
 use crate::{CliResult, Context};
 use nextreader_engine::{api, data::sqlite};
 use serde::{Deserialize, Serialize};
@@ -52,7 +53,7 @@ pub(super) fn micros(start: Instant) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
-fn percentile(sorted: &[u64], rank: usize) -> u64 {
+pub(crate) fn percentile(sorted: &[u64], rank: usize) -> u64 {
     sorted[(sorted.len() * rank).div_ceil(100) - 1]
 }
 

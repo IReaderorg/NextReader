@@ -5,6 +5,10 @@ use crate::{
     origin::{Headers, Rejection},
     rpc,
 };
+use nextreader_engine::data::{
+    telemetry::{Layer, Metrics, Trace},
+    trace_scope,
+};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
@@ -277,7 +281,8 @@ fn route_post(state: &ServerState, request: &Request) -> Response {
         }
     };
     let params = payload.get("params").cloned().unwrap_or(Value::Null);
-    let response = if payload.get("terminal").is_some() {
+    let terminal = payload.get("terminal").is_some();
+    if terminal {
         let expected = state
             .registration
             .as_ref()
@@ -285,14 +290,47 @@ fn route_post(state: &ServerState, request: &Request) -> Response {
         if expected.is_none_or(|e| payload["terminal"].as_str() != Some(&e.instance)) {
             return Response::text(403, "Forbidden", "unknown local instance");
         }
-        match rpc::terminal(state, &method, &params) {
-            Ok(value) => json!({"ok":true,"result":value}),
-            Err(error) => json!({"ok":false,"error":error}),
-        }
+    }
+    // Only the verified terminal can continue a local CLI trace. In particular,
+    // never persist an identifier supplied by a browser or a remote client.
+    let trace = if terminal {
+        payload["operationId"]
+            .as_str()
+            .and_then(|id| Trace::start(&state.config.data_dir, Some(id), Layer::Http, &method))
     } else {
-        rpc::envelope(state, &method, &params)
+        Trace::start(&state.config.data_dir, None, Layer::Http, &method)
     };
-    Response::json(200, "OK", response)
+    let mut response = trace_scope::during(trace.as_ref(), || {
+        if terminal {
+            match rpc::terminal(state, &method, &params) {
+                Ok(value) => json!({"ok":true,"result":value}),
+                Err(error) => json!({"ok":false,"error":error}),
+            }
+        } else {
+            rpc::envelope(state, &method, &params)
+        }
+    });
+    let Some(trace) = trace else {
+        return Response::json(200, "OK", response);
+    };
+    let error = response["error"].as_str().map(|message| {
+        if message.len() <= 96 {
+            message.to_owned()
+        } else {
+            "failure".to_owned()
+        }
+    });
+    response["operationId"] = trace.id().into();
+    let bridge = trace.child(Layer::Bridge, &method);
+    let result = Response::json(200, "OK", response);
+    let metrics = Metrics {
+        request_bytes: Some(request.body.len() as u64),
+        response_bytes: Some(result.body.len() as u64),
+        ..Metrics::default()
+    };
+    bridge.finish(None, metrics);
+    trace.finish(error.as_deref(), metrics);
+    result
 }
 
 fn serve_static(state: &ServerState, raw_path: &str) -> Response {

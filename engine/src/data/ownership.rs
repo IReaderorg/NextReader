@@ -90,6 +90,37 @@ pub fn open_single(path: &Path, options: &mut OpenOptions) -> io::Result<File> {
     Ok(file)
 }
 
+/// Check a database or journal entry without disturbing a running SQLite
+/// transaction. On POSIX closing even an unrelated descriptor for the same
+/// inode releases this process's advisory locks.
+pub fn database_metadata(path: &Path) -> io::Result<Metadata> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta = path.symlink_metadata()?;
+        if !meta.is_file() || link(&meta) || meta.nlink() != 1 {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        Ok(meta)
+    }
+    #[cfg(not(unix))]
+    {
+        // A Windows WAL checkpoint can unlink a journal between opening
+        // its handle and checking the link count. Only a fresh lookup which
+        // proves the entry absent may turn a failed check into NotFound.
+        match open_single(path, OpenOptions::new().read(true)) {
+            Ok(file) => file.metadata(),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                match path.symlink_metadata() {
+                    Err(missing) if missing.kind() == io::ErrorKind::NotFound => Err(missing),
+                    _ => Err(error),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
 fn lock_file(root: &Path) -> Result<File, String> {
     let meta = root.symlink_metadata().map_err(|_| STORAGE)?;
     if !meta.is_dir() || link(&meta) {

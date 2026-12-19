@@ -4749,6 +4749,87 @@ class LibraryDiagnostics {
   };
 }
 
+class RuntimeDiagnostics {
+  final int databaseBytes;
+  final int walBytes;
+  final int queuedDownloads;
+  final int pausedDownloads;
+  final int failedDownloads;
+  final int queuedChapters;
+  final int pausedChapters;
+  final int failedChapters;
+  final int queuedTranslations;
+  final int runningTranslations;
+  final int completedTranslations;
+  final int failedTranslations;
+  final int cancelledTranslations;
+  final bool translationsPaused;
+  final int sourceCacheFiles;
+  final int sourceCacheBytes;
+  final bool sourceCacheTruncated;
+
+  const RuntimeDiagnostics({
+    required this.databaseBytes,
+    required this.walBytes,
+    required this.queuedDownloads,
+    required this.pausedDownloads,
+    required this.failedDownloads,
+    required this.queuedChapters,
+    required this.pausedChapters,
+    required this.failedChapters,
+    required this.queuedTranslations,
+    required this.runningTranslations,
+    required this.completedTranslations,
+    required this.failedTranslations,
+    required this.cancelledTranslations,
+    required this.translationsPaused,
+    required this.sourceCacheFiles,
+    required this.sourceCacheBytes,
+    required this.sourceCacheTruncated,
+  });
+
+  factory RuntimeDiagnostics.fromJson(Map<String, dynamic> json) =>
+      RuntimeDiagnostics(
+        databaseBytes: (json['databaseBytes'] as num).toInt(),
+        walBytes: (json['walBytes'] as num).toInt(),
+        queuedDownloads: (json['queuedDownloads'] as num).toInt(),
+        pausedDownloads: (json['pausedDownloads'] as num).toInt(),
+        failedDownloads: (json['failedDownloads'] as num).toInt(),
+        queuedChapters: (json['queuedChapters'] as num).toInt(),
+        pausedChapters: (json['pausedChapters'] as num).toInt(),
+        failedChapters: (json['failedChapters'] as num).toInt(),
+        queuedTranslations: (json['queuedTranslations'] as num).toInt(),
+        runningTranslations: (json['runningTranslations'] as num).toInt(),
+        completedTranslations: (json['completedTranslations'] as num).toInt(),
+        failedTranslations: (json['failedTranslations'] as num).toInt(),
+        cancelledTranslations: (json['cancelledTranslations'] as num).toInt(),
+        translationsPaused: json['translationsPaused'] as bool,
+        sourceCacheFiles: (json['sourceCacheFiles'] as num).toInt(),
+        sourceCacheBytes: (json['sourceCacheBytes'] as num).toInt(),
+        sourceCacheTruncated: json['sourceCacheTruncated'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'databaseBytes': databaseBytes,
+    'walBytes': walBytes,
+    'queuedDownloads': queuedDownloads,
+    'pausedDownloads': pausedDownloads,
+    'failedDownloads': failedDownloads,
+    'queuedChapters': queuedChapters,
+    'pausedChapters': pausedChapters,
+    'failedChapters': failedChapters,
+    'queuedTranslations': queuedTranslations,
+    'runningTranslations': runningTranslations,
+    'completedTranslations': completedTranslations,
+    'failedTranslations': failedTranslations,
+    'cancelledTranslations': cancelledTranslations,
+    'translationsPaused': translationsPaused,
+    'sourceCacheFiles': sourceCacheFiles,
+    'sourceCacheBytes': sourceCacheBytes,
+    'sourceCacheTruncated': sourceCacheTruncated,
+  };
+}
+
 class SourceDiagnostics {
   final String id;
   final int version;

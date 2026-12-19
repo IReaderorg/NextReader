@@ -66,15 +66,24 @@ class NativeLibrary
   Future<LibraryDiagnostics> libraryDiagnostics({
     required bool checkIntegrity,
   }) async {
+    final db = await _db;
     final view = await api.libraryDiagnostics(
-      db: await _db,
+      db: db,
       checkIntegrity: checkIntegrity,
     );
+    final status =
+        LibraryHealth.values.asNameMap()[view.status.name] ??
+        LibraryHealth.unavailable;
     final totals = view.counts;
     return LibraryDiagnostics(
-      LibraryHealth.values.asNameMap()[view.status.name] ??
-          LibraryHealth.unavailable,
+      status,
       schemaVersion: view.schemaVersion,
+      runtime:
+          totals != null &&
+              (status == LibraryHealth.counted ||
+                  status == LibraryHealth.healthy)
+          ? await _runtimeDiagnostics(db)
+          : null,
       counts: totals == null
           ? null
           : (
@@ -87,6 +96,35 @@ class NativeLibrary
               queuedDownloads: totals.queuedDownloads,
             ),
     );
+  }
+
+  Future<LibraryRuntime?> _runtimeDiagnostics(String db) async {
+    try {
+      final work = await api.runtimeDiagnostics(db: db);
+      return (
+        databaseBytes: work.databaseBytes,
+        walBytes: work.walBytes,
+        queuedDownloads: work.queuedDownloads,
+        pausedDownloads: work.pausedDownloads,
+        failedDownloads: work.failedDownloads,
+        queuedChapters: work.queuedChapters,
+        pausedChapters: work.pausedChapters,
+        failedChapters: work.failedChapters,
+        queuedTranslations: work.queuedTranslations,
+        runningTranslations: work.runningTranslations,
+        completedTranslations: work.completedTranslations,
+        failedTranslations: work.failedTranslations,
+        cancelledTranslations: work.cancelledTranslations,
+        translationsPaused: work.translationsPaused,
+        sourceCacheFiles: work.sourceCacheFiles,
+        sourceCacheBytes: work.sourceCacheBytes,
+        sourceCacheTruncated: work.sourceCacheTruncated,
+      );
+    } catch (_) {
+      // Older servers and timed-out probes can still supply library health.
+      // Leave this snapshot unavailable until the next explicit refresh.
+      return null;
+    }
   }
 
   @override

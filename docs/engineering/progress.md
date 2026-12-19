@@ -4,6 +4,10 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
+[Local diagnostics](diagnostics.md) now link terminal and server operations, capture bounded engine and worker observations, export redacted aggregates, and display saved storage and queue counts in Flutter. Rust passed 643 tests with two ignored by default. The separate mutual TLS and compiled WASM verification runs passed. Formatting, strict Clippy, analyzer, architecture and catalog checks passed. Flutter passed 578 tests, including HTTP. Windows native passed 64 with two skips. The isolated physical Samsung API 34 probe passed all 51 cases with a matching completion marker after the Android launch timer timed out at 11.717 seconds. This measured the debug probe and provides no production startup verdict.
+
+On Windows, Chrome showed the Spanish storage and queue counts and passed the interactive integrity check. CLI queries on that server and a separate WebView2 window server returned one correlated search across five layers and matching aggregate counts. Both exports excluded operation IDs and fixture text and refused an existing destination. Recording was cleared. The [90-sample comparison](diagnostics.md#measurement-example) covers this local count request only. Screen rendering, native gesture correlation and real device power measurements still need separate evidence.
+
 A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight scheduling tests, 26 planner tests, five wrapper tests and the combined tooling plan passed. The same six diagnostics checks on matching app and engine inputs took 48.506 and 47.606 seconds serially and 28.590 and 39.788 seconds with two jobs. The small warm comparison applies only to that Windows workload. Every milestone check runs afresh. The user selected a connected Samsung Android device for upcoming probe runs. The dedicated emulator is stopped. Continue with A2–A7, finish the active diagnostic milestone and retain the numbered roadmap.
 
 **Long-term resume point.** Keep phases 0–21 and the acceleration work below in progress. Then complete [phases 22–32 in order](productivity-roadmap.md#product-readiness-after-phase-21). The [release evidence record](production-readiness.md) lists workflow coverage, acceptance tests, platform blockers and required authorizations. Current decision is pending for every platform. Keep [parity](../../PARITY.md) accurate, record partial evidence separately, and continue all independent work while external prerequisites remain outstanding.
@@ -12,12 +16,13 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Owner | In progress or ready | Handoff and next verification |
 | --- | --- | --- |
+| a8d709f | Parallel verification | Eight scheduler tests and an integrated tooling plan passed. The two-run warm sample averaged 34.189 s with two jobs and 48.056 s serially. |
 | 1e8ce4b | Production acceptance plan | All 33 phases, the additional priorities, acceptance evidence and 30 local links checked. No platform has received release approval. |
 | b19c293 | Ordered acceleration work | Preserved phases 0–21 and recorded the seven immediate priorities, task specialties, verification levels and follow-on work. |
 | 80f9b72 | Localized reader and configurable EPUB exports | Chrome, CLI and WebView2 exports matched. The reimport retained both chapters. Rust, Flutter, Windows and Android results are recorded above. |
-| Coordinator and shared contracts | Diagnostic trace transport, CLI, native and HTTP registrations, verification runner | Local and server trace process tests, data tests and 36 Flutter HTTP tests passed. Measure scheduling and integrate each frozen candidate before committing. |
+| Coordinator and shared contracts | Integration queue, receipts and shared transport | Integrate the queue and evidence changes. Verify the frozen source, separate workload timings and rerun full checks. |
 | Rust engine | Worker trace coverage, then private replay | Coordinate source and translation patches with the appropriate engine revisions. Replay uses only synthetic profiles. |
-| Flutter and localization | Source-backed update flow and localized runtime diagnostics | Reuse the read-only runtime snapshot and finish browser, Windows, WebView2 and API 34 checks on the integrated tree. |
+| Flutter and localization | Source-backed update flow, physical rendering probe and inherited strings | Check the isolated Android package, native and web localization, then interactive workflows. |
 | Tooling and verification | Loopback benchmark, then integration queue | Keep isolated drafts, resource limits and evidence linked to exact inputs. The optional dashboard follows mature tools. |
 
 Existing smart selection, test profiles, workspaces, synthetic services, web build reuse and benchmark baselines are available now. Earlier timings below describe individual runs and do not establish parallel speedup. Drafts remain unverified until combined. The next batches retain coverage of source updates, scenarios, playground, integrations, contracts and releases.

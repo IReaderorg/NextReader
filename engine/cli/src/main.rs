@@ -11,6 +11,7 @@ mod files;
 mod fixture;
 mod messages;
 mod output;
+mod resources;
 mod transfer;
 mod transport;
 
@@ -18,6 +19,10 @@ use args::{Action, Cli};
 use clap::{CommandFactory, FromArgMatches, error::ErrorKind};
 use context::Context;
 use error::{CliError, CliResult};
+use nextreader_engine::data::{
+    telemetry::{Layer, Metrics, Trace},
+    trace_scope,
+};
 use output::Output;
 use serde_json::{Value, json};
 use std::{
@@ -30,7 +35,8 @@ fn run(ctx: &Context, command: Action) -> CliResult<Value> {
     ctx.check()?;
     match command {
         Action::Doctor => diagnostics::doctor(ctx, false),
-        Action::Diagnostics => diagnostics::doctor(ctx, true),
+        Action::Diagnostics { command } => diagnostics::run(ctx, command),
+        Action::Trace(cmd) => diagnostics::trace(ctx, cmd),
         Action::Config(cmd) => config::run(ctx, cmd),
         Action::Catalog(cmd) => catalog::run(ctx, cmd),
         Action::Database(cmd) => diagnostics::database(ctx, cmd),
@@ -114,18 +120,39 @@ fn start() -> u8 {
     }
     let result = context::interrupts()
         .and_then(|_| Context::new(cli.globals, isolated, started))
-        .and_then(|ctx| {
+        .and_then(|mut ctx| {
             output.spanish = ctx.spanish;
-            let result = run(&ctx, cli.command).map_err(|mut error| {
-                // Cooperative workers only see a cancellation flag. Preserve
-                // the reason and any safe checkpoint information on return.
-                if error.code == "interrupted"
-                    && let Err(cause) = ctx.check()
-                {
-                    error.code = cause.code;
-                }
-                error
-            });
+            let trace = if isolated
+                || ctx.dry_run
+                || matches!(
+                    cli.command,
+                    Action::Diagnostics { .. }
+                        | Action::Trace(_)
+                        | Action::Doctor
+                        | Action::Database(_)
+                        | Action::Recovery(_)
+                ) {
+                None
+            } else {
+                Trace::start(ctx.root(), None, Layer::Cli, &command)
+            };
+            ctx.operation_id = trace.as_ref().map(|trace| trace.id().to_owned());
+            let result = trace_scope::during(trace.as_ref(), || run(&ctx, cli.command)).map_err(
+                |mut error| {
+                    // Cooperative workers only see a cancellation flag. Preserve
+                    // the reason and any safe checkpoint information on return.
+                    if error.code == "interrupted"
+                        && let Err(cause) = ctx.check()
+                    {
+                        error.code = cause.code;
+                    }
+                    error
+                },
+            );
+            if let Some(trace) = trace {
+                output.operation_id = ctx.operation_id.take();
+                trace.finish(result.as_ref().err().map(|e| e.code), Metrics::default());
+            }
             if ctx.verbose {
                 let _ = writeln!(
                     io::stderr().lock(),

@@ -24,11 +24,39 @@ typedef LibraryCounts = ({
   int queuedDownloads,
 });
 
+/// A separate snapshot of persisted work. A job marked running may have
+/// been interrupted in an earlier session. No job or source identities.
+typedef LibraryRuntime = ({
+  int databaseBytes,
+  int walBytes,
+  int queuedDownloads,
+  int pausedDownloads,
+  int failedDownloads,
+  int queuedChapters,
+  int pausedChapters,
+  int failedChapters,
+  int queuedTranslations,
+  int runningTranslations,
+  int completedTranslations,
+  int failedTranslations,
+  int cancelledTranslations,
+  bool translationsPaused,
+  int sourceCacheFiles,
+  int sourceCacheBytes,
+  bool sourceCacheTruncated,
+});
+
 final class LibraryDiagnostics {
-  const LibraryDiagnostics(this.status, {this.schemaVersion = 0, this.counts});
+  const LibraryDiagnostics(
+    this.status, {
+    this.schemaVersion = 0,
+    this.counts,
+    this.runtime,
+  });
   final LibraryHealth status;
   final int schemaVersion;
   final LibraryCounts? counts;
+  final LibraryRuntime? runtime;
 }
 
 abstract interface class LibraryDiagnosticsReader {

@@ -92,7 +92,13 @@ pub(crate) enum Action {
     /// Check the selected profile without creating, upgrading or repairing it.
     Doctor,
     /// Report technical facts and counts without credentials or book contents.
-    Diagnostics,
+    Diagnostics {
+        #[command(subcommand)]
+        command: Option<crate::diagnostics::Command>,
+    },
+    /// Inspect a recorded operation using its opaque identifier.
+    #[command(subcommand)]
+    Trace(crate::diagnostics::TraceCommand),
     /// Manage the non-sensitive terminal preferences for this profile.
     #[command(subcommand)]
     Config(ConfigCommand),

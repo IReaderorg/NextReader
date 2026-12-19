@@ -698,6 +698,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         // Do not open or migrate the collection before a read-only check.
+        "runtime_diagnostics" => encode(api::runtime_diagnostics(db())?),
         "library_diagnostics" => encode(api::library_diagnostics(
             db(),
             bool_of(params, "checkIntegrity")?,
@@ -1248,7 +1249,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
 /// opens the verification UI, the rendered page and cookies are cached in the
 /// engine, and the call is retried before answering the web UI.
 pub fn envelope(state: &ServerState, method: &str, params: &Value) -> Value {
-    match run_with_challenge(state, method, params) {
+    use nextreader_engine::data::{telemetry::Layer, trace_scope};
+    match trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
+        run_with_challenge(state, method, params)
+    }) {
         Ok(result) => json!({ "ok": true, "result": result }),
         Err(error) => json!({ "ok": false, "error": error }),
     }

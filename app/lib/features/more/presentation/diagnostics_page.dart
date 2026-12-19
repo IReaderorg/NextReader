@@ -269,6 +269,14 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                 ),
               ],
             ),
+            if (!busy &&
+                counts != null &&
+                (data.status == LibraryHealth.counted ||
+                    data.status == LibraryHealth.healthy)) ...[
+              const SizedBox(height: Space.lg),
+              SectionHeader(s.diagnosticsWork, icon: Icons.storage_rounded),
+              _workDetails(s, data.runtime),
+            ],
             const SizedBox(height: Space.lg),
             SectionHeader(s.diagnosticsBuild, icon: Icons.info_outline_rounded),
             SettingsGroup(
@@ -313,6 +321,64 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
 
 Widget _metric(IconData icon, String name, String value) =>
     ListTile(leading: Icon(icon), title: Text(name), subtitle: Text(value));
+
+Widget _workDetails(AppStrings s, LibraryRuntime? work) => SettingsGroup(
+  children: [
+    if (work == null)
+      _metric(
+        Icons.info_outline_rounded,
+        s.diagnosticsUnknown,
+        s.diagnosticsRuntimeUnavailable,
+      )
+    else ...[
+      _metric(
+        Icons.storage_rounded,
+        s.diagnosticsFiles,
+        s.diagnosticsFileSizes(work.databaseBytes, work.walBytes),
+      ),
+      _metric(
+        Icons.cached_rounded,
+        s.diagnosticsCache,
+        s.diagnosticsCacheSizes(
+          work.sourceCacheFiles,
+          work.sourceCacheBytes,
+          partial: work.sourceCacheTruncated,
+        ),
+      ),
+      _metric(
+        Icons.download_outlined,
+        s.diagnosticsDownloadJobs,
+        s.diagnosticsJobCounts(
+          work.queuedDownloads,
+          work.pausedDownloads,
+          work.failedDownloads,
+        ),
+      ),
+      _metric(
+        Icons.menu_book_outlined,
+        s.diagnosticsPendingChapters,
+        s.diagnosticsJobCounts(
+          work.queuedChapters,
+          work.pausedChapters,
+          work.failedChapters,
+        ),
+      ),
+      _metric(
+        Icons.translate_rounded,
+        work.translationsPaused
+            ? s.diagnosticsTranslationsPaused
+            : s.diagnosticsTranslationJobs,
+        s.diagnosticsTranslationCounts(
+          work.queuedTranslations,
+          work.runningTranslations,
+          work.completedTranslations,
+          work.failedTranslations,
+          work.cancelledTranslations,
+        ),
+      ),
+    ],
+  ],
+);
 
 /// Keep local paths and lock settings outside the copyable summary.
 final class _Report {

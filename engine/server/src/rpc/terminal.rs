@@ -2,7 +2,6 @@
 //! avoid opening unattended verification windows on a CLI call.
 use super::{ServerState, Value, dispatch, lock};
 use nextreader_engine::data::{library_access, ownership};
-use std::fs::OpenOptions;
 use std::io::ErrorKind;
 pub mod transfer;
 
@@ -15,7 +14,7 @@ fn database_present(state: &ServerState) -> Result<bool, String> {
             .config
             .data_dir
             .join(format!("library.sqlite3{suffix}"));
-        match ownership::open_single(&path, OpenOptions::new().read(true)) {
+        match ownership::database_metadata(&path) {
             Ok(_) if suffix.is_empty() => present = true,
             Ok(_) if !present => return Err("profile.damaged".into()),
             Ok(_) => (),
@@ -30,7 +29,14 @@ fn database_present(state: &ServerState) -> Result<bool, String> {
 }
 
 pub fn terminal(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
-    if method == "library_diagnostics" {
+    use nextreader_engine::data::{telemetry::Layer, trace_scope};
+    trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
+        dispatch_checked(state, method, params)
+    })
+}
+
+fn dispatch_checked(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
+    if matches!(method, "library_diagnostics" | "runtime_diagnostics") {
         return dispatch(state, method, params);
     }
     {
