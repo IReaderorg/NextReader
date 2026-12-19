@@ -1,4 +1,20 @@
 {
+  "backupNotice.readingRules": {
+    "en": {
+      "one": "The backup contains {0} reading rule. Existing terms are kept.",
+      "other": "The backup contains {0} reading rules. Existing terms are kept."
+    },
+    "es": {
+      "one": "La copia contiene {0} regla de lectura. Se conservan los términos existentes.",
+      "other": "La copia contiene {0} reglas de lectura. Se conservan los términos existentes."
+    },
+    "fa": {
+      "other": "نسخهٔ پشتیبان شامل {0} قانون مطالعه است. اصطلاحات موجود حفظ می‌شوند."
+    },
+    "ar": {
+      "other": "تحتوي النسخة الاحتياطية على قواعد قراءة عددها {0}. ستبقى المصطلحات الحالية."
+    }
+  },
   "backupNotice.unmatchedHistory": {
     "en": {
       "one": "{0} history entry has no matching chapter.",

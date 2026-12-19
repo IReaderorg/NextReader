@@ -27,6 +27,8 @@ SOURCES = [
     GENERATED / "domain" / "migration.dart",
     GENERATED / "domain" / "category_rules.dart",
     GENERATED / "domain" / "quotes.dart",
+    GENERATED / "domain" / "reading_preferences.dart",
+    GENERATED / "domain" / "reading_rules.dart",
     GENERATED / "domain" / "statistics.dart",
     GENERATED / "domain" / "translations.dart",
     GENERATED / "domain" / "reviews.dart",

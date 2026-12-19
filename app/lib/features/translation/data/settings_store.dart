@@ -1,148 +1,169 @@
-import 'dart:convert';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import 'package:shared_preferences/shared_preferences.dart';
-
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' as wire;
 import '../domain/reading_rules.dart';
 import '../domain/translation_settings.dart';
 
-/// One writer and one versioned value prevent overlapping form submissions
-/// from discarding edits. The schema has no field for keys or chapter text.
+/// Only the widget test bootstrap enables in-memory fixtures. Integration
+/// tests use the same native adapter as the installed application.
+@visibleForTesting
+TranslationRepository? testReadingSettings;
+
+TranslationRepository createReadingSettings(void Function() onChanged) =>
+    useTestStores && testReadingSettings != null
+    ? testReadingSettings!
+    : SettingsStore(onChanged: onChanged);
+
+/// The engine owns the revision, ordering, validation and text transforms.
+/// Only non-secret provider preferences are part of this contract.
 final class SettingsStore implements TranslationRepository {
-  SettingsStore({this.onChanged});
+  SettingsStore({String? database, this.onChanged})
+    : _location = EngineDatabase(database);
 
-  static const key = 'translation.settings.v1';
+  final EngineDatabase _location;
   final void Function()? onChanged;
-  Future<void>? _writes;
-  TranslationSettings? _cached;
+  int? _revision;
 
-  @override
-  Future<TranslationSettings> load() async {
-    final active = _writes;
-    if (active != null) await active;
-    return _read();
+  Future<T> _run<T>(Future<T> Function(String db) operation) async {
+    try {
+      return await operation(await _location.path);
+    } on RuleFailure {
+      rethrow;
+    } catch (error, stack) {
+      final message = error.toString();
+      final issue = message.startsWith('rules.')
+          ? RuleIssue.values.asNameMap()[message.substring(6)]
+          : null;
+      Error.throwWithStackTrace(
+        RuleFailure(
+          issue ??
+              (message == 'rules.server'
+                  ? RuleIssue.invalid
+                  : RuleIssue.storage),
+          error,
+        ),
+        stack,
+      );
+    }
   }
 
-  Future<TranslationSettings> _read() async {
-    if (_cached case final settings?) return settings;
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.get(key);
-    if (raw == null) {
-      return _cached = TranslationSettings(ReadingRules([]), null);
-    }
-    if (raw is! String || raw.length > _maximumSize) {
-      throw const FormatException();
-    }
-    try {
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      final entries = data['rules'] as List;
-      if (data['version'] != 1 || entries.length > ReadingRules.maxRules) {
-        throw const FormatException();
-      }
-      final rules = ReadingRules(
-        entries.map((item) {
-          final rule = item as Map<String, dynamic>;
-          return TextRule(
-            id: rule['id'] as String,
-            kind: RuleKind.values.byName(rule['kind'] as String),
-            source: rule['source'] as String,
-            target: rule['target'] as String,
-            enabled: rule['enabled'] as bool,
-            matchCase: rule['matchCase'] as bool,
-            isRegex: (rule['isRegex'] as bool?) ?? false,
-            bookId: rule['book'] as int?,
-            type: TermType.values.byName(rule['type'] as String),
-            note: rule['note'] as String,
-          );
-        }),
-      );
-      final address = data['endpoint'] as String?;
-      final providerRaw = data['provider'] as String?;
-      final provider = providerRaw == null
-          ? TranslationProviderKind.libreTranslate
-          : TranslationProviderKind.values.byName(providerRaw);
-      final server = address == null
+  @override
+  Future<TranslationSettings> load() => _run((db) async {
+    final data = await api.readingPreferences(db: db);
+    final server = data.server;
+    _observe(data.revision);
+    return TranslationSettings(
+      ReadingRules(data.rules.map(_rule), revision: data.revision),
+      server == null
           ? null
           : TranslationServer.parse(
-              address,
-              source: data['source'] as String,
-              target: data['target'] as String,
-              provider: provider,
-              model: (data['model'] as String?) ?? '',
-              prompt: (data['prompt'] as String?) ?? '',
-            );
-      return _cached = TranslationSettings(rules, server);
-    } catch (_) {
-      throw const FormatException('Unreadable translation settings.');
-    }
+              server.endpoint,
+              source: server.source,
+              target: server.target,
+              provider: TranslationProviderKind.values.byName(server.provider),
+              model: server.model,
+              prompt: server.prompt,
+            ),
+    );
+  });
+
+  void _observe(int revision) {
+    if (revision > (_revision ?? -1)) _revision = revision;
   }
 
-  static const _maximumSize = 1000000;
+  TextRule _rule(wire.TextRule row) => TextRule(
+    id: row.id,
+    kind: RuleKind.values.byName(row.kind.name),
+    source: row.source,
+    target: row.target,
+    enabled: row.enabled,
+    matchCase: row.matchCase,
+    isRegex: row.isRegex,
+    bookId: row.bookId,
+    type: TermType.values.byName(row.termType.name),
+    note: row.note,
+  );
+
+  Future<void> _edit(
+    Future<wire.ReadingPreferences> Function(String) write,
+  ) async {
+    final result = await _run(write);
+    _observe(result.revision);
+    onChanged?.call();
+  }
 
   @override
-  Future<void> editRules(ReadingRules Function(ReadingRules) change) => _write(
-    (previous) => TranslationSettings(change(previous.rules), previous.server),
+  Future<void> putRule(TextRule entry, {required int revision}) => _edit(
+    (db) => api.readingRulePut(
+      db: db,
+      revision: revision,
+      entry: wire.TextRule(
+        id: entry.id,
+        kind: wire.RuleKind.values.byName(entry.kind.name),
+        source: entry.source,
+        target: entry.target,
+        enabled: entry.enabled,
+        matchCase: entry.matchCase,
+        isRegex: entry.isRegex,
+        bookId: entry.bookId,
+        termType: wire.TermType.values.byName(entry.type.name),
+        note: entry.note,
+      ),
+    ),
   );
 
   @override
-  Future<void> setServer(TranslationServer? server) =>
-      _write((previous) => TranslationSettings(previous.rules, server));
+  Future<void> removeRule(String id, {required int revision}) =>
+      _edit((db) => api.readingRuleRemove(db: db, id: id, revision: revision));
 
   @override
-  Future<void> reset() => _write(null);
+  Future<void> moveRule(String id, int direction, {required int revision}) =>
+      _edit(
+        (db) => api.readingRuleMove(
+          db: db,
+          id: id,
+          direction: direction,
+          revision: revision,
+        ),
+      );
 
-  Future<void> _write(
-    TranslationSettings Function(TranslationSettings)? change,
-  ) {
-    final pending = (_writes ?? Future<void>.value()).then((_) async {
-      final prefs = await SharedPreferences.getInstance();
-      if (change == null) {
-        if (!await prefs.remove(key)) {
-          throw StateError('Unable to reset settings.');
-        }
-        _cached = null;
-      } else {
-        final next = change(await _read());
-        final encoded = jsonEncode({
-          'version': 1,
-          if (next.server case final server?) ...{
-            'endpoint': server.endpoint.toString(),
-            'source': server.source,
-            'target': server.target,
-            'provider': server.provider.name,
-            if (server.model.isNotEmpty) 'model': server.model,
-            if (server.prompt.isNotEmpty) 'prompt': server.prompt,
-          },
-          'rules': [
-            for (final item in next.rules.entries)
-              {
-                'id': item.id,
-                'kind': item.kind.name,
-                'source': item.source,
-                'target': item.target,
-                'enabled': item.enabled,
-                'matchCase': item.matchCase,
-                if (item.isRegex) 'isRegex': true,
-                'book': item.bookId,
-                'type': item.type.name,
-                'note': item.note,
-              },
-          ],
-        });
-        if (encoded.length > _maximumSize) {
-          throw const FormatException('These rules are too large to save.');
-        }
-        if (!await prefs.setString(key, encoded)) {
-          throw StateError('Unable to save settings.');
-        }
-        _cached = next;
-      }
-      onChanged?.call();
-    });
-    final completed = pending.catchError((Object _) {});
-    _writes = completed;
-    completed.then((_) {
-      if (identical(completed, _writes)) _writes = null;
-    });
-    return pending;
-  }
+  Future<int> _expected() async => _revision ?? (await load()).rules.revision;
+
+  @override
+  Future<void> setServer(TranslationServer? server) => _edit(
+    (db) async => api.readingServerSet(
+      db: db,
+      revision: await _expected(),
+      server: server == null
+          ? null
+          : wire.ReadingServer(
+              endpoint: server.endpoint.toString(),
+              source: server.source,
+              target: server.target,
+              provider: server.provider.name,
+              model: server.model,
+              prompt: server.prompt,
+            ),
+    ),
+  );
+
+  @override
+  Future<void> reset() => _edit(
+    (db) async => api.readingReset(
+      db: db,
+      revision: _revision ?? await api.readingRulesRevision(db: db),
+    ),
+  );
+
+  @override
+  Future<String> prepareText(
+    int bookId,
+    String text, {
+    required bool glossary,
+  }) => _run(
+    (db) =>
+        api.prepareText(db: db, bookId: bookId, text: text, glossary: glossary),
+  );
 }

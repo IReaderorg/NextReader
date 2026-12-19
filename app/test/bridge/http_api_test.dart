@@ -901,6 +901,117 @@ void main() {
       expect(categories.single.memberCount, 1);
     },
   );
+
+  test(
+    'reading RPCs keep raw chapters, glossary choices and revisions distinct',
+    () async {
+      const db = 'private.db';
+      const row = wire.TextRule(
+        id: 'a',
+        kind: wire.RuleKind.filter,
+        source: r'^AD',
+        target: '',
+        enabled: true,
+        matchCase: false,
+        isRegex: true,
+        bookId: 9,
+        termType: wire.TermType.custom,
+        note: '',
+      );
+      const server = wire.ReadingServer(
+        endpoint: 'https://service.test/translate',
+        source: 'auto',
+        target: 'fr',
+        provider: 'libreTranslate',
+        model: '',
+        prompt: '',
+      );
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('db'), isFalse);
+          switch (call.method) {
+            case 'read_prepared_chapter':
+              expect(call.params['id'], 9);
+              return {
+                'title': 'Pier',
+                'original': 'AD\nBoat',
+                'display': call.params['index'] == 0 ? 'Boat' : null,
+              };
+            case 'prepare_text':
+              expect(call.params, {
+                'bookId': 9,
+                'text': 'Boat',
+                'glossary': true,
+              });
+              return 'Bateau';
+            case 'reading_rules_revision':
+              return 7;
+            case 'reading_rule_put':
+              expect(call.params, {'entry': row.toJson(), 'revision': 7});
+            case 'reading_rule_move':
+              expect(call.params, {'id': 'a', 'direction': -1, 'revision': 7});
+            case 'reading_rule_remove':
+              expect(call.params, {'id': 'a', 'revision': 7});
+            case 'reading_reset':
+              expect(call.params, {'revision': 7});
+            case 'reading_server_set':
+              expect(call.params['revision'], 7);
+              expect(call.params.containsKey('server'), isTrue);
+            case 'reading_preferences':
+              expect(call.params, isEmpty);
+            default:
+              fail(call.method);
+          }
+          return {
+            'revision': 8,
+            'rules': [row.toJson()],
+            'server': call.params['server'],
+          };
+        }, log: calls),
+      );
+      final chapter = await api.readPreparedChapter(db: db, id: 9, index: 0);
+      expect(chapter.original, 'AD\nBoat');
+      expect(chapter.display, 'Boat');
+      expect(
+        (await api.readPreparedChapter(db: db, id: 9, index: 1)).display,
+        isNull,
+      );
+      expect(
+        await api.prepareText(db: db, bookId: 9, text: 'Boat', glossary: true),
+        'Bateau',
+      );
+      final rev = await api.readingRulesRevision(db: db);
+      expect(
+        (await api.readingPreferences(db: db)).rules.single.kind,
+        wire.RuleKind.filter,
+      );
+      expect(
+        (await api.readingRulePut(db: db, entry: row, revision: rev)).revision,
+        8,
+      );
+      await api.readingRuleMove(db: db, id: 'a', direction: -1, revision: rev);
+      await api.readingRuleRemove(db: db, id: 'a', revision: rev);
+      expect(
+        (await api.readingServerSet(
+          db: db,
+          server: server,
+          revision: rev,
+        )).server?.target,
+        'fr',
+      );
+      expect(
+        (await api.readingServerSet(
+          db: db,
+          server: null,
+          revision: rev,
+        )).server,
+        isNull,
+      );
+      await api.readingReset(db: db, revision: rev);
+      expect(calls.length, 11);
+    },
+  );
 }
 
 final class SocketFailure implements Exception {

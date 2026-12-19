@@ -46,7 +46,14 @@ void main() {
         ]),
         server,
       );
-      final prepare = PrepareTranslation((task) => Isolate.run(task));
+      final prepare = PrepareTranslation(
+        (task) => Isolate.run(task),
+        prepareText: (id, text, {required glossary}) async {
+          expect(id, 11);
+          expect(text, 'Name');
+          return glossary ? 'book' : 'title';
+        },
+      );
       final plan = await prepare(settings, 11, 'Name', useGlossary: true);
       final provider = SpyTranslator();
       expect(await plan.run(provider), 'BOOK');
@@ -54,6 +61,25 @@ void main() {
       expect(await disabled.run(provider), 'TITLE');
     },
   );
+
+  test('a preparation error prevents batching and provider access', () async {
+    final settings = TranslationSettings(ReadingRules(const []), server);
+    final prepare = PrepareTranslation(
+      (task) => fail('No batches should run'),
+      prepareText: (id, text, {required glossary}) async =>
+          throw const RuleFailure(RuleIssue.expansion),
+    );
+    await expectLater(
+      prepare(settings, 11, 'Name', useGlossary: true),
+      throwsA(
+        isA<TranslationFailure>().having(
+          (error) => error.issue,
+          'issue',
+          TranslationIssue.tooLarge,
+        ),
+      ),
+    );
+  });
 
   test(
     'splits bounded batches at readable boundaries and preserves paragraphs',

@@ -46,6 +46,7 @@ enum RestoreNoticeKind {
   importGoals,
   readingSessions,
   categoryRules,
+  readingRules,
 }
 
 class RestoreReport {

@@ -1,9 +1,10 @@
 //! Retire whole-collection preferences in the same transaction that writes
 //! their replacement rows. OS and server snapshots can arrive after the first
 //! library open, including after a user has already deleted the last row.
-use super::{category_rules, kv::KvEntry, quotes, reviews, sqlite::db_error};
+use super::{category_rules, kv::KvEntry, quotes, reading_rules, reviews, sqlite::db_error};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::value::RawValue;
+use std::borrow::Cow;
 
 type Import = fn(&Connection, &str) -> Result<bool, String>;
 
@@ -32,6 +33,7 @@ fn importer(name: &str) -> Option<Import> {
         reviews::FEATURE_KEY => Some(reviews::import_legacy),
         quotes::FEATURE_KEY => Some(quotes::import_legacy),
         category_rules::FEATURE_KEY => Some(category_rules::import_legacy),
+        reading_rules::FEATURE_KEY => Some(reading_rules::import_legacy),
         _ => None,
     }
 }
@@ -56,22 +58,30 @@ pub(super) fn mark_active(conn: &Connection, name: &str) -> Result<(), String> {
 pub(super) fn upgrade(conn: &Connection, name: &str) -> Result<(), String> {
     let import = importer(name).ok_or("Unknown collection preference.")?;
     for key in [format!("flutter.{name}"), name.to_owned()] {
+        // Damaged SQLite TEXT can contain non-UTF-8 bytes or even a BLOB.
+        // Keep such values in SQLite so they cannot block a library upgrade.
         let raw = conn
             .query_row(
-                "SELECT value_type,value_json FROM app_kv WHERE key=?1",
-                [&key],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                "SELECT CASE WHEN value_type='String' AND octet_length(value_json)<=?2
+                 THEN value_json END FROM app_kv WHERE key=?1",
+                params![key, super::kv::MAX_LEGACY_BYTES as i64],
+                |row| Ok(row.get_ref(0)?.as_str().ok().map(str::to_owned)),
             )
             .optional()
             .map_err(db_error)?;
-        if let Some((kind, json)) = raw {
-            let complete = decode(conn, import, &kind, &json)?;
+        if let Some(raw) = raw {
+            let (complete, safe) = match raw.as_deref() {
+                Some(json) if decode(conn, import, "String", json)? => (true, None),
+                Some(json) => (false, Some(recovery(name, json))),
+                None => (false, None),
+            };
             // Retain the original if any rows are unrecognized or orphaned.
             // Keep both copies for the rare store containing both spellings.
             conn.execute(
                 "INSERT INTO feature_imports(name,original_key,from_sqlite,recovery_type,recovery_json)
-                 VALUES(?1,?2,1,?3,?4)",
-                params![name,key,(!complete).then_some(&kind),(!complete).then_some(&json)],
+                 SELECT ?1,key,1,CASE WHEN NOT ?3 THEN value_type END,
+                    CASE WHEN NOT ?3 THEN coalesce(?4,value_json) END FROM app_kv WHERE key=?2",
+                params![name,key,complete,safe],
             ).map_err(db_error)?;
             conn.execute("DELETE FROM app_kv WHERE key=?1", [key])
                 .map_err(db_error)?;
@@ -90,6 +100,14 @@ fn decode(conn: &Connection, import: Import, kind: &str, json: &str) -> Result<b
     Ok(false)
 }
 
+fn recovery<'a>(name: &str, json: &'a str) -> Cow<'a, str> {
+    if name == reading_rules::FEATURE_KEY {
+        reading_rules::recovery_json(json)
+    } else {
+        Cow::Borrowed(json)
+    }
+}
+
 /// This is the first snapshot of a retired key only if there was no prior
 /// SQLite snapshot, restore or edit. The caller holds an IMMEDIATE transaction.
 pub(super) fn import_missing(conn: &Connection, name: &str, entry: &KvEntry) -> Result<(), String> {
@@ -106,7 +124,7 @@ pub(super) fn import_missing(conn: &Connection, name: &str, entry: &KvEntry) -> 
     {
         conn.execute(
             "UPDATE feature_imports SET recovery_type=?2,recovery_json=?3 WHERE name=?1",
-            params![name, entry.value_type, entry.value_json],
+            params![name, entry.value_type, recovery(name, &entry.value_json)],
         )
         .map_err(db_error)?;
     }

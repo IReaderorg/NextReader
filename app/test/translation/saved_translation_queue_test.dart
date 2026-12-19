@@ -9,6 +9,8 @@ import 'package:nextreader/features/translation/domain/translation_settings.dart
 import 'package:nextreader/features/translation/presentation/saved_translations_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import 'test_settings_store.dart';
+
 final class _RecordingRepository extends MemorySavedTranslationRepository {
   String? lastOriginal;
 
@@ -54,29 +56,6 @@ final class _InterruptedRepository extends MemorySavedTranslationRepository {
   Future<void> delete(int bookId, {int? chapterIndex}) async {
     if (failDelete) throw StateError('Delete interrupted');
     await super.delete(bookId, chapterIndex: chapterIndex);
-  }
-}
-
-final class _FakeSettingsRepo implements TranslationRepository {
-  _FakeSettingsRepo(this._settings);
-  TranslationSettings _settings;
-
-  @override
-  Future<TranslationSettings> load() async => _settings;
-
-  @override
-  Future<void> editRules(ReadingRules Function(ReadingRules) change) async {
-    _settings = TranslationSettings(change(_settings.rules), _settings.server);
-  }
-
-  @override
-  Future<void> setServer(TranslationServer? server) async {
-    _settings = TranslationSettings(_settings.rules, server);
-  }
-
-  @override
-  Future<void> reset() async {
-    _settings = TranslationSettings(ReadingRules(const []), null);
   }
 }
 
@@ -130,10 +109,13 @@ void main() {
           original: '原文',
         );
         final queue = TranslationQueue(
-          settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+          settingsRepository: TestSettingsStore(_configuredSettings()),
           savedRepository: saved,
           provider: _FakeProvider((items) async => items),
-          prepare: PrepareTranslation((task) => Future.sync(task)),
+          prepare: PrepareTranslation(
+            (task) => Future.sync(task),
+            prepareText: TestSettingsStore().prepareText,
+          ),
         )..pause();
         addTearDown(queue.dispose);
         queue.enqueue(bookId: 2, chapterIndex: 1, title: '', text: '空');
@@ -189,13 +171,16 @@ void main() {
     (tester) async {
       final saved = MemorySavedTranslationRepository();
       final queue = TranslationQueue(
-        settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+        settingsRepository: TestSettingsStore(_configuredSettings()),
         savedRepository: saved,
         provider: _FakeProvider(
           (_) async =>
               throw const TranslationFailure(TranslationIssue.credentials),
         ),
-        prepare: PrepareTranslation((task) => Future.sync(task)),
+        prepare: PrepareTranslation(
+          (task) => Future.sync(task),
+          prepareText: TestSettingsStore().prepareText,
+        ),
       );
       addTearDown(queue.dispose);
       await tester.pumpWidget(
@@ -228,10 +213,13 @@ void main() {
   ) async {
     final saved = _LargeRepository();
     final queue = TranslationQueue(
-      settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+      settingsRepository: TestSettingsStore(_configuredSettings()),
       savedRepository: saved,
       provider: _FakeProvider((texts) async => texts),
-      prepare: PrepareTranslation((task) => Future.sync(task)),
+      prepare: PrepareTranslation(
+        (task) => Future.sync(task),
+        prepareText: TestSettingsStore().prepareText,
+      ),
     );
     addTearDown(queue.dispose);
     await tester.pumpWidget(
@@ -258,17 +246,12 @@ void main() {
 
   test('TranslationQueue deduplicates, persists, fails, and retries', () async {
     final saved = _RecordingRepository();
-    final settings = _FakeSettingsRepo(_configuredSettings());
-    await settings.editRules(
-      (_) => ReadingRules(const [
-        TextRule(
-          id: 'greeting',
-          source: 'Konnichiwa',
-          target: 'Hello',
-          kind: RuleKind.replacement,
-        ),
-      ]),
-    );
+    final settings = TestSettingsStore(_configuredSettings());
+    settings.prepare = (id, text, {required glossary}) async {
+      expect(id, 4);
+      expect(text, 'Konnichiwa');
+      return 'Hello';
+    };
     var failFirst = true;
     final provider = _FakeProvider((texts) async {
       if (failFirst) {
@@ -281,7 +264,10 @@ void main() {
       settingsRepository: settings,
       savedRepository: saved,
       provider: provider,
-      prepare: PrepareTranslation((task) => Future.sync(task)),
+      prepare: PrepareTranslation(
+        (task) => Future.sync(task),
+        prepareText: settings.prepareText,
+      ),
       now: () => DateTime.fromMillisecondsSinceEpoch(1700000000),
     );
     addTearDown(queue.dispose);
@@ -336,10 +322,13 @@ void main() {
         original: 'raw',
       );
       final queue = TranslationQueue(
-        settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+        settingsRepository: TestSettingsStore(_configuredSettings()),
         savedRepository: saved,
         provider: _FakeProvider((texts) async => texts),
-        prepare: PrepareTranslation((task) => Future.sync(task)),
+        prepare: PrepareTranslation(
+          (task) => Future.sync(task),
+          prepareText: TestSettingsStore().prepareText,
+        ),
       );
       addTearDown(queue.dispose);
 
@@ -382,10 +371,13 @@ void main() {
     (tester) async {
       final saved = MemorySavedTranslationRepository();
       final queue = TranslationQueue(
-        settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+        settingsRepository: TestSettingsStore(_configuredSettings()),
         savedRepository: saved,
         provider: _FakeProvider((texts) async => ['🌊 Sea']),
-        prepare: PrepareTranslation((task) => Future.sync(task)),
+        prepare: PrepareTranslation(
+          (task) => Future.sync(task),
+          prepareText: TestSettingsStore().prepareText,
+        ),
       );
       addTearDown(queue.dispose);
       await tester.pumpWidget(

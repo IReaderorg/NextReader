@@ -44,7 +44,7 @@ Use [Security & Privacy](docs/privacy.md) to set a PIN, a password, optional dev
 2. Open **More → Downloads** to pause, resume, retry or cancel pending work. On restart, queued jobs wait for you to resume them. Currently the worker runs while the app is active. Removing an offline copy preserves the bookmark and reading progress.
 3. Use **Update** on a book or **Refresh** in Library or Updates to check linked books. The app matches chapters by URL and appends new chapters. Previously saved chapters never move when a source changes its ordering.
 4. Use **More → App Language** to choose one of the [language packs](docs/localization.md). Untranslated text falls back to English.
-5. Use **More → Text & translation** or the reader menu for [replacements, glossary and opt-in translation](docs/translation.md). Translating a chapter sends its text to your configured service only after confirmation.
+5. Use **More → Text & translation** or the reader menu for [filters, replacements, glossary and opt-in translation](docs/translation.md). Translating a chapter sends its text to your configured service only after confirmation. [Library backups](docs/backup.md#reading-rules) include your rules and notes. Server settings stay on this device.
 
 ## Work on the migration
 

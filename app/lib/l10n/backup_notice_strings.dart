@@ -96,6 +96,13 @@ extension BackupNoticeStrings on AppStrings {
         'other': '{0} reading sessions will be merged into your statistics. Duplicates count once.',
       });
 
+  String backupReadingRules(int count) =>
+      _plural('backupNotice.readingRules', count, const {
+        'one': 'The backup contains {0} reading rule. Existing terms are kept.',
+        'other':
+            'The backup contains {0} reading rules. Existing terms are kept.',
+      });
+
   String backupCategoryRules(int count) => _plural(
     'backupNotice.categoryRules',
     count,

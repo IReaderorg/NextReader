@@ -155,6 +155,78 @@ Future<void> releaseIdleLibrary({required String db}) async {
   await httpApiClient.call('release_idle_library');
 }
 
+Future<PreparedChapter> readPreparedChapter({
+  required String db,
+  required int id,
+  required int index,
+}) async => _one(
+  await httpApiClient.call('read_prepared_chapter', {'id': id, 'index': index}),
+  PreparedChapter.fromJson,
+);
+
+Future<String> prepareText({
+  required String db,
+  required int bookId,
+  required String text,
+  required bool glossary,
+}) async => await httpApiClient.call('prepare_text', {
+  'bookId': bookId,
+  'text': text,
+  'glossary': glossary,
+}) as String;
+
+Future<ReadingPreferences> _readingSettings(
+  String method, [
+  Map<String, dynamic> params = const {},
+]) async =>
+    _one(await httpApiClient.call(method, params), ReadingPreferences.fromJson);
+
+Future<ReadingPreferences> readingPreferences({required String db}) =>
+    _readingSettings('reading_preferences');
+
+Future<int> readingRulesRevision({required String db}) async =>
+    await httpApiClient.call('reading_rules_revision') as int;
+
+Future<ReadingPreferences> readingRulePut({
+  required String db,
+  required TextRule entry,
+  required int revision,
+}) => _readingSettings('reading_rule_put', {
+  'entry': entry.toJson(),
+  'revision': revision,
+});
+
+Future<ReadingPreferences> readingRuleRemove({
+  required String db,
+  required String id,
+  required int revision,
+}) => _readingSettings('reading_rule_remove', {'id': id, 'revision': revision});
+
+Future<ReadingPreferences> readingRuleMove({
+  required String db,
+  required String id,
+  required int direction,
+  required int revision,
+}) => _readingSettings('reading_rule_move', {
+  'id': id,
+  'direction': direction,
+  'revision': revision,
+});
+
+Future<ReadingPreferences> readingServerSet({
+  required String db,
+  required ReadingServer? server,
+  required int revision,
+}) => _readingSettings('reading_server_set', {
+  'server': server?.toJson(),
+  'revision': revision,
+});
+
+Future<ReadingPreferences> readingReset({
+  required String db,
+  required int revision,
+}) => _readingSettings('reading_reset', {'revision': revision});
+
 Future<Chapter> readChapter({
   required String db,
   required int id,

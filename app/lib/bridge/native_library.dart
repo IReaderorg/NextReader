@@ -28,6 +28,7 @@ class NativeLibrary
     with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
     implements
         LinkedLibrary,
+        PreparedChapterReader,
         BackupArchive,
         RestorableBackupArchive,
         CoverRenderer {
@@ -131,6 +132,24 @@ class NativeLibrary
         wasRead: ch.wasRead,
       ),
   ];
+
+  @override
+  Future<({Chapter original, Chapter prepared})> readPrepared(
+    int id,
+    int index,
+  ) async {
+    final result = await api.readPreparedChapter(
+      db: await _db,
+      id: id,
+      index: index,
+    );
+    final raw = (title: result.title, text: result.original);
+    final display = result.display;
+    return (
+      original: raw,
+      prepared: display == null ? raw : (title: result.title, text: display),
+    );
+  }
 
   @override
   Future<Chapter> read(int id, int chapter) async {

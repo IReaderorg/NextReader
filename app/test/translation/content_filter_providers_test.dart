@@ -4,99 +4,89 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
 import 'package:nextreader/features/translation/data/translation_providers.dart';
 import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/features/translation/domain/translation_job.dart';
 import 'package:nextreader/features/translation/domain/translation_settings.dart';
 import 'package:nextreader/features/translation/presentation/translation_sheet.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-final class _FakeRepo implements TranslationRepository {
-  _FakeRepo(this.settings);
-  TranslationSettings settings;
-
-  @override
-  Future<TranslationSettings> load() async => settings;
-
-  @override
-  Future<void> editRules(ReadingRules Function(ReadingRules) change) async {
-    settings = TranslationSettings(change(settings.rules), settings.server);
-  }
-
-  @override
-  Future<void> setServer(TranslationServer? server) async {
-    settings = TranslationSettings(settings.rules, server);
-  }
-
-  @override
-  Future<void> reset() async {
-    settings = TranslationSettings(ReadingRules(const []), null);
-  }
-}
+import 'test_settings_store.dart';
 
 void main() {
-  test('content filters strip literal and regex lines before replacements', () {
-    final rules = ReadingRules([
-      const TextRule(
-        id: 'f1',
-        source: 'Read latest chapters at',
-        target: '',
-        kind: RuleKind.filter,
-      ),
-      const TextRule(
-        id: 'f2',
-        source: r'^\[TN:.*\]$',
-        target: '',
-        kind: RuleKind.filter,
-        isRegex: true,
-      ),
-      const TextRule(
-        id: 'r1',
-        source: 'hero',
-        target: 'Elena',
-        kind: RuleKind.replacement,
-      ),
-    ]);
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-    const raw =
-        'The hero walked in.\n\n'
-        'Read latest chapters at spam.example\n\n'
-        '[TN: editor note here]\n\n'
-        'The hero smiled.';
+  test(
+    'content filters strip literal and regex lines before replacements',
+    () async {
+      final store = await openRuleStore(
+        rules: const [
+          TextRule(
+            id: '',
+            source: 'Read latest chapters at',
+            target: '',
+            kind: RuleKind.filter,
+          ),
+          TextRule(
+            id: '',
+            source: r'^\[TN:.*\]$',
+            target: '',
+            kind: RuleKind.filter,
+            isRegex: true,
+          ),
+          TextRule(
+            id: '',
+            source: 'hero',
+            target: 'Elena',
+            kind: RuleKind.replacement,
+          ),
+        ],
+      );
 
-    expect(rules.hasRulesFor(1), isTrue);
-    expect(
-      rules.apply(raw, bookId: 1),
-      'The Elena walked in.\n\nThe Elena smiled.',
-    );
+      const raw =
+          'The hero walked in.\n\n'
+          'Read latest chapters at spam.example\n\n'
+          '[TN: editor note here]\n\n'
+          'The hero smiled.';
 
-    // Invalid regex or non-empty target on filter is rejected cleanly.
-    expect(
-      () => ReadingRules([
-        const TextRule(
-          id: 'bad-re',
-          source: '[unclosed',
-          target: '',
-          kind: RuleKind.filter,
-          isRegex: true,
+      final saved = (await store.load()).rules;
+      expect(saved.entries, hasLength(3));
+      expect(
+        await store.prepareText(1, raw, glossary: false),
+        'The Elena walked in.\n\nThe Elena smiled.',
+      );
+
+      await expectLater(
+        store.putRule(
+          const TextRule(
+            id: '',
+            source: '[unclosed',
+            target: '',
+            kind: RuleKind.filter,
+            isRegex: true,
+          ),
+          revision: saved.revision,
         ),
-      ]),
-      throwsFormatException,
-    );
-    expect(
-      () => ReadingRules([
-        const TextRule(
-          id: 'bad-target',
-          source: 'watermark',
-          target: 'nope',
-          kind: RuleKind.filter,
+        throwsA(
+          isA<RuleFailure>().having((e) => e.issue, 'issue', RuleIssue.pattern),
         ),
-      ]),
-      throwsFormatException,
-    );
-  });
-
+      );
+      await expectLater(
+        store.putRule(
+          const TextRule(
+            id: '',
+            source: 'watermark',
+            target: 'nope',
+            kind: RuleKind.filter,
+          ),
+          revision: saved.revision,
+        ),
+        throwsA(
+          isA<RuleFailure>().having((e) => e.issue, 'issue', RuleIssue.invalid),
+        ),
+      );
+      expect((await store.load()).rules.revision, saved.revision);
+    },
+  );
   test(
     'OpenAI-compatible and DeepL providers format requests and parse responses',
     () async {
@@ -183,8 +173,7 @@ void main() {
   );
 
   test('SettingsStore round-trips provider, model, prompt, and regex content filters', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = SettingsStore();
+    final store = await openRuleStore();
     await store.setServer(
       TranslationServer.parse(
         'https://api.deepseek.com',
@@ -195,19 +184,18 @@ void main() {
         target: 'en',
       ),
     );
-    await store.editRules(
-      (rules) => rules.put(
-        const TextRule(
-          id: 'f-re',
-          source: r'^Visit .+\.com$',
-          target: '',
-          kind: RuleKind.filter,
-          isRegex: true,
-        ),
+    await store.putRule(
+      const TextRule(
+        id: '',
+        source: r'^Visit .+\.com$',
+        target: '',
+        kind: RuleKind.filter,
+        isRegex: true,
       ),
+      revision: (await store.load()).rules.revision,
     );
 
-    final reloaded = await SettingsStore().load();
+    final reloaded = await store.load();
     expect(reloaded.server?.provider, TranslationProviderKind.openAiCompatible);
     expect(reloaded.server?.model, 'deepseek-chat');
     expect(reloaded.server?.prompt, 'Preserve names.');
@@ -218,7 +206,7 @@ void main() {
   testWidgets(
     'BatchTranslationSheet requests explicit consent before queueing',
     (tester) async {
-      final repo = _FakeRepo(
+      final repo = TestSettingsStore(
         TranslationSettings(
           ReadingRules(const []),
           TranslationServer.parse(

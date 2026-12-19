@@ -8,7 +8,6 @@ import '../../l10n/app_strings.dart';
 import 'data/saved_translations_store.dart';
 import 'data/settings_store.dart';
 import 'data/translation_providers.dart';
-import 'domain/reading_rules.dart';
 import 'domain/saved_translation.dart';
 import 'domain/translation_job.dart';
 import 'domain/translation_queue.dart';
@@ -17,12 +16,13 @@ import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
 
 final _revision = ValueNotifier<int>(0);
-final _settings = SettingsStore(onChanged: () => _revision.value++);
+final _settings = createReadingSettings(() => _revision.value++);
 final SavedTranslationRepository savedTranslations =
     createSavedTranslationRepository();
 
 PrepareTranslation _prepareRunner() => PrepareTranslation(
   kIsWeb ? (task) => Future.sync(task) : (task) => Isolate.run(task),
+  prepareText: _settings.prepareText,
 );
 
 final TranslationQueue translationQueue = TranslationQueue(
@@ -50,24 +50,16 @@ Future<void> showTranslationSettings(
   ),
 );
 
-/// A failed preference read or excessive substitution must never hide a book.
+/// Rule failures must never hide an offline book or interrupt playback.
 Future<String> applyReadingRules({
   required int bookId,
   required String text,
 }) async {
   try {
-    return await _prepare((await _settings.load()).rules, bookId, text);
+    return await _settings.prepareText(bookId, text, glossary: false);
   } catch (_) {
     return text;
   }
-}
-
-Future<String> _prepare(ReadingRules rules, int bookId, String text) async {
-  if (!rules.hasRulesFor(bookId)) return text;
-  String transform() => rules.apply(text, bookId: bookId);
-  return !kIsWeb && text.length * rules.entries.length > 4096
-      ? Isolate.run(transform)
-      : transform();
 }
 
 Future<void> showSavedTranslations(BuildContext context, {int? bookId}) =>

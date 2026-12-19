@@ -1,0 +1,641 @@
+{
+  "readingRule.title": {
+    "en": "Text & translation",
+    "es": "Texto y traducción",
+    "fa": "متن و ترجمه",
+    "ar": "النص والترجمة"
+  },
+  "readingRule.resetTitle": {
+    "en": "Reset translation settings?",
+    "es": "¿Restablecer los ajustes de traducción?",
+    "fa": "تنظیمات ترجمه بازنشانی شود؟",
+    "ar": "هل تريد إعادة ضبط إعدادات الترجمة؟"
+  },
+  "readingRule.resetHint": {
+    "en": "This deletes local replacements, filters, glossary terms and translation server settings.",
+    "es": "Se borrarán los reemplazos, los filtros, el glosario y los ajustes del servidor de traducción de este dispositivo.",
+    "fa": "جایگزینی‌ها، فیلترها، واژه‌نامه و تنظیمات سرور ترجمه از این دستگاه پاک می‌شوند.",
+    "ar": "سيؤدي ذلك إلى حذف الاستبدالات والفلاتر ومصطلحات المسرد وإعدادات خادم الترجمة من هذا الجهاز."
+  },
+  "readingRule.resetFailed": {
+    "en": "Could not reset translation settings.",
+    "es": "No se pudieron restablecer los ajustes de traducción.",
+    "fa": "بازنشانی تنظیمات ترجمه انجام نشد.",
+    "ar": "تعذرت إعادة ضبط إعدادات الترجمة."
+  },
+  "readingRule.loadFailed": {
+    "en": "Could not load settings",
+    "es": "No se pudieron cargar los ajustes",
+    "fa": "تنظیمات بارگیری نشد",
+    "ar": "تعذر تحميل الإعدادات"
+  },
+  "readingRule.loadHint": {
+    "en": "Your books are unchanged. Try again or reset the settings on this device.",
+    "es": "Los libros no han cambiado. Vuelve a intentarlo o restablece los ajustes de este dispositivo.",
+    "fa": "کتاب‌ها تغییری نکرده‌اند. دوباره تلاش کنید یا تنظیمات این دستگاه را بازنشانی کنید.",
+    "ar": "لم تتغير كتبك. أعد المحاولة أو أعد ضبط الإعدادات على هذا الجهاز."
+  },
+  "readingRule.resetSettings": {
+    "en": "Reset settings",
+    "es": "Restablecer ajustes",
+    "fa": "بازنشانی تنظیمات",
+    "ar": "إعادة ضبط الإعدادات"
+  },
+  "readingRule.replacements": {
+    "en": "Text replacements",
+    "es": "Reemplazos de texto",
+    "fa": "جایگزینی متن",
+    "ar": "استبدال النص"
+  },
+  "readingRule.replacementsHint": {
+    "en": "Change or remove words while reading",
+    "es": "Cambia o elimina palabras durante la lectura",
+    "fa": "تغییر یا حذف واژه‌ها هنگام مطالعه",
+    "ar": "غيّر الكلمات أو احذفها أثناء القراءة"
+  },
+  "readingRule.filters": {
+    "en": "Content filters",
+    "es": "Filtros de contenido",
+    "fa": "فیلترهای محتوا",
+    "ar": "عوامل تصفية المحتوى"
+  },
+  "readingRule.filtersHint": {
+    "en": "Hide watermarks, ads and translator notes",
+    "es": "Oculta marcas de agua, anuncios y notas del traductor",
+    "fa": "پنهان کردن واترمارک، تبلیغات و یادداشت‌های مترجم",
+    "ar": "أخف العلامات المائية والإعلانات وملاحظات المترجم"
+  },
+  "readingRule.glossaryHint": {
+    "en": "Choose how to translate names, places and terms",
+    "es": "Elige cómo traducir nombres, lugares y términos",
+    "fa": "انتخاب ترجمهٔ نام‌ها، مکان‌ها و اصطلاحات",
+    "ar": "اختر ترجمة الأسماء والأماكن والمصطلحات"
+  },
+  "readingRule.globalHint": {
+    "en": "These rules apply to all books. Open a book to add exceptions.",
+    "es": "Estas reglas se aplican a todos los libros. Abre un libro para añadir excepciones.",
+    "fa": "این قوانین برای همهٔ کتاب‌ها هستند. برای افزودن استثنا کتابی را باز کنید.",
+    "ar": "تنطبق هذه القواعد على جميع الكتب. افتح كتابًا لإضافة استثناءات."
+  },
+  "readingRule.bookHint": {
+    "en": "Rules for this book take priority when a term appears in both lists.",
+    "es": "Si un término aparece en ambas listas, se aplica la regla de este libro.",
+    "fa": "اگر عبارتی در هر دو فهرست باشد، قانون این کتاب اولویت دارد.",
+    "ar": "إذا ورد مصطلح في القائمتين، تكون الأولوية لقاعدة هذا الكتاب."
+  },
+  "readingRule.server": {
+    "en": "Translation server",
+    "es": "Servidor de traducción",
+    "fa": "سرور ترجمه",
+    "ar": "خادم الترجمة"
+  },
+  "readingRule.notConfigured": {
+    "en": "Not configured",
+    "es": "Sin configurar",
+    "fa": "تنظیم نشده",
+    "ar": "غير مُعدّ"
+  },
+  "readingRule.sync": {
+    "en": "Sync glossaries",
+    "es": "Sincronizar glosarios",
+    "fa": "همگام‌سازی واژه‌نامه‌ها",
+    "ar": "مزامنة المسارد"
+  },
+  "readingRule.syncHint": {
+    "en": "Upload all glossary terms, notes and book titles to your community account",
+    "es": "Sube todos los términos, notas del glosario y títulos de libros a tu cuenta de la comunidad",
+    "fa": "بارگذاری همهٔ واژه‌ها، یادداشت‌های واژه‌نامه و عنوان کتاب‌ها در حساب کاربری انجمن",
+    "ar": "ارفع كل مصطلحات المسارد وملاحظاتها وعناوين الكتب إلى حسابك في المجتمع"
+  },
+  "readingRule.syncFailed": {
+    "en": "Could not finish syncing. Check your account and connection.",
+    "es": "No se pudo completar la sincronización. Comprueba tu cuenta y la conexión.",
+    "fa": "همگام‌سازی کامل نشد. حساب و اتصال خود را بررسی کنید.",
+    "ar": "تعذر إكمال المزامنة. تحقق من حسابك واتصالك."
+  },
+  "readingRule.syncResult": {
+    "en": "Terms uploaded · {0}. Terms in your account · {1}.",
+    "es": "Términos subidos · {0}. Términos en tu cuenta · {1}.",
+    "fa": "واژه‌های بارگذاری‌شده · {0}. واژه‌های حساب شما · {1}.",
+    "ar": "المصطلحات المرفوعة · {0}. المصطلحات في حسابك · {1}."
+  },
+  "readingRule.book": {
+    "en": "Book {0}",
+    "es": "Libro {0}",
+    "fa": "کتاب {0}",
+    "ar": "الكتاب {0}"
+  },
+  "readingRule.savedQueue": {
+    "en": "Saved translations & queue",
+    "es": "Traducciones guardadas y cola",
+    "fa": "ترجمه‌های ذخیره‌شده و صف",
+    "ar": "الترجمات المحفوظة وقائمة الانتظار"
+  },
+  "readingRule.savedQueueHint": {
+    "en": "View saved chapters and background queue",
+    "es": "Consulta los capítulos guardados y la cola en segundo plano",
+    "fa": "مشاهدهٔ فصل‌های ذخیره‌شده و صف پس‌زمینه",
+    "ar": "اعرض الفصول المحفوظة وقائمة الانتظار في الخلفية"
+  },
+  "readingRule.translateHint": {
+    "en": "Choose Translate in the reader to send a chapter to your server. Your original books stay unchanged.",
+    "es": "Elige Traducir en el lector para enviar un capítulo a tu servidor. Los libros originales no se modifican.",
+    "fa": "برای فرستادن فصل به سرور خود، در صفحهٔ مطالعه «ترجمه» را بزنید. کتاب‌های اصلی تغییری نمی‌کنند.",
+    "ar": "اختر «ترجمة» في القارئ لإرسال فصل إلى خادمك. تظل كتبك الأصلية كما هي."
+  },
+  "readingRule.languagePair": {
+    "en": "{0} → {1}",
+    "es": "{0} → {1}",
+    "fa": "{0} ← {1}",
+    "ar": "{0} ← {1}"
+  },
+  "readingRule.addTerm": {
+    "en": "Add term",
+    "es": "Añadir término",
+    "fa": "افزودن واژه",
+    "ar": "إضافة مصطلح"
+  },
+  "readingRule.editTerm": {
+    "en": "Edit term",
+    "es": "Editar término",
+    "fa": "ویرایش واژه",
+    "ar": "تعديل المصطلح"
+  },
+  "readingRule.addReplacement": {
+    "en": "Add replacement",
+    "es": "Añadir reemplazo",
+    "fa": "افزودن جایگزینی",
+    "ar": "إضافة استبدال"
+  },
+  "readingRule.editReplacement": {
+    "en": "Edit replacement",
+    "es": "Editar reemplazo",
+    "fa": "ویرایش جایگزینی",
+    "ar": "تعديل الاستبدال"
+  },
+  "readingRule.addFilter": {
+    "en": "Add content filter",
+    "es": "Añadir filtro de contenido",
+    "fa": "افزودن فیلتر محتوا",
+    "ar": "إضافة عامل تصفية للمحتوى"
+  },
+  "readingRule.editFilter": {
+    "en": "Edit content filter",
+    "es": "Editar filtro de contenido",
+    "fa": "ویرایش فیلتر محتوا",
+    "ar": "تعديل عامل تصفية المحتوى"
+  },
+  "readingRule.removeLines": {
+    "en": "Remove matching lines",
+    "es": "Eliminar las líneas que coincidan",
+    "fa": "حذف سطرهای مطابق",
+    "ar": "حذف السطور المطابقة"
+  },
+  "readingRule.removeMatches": {
+    "en": "Remove matches",
+    "es": "Eliminar coincidencias",
+    "fa": "حذف موارد مطابق",
+    "ar": "حذف المطابقات"
+  },
+  "readingRule.regex": {
+    "en": "Regular expression",
+    "es": "Expresión regular",
+    "fa": "عبارت منظم",
+    "ar": "تعبير نمطي"
+  },
+  "readingRule.matchCase": {
+    "en": "Match case",
+    "es": "Distinguir mayúsculas y minúsculas",
+    "fa": "حساس به حروف بزرگ و کوچک",
+    "ar": "مطابقة حالة الأحرف"
+  },
+  "readingRule.enable": {
+    "en": "Enable {0}",
+    "es": "Activar {0}",
+    "fa": "فعال‌سازی {0}",
+    "ar": "تفعيل {0}"
+  },
+  "readingRule.reorder": {
+    "en": "Reorder rule",
+    "es": "Reordenar regla",
+    "fa": "تغییر ترتیب قانون",
+    "ar": "إعادة ترتيب القاعدة"
+  },
+  "readingRule.moveUp": {
+    "en": "Move up",
+    "es": "Subir",
+    "fa": "انتقال به بالا",
+    "ar": "نقل لأعلى"
+  },
+  "readingRule.moveDown": {
+    "en": "Move down",
+    "es": "Bajar",
+    "fa": "انتقال به پایین",
+    "ar": "نقل لأسفل"
+  },
+  "readingRule.thisBook": {
+    "en": "This book",
+    "es": "Este libro",
+    "fa": "این کتاب",
+    "ar": "هذا الكتاب"
+  },
+  "readingRule.bookOnly": {
+    "en": "This book only",
+    "es": "Solo este libro",
+    "fa": "فقط این کتاب",
+    "ar": "هذا الكتاب فقط"
+  },
+  "readingRule.glossaryInfo": {
+    "en": "Longer terms match first. Notes are included when you sync your glossary.",
+    "es": "Los términos más largos tienen prioridad. Las notas se incluyen al sincronizar el glosario.",
+    "fa": "عبارت‌های بلندتر اولویت دارند. همگام‌سازی واژه‌نامه شامل یادداشت‌ها هم می‌شود.",
+    "ar": "تُطابق المصطلحات الأطول أولًا. تتضمن مزامنة المسرد الملاحظات أيضًا."
+  },
+  "readingRule.replacementsInfo": {
+    "en": "Replacements run from top to bottom. Leave the replacement blank to remove matches.",
+    "es": "Los reemplazos se aplican de arriba abajo. Deja el reemplazo vacío para eliminar las coincidencias.",
+    "fa": "جایگزینی‌ها از بالا به پایین اعمال می‌شوند. برای حذف موارد مطابق، جایگزین را خالی بگذارید.",
+    "ar": "تُطبَّق الاستبدالات من الأعلى إلى الأسفل. اترك حقل البديل فارغًا لحذف المطابقات."
+  },
+  "readingRule.filtersInfo": {
+    "en": "Filters remove matching lines before reading and translation.",
+    "es": "Los filtros eliminan las líneas coincidentes antes de leer y traducir.",
+    "fa": "فیلترها سطرهای مطابق را پیش از مطالعه و ترجمه حذف می‌کنند.",
+    "ar": "تحذف عوامل التصفية السطور المطابقة قبل القراءة والترجمة."
+  },
+  "readingRule.emptyGlossary": {
+    "en": "No terms yet",
+    "es": "Aún no hay términos",
+    "fa": "هنوز واژه‌ای ندارید",
+    "ar": "لا توجد مصطلحات بعد"
+  },
+  "readingRule.emptyReplacements": {
+    "en": "No replacements yet",
+    "es": "Aún no hay reemplazos",
+    "fa": "هنوز جایگزینی ندارید",
+    "ar": "لا توجد استبدالات بعد"
+  },
+  "readingRule.emptyFilters": {
+    "en": "No content filters yet",
+    "es": "Aún no hay filtros de contenido",
+    "fa": "هنوز فیلتر محتوایی ندارید",
+    "ar": "لا توجد عوامل تصفية بعد"
+  },
+  "readingRule.term": {
+    "en": "Original term",
+    "es": "Término original",
+    "fa": "واژهٔ اصلی",
+    "ar": "المصطلح الأصلي"
+  },
+  "readingRule.find": {
+    "en": "Find",
+    "es": "Buscar",
+    "fa": "جست‌وجو",
+    "ar": "بحث"
+  },
+  "readingRule.pattern": {
+    "en": "Pattern to remove",
+    "es": "Patrón que se eliminará",
+    "fa": "الگوی حذف",
+    "ar": "النمط المراد حذفه"
+  },
+  "readingRule.literal": {
+    "en": "Literal text only",
+    "es": "Solo texto literal",
+    "fa": "فقط متن ساده",
+    "ar": "نص حرفي فقط"
+  },
+  "readingRule.filterHint": {
+    "en": "Remove any line that matches the text or pattern.",
+    "es": "Elimina las líneas que coincidan con el texto o el patrón.",
+    "fa": "هر سطری که با متن یا الگو مطابقت دارد حذف می‌شود.",
+    "ar": "احذف أي سطر يطابق النص أو النمط."
+  },
+  "readingRule.replace": {
+    "en": "Replace with",
+    "es": "Reemplazar por",
+    "fa": "جایگزینی با",
+    "ar": "استبدال بـ"
+  },
+  "readingRule.replaceHint": {
+    "en": "Leave empty to remove matches",
+    "es": "Déjalo vacío para eliminar las coincidencias",
+    "fa": "برای حذف موارد مطابق، خالی بگذارید",
+    "ar": "اتركه فارغًا لحذف المطابقات"
+  },
+  "readingRule.category": {
+    "en": "Category",
+    "es": "Categoría",
+    "fa": "دسته",
+    "ar": "الفئة"
+  },
+  "readingRule.regexHint": {
+    "en": "Match lines using a pattern instead of literal text.",
+    "es": "Busca líneas mediante un patrón en lugar de texto literal.",
+    "fa": "سطرهای منطبق با الگو را پیدا کنید.",
+    "ar": "طابِق السطور باستخدام نمط بدلًا من نص حرفي."
+  },
+  "readingRule.notes": {
+    "en": "Notes (optional)",
+    "es": "Notas (opcional)",
+    "fa": "یادداشت (اختیاری)",
+    "ar": "ملاحظات (اختيارية)"
+  },
+  "readingRule.character": {
+    "en": "Character",
+    "es": "Personaje",
+    "fa": "شخصیت",
+    "ar": "شخصية"
+  },
+  "readingRule.place": {
+    "en": "Place",
+    "es": "Lugar",
+    "fa": "مکان",
+    "ar": "مكان"
+  },
+  "readingRule.item": {
+    "en": "Item",
+    "es": "Objeto",
+    "fa": "شیء",
+    "ar": "عنصر"
+  },
+  "readingRule.custom": {
+    "en": "Custom",
+    "es": "Personalizado",
+    "fa": "سفارشی",
+    "ar": "مخصّص"
+  },
+  "readingRule.presetLatest": {
+    "en": "Read latest chapters at",
+    "es": "Lee los últimos capítulos en",
+    "fa": "جدیدترین فصل‌ها را بخوانید در",
+    "ar": "اقرأ أحدث الفصول على"
+  },
+  "readingRule.presetTranslator": {
+    "en": "Translator:",
+    "es": "Traductor:",
+    "fa": "مترجم:",
+    "ar": "المترجم:"
+  },
+  "readingRule.presetEditor": {
+    "en": "Editor:",
+    "es": "Editor:",
+    "fa": "ویراستار:",
+    "ar": "المحرر:"
+  },
+  "readingRule.presetSupport": {
+    "en": "Support us on Patreon",
+    "es": "Apóyanos en Patreon",
+    "fa": "در پترئون از ما حمایت کنید",
+    "ar": "ادعمنا على باتريون"
+  },
+  "readingRule.removeTitle": {
+    "en": "Remove this entry?",
+    "es": "¿Eliminar esta entrada?",
+    "fa": "این مورد حذف شود؟",
+    "ar": "هل تريد إزالة هذا العنصر؟"
+  },
+  "readingRule.removeHint": {
+    "en": "This will remove it from this device.",
+    "es": "Se eliminará de este dispositivo.",
+    "fa": "این مورد از دستگاه حذف می‌شود.",
+    "ar": "سيُحذف هذا العنصر من الجهاز."
+  },
+  "readingRule.engine": {
+    "en": "Translation engine",
+    "es": "Motor de traducción",
+    "fa": "موتور ترجمه",
+    "ar": "محرك الترجمة"
+  },
+  "readingRule.libreTranslate": {
+    "en": "LibreTranslate",
+    "es": "LibreTranslate",
+    "fa": "LibreTranslate",
+    "ar": "LibreTranslate"
+  },
+  "readingRule.openAi": {
+    "en": "OpenAI-compatible",
+    "es": "Compatible con OpenAI",
+    "fa": "سازگار با OpenAI",
+    "ar": "متوافق مع OpenAI"
+  },
+  "readingRule.deepL": {
+    "en": "DeepL",
+    "es": "DeepL",
+    "fa": "DeepL",
+    "ar": "DeepL"
+  },
+  "readingRule.libreHint": {
+    "en": "Choose a trusted LibreTranslate server. Saving sends no chapter text.",
+    "es": "Elige un servidor LibreTranslate de confianza. Al guardar no se envía el texto de los capítulos.",
+    "fa": "یک سرور قابل اعتماد LibreTranslate انتخاب کنید. هنگام ذخیره متن فصل فرستاده نمی‌شود.",
+    "ar": "اختر خادم LibreTranslate موثوقًا. لن يُرسل نص الفصل عند الحفظ."
+  },
+  "readingRule.openAiHint": {
+    "en": "Use a server that supports the OpenAI chat completions API.",
+    "es": "Usa un servidor compatible con la API de chat de OpenAI.",
+    "fa": "از سروری استفاده کنید که از رابط گفت‌وگوی OpenAI پشتیبانی کند.",
+    "ar": "استخدم خادمًا يدعم واجهة إكمال المحادثات من OpenAI."
+  },
+  "readingRule.deepLHint": {
+    "en": "Use the DeepL Free or Pro API, or a trusted compatible proxy.",
+    "es": "Usa la API Free o Pro de DeepL o un proxy compatible de confianza.",
+    "fa": "از رابط رایگان یا حرفه‌ای DeepL یا یک پراکسی سازگار و مطمئن استفاده کنید.",
+    "ar": "استخدم واجهة DeepL المجانية أو الاحترافية أو وسيطًا موثوقًا متوافقًا معها."
+  },
+  "readingRule.url": {
+    "en": "Server URL",
+    "es": "URL del servidor",
+    "fa": "نشانی سرور",
+    "ar": "عنوان الخادم"
+  },
+  "readingRule.urlHint": {
+    "en": "Use HTTPS or the loopback address of this device.",
+    "es": "Usa HTTPS o la dirección de bucle local de este dispositivo.",
+    "fa": "از HTTPS یا نشانی محلی همین دستگاه استفاده کنید.",
+    "ar": "استخدم HTTPS أو عنوان الاسترجاع المحلي لهذا الجهاز."
+  },
+  "readingRule.model": {
+    "en": "Model",
+    "es": "Modelo",
+    "fa": "مدل",
+    "ar": "النموذج"
+  },
+  "readingRule.modelHint": {
+    "en": "Required for OpenAI-compatible servers.",
+    "es": "Obligatorio para servidores compatibles con OpenAI.",
+    "fa": "برای سرورهای سازگار با OpenAI الزامی است.",
+    "ar": "مطلوب للخوادم المتوافقة مع OpenAI."
+  },
+  "readingRule.prompt": {
+    "en": "Custom instructions (optional)",
+    "es": "Instrucciones personalizadas (opcional)",
+    "fa": "دستورهای سفارشی (اختیاری)",
+    "ar": "تعليمات مخصّصة (اختيارية)"
+  },
+  "readingRule.promptHint": {
+    "en": "Keep character names and the tone of the novel consistent.",
+    "es": "Mantén los nombres de los personajes y el tono de la novela.",
+    "fa": "نام شخصیت‌ها و لحن رمان را یکدست نگه دار.",
+    "ar": "حافظ على اتساق أسماء الشخصيات ونبرة الرواية."
+  },
+  "readingRule.from": {
+    "en": "From",
+    "es": "De",
+    "fa": "از",
+    "ar": "من"
+  },
+  "readingRule.fromHint": {
+    "en": "Language code or auto",
+    "es": "Código de idioma o auto",
+    "fa": "کد زبان یا auto",
+    "ar": "رمز اللغة أو auto"
+  },
+  "readingRule.to": {
+    "en": "To",
+    "es": "A",
+    "fa": "به",
+    "ar": "إلى"
+  },
+  "readingRule.toHint": {
+    "en": "Language code, such as en or es",
+    "es": "Código de idioma, como en o es",
+    "fa": "کد زبان مانند en یا es",
+    "ar": "رمز اللغة، مثل en أو es"
+  },
+  "readingRule.apiKeyHint": {
+    "en": "Enter an API key only when translating. NextReader never saves it.",
+    "es": "Introduce la clave de API solo al traducir. NextReader no la guarda.",
+    "fa": "کلید API را فقط هنگام ترجمه وارد کنید. NextReader آن را ذخیره نمی‌کند.",
+    "ar": "أدخل مفتاح API عند الترجمة فقط. لا يحفظه NextReader."
+  },
+  "readingRule.serverInvalid": {
+    "en": "Check the server URL, language codes and model. The source and target languages must be different.",
+    "es": "Comprueba la URL, los códigos de idioma y el modelo. Los idiomas de origen y destino deben ser distintos.",
+    "fa": "نشانی سرور، کدهای زبان و مدل را بررسی کنید. زبان مبدأ و مقصد باید متفاوت باشند.",
+    "ar": "تحقق من عنوان الخادم ورموز اللغات والنموذج. يجب أن تختلف لغة المصدر عن لغة الهدف."
+  },
+  "readingRule.libreUrl": {
+    "en": "https://translate.example",
+    "es": "https://translate.example",
+    "fa": "https://translate.example",
+    "ar": "https://translate.example"
+  },
+  "readingRule.openAiUrl": {
+    "en": "https://api.openai.com/v1/chat/completions",
+    "es": "https://api.openai.com/v1/chat/completions",
+    "fa": "https://api.openai.com/v1/chat/completions",
+    "ar": "https://api.openai.com/v1/chat/completions"
+  },
+  "readingRule.deepLUrl": {
+    "en": "https://api-free.deepl.com/v2/translate",
+    "es": "https://api-free.deepl.com/v2/translate",
+    "fa": "https://api-free.deepl.com/v2/translate",
+    "ar": "https://api-free.deepl.com/v2/translate"
+  },
+  "readingRule.modelExample": {
+    "en": "gpt-4o-mini",
+    "es": "gpt-4o-mini",
+    "fa": "gpt-4o-mini",
+    "ar": "gpt-4o-mini"
+  },
+  "readingRule.invalid": {
+    "en": "Check the text and its length. Glossary terms need a translation.",
+    "es": "Comprueba el texto y su longitud. Los términos del glosario requieren una traducción.",
+    "fa": "متن و طول آن را بررسی کنید. واژه‌های واژه‌نامه به ترجمه نیاز دارند.",
+    "ar": "تحقق من النص وطوله. تحتاج مصطلحات المسرد إلى ترجمة."
+  },
+  "readingRule.limit": {
+    "en": "Rule limit reached. Remove a rule before adding another.",
+    "es": "Has alcanzado el límite de reglas. Elimina una antes de añadir otra.",
+    "fa": "به سقف قوانین رسیده‌اید. پیش از افزودن قانون، یکی را حذف کنید.",
+    "ar": "بلغت الحد الأقصى للقواعد. أزل قاعدة قبل إضافة أخرى."
+  },
+  "readingRule.duplicate": {
+    "en": "A rule for this text already exists in this list.",
+    "es": "Ya hay una regla para este texto en la lista.",
+    "fa": "این فهرست از قبل قانونی برای این متن دارد.",
+    "ar": "توجد قاعدة مسبقًا لهذا النص في هذه القائمة."
+  },
+  "readingRule.patternError": {
+    "en": "Check the regular expression. Lookarounds and backreferences are unsupported.",
+    "es": "Revisa la expresión regular. No se admiten aserciones de búsqueda ni referencias inversas.",
+    "fa": "عبارت منظم را بررسی کنید. بررسی قبل یا بعد از تطبیق و ارجاع به گروه قبلی پشتیبانی نمی‌شود.",
+    "ar": "تحقق من التعبير النمطي. لا تُدعم شروط الاستباق والاسترجاع أو المراجع الخلفية."
+  },
+  "readingRule.tooLong": {
+    "en": "The text is too long. Try a shorter passage.",
+    "es": "El texto es demasiado largo. Prueba con un fragmento más corto.",
+    "fa": "متن طولانی است. بخش کوتاه‌تری را امتحان کنید.",
+    "ar": "النص طويل جدًا. جرّب مقطعًا أقصر."
+  },
+  "readingRule.expansion": {
+    "en": "The result is too long. Shorten the replacements or disable some rules.",
+    "es": "El resultado es demasiado largo. Acorta los reemplazos o desactiva algunas reglas.",
+    "fa": "نتیجه بیش از حد طولانی است. جایگزین‌ها را کوتاه یا چند قانون را غیرفعال کنید.",
+    "ar": "الناتج طويل جدًا. اختصر البدائل أو عطّل بعض القواعد."
+  },
+  "readingRule.complexity": {
+    "en": "The filters are too complex. Simplify a pattern or disable some filters.",
+    "es": "Los filtros son demasiado complejos. Simplifica un patrón o desactiva algunos filtros.",
+    "fa": "فیلترها بیش از حد پیچیده‌اند. الگویی را ساده کنید یا چند فیلتر را غیرفعال کنید.",
+    "ar": "عوامل التصفية معقدة جدًا. بسّط أحد الأنماط أو عطّل بعض عوامل التصفية."
+  },
+  "readingRule.stale": {
+    "en": "Rules changed elsewhere. Review the latest list and try again.",
+    "es": "Las reglas cambiaron en otro dispositivo o ventana. Revisa la lista actual e inténtalo de nuevo.",
+    "fa": "قوانین در جای دیگری تغییر کرده‌اند. فهرست جدید را بررسی و دوباره تلاش کنید.",
+    "ar": "تغيّرت القواعد في مكان آخر. راجع أحدث قائمة وأعد المحاولة."
+  },
+  "readingRule.draftConflict": {
+    "en": "Rules changed elsewhere. Copy any edits you want to keep before closing this draft.",
+    "es": "Las reglas cambiaron en otra ventana o dispositivo. Copia los cambios que quieras conservar antes de cerrar este borrador.",
+    "fa": "قوانین در جای دیگری تغییر کرده‌اند. پیش از بستن پیش‌نویس، تغییراتی را که می‌خواهید نگه دارید کپی کنید.",
+    "ar": "تغيّرت القواعد في مكان آخر. انسخ التعديلات التي تريد الاحتفاظ بها قبل إغلاق هذه المسودة."
+  },
+  "readingRule.reviewRules": {
+    "en": "Review rules",
+    "es": "Revisar reglas",
+    "fa": "بررسی قوانین",
+    "ar": "مراجعة القواعد"
+  },
+  "readingRule.serverConflict": {
+    "en": "Settings changed elsewhere. Copy any edits you want to keep, then close this draft to reload.",
+    "es": "Los ajustes cambiaron en otra ventana o dispositivo. Copia los cambios que quieras conservar y cierra este borrador para volver a cargar los ajustes.",
+    "fa": "تنظیمات در جای دیگری تغییر کرده‌اند. تغییراتی را که می‌خواهید نگه دارید کپی کنید و برای بارگیری دوباره پیش‌نویس را ببندید.",
+    "ar": "تغيّرت الإعدادات في مكان آخر. انسخ التعديلات التي تريد الاحتفاظ بها ثم أغلق المسودة لإعادة تحميل الإعدادات."
+  },
+  "readingRule.storage": {
+    "en": "Could not save changes. Try again.",
+    "es": "No se pudieron guardar los cambios. Inténtalo de nuevo.",
+    "fa": "ذخیرهٔ تغییرات انجام نشد. دوباره تلاش کنید.",
+    "ar": "تعذر حفظ التغييرات. أعد المحاولة."
+  },
+  "readingRule.reloadFailed": {
+    "en": "Could not reload the rules.",
+    "es": "No se pudieron volver a cargar las reglas.",
+    "fa": "بارگیری دوبارهٔ قوانین انجام نشد.",
+    "ar": "تعذرت إعادة تحميل القواعد."
+  },
+  "readingRule.queued": {
+    "en": {
+      "one": "{0} chapter queued",
+      "other": "{0} chapters queued"
+    },
+    "es": {
+      "one": "{0} capítulo en cola",
+      "other": "{0} capítulos en cola"
+    },
+    "fa": {
+      "one": "{0} فصل در صف",
+      "other": "{0} فصل در صف"
+    },
+    "ar": {
+      "one": "فصل واحد في قائمة الانتظار ({0})",
+      "two": "فصلان في قائمة الانتظار ({0})",
+      "few": "{0} فصول في قائمة الانتظار",
+      "many": "{0} فصلًا في قائمة الانتظار",
+      "other": "{0} فصل في قائمة الانتظار"
+    }
+  }
+}

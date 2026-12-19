@@ -17,10 +17,10 @@ From the repository root:
 
 This builds `app/build/web`, starts the server on a loopback port and opens a
 native **NextReader** window hosting the web UI in WebView2. The window title,
-size, taskbar entry and WebView2 profile are owned by the app, so it behaves
-like a normal desktop application; the only network traffic is the local
-engine RPC. Pass `-Release` to run the optimized build, which also hides the
-console window (`windows_subsystem = "windows"`).
+size, taskbar entry and WebView2 profile are owned by the app. The UI reaches
+the engine over loopback. Features such as translation and glossary sync can
+also contact the services you select. Pass `-Release` to run the optimized
+build, which also hides the console window (`windows_subsystem = "windows"`).
 
 Flags and environment variables for the binary:
 
@@ -85,7 +85,7 @@ Server-backed platform methods (`vault_read`, `vault_replace`,
 `font_collect`, `prefs_get_all`, `prefs_set`, `prefs_remove`, `prefs_clear`,
 `translation_save`, `translation_get`, `translation_list`, `translation_delete`)
 persist app preferences in the library's `app_kv` table (onboarding,
-theme, language, shelf view, repositories, download queue, translation rules),
+theme, language, shelf view, repositories, download queue),
 saved chapter translations (the library's `saved_translations` table),
 Security & Privacy (Argon2id app lock and adult lock in DPAPI-encrypted `vault.json` on Windows), Tracking
 credentials, Backup & Restore, EPUB export, backup folder writes, and custom
@@ -169,6 +169,37 @@ again. Ordinary preferences and library backups exclude these credentials.
 The Flutter web build reaches this API through `app/lib/bridge/http/http_api.dart`.
 Its model classes are generated from the FRB bindings with
 `python tool/gen_http_models.py`; rerun it after changing Rust wire types.
+
+### Reading rules and translation settings
+
+SQLite schema 17 imports `translation.settings.v1` into `reading_rules`,
+`reading_preferences` and `reading_server`. The web UI and native app use the
+same Rust validation and matching code. A server preference belongs to this
+library on this machine. [Version 10 backups](backup.md#reading-rules) carry
+ordered rules and notes and omit the provider configuration.
+
+| RPC method | Parameters | Result or action |
+| --- | --- | --- |
+| `read_prepared_chapter` | `id`, zero-based `index` | Reads the original chapter and its rules from one snapshot. Returns `title`, `original` and nullable `display`. Use the original if display is null. |
+| `prepare_text` | `bookId`, `text`, `glossary` | Applies filters and replacements, then optional glossary substitutions. Returns text or a rule error. |
+| `reading_preferences` | None | Returns ordered `rules`, optional `server` and the shared `revision`. |
+| `reading_rules_revision` | None | Reads only the current revision, even when damaged rule or server rows cannot be decoded. |
+| `reading_rule_put` | `entry`, `revision` | Creates a rule when `entry.id` is an empty string. A nonempty ID edits an existing rule. |
+| `reading_rule_remove` | `id`, `revision` | Deletes one rule. |
+| `reading_rule_move` | `id`, `direction`, `revision` | Moves one position within the same scope and kind. Use `-1` for up or `1` for down. |
+| `reading_server_set` | `server`, `revision` | Saves provider metadata or clears it with null. Keep API keys out of this request. |
+| `reading_reset` | `revision` | Clears all reading rules and provider settings after explicit confirmation in the UI. |
+
+Every successful write returns the updated settings snapshot. Send the
+revision that the user edited. On `rules.stale`, reload the list and let the
+user review the changes before trying again. For a confirmed reset after a
+failed load, `reading_rules_revision` supplies the revision if none is
+available. Reset still checks the revision inside the write transaction.
+
+The engine releases the chapter snapshot before running user patterns.
+An unchanged chapter or a preparation failure yields a null `display` for
+offline reading. Translation uses `prepare_text` and stops on a preparation
+error. See [pattern compatibility and limits](translation.md#compatibility-and-recovery).
 
 ## Limitations
 

@@ -20,6 +20,8 @@ import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/quotes.dart';
+import 'domain/reading_preferences.dart';
+import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf_query.dart';
 import 'domain/statistics.dart';
@@ -88,6 +90,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingGoals dco_decode_box_autoadd_reading_goals(dynamic raw);
 
   @protected
+  ReadingServer dco_decode_box_autoadd_reading_server(dynamic raw);
+
+  @protected
   ReadingSession dco_decode_box_autoadd_reading_session(dynamic raw);
 
   @protected
@@ -95,6 +100,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfQuery dco_decode_box_autoadd_shelf_query(dynamic raw);
+
+  @protected
+  TextRule dco_decode_box_autoadd_text_rule(dynamic raw);
 
   @protected
   TranslationRecord dco_decode_box_autoadd_translation_record(dynamic raw);
@@ -234,6 +242,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfTab> dco_decode_list_shelf_tab(dynamic raw);
 
   @protected
+  List<TextRule> dco_decode_list_text_rule(dynamic raw);
+
+  @protected
   List<TranslationSummary> dco_decode_list_translation_summary(dynamic raw);
 
   @protected
@@ -302,6 +313,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
 
   @protected
+  ReadingServer? dco_decode_opt_box_autoadd_reading_server(dynamic raw);
+
+  @protected
   ReviewRecord? dco_decode_opt_box_autoadd_review_record(dynamic raw);
 
   @protected
@@ -315,6 +329,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PreparedChapter dco_decode_prepared_chapter(dynamic raw);
 
   @protected
   QuoteExports dco_decode_quote_exports(dynamic raw);
@@ -333,6 +350,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingGoals dco_decode_reading_goals(dynamic raw);
+
+  @protected
+  ReadingPreferences dco_decode_reading_preferences(dynamic raw);
+
+  @protected
+  ReadingServer dco_decode_reading_server(dynamic raw);
 
   @protected
   ReadingSession dco_decode_reading_session(dynamic raw);
@@ -354,6 +377,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleApplication dco_decode_rule_application(dynamic raw);
+
+  @protected
+  RuleKind dco_decode_rule_kind(dynamic raw);
 
   @protected
   SearchHit dco_decode_search_hit(dynamic raw);
@@ -381,6 +407,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartCounts dco_decode_smart_counts(dynamic raw);
+
+  @protected
+  TermType dco_decode_term_type(dynamic raw);
+
+  @protected
+  TextRule dco_decode_text_rule(dynamic raw);
 
   @protected
   TranslationRecord dco_decode_translation_record(dynamic raw);
@@ -500,6 +532,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadingServer sse_decode_box_autoadd_reading_server(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadingSession sse_decode_box_autoadd_reading_session(
     SseDeserializer deserializer,
   );
@@ -511,6 +548,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfQuery sse_decode_box_autoadd_shelf_query(SseDeserializer deserializer);
+
+  @protected
+  TextRule sse_decode_box_autoadd_text_rule(SseDeserializer deserializer);
 
   @protected
   TranslationRecord sse_decode_box_autoadd_translation_record(
@@ -678,6 +718,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfTab> sse_decode_list_shelf_tab(SseDeserializer deserializer);
 
   @protected
+  List<TextRule> sse_decode_list_text_rule(SseDeserializer deserializer);
+
+  @protected
   List<TranslationSummary> sse_decode_list_translation_summary(
     SseDeserializer deserializer,
   );
@@ -766,6 +809,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadingServer? sse_decode_opt_box_autoadd_reading_server(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReviewRecord? sse_decode_opt_box_autoadd_review_record(
     SseDeserializer deserializer,
   );
@@ -785,6 +833,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  PreparedChapter sse_decode_prepared_chapter(SseDeserializer deserializer);
+
+  @protected
   QuoteExports sse_decode_quote_exports(SseDeserializer deserializer);
 
   @protected
@@ -801,6 +852,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingGoals sse_decode_reading_goals(SseDeserializer deserializer);
+
+  @protected
+  ReadingPreferences sse_decode_reading_preferences(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadingServer sse_decode_reading_server(SseDeserializer deserializer);
 
   @protected
   ReadingSession sse_decode_reading_session(SseDeserializer deserializer);
@@ -824,6 +883,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleApplication sse_decode_rule_application(SseDeserializer deserializer);
+
+  @protected
+  RuleKind sse_decode_rule_kind(SseDeserializer deserializer);
 
   @protected
   SearchHit sse_decode_search_hit(SseDeserializer deserializer);
@@ -851,6 +913,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartCounts sse_decode_smart_counts(SseDeserializer deserializer);
+
+  @protected
+  TermType sse_decode_term_type(SseDeserializer deserializer);
+
+  @protected
+  TextRule sse_decode_text_rule(SseDeserializer deserializer);
 
   @protected
   TranslationRecord sse_decode_translation_record(SseDeserializer deserializer);
@@ -999,6 +1067,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_reading_server(
+    ReadingServer self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reading_session(
     ReadingSession self,
     SseSerializer serializer,
@@ -1013,6 +1087,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_shelf_query(
     ShelfQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_text_rule(
+    TextRule self,
     SseSerializer serializer,
   );
 
@@ -1227,6 +1307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_shelf_tab(List<ShelfTab> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_text_rule(List<TextRule> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_translation_summary(
     List<TranslationSummary> self,
     SseSerializer serializer,
@@ -1344,6 +1427,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_reading_server(
+    ReadingServer? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_review_record(
     ReviewRecord? self,
     SseSerializer serializer,
@@ -1368,6 +1457,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_prepared_chapter(
+    PreparedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_quote_exports(QuoteExports self, SseSerializer serializer);
 
   @protected
@@ -1387,6 +1482,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_reading_goals(ReadingGoals self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_preferences(
+    ReadingPreferences self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reading_server(ReadingServer self, SseSerializer serializer);
 
   @protected
   void sse_encode_reading_session(
@@ -1422,6 +1526,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_rule_kind(RuleKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
 
   @protected
@@ -1450,6 +1557,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_smart_counts(SmartCounts self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_term_type(TermType self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_rule(TextRule self, SseSerializer serializer);
 
   @protected
   void sse_encode_translation_record(

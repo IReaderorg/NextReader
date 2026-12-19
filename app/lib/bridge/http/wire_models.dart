@@ -24,6 +24,10 @@ enum CategoryRuleKind {
 
 enum QuoteStyle { paper, midnight, sepia, ocean, forest }
 
+enum RuleKind { replacement, glossary, filter }
+
+enum TermType { character, place, item, custom }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -53,6 +57,7 @@ enum RestoreNoticeKind {
   importGoals,
   readingSessions,
   categoryRules,
+  readingRules,
 }
 
 class BookSummary {
@@ -881,6 +886,149 @@ class QuoteRecord {
     'style': style.name,
     'createdAtMs': createdAtMs,
     'updatedAtMs': updatedAtMs,
+  };
+}
+
+class ReadingPreferences {
+  final List<TextRule> rules;
+  final ReadingServer? server;
+  final int revision;
+
+  const ReadingPreferences({
+    required this.rules,
+    this.server,
+    required this.revision,
+  });
+
+  factory ReadingPreferences.fromJson(Map<String, dynamic> json) =>
+      ReadingPreferences(
+        rules: [
+          for (final e in json['rules'] as List)
+            TextRule.fromJson(e as Map<String, dynamic>),
+        ],
+        server: json['server'] == null
+            ? null
+            : ReadingServer.fromJson(json['server'] as Map<String, dynamic>),
+        revision: (json['revision'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'rules': [for (final e in rules) e.toJson()],
+    'server': server?.toJson(),
+    'revision': revision,
+  };
+}
+
+class ReadingServer {
+  final String endpoint;
+  final String source;
+  final String target;
+  final String provider;
+  final String model;
+  final String prompt;
+
+  const ReadingServer({
+    required this.endpoint,
+    required this.source,
+    required this.target,
+    required this.provider,
+    required this.model,
+    required this.prompt,
+  });
+
+  factory ReadingServer.fromJson(Map<String, dynamic> json) => ReadingServer(
+    endpoint: json['endpoint'] as String,
+    source: json['source'] as String,
+    target: json['target'] as String,
+    provider: json['provider'] as String,
+    model: json['model'] as String,
+    prompt: json['prompt'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'endpoint': endpoint,
+    'source': source,
+    'target': target,
+    'provider': provider,
+    'model': model,
+    'prompt': prompt,
+  };
+}
+
+class PreparedChapter {
+  final String title;
+  final String original;
+  final String? display;
+
+  const PreparedChapter({
+    required this.title,
+    required this.original,
+    this.display,
+  });
+
+  factory PreparedChapter.fromJson(Map<String, dynamic> json) =>
+      PreparedChapter(
+        title: json['title'] as String,
+        original: json['original'] as String,
+        display: json['display'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'original': original,
+    'display': display,
+  };
+}
+
+class TextRule {
+  final String id;
+  final RuleKind kind;
+  final String source;
+  final String target;
+  final bool enabled;
+  final bool matchCase;
+  final bool isRegex;
+  final int? bookId;
+  final TermType termType;
+  final String note;
+
+  const TextRule({
+    required this.id,
+    required this.kind,
+    required this.source,
+    required this.target,
+    required this.enabled,
+    required this.matchCase,
+    required this.isRegex,
+    this.bookId,
+    required this.termType,
+    required this.note,
+  });
+
+  factory TextRule.fromJson(Map<String, dynamic> json) => TextRule(
+    id: json['id'] as String,
+    kind: RuleKind.values.byName(json['kind'] as String),
+    source: json['source'] as String,
+    target: json['target'] as String,
+    enabled: json['enabled'] as bool,
+    matchCase: json['matchCase'] as bool,
+    isRegex: json['isRegex'] as bool,
+    bookId: (json['bookId'] as num?)?.toInt(),
+    termType: TermType.values.byName(json['termType'] as String),
+    note: json['note'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'source': source,
+    'target': target,
+    'enabled': enabled,
+    'matchCase': matchCase,
+    'isRegex': isRegex,
+    'bookId': bookId,
+    'termType': termType.name,
+    'note': note,
   };
 }
 

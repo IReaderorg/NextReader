@@ -5,6 +5,16 @@ import 'notebook.dart';
 import 'shelf/shelf_queries.dart';
 
 typedef Chapter = ({String title, String text});
+
+/// Engine readers can return the optional transformed version in the same
+/// call as the original used for annotations and saved translation matching.
+abstract interface class PreparedChapterReader {
+  Future<({Chapter original, Chapter prepared})> readPrepared(
+    int id,
+    int index,
+  );
+}
+
 typedef ChapterInfo = ({
   String title,
   bool bookmarked,
@@ -30,6 +40,7 @@ enum BackupNoticeKind {
   importGoals,
   readingSessions,
   categoryRules,
+  readingRules,
 }
 
 typedef BackupNotice = ({BackupNoticeKind kind, int count});

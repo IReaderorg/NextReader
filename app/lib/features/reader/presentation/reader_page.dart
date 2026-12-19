@@ -450,6 +450,10 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<ReaderSection> _readSection(int target) async {
     final book = widget.book.id;
+    if (widget.library case final PreparedChapterReader reader) {
+      final part = await reader.readPrepared(book, target);
+      return (index: target, original: part.original, prepared: part.prepared);
+    }
     final raw = await widget.library.read(book, target);
     final text = await applyReadingRules(bookId: book, text: raw.text);
     return (

@@ -17,6 +17,8 @@ pub mod migration;
 pub mod pdf;
 pub(crate) mod quote_export;
 pub mod quotes;
+pub(crate) mod reading;
+pub mod reading_rules;
 pub mod restore;
 pub mod reviews;
 pub mod shelf;

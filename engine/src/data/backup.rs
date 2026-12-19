@@ -2,6 +2,7 @@
 mod annotations;
 mod category_rules;
 mod quotes;
+mod reading_rules;
 mod reviews;
 mod statistics;
 mod translations;
@@ -18,6 +19,7 @@ use crate::domain::book_digest;
 use crate::domain::category_rules::{CategoryRuleRecord, MAX_RULES};
 use crate::domain::linked::{chapter_key, validate_book, validate_text};
 use crate::domain::quotes::{MAX_QUOTES, QuoteRecord};
+use crate::domain::reading_rules::{MAX_RULES as MAX_TEXT_RULES, TextRule};
 use crate::domain::reviews::ReviewRecord;
 use crate::domain::translations::TranslationRecord;
 use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
@@ -36,6 +38,7 @@ const TRANSLATED_MAGIC: &[u8] = b"NextReader\x1a\x06";
 const REVIEWED_MAGIC: &[u8] = b"NextReader\x1a\x07";
 const QUOTED_MAGIC: &[u8] = b"NextReader\x1a\x08";
 const RULES_MAGIC: &[u8] = b"NextReader\x1a\x09";
+const TEXT_RULES_MAGIC: &[u8] = b"NextReader\x1a\x0a";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -63,6 +66,8 @@ struct BackupHeader {
     quotes: u32,
     #[prost(uint32, tag = "7")]
     rules: u32,
+    #[prost(uint32, tag = "8")]
+    text_rules: u32,
 }
 impl BackupHeader {
     fn validate(&self) -> Result<(), String> {
@@ -71,6 +76,7 @@ impl BackupHeader {
             || self.sessions > statistics::MAX_SESSIONS
             || self.quotes as usize > MAX_QUOTES
             || self.rules as usize > MAX_RULES
+            || self.text_rules as usize > MAX_TEXT_RULES
         {
             return Err(LIMIT.into());
         }
@@ -436,6 +442,7 @@ fn check_merge_limit<T>(
 struct LibraryCounts {
     quotes: u32,
     rules: u32,
+    text_rules: u32,
 }
 
 fn version(
@@ -447,7 +454,9 @@ fn version(
     reviewed: bool,
     counts: LibraryCounts,
 ) -> &'static [u8] {
-    if counts.rules > 0 {
+    if counts.text_rules > 0 {
+        TEXT_RULES_MAGIC
+    } else if counts.rules > 0 {
         RULES_MAGIC
     } else if counts.quotes > 0 {
         QUOTED_MAGIC
@@ -472,6 +481,7 @@ struct Snapshot {
     log: statistics::Log,
     quotes: Vec<QuoteRecord>,
     rules: Vec<CategoryRuleRecord>,
+    text_rules: Vec<TextRule>,
 }
 
 struct Shelf {
@@ -485,9 +495,11 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     super::translations::migrate(db)?;
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
+    let text_rules = super::reading_rules::rules_in(&txn, None)?;
     let counts = LibraryCounts {
         quotes: super::quotes::count_in(&txn)?,
         rules: super::category_rules::count_in(&txn)?,
+        text_rules: text_rules.len() as u32,
     };
     // Old readers must reject features they cannot preserve.
     let magic = txn
@@ -508,6 +520,7 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     statistics::write(&txn, &mut out)?;
     quotes::write(&txn, &mut out, counts.quotes)?;
     category_rules::write(&txn, &mut out, counts.rules)?;
+    reading_rules::write(&txn, &mut out, text_rules)?;
     txn.commit().map_err(db_error)?;
     let data = out
         .stream
@@ -552,6 +565,7 @@ fn write_catalog(
                     goals: super::statistics::goals(conn)?.map(Into::into),
                     quotes: counts.quotes,
                     rules: counts.rules,
+                    text_rules: counts.text_rules,
                 })
             },
         )
@@ -767,6 +781,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         && magic != REVIEWED_MAGIC
         && magic != QUOTED_MAGIC
         && magic != RULES_MAGIC
+        && magic != TEXT_RULES_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -837,9 +852,27 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
             saved,
         });
     }
+    if header.text_rules > 0 {
+        // Each portable rule scope must resolve to one distinct book frame.
+        // A normal export is unique by digest. Reject ambiguous scopes before
+        // either a read-only preview or an apply can allocate destination IDs.
+        let mut identities = HashSet::new();
+        for entry in &books {
+            let book = &entry.book;
+            if !identities.insert(book.digest.clone()) {
+                return Err(INVALID.into());
+            }
+            if let (Some(_), Some(source)) = (&book.link, &book.source)
+                && !identities.insert(legacy_digest(source.id, &source.key).to_vec())
+            {
+                return Err(INVALID.into());
+            }
+        }
+    }
     let counts = LibraryCounts {
         quotes: header.quotes,
         rules: header.rules,
+        text_rules: header.text_rules,
     };
     if magic
         != version(
@@ -857,6 +890,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     let log = statistics::read(&mut frames, header, &books)?;
     let quotes = quotes::read(&mut frames, counts.quotes)?;
     let rules = category_rules::read(&mut frames, counts.rules, &collections)?;
+    let text_rules = reading_rules::read(&mut frames, counts.text_rules, books.len())?;
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || frames.stream.get_ref().get_ref().limit() == 0
@@ -878,6 +912,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         log,
         quotes,
         rules,
+        text_rules,
     })
 }
 
@@ -1008,6 +1043,7 @@ fn merge(
     backup: Shelf,
     apply: bool,
     rules: &mut [CategoryRuleRecord],
+    resolved_books: &mut Vec<Option<u32>>,
 ) -> rusqlite::Result<(RestoreReport, SavedData)> {
     let mut report = RestoreReport {
         added: 0,
@@ -1078,6 +1114,7 @@ fn merge(
             || origin.as_ref().is_some_and(|key| seen.contains(key))
         {
             report.duplicates += 1;
+            resolved_books.push(existing);
             if apply && let Some(id) = existing {
                 for mut translation in translations {
                     let chapter = &chapters[translation.chapter_index as usize];
@@ -1107,6 +1144,7 @@ fn merge(
         report.unavailable += chapters.iter().filter(|c| !c.available).count() as u32;
         if apply {
             let id = insert(conn, &book, &chapters, &marks, &backup.collections)?;
+            resolved_books.push(Some(id));
             for mut translation in translations {
                 translation.book_id = id;
                 attached.translations.push(translation);
@@ -1115,6 +1153,8 @@ fn merge(
                 review.book_id = id;
                 attached.reviews.push(review);
             }
+        } else {
+            resolved_books.push(None);
         }
     }
     if annotations > 0 {
@@ -1178,8 +1218,11 @@ fn merge_snapshot(
         log,
         quotes,
         mut rules,
+        text_rules,
     } = snapshot;
-    let (mut report, saved) = merge(conn, shelf, apply, &mut rules).map_err(db_error)?;
+    let mut resolved_books = Vec::with_capacity(shelf.books.len());
+    let (mut report, saved) =
+        merge(conn, shelf, apply, &mut rules, &mut resolved_books).map_err(db_error)?;
     if apply {
         for translation in saved.translations {
             super::translations::upsert_if_newer(conn, &translation)?;
@@ -1189,5 +1232,6 @@ fn merge_snapshot(
     statistics::merge(conn, log, apply, &mut report)?;
     quotes::merge(conn, quotes, apply, &mut report)?;
     category_rules::merge(conn, rules, apply, &mut report)?;
+    reading_rules::merge(conn, text_rules, resolved_books, apply, &mut report)?;
     Ok(report)
 }

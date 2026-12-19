@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'reading_rules.dart';
 import 'translation_settings.dart';
 
 enum TranslationIssue {
@@ -55,28 +56,37 @@ abstract interface class TranslationProvider {
   });
 }
 
-/// Keep chapter data and rule processing separate from HTTP and the reader.
-/// The injected worker returns a chunk plan and never sees credentials.
+/// Run the approved text through the engine before dividing it into
+/// provider-sized batches. The processor never receives credentials.
 final class PrepareTranslation {
-  const PrepareTranslation(this.worker);
+  const PrepareTranslation(this.worker, {required this.prepareText});
   final Future<TranslationJob> Function(TranslationJob Function()) worker;
+  final PrepareText prepareText;
 
   Future<TranslationJob> call(
     TranslationSettings settings,
     int bookId,
     String text, {
     required bool useGlossary,
-  }) => worker(() {
+  }) async {
     if (text.length > TranslationJob.maxInput) {
       throw const TranslationFailure(TranslationIssue.tooLarge);
     }
-    final prepared = settings.rules.apply(
-      text,
-      bookId: bookId,
-      forTranslation: useGlossary,
-    );
-    return TranslationJob(prepared, settings.server!);
-  });
+    final String prepared;
+    try {
+      prepared = await prepareText(bookId, text, glossary: useGlossary);
+    } on RuleFailure catch (e) {
+      final issue = switch (e.issue) {
+        RuleIssue.tooLong ||
+        RuleIssue.expansion ||
+        RuleIssue.complexity => TranslationIssue.tooLarge,
+        _ => TranslationIssue.unavailable,
+      };
+      throw TranslationFailure(issue);
+    }
+    final server = settings.server!;
+    return worker(() => TranslationJob(prepared, server));
+  }
 }
 
 typedef _Span = ({int start, int end});

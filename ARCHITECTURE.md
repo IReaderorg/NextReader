@@ -1,6 +1,6 @@
 # Boundaries
 
-The UI depends on a small Dart contract. Native adapters translate generated messages and load the Rust engine. The browser adapter supplies preview data. A screen never branches on a platform to decide which records to show. Keep the web preview useful without a Rust or Android toolchain.
+The UI depends on a small Dart contract. Native adapters translate generated messages and load the Rust engine. The web adapter calls the same Rust operations through [the local server](docs/web-server.md). Preview fixtures stay separate from production storage. A screen never branches on a platform to decide which records to show.
 
 ## One owner per change
 

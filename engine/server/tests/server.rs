@@ -1730,3 +1730,97 @@ fn shelf_queries_return_compact_scopes_and_consistent_selection_counts() {
         "shelf.stale"
     );
 }
+
+#[test]
+fn reading_rules_apply_to_prepared_chapters_without_editing_the_original() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let book = translation_book(addr);
+    let legacy = json!({"version":1, "endpoint":"https://example.org/translate",
+    "source":"auto", "target":"es", "rules":[
+        {"id":"r1","source":"ferry","target":"ship","kind":"replacement",
+        "enabled":true,"matchCase":false,"book":book,"type":"custom","note":"local note"}
+    ]});
+    std::fs::write(
+        server.data_dir().join("preferences.json"),
+        json!({
+            "flutter.translation.settings.v1":{"type":"String","value":legacy.to_string()}
+        })
+        .to_string(),
+    )
+    .expect("legacy");
+    let read = || rpc_ok(addr, "read_prepared_chapter", json!({"id":book,"index":0}));
+    assert_eq!(
+        read(),
+        json!({"title":"Pier","original":"The last ferry.","display":"The last ship."})
+    );
+    let prefs = || rpc_ok(addr, "reading_preferences", json!({}));
+    let first = prefs();
+    assert_eq!(
+        rpc_ok(addr, "reading_rules_revision", json!({})),
+        first["revision"]
+    );
+    assert_eq!(first["server"]["target"], "es");
+    assert_eq!(first["rules"][0]["bookId"], book);
+    assert_eq!(first["rules"][0]["termType"], "custom");
+    let mut term = json!({"id":"","source":"last ship","target":"voyage","kind":"glossary",
+        "enabled":true,"matchCase":false,"isRegex":false,"termType":"place","note":"private"});
+    let update = || json!({"entry":term,"revision":first["revision"]});
+    let saved = rpc_ok(addr, "reading_rule_put", update());
+    assert_eq!(
+        rpc_ok(addr, "reading_rules_revision", json!({})),
+        saved["revision"]
+    );
+    assert_eq!(rpc_err(addr, "reading_rule_put", update()), "rules.stale");
+    let prepare = |glossary: bool| {
+        rpc_ok(
+            addr,
+            "prepare_text",
+            json!({
+                "bookId":book, "text":"The last ferry.", "glossary":glossary
+            }),
+        )
+    };
+    assert_eq!(prepare(true), "The voyage.");
+    assert_eq!(prepare(false), "The last ship.");
+    assert_eq!(
+        rpc_ok(addr, "read_chapter", json!({"id":book,"index":0}))["text"],
+        "The last ferry."
+    );
+    term["kind"] = json!("filter");
+    term["source"] = json!("(?=unsafe)");
+    term["target"] = json!("");
+    term["isRegex"] = json!(true);
+    assert_eq!(
+        rpc_err(
+            addr,
+            "reading_rule_put",
+            json!({"entry":term,"revision":saved["revision"]})
+        ),
+        "rules.pattern"
+    );
+    let moved = rpc_ok(
+        addr,
+        "reading_rule_move",
+        json!({"id":"r1","direction":1,"revision":saved["revision"]}),
+    );
+    let removed = rpc_ok(
+        addr,
+        "reading_rule_remove",
+        json!({"id":"r1","revision":moved["revision"]}),
+    );
+    assert!(read()["display"].is_null());
+    let cleared = rpc_ok(
+        addr,
+        "reading_server_set",
+        json!({"server":null,"revision":removed["revision"]}),
+    );
+    assert!(cleared["server"].is_null());
+    rpc_ok(
+        addr,
+        "reading_reset",
+        json!({"revision":cleared["revision"]}),
+    );
+    assert_eq!(prefs()["rules"], json!([]));
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+}

@@ -11,6 +11,7 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'reading_rule_strings.dart';
 part 'app_home_strings.dart';
 part 'shelf_strings.dart';
 part 'category_rule_strings.dart';
@@ -133,6 +134,12 @@ final class AppStrings with _Messages {
       '${formatNumber(wordsPerMinute)} $readingSpeedUnit';
 
   static bool _registered = false;
+  @visibleForTesting
+  static Future<String> Function(String key)? testCatalogLoader;
+
+  static Future<String> _readCatalog(String key) =>
+      testCatalogLoader?.call(key) ?? rootBundle.loadString(key, cache: false);
+
   static Future<AppStrings> load(Locale requested) async {
     if (!_registered) {
       _registered = true;
@@ -149,9 +156,8 @@ final class AppStrings with _Messages {
     try {
       // Localizations holds the decoded catalog. Avoid retaining a second
       // copy and a bundle future tied to a previous app instance.
-      final raw = await rootBundle.loadString(
+      final raw = await _readCatalog(
         'assets/l10n/${selected.toLanguageTag()}.json',
-        cache: false,
       );
       final data = jsonDecode(raw);
       if (data is Map<String, dynamic>) return AppStrings._(selected, data);

@@ -14,6 +14,8 @@ import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/quotes.dart';
+import 'domain/reading_preferences.dart';
+import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf_query.dart';
 import 'domain/statistics.dart';
@@ -846,3 +848,79 @@ Future<List<CategoryEntry>> shelfSelectionCategories({
   required String db,
   required List<int> ids,
 }) => RustLib.instance.api.crateApiShelfSelectionCategories(db: db, ids: ids);
+
+Future<PreparedChapter> readPreparedChapter({
+  required String db,
+  required int id,
+  required int index,
+}) => RustLib.instance.api.crateApiReadPreparedChapter(
+  db: db,
+  id: id,
+  index: index,
+);
+
+Future<String> prepareText({
+  required String db,
+  required int bookId,
+  required String text,
+  required bool glossary,
+}) => RustLib.instance.api.crateApiPrepareText(
+  db: db,
+  bookId: bookId,
+  text: text,
+  glossary: glossary,
+);
+
+Future<ReadingPreferences> readingPreferences({required String db}) =>
+    RustLib.instance.api.crateApiReadingPreferences(db: db);
+
+/// Resolve the reset precondition even if a damaged rule cannot be decoded.
+Future<PlatformInt64> readingRulesRevision({required String db}) =>
+    RustLib.instance.api.crateApiReadingRulesRevision(db: db);
+
+Future<ReadingPreferences> readingRulePut({
+  required String db,
+  required TextRule entry,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingRulePut(
+  db: db,
+  entry: entry,
+  revision: revision,
+);
+
+Future<ReadingPreferences> readingRuleRemove({
+  required String db,
+  required String id,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingRuleRemove(
+  db: db,
+  id: id,
+  revision: revision,
+);
+
+Future<ReadingPreferences> readingRuleMove({
+  required String db,
+  required String id,
+  required int direction,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingRuleMove(
+  db: db,
+  id: id,
+  direction: direction,
+  revision: revision,
+);
+
+Future<ReadingPreferences> readingServerSet({
+  required String db,
+  ReadingServer? server,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingServerSet(
+  db: db,
+  server: server,
+  revision: revision,
+);
+
+Future<ReadingPreferences> readingReset({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingReset(db: db, revision: revision);

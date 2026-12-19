@@ -732,3 +732,66 @@ pub fn shelf_random(db: String) -> Result<Option<BookSummary>, String> {
 pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<CategoryEntry>, String> {
     shelf_query::selection_categories(&db, ids)
 }
+
+use crate::data::reading_rules;
+use crate::domain::reading_preferences::{ReadingPreferences, ReadingServer};
+use crate::domain::reading_rules::{PreparedChapter, TextRule};
+
+pub fn read_prepared_chapter(db: String, id: u32, index: u32) -> Result<PreparedChapter, String> {
+    crate::data::reading::chapter(&db, id, index)
+}
+
+pub fn prepare_text(
+    db: String,
+    book_id: u32,
+    text: String,
+    glossary: bool,
+) -> Result<String, String> {
+    crate::data::reading::prepare(&db, book_id, text, glossary)
+}
+
+pub fn reading_preferences(db: String) -> Result<ReadingPreferences, String> {
+    reading_rules::load(&db)
+}
+
+/// Resolve the reset precondition even if a damaged rule cannot be decoded.
+pub fn reading_rules_revision(db: String) -> Result<i64, String> {
+    reading_rules::revision(&db)
+}
+
+pub fn reading_rule_put(
+    db: String,
+    entry: TextRule,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    reading_rules::put(&db, entry, revision)
+}
+
+pub fn reading_rule_remove(
+    db: String,
+    id: String,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    reading_rules::remove(&db, id, revision)
+}
+
+pub fn reading_rule_move(
+    db: String,
+    id: String,
+    direction: i32,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    reading_rules::move_entry(&db, id, direction, revision)
+}
+
+pub fn reading_server_set(
+    db: String,
+    server: Option<ReadingServer>,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    reading_rules::set_server(&db, server, revision)
+}
+
+pub fn reading_reset(db: String, revision: i64) -> Result<ReadingPreferences, String> {
+    reading_rules::reset(&db, revision)
+}

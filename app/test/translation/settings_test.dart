@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:nextreader/bridge/native_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/translation/data/settings_store.dart';
 import 'package:nextreader/features/translation/domain/translation_settings.dart';
@@ -45,64 +48,63 @@ void main() {
   });
 
   test(
-    'serialization preserves order and simultaneous edits across restarts',
+    'a stale write cannot replace newer rules or reopen retired preferences',
     () async {
-      final store = SettingsStore();
-      const first = TextRule(
-        id: 'a',
-        source: 'a',
-        target: 'b',
-        kind: RuleKind.replacement,
+      final directory = await Directory.systemTemp.createTemp(
+        'nextreader-rules-',
       );
-      const second = TextRule(
-        id: 'b',
-        source: 'b',
-        target: 'c',
-        kind: RuleKind.replacement,
-      );
-      const term = TextRule(
-        id: 'x',
-        source: '齐',
-        target: 'Qi',
-        kind: RuleKind.glossary,
-        type: TermType.character,
-        bookId: 33,
-        note: 'Protagonist',
-      );
-      await Future.wait([
-        store.editRules((rules) => rules.put(first)),
-        store.editRules((rules) => rules.put(second)),
-        store.editRules((rules) => rules.put(term)),
-        store.setServer(
-          TranslationServer.parse('https://translate.test', target: 'fr'),
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/library.db';
+      final library = NativeLibrary(database: path);
+      addTearDown(library.releaseIdleConnections);
+      int changes = 0;
+      final store = SettingsStore(database: path, onChanged: () => changes++);
+      final initial = await store.load();
+      final second = SettingsStore(database: path);
+      await second.load();
+      await store.putRule(
+        const TextRule(
+          id: '',
+          source: '齐',
+          target: 'Qi',
+          kind: RuleKind.glossary,
+          type: TermType.character,
+          note: 'Protagonist',
         ),
-      ]);
-      final restored = await SettingsStore().load();
-      expect(restored.rules.apply('a', bookId: 33), 'c');
-      expect(restored.rules.entries.last.note, 'Protagonist');
-      expect(restored.rules.entries.last.bookId, 33);
+        revision: initial.rules.revision,
+      );
+      await expectLater(
+        second.reset(),
+        throwsA(
+          isA<RuleFailure>().having(
+            (error) => error.issue,
+            'issue',
+            RuleIssue.stale,
+          ),
+        ),
+      );
+      await store.setServer(
+        TranslationServer.parse('https://translate.test', target: 'fr'),
+      );
+      await library.releaseIdleConnections();
+      final restored = await second.load();
       expect(restored.server!.target, 'fr');
-      await store.editRules((rules) => rules.move('b', -1));
-      expect((await store.load()).rules.apply('a', bookId: 33), 'b');
-      await store.editRules((rules) => rules.put(first.toggle()).remove('x'));
-      await store.setServer(null);
-      final edited = await SettingsStore().load();
+      final term = restored.rules.entries.single;
+      expect(term.type, TermType.character);
+      expect(term.note, 'Protagonist');
+      expect(await second.prepareText(33, '齐', glossary: true), 'Qi');
+      await second.removeRule(term.id, revision: restored.rules.revision);
+      await second.setServer(null);
+      final edited = await store.load();
+      expect(edited.rules.entries, isEmpty);
       expect(edited.server, isNull);
-      expect(edited.rules.entries.length, 2);
-      expect(edited.rules.apply('a', bookId: 33), 'a');
+      expect(changes, 2);
+      expect(
+        (await SharedPreferences.getInstance()).containsKey(
+          'translation.settings.v1',
+        ),
+        isFalse,
+      );
     },
   );
-
-  test('invalid stored data is never silently replaced', () async {
-    SharedPreferences.setMockInitialValues({SettingsStore.key: '{broken'});
-    final store = SettingsStore();
-    await expectLater(store.load(), throwsFormatException);
-    await expectLater(store.setServer(null), throwsFormatException);
-    expect(
-      (await SharedPreferences.getInstance()).getString(SettingsStore.key),
-      '{broken',
-    );
-    await store.reset();
-    expect((await store.load()).rules.entries, isEmpty);
-  });
 }

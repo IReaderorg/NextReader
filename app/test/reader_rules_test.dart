@@ -2,9 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
 import 'package:nextreader/features/translation/data/settings_store.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'translation/test_settings_store.dart';
 
 void main() {
   testWidgets(
@@ -16,17 +17,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final library = PreviewLibrary(empty: true);
       final book = await library.importBook();
-      await SettingsStore().editRules(
-        (rules) => rules.put(
-          TextRule(
-            id: 'cloud',
-            source: 'ferry',
-            target: 'boat',
-            bookId: book.id,
-            kind: RuleKind.replacement,
-          ),
-        ),
-      );
+      final store = testReadingSettings! as TestSettingsStore;
+      store.prepare = (id, text, {required glossary}) async {
+        expect(id, book.id);
+        expect(glossary, isFalse);
+        return text.replaceAll('ferry', 'boat');
+      };
       await tester.pumpWidget(NextReader(library: library));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Open last chapter').first);

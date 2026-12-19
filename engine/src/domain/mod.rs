@@ -5,6 +5,8 @@ pub mod health;
 pub mod linked;
 pub mod migration;
 pub mod quotes;
+pub mod reading_preferences;
+pub mod reading_rules;
 pub mod reviews;
 pub mod shelf;
 pub mod shelf_query;

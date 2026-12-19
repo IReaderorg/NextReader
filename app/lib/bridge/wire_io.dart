@@ -6,6 +6,8 @@ export 'generated/domain/linked.dart';
 export 'generated/domain/migration.dart';
 export 'generated/domain/category_rules.dart';
 export 'generated/domain/quotes.dart';
+export 'generated/domain/reading_preferences.dart';
+export 'generated/domain/reading_rules.dart';
 export 'generated/domain/statistics.dart';
 export 'generated/domain/translations.dart';
 export 'generated/domain/reviews.dart';

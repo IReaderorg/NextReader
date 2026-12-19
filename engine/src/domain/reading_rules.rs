@@ -1,0 +1,510 @@
+//! Reader text preparation shared by native and server-backed clients.
+use serde::{Deserialize, Serialize};
+
+pub const MAX_RULES: usize = 512;
+pub const MAX_CHARACTERS: usize = 2_000_000;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum RuleKind {
+    Replacement,
+    Glossary,
+    Filter,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum TermType {
+    Character,
+    Place,
+    Item,
+    Custom,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TextRule {
+    pub id: String,
+    pub kind: RuleKind,
+    pub source: String,
+    pub target: String,
+    pub enabled: bool,
+    pub match_case: bool,
+    #[serde(default)]
+    pub is_regex: bool,
+    #[serde(alias = "book")]
+    pub book_id: Option<u32>,
+    #[serde(alias = "type")]
+    pub term_type: TermType,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedChapter {
+    pub title: String,
+    pub original: String,
+    pub display: Option<String>,
+}
+
+impl RuleKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Replacement => "replacement",
+            Self::Glossary => "glossary",
+            Self::Filter => "filter",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        [Self::Replacement, Self::Glossary, Self::Filter]
+            .into_iter()
+            .find(|v| v.key() == key)
+    }
+}
+
+impl TermType {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Character => "character",
+            Self::Place => "place",
+            Self::Item => "item",
+            Self::Custom => "custom",
+        }
+    }
+    pub fn from_key(key: &str) -> Option<Self> {
+        [Self::Character, Self::Place, Self::Item, Self::Custom]
+            .into_iter()
+            .find(|v| v.key() == key)
+    }
+}
+
+impl TextRule {
+    pub fn key(&self) -> (Option<u32>, RuleKind, bool, bool, String) {
+        (
+            self.book_id,
+            self.kind,
+            self.match_case,
+            self.is_regex,
+            if self.match_case {
+                self.source.clone()
+            } else {
+                self.source.to_lowercase()
+            },
+        )
+    }
+}
+
+const INVALID: &str = "rules.invalid";
+const PATTERN: &str = "rules.pattern";
+const COMPLEXITY: &str = "rules.complexity";
+
+fn fits(value: &str, max: usize) -> bool {
+    // A UTF-16 code unit contributes one to three UTF-8 bytes. Short
+    // chapters therefore need no extra traversal for the length guard.
+    value.len() <= max || (value.len() <= max * 3 && value.encode_utf16().count() <= max)
+}
+
+fn trim(value: &str) -> &str {
+    value.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+fn fields(rule: &TextRule) -> Result<(), String> {
+    if rule.id.is_empty()
+        || !fits(&rule.id, 128)
+        || rule.book_id == Some(0)
+        || !fits(&rule.source, 256)
+        || trim(&rule.source).is_empty()
+        || !fits(&rule.target, 512)
+        || !fits(&rule.note, 512)
+        || (rule.kind == RuleKind::Glossary && (rule.match_case || trim(&rule.target).is_empty()))
+        || (rule.is_regex && rule.kind != RuleKind::Filter)
+        || (rule.kind == RuleKind::Filter && !rule.target.is_empty())
+    {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+fn unique(rules: &[TextRule]) -> Result<(), String> {
+    if rules.len() > MAX_RULES {
+        return Err("rules.limit".into());
+    }
+    let mut ids = std::collections::HashSet::with_capacity(rules.len());
+    let mut terms = std::collections::HashSet::with_capacity(rules.len());
+    for rule in rules {
+        fields(rule)?;
+        if !ids.insert(&rule.id) || !terms.insert(rule.key()) {
+            return Err("rules.duplicate".into());
+        }
+    }
+    Ok(())
+}
+
+/// Native and HTTP workers can prepare chapters in parallel, but each
+/// processor owns bounded scratch space. No chapter or term is cached.
+fn processor() -> std::sync::MutexGuard<'static, ()> {
+    use std::sync::Mutex;
+    static SLOTS: [Mutex<()>; 2] = [Mutex::new(()), Mutex::new(())];
+    SLOTS
+        .iter()
+        .find_map(|slot| slot.try_lock().ok())
+        .unwrap_or_else(|| {
+            SLOTS[0]
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
+}
+
+pub fn validate(rules: &[TextRule]) -> Result<(), String> {
+    unique(rules)?;
+    let patterns: Vec<_> = rules.iter().filter(|r| r.enabled && r.is_regex).collect();
+    if !patterns.is_empty() {
+        let _slot = processor();
+        matcher::LinePatterns::compile(&patterns)?;
+    }
+    Ok(())
+}
+
+/// New patterns must compile even when inserted disabled. A disabled legacy
+/// filter can still be shown, edited, or removed after upgrading.
+pub fn validate_edit(rule: &TextRule) -> Result<(), String> {
+    fields(rule)?;
+    if rule.is_regex {
+        let _slot = processor();
+        matcher::LinePatterns::compile(&[rule])?;
+    }
+    Ok(())
+}
+
+pub fn sanitize_legacy(rule: &mut TextRule) -> Result<(), String> {
+    match validate_edit(rule) {
+        Err(error) if rule.is_regex && matches!(error.as_str(), PATTERN | COMPLEXITY) => {
+            rule.enabled = false;
+            Ok(())
+        }
+        other => other,
+    }
+}
+
+/// Move within a single editor list, leaving unrelated rows in place.
+pub fn move_rule(rules: &mut [TextRule], id: &str, direction: i32) -> Result<(), String> {
+    let Some(from) = rules.iter().position(|r| r.id == id) else {
+        return Ok(());
+    };
+    if !matches!(direction, -1 | 1) {
+        return Ok(());
+    }
+    let mut index = from;
+    while let Some(next) = index
+        .checked_add_signed(direction as isize)
+        .filter(|i| *i < rules.len())
+    {
+        if rules[next].kind == rules[from].kind && rules[next].book_id == rules[from].book_id {
+            rules.swap(from, next);
+            break;
+        }
+        index = next;
+    }
+    Ok(())
+}
+
+/// Resolve book-specific overrides before running global then local entries.
+fn selected(rules: &[TextRule], book_id: u32) -> Vec<&TextRule> {
+    let local: Vec<_> = rules
+        .iter()
+        .filter(|r| r.enabled && r.book_id == Some(book_id))
+        .collect();
+    let overrides: std::collections::HashSet<_> = local
+        .iter()
+        .map(|rule| {
+            let mut key = rule.key();
+            key.0 = None;
+            key
+        })
+        .collect();
+    rules
+        .iter()
+        .filter(|r| r.enabled && r.book_id.is_none() && !overrides.contains(&r.key()))
+        .chain(local)
+        .collect()
+}
+
+/// Limit cumulative passes even when each one stays within the output cap.
+struct Work(usize);
+
+impl Work {
+    fn charge(&mut self, text: &str, passes: usize) -> Result<(), String> {
+        let cost = text.len().saturating_add(1).saturating_mul(passes);
+        self.0 = self.0.checked_sub(cost).ok_or(COMPLEXITY)?;
+        Ok(())
+    }
+}
+
+pub fn apply(
+    rules: &[TextRule],
+    book_id: u32,
+    text: &str,
+    glossary: bool,
+) -> Result<String, String> {
+    use std::{borrow::Cow, collections::HashMap};
+    if !fits(text, MAX_CHARACTERS) {
+        return Err("rules.tooLong".into());
+    }
+    unique(rules)?;
+    let selected = selected(rules, book_id);
+    if selected.is_empty() {
+        return Ok(text.to_owned());
+    }
+    let _slot = processor();
+    let mut work = Work(128 * 1024 * 1024);
+    let mut result = Cow::Borrowed(text);
+    let filters: Vec<_> = selected
+        .iter()
+        .copied()
+        .filter(|e| e.kind == RuleKind::Filter)
+        .collect();
+    if !filters.is_empty() {
+        work.charge(text, filters.len())?;
+        if let Some(kept) = filter_lines(text, &filters)? {
+            result = Cow::Owned(kept);
+        }
+    }
+    let mut terms = HashMap::new();
+    for rule in selected {
+        match rule.kind {
+            RuleKind::Filter => continue,
+            RuleKind::Glossary => {
+                if glossary {
+                    terms.insert(rule.source.to_lowercase(), rule.target.as_str());
+                }
+            }
+            RuleKind::Replacement => {
+                work.charge(&result, 1)?;
+                if let Some(next) = replace_literal(&result, rule)? {
+                    result = Cow::Owned(next);
+                }
+            }
+        }
+    }
+    if !terms.is_empty() {
+        work.charge(&result, 1)?;
+        let mut phrases: Vec<_> = terms.keys().map(String::as_str).collect();
+        phrases.sort_by_cached_key(|s| std::cmp::Reverse(s.encode_utf16().count()));
+        let pattern = matcher::Literals::compile(&phrases)?;
+        let matches = pattern.ranges(&result).filter_map(|range| {
+            let term = result[range.clone()].to_lowercase();
+            terms.get(&term).map(|target| (range, *target))
+        });
+        if let Some(next) = replaced(&result, matches)? {
+            return Ok(next);
+        }
+    }
+    Ok(result.into_owned())
+}
+
+fn filter_lines(text: &str, filters: &[&TextRule]) -> Result<Option<String>, String> {
+    let mut expressions = Vec::new();
+    let mut exact = Vec::new();
+    let mut folded = Vec::new();
+    for rule in filters {
+        if rule.is_regex {
+            expressions.push(*rule);
+        } else if rule.match_case {
+            exact.push(rule.source.as_str());
+        } else {
+            folded.push(rule.source.to_lowercase());
+        }
+    }
+    let patterns = matcher::LinePatterns::compile(&expressions)?;
+    let mut output = String::with_capacity(text.len());
+    let mut kept = false;
+    let mut removed = false;
+    for raw in text.split('\n') {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let matched = patterns.matches(line)
+            || exact.iter().any(|needle| line.contains(needle))
+            || (!folded.is_empty() && {
+                let lower = line.to_lowercase();
+                folded.iter().any(|needle| lower.contains(needle))
+            });
+        if matched {
+            removed = true;
+        } else {
+            if kept {
+                output.push('\n');
+            }
+            output.push_str(raw);
+            kept = true;
+        }
+    }
+    Ok(removed.then(|| matcher::collapse(trim(&output))))
+}
+
+fn replace_literal(text: &str, rule: &TextRule) -> Result<Option<String>, String> {
+    let target = rule.target.as_str();
+    if rule.match_case {
+        let matches = text
+            .match_indices(&rule.source)
+            .map(|(i, s)| (i..i + s.len(), target));
+        return replaced(text, matches);
+    }
+    let literal = matcher::Literals::compile(&[&rule.source])?;
+    replaced(text, literal.ranges(text).map(|range| (range, target)))
+}
+
+/// Substitution values are plain text, never capture references. Enforce
+/// the cap while appending each piece, including unchanged prefixes and tail.
+fn replaced<'a>(
+    text: &str,
+    matches: impl Iterator<Item = (std::ops::Range<usize>, &'a str)>,
+) -> Result<Option<String>, String> {
+    let mut output = String::new();
+    let mut remaining = MAX_CHARACTERS;
+    let mut append = |piece: &str| -> Result<(), String> {
+        remaining = remaining
+            .checked_sub(piece.encode_utf16().count())
+            .ok_or("rules.expansion")?;
+        output.push_str(piece);
+        Ok(())
+    };
+    let mut cursor = 0;
+    for (range, value) in matches {
+        append(&text[cursor..range.start])?;
+        append(value)?;
+        cursor = range.end;
+    }
+    if cursor == 0 {
+        return Ok(None);
+    }
+    append(&text[cursor..])?;
+    Ok(Some(output))
+}
+
+/// User-supplied expressions may only be evaluated as whole-line predicates.
+/// The other operations in this adapter always escape the supplied strings.
+mod matcher {
+    use super::{COMPLEXITY, PATTERN, TextRule, fits};
+    use regex::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
+    use std::sync::LazyLock;
+
+    pub(super) struct Literals(Regex);
+
+    impl Literals {
+        pub fn compile(phrases: &[&str]) -> Result<Self, String> {
+            let escaped = phrases
+                .iter()
+                .map(|phrase| regex::escape(phrase))
+                .collect::<Vec<_>>()
+                .join("|");
+            RegexBuilder::new(&escaped)
+                .case_insensitive(true)
+                .size_limit(8 * 1024 * 1024)
+                .dfa_size_limit(DFA_BYTES)
+                .build()
+                .map(Self)
+                .map_err(error)
+        }
+
+        pub fn ranges<'a>(
+            &'a self,
+            text: &'a str,
+        ) -> impl Iterator<Item = std::ops::Range<usize>> + 'a {
+            self.0.find_iter(text).map(|m| m.range())
+        }
+    }
+
+    pub fn collapse(text: &str) -> String {
+        static BLANKS: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?:\r?\n){3,}").expect("static blank line pattern"));
+        BLANKS.replace_all(text, "\n\n").into_owned()
+    }
+
+    const PATTERN_BYTES: usize = 256 * 1024;
+    const SET_BYTES: usize = 2 * 1024 * 1024;
+    const DFA_BYTES: usize = 256 * 1024;
+
+    fn error(error: regex::Error) -> String {
+        match error {
+            regex::Error::CompiledTooBig(_) => COMPLEXITY,
+            _ => PATTERN,
+        }
+        .into()
+    }
+
+    pub(super) struct LinePatterns(Option<RegexSet>);
+
+    /// The previous editor used Dart's Unicode RegExp. Its shorthand classes
+    /// and word boundaries are ASCII-oriented even on non-Latin chapters.
+    /// Only translate syntax, never escaped punctuation or literal terms.
+    fn line_pattern(rule: &TextRule) -> String {
+        let mut out = String::with_capacity(rule.source.len());
+        if !rule.match_case {
+            out.push_str("(?i)");
+        }
+        let mut in_class = false;
+        let mut chars = rule.source.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '\\' => match chars.next() {
+                    Some('d') => out.push_str("[0-9]"),
+                    Some('D') => out.push_str("[^0-9]"),
+                    Some('w') => out.push_str("[A-Za-z0-9_]"),
+                    Some('W') => out.push_str("[^A-Za-z0-9_]"),
+                    Some('s') => out.push_str(r"[\p{Z}\x09-\x0D\u{FEFF}]"),
+                    Some('S') => out.push_str(r"[^\p{Z}\x09-\x0D\u{FEFF}]"),
+                    Some('b') if in_class => out.push_str(r"\x08"),
+                    Some('b') => out.push_str(r"(?-u:\b)"),
+                    Some('B') if !in_class => out.push_str(r"(?-u:\B)"),
+                    Some(other) => out.extend(['\\', other]),
+                    None => out.push('\\'),
+                },
+                '.' if !in_class => out.push_str(r"[^\n\r\u{2028}\u{2029}]"),
+                '[' | '&' | '~' if in_class => out.extend(['\\', ch]),
+                _ => {
+                    if ch == '[' || ch == ']' {
+                        in_class = ch == '[';
+                    }
+                    out.push(ch);
+                }
+            }
+        }
+        out
+    }
+
+    fn set(patterns: &[String], limit: usize) -> Result<RegexSet, String> {
+        RegexSetBuilder::new(patterns)
+            .size_limit(limit)
+            .dfa_size_limit(DFA_BYTES)
+            .nest_limit(64)
+            .build()
+            .map_err(error)
+    }
+
+    impl LinePatterns {
+        pub fn compile(rules: &[&TextRule]) -> Result<Self, String> {
+            if rules.is_empty() {
+                return Ok(Self(None));
+            }
+            if rules.iter().any(|rule| !fits(&rule.source, 128)) {
+                return Err(PATTERN.into());
+            }
+            let patterns: Vec<_> = rules.iter().map(|r| line_pattern(r)).collect();
+            if patterns.len() == 1 {
+                return set(&patterns, PATTERN_BYTES).map(|set| Self(Some(set)));
+            }
+            let combined = set(&patterns, SET_BYTES)?;
+            for pattern in &patterns {
+                set(std::slice::from_ref(pattern), PATTERN_BYTES)?;
+            }
+            Ok(Self(Some(combined)))
+        }
+
+        pub fn matches(&self, line: &str) -> bool {
+            self.0.as_ref().is_some_and(|set| set.is_match(line))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -97,7 +97,21 @@ pub(super) fn by_digest(conn: &Connection, digest: &[u8]) -> rusqlite::Result<Bo
     conn.query_row(&format!("{FIELDS} WHERE digest=?"), [digest], summary)
 }
 
-pub const SCHEMA_VERSION: u32 = 16;
+pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapter, String> {
+    conn.query_row(
+        "SELECT title,body FROM chapters WHERE book_id=? AND ordinal=? AND available=1",
+        [id, index],
+        |r| {
+            Ok(Chapter {
+                title: r.get(0)?,
+                text: r.get(1)?,
+            })
+        },
+    )
+    .map_err(db_error)
+}
+
+pub const SCHEMA_VERSION: u32 = 17;
 
 // Two first-time openers can both hold a read lock when switching to WAL.
 // SQLite can report a failed lock upgrade before its normal busy timeout.
@@ -241,6 +255,13 @@ impl SqliteLibrary {
                 txn.pragma_update(None, "user_version", 16)
                     .map_err(db_error)?;
             }
+            if current < 17 {
+                txn.execute_batch(include_str!("reading_rules.sql"))
+                    .map_err(db_error)?;
+                super::feature_preferences::upgrade(&txn, super::reading_rules::FEATURE_KEY)?;
+                txn.pragma_update(None, "user_version", 17)
+                    .map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         // Recompute canonical key now that the file exists on disk.
@@ -290,18 +311,7 @@ impl LibraryRepository for SqliteLibrary {
             .map_err(db_error)
     }
     fn chapter(&self, id: u32, index: u32) -> Result<Chapter, String> {
-        self.conn()
-            .query_row(
-                "SELECT title,body FROM chapters WHERE book_id=? AND ordinal=? AND available=1",
-                [id, index],
-                |r| {
-                    Ok(Chapter {
-                        title: r.get(0)?,
-                        text: r.get(1)?,
-                    })
-                },
-            )
-            .map_err(db_error)
+        chapter_in(self.conn(), id, index)
     }
     fn position(&self, id: u32, index: u32, progress: f64) -> Result<(), String> {
         let changed=self.conn().execute("UPDATE books SET chapter=?, progress=?, last_read=unixepoch('subsec') WHERE id=? AND EXISTS(SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=? AND available=1)",

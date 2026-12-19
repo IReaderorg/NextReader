@@ -6,6 +6,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 
 - Book titles, authors, cover bytes, chapter order and offline text
 - Saved chapter translations, language pairs, original-text fingerprints and update times
+- Global and book-specific [reading rules](translation.md), including replacements, filters, glossary terms, notes and enabled states
 - Local book and chapter reviews, including ratings, review text, spoiler flags and update times
 - Saved quote cards with their attribution, style and edit times, including cards from removed books
 - Chapter availability, read flags, bookmarks, addition and visit timestamps, favorites and reading positions
@@ -51,6 +52,14 @@ Restore finds categories by name, even if they have different internal IDs on an
 
 The preview reports the number of rules in the file. Restoring rules does not run them. Use **Apply** in **Categories** to add matching books to their categories. Applying a rule again keeps existing memberships and adds only new matches.
 
+## Reading rules
+
+Version 10 stores rules in their saved order. You can back up global rules even with an empty bookshelf. A book-specific rule refers to the book’s one-based position in the archive. Restore maps it to the added or matched book, even when local book IDs differ.
+
+Preview counts the rules in the file, including duplicates of local entries. An existing rule wins when scope, kind, source text, case mode and regular-expression mode match, even if the local rule is disabled. Restore appends new rules in archive order and assigns fresh IDs on unrelated ID collisions. Restoring the same file again keeps a single copy. The merge stops if the combined list exceeds 512 rules or the enabled expressions exceed the [matching limits](translation.md#limits-and-recovery).
+
+The archive includes rule notes and disabled filters. It omits the device’s translation server, language defaults, model, custom instructions, credentials, edit revision and legacy recovery data. Language pairs attached to saved translations remain portable. Versions 1–9 contain no reading rules and leave local rules unchanged.
+
 ## Saved quotes
 
 Quote cards have their own identities. You can back them up or restore them with an empty bookshelf. Restoring the same card twice keeps the more recent edit. A tie leaves your existing card unchanged. Preview and restore both check the combined limit of 500 unique cards. If a merge would exceed it, the whole merge stops before dropping any cards.
@@ -86,8 +95,9 @@ The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte
 | 7 | Local book and chapter reviews |
 | 8 | Standalone saved quote cards |
 | 9 | Category rules |
+| 10 | Ordered reading rules, including book-specific rules |
 
-A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards and category rules, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
+A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards, category rules and reading rules, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -99,6 +109,7 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Chapters across all books | 100,000 |
 | Categories and memberships | 10,000 categories and 250,000 book memberships |
 | Category rules | 10,000 rules, 4 KiB per encoded record |
+| Reading rules | 512 rules, 8 KiB per encoded record |
 | Saved translations | One per chapter, up to 2 MiB of UTF-8 text each |
 | Review title and body | 8 KiB and 512 KiB of UTF-8 text |
 | Chapter reviews per book | 16,384 reviews and 16 MiB of text |
@@ -122,4 +133,4 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 
 Oversized libraries fail as a whole. Keep the original library until you have checked the restored one.
 
-From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test migration --test restore --test statistics --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.
+From `engine/`, run `cargo test --locked --offline --test annotations --test backup --test linked --test migration --test reading_rule_backup --test restore --test statistics --jobs 2` after dependency setup. The tests use temporary databases and synthetic records.

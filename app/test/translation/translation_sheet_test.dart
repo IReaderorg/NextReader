@@ -3,17 +3,17 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/features/translation/data/settings_store.dart';
 import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/features/translation/domain/translation_job.dart';
 import 'package:nextreader/features/translation/domain/translation_settings.dart';
 import 'package:nextreader/features/translation/presentation/translation_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'test_settings_store.dart';
 import 'translation_job_test.dart' show SpyTranslator;
 
 void main() {
-  late SettingsStore store;
+  late TestSettingsStore store;
   late SpyTranslator provider;
   String? answer;
   setUp(() {
@@ -30,28 +30,32 @@ void main() {
 
   Future<void> open(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
-    store = SettingsStore();
-    await store.editRules(
-      (rules) => rules
-          .put(
-            const TextRule(
-              id: '1',
-              source: 'Dear',
-              target: 'Hi',
-              kind: RuleKind.replacement,
-            ),
-          )
-          .put(
-            const TextRule(
-              id: '2',
-              source: 'Sun',
-              target: 'Soleil',
-              note: 'Private annotation',
-              kind: RuleKind.glossary,
-              bookId: 3,
-            ),
+    store = TestSettingsStore(
+      TranslationSettings(
+        ReadingRules(const [
+          TextRule(
+            id: '1',
+            source: 'Dear',
+            target: 'Hi',
+            kind: RuleKind.replacement,
           ),
+          TextRule(
+            id: '2',
+            source: 'Sun',
+            target: 'Soleil',
+            note: 'Private annotation',
+            kind: RuleKind.glossary,
+            bookId: 3,
+          ),
+        ]),
+        null,
+      ),
     );
+    store.prepare = (id, text, {required glossary}) async {
+      expect(id, 3);
+      expect(text, 'Dear Sun');
+      return glossary ? 'Hi Soleil' : 'Hi Sun';
+    };
     await store.setServer(
       TranslationServer.parse('https://translator.test', target: 'fr'),
     );
@@ -70,7 +74,10 @@ void main() {
                     text: 'Dear Sun',
                     repository: store,
                     provider: provider,
-                    prepare: PrepareTranslation((task) async => task()),
+                    prepare: PrepareTranslation(
+                      (task) async => task(),
+                      prepareText: store.prepareText,
+                    ),
                   ),
                 );
               },
@@ -102,8 +109,7 @@ void main() {
       ]);
       expect(answer, 'HI SOLEIL');
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(SettingsStore.key), isNot(contains('fake-key')));
-      expect(prefs.getString(SettingsStore.key), isNot(contains('Dear Sun')));
+      expect(prefs.containsKey('translation.settings.v1'), isFalse);
       expect(tester.takeException(), isNull);
     },
   );

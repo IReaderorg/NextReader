@@ -89,7 +89,10 @@ final class TranslationSettings {
 
 abstract interface class TranslationRepository {
   Future<TranslationSettings> load();
-  Future<void> editRules(ReadingRules Function(ReadingRules) change);
+  Future<void> putRule(TextRule entry, {required int revision});
+  Future<void> removeRule(String id, {required int revision});
+  Future<void> moveRule(String id, int direction, {required int revision});
+  Future<String> prepareText(int bookId, String text, {required bool glossary});
   Future<void> setServer(TranslationServer? server);
   Future<void> reset();
 }

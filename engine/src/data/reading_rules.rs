@@ -1,0 +1,561 @@
+//! SQLite reading rules and per-device translation settings.
+use super::{
+    feature_preferences,
+    sqlite::{SqliteLibrary, db_error},
+};
+use crate::domain::{
+    reading_preferences::{ReadingPreferences, ReadingServer},
+    reading_rules::{self, MAX_RULES, RuleKind, TermType, TextRule},
+};
+use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+use serde::{Deserialize, Deserializer};
+use serde_json::value::RawValue;
+use std::collections::HashSet;
+
+pub(super) const FEATURE_KEY: &str = "translation.settings.v1";
+const STALE: &str = "rules.stale";
+const FULL: &str = "rules.limit";
+const STORAGE: &str = "rules.storage";
+const SERVER: &str = "rules.server";
+
+fn entry(row: &Row<'_>) -> rusqlite::Result<TextRule> {
+    let unknown = |index| {
+        rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Text,
+            "Unknown reading rule type.".into(),
+        )
+    };
+    Ok(TextRule {
+        id: row.get(0)?,
+        book_id: row.get(1)?,
+        kind: RuleKind::from_key(&row.get::<_, String>(2)?).ok_or_else(|| unknown(2))?,
+        source: row.get(3)?,
+        target: row.get(4)?,
+        enabled: row.get(5)?,
+        match_case: row.get(6)?,
+        is_regex: row.get(7)?,
+        term_type: TermType::from_key(&row.get::<_, String>(8)?).ok_or_else(|| unknown(8))?,
+        note: row.get(9)?,
+    })
+}
+
+/// All rules for editing and export, or just globals and one book for reading.
+pub(crate) fn rules_in(conn: &Connection, book_id: Option<u32>) -> Result<Vec<TextRule>, String> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT id,book_id,kind,source,target,enabled,match_case,is_regex,term_type,note
+         FROM reading_rules WHERE ?1 IS NULL OR book_id IS NULL OR book_id=?1
+         ORDER BY ordinal,id LIMIT ?2",
+        )
+        .map_err(db_error)?;
+    let rows = statement
+        .query_map(params![book_id, (MAX_RULES + 1) as u32], entry)
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    if rows.len() > MAX_RULES {
+        return Err(FULL.into());
+    }
+    Ok(rows)
+}
+
+fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
+    conn.query_row(
+        "SELECT endpoint,source,target,provider,model,prompt FROM reading_server",
+        [],
+        |row| {
+            Ok(ReadingServer {
+                endpoint: row.get(0)?,
+                source: row.get(1)?,
+                target: row.get(2)?,
+                provider: row.get(3)?,
+                model: row.get(4)?,
+                prompt: row.get(5)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(db_error)
+}
+
+fn update_server(conn: &Connection, server: &ReadingServer) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO reading_server(singleton,endpoint,source,target,provider,model,prompt)
+         VALUES(1,?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(singleton) DO UPDATE SET endpoint=excluded.endpoint,
+         source=excluded.source,target=excluded.target,provider=excluded.provider,
+         model=excluded.model,prompt=excluded.prompt",
+        params![
+            server.endpoint,
+            server.source,
+            server.target,
+            server.provider,
+            server.model,
+            server.prompt
+        ],
+    )
+    .map_err(db_error)?;
+    Ok(())
+}
+
+fn next_id(conn: &Connection) -> Result<String, String> {
+    conn.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
+        .map_err(db_error)
+}
+
+fn book_exists(conn: &Connection, id: Option<u32>) -> Result<bool, String> {
+    let Some(id) = id else { return Ok(true) };
+    conn.prepare_cached("SELECT 1 FROM books WHERE id=?1")
+        .map_err(db_error)?
+        .exists([id])
+        .map_err(db_error)
+}
+
+fn save(conn: &Connection, row: &TextRule) -> Result<(), String> {
+    conn.prepare_cached(
+        "INSERT INTO reading_rules
+         (ordinal,id,book_id,kind,source,target,enabled,match_case,is_regex,term_type,note)
+         VALUES((SELECT coalesce(max(ordinal)+1,0) FROM reading_rules),?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+         ON CONFLICT(id) DO UPDATE SET book_id=excluded.book_id,kind=excluded.kind,
+         source=excluded.source,target=excluded.target,enabled=excluded.enabled,
+         match_case=excluded.match_case,is_regex=excluded.is_regex,term_type=excluded.term_type,note=excluded.note",
+    ).map_err(db_error)?.execute(params![row.id,row.book_id,row.kind.key(),row.source,row.target,
+        row.enabled,row.match_case,row.is_regex,row.term_type.key(),row.note]).map_err(db_error)?;
+    Ok(())
+}
+
+fn bump(conn: &Connection, expected: Option<i64>) -> Result<(), String> {
+    if conn
+        .execute(
+            "UPDATE reading_preferences SET revision=revision+1 WHERE ?1 IS NULL OR revision=?1",
+            [expected],
+        )
+        .map_err(db_error)?
+        != 1
+    {
+        return Err(STALE.into());
+    }
+    Ok(())
+}
+
+fn revision_in(conn: &Connection) -> Result<i64, String> {
+    conn.query_row("SELECT revision FROM reading_preferences", [], |r| r.get(0))
+        .map_err(|_| STORAGE.into())
+}
+
+/// A confirmed reset can still compare revisions when damaged rule or
+/// provider rows prevent the editor from reading the full snapshot.
+pub fn revision(db: &str) -> Result<i64, String> {
+    let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
+    revision_in(library.connection())
+}
+
+/// A read snapshot must agree with its revision. Writers acquire the lock
+/// before comparing revisions, and return the snapshot of their own commit.
+fn preferences(
+    db: &str,
+    expected: Option<i64>,
+    change: impl FnOnce(&Connection) -> Result<(), String>,
+) -> Result<ReadingPreferences, String> {
+    fn public_error(error: String) -> String {
+        if error.starts_with("rules.") {
+            error
+        } else {
+            STORAGE.into()
+        }
+    }
+    let mut library = SqliteLibrary::open(db).map_err(public_error)?;
+    let behavior = if expected.is_some() {
+        TransactionBehavior::Immediate
+    } else {
+        TransactionBehavior::Deferred
+    };
+    let tx = library
+        .connection()
+        .transaction_with_behavior(behavior)
+        .map_err(|_| STORAGE)?;
+    if expected.is_some() {
+        bump(&tx, expected).map_err(public_error)?;
+        change(&tx).map_err(public_error)?;
+        feature_preferences::mark_active(&tx, FEATURE_KEY).map_err(public_error)?;
+    }
+    let state = ReadingPreferences {
+        revision: revision_in(&tx)?,
+        rules: rules_in(&tx, None).map_err(public_error)?,
+        server: server_in(&tx).map_err(public_error)?,
+    };
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(state)
+}
+
+pub fn load(db: &str) -> Result<ReadingPreferences, String> {
+    preferences(db, None, |_| Ok(()))
+}
+
+pub fn put(db: &str, mut entry: TextRule, revision: i64) -> Result<ReadingPreferences, String> {
+    preferences(db, Some(revision), |conn| {
+        let mut rows = rules_in(conn, None)?;
+        if !book_exists(conn, entry.book_id)? {
+            return Err(STALE.into());
+        }
+        if entry.id.is_empty() {
+            entry.id = next_id(conn)?;
+            reading_rules::validate_edit(&entry)?;
+            rows.push(entry.clone());
+        } else {
+            let old = rows.iter_mut().find(|v| v.id == entry.id).ok_or(STALE)?;
+            // A disabled, unsupported legacy pattern can still be renamed
+            // or annotated without first converting its syntax.
+            if !old.is_regex
+                || old.enabled
+                || entry.enabled
+                || old.source != entry.source
+                || old.match_case != entry.match_case
+            {
+                reading_rules::validate_edit(&entry)?;
+            }
+            *old = entry.clone();
+        }
+        reading_rules::validate(&rows)?;
+        save(conn, &entry)
+    })
+}
+
+pub fn remove(db: &str, id: String, revision: i64) -> Result<ReadingPreferences, String> {
+    preferences(db, Some(revision), |conn| {
+        if conn
+            .execute("DELETE FROM reading_rules WHERE id=?1", [id])
+            .map_err(db_error)?
+            != 1
+        {
+            return Err(STALE.into());
+        }
+        Ok(())
+    })
+}
+
+pub fn move_entry(
+    db: &str,
+    id: String,
+    direction: i32,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    preferences(db, Some(revision), |conn| {
+        let mut rows = rules_in(conn, None)?;
+        let index = rows.iter().position(|v| v.id == id).ok_or(STALE)?;
+        reading_rules::move_rule(&mut rows, &id, direction)?;
+        let other = &rows[index].id;
+        if other != &id {
+            let ordinal = |id: &str| {
+                conn.query_row("SELECT ordinal FROM reading_rules WHERE id=?1", [id], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .map_err(db_error)
+            };
+            conn.execute("UPDATE reading_rules SET ordinal=CASE WHEN id=?1 THEN ?3 ELSE ?4 END WHERE id IN (?1,?2)",
+                params![id,other,ordinal(other)?,ordinal(&id)?]).map_err(db_error)?;
+        }
+        Ok(())
+    })
+}
+
+pub fn set_server(
+    db: &str,
+    server: Option<ReadingServer>,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    preferences(db, Some(revision), |conn| {
+        if let Some(value) = server {
+            update_server(conn, &validate_server(value)?)?;
+        } else {
+            conn.execute("DELETE FROM reading_server", [])
+                .map_err(db_error)?;
+        }
+        Ok(())
+    })
+}
+
+pub fn reset(db: &str, revision: i64) -> Result<ReadingPreferences, String> {
+    preferences(db, Some(revision), |conn| {
+        conn.execute("DELETE FROM reading_rules", [])
+            .map_err(db_error)?;
+        conn.execute("DELETE FROM reading_server", [])
+            .map_err(db_error)?;
+        Ok(())
+    })
+}
+
+/// The restore owner has already remapped book IDs and holds a transaction.
+/// Existing terms win regardless of their enabled state. A repeated restore
+/// therefore cannot duplicate entries whose IDs collided on the first pass.
+pub(crate) fn merge_in(
+    conn: &Connection,
+    entries: Vec<TextRule>,
+    apply: bool,
+) -> Result<(), String> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    reading_rules::validate(&entries)?;
+    let mut local = rules_in(conn, None)?;
+    let mut terms: HashSet<_> = local.iter().map(TextRule::key).collect();
+    let mut ids: HashSet<_> = local.iter().map(|rule| rule.id.clone()).collect();
+    let original = local.len();
+    for mut row in entries {
+        if !terms.insert(row.key()) {
+            continue;
+        }
+        if terms.len() > MAX_RULES {
+            return Err(FULL.into());
+        }
+        while !ids.insert(row.id.clone()) {
+            row.id = next_id(conn)?;
+        }
+        local.push(row);
+    }
+    if original < local.len() {
+        // Individually valid archives and local lists may exceed the
+        // combined expression budget when merged.
+        reading_rules::validate(&local)?;
+        if apply {
+            for row in &local[original..] {
+                save(conn, row)?;
+            }
+            bump(conn, None)?;
+        }
+    }
+    if apply {
+        feature_preferences::mark_active(conn, FEATURE_KEY)?;
+    }
+    Ok(())
+}
+
+fn language(code: &str) -> bool {
+    let (base, region) = code
+        .split_once('-')
+        .map_or((code, None), |(base, region)| (base, Some(region)));
+    (2..=3).contains(&base.len())
+        && base.bytes().all(|c| c.is_ascii_lowercase())
+        && region.is_none_or(|tag| {
+            (2..=8).contains(&tag.len()) && tag.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
+/// Only provider roots and their known paths may be stored. Reject embedded
+/// credentials, queries and alternate path spellings before URL normalization.
+pub(crate) fn validate_server(mut server: ReadingServer) -> Result<ReadingServer, String> {
+    // Bound allocations before normalizing strings supplied by a client.
+    if server.endpoint.len() > 1536
+        || server.model.len() > 384
+        || server.prompt.len() > 1536
+        || server.source.len() > 36
+        || server.target.len() > 36
+    {
+        return Err(SERVER.into());
+    }
+    server.source = server.source.trim().to_ascii_lowercase();
+    server.target = server.target.trim().to_ascii_lowercase();
+    server.model = server.model.trim().to_owned();
+    server.prompt = server.prompt.trim().to_owned();
+    if (server.source != "auto" && !language(&server.source))
+        || !language(&server.target)
+        || server.source == server.target
+        || (server.provider == "openAiCompatible" && server.model.is_empty())
+        || server.model.encode_utf16().count() > 128
+        || server.prompt.encode_utf16().count() > 512
+    {
+        return Err(SERVER.into());
+    }
+    server.endpoint = provider_endpoint(&server.endpoint, &server.provider)?;
+    Ok(server)
+}
+
+fn provider_endpoint(address: &str, provider: &str) -> Result<String, String> {
+    let path = match provider {
+        "libreTranslate" => "/translate",
+        "openAiCompatible" => "/v1/chat/completions",
+        "deepL" => "/v2/translate",
+        _ => return Err(SERVER.into()),
+    };
+    let raw = address.trim();
+    if raw.encode_utf16().count() > 512
+        || raw.contains(['@', '\\', '%', '?', '#'])
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(SERVER.into());
+    }
+    let (_, rest) = raw.split_once("://").ok_or(SERVER)?;
+    let (authority, given_path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    if authority.is_empty() || !["", "/", path].contains(&given_path) {
+        return Err(SERVER.into());
+    }
+    let mut endpoint = url::Url::parse(raw).map_err(|_| SERVER)?;
+    if endpoint.host().is_none() || endpoint.port_or_known_default().is_none_or(|p| p == 0) {
+        return Err(SERVER.into());
+    }
+    match endpoint.scheme() {
+        "https" => {}
+        "http" => {
+            let host = if endpoint.port().is_some() || authority.ends_with(":80") {
+                authority.rsplit_once(':').ok_or(SERVER)?.0
+            } else {
+                authority
+            };
+            if host.eq_ignore_ascii_case("localhost") {
+                endpoint.set_host(Some("127.0.0.1")).map_err(|_| SERVER)?;
+            } else if !matches!(host, "127.0.0.1" | "[::1]") {
+                return Err(SERVER.into());
+            }
+        }
+        _ => return Err(SERVER.into()),
+    }
+    endpoint.set_path(path);
+    if endpoint.as_str().len() > 512 {
+        return Err(SERVER.into());
+    }
+    Ok(endpoint.into())
+}
+
+#[derive(Deserialize)]
+struct LegacySettings<'a> {
+    version: u32,
+    #[serde(borrow)]
+    rules: Option<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyServer {
+    #[serde(rename = "version")]
+    _version: serde::de::IgnoredAny,
+    #[serde(rename = "rules")]
+    _rules: Option<serde::de::IgnoredAny>,
+    endpoint: Option<String>,
+    source: Option<String>,
+    target: Option<String>,
+    provider: Option<String>,
+    model: Option<String>,
+    prompt: Option<String>,
+}
+
+fn legacy_server(raw: &str) -> Result<Option<ReadingServer>, String> {
+    let config: LegacyServer = serde_json::from_str(raw).map_err(|_| SERVER)?;
+    let Some(endpoint) = config.endpoint else {
+        return Ok(None);
+    };
+    validate_server(ReadingServer {
+        endpoint,
+        source: config.source.ok_or(SERVER)?,
+        target: config.target.ok_or(SERVER)?,
+        provider: config.provider.unwrap_or_else(|| "libreTranslate".into()),
+        model: config.model.unwrap_or_default(),
+        prompt: config.prompt.unwrap_or_default(),
+    })
+    .map(Some)
+}
+
+/// Do not discard a prompt or model just because it failed validation.
+/// Only keep the original provider metadata when the envelope is known
+/// and any endpoint is safe. Other settings fields may contain credentials.
+pub(super) fn recovery_json(json: &str) -> std::borrow::Cow<'_, str> {
+    #[derive(Deserialize, serde::Serialize)]
+    struct Recovered<'a> {
+        #[serde(borrow)]
+        version: Option<&'a RawValue>,
+        #[serde(borrow)]
+        rules: Option<&'a RawValue>,
+    }
+    if json.len() <= super::kv::MAX_LEGACY_BYTES
+        && let Ok(raw) = serde_json::from_str::<String>(json)
+        && !serde_json::from_str::<LegacyServer>(&raw).is_ok_and(|config| {
+            config.endpoint.is_none_or(|address| {
+                provider_endpoint(
+                    &address,
+                    config.provider.as_deref().unwrap_or("libreTranslate"),
+                )
+                .is_ok()
+            })
+        })
+        && let Ok(rows) = serde_json::from_str::<Recovered>(&raw)
+        && let Ok(safe) = serde_json::to_string(&rows).and_then(|s| serde_json::to_string(&s))
+    {
+        return std::borrow::Cow::Owned(safe);
+    }
+    std::borrow::Cow::Borrowed(json)
+}
+
+/// Read the old one-million-UTF-16-unit setting one row at a time, so
+/// malformed entries never suppress healthy siblings.
+pub(super) fn import_legacy(conn: &Connection, raw: &str) -> Result<bool, String> {
+    if raw.len() > 3_000_000 || raw.encode_utf16().count() > 1_000_000 {
+        return Ok(false);
+    }
+    let Ok(LegacySettings { version: 1, rules }) = serde_json::from_str(raw) else {
+        return Ok(false);
+    };
+    let (rows, mut complete) = match rules.and_then(|raw| {
+        serde_json::Deserializer::from_str(raw.get())
+            .deserialize_seq(feature_preferences::LegacyRows)
+            .ok()
+    }) {
+        Some(rows) => (rows, true),
+        None => (Vec::new(), false),
+    };
+    let mut existing = rules_in(conn, None)?;
+    let mut terms: HashSet<_> = existing.iter().map(TextRule::key).collect();
+    let mut ids: HashSet<_> = existing.iter().map(|row| row.id.clone()).collect();
+    let original = existing.len();
+    for raw_row in rows {
+        // Legacy UTF-16 fields can use up to six bytes per JSON escape.
+        if ids.len() >= MAX_RULES || raw_row.get().len() > 10 * 1024 {
+            complete = false;
+            continue;
+        }
+        let Ok(mut row) = serde_json::from_str::<TextRule>(raw_row.get()) else {
+            complete = false;
+            continue;
+        };
+        let enabled = row.enabled;
+        if reading_rules::sanitize_legacy(&mut row).is_err()
+            || !book_exists(conn, row.book_id)?
+            || ids.contains(&row.id)
+            || !terms.insert(row.key())
+        {
+            complete = false;
+            continue;
+        }
+        complete &= row.enabled == enabled;
+        ids.insert(row.id.clone());
+        existing.push(row);
+    }
+    let mut changed = existing.len() > original;
+    if changed {
+        if reading_rules::validate(&existing).is_err() {
+            // Stay within the combined expression budget. Never modify
+            // previously stored filters or discard the original patterns.
+            for row in &mut existing[original..] {
+                if row.is_regex {
+                    row.enabled = false;
+                }
+            }
+            complete = false;
+            reading_rules::validate(&existing)?;
+        }
+        for row in &existing[original..] {
+            save(conn, row)?;
+        }
+    }
+    match legacy_server(raw) {
+        Ok(Some(server)) if server_in(conn)?.is_none() => {
+            update_server(conn, &server)?;
+            changed = true;
+        }
+        Ok(None) => {}
+        _ => complete = false,
+    }
+    if changed {
+        bump(conn, None)?;
+    }
+    Ok(complete)
+}

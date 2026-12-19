@@ -216,6 +216,70 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             api::release_idle_library(db());
             Ok(Value::Null)
         }
+        "read_prepared_chapter" => {
+            // Import old settings before the first read. Rust snapshots the
+            // chapter and its rules, then runs filters without this mutex.
+            drop(collection_lock(state)?);
+            encode(api::read_prepared_chapter(
+                db(),
+                u32_of(params, "id")?,
+                u32_of(params, "index")?,
+            )?)
+        }
+        "prepare_text" => {
+            drop(collection_lock(state)?);
+            encode(api::prepare_text(
+                db(),
+                u32_of(params, "bookId")?,
+                string(params, "text")?,
+                bool_of(params, "glossary")?,
+            )?)
+        }
+        "reading_preferences" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_preferences(db())?)
+        }
+        "reading_rules_revision" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_rules_revision(db())?)
+        }
+        "reading_rule_put" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_rule_put(
+                db(),
+                typed(params, "entry")?,
+                typed(params, "revision")?,
+            )?)
+        }
+        "reading_rule_remove" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_rule_remove(
+                db(),
+                string(params, "id")?,
+                typed(params, "revision")?,
+            )?)
+        }
+        "reading_rule_move" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_rule_move(
+                db(),
+                string(params, "id")?,
+                typed(params, "direction")?,
+                typed(params, "revision")?,
+            )?)
+        }
+        "reading_server_set" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_server_set(
+                db(),
+                typed(params, "server")?,
+                typed(params, "revision")?,
+            )?)
+        }
+        "reading_reset" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_reset(db(), typed(params, "revision")?)?)
+        }
         "read_chapter" => {
             let _guard = lock(&state.db_lock);
             encode(api::read_chapter(
