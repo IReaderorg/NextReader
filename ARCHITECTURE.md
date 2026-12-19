@@ -1,5 +1,9 @@
 # Boundaries
 
+The Rust application engine is the common entry point for native Flutter, the HTTP server and the standalone CLI. Each feature needs an explicit decision about useful headless operations. Keep data rules, persistence, parsing, network approvals, credential access, job ownership and recovery in Rust. Reuse typed application operations or the approved RPC dispatch. Keep platform UI and OS consent handoffs in their adapters. Terminal parsing, progress, process lifetime and localized rendering belong to the CLI.
+
+The [development roadmap](docs/engineering/productivity-roadmap.md) and [progress log](docs/engineering/progress.md) track delivery. Developer tools own isolated synthetic fixtures, builds, scenarios, benchmark collection and command documentation. They must be absent from production reader binaries. Keep public automation contracts additive and versioned, and verify representative success and failure cases across FFI, HTTP and CLI. Performance-sensitive changes require before and after measurements on comparable fixtures and builds.
+
 The UI depends on a small Dart contract. Native adapters translate generated messages and load the Rust engine. The web adapter calls the same Rust operations through [the local server](docs/web-server.md). Preview fixtures stay separate from production storage. A screen never branches on a platform to decide which records to show.
 
 ## One owner per change
@@ -9,6 +13,8 @@ The UI depends on a small Dart contract. Native adapters translate generated mes
 | Typography, controls, adaptive shell | Flutter design system (UI only) | Widget tests, phone and desktop screenshots |
 | Selection, navigation, transient view/form state | Flutter feature (UI only) | Test interaction and back navigation |
 | File chooser, audio session, WebView handoff, notifications | Platform adapter | Device integration test |
+| CLI and headless workflows | Rust application operations and thin terminal adapter | Process exit codes, JSON shape, cancellation, privacy and transport parity |
+| Development feedback | Project tooling and isolated developer profiles | Affected checks, full verification, fixture and benchmark compatibility |
 | Cross-language data shapes | engine/src/api.rs and app/lib/bridge | Regenerate bindings and run Windows test |
 | All business logic, processing, networking, parsing, persistence, WASM sources | Rust engine (`engine/`) | Offline fixtures, real `.wasm` E2E, restart and failure tests |
 
