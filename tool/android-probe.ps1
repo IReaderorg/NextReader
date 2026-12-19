@@ -7,12 +7,8 @@ $package = 'dev.nextreader.app.probe'
 $nonce = [Guid]::NewGuid().ToString('N')
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
-    flutter build apk --no-pub --debug --target-platform android-arm64 -t integration_test/android_probe.dart --dart-define=NEXTREADER_REQUIRE_JS_HOST=true "--dart-define=NEXTREADER_PROBE_ID=$nonce"
-    if ($LASTEXITCODE) { throw 'Probe build failed.' }
-    & "$PSScriptRoot/check-source-package.ps1" android -Probe
-    adb -s $Device install --no-streaming -r -t build/app/outputs/flutter-apk/app-debug.apk
-    if ($LASTEXITCODE) { throw 'Probe install failed. No uninstall was attempted.' }
-    adb -s $Device shell am start -W -n "$package/dev.nextreader.app.MainActivity"
+    & "$PSScriptRoot/install-android.ps1" -Device $Device -ProbeId $nonce
+    adb -s $Device shell am start -S -W -n "$package/dev.nextreader.app.MainActivity"
     if ($LASTEXITCODE) { throw 'Probe launch failed.' }
     $deadline = [DateTime]::UtcNow.AddMinutes(2)
     do {

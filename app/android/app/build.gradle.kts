@@ -30,8 +30,11 @@ android {
         versionName = flutter.versionName
     }
 
-    val integration = providers.gradleProperty("target").orNull
-        ?.replace('\\', '/')?.contains("integration_test/") == true
+    // flutter test generates its own listener in build/test. Its path no
+    // longer contains the original integration_test directory.
+    val target = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
+    val integration = target.contains("integration_test/") ||
+        Regex("""(?:^|/)test/listener_\d+\.dart$""").containsMatchIn(target)
     buildTypes {
         debug {
             // A test runner must never replace the user's library or its grants.

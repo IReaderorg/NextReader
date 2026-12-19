@@ -77,26 +77,16 @@ try {
         windows { Invoke-ReaderTool flutter @('run','--no-pub','-d','windows') }
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
-            # Never fall back to uninstalling the reader on an install error.
-            $abis = (& adb -s $Device shell getprop ro.product.cpu.abilist)
-            if ($LASTEXITCODE -or !$abis) { throw 'Unable to read device architecture.' }
-            $target = switch -Regex ($abis) {
-                'arm64-v8a' { 'android-arm64'; break }
-                'x86_64' { 'android-x64'; break }
-                'armeabi-v7a' { 'android-arm'; break }
-                default { throw 'Unsupported device architecture.' }
-            }
-            Invoke-ReaderTool flutter @('build','apk','--debug','--no-pub','--target-platform',$target)
-            Invoke-ReaderTool adb @('-s',$Device,'install','--no-streaming','-r','-t','build/app/outputs/flutter-apk/app-debug.apk')
+            & "$PSScriptRoot/install-android.ps1" -Device $Device
             Invoke-ReaderTool adb @('-s',$Device,'shell','am','start','-W','-n','dev.nextreader.app/.MainActivity')
             Invoke-ReaderTool flutter @('attach','-d',$Device,'--app-id','dev.nextreader.app')
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {
             if (!$Device) { $Device='windows' }
-            # Flutter selects the emulator ABI. The physical-device probe
-            # packages ARM64 explicitly and cannot run on an x86_64 AVD.
-            if ($Device -ne 'windows' -and $Device -notmatch '^emulator-\d+$') {
+            # The Flutter test runner may use a previous reader APK's ID for
+            # teardown. Launch a verified standalone test package on Android.
+            if ($Device -ne 'windows') {
                 & "$PSScriptRoot/android-probe.ps1" -Device $Device
                 break
             }
