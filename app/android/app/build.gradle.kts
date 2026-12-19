@@ -4,6 +4,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val readerTarget = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
+val renderProbe = Regex("""(?:^|/)performance_test/render_probe\.dart$""").containsMatchIn(readerTarget)
+
 android {
     namespace = "dev.nextreader.app"
     compileSdk = flutter.compileSdkVersion
@@ -16,8 +19,8 @@ android {
 
     defaultConfig {
 
-        applicationId = "dev.nextreader.app"
-        manifestPlaceholders["readerLabel"] = "NextReader"
+        applicationId = if (renderProbe) "dev.nextreader.app.probe" else "dev.nextreader.app"
+        manifestPlaceholders["readerLabel"] = if (renderProbe) "NextReader tests" else "NextReader"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -32,13 +35,12 @@ android {
 
     // flutter test generates its own listener in build/test. Its path no
     // longer contains the original integration_test directory.
-    val target = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
-    val integration = target.contains("integration_test/") ||
-        Regex("""(?:^|/)test/listener_\d+\.dart$""").containsMatchIn(target)
+    val integration = readerTarget.contains("integration_test/") ||
+        Regex("""(?:^|/)test/listener_\d+\.dart$""").containsMatchIn(readerTarget)
     buildTypes {
         debug {
             // A test runner must never replace the user's library or its grants.
-            if (integration) {
+            if (integration && !renderProbe) {
                 applicationIdSuffix = ".probe"
                 manifestPlaceholders["readerLabel"] = "NextReader tests"
             }
@@ -47,6 +49,18 @@ android {
             // Distribute only after a separate release signing step.
             signingConfig = null
         }
+    }
+    if (renderProbe) {
+        val probeSigner = signingConfigs.getByName("debug")
+        buildTypes.configureEach {
+            if (name == "profile") signingConfig = probeSigner
+        }
+    }
+}
+
+if (renderProbe) {
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+        it.enable = false
     }
 }
 

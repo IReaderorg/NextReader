@@ -1,25 +1,62 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)] [string] $Device,
-    [ValidatePattern('^[0-9a-f]{32}$')] [string] $ProbeId
+    [ValidatePattern('^[0-9a-f]{32}$')] [string] $ProbeId,
+    [switch] $Render,
+    [ValidateSet('debug','profile')] [string] $ProbeMode = 'debug',
+    [ValidateRange(1,10)] [int] $Repeats = 3,
+    [ValidateRange(24,240)] [int] $Hz = 60,
+    [ValidateRange(1000,30000)] [int] $Books = 10000,
+    [ValidateRange(120,2000)] [int] $Paragraphs = 420,
+    [ValidateRange(500,10000)] [int] $ScrollMs = 3000,
+    [ValidateRange(2,30)] [int] $IdleSeconds = 5,
+    [ValidateRange(0,3600)] [int] $SessionSeconds = 0
 )
 $ErrorActionPreference = 'Stop'
+if ($Render -and (!$ProbeId -or $ProbeId -cnotmatch '^[0-9a-f]{32}$')) {
+    throw 'The render probe needs a fresh test identifier.'
+}
+if (!$Render -and $ProbeMode -ne 'debug') { throw 'Profile mode requires the render probe.' }
+$ProbeMode = $ProbeMode.ToLowerInvariant()
 $abis = adb -s $Device shell getprop ro.product.cpu.abilist
 if ($LASTEXITCODE -or !$abis) { throw 'Unable to read device architecture.' }
 $targets = @{ 'x86_64' = 'android-x64'; 'arm64-v8a' = 'android-arm64'; 'armeabi-v7a' = 'android-arm' }
 $target = $abis.Trim().Split(',') | ForEach-Object { $targets[$_] } |
     Where-Object { $_ } | Select-Object -First 1
 if (!$target) { throw 'Unsupported device architecture.' }
+if ($Render) {
+    if ($target -ne 'android-arm64' -or $Device -match '^emulator-') {
+        throw 'Choose the designated physical ARM64 device.'
+    }
+    foreach ($key in @('ro.kernel.qemu','ro.boot.qemu')) {
+        $flag = adb -s $Device shell getprop $key
+        if ($LASTEXITCODE -or $flag -eq '1') { throw 'A physical device is required.' }
+    }
+    $ticks = 0
+    try {
+        $clock = adb -s $Device shell getconf CLK_TCK 2>$null
+        if (!$LASTEXITCODE -and $clock -match '^[1-9][0-9]{0,4}$') { $ticks = [int]$clock }
+    } catch {
+        # A missing clock rate leaves CPU utilization unavailable.
+        $ticks = 0
+    }
+}
 
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
-    $build = @('build','apk','--no-pub','--debug','--target-platform',$target)
-    if ($ProbeId) {
+    $build = @('build','apk','--no-pub',"--$ProbeMode",'--target-platform',$target)
+    if ($Render) {
+        $build += @('-t','performance_test/render_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId",
+            "--dart-define=RENDER_BOOKS=$Books","--dart-define=RENDER_PARAGRAPHS=$Paragraphs",
+            "--dart-define=RENDER_REPEATS=$Repeats","--dart-define=RENDER_SCROLL_MS=$ScrollMs",
+            "--dart-define=RENDER_IDLE_SECONDS=$IdleSeconds","--dart-define=RENDER_SESSION_SECONDS=$SessionSeconds",
+            "--dart-define=RENDER_HZ=$Hz","--dart-define=RENDER_TICKS=$ticks")
+    } elseif ($ProbeId) {
         $build += @('-t','integration_test/android_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
     }
     flutter @build
     if ($LASTEXITCODE) { throw 'Android build failed.' }
-    $apk = 'build/app/outputs/flutter-apk/app-debug.apk'
+    $apk = "build/app/outputs/flutter-apk/app-$ProbeMode.apk"
     # Keep the inspected APK open for reading through install. On Windows this
     # prevents a concurrent build from replacing it between those two steps.
     $reader = [IO.File]::OpenRead((Resolve-Path -LiteralPath $apk).Path)

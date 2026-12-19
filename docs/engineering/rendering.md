@@ -1,0 +1,127 @@
+# Flutter rendering measurements
+
+This opt-in experiment measures the production shelf, chapter row, route transition and continuous reader controls with isolated synthetic inputs. The entry point lives in `app/performance_test`. The regular integration suite never starts it. No reader preferences, stored books, sessions, provider endpoints or accounts are opened.
+
+## Set up a comparable run
+
+Use an SDK-configured shell at the repository root with the locked dependencies already resolved. Use a separate output directory or an idle Flutter build lane. Close other benchmarks and keep foreground visibility, viewport, display mode, text scale, power mode and thermal conditions stable. The run fails on viewport changes and backgrounding.
+
+Assign a small integer lab slot to one hardware, OS, SDK and renderer configuration. Change the slot for a different phone, browser, GPU, OS or SDK. The slot is an operator assertion. The probe collects no hardware identifier. Keep the mapping private. The comparison also requires identical build mode, platform, physical pixel size, pixel ratio, font scale, reported refresh rate, clock support, synthetic input and run configuration.
+
+Use debug for smoke checks. Use profile for comparisons. Release has different instrumentation and frame batching. Keep release results separate even on the same host. Collect multiple fresh runs after thermal stabilization. Iteration zero is the first use of each UI workload in a running Flutter process. The remaining repetitions are warm samples. Neither measures cold application launch. Use the existing startup, Rust, CLI and HTTP benchmarks for their own questions.
+
+## Physical ARM64 Android
+
+Choose the explicitly authorized, connected physical device and assign its serial to `$Device` in the current shell. Verify the selected device physically. The launcher checks for ARM64 and rejects common emulator markers. These checks cannot prove hardware provenance. Never use a real reader package, a raw Android test command or an automatically selected device for this probe.
+
+Start small on a memory-constrained device. Keep the screen awake and visible without changing user settings. The example uses a dedicated slot and does not create a baseline.
+
+```powershell
+./tool/render-probe.ps1 -Device $Device -Lab 1 -Mode profile -Books 1000 -Paragraphs 120 -Repeats 1 -IdleSeconds 2 -ScrollMs 1000
+```
+
+When the small run is stable, choose a comparable workload. Use a fresh baseline location for each recorded revision.
+
+```powershell
+./tool/render-probe.ps1 -Device $Device -Lab 1 -Repeats 5 -Hz 60 -SessionSeconds 60 |
+    Out-File -Encoding utf8 -NoClobber .local/phone-render.json
+./tool/render-probe.ps1 -Device $Device -Lab 1 -Repeats 5 -Hz 60 -SessionSeconds 60 -Baseline .local/phone-render.json -Regress chapterFirstFrame.p95Us=20
+```
+
+The launcher runs the existing installer against a dedicated target. Gradle assigns `dev.nextreader.app.probe` for debug and profile and uses debug signing. Release variants are disabled for this target. The installer holds the built APK open and verifies its package with `aapt` before installation. It replaces only the disposable probe. The launcher reads matching events from that process for the fresh run, stops the same probe process at completion or failure, and leaves the test APK installed. It never uninstalls or clears data. After a disconnect, verify the test process stopped before reusing the device. Run only one probe at a time. The ordinary native probe rebuilds its test APK on its next invocation.
+
+## Windows and browser
+
+Use a clean project build lane, an isolated profile for browser testing, and the standalone target. Run one command at a time from `app/`. Keep the window focused until the completion event. Quit after the final line. Save only lines containing `NextReader render local ` in a temporary text stream. Do not retain or share the raw runner console.
+
+```powershell
+flutter run --no-pub -d windows --profile -t performance_test/render_probe.dart --dart-define=RENDER_REPEATS=5 |
+    Where-Object { $_ -match 'NextReader render local ' } |
+    python -B ../tool/render_report.py --lab 2
+```
+
+For Chrome, open a fresh disposable browser profile. Capture only the render lines from the isolated tab's console if the runner does not relay them. Flutter may open its own clean profile. Do not mix results across renderers or browser versions.
+
+```powershell
+flutter run --no-pub -d chrome --profile -t performance_test/render_probe.dart --dart-define=RENDER_REPEATS=5
+Get-Content -LiteralPath ../.local/browser-render-lines.txt | python -B ../tool/render_report.py --lab 3
+```
+
+Use `--debug` for development and `--release` only where that desktop or web target delivers the required events. A missing completion record is an invalid measurement. The isolated browser benchmark does not exercise the HTTP server. No desktop or browser result establishes physical-device performance. The launcher does not use emulators and there is no emulator baseline.
+
+## Workloads and interpretation
+
+| Sample | Measurement |
+| --- | --- |
+| `previewQuery` | Filter and sort a fixed 1,000-row in-memory preview. This isolates the original preview workload. Use the engine benchmark for SQLite search. |
+| `shelfOpen` | Build `LibraryShelf` through the first scrollable grid with its real paging controller. Default 10,000 synthetic rows and generated fallback covers. |
+| `shelfScroll` | Animate up to 9,600 logical pixels. Record distance, viewport size, page requests and largest page. |
+| `chapterFirstFrame` | Invoke the actual chapter row's open callback, read the in-memory chapter, push a Material route and wait for the first laid-out `ReaderChapter` and `ChapterBody`. Excludes pointer dispatch, production database and rules, tracking, speech and network work. The transition can still be running at the first frame. |
+| `readerScroll` | Wait until the route finishes entering and animate up to 2,400 logical pixels. |
+| `idle` | Leave the visible reader untouched. The sampler schedules no extra frames. |
+| `sessionScroll`, `sessionChapter` | Optional scroll segments up to ten seconds each. Reopen a chapter every three segments. Busy seconds exclude transitions and timing callback collection. |
+
+The default chapter contains 420 reproducible paragraphs. Android options `-Books`, `-Paragraphs`, `-Repeats`, `-ScrollMs`, `-IdleSeconds`, `-SessionSeconds` and `-Hz` correspond to `RENDER_BOOKS`, `RENDER_PARAGRAPHS`, `RENDER_REPEATS`, `RENDER_SCROLL_MS`, `RENDER_IDLE_SECONDS`, `RENDER_SESSION_SECONDS` and `RENDER_HZ` Dart defines. Start with the actual display target. Do not interpret 60 Hz workload cadence as a 120 Hz result. Adaptive refresh can still change while scrolling.
+
+- Durations are microseconds. Percentiles use nearest rank. Per-phase engine samples match exact frame numbers, even for delayed or out-of-order batches. The collector waits up to 1.3 seconds outside the measured interval for outstanding native timings.
+- `slowPipelinePct` counts frames where build or raster individually exceeds the selected display budget. The report also counts overruns against 60 and 120 Hz. Build and raster can overlap. Total span is reported separately.
+- `longIntervalPct` counts gaps greater than one and a half target intervals in observed framework frames. Browser cadence and native pipeline timings are separate proxies. Neither measures display presentation directly. Interpret gaps only during continuous scrolling. Idle gaps and route waits can be intentional.
+- Native resident memory and process high-water values are in bytes when supported. Session growth compares the first and last segment samples. Inspect all rows for garbage collection, warm caches and sustained trends. A pair of samples cannot establish a leak.
+- Android process CPU uses user and system ticks from the process itself and the device-reported clock tick rate. One fully used core is 100%. The value may exceed 100% and short phases can round to zero. Missing tick rate or restricted access yields no CPU value. Windows CPU and browser process counters are unavailable in this probe. Browser memory and raster values remain absent.
+
+## First physical Android measurements
+
+The [sanitized baseline](baselines/android-render-v1.json) records the first full run on lab 1 with the probe introduced here. The Android package was the isolated test package, built using Flutter profile mode with the production UI from `5ec8d45` and this test target. Production shelf and chapter widgets used synthetic preview repositories, an English paper theme, 1× text scale, 720 × 1436 physical pixels, a 1.75 device pixel ratio and a 60 Hz display. The connected ARM64 Samsung ran Android API 34 while charging over USB. Neither a real library nor provider traffic was involved. The first small run stopped on a viewport notification. The probe now compares the actual layout, refresh rate and accessibility inputs and rejects changes during measurement.
+
+Reproduce with a matching lab slot and build environment. Compare once against the original data before setting performance thresholds.
+
+```powershell
+./tool/render-probe.ps1 -Device $Device -Lab 1 -Mode profile -Books 10000 -Paragraphs 420 -Repeats 4 -IdleSeconds 10 -ScrollMs 3000 -SessionSeconds 30 -Baseline docs/engineering/baselines/android-render-v1.json
+```
+
+Both runs provided the same 13 metrics and passed the workload and viewport compatibility checks. The shelf had 10,000 synthetic books. The separate Dart query used 1,000. Each reader body had 46,929 UTF-16 code units. Each run had one first visit and three warm visits. In a sample this small p95 and p99 both select the slowest warm observation.
+
+| Observation | First run | Repeat |
+| --- | ---: | ---: |
+| First shelf frame with results | 321 ms | 369 ms |
+| Warm shelf open median | 145 ms | 145 ms |
+| First chapter frame | 222 ms | 228 ms |
+| Warm chapter frame median | 179 ms | 177 ms |
+| Slowest warm chapter frame | 202 ms | 199 ms |
+| Largest warm shelf share over the 60 Hz build or raster budget | 29.78% | 18.44% |
+| Largest warm shelf share of frame intervals above 25 ms | 1.14% | 1.14% |
+| Largest warm reader share over either budget | 0% | 0% |
+| Idle RSS after 10 seconds | 140.0 MB | 153.6 MB |
+| Process peak RSS | 222.2 MB | 223.5 MB |
+| Idle CPU as a fraction of one core | 0.13% | 0.07% |
+
+The proposed 100 ms opening objective failed on both runs. The 150 MB idle target failed on the repeat. Preserve the differences between a slow engine frame, framework cadence and actual displayed jank. Keep these exploratory comparisons separate from CI thresholds. Investigate initial selectable text layout and shelf card painting with the same workload. Verify selection, note anchors, bidirectional text and accessibility before accepting a speed improvement. A 30-second continuation is too short to establish a leak or long-session stability. Full application startup, real SQLite and file-backed chapter open, release builds, discharge, thermal soak and lifecycle testing remain separate gates.
+
+### Desktop and browser profile checks
+
+The synthetic 10,000-book workload also completed in a standalone Windows profile window and a disposable Chrome tab. For each client use three visits, 420 paragraphs, 1,800 ms scrolls and five seconds idle. The first Windows trials correctly rejected inactive sessions. Activating the top-level window alone did not resume Flutter. Minimizing and restoring the probe before data collection allowed a focused run to complete. In Chrome collect the event stream directly from the isolated tab if the runner buffers the console.
+
+| Target | Viewport | First chapter | Subsequent chapter visits | Warm shelf open |
+| --- | --- | ---: | --- | --- |
+| Windows profile | 1264 × 681, reported 75 Hz | 32.3 ms | 30.6 and 28.8 ms | 41.8 and 40.7 ms |
+| Chrome profile | 500 × 917, reported 60 Hz | 42.1 ms | 39.0 and 38.0 ms | 40.0 and 41.2 ms |
+
+These are smoke samples with different rendering environments. The native run reported 189.0 MB idle RSS. Browser raster and process memory were unavailable. The synthetic window does not exercise the server, startup, a user database or WebView2.
+
+## Reports and opt-in gates
+
+The versioned JSON contains the validated environment, all first and warm rows, session observations, warm wall-time percentiles, comparable metrics and any requested regressions. The extractor drops log prefixes, timestamps, nonce and process identity. It rejects missing, interleaved, oversize or truncated samples. Keep records locally and compare only against an accepted report from the same lab slot.
+
+Use `--baseline <report>` with `--regress chapterFirstFrame.p95Us=20` to fail for an increase above 20%. `--max readerScroll.longIntervalPct=1` sets a separate absolute limit in percentage points. Android accepts `-Regress` and `-Maximum` arrays. No threshold runs by default. Relative comparisons require a positive measured baseline. Missing metrics fail an explicitly requested check. Exit codes are 0 for valid results, 1 for a requested regression and 2 for invalid measurements or incompatible baselines.
+
+Warm query, shelf opening and chapter opening expose p95 wall time. Scroll objectives use the largest warm per-run p95 cadence or overrun percentage. Only complete native callback coverage permits pipeline comparisons. Idle RSS and CPU and long-session sampled peak or growth are separate objectives. A single repetition yields first-use data only. Review sample counts and run-to-run variance before choosing any threshold.
+
+Run the deterministic checks in CI independently of timed hardware runs.
+
+```powershell
+dart --disable-dart-dev app/performance_test/metrics_test.dart
+python -B -m unittest discover -s tool -p test_render_report.py
+./tool/dev.ps1 test -TestPath test/library/long_library_perf_test.dart
+```
+
+The regular widget tests check exact result order, virtualization, page sizes and invalidation. The opt-in job can retain validated reports as artifacts. The synthetic harness leaves other reader installations and data untouched. Any comparison with a different reader requires a separately authorized, equivalent synthetic workload on the same hardware.
