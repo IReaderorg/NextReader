@@ -62,6 +62,8 @@ void main() {
       expect(find.text('Centro de lectura'), findsOneWidget);
       expect(find.text('Diario'), findsOneWidget);
       expect(find.text('120 PPM'), findsOneWidget);
+      expect(find.text('Insignias de lectura'), findsOneWidget);
+      expect(find.text('Reading badges'), findsNothing);
       await tester.pumpWidget(
         localized(
           TrackingPage(

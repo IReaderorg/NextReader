@@ -1,4 +1,7 @@
 import '../../../shared/domain/numbers.dart';
+import 'reading_profile.dart';
+
+export 'reading_profile.dart';
 
 /// A session is specific to one chapter, civil day and reading mode.
 /// elapsedMs is cumulative for this session identifier.
@@ -46,6 +49,7 @@ typedef ReadingStatistics = ({
   int? lastDay,
   ReadingGoals goals,
   List<ReadingDay> days,
+  ReadingInsights? insights,
 });
 
 abstract interface class StatisticsRepository {
@@ -65,14 +69,6 @@ DateTime civilDate(int day) => DateTime.fromMillisecondsSinceEpoch(
   day * Duration.millisecondsPerDay,
   isUtc: true,
 );
-
-extension ReadingAverages on ReadingStatistics {
-  int get visualReadingSeconds =>
-      (totalSeconds - listeningSeconds).clamp(0, totalSeconds);
-  int get averageDailySeconds =>
-      activeDays == 0 ? 0 : totalSeconds ~/ activeDays;
-  int get averageSessionSeconds => sessions == 0 ? 0 : totalSeconds ~/ sessions;
-}
 
 enum GoalPeriod implements Exception {
   daily(1440),

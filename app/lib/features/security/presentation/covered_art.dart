@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../security_controller.dart';
 
 /// Reveals are scoped to one image in one foreground session.
@@ -26,7 +27,7 @@ class _CoveredArtState extends State<CoveredArt> {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: 'Reveal cover',
+      label: context.l10n.shelfRevealCover,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _revealed = controller.coverSession),

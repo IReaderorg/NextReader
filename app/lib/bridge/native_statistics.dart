@@ -47,6 +47,7 @@ mixin _NativeStatistics implements StatisticsRepository {
       currentStreak: result.currentStreak,
       longestStreak: result.longestStreak,
       lastDay: result.lastDay,
+      insights: _readingInsights(result.insights),
       goals: (
         dailyMinutes: result.goals.dailyMinutes,
         weeklyMinutes: result.goals.weeklyMinutes,
@@ -63,6 +64,37 @@ mixin _NativeStatistics implements StatisticsRepository {
             sessions: d.sessions,
           ),
       ],
+    );
+  }
+
+  ReadingInsights? _readingInsights(wire.ReadingInsights? row) {
+    if (row == null) return null;
+    return (
+      level: row.level,
+      rank: ReadingRank.values.byName(row.rank.name),
+      xp: row.xp,
+      levelCurrent: row.levelCurrent,
+      levelTarget: row.levelTarget,
+      buddy: ReadingPrompt.values.byName(row.buddy.name),
+      remainingMinutes: row.remainingMinutes,
+      visualSeconds: row.visualSeconds,
+      listeningSeconds: row.listeningSeconds,
+      visualPercent: row.visualPercent,
+      listeningPercent: row.listeningPercent,
+      averageDailySeconds: row.averageDailySeconds,
+      averageSessionSeconds: row.averageSessionSeconds,
+      unlockedBadges: row.unlockedBadges,
+      badges: List<ReadingBadge>.unmodifiable(
+        row.badges.map(
+          (badge) => (
+            id: badge.id,
+            unit: BadgeUnit.values.byName(badge.unit.name),
+            current: badge.current,
+            target: badge.target,
+            unlocked: badge.unlocked,
+          ),
+        ),
+      ),
     );
   }
 }

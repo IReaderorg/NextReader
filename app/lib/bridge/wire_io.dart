@@ -22,6 +22,7 @@ export 'generated/domain/speech_profiles.dart';
 export 'generated/domain/sync_config.dart';
 export 'generated/domain/tracking.dart';
 export 'generated/domain/community.dart';
+export 'generated/domain/diagnostics.dart';
 export 'generated/domain/reviews.dart';
 export 'generated/domain/shelf_query.dart';
 export 'generated/data/restore.dart';

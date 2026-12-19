@@ -2,6 +2,9 @@
 
 ## Rust engine migrations
 
+- Rust derives [reading profiles and badges](docs/reading-insights.md) from saved activity. Both transports use the same snapshot. Older servers can omit the profile and still show activity and goals.
+- [Catalog covers](docs/cover-preview.md) use a single preview request per image. Rust enforces permissions, fetches approved images and keeps a bounded thumbnail cache. A setting or verification change made in the current app refreshes visible artwork. An open card in a different browser tab can retain the previous image until reload.
+- [Diagnostics](docs/web-server.md#diagnostics) distinguish library counts from a completed read-only check. Broken or unavailable storage gets a specific status when the cause is known. A report contains technical details and counts. Source reports use only redacted installation metadata and require a new copy action after a change. Repository recovery checks the chosen package before replacing it.
 - [Comparisons](docs/source-comparison.md) run in Rust with bounded workers, installation checks, ranked matches and a native verification handoff. Flutter shows progress and the final rows. An HTTP request already in flight can finish after cancellation.
 - [Translation](docs/translation-engine.md) uses Rust provider adapters and a SQLite queue on Windows, Android and the web server. Background work reads selected chapters after approval, saves validated batches and can retry interrupted tasks. A retry can require renewed approval or a fresh API key. Live tests use local protocol fixtures. Third-party accounts remain unverified.
 
@@ -67,4 +70,5 @@ Split each row into platform-specific acceptance tests before implementation. Co
 ## Application and platform
 - [x] Onboarding flow, 4-step interactive Quick-Start Guide, 31 language catalogs & RTL localization, searchable Settings, Argon2id App Lock & Adult Lock, biometric hardware availability/enrollment integration (`DeviceAuth` / Windows Hello / Android `BiometricPrompt`), OS deep links (`nextreader://` manifest intent-filter, Android `MainActivity` channel & Flutter router), incognito mode, and preference defaults.
 - [x] Desktop keyboard shortcuts (`Ctrl+K` Command Palette, `Ctrl+/`, `Ctrl+1..5`, reader keys), Desktop/Web multi-window book launching (`Open in new window` + `/?book=...` boot routing), mobile lifecycle/background scheduling & OS notification settings, WCAG AA theme contrast & narrow-screen/RTL/2× accessibility tests, and desktop/web file access.
-- [x] Diagnostics, crash/session recovery integrity checks, build update check, interactive Quick-Start Guide, help & FAQ, changelog, about and open-source licenses.
+- [x] Library counts, optional SQLite and relationship checks, source reports and recovery, installed build information, interactive Quick-Start Guide, help & FAQ, changelog, about and open-source licenses.
+- [ ] Automatic crash diagnosis and an online app update feed. A successful database check does not verify earlier sessions, external source code or the currency of this build.

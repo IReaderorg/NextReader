@@ -52,9 +52,13 @@ Users add external HTTPS repository URLs themselves (or install a local `.wasm` 
 ### Security & Install Rules
 1. `abi` must equal the host ABI (`1`).
 2. `sha256` is verified against the downloaded `.wasm` bytes before staging.
-3. The manifest is inspected inside a zero-network `wasmi` sandbox and checked against the repository entry.
+3. The manifest is inspected in a `wasmi` sandbox with networking disabled. Before writing any files, repository installs check the selected ID, version, language, content rating and ABI against the module. A mismatch preserves the installed source and its settings.
 4. Network requests are only allowed to user-approved canonical HTTPS origins (plus optional `cover_origins` for images). Every redirect hop is re-checked against both approved origins and public IP DNS answers (SSRF defense).
 5. Installing, upgrading, or removing a source never deletes saved offline chapters or reading progress.
+
+Use `wasm_install_from_url_for_source` on native and server clients. Supply the selected `entry` with its approved website and cover origins, and the optional `repositoryUrl`. The installer rejects an ID mismatch with `source.id_mismatch` and other manifest mismatches with `source.metadata_mismatch`. The older `wasm_install_from_url` accepts a digest without a selected identity. Update the server before installing from a newer client. A failed request never falls back to the older operation.
+
+Press and hold a source and open **Source report & recovery** to preview a [redacted report](web-server.md#diagnostics). For a repository install, recovery locates only that ID and shows the proposed permissions and digest for approval. The app checks the installation, refreshed registry and report before showing success. A locally installed file has no repository to query.
 
 ---
 

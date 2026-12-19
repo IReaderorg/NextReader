@@ -61,6 +61,24 @@ enum CloudOperation {
 
 enum CloudStrategy { keepLocal, keepRemote, mergeLatest }
 
+enum BadgeUnit { chapter, day, minute, word }
+
+enum ReadingPrompt {
+  start,
+  continueStreak,
+  minutesLeft,
+  goalReached,
+  goalStreak,
+}
+
+enum ReadingRank {
+  apprentice,
+  pageSeeker,
+  chapterScholar,
+  libraryArchivist,
+  grandChronicler,
+}
+
 enum TranslationAction { pause, resume, cancel, retry, clear, dismiss }
 
 enum TranslationIssue {
@@ -119,6 +137,19 @@ enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
 enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
 enum ModerationStatus { pending, approved, rejected }
+
+enum LibraryHealth {
+  counted,
+  healthy,
+  missing,
+  busy,
+  timedOut,
+  unavailable,
+  needsUpgrade,
+  newerSchema,
+  damaged,
+  inconsistent,
+}
 
 enum ShelfFilter {
   unread,
@@ -1586,6 +1617,38 @@ class ReaderFontInfo {
   };
 }
 
+class ReadingBadge {
+  final String id;
+  final BadgeUnit unit;
+  final int current;
+  final int target;
+  final bool unlocked;
+
+  const ReadingBadge({
+    required this.id,
+    required this.unit,
+    required this.current,
+    required this.target,
+    required this.unlocked,
+  });
+
+  factory ReadingBadge.fromJson(Map<String, dynamic> json) => ReadingBadge(
+    id: json['id'] as String,
+    unit: BadgeUnit.values.byName(json['unit'] as String),
+    current: (json['current'] as num).toInt(),
+    target: (json['target'] as num).toInt(),
+    unlocked: json['unlocked'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'unit': unit.name,
+    'current': current,
+    'target': target,
+    'unlocked': unlocked,
+  };
+}
+
 class ReadingDay {
   final int day;
   final int seconds;
@@ -1643,6 +1706,82 @@ class ReadingGoals {
     'dailyMinutes': dailyMinutes,
     'weeklyMinutes': weeklyMinutes,
     'monthlyMinutes': monthlyMinutes,
+  };
+}
+
+class ReadingInsights {
+  final int level;
+  final ReadingRank rank;
+  final int xp;
+  final int levelCurrent;
+  final int levelTarget;
+  final ReadingPrompt buddy;
+  final int remainingMinutes;
+  final int visualSeconds;
+  final int listeningSeconds;
+  final int visualPercent;
+  final int listeningPercent;
+  final int averageDailySeconds;
+  final int averageSessionSeconds;
+  final int unlockedBadges;
+  final List<ReadingBadge> badges;
+
+  const ReadingInsights({
+    required this.level,
+    required this.rank,
+    required this.xp,
+    required this.levelCurrent,
+    required this.levelTarget,
+    required this.buddy,
+    required this.remainingMinutes,
+    required this.visualSeconds,
+    required this.listeningSeconds,
+    required this.visualPercent,
+    required this.listeningPercent,
+    required this.averageDailySeconds,
+    required this.averageSessionSeconds,
+    required this.unlockedBadges,
+    required this.badges,
+  });
+
+  factory ReadingInsights.fromJson(Map<String, dynamic> json) =>
+      ReadingInsights(
+        level: (json['level'] as num).toInt(),
+        rank: ReadingRank.values.byName(json['rank'] as String),
+        xp: (json['xp'] as num).toInt(),
+        levelCurrent: (json['levelCurrent'] as num).toInt(),
+        levelTarget: (json['levelTarget'] as num).toInt(),
+        buddy: ReadingPrompt.values.byName(json['buddy'] as String),
+        remainingMinutes: (json['remainingMinutes'] as num).toInt(),
+        visualSeconds: (json['visualSeconds'] as num).toInt(),
+        listeningSeconds: (json['listeningSeconds'] as num).toInt(),
+        visualPercent: (json['visualPercent'] as num).toInt(),
+        listeningPercent: (json['listeningPercent'] as num).toInt(),
+        averageDailySeconds: (json['averageDailySeconds'] as num).toInt(),
+        averageSessionSeconds: (json['averageSessionSeconds'] as num).toInt(),
+        unlockedBadges: (json['unlockedBadges'] as num).toInt(),
+        badges: [
+          for (final e in json['badges'] as List)
+            ReadingBadge.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'level': level,
+    'rank': rank.name,
+    'xp': xp,
+    'levelCurrent': levelCurrent,
+    'levelTarget': levelTarget,
+    'buddy': buddy.name,
+    'remainingMinutes': remainingMinutes,
+    'visualSeconds': visualSeconds,
+    'listeningSeconds': listeningSeconds,
+    'visualPercent': visualPercent,
+    'listeningPercent': listeningPercent,
+    'averageDailySeconds': averageDailySeconds,
+    'averageSessionSeconds': averageSessionSeconds,
+    'unlockedBadges': unlockedBadges,
+    'badges': [for (final e in badges) e.toJson()],
   };
 }
 
@@ -1704,6 +1843,7 @@ class ReadingStatistics {
   final int? lastDay;
   final ReadingGoals goals;
   final List<ReadingDay> days;
+  final ReadingInsights? insights;
 
   const ReadingStatistics({
     required this.today,
@@ -1723,6 +1863,7 @@ class ReadingStatistics {
     this.lastDay,
     required this.goals,
     required this.days,
+    this.insights,
   });
 
   factory ReadingStatistics.fromJson(Map<String, dynamic> json) =>
@@ -1747,6 +1888,11 @@ class ReadingStatistics {
           for (final e in json['days'] as List)
             ReadingDay.fromJson(e as Map<String, dynamic>),
         ],
+        insights: json['insights'] == null
+            ? null
+            : ReadingInsights.fromJson(
+                json['insights'] as Map<String, dynamic>,
+              ),
       );
 
   Map<String, dynamic> toJson() => {
@@ -1767,6 +1913,7 @@ class ReadingStatistics {
     'lastDay': lastDay,
     'goals': goals.toJson(),
     'days': [for (final e in days) e.toJson()],
+    'insights': insights?.toJson(),
   };
 }
 
@@ -4159,6 +4306,129 @@ class UserBadgeItem {
     'earnedAt': earnedAt,
     'isPrimary': isPrimary,
     'isFeatured': isFeatured,
+  };
+}
+
+class LibraryDiagnosticCounts {
+  final int books;
+  final int linkedBooks;
+  final int chapters;
+  final int downloadedChapters;
+  final int unreadChapters;
+  final int categories;
+  final int queuedDownloads;
+
+  const LibraryDiagnosticCounts({
+    required this.books,
+    required this.linkedBooks,
+    required this.chapters,
+    required this.downloadedChapters,
+    required this.unreadChapters,
+    required this.categories,
+    required this.queuedDownloads,
+  });
+
+  factory LibraryDiagnosticCounts.fromJson(Map<String, dynamic> json) =>
+      LibraryDiagnosticCounts(
+        books: (json['books'] as num).toInt(),
+        linkedBooks: (json['linkedBooks'] as num).toInt(),
+        chapters: (json['chapters'] as num).toInt(),
+        downloadedChapters: (json['downloadedChapters'] as num).toInt(),
+        unreadChapters: (json['unreadChapters'] as num).toInt(),
+        categories: (json['categories'] as num).toInt(),
+        queuedDownloads: (json['queuedDownloads'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'books': books,
+    'linkedBooks': linkedBooks,
+    'chapters': chapters,
+    'downloadedChapters': downloadedChapters,
+    'unreadChapters': unreadChapters,
+    'categories': categories,
+    'queuedDownloads': queuedDownloads,
+  };
+}
+
+class LibraryDiagnostics {
+  final LibraryHealth status;
+  final int schemaVersion;
+  final LibraryDiagnosticCounts? counts;
+
+  const LibraryDiagnostics({
+    required this.status,
+    required this.schemaVersion,
+    this.counts,
+  });
+
+  factory LibraryDiagnostics.fromJson(Map<String, dynamic> json) =>
+      LibraryDiagnostics(
+        status: LibraryHealth.values.byName(json['status'] as String),
+        schemaVersion: (json['schemaVersion'] as num).toInt(),
+        counts: json['counts'] == null
+            ? null
+            : LibraryDiagnosticCounts.fromJson(
+                json['counts'] as Map<String, dynamic>,
+              ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'status': status.name,
+    'schemaVersion': schemaVersion,
+    'counts': counts?.toJson(),
+  };
+}
+
+class SourceDiagnostics {
+  final String id;
+  final int version;
+  final String language;
+  final bool enabled;
+  final String sha256;
+  final String? baseOrigin;
+  final String? repositoryOrigin;
+  final bool localInstall;
+  final List<String> approvedOrigins;
+  final List<String> coverOrigins;
+
+  const SourceDiagnostics({
+    required this.id,
+    required this.version,
+    required this.language,
+    required this.enabled,
+    required this.sha256,
+    this.baseOrigin,
+    this.repositoryOrigin,
+    required this.localInstall,
+    required this.approvedOrigins,
+    required this.coverOrigins,
+  });
+
+  factory SourceDiagnostics.fromJson(Map<String, dynamic> json) =>
+      SourceDiagnostics(
+        id: json['id'] as String,
+        version: (json['version'] as num).toInt(),
+        language: json['language'] as String,
+        enabled: json['enabled'] as bool,
+        sha256: json['sha256'] as String,
+        baseOrigin: json['baseOrigin'] as String?,
+        repositoryOrigin: json['repositoryOrigin'] as String?,
+        localInstall: json['localInstall'] as bool,
+        approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
+        coverOrigins: List<String>.from(json['coverOrigins'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'version': version,
+    'language': language,
+    'enabled': enabled,
+    'sha256': sha256,
+    'baseOrigin': baseOrigin,
+    'repositoryOrigin': repositoryOrigin,
+    'localInstall': localInstall,
+    'approvedOrigins': List<String>.from(approvedOrigins),
+    'coverOrigins': List<String>.from(coverOrigins),
   };
 }
 

@@ -13,6 +13,7 @@ import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/community.dart';
+import 'domain/diagnostics.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
 import 'domain/health.dart';
@@ -481,6 +482,17 @@ Future<WasmInstalledSource> wasmInstallFromUrl({
   expectedSha256: expectedSha256,
   approvedOrigins: approvedOrigins,
   coverOrigins: coverOrigins,
+  repositoryUrl: repositoryUrl,
+);
+
+/// Check the compiled manifest and digest against the selected repository entry.
+Future<WasmInstalledSource> wasmInstallFromUrlForSource({
+  required String dir,
+  required WasmRepoEntry entry,
+  String? repositoryUrl,
+}) => RustLib.instance.api.crateApiWasmInstallFromUrlForSource(
+  dir: dir,
+  entry: entry,
   repositoryUrl: repositoryUrl,
 );
 
@@ -1735,4 +1747,35 @@ Future<PlatformInt64> communitySyncReadingGlossary({
   revision: revision,
   configRevision: configRevision,
   approvedUrl: approvedUrl,
+);
+
+/// Read-only, bounded checks. A missing or unreadable library must stay intact.
+Future<LibraryDiagnostics> libraryDiagnostics({
+  required String db,
+  required bool checkIntegrity,
+}) => RustLib.instance.api.crateApiLibraryDiagnostics(
+  db: db,
+  checkIntegrity: checkIntegrity,
+);
+
+Future<SourceDiagnostics> sourceDiagnostics({
+  required String dir,
+  required String sourceId,
+}) => RustLib.instance.api.crateApiSourceDiagnostics(
+  dir: dir,
+  sourceId: sourceId,
+);
+
+Future<Uint8List?> wasmSourceCoverPreview({
+  required String db,
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmSourceCoverPreview(
+  db: db,
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+  url: url,
 );

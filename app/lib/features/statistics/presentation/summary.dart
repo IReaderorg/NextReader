@@ -51,8 +51,10 @@ class _Summary extends StatelessWidget {
                         ),
                         Text(
                           value.sessions == 0
-                              ? 'No sessions yet'
-                              : _time(value.todaySeconds),
+                              ? context.l10n.insightNoSessions
+                              : context.l10n.insightDuration(
+                                  value.todaySeconds,
+                                ),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.headlineMedium,
                         ),
@@ -79,7 +81,7 @@ class _Summary extends StatelessWidget {
             ),
             (
               label: context.l10n.time,
-              value: _time(value.totalSeconds),
+              value: context.l10n.insightDuration(value.totalSeconds),
               icon: Icons.schedule_rounded,
             ),
           ],
@@ -94,7 +96,7 @@ class _Summary extends StatelessWidget {
               icon: Icons.local_fire_department_rounded,
             ),
             (
-              label: 'Active days',
+              label: context.l10n.insightActiveDays,
               value: context.l10n.formatNumber(value.activeDays),
               icon: Icons.calendar_today_rounded,
             ),
@@ -175,24 +177,35 @@ class _Details extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final material = MaterialLocalizations.of(context);
+    final strings = context.l10n;
     final rows = [
-      (context.l10n.reading, _time(value.visualReadingSeconds)),
-      ('Listening', _time(value.listeningSeconds)),
-      ('Sessions', material.formatDecimal(value.sessions)),
-      (context.l10n.words, material.formatDecimal(value.words)),
+      if (value.insights case final profile?)
+        (strings.reading, strings.insightDuration(profile.visualSeconds)),
       (
-        context.l10n.readingSpeed,
-        context.l10n.readingRate(value.wordsPerMinute),
+        strings.insightListening,
+        strings.insightDuration(
+          value.insights?.listeningSeconds ?? value.listeningSeconds,
+        ),
       ),
-      ('Per session', _time(value.averageSessionSeconds)),
-      ('Per active day', _time(value.averageDailySeconds)),
+      (strings.insightSessions, material.formatDecimal(value.sessions)),
+      (strings.words, material.formatDecimal(value.words)),
+      (strings.readingSpeed, strings.readingRate(value.wordsPerMinute)),
+      if (value.insights case final profile?) ...[
+        (
+          strings.insightPerSession,
+          strings.insightDuration(profile.averageSessionSeconds),
+        ),
+        (
+          strings.insightPerDay,
+          strings.insightDuration(profile.averageDailySeconds),
+        ),
+      ],
+      (strings.longestStreak, strings.insightDays(value.longestStreak)),
       (
-        context.l10n.longestStreak,
-        '${material.formatDecimal(value.longestStreak)} days',
-      ),
-      (
-        context.l10n.lastRead,
-        value.lastDay == null ? '—' : _date(context, value.lastDay!),
+        strings.lastRead,
+        value.lastDay == null
+            ? strings.insightNoDate
+            : _date(context, value.lastDay!),
       ),
     ];
     return _Section(

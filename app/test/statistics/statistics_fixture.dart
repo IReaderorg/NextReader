@@ -1,6 +1,178 @@
 import 'package:nextreader/features/statistics/domain/statistics.dart';
 
+/// Public snapshot fixture shared by Reading Hub and its quote integration.
+/// The corresponding Rust thresholds are tested in the statistics domain.
+const ReadingStatistics earnedProfile = (
+  today: 20000,
+  totalSeconds: 4200,
+  listeningSeconds: 2100,
+  todaySeconds: 1800,
+  weekSeconds: 4200,
+  monthSeconds: 4200,
+  chapters: 28,
+  books: 2,
+  words: 62000,
+  wordsPerMinute: 250,
+  sessions: 9,
+  activeDays: 4,
+  currentStreak: 4,
+  longestStreak: 4,
+  lastDay: 20000,
+  goals: (dailyMinutes: 30, weeklyMinutes: 120, monthlyMinutes: 600),
+  days: <ReadingDay>[],
+  insights: (
+    level: 3,
+    rank: ReadingRank.chapterScholar,
+    xp: 720,
+    levelCurrent: 120,
+    levelTarget: 900,
+    buddy: ReadingPrompt.goalStreak,
+    remainingMinutes: 0,
+    visualSeconds: 2100,
+    listeningSeconds: 2100,
+    visualPercent: 50,
+    listeningPercent: 50,
+    averageDailySeconds: 1050,
+    averageSessionSeconds: 466,
+    unlockedBadges: 6,
+    badges: <ReadingBadge>[
+      (
+        id: 'first_chapter',
+        unit: BadgeUnit.chapter,
+        current: 1,
+        target: 1,
+        unlocked: true,
+      ),
+      (
+        id: 'page_turner',
+        unit: BadgeUnit.chapter,
+        current: 25,
+        target: 25,
+        unlocked: true,
+      ),
+      (
+        id: 'novel_devotee',
+        unit: BadgeUnit.chapter,
+        current: 28,
+        target: 100,
+        unlocked: false,
+      ),
+      (
+        id: 'streak_3',
+        unit: BadgeUnit.day,
+        current: 3,
+        target: 3,
+        unlocked: true,
+      ),
+      (
+        id: 'streak_7',
+        unit: BadgeUnit.day,
+        current: 4,
+        target: 7,
+        unlocked: false,
+      ),
+      (
+        id: 'hour_reader',
+        unit: BadgeUnit.minute,
+        current: 60,
+        target: 60,
+        unlocked: true,
+      ),
+      (
+        id: 'deep_diver',
+        unit: BadgeUnit.minute,
+        current: 70,
+        target: 600,
+        unlocked: false,
+      ),
+      (
+        id: 'audio_explorer',
+        unit: BadgeUnit.minute,
+        current: 30,
+        target: 30,
+        unlocked: true,
+      ),
+      (
+        id: 'wordsmith',
+        unit: BadgeUnit.word,
+        current: 50000,
+        target: 50000,
+        unlocked: true,
+      ),
+    ],
+  ),
+);
+
+const ReadingInsights _active = (
+  level: 2,
+  rank: ReadingRank.pageSeeker,
+  xp: 390,
+  levelCurrent: 190,
+  levelTarget: 400,
+  buddy: ReadingPrompt.continueStreak,
+  remainingMinutes: 0,
+  visualSeconds: 4500,
+  listeningSeconds: 900,
+  visualPercent: 83,
+  listeningPercent: 17,
+  averageDailySeconds: 1800,
+  averageSessionSeconds: 900,
+  unlockedBadges: 3,
+  badges: <ReadingBadge>[
+    (
+      id: 'first_chapter',
+      unit: BadgeUnit.chapter,
+      current: 1,
+      target: 1,
+      unlocked: true,
+    ),
+    (
+      id: 'streak_3',
+      unit: BadgeUnit.day,
+      current: 3,
+      target: 3,
+      unlocked: true,
+    ),
+    (
+      id: 'hour_reader',
+      unit: BadgeUnit.minute,
+      current: 60,
+      target: 60,
+      unlocked: true,
+    ),
+  ],
+);
+
+const ReadingInsights _empty = (
+  level: 1,
+  rank: ReadingRank.apprentice,
+  xp: 0,
+  levelCurrent: 0,
+  levelTarget: 200,
+  buddy: ReadingPrompt.start,
+  remainingMinutes: 0,
+  visualSeconds: 0,
+  listeningSeconds: 0,
+  visualPercent: 100,
+  listeningPercent: 0,
+  averageDailySeconds: 0,
+  averageSessionSeconds: 0,
+  unlockedBadges: 0,
+  badges: <ReadingBadge>[
+    (
+      id: 'first_chapter',
+      unit: BadgeUnit.chapter,
+      current: 0,
+      target: 1,
+      unlocked: false,
+    ),
+  ],
+);
+
 class StatisticsFixture implements StatisticsRepository {
+  StatisticsFixture({this.snapshot});
+  final ReadingStatistics? snapshot;
+  bool legacy = false;
   var goals = (dailyMinutes: 0, weeklyMinutes: 0, monthlyMinutes: 0);
   int saves = 0;
   int resets = 0;
@@ -31,6 +203,7 @@ class StatisticsFixture implements StatisticsRepository {
   Future<ReadingStatistics> readingStatistics(int today) async {
     loads++;
     if (failLoad) throw StateError('private');
+    if (snapshot case final stats?) return stats;
     int n(int value) => empty ? 0 : value;
     ReadingDay day(int index) {
       final active = index >= 362;
@@ -62,6 +235,11 @@ class StatisticsFixture implements StatisticsRepository {
       lastDay: empty ? null : today,
       goals: goals,
       days: List.generate(365, day),
+      insights: legacy
+          ? null
+          : empty
+          ? _empty
+          : _active,
     );
   }
 }

@@ -3,7 +3,8 @@ use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::{BrowserTransport, HttpTransport};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_host::repository::{
-    InstalledWasmSource, RepoSourceEntry, SourceInstaller, parse_repository_index,
+    InstalledWasmSource, RepoSourceEntry, SOURCE_ID_MISMATCH, SourceInstaller, WasmVerification,
+    is_valid_source_id, parse_repository_index,
 };
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
 use nextreader_source_host::webview::{
@@ -13,6 +14,8 @@ use nextreader_source_sdk::protocol::{ChapterPageContent, HostHttpResponse};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
+
+mod cover_preview;
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -350,6 +353,11 @@ pub fn inspect_bytes(wasm_bytes: &[u8]) -> Result<WasmSourceInspect, String> {
     })
 }
 
+fn source_changed(dir: &str, id: &str) {
+    super::downloads::source_changed(dir, id);
+    cover_preview::invalidate(dir, id);
+}
+
 pub fn install_from_url(
     dir: &str,
     wasm_url: &str,
@@ -358,17 +366,60 @@ pub fn install_from_url(
     cover_origins: Vec<String>,
     repository_url: Option<String>,
 ) -> Result<WasmInstalledSource, String> {
+    install_repository_module(
+        dir,
+        wasm_url,
+        WasmVerification::Digest(expected_sha256),
+        approved_origins,
+        cover_origins,
+        repository_url,
+    )
+}
+
+pub fn install_from_url_for_source(
+    dir: &str,
+    entry: WasmRepoEntry,
+    repository_url: Option<String>,
+) -> Result<WasmInstalledSource, String> {
+    if !is_valid_source_id(&entry.id) {
+        return Err(SOURCE_ID_MISMATCH.into());
+    }
+    install_repository_module(
+        dir,
+        &entry.wasm_url,
+        WasmVerification::Repository {
+            source_id: &entry.id,
+            sha256: &entry.sha256,
+            version: entry.version,
+            abi: entry.abi,
+            nsfw: entry.nsfw,
+            lang: &entry.lang,
+        },
+        entry.origins,
+        entry.cover_origins,
+        repository_url,
+    )
+}
+
+fn install_repository_module(
+    dir: &str,
+    wasm_url: &str,
+    verification: WasmVerification<'_>,
+    approved_origins: Vec<String>,
+    cover_origins: Vec<String>,
+    repository_url: Option<String>,
+) -> Result<WasmInstalledSource, String> {
     let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
     let _guard = source_write_guard();
-    let installed = SourceInstaller::new(dir).install_wasm(
+    let installed = SourceInstaller::new(dir).install_wasm_verified(
         host(),
         &bytes,
-        Some(expected_sha256),
+        Some(verification),
         approved_origins,
         cover_origins,
         repository_url,
     )?;
-    super::downloads::source_changed(dir, &installed.id);
+    source_changed(dir, &installed.id);
     Ok(map_installed(installed))
 }
 
@@ -387,21 +438,21 @@ pub fn install_from_bytes(
         cover_origins,
         None,
     )?;
-    super::downloads::source_changed(dir, &installed.id);
+    source_changed(dir, &installed.id);
     Ok(map_installed(installed))
 }
 
 pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(), String> {
     let _guard = source_write_guard();
     SourceInstaller::new(dir).set_enabled(source_id, enabled)?;
-    super::downloads::source_changed(dir, source_id);
+    source_changed(dir, source_id);
     Ok(())
 }
 
 pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
     let _guard = source_write_guard();
     SourceInstaller::new(dir).uninstall(source_id)?;
-    super::downloads::source_changed(dir, source_id);
+    source_changed(dir, source_id);
     Ok(())
 }
 
@@ -553,10 +604,17 @@ pub(super) fn chapter_pages(pages: Vec<ChapterPageContent>) -> Vec<WasmChapterPa
 }
 
 pub fn source_fetch_cover(dir: &str, source_id: &str, url: &str) -> Result<Vec<u8>, String> {
-    let (installer, _wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let bytes = host().fetch_cover(url, &mut ctx)?;
-    persist_context(&installer, source_id, &ctx);
-    Ok(bytes)
+    cover_preview::fetch(dir, source_id, url)
+}
+
+pub fn source_cover_preview(
+    db: &str,
+    dir: &str,
+    source_id: &str,
+    expected_sha256: &str,
+    url: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    cover_preview::preview(db, dir, source_id, expected_sha256, url)
 }
 
 pub fn source_get_settings(dir: &str, source_id: &str) -> Result<Vec<WasmSettingEntry>, String> {
@@ -577,7 +635,9 @@ pub fn source_set_setting(
     let installer = SourceInstaller::new(dir);
     let mut map = installer.load_settings(source_id);
     map.insert(key, value);
-    installer.save_settings(source_id, &map)
+    installer.save_settings(source_id, &map)?;
+    cover_preview::invalidate(dir, source_id);
+    Ok(())
 }
 
 pub fn source_merge_cookies(
@@ -585,6 +645,7 @@ pub fn source_merge_cookies(
     source_id: &str,
     cookies: Vec<WasmCookie>,
 ) -> Result<(), String> {
+    let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
     let mut jar = installer.load_cookies(source_id);
     for c in cookies {
@@ -597,7 +658,9 @@ pub fn source_merge_cookies(
             expires_at_unix: None,
         });
     }
-    installer.save_cookies(source_id, &jar)
+    installer.save_cookies(source_id, &jar)?;
+    cover_preview::invalidate(dir, source_id);
+    Ok(())
 }
 
 /// Stores a page rendered/verified in a native WebView so a retried WASM source
@@ -639,11 +702,13 @@ pub fn source_cache_webview(
         })
         .collect();
     if !stored.is_empty() {
+        let _guard = source_write_guard();
         let mut jar = installer.load_cookies(source_id);
         for cookie in &stored {
             jar.insert(cookie.clone());
         }
         installer.save_cookies(source_id, &jar)?;
+        cover_preview::invalidate(dir, source_id);
     }
     let mut headers = BTreeMap::new();
     headers.insert(

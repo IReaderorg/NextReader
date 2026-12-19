@@ -1,0 +1,467 @@
+{
+  "readingInsights.resetDetail": {
+    "en": "This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.",
+    "es": "Se borran las sesiones, los totales y las rachas. Se conservan tus libros y objetivos de lectura.",
+    "fa": "جلسه‌ها، مجموع‌ها و روزهای پیاپی پاک می‌شوند. کتاب‌ها و هدف‌های مطالعه باقی می‌مانند.",
+    "ar": "تُمحى الجلسات والمجاميع وسلاسل القراءة. تبقى كتبك وأهدافك محفوظة."
+  },
+  "readingInsights.resetFailed": {
+    "en": "Could not reset statistics. Try again.",
+    "es": "No se pudieron restablecer las estadísticas. Vuelve a intentarlo.",
+    "fa": "بازنشانی آمار ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت إعادة ضبط الإحصاءات. أعد المحاولة."
+  },
+  "readingInsights.unavailable": {
+    "en": "Reading statistics unavailable",
+    "es": "Estadísticas de lectura no disponibles",
+    "fa": "آمار مطالعه در دسترس نیست",
+    "ar": "إحصاءات القراءة غير متاحة"
+  },
+  "readingInsights.loadFailed": {
+    "en": "Could not load your reading history on this device.",
+    "es": "No se pudo cargar el historial de lectura en este dispositivo.",
+    "fa": "بارگذاری سابقهٔ مطالعه در این دستگاه ممکن نشد.",
+    "ar": "تعذّر تحميل سجلّ القراءة على هذا الجهاز."
+  },
+  "readingInsights.badges": {
+    "en": "Reading badges",
+    "es": "Insignias de lectura",
+    "fa": "نشان‌های مطالعه",
+    "ar": "شارات القراءة"
+  },
+  "readingInsights.badgeCount": {
+    "en": "{0} / {1}",
+    "es": "{0} de {1}",
+    "fa": "{0} از {1}",
+    "ar": "{0} من {1}"
+  },
+  "readingInsights.firstChapter": {
+    "en": "First Chapter",
+    "es": "Primer capítulo",
+    "fa": "اولین فصل",
+    "ar": "الفصل الأول"
+  },
+  "readingInsights.firstChapterHint": {
+    "en": "Finish your first chapter",
+    "es": "Termina tu primer capítulo",
+    "fa": "اولین فصل را تمام کنید",
+    "ar": "أكمل فصلك الأول"
+  },
+  "readingInsights.pageTurner": {
+    "en": "Page Turner",
+    "es": "Una página más",
+    "fa": "صفحه‌گردان",
+    "ar": "شغوف بالقراءة"
+  },
+  "readingInsights.pageTurnerHint": {
+    "en": "Complete {0} chapters",
+    "es": "Completa {0} capítulos",
+    "fa": "{0} فصل را تمام کنید",
+    "ar": "أكمل {0} فصلًا"
+  },
+  "readingInsights.novelDevotee": {
+    "en": "Novel Devotee",
+    "es": "Pasión por las novelas",
+    "fa": "شیفتهٔ رمان",
+    "ar": "عاشق الروايات"
+  },
+  "readingInsights.streak3": {
+    "en": "Streak Starter",
+    "es": "Primera racha",
+    "fa": "شروع پیوسته",
+    "ar": "بداية السلسلة"
+  },
+  "readingInsights.streak3Hint": {
+    "en": "Read {0} days in a row",
+    "es": "Lee {0} días seguidos",
+    "fa": "{0} روز پیاپی مطالعه کنید",
+    "ar": "اقرأ {0} أيام متتالية"
+  },
+  "readingInsights.streak7": {
+    "en": "Weekly Habit",
+    "es": "Hábito semanal",
+    "fa": "عادت هفتگی",
+    "ar": "عادة أسبوعية"
+  },
+  "readingInsights.streak7Hint": {
+    "en": "Reach a {0}-day reading streak",
+    "es": "Mantén una racha de {0} días",
+    "fa": "به {0} روز مطالعهٔ پیاپی برسید",
+    "ar": "حافظ على القراءة {0} أيام متتالية"
+  },
+  "readingInsights.hourReader": {
+    "en": "First Hour",
+    "es": "Primera hora",
+    "fa": "اولین ساعت",
+    "ar": "الساعة الأولى"
+  },
+  "readingInsights.hourReaderHint": {
+    "en": "Spend {0} minutes reading",
+    "es": "Lee durante {0} minutos",
+    "fa": "{0} دقیقه مطالعه کنید",
+    "ar": "اقرأ لمدة {0} دقيقة"
+  },
+  "readingInsights.deepDiver": {
+    "en": "Deep Diver",
+    "es": "Lectura a fondo",
+    "fa": "غرق در مطالعه",
+    "ar": "قراءة متعمقة"
+  },
+  "readingInsights.deepDiverHint": {
+    "en": "Spend 10 hours reading",
+    "es": "Lee durante 10 horas",
+    "fa": "۱۰ ساعت مطالعه کنید",
+    "ar": "اقرأ لمدة ١٠ ساعات"
+  },
+  "readingInsights.audioExplorer": {
+    "en": "Audio Explorer",
+    "es": "Exploración sonora",
+    "fa": "کاوشگر صدا",
+    "ar": "مستكشف الصوت"
+  },
+  "readingInsights.audioExplorerHint": {
+    "en": "Listen for {0} minutes with TTS",
+    "es": "Escucha {0} minutos de lectura en voz alta",
+    "fa": "{0} دقیقه به خوانش صوتی گوش دهید",
+    "ar": "استمع إلى القراءة الصوتية لمدة {0} دقيقة"
+  },
+  "readingInsights.wordsmith": {
+    "en": "Wordsmith",
+    "es": "Maestría en palabras",
+    "fa": "واژه‌شناس",
+    "ar": "خبير الكلمات"
+  },
+  "readingInsights.wordsmithHint": {
+    "en": "Read {0} words",
+    "es": "Lee {0} palabras",
+    "fa": "{0} واژه بخوانید",
+    "ar": "اقرأ {0} كلمة"
+  },
+  "readingInsights.chaptersProgress": {
+    "en": "{0}/{1} ch",
+    "es": "{0}/{1} cap.",
+    "fa": "{0} از {1} فصل",
+    "ar": "{0} من {1} فصل"
+  },
+  "readingInsights.daysProgress": {
+    "en": "{0}/{1} d",
+    "es": "{0}/{1} d",
+    "fa": "{0} از {1} روز",
+    "ar": "{0} من {1} أيام"
+  },
+  "readingInsights.minutesProgress": {
+    "en": "{0}/{1} m",
+    "es": "{0}/{1} min",
+    "fa": "{0} از {1} دقیقه",
+    "ar": "{0} من {1} دقيقة"
+  },
+  "readingInsights.wordsProgress": {
+    "en": "{0}/{1} w",
+    "es": "{0}/{1} pal.",
+    "fa": "{0} از {1} واژه",
+    "ar": "{0} من {1} كلمة"
+  },
+  "readingInsights.unlocked": {
+    "en": "Unlocked",
+    "es": "Desbloqueada",
+    "fa": "به دست آمده",
+    "ar": "مكتسبة"
+  },
+  "readingInsights.locked": {
+    "en": "Locked",
+    "es": "Bloqueada",
+    "fa": "قفل",
+    "ar": "مقفلة"
+  },
+  "readingInsights.apprentice": {
+    "en": "Apprentice Reader",
+    "es": "Lector aprendiz",
+    "fa": "خوانندهٔ تازه‌کار",
+    "ar": "قارئ مبتدئ"
+  },
+  "readingInsights.pageSeeker": {
+    "en": "Page Seeker",
+    "es": "Buscador de páginas",
+    "fa": "جویندهٔ صفحه‌ها",
+    "ar": "باحث عن الصفحات"
+  },
+  "readingInsights.chapterScholar": {
+    "en": "Chapter Scholar",
+    "es": "Estudioso de capítulos",
+    "fa": "پژوهشگر فصل‌ها",
+    "ar": "دارس الفصول"
+  },
+  "readingInsights.libraryArchivist": {
+    "en": "Library Archivist",
+    "es": "Archivista de biblioteca",
+    "fa": "بایگان کتابخانه",
+    "ar": "أمين المكتبة"
+  },
+  "readingInsights.grandChronicler": {
+    "en": "Grand Chronicler",
+    "es": "Gran cronista",
+    "fa": "وقایع‌نگار بزرگ",
+    "ar": "مؤرخ كبير"
+  },
+  "readingInsights.level": {
+    "en": "Level {0} · {1}",
+    "es": "Nivel {0} · {1}",
+    "fa": "سطح {0} · {1}",
+    "ar": "المستوى {0} · {1}"
+  },
+  "readingInsights.xp": {
+    "en": "{0} XP · {1}/{2} badges",
+    "es": "{0} EXP · {1}/{2} insignias",
+    "fa": "{0} امتیاز · {1} از {2} نشان",
+    "ar": "{0} نقطة خبرة · {1} من {2} شارات"
+  },
+  "readingInsights.share": {
+    "en": "Share reading profile",
+    "es": "Compartir perfil de lectura",
+    "fa": "اشتراک‌گذاری نمایهٔ مطالعه",
+    "ar": "مشاركة ملف القراءة"
+  },
+  "readingInsights.copied": {
+    "en": "Reading profile copied.",
+    "es": "Perfil de lectura copiado.",
+    "fa": "نمایهٔ مطالعه کپی شد.",
+    "ar": "نُسخ ملف القراءة."
+  },
+  "readingInsights.buddyStart": {
+    "en": "Reading Buddy: Ready for a new chapter? Open any book to start building your reading streak.",
+    "es": "Compañero de lectura: ¿Listo para un capítulo nuevo? Abre un libro para empezar una racha.",
+    "fa": "همراه مطالعه: آمادهٔ فصل جدید هستید؟ برای شروع مطالعهٔ پیوسته، کتابی باز کنید.",
+    "ar": "رفيق القراءة: هل أنت مستعد لفصل جديد؟ افتح أي كتاب لبدء سلسلة قراءة."
+  },
+  "readingInsights.buddyReached": {
+    "en": "Reading Buddy: Daily goal reached! Great momentum today.",
+    "es": "Compañero de lectura: ¡Has cumplido tu objetivo diario! Sigue así.",
+    "fa": "همراه مطالعه: به هدف روزانه رسیدید! امروز خوب پیش رفتید.",
+    "ar": "رفيق القراءة: حققت هدفك اليومي! واصل تقدمك."
+  },
+  "readingInsights.buddyLeft": {
+    "en": "Reading Buddy: Nice start today. You have {0} min left to reach your {1} min daily goal.",
+    "es": "Compañero de lectura: Buen comienzo. Tiempo restante para tu objetivo diario de {1} min: {0} min.",
+    "fa": "همراه مطالعه: شروع خوبی داشتید. {0} دقیقه تا هدف روزانهٔ {1} دقیقه‌ای مانده است.",
+    "ar": "رفيق القراءة: بداية جيدة. بقيت {0} دقيقة لتحقيق هدفك اليومي البالغ {1} دقيقة."
+  },
+  "readingInsights.buddyStreak": {
+    "en": {
+      "one": "Reading Buddy: {0}-day streak active! You hit today’s reading goal.",
+      "other": "Reading Buddy: {0}-day streak active! You hit today’s reading goal."
+    },
+    "es": {
+      "one": "Compañero de lectura: ¡Llevas {0} día seguido! Has cumplido el objetivo de hoy.",
+      "other": "Compañero de lectura: ¡Llevas {0} días seguidos! Has cumplido el objetivo de hoy."
+    },
+    "fa": {
+      "one": "همراه مطالعه: {0} روز پیاپی! به هدف امروز رسیدید.",
+      "other": "همراه مطالعه: {0} روز پیاپی! به هدف امروز رسیدید."
+    },
+    "ar": {
+      "one": "رفيق القراءة: قرأت يومًا واحدًا ({0}) وحققت هدف اليوم.",
+      "two": "رفيق القراءة: قرأت يومين متتاليين ({0}) وحققت هدف اليوم.",
+      "few": "رفيق القراءة: قرأت {0} أيام على التوالي وحققت هدف اليوم.",
+      "many": "رفيق القراءة: قرأت {0} يومًا على التوالي وحققت هدف اليوم.",
+      "other": "رفيق القراءة: قرأت {0} يوم على التوالي وحققت هدف اليوم."
+    }
+  },
+  "readingInsights.buddyKeep": {
+    "en": {
+      "one": "Reading Buddy: Keep your {0}-day streak alive with a short chapter today.",
+      "other": "Reading Buddy: Keep your {0}-day streak alive with a short chapter today."
+    },
+    "es": {
+      "one": "Compañero de lectura: Lee hoy un capítulo breve para mantener tu racha de {0} día.",
+      "other": "Compañero de lectura: Lee hoy un capítulo breve para mantener tu racha de {0} días."
+    },
+    "fa": {
+      "one": "همراه مطالعه: امروز یک فصل کوتاه بخوانید تا {0} روز مطالعهٔ پیوسته را حفظ کنید.",
+      "other": "همراه مطالعه: امروز یک فصل کوتاه بخوانید تا {0} روز مطالعهٔ پیوسته را حفظ کنید."
+    },
+    "ar": {
+      "one": "رفيق القراءة: اقرأ فصلًا قصيرًا اليوم لتحافظ على سلسلة قراءتك ليوم واحد ({0}).",
+      "two": "رفيق القراءة: اقرأ فصلًا قصيرًا اليوم لتحافظ على سلسلة قراءتك ليومين ({0}).",
+      "few": "رفيق القراءة: اقرأ فصلًا قصيرًا اليوم لتحافظ على سلسلة قراءتك البالغة {0} أيام.",
+      "many": "رفيق القراءة: اقرأ فصلًا قصيرًا اليوم لتحافظ على سلسلة قراءتك البالغة {0} يومًا.",
+      "other": "رفيق القراءة: اقرأ فصلًا قصيرًا اليوم لتحافظ على سلسلة قراءتك البالغة {0} يوم."
+    }
+  },
+  "readingInsights.mix": {
+    "en": "Reading & listening mix",
+    "es": "Lectura y escucha",
+    "fa": "سهم مطالعه و شنیدن",
+    "ar": "القراءة والاستماع"
+  },
+  "readingInsights.readingMix": {
+    "en": "Reading {0}% ({1})",
+    "es": "Lectura {0} % ({1})",
+    "fa": "مطالعه {0}٪ ({1})",
+    "ar": "قراءة {0}٪ ({1})"
+  },
+  "readingInsights.listeningMix": {
+    "en": "Listening {0}% ({1})",
+    "es": "Escucha {0} % ({1})",
+    "fa": "شنیدن {0}٪ ({1})",
+    "ar": "استماع {0}٪ ({1})"
+  },
+  "readingInsights.average": {
+    "en": "Avg/active day: {0}",
+    "es": "Media por día activo: {0}",
+    "fa": "میانگین روزهای فعال: {0}",
+    "ar": "المتوسط في اليوم النشط: {0}"
+  },
+  "readingInsights.shareSummary": {
+    "en": "NextReader Profile · Level {0} {1}\nXP: {2} · Badges: {3}/{4}\nChapters read: {5} · Books: {6}\nTotal reading time: {7} · Current streak: {8}",
+    "es": "Perfil de NextReader · Nivel {0} {1}\nEXP: {2} · Insignias: {3}/{4}\nCapítulos leídos: {5} · Libros: {6}\nTiempo de lectura total: {7} · Racha actual: {8}",
+    "fa": "نمایهٔ NextReader · سطح {0} {1}\nامتیاز: {2} · نشان‌ها: {3} از {4}\nفصل‌های خوانده‌شده: {5} · کتاب‌ها: {6}\nکل زمان مطالعه: {7} · روزهای پیاپی فعلی: {8}",
+    "ar": "ملف NextReader · المستوى {0} {1}\nنقاط الخبرة: {2} · الشارات: {3} من {4}\nالفصول المقروءة: {5} · الكتب: {6}\nإجمالي وقت القراءة: {7} · السلسلة الحالية: {8}"
+  },
+  "readingInsights.earlier": {
+    "en": "Earlier days",
+    "es": "Días anteriores",
+    "fa": "روزهای قبل",
+    "ar": "الأيام السابقة"
+  },
+  "readingInsights.later": {
+    "en": "Later days",
+    "es": "Días posteriores",
+    "fa": "روزهای بعد",
+    "ar": "الأيام التالية"
+  },
+  "readingInsights.activityDate": {
+    "en": "{0}, {1}",
+    "es": "{0}, {1}",
+    "fa": "{0}، {1}",
+    "ar": "{0}، {1}"
+  },
+  "readingInsights.activityTotal": {
+    "en": "{0} total · {1} listening · {2}",
+    "es": "{0} en total · {1} de escucha · {2}",
+    "fa": "مجموع {0} · شنیدن {1} · {2}",
+    "ar": "الإجمالي {0} · الاستماع {1} · {2}"
+  },
+  "readingInsights.noActivity": {
+    "en": "No activity",
+    "es": "Sin actividad",
+    "fa": "فعالیتی نیست",
+    "ar": "لا يوجد نشاط"
+  },
+  "readingInsights.noSessions": {
+    "en": "No sessions yet",
+    "es": "Aún no hay sesiones",
+    "fa": "هنوز جلسه‌ای ندارید",
+    "ar": "لا توجد جلسات بعد"
+  },
+  "readingInsights.activeDays": {
+    "en": "Active days",
+    "es": "Días activos",
+    "fa": "روزهای فعال",
+    "ar": "الأيام النشطة"
+  },
+  "readingInsights.listening": {
+    "en": "Listening",
+    "es": "Escucha",
+    "fa": "شنیدن",
+    "ar": "الاستماع"
+  },
+  "readingInsights.sessions": {
+    "en": "Sessions",
+    "es": "Sesiones",
+    "fa": "جلسه‌ها",
+    "ar": "الجلسات"
+  },
+  "readingInsights.perSession": {
+    "en": "Per session",
+    "es": "Por sesión",
+    "fa": "در هر جلسه",
+    "ar": "لكل جلسة"
+  },
+  "readingInsights.perDay": {
+    "en": "Per active day",
+    "es": "Por día activo",
+    "fa": "در هر روز فعال",
+    "ar": "لكل يوم نشط"
+  },
+  "readingInsights.noDate": {
+    "en": "—",
+    "es": "—",
+    "fa": "—",
+    "ar": "—"
+  },
+  "readingInsights.editGoals": {
+    "en": "Edit goals",
+    "es": "Editar objetivos",
+    "fa": "ویرایش هدف‌ها",
+    "ar": "تعديل الأهداف"
+  },
+  "readingInsights.goalStatus": {
+    "en": "{0} / {1}",
+    "es": "{0} de {1}",
+    "fa": "{0} از {1}",
+    "ar": "{0} من {1}"
+  },
+  "readingInsights.goalHint": {
+    "en": "Set each goal in minutes. Leave it blank or enter zero to turn it off. Weeks start on Monday.",
+    "es": "Escribe cada objetivo en minutos. Déjalo vacío o escribe cero para desactivarlo. La semana empieza el lunes.",
+    "fa": "هدف‌ها را به دقیقه وارد کنید. برای غیرفعال کردن هدف، کادر را خالی بگذارید یا صفر وارد کنید. هفته از دوشنبه شروع می‌شود.",
+    "ar": "حدّد كل هدف بالدقائق. اترك الحقل فارغًا أو أدخل صفرًا لتعطيل الهدف. يبدأ الأسبوع يوم الاثنين."
+  },
+  "readingInsights.goalInvalid": {
+    "en": "Enter a whole number from {0} to {1}.",
+    "es": "Introduce un número entero entre {0} y {1}.",
+    "fa": "یک عدد صحیح بین {0} و {1} وارد کنید.",
+    "ar": "أدخل عددًا صحيحًا بين {0} و{1}."
+  },
+  "readingInsights.goalsFailed": {
+    "en": "Could not save your goals. Try again.",
+    "es": "No se pudieron guardar tus objetivos. Vuelve a intentarlo.",
+    "fa": "ذخیرهٔ هدف‌ها ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ أهدافك. أعد المحاولة."
+  },
+  "readingInsights.seconds": {
+    "en": "{0}s",
+    "es": "{0} s",
+    "fa": "{0} ثانیه",
+    "ar": "{0} ث"
+  },
+  "readingInsights.minutes": {
+    "en": "{0}m",
+    "es": "{0} min",
+    "fa": "{0} دقیقه",
+    "ar": "{0} د"
+  },
+  "readingInsights.hours": {
+    "en": "{0}h",
+    "es": "{0} h",
+    "fa": "{0} ساعت",
+    "ar": "{0} س"
+  },
+  "readingInsights.hoursMinutes": {
+    "en": "{0}h {1}m",
+    "es": "{0} h {1} min",
+    "fa": "{0} ساعت و {1} دقیقه",
+    "ar": "{0} س و{1} د"
+  },
+  "readingInsights.days": {
+    "en": {
+      "one": "{0} day",
+      "other": "{0} days"
+    },
+    "es": {
+      "one": "{0} día",
+      "other": "{0} días"
+    },
+    "fa": {
+      "one": "{0} روز",
+      "other": "{0} روز"
+    },
+    "ar": {
+      "one": "يوم واحد ({0})",
+      "two": "يومان ({0})",
+      "few": "{0} أيام",
+      "many": "{0} يومًا",
+      "other": "{0} يوم"
+    }
+  }
+}

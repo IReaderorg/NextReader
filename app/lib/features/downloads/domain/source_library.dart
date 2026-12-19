@@ -22,11 +22,13 @@ class SourceLibrary {
     DownloadStore store, {
     this.covers,
     this.comparison,
-  }) : queue = DownloadQueue(store);
+  }) : queue = DownloadQueue(store),
+       _renderer = store is CoverRenderer ? store as CoverRenderer : null;
   final LinkedLibrary library;
   final SourceRegistry registry;
   final Catalog catalog;
   final SourceCovers? covers;
+  final CoverRenderer? _renderer;
   final SourceComparator? comparison;
   final DownloadQueue queue;
 
@@ -93,21 +95,21 @@ class SourceLibrary {
     return _cover(book, entry, details.book.url);
   }
 
-  Future<Uint8List?> previewCover(Source source, Uri book) async {
-    final renderer = library;
-    if (covers == null || renderer is! CoverRenderer || _disposed) return null;
+  Future<Uint8List?> previewCover(
+    Source source,
+    Uri book, {
+    bool Function()? visible,
+  }) async {
+    final renderer = _renderer;
+    if (covers == null || renderer == null || _disposed) return null;
     try {
       await registry.load();
       final entry = _installation(source, book);
       bool current() =>
-          !_disposed && identical(registry.find(source.id), entry);
-      final bytes = await covers!.preview(
-        entry,
-        book,
-        renderer as CoverRenderer,
-        current,
-      );
-      return current() ? bytes : null;
+          !_disposed &&
+          (visible?.call() ?? true) &&
+          identical(registry.find(source.id), entry);
+      return await covers!.preview(entry, book, renderer, current);
     } on SourceFailure {
       return null;
     }

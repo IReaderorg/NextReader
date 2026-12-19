@@ -376,7 +376,8 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmChapterPage, WasmChapterPageContent, WasmCookie,
-    WasmInstalledSource, WasmListing, WasmRepoIndex, WasmSettingEntry, WasmSourceInspect,
+    WasmInstalledSource, WasmListing, WasmRepoEntry, WasmRepoIndex, WasmSettingEntry,
+    WasmSourceInspect,
 };
 
 pub fn wasm_list_repositories(dir: String) -> Result<Vec<String>, String> {
@@ -419,6 +420,15 @@ pub fn wasm_install_from_url(
         cover_origins,
         repository_url,
     )
+}
+
+/// Check the compiled manifest and digest against the selected repository entry.
+pub fn wasm_install_from_url_for_source(
+    dir: String,
+    entry: WasmRepoEntry,
+    repository_url: Option<String>,
+) -> Result<WasmInstalledSource, String> {
+    wasm_sources::install_from_url_for_source(&dir, entry, repository_url)
 }
 
 pub fn wasm_install_from_bytes(
@@ -1508,4 +1518,29 @@ pub fn community_sync_reading_glossary(
     approved_url: String,
 ) -> Result<i64, String> {
     community::sync_reading_glossary(&db, revision, config_revision, approved_url)
+}
+
+/// Read-only, bounded checks. A missing or unreadable library must stay intact.
+pub fn library_diagnostics(
+    db: String,
+    check_integrity: bool,
+) -> Result<crate::domain::diagnostics::LibraryDiagnostics, String> {
+    crate::data::diagnostics::library_diagnostics(&db, check_integrity)
+}
+
+pub fn source_diagnostics(
+    dir: String,
+    source_id: String,
+) -> Result<crate::domain::diagnostics::SourceDiagnostics, String> {
+    crate::data::diagnostics::source_diagnostics(&dir, source_id)
+}
+
+pub fn wasm_source_cover_preview(
+    db: String,
+    dir: String,
+    source_id: String,
+    expected_sha256: String,
+    url: String,
+) -> Result<Option<Vec<u8>>, String> {
+    crate::data::wasm_sources::source_cover_preview(&db, &dir, &source_id, &expected_sha256, &url)
 }

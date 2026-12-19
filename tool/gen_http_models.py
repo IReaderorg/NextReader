@@ -43,6 +43,7 @@ SOURCES = [
     GENERATED / "domain" / "sync_config.dart",
     GENERATED / "domain" / "tracking.dart",
     GENERATED / "domain" / "community.dart",
+    GENERATED / "domain" / "diagnostics.dart",
     GENERATED / "domain" / "reviews.dart",
     GENERATED / "domain" / "shelf_query.dart",
     GENERATED / "data" / "restore.dart",

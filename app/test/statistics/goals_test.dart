@@ -63,8 +63,8 @@ void main() {
     expect(GoalPeriod.daily.fraction(value), 1);
     expect(GoalPeriod.weekly.fraction(value), .5);
     expect(GoalPeriod.monthly.fraction(value), isNull);
-    expect(value.visualReadingSeconds, 4500);
-    expect(value.averageDailySeconds, 1800);
-    expect(value.averageSessionSeconds, 900);
+    expect(value.insights!.visualSeconds, 4500);
+    expect(value.insights!.averageDailySeconds, 1800);
+    expect(value.insights!.averageSessionSeconds, 900);
   });
 }

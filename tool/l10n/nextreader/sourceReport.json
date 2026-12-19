@@ -1,0 +1,170 @@
+{
+  "sourceReport.title": {
+    "en": "Source report",
+    "es": "Informe de la fuente",
+    "fa": "گزارش منبع",
+    "ar": "تقرير المصدر"
+  },
+  "sourceReport.recoveryTitle": {
+    "en": "Source report & recovery",
+    "es": "Informe y recuperación de la fuente",
+    "fa": "گزارش و بازیابی منبع",
+    "ar": "تقرير المصدر واستعادته"
+  },
+  "sourceReport.recoveryHint": {
+    "en": "Diagnostics, origins, SHA-256 and reinstall",
+    "es": "Diagnóstico, orígenes, SHA-256 y reinstalación",
+    "fa": "عیب‌یابی، مبدأها، SHA-256 و نصب دوباره",
+    "ar": "التشخيص والأصول وبصمة SHA-256 وإعادة التثبيت"
+  },
+  "sourceReport.heading": {
+    "en": "NextReader WASM Source Report",
+    "es": "Informe de la fuente WASM de NextReader",
+    "fa": "گزارش منبع WASM در NextReader",
+    "ar": "تقرير مصدر WASM في NextReader"
+  },
+  "sourceReport.id": {
+    "en": "ID: {0}",
+    "es": "ID: {0}",
+    "fa": "شناسه: {0}",
+    "ar": "المعرّف: {0}"
+  },
+  "sourceReport.version": {
+    "en": "Version: {0}",
+    "es": "Versión: {0}",
+    "fa": "نسخه: {0}",
+    "ar": "الإصدار: {0}"
+  },
+  "sourceReport.language": {
+    "en": "Language: {0}",
+    "es": "Idioma: {0}",
+    "fa": "زبان: {0}",
+    "ar": "اللغة: {0}"
+  },
+  "sourceReport.status": {
+    "en": "Status: {0}",
+    "es": "Estado: {0}",
+    "fa": "وضعیت: {0}",
+    "ar": "الحالة: {0}"
+  },
+  "sourceReport.base": {
+    "en": "Source origin: {0}",
+    "es": "Origen de la fuente: {0}",
+    "fa": "مبدأ منبع: {0}",
+    "ar": "أصل المصدر: {0}"
+  },
+  "sourceReport.repository": {
+    "en": "Repository: {0}",
+    "es": "Repositorio: {0}",
+    "fa": "مخزن: {0}",
+    "ar": "المستودع: {0}"
+  },
+  "sourceReport.local": {
+    "en": "Local WASM file",
+    "es": "Archivo WASM local",
+    "fa": "فایل محلی WASM",
+    "ar": "ملف WASM محلي"
+  },
+  "sourceReport.omitted": {
+    "en": "Omitted",
+    "es": "Omitido",
+    "fa": "نمایش داده نمی‌شود",
+    "ar": "محجوب"
+  },
+  "sourceReport.approved": {
+    "en": "Approved origin: {0}",
+    "es": "Origen autorizado: {0}",
+    "fa": "مبدأ مجاز: {0}",
+    "ar": "الأصل المسموح به: {0}"
+  },
+  "sourceReport.cover": {
+    "en": "Cover origin: {0}",
+    "es": "Origen de las portadas: {0}",
+    "fa": "مبدأ تصویر جلد: {0}",
+    "ar": "أصل الأغلفة: {0}"
+  },
+  "sourceReport.fingerprint": {
+    "en": "SHA-256: {0}",
+    "es": "SHA-256: {0}",
+    "fa": "SHA-256: {0}",
+    "ar": "SHA-256: {0}"
+  },
+  "sourceReport.privacy": {
+    "en": "Only the report below will be copied. It excludes the source name, URL paths, credentials and settings.",
+    "es": "Solo se copiará el informe de abajo. Se omiten el nombre de la fuente, las rutas de las URL, las credenciales y los ajustes.",
+    "fa": "فقط گزارش زیر کپی می‌شود. نام منبع، مسیر نشانی‌ها، اطلاعات ورود و تنظیمات در آن نیست.",
+    "ar": "سيُنسخ التقرير أدناه فقط. لا يتضمن اسم المصدر أو مسارات الروابط أو بيانات الدخول أو الإعدادات."
+  },
+  "sourceReport.missing": {
+    "en": "This package has no verified SHA-256 fingerprint. Reinstall it from a trusted copy.",
+    "es": "Este paquete no tiene una huella SHA-256 verificada. Vuelve a instalarlo desde una copia de confianza.",
+    "fa": "این بسته اثر انگشت تأییدشدهٔ SHA-256 ندارد. آن را از نسخه‌ای مطمئن دوباره نصب کنید.",
+    "ar": "لا تتوفر بصمة SHA-256 موثّقة لهذه الحزمة. أعد تثبيتها من نسخة موثوقة."
+  },
+  "sourceReport.copyTooltip": {
+    "en": "Copy source report",
+    "es": "Copiar informe de la fuente",
+    "fa": "کپی گزارش منبع",
+    "ar": "نسخ تقرير المصدر"
+  },
+  "sourceReport.copy": {
+    "en": "Copy report",
+    "es": "Copiar informe",
+    "fa": "کپی گزارش",
+    "ar": "نسخ التقرير"
+  },
+  "sourceReport.copied": {
+    "en": "Report copied.",
+    "es": "Se ha copiado el informe.",
+    "fa": "گزارش کپی شد.",
+    "ar": "نُسخ التقرير."
+  },
+  "sourceReport.changed": {
+    "en": "The source changed. Review the updated report before copying it.",
+    "es": "La fuente ha cambiado. Revisa el informe actualizado antes de copiarlo.",
+    "fa": "منبع تغییر کرده است. پیش از کپی، گزارش تازه را بررسی کنید.",
+    "ar": "تغيّر المصدر. راجع التقرير المحدّث قبل نسخه."
+  },
+  "sourceReport.failed": {
+    "en": "Could not load the report.",
+    "es": "No se pudo cargar el informe.",
+    "fa": "بارگیری گزارش انجام نشد.",
+    "ar": "تعذر تحميل التقرير."
+  },
+  "sourceReport.settings": {
+    "en": "Source settings",
+    "es": "Ajustes de la fuente",
+    "fa": "تنظیمات منبع",
+    "ar": "إعدادات المصدر"
+  },
+  "sourceReport.recover": {
+    "en": "Recover / reinstall",
+    "es": "Recuperar o reinstalar",
+    "fa": "بازیابی یا نصب دوباره",
+    "ar": "استعادة أو إعادة تثبيت"
+  },
+  "sourceReport.fetching": {
+    "en": "Checking the repository…",
+    "es": "Comprobando el repositorio…",
+    "fa": "در حال بررسی مخزن…",
+    "ar": "جارٍ فحص المستودع…"
+  },
+  "sourceReport.unlisted": {
+    "en": "This source is no longer listed in the repository.",
+    "es": "Esta fuente ya no figura en el repositorio.",
+    "fa": "این منبع دیگر در فهرست مخزن نیست.",
+    "ar": "لم يعد هذا المصدر مدرجًا في المستودع."
+  },
+  "sourceReport.installed": {
+    "en": "Installation complete.",
+    "es": "Instalación completada.",
+    "fa": "نصب انجام شد.",
+    "ar": "اكتمل التثبيت."
+  },
+  "sourceReport.recoveryFailed": {
+    "en": "Could not check the repository. Try again.",
+    "es": "No se pudo comprobar el repositorio. Inténtalo de nuevo.",
+    "fa": "بررسی مخزن انجام نشد. دوباره تلاش کنید.",
+    "ar": "تعذر فحص المستودع. حاول مرة أخرى."
+  }
+}

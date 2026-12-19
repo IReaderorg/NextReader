@@ -7,49 +7,12 @@ import 'package:nextreader/features/more/presentation/diagnostics_page.dart';
 import 'package:nextreader/features/more/presentation/info_pages.dart';
 import 'package:nextreader/features/statistics/data/quotes_store.dart';
 import 'package:nextreader/features/statistics/domain/quotes.dart';
-import 'package:nextreader/features/statistics/domain/reading_profile.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-final class _FakeStats implements StatisticsRepository {
-  _FakeStats(this.stats);
-  final ReadingStatistics stats;
-
-  @override
-  Future<void> clearReadingStatistics() async {}
-
-  @override
-  Future<ReadingStatistics> readingStatistics(int today) async => stats;
-
-  @override
-  Future<bool> recordReading(ReadingSession session) async => true;
-
-  @override
-  Future<void> setReadingGoals(ReadingGoals goals) async {}
-}
-
-ReadingStatistics _stats() => (
-  today: 20000,
-  totalSeconds: 4200,
-  listeningSeconds: 2100,
-  todaySeconds: 1800,
-  weekSeconds: 4200,
-  monthSeconds: 4200,
-  chapters: 28,
-  books: 2,
-  words: 62000,
-  wordsPerMinute: 250,
-  sessions: 9,
-  activeDays: 4,
-  currentStreak: 4,
-  longestStreak: 4,
-  lastDay: 20000,
-  goals: (dailyMinutes: 30, weeklyMinutes: 120, monthlyMinutes: 600),
-  days: const [],
-);
+import '../statistics/statistics_fixture.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -167,7 +130,7 @@ void main() {
   });
 
   testWidgets(
-    'DiagnosticsPage runs integrity check, checks updates, and QuickStartTutorial steps through all 4 cards',
+    'Diagnostics distinguishes preview data from an integrity or update check',
     (tester) async {
       final library = PreviewLibrary();
       await tester.pumpWidget(
@@ -188,18 +151,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Run integrity check'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Healthy ·'), findsOneWidget);
+      expect(find.textContaining('Healthy ·'), findsNothing);
+      expect(
+        find.textContaining(
+          'SQLite quick check and library relationship checks passed.',
+        ),
+        findsNothing,
+      );
 
       await tester.scrollUntilVisible(
-        find.text('Check for updates'),
+        find.text('This build has no online update feed.'),
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('Check for updates'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Check for updates'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Up to date · NextReader'), findsOneWidget);
+      expect(find.text('Check for updates'), findsNothing);
+      expect(find.textContaining('Up to date · NextReader'), findsNothing);
     },
   );
 
@@ -215,16 +181,6 @@ void main() {
     }
     expect(find.text('Step 4 of 4'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
-  });
-
-  test('buildReadingProfile reports level and streak', () {
-    final stats = _stats();
-    final profile = buildReadingProfile(stats);
-    expect(profile.level, greaterThanOrEqualTo(2));
-    expect(profile.visualShare, closeTo(0.5, 0.01));
-    expect(profile.listeningShare, closeTo(0.5, 0.01));
-    expect(profile.buddyMessage, contains('4-day streak'));
-    expect(profile.formatShareSummary(stats), contains('NextReader Profile'));
   });
 
   testWidgets(
@@ -247,12 +203,18 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: ReadingHub(repository: _FakeStats(_stats()), quotes: quotes),
+          home: ReadingHub(
+            repository: StatisticsFixture(snapshot: earnedProfile),
+            quotes: quotes,
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Reading Buddy:'), findsOneWidget);
+      expect(find.textContaining('4-day streak'), findsOneWidget);
+      expect(find.textContaining('720 XP'), findsOneWidget);
+      expect(find.textContaining('Chapter Scholar'), findsOneWidget);
       expect(find.text('Reading & listening mix'), findsOneWidget);
       expect(find.textContaining('Reading 50%'), findsOneWidget);
       expect(find.textContaining('Listening 50%'), findsOneWidget);

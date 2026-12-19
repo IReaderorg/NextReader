@@ -6,9 +6,13 @@ use nextreader_source_sdk::protocol::ABI_VERSION;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
+mod cover;
+
 pub const REPO_SCHEMA_VERSION: u32 = 1;
+pub const SOURCE_ID_MISMATCH: &str = "source.id_mismatch";
 const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SOURCES_PER_REPO: usize = 500;
 
@@ -65,6 +69,29 @@ struct RegistryFile {
     version: u32,
     repositories: Vec<String>,
     sources: Vec<InstalledWasmSource>,
+}
+
+// Read at most one byte past the budget even if the file grows between
+// metadata inspection and the read. Reject symlinks and non-regular files.
+fn read_limited(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    const UNAVAILABLE: &str = "registry.unavailable";
+    let metadata = fs::symlink_metadata(path).map_err(|_| UNAVAILABLE)?;
+    if !metadata.is_file() {
+        return Err(UNAVAILABLE.into());
+    }
+    if metadata.len() > max_bytes {
+        return Err("registry.limit".into());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(|_| UNAVAILABLE)?
+        .take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| UNAVAILABLE)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err("registry.limit".into());
+    }
+    Ok(bytes)
 }
 
 pub fn parse_repository_index(raw: &[u8], allow_loopback: bool) -> Result<RepositoryIndex, String> {
@@ -153,6 +180,21 @@ fn validate_origin_str(raw: &str, allow_loopback: bool) -> Result<String, String
         ));
     }
     Ok(canonical)
+}
+
+/// Digest-only verification remains available for clients predating source selection.
+/// A selected repository entry binds both fields to the same module.
+#[derive(Clone, Copy)]
+pub enum WasmVerification<'a> {
+    Digest(&'a str),
+    Repository {
+        source_id: &'a str,
+        sha256: &'a str,
+        version: u32,
+        abi: u32,
+        nsfw: bool,
+        lang: &'a str,
+    },
 }
 
 /// Manages externally installed `.wasm` sources, user-added repositories, per-source
@@ -247,6 +289,33 @@ impl SourceInstaller {
         Ok(self.load_registry()?.sources)
     }
 
+    /// Resolve exactly one installation from a bounded metadata snapshot.
+    /// No module, user settings or session files are touched.
+    pub fn installed_source_bounded(
+        &self,
+        source_id: &str,
+        max_bytes: u64,
+    ) -> Result<Option<InstalledWasmSource>, String> {
+        if !is_valid_source_id(source_id) {
+            return Ok(None);
+        }
+        let bytes = read_limited(&self.registry_path(), max_bytes)?;
+        let registry: RegistryFile =
+            serde_json::from_slice(&bytes).map_err(|_| "registry.invalid")?;
+        if registry.version != REPO_SCHEMA_VERSION {
+            return Err("registry.invalid".into());
+        }
+        let mut matches = registry
+            .sources
+            .into_iter()
+            .filter(|row| row.id == source_id);
+        let installed = matches.next();
+        if matches.next().is_some() {
+            return Err("registry.invalid".into());
+        }
+        Ok(installed)
+    }
+
     pub fn read_wasm(&self, source_id: &str) -> Result<Vec<u8>, String> {
         let reg = self.load_registry()?;
         let entry = reg
@@ -262,13 +331,32 @@ impl SourceInstaller {
         Ok(bytes)
     }
 
-    /// Atomically verifies and installs (or upgrades) an external `.wasm` binary.
-    /// Rejects ABI mismatch, SHA-256 mismatch, manifest ID mismatch, or downgrades.
+    /// Local files and historical clients do not supply a selected source ID.
     pub fn install_wasm(
         &self,
         host: &WasmSourceHost,
         wasm_bytes: &[u8],
         expected_sha256: Option<&str>,
+        approved_origins: Vec<String>,
+        cover_origins: Vec<String>,
+        repository_url: Option<String>,
+    ) -> Result<InstalledWasmSource, String> {
+        self.install_wasm_verified(
+            host,
+            wasm_bytes,
+            expected_sha256.map(WasmVerification::Digest),
+            approved_origins,
+            cover_origins,
+            repository_url,
+        )
+    }
+
+    /// Verify the selected identity before touching the registry or staging a binary.
+    pub fn install_wasm_verified(
+        &self,
+        host: &WasmSourceHost,
+        wasm_bytes: &[u8],
+        verification: Option<WasmVerification<'_>>,
         approved_origins: Vec<String>,
         cover_origins: Vec<String>,
         repository_url: Option<String>,
@@ -283,6 +371,11 @@ impl SourceInstaller {
             validate_origin_str(origin, self.allow_loopback)?;
         }
 
+        let expected_sha256 = verification.map(|check| match check {
+            WasmVerification::Repository { sha256, .. } | WasmVerification::Digest(sha256) => {
+                sha256
+            }
+        });
         let actual_sha = sha256_hex(wasm_bytes);
         if let Some(expected) = expected_sha256
             && expected != actual_sha
@@ -295,6 +388,26 @@ impl SourceInstaller {
         // Inspect manifest inside a zero-network `wasmi` sandbox before committing anything.
         let mut inspect_ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
         let manifest = host.inspect_manifest(wasm_bytes, &mut inspect_ctx)?;
+        if let Some(WasmVerification::Repository {
+            source_id,
+            version,
+            abi,
+            nsfw,
+            lang,
+            ..
+        }) = verification
+        {
+            if source_id != manifest.id {
+                return Err(SOURCE_ID_MISMATCH.into());
+            }
+            if version != manifest.version
+                || abi != ABI_VERSION
+                || nsfw != manifest.nsfw
+                || !lang.eq_ignore_ascii_case(&manifest.lang)
+            {
+                return Err("source.metadata_mismatch".into());
+            }
+        }
         if !is_valid_source_id(&manifest.id) {
             return Err(format!("invalid manifest source ID '{}'", manifest.id));
         }

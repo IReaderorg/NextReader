@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart' hide notify;
 import 'package:nextreader/design/theme.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
@@ -148,8 +149,8 @@ class _SourcesPageState extends State<SourcesPage> {
               ),
               ActionTile(
                 icon: Icons.assignment_outlined,
-                title: 'Source report & recovery',
-                subtitle: 'Diagnostics, origins, SHA-256 and reinstall',
+                title: dialog.l10n.sourceReportRecoveryTitle,
+                subtitle: dialog.l10n.sourceReportRecoveryHint,
                 onTap: () => Navigator.pop(dialog, 'report'),
               ),
               if (item.repository != null)
@@ -179,7 +180,7 @@ class _SourcesPageState extends State<SourcesPage> {
       return;
     }
     if (action == 'report') {
-      await showSourceReportSheet(context, item);
+      await showSourceReportSheet(context, item, registry: _registry);
       return;
     }
     if (action == 'refresh') return _install(item.repository);

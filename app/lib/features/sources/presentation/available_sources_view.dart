@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart' hide notify;
 import 'package:nextreader/design/theme.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../domain/registry.dart';
 import '../domain/repositories/directory.dart';
 import '../domain/source.dart';
@@ -10,6 +11,7 @@ import '../repositories.dart';
 import '../source_services.dart';
 import 'add_source_page.dart';
 import 'shared.dart';
+import 'source_install_controls.dart';
 
 final class AvailableSourceItem {
   const AvailableSourceItem({
@@ -57,6 +59,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   List<AvailableSourceItem> _items = const [];
   List<String> _warnings = const [];
+  bool _directoryFailed = false;
+  SourceInstallIssue? _updateIssue;
   bool _loading = true;
   String? _busyId;
 
@@ -74,30 +78,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     }
   }
 
-  static String _languageLabel(String code) => switch (code.toLowerCase()) {
-    'en' => 'English',
-    'fa' => 'Persian',
-    'ja' => 'Japanese',
-    'zh' || 'zh-cn' || 'zh-tw' => 'Chinese',
-    'ko' => 'Korean',
-    'es' => 'Spanish',
-    'fr' => 'French',
-    'de' => 'German',
-    'ru' => 'Russian',
-    'pt' || 'pt-br' => 'Portuguese',
-    'ar' => 'Arabic',
-    'tr' => 'Turkish',
-    'id' => 'Indonesian',
-    'vi' => 'Vietnamese',
-    'all' || 'multi' => 'Multi-language',
-    _ => code.toUpperCase(),
-  };
-
   Future<void> _load() async {
     if (mounted) {
       setState(() {
         _loading = true;
         _warnings = const [];
+        _directoryFailed = false;
+        _updateIssue = null;
       });
     }
     try {
@@ -125,8 +112,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               );
             }
           }
-        } catch (error) {
-          warnings.add('${pin.name}: ${message(error)}');
+        } catch (_) {
+          warnings.add(pin.name);
         }
       }
       if (!mounted) return;
@@ -135,11 +122,13 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _warnings = warnings;
         _loading = false;
       });
-      widget.onCountChanged?.call(collected.length);
-    } catch (error) {
+      widget.onCountChanged?.call(
+        collected.where((item) => _registry.allows(item.entry.adult)).length,
+      );
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _warnings = [message(error)];
+        _directoryFailed = true;
         _loading = false;
       });
     }
@@ -147,111 +136,89 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   Future<void> _install(AvailableSourceItem item) async {
     final entry = item.entry;
+    if (_busyId != null) return;
     if (entry.abi != supportedWasmAbi) {
       notify(
         context,
-        '${entry.name} requires ABI ${entry.abi} (this app supports ABI $supportedWasmAbi).',
+        context.l10n.sourceInstallAbi(entry.name, entry.abi, supportedWasmAbi),
       );
       return;
     }
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Install ${entry.name}?'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Version ${entry.version} · ${entry.language.toUpperCase()} · ABI ${entry.abi}',
-              ),
-              const SizedBox(height: Space.sm),
-              const Text('Approved website origins:'),
-              Text(entry.origins.join('\n')),
-              if (entry.coverOrigins.isNotEmpty) ...[
-                const SizedBox(height: Space.sm),
-                const Text('Approved cover CDN origins:'),
-                Text(entry.coverOrigins.join('\n')),
-              ],
-              const SizedBox(height: Space.sm),
-              Text('SHA-256: ${entry.sha256}'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Approve & Install'),
-          ),
-        ],
-      ),
-    );
-    if (approved != true || !mounted) return;
-    setState(() => _busyId = entry.id);
-    try {
-      await _backend.installFromRepo(
-        entry,
-        approvedOrigins: entry.origins,
-        coverOrigins: entry.coverOrigins,
-        repository: item.repository.url,
-      );
-      await _registry.reload();
-      if (mounted) notify(context, '${entry.name} installed');
-    } catch (error) {
-      if (mounted) notify(context, message(error));
-    } finally {
-      if (mounted) setState(() => _busyId = null);
-    }
+    final approved = await confirmSourceInstall(context, entry);
+    if (!approved || !mounted) return;
+    await _apply([item]);
   }
 
   Future<void> _updateAll(List<AvailableSourceItem> updates) async {
     if (updates.isEmpty || _busyId != null) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Update ${updates.length} source(s)?'),
-        content: Text(
-          'Install latest verified WASM packages for: ${updates.map((u) => u.entry.name).join(', ')}.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Approve & Update all'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    var updatedCount = 0;
-    for (final item in updates) {
-      if (!mounted) return;
-      if (item.entry.abi != supportedWasmAbi) continue;
-      setState(() => _busyId = item.entry.id);
-      try {
-        await _backend.installFromRepo(
-          item.entry,
-          approvedOrigins: item.entry.origins,
-          coverOrigins: item.entry.coverOrigins,
-          repository: item.repository.url,
-        );
-        updatedCount++;
-      } catch (_) {
-        // Continue remaining updates even if one fails.
+    final approved = await confirmSourceUpdates(context, [
+      for (final item in updates) item.entry,
+    ]);
+    if (!approved || !mounted) return;
+    await _apply(updates);
+  }
+
+  Future<void> _apply(List<AvailableSourceItem> items) async {
+    final batch = items.length > 1;
+    var updated = 0;
+    SourceInstallIssue? issue;
+    setState(() => _updateIssue = null);
+    try {
+      for (final item in items) {
+        if (!mounted) break;
+        final entry = item.entry;
+        // A privacy lock or repository refresh can occur while approval is
+        // open, or while another package in this batch is being installed.
+        if (!_registry.allows(entry.adult)) {
+          issue ??= SourceInstallIssue.locked;
+          continue;
+        }
+        if (!_directory.active(item.repository) ||
+            entry.abi != supportedWasmAbi) {
+          issue ??= SourceInstallIssue.changed;
+          continue;
+        }
+        setState(() => _busyId = entry.id);
+        try {
+          await _backend.installFromRepo(
+            entry,
+            approvedOrigins: entry.origins,
+            coverOrigins: entry.coverOrigins,
+            repository: item.repository.url,
+          );
+          updated++;
+        } catch (error) {
+          final failure = SourceInstallIssue.from(error);
+          if (issue == null || failure == SourceInstallIssue.mismatch) {
+            issue = failure;
+          }
+        }
+      }
+      if (updated > 0) {
+        try {
+          await _registry.reload();
+        } catch (_) {
+          issue = SourceInstallIssue.reload;
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busyId = null;
+          _updateIssue = batch ? issue : null;
+        });
       }
     }
-    await _registry.reload();
-    if (mounted) {
-      setState(() => _busyId = null);
-      notify(context, 'Updated $updatedCount source(s).');
+    if (!mounted) return;
+    final s = context.l10n;
+    if (batch) {
+      notify(context, s.sourceInstallUpdated(updated, items.length));
+    } else {
+      final entry = items.single.entry;
+      final success = _registry.allows(entry.adult)
+          ? s.sourceInstallSuccess(entry.name)
+          : s.sourceReportInstalled;
+      notify(context, issue?.label(s) ?? success);
     }
   }
 
@@ -259,7 +226,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     final ok = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
     if (!mounted) return;
-    if (ok == true) notify(context, 'Source installed');
+    if (ok == true) notify(context, context.l10n.sourceReportInstalled);
     await _load();
   }
 
@@ -271,6 +238,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.l10n;
     final colors = theme.colorScheme;
     final query = widget.searchQuery.trim().toLowerCase();
 
@@ -286,7 +254,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     item.entry.name.toLowerCase().contains(query) ||
                     item.entry.language.toLowerCase().contains(query) ||
                     item.entry.id.toLowerCase().contains(query)) &&
-                (!item.entry.adult || _registry.showAdult))
+                _registry.allows(item.entry.adult))
               item,
         ];
         final updates = [
@@ -298,7 +266,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         final byLanguage = <String, List<AvailableSourceItem>>{};
         for (final item in filtered) {
           byLanguage
-              .putIfAbsent(_languageLabel(item.entry.language), () => [])
+              .putIfAbsent(
+                s.sourceInstallLanguage(item.entry.language),
+                () => [],
+              )
               .add(item);
         }
         final langKeys = byLanguage.keys.toList()..sort();
@@ -312,7 +283,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final busy = _busyId == entry.id;
           final monogram = entry.name.trim().isEmpty
               ? '?'
-              : entry.name.trim().substring(0, 1).toUpperCase();
+              : entry.name.trim().characters.first.toUpperCase();
 
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
@@ -375,7 +346,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     ),
                   ),
                   Text(
-                    'v${entry.version}',
+                    s.sourceInstallVersion(entry.version),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -391,7 +362,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                         vertical: 1,
                       ),
                       child: Text(
-                        'WASM',
+                        s.sourceInstallWasm,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.primary,
                           fontWeight: FontWeight.w700,
@@ -410,7 +381,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                   )
                 : isInstalled
                 ? Text(
-                    'Installed',
+                    s.installed,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: const Color(0xFF2E7D32),
                       fontWeight: FontWeight.w600,
@@ -422,7 +393,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                       minimumSize: const Size(0, 36),
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                     ),
-                    child: Text(hasUpdate ? 'Update' : 'Install'),
+                    child: Text(hasUpdate ? s.update : s.install),
                   ),
             onTap: _busyId == null && !isInstalled
                 ? () => _install(item)
@@ -437,15 +408,17 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             FilledButton.tonalIcon(
               onPressed: _openAddSource,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add source'),
+              label: Text(s.sourceInstallAdd),
             ),
             OutlinedButton.icon(
               onPressed: _openRepositories,
               icon: const Icon(Icons.dns_outlined, size: 18),
-              label: Text('Repositories (${_directory.pins.length})'),
+              label: Text(
+                s.sourceInstallRepositoryCount(_directory.pins.length),
+              ),
             ),
             IconButton(
-              tooltip: 'Refresh repositories',
+              tooltip: s.sourceInstallRefresh,
               onPressed: _loading ? null : _load,
               icon: const Icon(Icons.refresh_rounded),
             ),
@@ -456,10 +429,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (_directory.pins.isEmpty) {
+        if (_directory.pins.isEmpty && !_directoryFailed) {
           return EmptyPanel(
-            title: 'No repositories added yet',
-            message: 'Add an external HTTPS repository URL or install a local .wasm file to see available sources here.',
+            title: s.sourceInstallEmpty,
+            message: s.sourceInstallEmptyHelp,
             icon: Icons.extension_outlined,
             action: Wrap(
               spacing: Space.sm,
@@ -469,12 +442,12 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 FilledButton.icon(
                   onPressed: _openAddSource,
                   icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add source'),
+                  label: Text(s.sourceInstallAdd),
                 ),
                 OutlinedButton.icon(
                   onPressed: _openRepositories,
                   icon: const Icon(Icons.dns_outlined),
-                  label: const Text('Repositories'),
+                  label: Text(s.sourceInstallRepositories),
                 ),
               ],
             ),
@@ -491,7 +464,11 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 child: toolbar,
               ),
               if (_loading) const LinearProgressIndicator(),
-              for (final warning in _warnings)
+              for (final warning in [
+                if (_directoryFailed) s.sourceInstallDirectoryFailed,
+                if (_updateIssue case final issue?) issue.label(s),
+                for (final name in _warnings) s.sourceInstallWarning(name),
+              ])
                 Padding(
                   padding: const EdgeInsets.only(bottom: Space.sm),
                   child: Card(
@@ -512,7 +489,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Updates available',
+                          s.sourceInstallUpdates,
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: colors.primary,
                             fontWeight: FontWeight.w600,
@@ -524,7 +501,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                           onPressed: _busyId == null
                               ? () => _updateAll(updates)
                               : null,
-                          child: Text('Update all (${updates.length})'),
+                          child: Text(s.sourceInstallUpdateAll(updates.length)),
                         ),
                     ],
                   ),
@@ -532,14 +509,17 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 for (final item in updates) row(item),
                 const SizedBox(height: Space.sm),
               ],
-              if (filtered.isEmpty && !_loading)
+              if (filtered.isEmpty &&
+                  !_loading &&
+                  !_directoryFailed &&
+                  _warnings.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: Space.xl),
                   child: Center(
                     child: Text(
                       query.isEmpty
-                          ? 'No sources found in your enabled repositories.'
-                          : 'No available sources match “$query”.',
+                          ? s.sourceInstallNoSources
+                          : s.sourceInstallNoMatches(widget.searchQuery.trim()),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),

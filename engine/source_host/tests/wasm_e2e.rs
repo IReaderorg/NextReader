@@ -4,7 +4,8 @@ use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::UreqTransport;
 use nextreader_source_host::policy::NetworkPolicy;
 use nextreader_source_host::repository::{
-    REPO_SCHEMA_VERSION, RepoSourceEntry, RepositoryIndex, SourceInstaller, parse_repository_index,
+    REPO_SCHEMA_VERSION, RepoSourceEntry, RepositoryIndex, SourceInstaller, WasmVerification,
+    parse_repository_index,
 };
 use nextreader_source_host::runtime::{ExecutionLimits, SourceContext, WasmSourceHost, sha256_hex};
 use nextreader_source_host::webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult};
@@ -570,6 +571,106 @@ fn external_repository_and_installer_verify_sha256_and_keep_zero_hardcoded_sourc
         .uninstall("test.fixture.novel")
         .expect("uninstall");
     assert!(installer.list_sources().expect("empty").is_empty());
+}
+
+#[test]
+fn repository_install_binds_the_selected_id_before_writing() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let root = tmp.path().join("sources");
+    let installer = SourceInstaller::new(&root);
+    let host = WasmSourceHost::default();
+    let original = load_fixture_wasm();
+    let mut update = original.clone();
+    // An empty custom section changes only the digest of the compiled fixture.
+    update.extend_from_slice(&[0, 1, 0]);
+    let digest = sha256_hex(&update);
+    let install_entry = |source_id: &str, sha256: &str, version, abi, nsfw, lang: &str| {
+        installer.install_wasm_verified(
+            &host,
+            &update,
+            Some(WasmVerification::Repository {
+                source_id,
+                sha256,
+                version,
+                abi,
+                nsfw,
+                lang,
+            }),
+            vec!["https://approved.example.test".into()],
+            vec!["https://covers.example.test".into()],
+            Some("https://repository.example.test/index.json".into()),
+        )
+    };
+
+    let install =
+        |source_id: &str, sha256: &str| install_entry(source_id, sha256, 1, 1, false, "en");
+    let selected_id = "test.fixture.other";
+    let rejected = install(selected_id, &digest);
+    assert!(
+        !root.exists(),
+        "a mismatched module created installation files"
+    );
+    assert_eq!(rejected.expect_err("ID mismatch"), "source.id_mismatch");
+
+    let existing = installer
+        .install_wasm(
+            &host,
+            &original,
+            None,
+            vec!["https://fixture.example.test".into()],
+            Vec::new(),
+            None,
+        )
+        .expect("install the local fixture");
+    installer.set_enabled(&existing.id, false).expect("disable");
+    let settings = BTreeMap::from([("theme".into(), "dark".into())]);
+    installer
+        .save_settings(&existing.id, &settings)
+        .expect("settings");
+    let registry = std::fs::read(root.join("registry.json")).expect("snapshot");
+
+    assert_eq!(
+        install("test.fixture.Novel", &digest).expect_err("ID comparison is exact"),
+        "source.id_mismatch",
+    );
+    assert!(install(&existing.id, &existing.sha256).is_err());
+    for (version, abi, nsfw, lang) in [
+        (2, 1, false, "en"),
+        (1, 2, false, "en"),
+        (1, 1, true, "en"),
+        (1, 1, false, "es"),
+    ] {
+        assert_eq!(
+            install_entry(&existing.id, &digest, version, abi, nsfw, lang)
+                .expect_err("wrong metadata"),
+            "source.metadata_mismatch",
+        );
+    }
+    assert_eq!(
+        std::fs::read(root.join("registry.json")).expect("registry"),
+        registry
+    );
+    assert_eq!(
+        installer.read_wasm(&existing.id).expect("original binary"),
+        original
+    );
+    assert_eq!(
+        std::fs::read_dir(root.join("wasm"))
+            .expect("modules")
+            .count(),
+        1
+    );
+    assert_eq!(installer.load_settings(&existing.id), settings);
+
+    let installed = install(&existing.id, &digest).expect("matching ID and digest");
+    assert_eq!(installed.id, existing.id);
+    assert_eq!(installed.sha256, digest);
+    assert!(!installed.enabled);
+    assert_eq!(
+        installer.read_wasm(&existing.id).expect("new binary"),
+        update
+    );
+    assert_eq!(installer.load_settings(&existing.id), settings);
 }
 
 #[test]

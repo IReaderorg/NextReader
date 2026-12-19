@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
 import '../features/downloads/domain/linked_library.dart';
-import '../features/downloads/domain/source_covers.dart';
 import '../features/library/domain/chapter_health.dart';
 import '../features/library/domain/library.dart';
+import '../features/library/domain/library_diagnostics.dart';
 import '../features/library/domain/shelf/shelf_mutations.dart';
 import '../features/library/domain/shelf/shelf_queries.dart';
 import '../features/library/domain/shelf/shelf_view.dart';
@@ -45,10 +45,10 @@ class NativeLibrary
     with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
     implements
         LinkedLibrary,
+        LibraryDiagnosticsReader,
         PreparedChapterReader,
         BackupArchive,
-        RestorableBackupArchive,
-        CoverRenderer {
+        RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
   final DocumentSaver _saver;
@@ -61,6 +61,33 @@ class NativeLibrary
 
   @override
   Future<String> get _db => _location.path;
+
+  @override
+  Future<LibraryDiagnostics> libraryDiagnostics({
+    required bool checkIntegrity,
+  }) async {
+    final view = await api.libraryDiagnostics(
+      db: await _db,
+      checkIntegrity: checkIntegrity,
+    );
+    final totals = view.counts;
+    return LibraryDiagnostics(
+      LibraryHealth.values.asNameMap()[view.status.name] ??
+          LibraryHealth.unavailable,
+      schemaVersion: view.schemaVersion,
+      counts: totals == null
+          ? null
+          : (
+              books: totals.books,
+              linkedBooks: totals.linkedBooks,
+              chapters: totals.chapters,
+              downloadedChapters: totals.downloadedChapters,
+              unreadChapters: totals.unreadChapters,
+              categories: totals.categories,
+              queuedDownloads: totals.queuedDownloads,
+            ),
+    );
+  }
 
   @override
   Book _book(wire.BookSummary value) => Book(
@@ -306,12 +333,6 @@ class NativeLibrary
     ),
     approve,
   );
-
-  @override
-  Future<Uint8List> thumbnail(Uint8List bytes) async {
-    await _db;
-    return api.coverThumbnail(bytes: bytes);
-  }
 
   @override
   Future<Uint8List> backupBytes() async => api.backupLibrary(db: await _db);

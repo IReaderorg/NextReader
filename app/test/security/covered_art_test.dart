@@ -6,6 +6,7 @@ import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/security/presentation/covered_art.dart';
 import 'package:nextreader/features/library/presentation/book_cover.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import 'session_case.dart' show TestVault, TestVerifier;
 
@@ -27,6 +28,9 @@ void main() {
           SecurityScope(
             controller: controller,
             child: MaterialApp(
+              locale: const Locale('es'),
+              localizationsDelegates: AppStrings.delegates,
+              supportedLocales: AppStrings.supportedLocales,
               home: Center(
                 child: BookArtwork(
                   seed: id,
@@ -45,9 +49,11 @@ void main() {
 
       await show(1);
       expect(find.byType(CoveredArt), findsOneWidget);
+      expect(find.bySemanticsLabel('Mostrar portada'), findsOneWidget);
       expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
       await tester.tap(find.byType(CoveredArt));
       await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Mostrar portada'), findsNothing);
       expect(find.byIcon(Icons.visibility_off_outlined), findsNothing);
       await show(2);
       expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);

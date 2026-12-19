@@ -10,7 +10,8 @@ import 'wasm_backend_native.dart';
 /// nextreader-server and reaches them through JSON RPC.
 WasmSourceBackend createWasmBackend({
   void Function(Source source, Uri book, Uri image)? onCover,
-}) => NativeWasmBackend(onCover: onCover);
+  void Function(String sourceId)? onSessionChanged,
+}) => NativeWasmBackend(onCover: onCover, onSessionChanged: onSessionChanged);
 
 WasmSourceBackend createPreviewWasmBackend() => _WebPreviewWasmBackend();
 

@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/bridge/api_client_io.dart' as api;
+import 'package:nextreader/bridge/engine.dart' show ensureEngine;
 import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/library/data/category_rules_store.dart';
 import 'package:nextreader/features/library/data/reviews_store.dart';
@@ -21,6 +23,7 @@ import '../test/support/shelf_case.dart';
 import 'category_rule_cases.dart';
 import 'cloud_cases.dart';
 import 'community_service_cases.dart';
+import 'diagnostic_cases.dart';
 import 'health_cases.dart';
 import 'preference_cases.dart';
 import 'quote_cases.dart';
@@ -61,6 +64,7 @@ void main() {
   downloadQueueTests();
   cloudTests();
   communityServiceTests();
+  diagnosticTests();
   categoryRuleTests();
   quoteTests();
   reviewTests();
@@ -80,18 +84,15 @@ void main() {
   testWidgets(
     'the native cover renderer rejects markup and produces PNG thumbnails',
     (tester) async {
-      final dir = await Directory.systemTemp.createTemp('nextreader-images-');
-      addTearDown(() => dir.delete(recursive: true));
-      final library = NativeLibrary(database: '${dir.path}/library.db');
-      addTearDown(library.releaseIdleConnections);
-      final pixels = await library.thumbnail(
-        base64Decode(
+      await ensureEngine();
+      final pixels = await api.coverThumbnail(
+        bytes: base64Decode(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         ),
       );
       expect(pixels.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
       await expectLater(
-        library.thumbnail(utf8.encode('<html>')),
+        api.coverThumbnail(bytes: utf8.encode('<html>')),
         throwsA(anything),
       );
     },

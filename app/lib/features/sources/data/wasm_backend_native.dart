@@ -6,25 +6,49 @@ import '../../../bridge/platform_paths.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/registry.dart';
 import '../domain/source.dart';
+import '../domain/source_diagnostics.dart';
 import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
 
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
-final class NativeWasmBackend implements WasmSourceBackend {
+final class NativeWasmBackend
+    implements WasmSourceBackend, SourceDiagnosticsReader {
   NativeWasmBackend({
     this.directory,
     this.onCover,
+    this.onSessionChanged,
     WebViewChallengeBridge? challengeBridge,
   }) : challengeBridge = challengeBridge ?? createChallengeBridge();
 
   final String? directory;
   final void Function(Source source, Uri book, Uri image)? onCover;
+  final void Function(String sourceId)? onSessionChanged;
   final WebViewChallengeBridge challengeBridge;
   Future<String>? _root;
 
   Future<String> get sourceDirectory => _dir();
+
+  @override
+  Future<SourceDiagnostics> sourceDiagnostics(String sourceId) async {
+    final report = await api.sourceDiagnostics(
+      dir: await _dir(),
+      sourceId: sourceId,
+    );
+    return SourceDiagnostics(
+      id: report.id,
+      version: report.version,
+      language: report.language,
+      enabled: report.enabled,
+      sha256: report.sha256,
+      baseOrigin: report.baseOrigin,
+      repositoryOrigin: report.repositoryOrigin,
+      localInstall: report.localInstall,
+      approvedOrigins: List.unmodifiable(report.approvedOrigins),
+      coverOrigins: List.unmodifiable(report.coverOrigins),
+    );
+  }
 
   /// Resume an explicit handoff from a background operation without
   /// transferring cookies or rendered pages to the caller.
@@ -103,6 +127,7 @@ final class NativeWasmBackend implements WasmSourceBackend {
             ),
         ],
       );
+      if (solution.cookies.isNotEmpty) onSessionChanged?.call(sourceId);
     } catch (error) {
       _fail(error);
     }
@@ -248,12 +273,22 @@ final class NativeWasmBackend implements WasmSourceBackend {
     Uri? repository,
   }) async {
     try {
-      final installed = await api.wasmInstallFromUrl(
+      final installed = await api.wasmInstallFromUrlForSource(
         dir: await _dir(),
-        wasmUrl: entry.wasmUrl,
-        expectedSha256: entry.sha256,
-        approvedOrigins: approvedOrigins,
-        coverOrigins: coverOrigins,
+        entry: wire.WasmRepoEntry(
+          id: entry.id,
+          name: entry.name,
+          lang: entry.language,
+          version: entry.version,
+          abi: entry.abi,
+          nsfw: entry.adult,
+          origins: approvedOrigins,
+          coverOrigins: coverOrigins,
+          wasmUrl: entry.wasmUrl,
+          sha256: entry.sha256,
+          iconUrl: entry.iconUrl,
+          description: entry.description,
+        ),
         repositoryUrl: repository?.toString(),
       );
       return _mapSource(installed);
@@ -447,6 +482,7 @@ final class NativeWasmBackend implements WasmSourceBackend {
         key: key,
         value: value,
       );
+      onSessionChanged?.call(sourceId);
     } catch (error) {
       _fail(error);
     }
@@ -472,6 +508,7 @@ final class NativeWasmBackend implements WasmSourceBackend {
             ),
         ],
       );
+      if (cookies.isNotEmpty) onSessionChanged?.call(sourceId);
     } catch (error) {
       _fail(error);
     }

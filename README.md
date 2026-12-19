@@ -45,8 +45,9 @@ Use [Security & Privacy](docs/privacy.md) to set a PIN, a password, optional dev
 3. Use **Update** on a book or **Refresh** in Library or Updates to check linked books. The app matches chapters by URL and appends new chapters. Previously saved chapters never move when a source changes its ordering.
 4. Use **More → App Language** to choose one of the [language packs](docs/localization.md). Untranslated text falls back to English.
 5. Use **More → Text & translation** or the reader menu for [filters, replacements, glossary and opt-in translation](docs/translation.md). Translating a chapter sends its text to your configured service only after confirmation. [Library backups](docs/backup.md#reading-rules) include your rules and notes. Server settings stay on this device.
-
 6. Use **More → Community Hub** for [profiles, community content and sharing](docs/community.md). The library remains usable offline. Check the project and audience before publishing.
+7. Open **More → Reading Hub** to see how your [offline profile, badges and daily goals](docs/reading-insights.md) change as you read or listen.
+8. Use **More → Diagnostics** to inspect library counts or run a [read-only integrity check](docs/web-server.md#diagnostics). To review an installed package, press and hold its entry in **Sources** and choose **Source report & recovery**. Review the report before sharing it.
 
 ## Work on the migration
 

@@ -4,6 +4,7 @@ import 'features/downloads/domain/linked_library.dart';
 import 'features/sources/domain/source.dart';
 import 'features/library/domain/chapter_health.dart';
 import 'features/library/domain/library.dart';
+import 'features/library/domain/library_diagnostics.dart';
 import 'features/library/domain/notebook.dart';
 
 import 'features/library/domain/shelf/shelf_mutations.dart';
@@ -19,7 +20,7 @@ LinkedLibrary createLibrary() => PreviewLibrary();
 /// Only reachable through the browser preview and tests.
 class PreviewLibrary
     with _PreviewNotebook, _PreviewShelf, _PreviewShelfQueries
-    implements LinkedLibrary {
+    implements LinkedLibrary, LibraryDiagnosticsReader {
   PreviewLibrary({bool empty = false}) {
     if (!empty) {
       _add(
@@ -204,6 +205,33 @@ class PreviewLibrary
 
   @override
   Future<List<Book>> books() async => _shelf.values.toList();
+
+  @override
+  Future<LibraryDiagnostics> libraryDiagnostics({
+    required bool checkIntegrity,
+  }) async {
+    // The preview has no on-disk database to inspect.
+    final chapters = _shelf.values.fold(0, (n, b) => n + b.count);
+    return LibraryDiagnostics(
+      LibraryHealth.preview,
+      counts: (
+        books: _shelf.length,
+        linkedBooks: _links.length,
+        chapters: chapters,
+        downloadedChapters: _shelf.values.fold(
+          0,
+          (n, b) => n + (b.downloaded ?? b.count),
+        ),
+        unreadChapters: _shelf.values.fold(
+          0,
+          (n, b) => n + (b.unread ?? (b.finished ? 0 : b.count - b.chapter)),
+        ),
+        categories: _collections.length,
+        queuedDownloads: 0,
+      ),
+    );
+  }
+
   @override
   Future<Book> importBook() async => _sample();
   @override

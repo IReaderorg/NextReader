@@ -19,6 +19,7 @@ import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/community.dart';
+import 'domain/diagnostics.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
 import 'domain/health.dart';
@@ -64,6 +65,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BadgeCatalogItem dco_decode_badge_catalog_item(dynamic raw);
+
+  @protected
+  BadgeUnit dco_decode_badge_unit(dynamic raw);
 
   @protected
   BookSummary dco_decode_book_summary(dynamic raw);
@@ -165,6 +169,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LibraryDiagnosticCounts dco_decode_box_autoadd_library_diagnostic_counts(
+    dynamic raw,
+  );
+
+  @protected
   LinkedDetails dco_decode_box_autoadd_linked_details(dynamic raw);
 
   @protected
@@ -184,6 +193,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingGoals dco_decode_box_autoadd_reading_goals(dynamic raw);
+
+  @protected
+  ReadingInsights dco_decode_box_autoadd_reading_insights(dynamic raw);
 
   @protected
   ReadingServer dco_decode_box_autoadd_reading_server(dynamic raw);
@@ -238,6 +250,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  WasmRepoEntry dco_decode_box_autoadd_wasm_repo_entry(dynamic raw);
 
   @protected
   Category dco_decode_category(dynamic raw);
@@ -428,6 +443,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LeaderboardEntry dco_decode_leaderboard_entry(dynamic raw);
 
   @protected
+  LibraryDiagnosticCounts dco_decode_library_diagnostic_counts(dynamic raw);
+
+  @protected
+  LibraryDiagnostics dco_decode_library_diagnostics(dynamic raw);
+
+  @protected
+  LibraryHealth dco_decode_library_health(dynamic raw);
+
+  @protected
   LinkedChapter dco_decode_linked_chapter(dynamic raw);
 
   @protected
@@ -554,6 +578,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReaderAnnotation> dco_decode_list_reader_annotation(dynamic raw);
+
+  @protected
+  List<ReadingBadge> dco_decode_list_reading_badge(dynamic raw);
 
   @protected
   List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
@@ -719,6 +746,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LibraryDiagnosticCounts? dco_decode_opt_box_autoadd_library_diagnostic_counts(
+    dynamic raw,
+  );
+
+  @protected
   LinkedDetails? dco_decode_opt_box_autoadd_linked_details(dynamic raw);
 
   @protected
@@ -729,6 +761,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Reading? dco_decode_opt_box_autoadd_reading(dynamic raw);
+
+  @protected
+  ReadingInsights? dco_decode_opt_box_autoadd_reading_insights(dynamic raw);
 
   @protected
   ReadingServer? dco_decode_opt_box_autoadd_reading_server(dynamic raw);
@@ -788,13 +823,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Reading dco_decode_reading(dynamic raw);
 
   @protected
+  ReadingBadge dco_decode_reading_badge(dynamic raw);
+
+  @protected
   ReadingDay dco_decode_reading_day(dynamic raw);
 
   @protected
   ReadingGoals dco_decode_reading_goals(dynamic raw);
 
   @protected
+  ReadingInsights dco_decode_reading_insights(dynamic raw);
+
+  @protected
   ReadingPreferences dco_decode_reading_preferences(dynamic raw);
+
+  @protected
+  ReadingPrompt dco_decode_reading_prompt(dynamic raw);
+
+  @protected
+  ReadingRank dco_decode_reading_rank(dynamic raw);
 
   @protected
   ReadingServer dco_decode_reading_server(dynamic raw);
@@ -867,6 +914,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceComparison dco_decode_source_comparison(dynamic raw);
+
+  @protected
+  SourceDiagnostics dco_decode_source_diagnostics(dynamic raw);
 
   @protected
   SpeechMetadata dco_decode_speech_metadata(dynamic raw);
@@ -1028,6 +1078,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BadgeCatalogItem sse_decode_badge_catalog_item(SseDeserializer deserializer);
 
   @protected
+  BadgeUnit sse_decode_badge_unit(SseDeserializer deserializer);
+
+  @protected
   BookSummary sse_decode_book_summary(SseDeserializer deserializer);
 
   @protected
@@ -1161,6 +1214,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LibraryDiagnosticCounts sse_decode_box_autoadd_library_diagnostic_counts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LinkedDetails sse_decode_box_autoadd_linked_details(
     SseDeserializer deserializer,
   );
@@ -1186,6 +1244,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingGoals sse_decode_box_autoadd_reading_goals(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadingInsights sse_decode_box_autoadd_reading_insights(
     SseDeserializer deserializer,
   );
 
@@ -1270,6 +1333,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  WasmRepoEntry sse_decode_box_autoadd_wasm_repo_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Category sse_decode_category(SseDeserializer deserializer);
@@ -1506,6 +1574,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LeaderboardEntry sse_decode_leaderboard_entry(SseDeserializer deserializer);
 
   @protected
+  LibraryDiagnosticCounts sse_decode_library_diagnostic_counts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryDiagnostics sse_decode_library_diagnostics(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryHealth sse_decode_library_health(SseDeserializer deserializer);
+
+  @protected
   LinkedChapter sse_decode_linked_chapter(SseDeserializer deserializer);
 
   @protected
@@ -1666,6 +1747,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReaderAnnotation> sse_decode_list_reader_annotation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ReadingBadge> sse_decode_list_reading_badge(
     SseDeserializer deserializer,
   );
 
@@ -1877,6 +1963,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LibraryDiagnosticCounts? sse_decode_opt_box_autoadd_library_diagnostic_counts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LinkedDetails? sse_decode_opt_box_autoadd_linked_details(
     SseDeserializer deserializer,
   );
@@ -1893,6 +1984,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Reading? sse_decode_opt_box_autoadd_reading(SseDeserializer deserializer);
+
+  @protected
+  ReadingInsights? sse_decode_opt_box_autoadd_reading_insights(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReadingServer? sse_decode_opt_box_autoadd_reading_server(
@@ -1968,15 +2064,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Reading sse_decode_reading(SseDeserializer deserializer);
 
   @protected
+  ReadingBadge sse_decode_reading_badge(SseDeserializer deserializer);
+
+  @protected
   ReadingDay sse_decode_reading_day(SseDeserializer deserializer);
 
   @protected
   ReadingGoals sse_decode_reading_goals(SseDeserializer deserializer);
 
   @protected
+  ReadingInsights sse_decode_reading_insights(SseDeserializer deserializer);
+
+  @protected
   ReadingPreferences sse_decode_reading_preferences(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ReadingPrompt sse_decode_reading_prompt(SseDeserializer deserializer);
+
+  @protected
+  ReadingRank sse_decode_reading_rank(SseDeserializer deserializer);
 
   @protected
   ReadingServer sse_decode_reading_server(SseDeserializer deserializer);
@@ -2059,6 +2167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceComparison sse_decode_source_comparison(SseDeserializer deserializer);
+
+  @protected
+  SourceDiagnostics sse_decode_source_diagnostics(SseDeserializer deserializer);
 
   @protected
   SpeechMetadata sse_decode_speech_metadata(SseDeserializer deserializer);
@@ -2246,6 +2357,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_badge_unit(BadgeUnit self, SseSerializer serializer);
+
+  @protected
   void sse_encode_book_summary(BookSummary self, SseSerializer serializer);
 
   @protected
@@ -2408,6 +2522,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_library_diagnostic_counts(
+    LibraryDiagnosticCounts self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_linked_details(
     LinkedDetails self,
     SseSerializer serializer,
@@ -2443,6 +2563,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_reading_goals(
     ReadingGoals self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reading_insights(
+    ReadingInsights self,
     SseSerializer serializer,
   );
 
@@ -2550,6 +2676,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_wasm_repo_entry(
+    WasmRepoEntry self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_category(Category self, SseSerializer serializer);
@@ -2849,6 +2981,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_library_diagnostic_counts(
+    LibraryDiagnosticCounts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_diagnostics(
+    LibraryDiagnostics self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_health(LibraryHealth self, SseSerializer serializer);
+
+  @protected
   void sse_encode_linked_chapter(LinkedChapter self, SseSerializer serializer);
 
   @protected
@@ -3058,6 +3205,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_reader_annotation(
     List<ReaderAnnotation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_reading_badge(
+    List<ReadingBadge> self,
     SseSerializer serializer,
   );
 
@@ -3329,6 +3482,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_library_diagnostic_counts(
+    LibraryDiagnosticCounts? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_linked_details(
     LinkedDetails? self,
     SseSerializer serializer,
@@ -3349,6 +3508,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_reading(
     Reading? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_reading_insights(
+    ReadingInsights? self,
     SseSerializer serializer,
   );
 
@@ -3449,16 +3614,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_reading(Reading self, SseSerializer serializer);
 
   @protected
+  void sse_encode_reading_badge(ReadingBadge self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reading_day(ReadingDay self, SseSerializer serializer);
 
   @protected
   void sse_encode_reading_goals(ReadingGoals self, SseSerializer serializer);
 
   @protected
+  void sse_encode_reading_insights(
+    ReadingInsights self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_reading_preferences(
     ReadingPreferences self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_reading_prompt(ReadingPrompt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reading_rank(ReadingRank self, SseSerializer serializer);
 
   @protected
   void sse_encode_reading_server(ReadingServer self, SseSerializer serializer);
@@ -3559,6 +3739,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_source_comparison(
     SourceComparison self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_diagnostics(
+    SourceDiagnostics self,
     SseSerializer serializer,
   );
 

@@ -1,98 +1,263 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../domain/registry.dart';
+import '../domain/source.dart';
+import '../domain/source_diagnostics.dart';
+import '../domain/wasm_backend.dart';
 import '../source_services.dart';
-import 'add_source_page.dart';
+import 'shared.dart' show sourceAccess;
+import 'source_install_controls.dart';
 import 'source_settings_page.dart';
 
-/// Generates a sanitized diagnostic report for an installed external WASM source.
-String buildSourceReport(InstalledSource item) {
-  final source = item.source;
-  final lines = <String>[
-    'NextReader WASM Source Report',
-    'Name: ${source.name}',
-    'ID: ${source.id}',
-    'Version: v${source.versionLabel}',
-    'Language: ${source.language}',
-    'Enabled: ${item.enabled}',
-    'Base URL: ${source.base}',
-    'Repository: ${item.repository?.toString() ?? 'Local .wasm file'}',
-    'Approved Origins: ${source.effectiveOrigins.join(', ')}',
-    if (source.coverOrigins.isNotEmpty)
-      'Cover Origins: ${source.coverOrigins.join(', ')}',
-    if (source.sha256.isNotEmpty) 'SHA-256: ${source.sha256}',
-  ];
-  return lines.join('\n');
-}
+/// The engine supplies only fields suitable for export. The installed source
+/// contains private display and installation data and must stay out of here.
+String _reportText(AppStrings s, SourceDiagnostics report) => [
+  s.sourceReportHeading,
+  s.sourceReportId(report.id),
+  s.sourceReportVersion(report.version),
+  s.sourceReportLanguage(report.language),
+  s.sourceReportStatus(report.enabled ? s.enabled : s.disabled),
+  s.sourceReportBase(report.baseOrigin ?? s.sourceReportOmitted),
+  s.sourceReportRepository(
+    report.localInstall
+        ? s.sourceReportLocal
+        : report.repositoryOrigin ?? s.sourceReportOmitted,
+  ),
+  for (final origin in report.approvedOrigins) s.sourceReportApproved(origin),
+  for (final origin in report.coverOrigins) s.sourceReportCover(origin),
+  if (report.sha256.isNotEmpty) s.sourceReportFingerprint(report.sha256),
+].join('\n');
 
-/// Interactive Source Report, Cookie/WebView status, and Recovery sheet.
 Future<void> showSourceReportSheet(
   BuildContext context,
-  InstalledSource item,
-) => sheet<void>(context, _SourceReportSheet(item: item));
+  InstalledSource item, {
+  SourceDiagnosticsReader? reader,
+  SourceRegistry? registry,
+}) {
+  final owner = registry ?? sourceRegistry;
+  final Object repository = owner.repository;
+  return sheet<void>(
+    context,
+    sourceAccess(
+      owner,
+      item.source.adult,
+      (_) => _SourceReportSheet(
+        item: item,
+        registry: owner,
+        backend: repository is WasmSourceBackend ? repository : null,
+        reader:
+            reader ??
+            (repository is SourceDiagnosticsReader ? repository : null),
+      ),
+    ),
+  );
+}
 
 class _SourceReportSheet extends StatefulWidget {
-  const _SourceReportSheet({required this.item});
+  const _SourceReportSheet({
+    required this.item,
+    required this.registry,
+    required this.backend,
+    required this.reader,
+  });
+
   final InstalledSource item;
+  final SourceRegistry registry;
+  final WasmSourceBackend? backend;
+  final SourceDiagnosticsReader? reader;
 
   @override
   State<_SourceReportSheet> createState() => _SourceReportSheetState();
 }
 
+enum _Notice {
+  changed,
+  copied,
+  copyFailed,
+  fetching,
+  unlisted,
+  installed,
+  unavailable,
+  unverified,
+  recoveryFailed;
+
+  String label(AppStrings s) => switch (this) {
+    changed => s.sourceReportChanged,
+    copied => s.sourceReportCopied,
+    copyFailed => s.copyFailed,
+    fetching => s.sourceReportFetching,
+    unlisted => s.sourceReportUnlisted,
+    installed => s.sourceReportInstalled,
+    unavailable => s.sourceRecoveryUnavailable,
+    unverified => s.sourceRecoveryUnverified,
+    recoveryFailed => s.sourceReportRecoveryFailed,
+  };
+}
+
 class _SourceReportSheetState extends State<_SourceReportSheet> {
+  SourceDiagnostics? _report;
+  _Notice? _notice;
   bool _busy = false;
-  String? _status;
+
+  String get _id => widget.item.source.id;
+  InstalledSource get _item => widget.registry.find(_id) ?? widget.item;
+  bool get _active =>
+      ModalRoute.of(context)?.isCurrent == true &&
+      widget.registry.allows(_item.source.adult);
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<SourceDiagnostics?> _read() async {
+    try {
+      final result = await widget.reader?.sourceDiagnostics(_id);
+      return result?.id == _id ? result : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _busy = true;
+      _report = null;
+      _notice = null;
+    });
+    final updated = await _read();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _report = updated;
+    });
+  }
 
   Future<void> _copyReport() async {
-    await Clipboard.setData(
-      ClipboardData(text: buildSourceReport(widget.item)),
+    final report = _report;
+    if (_busy || report == null) return;
+    final preview = _reportText(context.l10n, report);
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    final latest = await _read();
+    if (!mounted || !_active) return;
+    if (latest == null || _reportText(context.l10n, latest) != preview) {
+      setState(() {
+        _report = latest;
+        _busy = false;
+        _notice = latest == null ? null : _Notice.changed;
+      });
+      return;
+    }
+    var notice = _Notice.copied;
+    await copyText(
+      context,
+      preview,
+      onFailure: () => notice = _Notice.copyFailed,
     );
-    if (mounted) notify(context, 'Source report copied to clipboard.');
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _notice = notice;
+    });
+  }
+
+  Future<void> _showSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            SourceSettingsPage(source: _item.source, backend: widget.backend),
+      ),
+    );
+    if (mounted) await _refresh();
   }
 
   Future<void> _recoverFromRepository() async {
-    final repo = widget.item.repository;
-    if (repo == null) return;
+    final repo = _item.repository;
+    final backend = widget.backend;
+    if (_busy || !_active || repo == null || backend == null) return;
+    final registry = widget.registry;
+    final before = registry.find(_id);
     setState(() {
       _busy = true;
-      _status = 'Fetching repository index from ${repo.host}…';
+      _notice = _Notice.fetching;
     });
+    _Notice? notice;
+    var installing = false;
+    var report = _report;
     try {
-      final index = await wasmBackend.fetchRepositoryIndex(repo);
-      final match = index.sources
-          .where((e) => e.id == widget.item.source.id)
-          .firstOrNull;
-      if (!mounted) return;
-      if (match == null) {
-        setState(() {
-          _busy = false;
-          _status =
-              '${widget.item.source.name} is no longer listed in ${repo.host}.';
-        });
+      final index = await backend.fetchRepositoryIndex(repo);
+      if (!mounted || !_active) return;
+      final entry = index.sources.where((item) => item.id == _id).singleOrNull;
+      if (entry == null) {
+        notice = _Notice.unlisted;
         return;
       }
-      setState(() => _busy = false);
-      final ok = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => AddSourcePage(repository: repo, initialIndex: index),
-        ),
-      );
-      if (mounted && ok == true) {
-        await sourceRegistry.reload();
-        if (mounted) {
-          setState(
-            () => _status = 'Reinstalled ${widget.item.source.name} cleanly.',
-          );
-        }
+      bool available() =>
+          identical(registry.find(_id), before) &&
+          entry.abi == supportedWasmAbi &&
+          entry.adult == _item.source.adult &&
+          registry.allows(entry.adult);
+      if (!available()) {
+        notice = _Notice.unavailable;
+        return;
       }
+      setState(() {
+        _busy = false;
+        _notice = null;
+      });
+      final approved = await confirmSourceInstall(
+        context,
+        entry,
+        title: context.l10n.sourceReportRecover,
+      );
+      if (!mounted || !_active || !approved) return;
+      if (!available()) {
+        notice = _Notice.unavailable;
+        return;
+      }
+      installing = true;
+      setState(() => _busy = true);
+      final installed = await backend.installFromRepo(
+        entry,
+        approvedOrigins: entry.origins,
+        coverOrigins: entry.coverOrigins,
+        repository: repo,
+      );
+      await registry.reload();
+      if (!mounted) return;
+      report = await _read();
+      if (!mounted) return;
+      final live = registry.find(_id);
+      bool matches(Source source) =>
+          source.id == entry.id &&
+          source.version == entry.version &&
+          source.sha256 == entry.sha256;
+      final verified =
+          matches(installed) &&
+          live != null &&
+          live.repository == repo &&
+          matches(live.source) &&
+          report != null &&
+          !report.localInstall &&
+          report.version == entry.version &&
+          report.sha256 == entry.sha256;
+      notice = verified ? _Notice.installed : _Notice.unverified;
     } catch (_) {
+      notice = installing ? _Notice.unverified : _Notice.recoveryFailed;
+      if (installing && mounted) report = await _read();
+    } finally {
       if (mounted) {
         setState(() {
           _busy = false;
-          _status = 'Could not reach ${repo.host} to recover this source.';
+          _notice = notice;
+          _report = report;
         });
       }
     }
@@ -100,10 +265,18 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final source = widget.item.source;
+    final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final stale = source.sha256.isEmpty;
+    final report = _report;
+    final copy = _busy || report == null ? null : _copyReport;
+    final notice = _notice;
+    final error =
+        notice == _Notice.copyFailed ||
+        notice == _Notice.unlisted ||
+        notice == _Notice.unavailable ||
+        notice == _Notice.unverified ||
+        notice == _Notice.recoveryFailed;
 
     return SingleChildScrollView(
       padding: Space.sheet,
@@ -115,52 +288,71 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
             children: [
               Expanded(
                 child: Text(
-                  'Source report',
+                  s.sourceReportTitle,
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               IconButton(
-                tooltip: 'Copy source report',
+                tooltip: s.sourceReportCopyTooltip,
                 icon: const Icon(Icons.copy_rounded),
-                onPressed: _copyReport,
+                onPressed: copy,
               ),
             ],
           ),
-          Text(
-            '${source.name} · v${source.versionLabel} · ${source.language.toUpperCase()}',
+          MetadataLabel(
+            _item.source.name,
+            maxLines: 2,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: Space.md),
-          Card(
-            color: colors.surfaceContainerLow,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SelectableText(
-                buildSourceReport(widget.item),
-                style: theme.textTheme.bodySmall,
+          if (_busy) LinearProgressIndicator(semanticsLabel: s.loading),
+          if (report != null) ...[
+            Text(s.sourceReportPrivacy, style: theme.textTheme.bodySmall),
+            const SizedBox(height: Space.sm),
+            Card(
+              color: colors.surfaceContainerLow,
+              elevation: 0,
+              shape: const RoundedRectangleBorder(borderRadius: Space.card),
+              child: Padding(
+                padding: const EdgeInsets.all(Space.md),
+                child: SelectableText(
+                  _reportText(s, report),
+                  key: const ValueKey('source-report-preview'),
+                  style: theme.textTheme.bodySmall,
+                ),
               ),
             ),
-          ),
-          if (stale) ...[
-            const SizedBox(height: Space.sm),
-            Text(
-              'This package is missing a verified SHA-256 fingerprint. Recover or reinstall it from its repository.',
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            if (report.sha256.isEmpty) ...[
+              const SizedBox(height: Space.sm),
+              Text(
+                s.sourceReportMissing,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+              ),
+            ],
+          ] else if (!_busy)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                s.sourceReportFailed,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                ),
+              ),
             ),
-          ],
-          if (_status != null) ...[
+          if (notice != null) ...[
             const SizedBox(height: Space.sm),
-            Text(
-              _status!,
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.primary),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                notice.label(s),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: error ? colors.error : colors.primary,
+                ),
+              ),
             ),
           ],
           const SizedBox(height: Space.md),
@@ -168,27 +360,31 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
             spacing: Space.sm,
             runSpacing: Space.sm,
             children: [
-              FilledButton.tonalIcon(
-                onPressed: _busy ? null : _copyReport,
-                icon: const Icon(Icons.copy_rounded, size: 18),
-                label: const Text('Copy report'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => SourceSettingsPage(source: source),
-                        ),
-                      ),
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                label: const Text('Source settings'),
-              ),
-              if (widget.item.repository != null)
+              if (report != null)
+                FilledButton.tonalIcon(
+                  onPressed: copy,
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  label: Text(s.sourceReportCopy),
+                )
+              else if (widget.reader != null && !_busy)
+                FilledButton.tonalIcon(
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(s.retry),
+                ),
+              if (widget.backend != null)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _showSettings,
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(s.sourceReportSettings),
+                ),
+              if (widget.backend != null &&
+                  _item.repository != null &&
+                  report?.localInstall != true)
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _recoverFromRepository,
                   icon: const Icon(Icons.healing_rounded, size: 18),
-                  label: const Text('Recover / reinstall'),
+                  label: Text(s.sourceReportRecover),
                 ),
             ],
           ),

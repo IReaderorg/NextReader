@@ -16,7 +16,7 @@ class _Goals extends StatelessWidget {
   Widget build(BuildContext context) => _Section(
     title: context.l10n.readingGoals,
     action: IconButton(
-      tooltip: 'Edit goals',
+      tooltip: context.l10n.insightEditGoals,
       onPressed: onEdit,
       icon: const Icon(Icons.edit_outlined),
     ),
@@ -48,7 +48,10 @@ class _GoalRow extends StatelessWidget {
     final target = period.minutes(value.goals) * 60;
     final status = fraction == null
         ? context.l10n.tapToSetGoal
-        : '${_time(period.seconds(value))} / ${_time(target)}';
+        : context.l10n.insightGoalStatus(
+            context.l10n.insightDuration(period.seconds(value)),
+            context.l10n.insightDuration(target),
+          );
     return Material(
       borderRadius: Space.control,
       color: theme.colorScheme.surface,
@@ -173,9 +176,7 @@ class _GoalEditorState extends State<_GoalEditor> {
           children: [
             Text(context.l10n.readingGoals, style: theme.textTheme.titleLarge),
             const SizedBox(height: Space.sm),
-            const Text(
-              'Set each goal in minutes. Leave it blank or enter zero to turn it off. Weeks start on Monday.',
-            ),
+            Text(context.l10n.insightGoalHint),
             for (final period in GoalPeriod.values) ...[
               const SizedBox(height: Space.lg),
               TextField(
@@ -188,9 +189,9 @@ class _GoalEditorState extends State<_GoalEditor> {
                     : TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: period.label(context),
-                  hintText: '0',
+                  hintText: context.l10n.formatNumber(0),
                   errorText: _invalid == period
-                      ? 'Enter a whole number from 0 to ${period.maximum}.'
+                      ? context.l10n.insightGoalInvalid(0, period.maximum)
                       : null,
                   errorMaxLines: 4,
                 ),
@@ -202,7 +203,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                 child: Semantics(
                   liveRegion: true,
                   child: Text(
-                    'Could not save your goals. Try again.',
+                    context.l10n.insightGoalsFailed,
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),

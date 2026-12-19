@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -30,9 +31,15 @@ final class _MemoryRepoStore implements RepositoryStore {
 final class _FakeBackend implements WasmSourceBackend {
   final List<InstalledSource> installed = [];
   WasmRepoIndex? index;
+  bool failLoad = false;
+  Future<void>? pendingInstall;
+  final requests = <String>[];
 
   @override
-  Future<List<InstalledSource>> load() async => List.of(installed);
+  Future<List<InstalledSource>> load() async {
+    if (failLoad) throw const SourceFailure('private-path?token=private');
+    return List.of(installed);
+  }
 
   @override
   Future<void> save(List<InstalledSource> entries) async {
@@ -65,6 +72,8 @@ final class _FakeBackend implements WasmSourceBackend {
     required List<String> coverOrigins,
     Uri? repository,
   }) async {
+    requests.add(entry.id);
+    if (pendingInstall case final pending?) await pending;
     final source = Source(
       id: entry.id,
       name: entry.name,
@@ -126,7 +135,152 @@ final class _FakeBackend implements WasmSourceBackend {
   ) async {}
 }
 
+Future<(_FakeBackend, SourceRegistry, List<WasmRepoEntry>)> _mountUpdates(
+  WidgetTester tester,
+) async {
+  final backend = _FakeBackend();
+  final registry = SourceRegistry(backend);
+  final repo = Uri.parse('https://sources.example.org/index.json');
+  final updates = [
+    for (final adult in [false, true])
+      WasmRepoEntry(
+        id: adult ? 'example.restricted' : 'example.safe',
+        name: adult ? 'Restricted source' : 'Public source',
+        language: 'en',
+        version: 2,
+        abi: supportedWasmAbi,
+        adult: adult,
+        origins: [
+          adult ? 'https://age.example.org' : 'https://public.example.org',
+        ],
+        coverOrigins: [
+          adult
+              ? 'https://age-images.example.org'
+              : 'https://public-images.example.org',
+        ],
+        wasmUrl: 'https://sources.example.org/source.wasm',
+        sha256: (adult ? 'b' : 'a') * 64,
+      ),
+  ];
+  backend.index = WasmRepoIndex(
+    repoVersion: 1,
+    name: 'Catalog',
+    sources: updates,
+  );
+  for (final entry in updates) {
+    backend.installed.add(
+      InstalledSource(
+        Source(
+          id: entry.id,
+          name: entry.name,
+          language: entry.language,
+          version: 1,
+          base: Uri.parse(entry.origins.first),
+          adult: entry.adult,
+          sha256: 'c' * 64,
+        ),
+        repo,
+        true,
+      ),
+    );
+  }
+  await registry.setShowAdult(true);
+  final directory = RepositoryDirectory(
+    _MemoryRepoStore([RepositoryPin(name: 'Catalog', url: repo.toString())]),
+    fetchIndex: backend.fetchRepositoryIndex,
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppStrings.delegates,
+      supportedLocales: AppStrings.supportedLocales,
+      home: Scaffold(
+        body: AvailableSourcesView(
+          directory: directory,
+          registry: registry,
+          backend: backend,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (backend, registry, updates);
+}
+
 void main() {
+  testWidgets(
+    'bulk approval shows each package and rechecks the adult lock before installing',
+    (tester) async {
+      final (backend, registry, updates) = await _mountUpdates(tester);
+      await tester.tap(find.text('Update all (2)'));
+      await tester.pumpAndSettle();
+      for (final entry in updates) {
+        for (final value in [
+          entry.id,
+          ...entry.origins,
+          ...entry.coverOrigins,
+          entry.sha256,
+        ]) {
+          expect(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.textContaining(value),
+            ),
+            findsOneWidget,
+          );
+        }
+      }
+      registry.restrictAdult(true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve & update all'));
+      await tester.pumpAndSettle();
+      expect(backend.requests, [updates.first.id]);
+      expect(find.text('Restricted source'), findsNothing);
+      expect(registry.find(updates.first.id)?.source.version, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'leaving during a batch publishes the first completed install and stops the rest',
+    (tester) async {
+      final (backend, registry, updates) = await _mountUpdates(tester);
+      final gate = Completer<void>();
+      backend.pendingInstall = gate.future;
+      await tester.tap(find.text('Update all (2)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve & update all'));
+      await tester.pump();
+      expect(backend.requests, [updates.first.id]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(backend.requests, [updates.first.id]);
+      expect(registry.find(updates.first.id)?.source.version, 2);
+      expect(registry.find(updates.last.id)?.source.version, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a failed source reload clears the busy state and protects private errors',
+    (tester) async {
+      final (backend, _, updates) = await _mountUpdates(tester);
+      await tester.tap(find.text('Update all (2)'));
+      await tester.pumpAndSettle();
+      backend.failLoad = true;
+      await tester.tap(find.text('Approve & update all'));
+      await tester.pumpAndSettle();
+      expect(backend.requests, updates.map((entry) => entry.id));
+      expect(
+        find.textContaining('Could not reload installed sources'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private-path'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test(
     'SourcePinsStore persists pinned sources and last-used source',
     () async {
@@ -237,7 +391,7 @@ void main() {
       await tester.tap(find.text('Install'));
       await tester.pumpAndSettle();
       expect(find.text('Install Persian Tales?'), findsOneWidget);
-      await tester.tap(find.text('Approve & Install'));
+      await tester.tap(find.text('Approve & install'));
       await tester.pumpAndSettle();
 
       expect(

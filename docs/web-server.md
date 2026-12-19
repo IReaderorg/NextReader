@@ -141,6 +141,43 @@ TTF/OTF reader fonts on the Windows server so state is shared identically across
 WebView2 (`./tool/dev.ps1 app`), Chrome (`./tool/dev.ps1 serve`), and test
 browsers.
 
+### Diagnostics
+
+`library_diagnostics` takes `checkIntegrity`. The server opens its library
+read-only, without creating, migrating or repairing it. With `false`, a
+completed snapshot has status `counted`. The totals include local and linked
+books, offline and unread chapters, categories, and all download queue entries
+including paused and failed jobs. With `true`, the engine also runs SQLite
+`quick_check(1)`, foreign key checks and book position and chapter checks.
+Only a completed check can return `healthy`. These checks do not read every
+book for content errors or validate backup archives.
+
+The engine limits checks to two concurrent workers with a three-second
+budget. A busy, timed out or unavailable database can be retried. Missing,
+older, newer, damaged and inconsistent databases have separate outcomes.
+An incomplete check omits counts. Keep the original data when investigating
+an error. Never overwrite a damaged library with a new empty database.
+
+`source_diagnostics` accepts `sourceId` and reads the installed registry.
+Its report can identify which source you use. It contains the module ID,
+version, language code, enabled state, recorded hash and permitted HTTPS
+origins. It omits URL paths, queries, credentials, settings and book titles.
+It does not execute or rehash the installed module. The app checks for
+changes before copying and shares nothing automatically.
+
+### Reading profiles and cover previews
+
+`reading_statistics` takes a local civil day number since 1970-01-01. The
+optional `insights` field includes [level, badges, activity mix, averages and
+reading prompts](reading-insights.md). Clients can continue showing the
+underlying activity when an older server omits it.
+
+`wasm_source_cover_preview` takes `sourceId`, `expectedSha256` and `url`.
+It returns a base64 PNG or null for a dropped request. The client shows the
+existing fallback on null or `cover.unavailable`. See [catalog cover previews](cover-preview.md)
+for cache limits, session changes and the difference between displaying and
+explicitly saving a cover.
+
 ### Sync and Drive
 
 Schema 19 moves the old `storage.cloudSync.v1` collection into SQLite. Use `cloud_load` to get local state and its revision. Edits include the revision they started from. After a stale result, reload before editing again. `cloud_enqueue_snapshot` captures the current positions locally. `cloud_sync_queue` and `cloud_sync_library` are explicit network operations. The latter batches up to 100 books per request and sends the optional manifest only when requested.

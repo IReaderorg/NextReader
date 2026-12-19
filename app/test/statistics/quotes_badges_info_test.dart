@@ -3,13 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/more/presentation/info_pages.dart';
 import 'package:nextreader/features/statistics/data/quotes_store.dart';
-import 'package:nextreader/features/statistics/domain/achievements.dart';
 import 'package:nextreader/features/statistics/domain/quotes.dart';
-import 'package:nextreader/features/statistics/domain/statistics.dart';
 import 'package:nextreader/features/statistics/presentation/quotes_page.dart';
 import 'package:nextreader/features/statistics/presentation/reading_hub.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'statistics_fixture.dart';
 
 class _InterruptedQuotes extends Fake implements QuoteRepository {
   int loads = 0;
@@ -86,43 +86,6 @@ class _RecordingQuotes extends MemoryQuoteStore {
   }
 }
 
-final class _FakeStatsRepo implements StatisticsRepository {
-  _FakeStatsRepo(this.stats);
-  final ReadingStatistics stats;
-
-  @override
-  Future<void> clearReadingStatistics() async {}
-
-  @override
-  Future<ReadingStatistics> readingStatistics(int today) async => stats;
-
-  @override
-  Future<bool> recordReading(ReadingSession session) async => true;
-
-  @override
-  Future<void> setReadingGoals(ReadingGoals goals) async {}
-}
-
-ReadingStatistics _sampleStats() => (
-  today: 20000,
-  totalSeconds: 4200,
-  listeningSeconds: 2100,
-  todaySeconds: 1800,
-  weekSeconds: 4200,
-  monthSeconds: 4200,
-  chapters: 28,
-  books: 2,
-  words: 62000,
-  wordsPerMinute: 250,
-  sessions: 9,
-  activeDays: 4,
-  currentStreak: 4,
-  longestStreak: 4,
-  lastDay: 20000,
-  goals: (dailyMinutes: 30, weeklyMinutes: 120, monthlyMinutes: 600),
-  days: const [],
-);
-
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -133,7 +96,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ReadingHub(
-          repository: _FakeStatsRepo(_sampleStats()),
+          repository: StatisticsFixture(snapshot: earnedProfile),
           quotes: quotes,
         ),
       ),
@@ -225,7 +188,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ReadingHub(
-          repository: _FakeStatsRepo(_sampleStats()),
+          repository: StatisticsFixture(snapshot: earnedProfile),
           quotes: quotes,
         ),
       ),
@@ -236,18 +199,25 @@ void main() {
     expect(find.text('2 saved quote cards'), findsOneWidget);
   });
 
-  test('evaluateBadges unlocks earned milestones and tracks progress', () {
-    final badges = evaluateBadges(_sampleStats());
-    final byId = {for (final b in badges) b.id: b};
-
-    expect(byId['first_chapter']!.unlocked, isTrue);
-    expect(byId['page_turner']!.unlocked, isTrue);
-    expect(byId['novel_devotee']!.unlocked, isFalse);
-    expect(byId['streak_3']!.unlocked, isTrue);
-    expect(byId['streak_7']!.unlocked, isFalse);
-    expect(byId['hour_reader']!.unlocked, isTrue);
-    expect(byId['audio_explorer']!.unlocked, isTrue);
-    expect(byId['wordsmith']!.unlocked, isTrue);
+  testWidgets('earned and locked badges show the supplied progress and units', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReadingHub(
+          repository: StatisticsFixture(snapshot: earnedProfile),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('6 / 9'), findsOneWidget);
+    expect(find.text('25/25 ch'), findsOneWidget);
+    expect(find.text('28/100 ch'), findsOneWidget);
+    expect(find.text('4/7 d'), findsOneWidget);
+    expect(find.text('70/600 m'), findsOneWidget);
+    expect(find.text('50,000/50,000 w'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsNWidgets(3));
+    expect(find.byIcon(Icons.workspace_premium_rounded), findsNWidgets(6));
   });
 
   testWidgets(
@@ -358,7 +328,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ReadingHub(
-          repository: _FakeStatsRepo(_sampleStats()),
+          repository: StatisticsFixture(snapshot: earnedProfile),
           quotes: quotes,
         ),
       ),

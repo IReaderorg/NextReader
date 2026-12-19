@@ -661,6 +661,24 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 typed::<ReadingSession>(params, "session")?,
             )?)
         }
+        // Do not open or migrate the collection before a read-only check.
+        "library_diagnostics" => encode(api::library_diagnostics(
+            db(),
+            bool_of(params, "checkIntegrity")?,
+        )?),
+        "source_diagnostics" => {
+            encode(api::source_diagnostics(dir(), string(params, "sourceId")?)?)
+        }
+        "wasm_source_cover_preview" => encode(
+            api::wasm_source_cover_preview(
+                db(),
+                dir(),
+                string(params, "sourceId")?,
+                string(params, "expectedSha256")?,
+                string(params, "url")?,
+            )?
+            .map(b64),
+        ),
         "reading_statistics" => {
             let _guard = lock(&state.db_lock);
             encode(api::reading_statistics(db(), u32_of(params, "today")?)?)
@@ -757,6 +775,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "expectedSha256")?,
                 string_list(params, "approvedOrigins")?,
                 string_list(params, "coverOrigins")?,
+                opt_string(params, "repositoryUrl")?,
+            )?)
+        }
+        "wasm_install_from_url_for_source" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_install_from_url_for_source(
+                dir(),
+                typed(params, "entry")?,
                 opt_string(params, "repositoryUrl")?,
             )?)
         }

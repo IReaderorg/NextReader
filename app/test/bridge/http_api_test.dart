@@ -385,6 +385,39 @@ void main() {
       ],
     });
     expect(statistics.goals.dailyMinutes, 30);
+    expect(statistics.insights, isNull);
+    final extended = wire.ReadingStatistics.fromJson({
+      ...statistics.toJson(),
+      'insights': {
+        'level': 1,
+        'rank': 'apprentice',
+        'xp': 120,
+        'levelCurrent': 120,
+        'levelTarget': 250,
+        'buddy': 'minutesLeft',
+        'remainingMinutes': 28,
+        'visualSeconds': 3540,
+        'listeningSeconds': 60,
+        'visualPercent': 98,
+        'listeningPercent': 2,
+        'averageDailySeconds': 1200,
+        'averageSessionSeconds': 600,
+        'unlockedBadges': 1,
+        'badges': [
+          {
+            'id': 'first_chapter',
+            'unit': 'chapter',
+            'current': 4,
+            'target': 1,
+            'unlocked': true,
+          },
+        ],
+      },
+    });
+    expect(extended.insights?.rank, wire.ReadingRank.apprentice);
+    expect(extended.insights?.buddy, wire.ReadingPrompt.minutesLeft);
+    expect(extended.insights?.badges.single.unit, wire.BadgeUnit.chapter);
+    expect(extended.insights?.badges.single.unlocked, isTrue);
     expect(statistics.days.single.listeningSeconds, 0);
     expect(statistics.toJson()['goals'], {
       'dailyMinutes': 30,
@@ -1762,6 +1795,129 @@ void main() {
     expect(calls.last.params, isEmpty);
     expect(await api.communityProfile(db: db, forceRefresh: true), isNull);
     expect(calls.last.params, {'forceRefresh': true});
+  });
+
+  test('web diagnostics and cover previews use server-owned paths and bounded views', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('db'), isFalse);
+        expect(call.params.containsKey('dir'), isFalse);
+        return switch (call.method) {
+          'library_diagnostics' => {
+            'schemaVersion': 23,
+            'status': 'healthy',
+            'counts': {
+              'books': 7,
+              'linkedBooks': 1,
+              'chapters': 200,
+              'downloadedChapters': 80,
+              'unreadChapters': 49,
+              'categories': 2,
+              'queuedDownloads': 3,
+            },
+          },
+          'source_diagnostics' => {
+            'id': 'fixture',
+            'version': 2,
+            'language': 'en',
+            'enabled': true,
+            'sha256': 'abc',
+            'baseOrigin': 'https://example.test',
+            'localInstall': true,
+            'approvedOrigins': ['https://example.test'],
+            'coverOrigins': <String>[],
+          },
+          'wasm_source_cover_preview' =>
+            call.params['expectedSha256'] == 'old'
+                ? null
+                : base64Encode([137, 80, 78, 71]),
+          _ => fail('Unsupported method ${call.method}'),
+        };
+      }, log: calls),
+    );
+    final snapshot = await api.libraryDiagnostics(
+      db: 'ignored',
+      checkIntegrity: true,
+    );
+    expect(snapshot.status, wire.LibraryHealth.healthy);
+    expect(snapshot.counts?.queuedDownloads, 3);
+    expect(calls.single.params, {'checkIntegrity': true});
+    final source = await api.sourceDiagnostics(
+      dir: 'ignored',
+      sourceId: 'fixture',
+    );
+    expect(source.approvedOrigins.single, 'https://example.test');
+    expect(source.repositoryOrigin, isNull);
+    expect(calls.last.params, {'sourceId': 'fixture'});
+    Future<Uint8List?> preview(String hash) => api.wasmSourceCoverPreview(
+      db: 'ignored',
+      dir: 'ignored',
+      sourceId: 'fixture',
+      expectedSha256: hash,
+      url: 'https://example.test/image',
+    );
+    expect(await preview('old'), isNull);
+    expect(await preview('current'), [137, 80, 78, 71]);
+    expect(calls.last.params, {
+      'sourceId': 'fixture',
+      'expectedSha256': 'current',
+      'url': 'https://example.test/image',
+    });
+  });
+
+  test('repository installs bind the selected ID and module hash without a local path', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) => const _Failure('source.id_mismatch'), log: calls),
+    );
+    final digest = '2' * 64;
+    final entry = wire.WasmRepoEntry(
+      id: 'fixture.novel',
+      name: 'Fixture',
+      lang: 'en',
+      version: 3,
+      abi: 1,
+      nsfw: false,
+      origins: const ['https://books.example.test'],
+      coverOrigins: const ['https://images.example.test'],
+      wasmUrl: 'https://repo.example.test/module.wasm',
+      sha256: digest,
+      iconUrl: null,
+      description: '',
+    );
+    await expectLater(
+      api.wasmInstallFromUrlForSource(
+        dir: 'local-only',
+        entry: entry,
+        repositoryUrl: 'https://repo.example.test/index.json',
+      ),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => e.toString(),
+          'code',
+          'source.id_mismatch',
+        ),
+      ),
+    );
+    expect(calls.single.method, 'wasm_install_from_url_for_source');
+    expect(calls.single.params, {
+      'entry': {
+        'id': 'fixture.novel',
+        'name': 'Fixture',
+        'lang': 'en',
+        'version': 3,
+        'abi': 1,
+        'nsfw': false,
+        'wasmUrl': 'https://repo.example.test/module.wasm',
+        'sha256': digest,
+        'origins': ['https://books.example.test'],
+        'coverOrigins': ['https://images.example.test'],
+        'iconUrl': null,
+        'description': '',
+      },
+      'repositoryUrl': 'https://repo.example.test/index.json',
+    });
   });
 }
 

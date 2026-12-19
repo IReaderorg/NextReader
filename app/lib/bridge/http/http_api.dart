@@ -861,19 +861,13 @@ Future<WasmSourceInspect> wasmInspectBytes({
   WasmSourceInspect.fromJson,
 );
 
-Future<WasmInstalledSource> wasmInstallFromUrl({
+Future<WasmInstalledSource> wasmInstallFromUrlForSource({
   required String dir,
-  required String wasmUrl,
-  required String expectedSha256,
-  required List<String> approvedOrigins,
-  required List<String> coverOrigins,
+  required WasmRepoEntry entry,
   String? repositoryUrl,
 }) async => _one(
-  await httpApiClient.call('wasm_install_from_url', {
-    'wasmUrl': wasmUrl,
-    'expectedSha256': expectedSha256,
-    'approvedOrigins': approvedOrigins,
-    'coverOrigins': coverOrigins,
+  await httpApiClient.call('wasm_install_from_url_for_source', {
+    'entry': entry.toJson(),
     'repositoryUrl': repositoryUrl,
   }),
   WasmInstalledSource.fromJson,
@@ -2197,3 +2191,36 @@ Future<int> communitySyncReadingGlossary({
   'configRevision': configRevision,
   'approvedUrl': approvedUrl,
 }) as num).toInt();
+
+Future<LibraryDiagnostics> libraryDiagnostics({
+  required String db,
+  required bool checkIntegrity,
+}) async => _one(
+  await httpApiClient.call('library_diagnostics', {
+    'checkIntegrity': checkIntegrity,
+  }),
+  LibraryDiagnostics.fromJson,
+);
+
+Future<SourceDiagnostics> sourceDiagnostics({
+  required String dir,
+  required String sourceId,
+}) async => _one(
+  await httpApiClient.call('source_diagnostics', {'sourceId': sourceId}),
+  SourceDiagnostics.fromJson,
+);
+
+Future<Uint8List?> wasmSourceCoverPreview({
+  required String db,
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String url,
+}) async {
+  final raw = await httpApiClient.call('wasm_source_cover_preview', {
+    'sourceId': sourceId,
+    'expectedSha256': expectedSha256,
+    'url': url,
+  });
+  return raw == null ? null : _unb64(raw);
+}

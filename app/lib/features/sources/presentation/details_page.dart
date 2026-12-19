@@ -161,13 +161,21 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                         const SizedBox(width: Space.xs),
                         IconButton.filledTonal(
-                          tooltip: 'Source report',
+                          tooltip: context.l10n.sourceReportTitle,
                           icon: const Icon(Icons.public_rounded),
                           onPressed: () {
-                            final installed = DownloadScope.of(context).registry
-                                .find(widget.match.source.id);
+                            final registry = DownloadScope.of(context).registry;
+                            final installed = registry.find(
+                              widget.match.source.id,
+                            );
                             if (installed != null) {
-                              showSourceReportSheet(context, installed);
+                              showSourceReportSheet(
+                                context,
+                                installed,
+                                registry: registry,
+                              );
+                            } else {
+                              notify(context, context.l10n.sourceReportFailed);
                             }
                           },
                         ),

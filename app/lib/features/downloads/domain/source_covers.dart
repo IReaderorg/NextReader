@@ -6,105 +6,133 @@ import '../../sources/domain/registry.dart';
 import '../../sources/domain/source.dart';
 
 abstract interface class CoverRenderer {
-  Future<Uint8List> thumbnail(Uint8List bytes);
+  Future<Uint8List?> coverPreview(Source source, Uri image);
 }
 
-typedef _Key = (InstalledSource, Uri);
+typedef _Key = (CoverRenderer, InstalledSource, Uri, int);
 
-/// Retain only candidate locations and bounded, re-encoded thumbnails in
-/// memory. Full source images go to the library only on an explicit save.
+final class _CoverSession {
+  int revision = 0;
+  final changes = StreamController<void>.broadcast();
+}
+
+final class _Pending {
+  final done = Completer<Uint8List?>();
+  final views = <bool Function()>[];
+
+  bool get needed {
+    views.removeWhere((view) => !view());
+    return views.isNotEmpty;
+  }
+}
+
+/// Track candidate locations and visible views only. Rust authorizes requests,
+/// fetches source images and owns the thumbnail cache across screens.
 final class SourceCovers {
   SourceCovers(this._load);
   final Future<Uint8List> Function(Source, Uri) _load;
-  final _candidates = <(String, Uri), ({Source source, Uri image})>{};
-  final _preview = <_Key, Uint8List>{};
-  final _jobs = <_Key, Future<Uint8List?>>{};
-  final _waiting = Queue<void Function()>();
-  int _bytes = 0;
+  final _candidates = <(Source, Uri), Uri>{};
+  final _jobs = <_Key, _Pending>{};
+  final _waiting = Queue<_Key>();
   int _loading = 0;
+
+  // A cookie update can happen while a comparison is awaiting verification.
+  // Refresh only its artwork, keeping the installation and comparison alive.
+  final _sessions = Expando<_CoverSession>();
+  _CoverSession _session(Source source) =>
+      _sessions[source] ??= _CoverSession();
+
+  int sessionRevision(Source source) => _sessions[source]?.revision ?? 0;
+  Stream<void> sessionChanges(Source source) => _session(source).changes.stream;
+
+  void sessionChanged(Source source) {
+    final session = _session(source);
+    session.revision++;
+    session.changes.add(null);
+  }
 
   void remember(Source source, Uri book, Uri image) {
     try {
-      final key = (source.id, sourceUrl(book.toString(), origin: source.base));
+      final key = (source, sourceUrl(book.toString(), origin: source.base));
       final safe = sourceCover(source, image.toString());
       _candidates.remove(key);
       if (_candidates.length >= 256) _candidates.remove(_candidates.keys.first);
-      _candidates[key] = (source: source, image: safe);
+      _candidates[key] = safe;
     } on FormatException {
       return;
     }
   }
 
-  Uri? imageFor(Source source, Uri book) {
-    final value = _candidates[(source.id, book)];
-    return identical(value?.source, source) ? value?.image : null;
-  }
+  Uri? imageFor(Source source, Uri book) => _candidates[(source, book)];
 
   Future<Uint8List?> preview(
     InstalledSource entry,
     Uri book,
     CoverRenderer renderer,
     bool Function() current,
-  ) {
-    final source = entry.source;
-    final image = imageFor(source, book);
-    if (image == null || !current()) return Future.value();
-    final key = (entry, image);
-    final hit = _preview.remove(key);
-    if (hit != null) {
-      _preview[key] = hit;
-      return Future.value(hit);
+  ) async {
+    final image = imageFor(entry.source, book);
+    if (image == null || !current()) return null;
+    final revision = sessionRevision(entry.source);
+    bool visible() =>
+        current() &&
+        revision == sessionRevision(entry.source) &&
+        imageFor(entry.source, book) == image;
+    final key = (renderer, entry, image, revision);
+    var job = _jobs[key];
+    if (job == null) {
+      if (_waiting.length >= 32) {
+        // Check the whole queue only when a new card needs a free slot.
+        _waiting.removeWhere((key) {
+          if (_jobs[key]!.needed) return false;
+          _jobs.remove(key)!.done.complete();
+          return true;
+        });
+        if (_waiting.length >= 32) return null;
+      }
+      job = _jobs[key] = _Pending();
+      _waiting.add(key);
     }
-    final existing = _jobs[key];
-    if (existing != null) return existing;
-    if (_waiting.length >= 32) return Future.value();
-    final result = Completer<Uint8List?>();
-    _jobs[key] = result.future;
-    _waiting.add(() {
-      _render(key, renderer, current).then(result.complete).whenComplete(() {
-        _jobs.remove(key);
-        _loading--;
-        _drain();
-      });
-    });
+    job.views.add(visible);
     _drain();
-    return result.future;
+    final bytes = await job.done.future;
+    return visible() ? bytes : null;
   }
 
+  // Keep the native bridge available to interactive operations while scrolling.
   void _drain() {
     while (_loading < 2 && _waiting.isNotEmpty) {
+      final key = _waiting.removeFirst();
+      final job = _jobs[key]!;
+      if (!job.needed) {
+        _jobs.remove(key);
+        job.done.complete();
+        continue;
+      }
       _loading++;
-      _waiting.removeFirst()();
+      unawaited(_render(key, job));
     }
   }
 
-  Future<Uint8List?> _render(
-    _Key key,
-    CoverRenderer renderer,
-    bool Function() current,
-  ) async {
+  Future<void> _render(_Key key, _Pending job) async {
     try {
-      if (!current()) return null;
-      final raw = await fetch(key.$1.source, key.$2);
-      if (raw == null || !current()) return null;
-      final small = (await renderer.thumbnail(raw)).asUnmodifiableView();
-      if (!current() || small.isEmpty || small.length > 1024 * 1024) {
-        return null;
-      }
-      while (_preview.length >= 48 || _bytes + small.length > 4 * 1024 * 1024) {
-        _bytes -= _preview.remove(_preview.keys.first)!.length;
-      }
-      _preview[key] = small;
-      _bytes += small.length;
-      return small;
+      final bytes = await key.$1.coverPreview(key.$2.source, key.$3);
+      job.done.complete(bytes?.asUnmodifiableView());
     } catch (_) {
-      return null;
+      // Optional artwork always falls back to the existing book placeholder.
+      job.done.complete();
+    } finally {
+      _jobs.remove(key);
+      _loading--;
+      _drain();
     }
   }
 
   Future<Uint8List?> fetch(Source source, Uri image) async {
     final uri = sourceCover(source, image.toString());
+    final revision = sessionRevision(source);
     final data = await _load(source, uri);
+    if (revision != sessionRevision(source)) return null;
     return data.isEmpty || data.length > 4 * 1024 * 1024 ? null : data;
   }
 }

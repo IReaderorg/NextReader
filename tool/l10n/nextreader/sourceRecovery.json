@@ -1,0 +1,26 @@
+{
+  "sourceRecovery.approve": {
+    "en": "Approve & install",
+    "es": "Aprobar e instalar",
+    "fa": "تأیید و نصب",
+    "ar": "موافقة وتثبيت"
+  },
+  "sourceRecovery.abi": {
+    "en": "ABI {0}",
+    "es": "ABI {0}",
+    "fa": "ABI {0}",
+    "ar": "ABI {0}"
+  },
+  "sourceRecovery.unavailable": {
+    "en": "This package has changed or is unavailable. Reopen the source to review it.",
+    "es": "Este paquete ha cambiado o no está disponible. Vuelve a abrir la fuente para revisarlo.",
+    "fa": "این بسته تغییر کرده یا در دسترس نیست. منبع را دوباره باز کنید و آن را بررسی کنید.",
+    "ar": "تغيّرت هذه الحزمة أو لم تعد متاحة. أعد فتح المصدر لمراجعتها."
+  },
+  "sourceRecovery.unverified": {
+    "en": "Could not verify the installation of this source. Check the installed sources and try again.",
+    "es": "No se pudo verificar la instalación de esta fuente. Revisa las fuentes instaladas e inténtalo de nuevo.",
+    "fa": "نصب این منبع تأیید نشد. منابع نصب‌شده را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر التحقق من تثبيت هذا المصدر. راجع المصادر المثبّتة ثم أعد المحاولة."
+  }
+}

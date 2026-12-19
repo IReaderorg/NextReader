@@ -15,6 +15,8 @@ use std::time::Duration;
 mod accounts;
 #[path = "cases/community.rs"]
 mod community;
+#[path = "cases/diagnostics.rs"]
+mod diagnostics;
 #[path = "cases/engine_jobs.rs"]
 mod engine_jobs;
 #[path = "cases/speech.rs"]

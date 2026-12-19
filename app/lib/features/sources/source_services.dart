@@ -19,6 +19,10 @@ final SourceCovers sourceCovers = SourceCovers(
 
 final WasmSourceBackend wasmBackend = createWasmBackend(
   onCover: (source, book, image) => sourceCovers.remember(source, book, image),
+  onSessionChanged: (id) {
+    final entry = sourceRegistry.find(id);
+    if (entry != null) sourceCovers.sessionChanged(entry.source);
+  },
 );
 
 /// Shared by Discover, Sources, Downloads, Migration, and Security.

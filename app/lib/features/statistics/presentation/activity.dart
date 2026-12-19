@@ -42,7 +42,7 @@ class _ActivityState extends State<_Activity> {
               Row(
                 children: [
                   IconButton(
-                    tooltip: 'Earlier days',
+                    tooltip: context.l10n.insightEarlier,
                     onPressed: start == 0
                         ? null
                         : () => _move(days.length - start),
@@ -56,7 +56,7 @@ class _ActivityState extends State<_Activity> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Later days',
+                    tooltip: context.l10n.insightLater,
                     onPressed: end == days.length
                         ? null
                         : () => _move(
@@ -74,8 +74,10 @@ class _ActivityState extends State<_Activity> {
                       child: Semantics(
                         button: true,
                         selected: i == selection,
-                        label:
-                            '${_date(context, days[i].day)}, ${_time(days[i].seconds)}',
+                        label: context.l10n.insightActivityDate(
+                          _date(context, days[i].day),
+                          context.l10n.insightDuration(days[i].seconds),
+                        ),
                         child: InkWell(
                           borderRadius: Space.control,
                           onTap: () => setState(() => _selection = i),
@@ -128,8 +130,14 @@ class _ActivityState extends State<_Activity> {
                 liveRegion: true,
                 child: Text(
                   selected.seconds == 0
-                      ? 'No activity'
-                      : '${_time(selected.seconds)} total · ${_time(selected.listeningSeconds)} listening · ${selected.chapters} ${context.l10n.chapters}',
+                      ? context.l10n.insightNoActivity
+                      : context.l10n.insightActivityTotal(
+                          context.l10n.insightDuration(selected.seconds),
+                          context.l10n.insightDuration(
+                            selected.listeningSeconds,
+                          ),
+                          context.l10n.appHomeChapters(selected.chapters),
+                        ),
                   style: theme.textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),

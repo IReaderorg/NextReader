@@ -1,14 +1,18 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../../sources/data/wasm_backend_native.dart';
+import '../../sources/domain/source.dart';
 import '../domain/downloads.dart';
+import '../domain/source_covers.dart';
 
 /// Both transports return the same persisted queue snapshot. Keep wire types,
 /// verification requests and engine failures out of the presentation layer.
-final class EngineDownloads implements DownloadStore {
+final class EngineDownloads implements DownloadStore, CoverRenderer {
   EngineDownloads({
     String? database,
     String? sourceDirectory,
@@ -20,6 +24,17 @@ final class EngineDownloads implements DownloadStore {
   final EngineDatabase _database;
   final NativeWasmBackend _sources;
 
+  @override
+  Future<Uint8List?> coverPreview(Source source, Uri image) => _run(
+    (db) async => api.wasmSourceCoverPreview(
+      db: db,
+      dir: await _sources.sourceDirectory,
+      sourceId: source.id,
+      expectedSha256: source.sha256,
+      url: image.toString(),
+    ),
+  );
+
   Future<T> _run<T>(Future<T> Function(String db) operation) async {
     try {
       return await operation(await _database.path);
@@ -27,7 +42,9 @@ final class EngineDownloads implements DownloadStore {
       rethrow;
     } catch (error, stack) {
       final code = error.toString();
-      final issue = code.startsWith('downloads.')
+      final issue = code == 'cover.unavailable'
+          ? DownloadIssue.unavailable
+          : code.startsWith('downloads.')
           ? DownloadIssue.values.asNameMap()[code.substring(
               'downloads.'.length,
             )]

@@ -1,6 +1,7 @@
 part of 'app_strings.dart';
 
 extension ShelfStrings on AppStrings {
+  String get shelfRevealCover => _text('shelf.revealCover', 'Reveal cover');
   String get shelfRefreshBookFailed =>
       _text('shelf.refreshBookFailed', 'Could not refresh this book.');
   String get shelfUndoExpired => _text(

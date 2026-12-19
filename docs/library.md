@@ -21,7 +21,7 @@ Use **Display** to choose compact, comfortable, cover-only or list layout, autom
 
 ## Ownership
 
-- `ShelfView` owns filter and sort behavior and its versioned preference value. `ShelfSelection` supplies common selection operations to library and chapter screens.
+- `ShelfView` holds the user's chosen sort, filter and display preferences. Rust applies the search, category, sort and filter rules in `shelf_query`. The snapshot carries ordered IDs, counts and the initial page. Flutter requests further book summaries by ID with `shelf_page` as they enter the viewport. `ShelfSelection` handles selection gestures in display order.
 - `ShelfMutations` is the native and preview repository contract for atomic writes. `ShelfCategoryEdits` stages a single membership delta. `ShelfTransfer` processes linked books sequentially and delegates fetching to the existing download service.
 - `BookViewport`, `BookTile` and `BookCaption` have no library repository dependency. They receive layout, content, cover and action slots. `ReaderTabs` supports either an explicit or inherited controller. Chapter and shelf option sheets use the same `BookOptions` controls.
 

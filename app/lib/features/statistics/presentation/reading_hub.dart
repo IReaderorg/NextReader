@@ -6,15 +6,14 @@ import '../../../design/controls.dart';
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
-import '../domain/achievements.dart';
 import '../domain/quotes.dart';
-import '../domain/reading_profile.dart';
 import '../domain/statistics.dart';
 import '../reading_activity.dart';
 import 'quotes_page.dart';
 
 part 'activity.dart';
 part 'goals.dart';
+part 'reading_insights.dart';
 part 'summary.dart';
 
 Future<void> showReadingHub(
@@ -62,7 +61,14 @@ class _ReadingHubState extends State<ReadingHub> {
   @override
   void didUpdateWidget(ReadingHub oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.quotes != widget.quotes) {
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _value = null;
+      _failed = false;
+      _resetting = false;
+      _quoteCount = null;
+      _quoteFailed = false;
+      unawaited(_load());
+    } else if (oldWidget.quotes != widget.quotes) {
       _quoteCount = null;
       _quoteFailed = false;
       unawaited(_loadQuoteCount());
@@ -117,35 +123,26 @@ class _ReadingHubState extends State<ReadingHub> {
 
   Future<void> _reset() async {
     if (_resetting || _value == null) return;
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(context.l10n.resetStatisticsPrompt),
-        content: const Text(
-          'This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.reset),
-          ),
-        ],
-      ),
+    final repository = widget.repository;
+    bool current() => mounted && identical(widget.repository, repository);
+    final labels = context.l10n;
+    final approved = await confirmReaderAction(
+      context,
+      labels.resetStatisticsPrompt,
+      labels.insightResetDetail,
+      action: labels.reset,
     );
-    if (!mounted || approved != true) return;
+    if (!current() || !approved || _resetting) return;
     setState(() => _resetting = true);
     try {
-      await widget.repository.clearReadingStatistics();
-      if (mounted) await _load();
+      await repository.clearReadingStatistics();
+      if (current()) await _load();
     } catch (_) {
-      if (mounted) notify(context, 'Could not reset statistics. Try again.');
+      if (mounted && identical(widget.repository, repository)) {
+        notify(context, context.l10n.insightResetFailed);
+      }
     } finally {
-      if (mounted) setState(() => _resetting = false);
+      if (current()) setState(() => _resetting = false);
     }
   }
 
@@ -153,8 +150,8 @@ class _ReadingHubState extends State<ReadingHub> {
     final data = _value;
     if (_failed) {
       return EmptyPanel(
-        title: 'Reading statistics unavailable',
-        message: 'Could not load your reading history on this device.',
+        title: context.l10n.insightUnavailable,
+        message: context.l10n.insightLoadFailed,
         action: FilledButton(onPressed: _load, child: Text(context.l10n.retry)),
       );
     }
@@ -175,8 +172,10 @@ class _ReadingHubState extends State<ReadingHub> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ReadingBuddyCard(value: data),
-                const SizedBox(height: Space.lg),
+                if (data.insights case final profile?) ...[
+                  _ReadingBuddyCard(value: data, profile: profile),
+                  const SizedBox(height: Space.lg),
+                ],
                 _Summary(value: data),
                 const SizedBox(height: Space.lg),
                 _Goals(value: data, onEdit: _goals),
@@ -185,11 +184,15 @@ class _ReadingHubState extends State<ReadingHub> {
                   _Activity(key: ValueKey(data.today), days: data.days),
                   const SizedBox(height: Space.lg),
                 ],
-                _ReadingMixCard(value: data),
-                const SizedBox(height: Space.lg),
+                if (data.insights case final profile?) ...[
+                  _ReadingMixCard(profile: profile),
+                  const SizedBox(height: Space.lg),
+                ],
                 _Details(value: data),
-                const SizedBox(height: Space.lg),
-                _BadgesSection(value: data),
+                if (data.insights case final profile?) ...[
+                  const SizedBox(height: Space.lg),
+                  _BadgesSection(profile: profile),
+                ],
                 if (widget.quotes != null) ...[
                   const SizedBox(height: Space.lg),
                   _Section(
@@ -280,16 +283,6 @@ class _ReadingHubState extends State<ReadingHub> {
   );
 }
 
-String _time(int seconds) {
-  if (seconds < 60) return '${seconds}s';
-  final minutes = seconds ~/ 60;
-  final hours = minutes ~/ 60;
-  final rest = minutes % 60;
-  if (hours == 0) return '${rest}m';
-  if (rest == 0) return '${hours}h';
-  return '${hours}h ${rest}m';
-}
-
 String _date(BuildContext context, int day) =>
     MaterialLocalizations.of(context).formatMediumDate(civilDate(day));
 
@@ -319,309 +312,6 @@ class _Section extends StatelessWidget {
             child,
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _BadgesSection extends StatelessWidget {
-  const _BadgesSection({required this.value});
-  final ReadingStatistics value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final badges = evaluateBadges(value);
-    final unlocked = badges.where((b) => b.unlocked).length;
-    return _Section(
-      title: 'Reading badges',
-      action: Text(
-        '$unlocked / ${badges.length}',
-        style: theme.textTheme.labelLarge?.copyWith(color: colors.primary),
-      ),
-      child: Wrap(
-        spacing: Space.sm,
-        runSpacing: Space.sm,
-        children: [
-          for (final badge in badges)
-            SizedBox(
-              width: 196,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: badge.unlocked
-                      ? colors.primaryContainer.withValues(alpha: 0.65)
-                      : colors.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.sm),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            badge.unlocked
-                                ? Icons.workspace_premium_rounded
-                                : Icons.lock_outline_rounded,
-                            size: 18,
-                            color: badge.unlocked
-                                ? colors.primary
-                                : colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              badge.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelLarge,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        badge.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: Space.pill,
-                        child: SizedBox(
-                          height: 5,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.outlineVariant.withValues(
-                                alpha: 0.45,
-                              ),
-                            ),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: FractionallySizedBox(
-                                widthFactor: badge.progress,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: badge.unlocked
-                                        ? colors.primary
-                                        : colors.secondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${badge.clampedCurrent}/${badge.target} ${badge.unit}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReadingBuddyCard extends StatelessWidget {
-  const _ReadingBuddyCard({required this.value});
-  final ReadingStatistics value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final profile = buildReadingProfile(value);
-    return Material(
-      color: colors.primaryContainer.withValues(alpha: .42),
-      borderRadius: Space.card,
-      child: Padding(
-        padding: const EdgeInsets.all(Space.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: colors.primary,
-                  foregroundColor: colors.onPrimary,
-                  child: const Icon(Icons.auto_awesome_rounded, size: 24),
-                ),
-                const SizedBox(width: Space.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Level ${profile.level} · ${profile.rankTitle}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        '${profile.xp} XP · ${profile.unlockedBadges}/${profile.totalBadges} badges',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Share reading profile',
-                  icon: const Icon(Icons.ios_share_rounded, size: 18),
-                  onPressed: () => copyText(
-                    context,
-                    profile.formatShareSummary(value),
-                    success: 'Reading profile copied.',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Space.md),
-            ClipRRect(
-              borderRadius: Space.pill,
-              child: SizedBox(
-                height: 7,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.surface.withValues(alpha: .55),
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: FractionallySizedBox(
-                      widthFactor: profile.levelProgress,
-                      child: ColoredBox(color: colors.primary),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: Space.sm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.pets_rounded, size: 16, color: colors.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Reading Buddy: ${profile.buddyMessage}',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReadingMixCard extends StatelessWidget {
-  const _ReadingMixCard({required this.value});
-  final ReadingStatistics value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final profile = buildReadingProfile(value);
-    final visualPct = (profile.visualShare * 100).round();
-    final listeningPct = 100 - visualPct;
-    final activeDays = value.activeDays;
-    final avgSeconds = activeDays > 0 ? value.totalSeconds ~/ activeDays : 0;
-
-    return _Section(
-      title: 'Reading & listening mix',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: Space.pill,
-            child: SizedBox(
-              height: 12,
-              child: Row(
-                children: [
-                  if (visualPct > 0)
-                    Expanded(
-                      flex: visualPct,
-                      child: ColoredBox(color: colors.primary),
-                    ),
-                  if (listeningPct > 0)
-                    Expanded(
-                      flex: listeningPct,
-                      child: ColoredBox(color: colors.tertiary),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: Space.md),
-          Wrap(
-            spacing: Space.lg,
-            runSpacing: Space.sm,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.menu_book_rounded,
-                    size: 16,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Reading $visualPct% (${_time(profile.visualSeconds)})',
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.headphones_rounded,
-                    size: 16,
-                    color: colors.tertiary,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Listening $listeningPct% (${_time(profile.listeningSeconds)})',
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.speed_rounded,
-                    size: 16,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text('Avg/active day: ${_time(avgSeconds)}')),
-                ],
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

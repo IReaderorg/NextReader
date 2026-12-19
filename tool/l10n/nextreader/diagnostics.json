@@ -1,0 +1,350 @@
+{
+  "diagnostics.preview": {
+    "en": "A preview has no database to check.",
+    "es": "La vista previa no tiene una base de datos que comprobar.",
+    "fa": "پیش‌نمایش پایگاه داده‌ای برای بررسی ندارد.",
+    "ar": "لا توجد قاعدة بيانات لفحصها في المعاينة."
+  },
+  "diagnostics.support": {
+    "en": "Information and support",
+    "es": "Información y asistencia",
+    "fa": "اطلاعات و پشتیبانی",
+    "ar": "المعلومات والدعم"
+  },
+  "diagnostics.shortcuts": {
+    "en": "Keyboard shortcuts",
+    "es": "Atajos de teclado",
+    "fa": "میان‌برهای صفحه‌کلید",
+    "ar": "اختصارات لوحة المفاتيح"
+  },
+  "diagnostics.shortcutsHint": {
+    "en": "Ctrl+K command palette · Ctrl+1..5 tabs",
+    "es": "Ctrl+K paleta de comandos · Ctrl+1..5 pestañas",
+    "fa": "Ctrl+K فهرست فرمان‌ها · Ctrl+1..5 زبانه‌ها",
+    "ar": "Ctrl+K لوحة الأوامر · Ctrl+1..5 علامات التبويب"
+  },
+  "diagnostics.help": {
+    "en": "Help & FAQ",
+    "es": "Ayuda y preguntas frecuentes",
+    "fa": "راهنما و پرسش‌های متداول",
+    "ar": "المساعدة والأسئلة الشائعة"
+  },
+  "diagnostics.helpHint": {
+    "en": "WASM sources, backups, translation and speech",
+    "es": "Fuentes WASM, copias, traducción y voz",
+    "fa": "منابع WASM، پشتیبان‌گیری، ترجمه و گفتار",
+    "ar": "مصادر WASM والنسخ الاحتياطي والترجمة والنطق"
+  },
+  "diagnostics.about": {
+    "en": "NextReader {0} · Changelog & licenses",
+    "es": "NextReader {0} · Cambios y licencias",
+    "fa": "NextReader {0} · تغییرات و مجوزها",
+    "ar": "NextReader {0} · التغييرات والتراخيص"
+  },
+  "diagnostics.title": {
+    "en": "Diagnostics",
+    "es": "Diagnóstico",
+    "fa": "عیب‌یابی",
+    "ar": "التشخيص"
+  },
+  "diagnostics.hint": {
+    "en": "Runtime, library health and copyable report",
+    "es": "Entorno, estado de la biblioteca e informe para copiar",
+    "fa": "محیط اجرا، سلامت کتابخانه و گزارش قابل کپی",
+    "ar": "بيئة التشغيل وسلامة المكتبة وتقرير قابل للنسخ"
+  },
+  "diagnostics.report": {
+    "en": "NextReader Diagnostics",
+    "es": "Diagnóstico de NextReader",
+    "fa": "گزارش عیب‌یابی NextReader",
+    "ar": "تشخيص NextReader"
+  },
+  "diagnostics.refresh": {
+    "en": "Refresh diagnostics",
+    "es": "Actualizar diagnóstico",
+    "fa": "تازه‌سازی عیب‌یابی",
+    "ar": "تحديث التشخيص"
+  },
+  "diagnostics.runtime": {
+    "en": "Runtime",
+    "es": "Entorno",
+    "fa": "محیط اجرا",
+    "ar": "بيئة التشغيل"
+  },
+  "diagnostics.platform": {
+    "en": "Platform",
+    "es": "Plataforma",
+    "fa": "سکو",
+    "ar": "المنصة"
+  },
+  "diagnostics.web": {
+    "en": "Web (nextreader-server)",
+    "es": "Web (nextreader-server)",
+    "fa": "وب (nextreader-server)",
+    "ar": "الويب (nextreader-server)"
+  },
+  "diagnostics.android": {
+    "en": "Android",
+    "es": "Android",
+    "fa": "اندروید",
+    "ar": "أندرويد"
+  },
+  "diagnostics.windows": {
+    "en": "Windows",
+    "es": "Windows",
+    "fa": "ویندوز",
+    "ar": "ويندوز"
+  },
+  "diagnostics.linux": {
+    "en": "Linux",
+    "es": "Linux",
+    "fa": "لینوکس",
+    "ar": "لينكس"
+  },
+  "diagnostics.macos": {
+    "en": "macOS",
+    "es": "macOS",
+    "fa": "macOS",
+    "ar": "macOS"
+  },
+  "diagnostics.ios": {
+    "en": "iOS",
+    "es": "iOS",
+    "fa": "iOS",
+    "ar": "iOS"
+  },
+  "diagnostics.fuchsia": {
+    "en": "Fuchsia",
+    "es": "Fuchsia",
+    "fa": "Fuchsia",
+    "ar": "Fuchsia"
+  },
+  "diagnostics.destination": {
+    "en": "Backup destination",
+    "es": "Destino de las copias",
+    "fa": "مقصد پشتیبان",
+    "ar": "وجهة النسخ الاحتياطي"
+  },
+  "diagnostics.appStorage": {
+    "en": "App storage",
+    "es": "Almacenamiento de la aplicación",
+    "fa": "فضای ذخیره‌سازی برنامه",
+    "ar": "مساحة تخزين التطبيق"
+  },
+  "diagnostics.health": {
+    "en": "Library health",
+    "es": "Estado de la biblioteca",
+    "fa": "سلامت کتابخانه",
+    "ar": "سلامة المكتبة"
+  },
+  "diagnostics.books": {
+    "en": "{0} total · {1} linked · {2} local",
+    "es": "{0} en total · {1} con fuente · {2} sin fuente",
+    "fa": "{0} در مجموع · {1} پیوندی · {2} محلی",
+    "ar": "المجموع {0} · المرتبطة {1} · المحلية {2}"
+  },
+  "diagnostics.chapters": {
+    "en": "{0} total · {1} offline · {2} unread",
+    "es": "{0} en total · {1} sin conexión · {2} sin leer",
+    "fa": "{0} در مجموع · {1} آفلاین · {2} خوانده‌نشده",
+    "ar": "المجموع {0} · دون اتصال {1} · غير المقروءة {2}"
+  },
+  "diagnostics.privacy": {
+    "en": "Sources and privacy",
+    "es": "Fuentes y privacidad",
+    "fa": "منابع و حریم خصوصی",
+    "ar": "المصادر والخصوصية"
+  },
+  "diagnostics.sources": {
+    "en": "External WASM sources",
+    "es": "Fuentes WASM externas",
+    "fa": "منابع خارجی WASM",
+    "ar": "مصادر WASM الخارجية"
+  },
+  "diagnostics.sourceCounts": {
+    "en": "{0} enabled · {1} visible",
+    "es": "Fuentes activas {0} · Visibles {1}",
+    "fa": "{0} فعال · {1} قابل مشاهده",
+    "ar": "المفعّلة {0} · الظاهرة {1}"
+  },
+  "diagnostics.queue": {
+    "en": "Download queue entries",
+    "es": "Elementos de la cola de descargas",
+    "fa": "موارد صف بارگیری",
+    "ar": "عناصر قائمة انتظار التنزيل"
+  },
+  "diagnostics.unknown": {
+    "en": "Unavailable",
+    "es": "No disponible",
+    "fa": "در دسترس نیست",
+    "ar": "غير متاح"
+  },
+  "diagnostics.checks": {
+    "en": "Checks and recovery",
+    "es": "Comprobaciones y recuperación",
+    "fa": "بررسی و بازیابی",
+    "ar": "الفحوصات والاسترداد"
+  },
+  "diagnostics.integrity": {
+    "en": "Database integrity",
+    "es": "Integridad de la base de datos",
+    "fa": "یکپارچگی پایگاه داده",
+    "ar": "تكامل قاعدة البيانات"
+  },
+  "diagnostics.notChecked": {
+    "en": "These counts have not been checked for integrity.",
+    "es": "No se ha comprobado la integridad de estos datos.",
+    "fa": "یکپارچگی این داده‌ها بررسی نشده است.",
+    "ar": "لم يتم التحقق من سلامة هذه البيانات."
+  },
+  "diagnostics.check": {
+    "en": "Run integrity check",
+    "es": "Comprobar integridad",
+    "fa": "بررسی یکپارچگی",
+    "ar": "فحص التكامل"
+  },
+  "diagnostics.checkHint": {
+    "en": "Check SQLite pages, chapter counts and library relationships.",
+    "es": "Comprueba las páginas de SQLite, los recuentos de capítulos y las relaciones de la biblioteca.",
+    "fa": "صفحه‌های SQLite، شمار فصل‌ها و پیوندهای کتابخانه را بررسی کنید.",
+    "ar": "فحص صفحات SQLite وأعداد الفصول والعلاقات في المكتبة."
+  },
+  "diagnostics.checking": {
+    "en": "Checking the database…",
+    "es": "Comprobando la base de datos…",
+    "fa": "در حال بررسی پایگاه داده…",
+    "ar": "جارٍ فحص قاعدة البيانات…"
+  },
+  "diagnostics.healthy": {
+    "en": "SQLite quick check and library relationship checks passed.",
+    "es": "La comprobación rápida de SQLite y las relaciones de la biblioteca son correctas.",
+    "fa": "بررسی سریع SQLite و پیوندهای کتابخانه با موفقیت انجام شد.",
+    "ar": "نجح فحص SQLite السريع وفحص العلاقات في المكتبة."
+  },
+  "diagnostics.missing": {
+    "en": "No library database was found. Check the storage location.",
+    "es": "No se encontró la base de datos de la biblioteca. Comprueba el almacenamiento.",
+    "fa": "پایگاه دادهٔ کتابخانه پیدا نشد. محل ذخیره‌سازی را بررسی کنید.",
+    "ar": "لم يُعثر على قاعدة بيانات المكتبة. تحقّق من مكان التخزين."
+  },
+  "diagnostics.busy": {
+    "en": "The library is busy. Wait for other operations to finish and try again.",
+    "es": "La biblioteca está ocupada. Espera a que terminen las otras operaciones e inténtalo de nuevo.",
+    "fa": "کتابخانه مشغول است. پس از پایان کارهای دیگر دوباره تلاش کنید.",
+    "ar": "المكتبة مشغولة. انتظر حتى تنتهي العمليات الأخرى وحاول مرة أخرى."
+  },
+  "diagnostics.timedOut": {
+    "en": "The check took too long. Pause background work and try again.",
+    "es": "La comprobación tardó demasiado. Pausa las tareas en segundo plano y vuelve a intentarlo.",
+    "fa": "بررسی بیش از حد طول کشید. کارهای پس‌زمینه را متوقف و دوباره تلاش کنید.",
+    "ar": "استغرق الفحص وقتًا طويلًا. أوقف المهام الخلفية مؤقتًا وحاول مرة أخرى."
+  },
+  "diagnostics.unavailable": {
+    "en": "Could not read the library. Check storage access and try again.",
+    "es": "No se pudo leer la biblioteca. Comprueba el acceso al almacenamiento e inténtalo de nuevo.",
+    "fa": "خواندن کتابخانه ممکن نبود. دسترسی به حافظه را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّرت قراءة المكتبة. تحقّق من صلاحيات التخزين وحاول مرة أخرى."
+  },
+  "diagnostics.older": {
+    "en": "This library needs an upgrade. Reopen the library before running the check.",
+    "es": "La biblioteca requiere una actualización. Ábrela de nuevo antes de comprobarla.",
+    "fa": "کتابخانه به ارتقا نیاز دارد. قبل از بررسی دوباره آن را باز کنید.",
+    "ar": "تحتاج المكتبة إلى ترقية. أعد فتحها قبل إجراء الفحص."
+  },
+  "diagnostics.newer": {
+    "en": "This library was created by a newer version. Open it in that version.",
+    "es": "Esta biblioteca se creó con una versión más reciente. Ábrela con esa versión.",
+    "fa": "کتابخانه با نسخهٔ جدیدتری ساخته شده است. آن را با همان نسخه باز کنید.",
+    "ar": "تم إنشاء المكتبة بإصدار أحدث. افتحها بذلك الإصدار."
+  },
+  "diagnostics.damaged": {
+    "en": "SQLite found damage. Keep the original files and recover from a known good backup.",
+    "es": "SQLite detectó daños. Conserva los archivos originales y recupera una copia válida.",
+    "fa": "SQLite خرابی پیدا کرد. فایل‌های اصلی را نگه دارید و از نسخهٔ پشتیبان سالم بازیابی کنید.",
+    "ar": "اكتشف SQLite تلفًا. احتفظ بالملفات الأصلية واستعد نسخة احتياطية سليمة."
+  },
+  "diagnostics.inconsistent": {
+    "en": "Some library records disagree. Keep the original files and review your backups.",
+    "es": "Hay datos de la biblioteca que no concuerdan. Conserva los archivos originales y revisa tus copias.",
+    "fa": "برخی داده‌های کتابخانه سازگار نیستند. فایل‌های اصلی را نگه دارید و پشتیبان‌ها را بررسی کنید.",
+    "ar": "بعض سجلات المكتبة غير متطابقة. احتفظ بالملفات الأصلية وراجع نسخك الاحتياطية."
+  },
+  "diagnostics.reload": {
+    "en": "Reload WASM source registry",
+    "es": "Recargar registro de fuentes WASM",
+    "fa": "بارگذاری دوبارهٔ فهرست منابع WASM",
+    "ar": "إعادة تحميل سجل مصادر WASM"
+  },
+  "diagnostics.reloadHint": {
+    "en": "Read installed packages again without deleting books.",
+    "es": "Vuelve a leer los paquetes instalados sin borrar libros.",
+    "fa": "بسته‌های نصب‌شده را بدون حذف کتاب‌ها دوباره بخوانید.",
+    "ar": "أعد قراءة الحزم المثبّتة دون حذف الكتب."
+  },
+  "diagnostics.reloaded": {
+    "en": "Reloaded the source registry.",
+    "es": "Se ha recargado el registro de fuentes.",
+    "fa": "فهرست منابع دوباره بارگذاری شد.",
+    "ar": "تمت إعادة تحميل سجل المصادر."
+  },
+  "diagnostics.reloadFailed": {
+    "en": "Could not reload the source registry.",
+    "es": "No se pudo recargar el registro de fuentes.",
+    "fa": "بارگذاری دوبارهٔ فهرست منابع ممکن نبود.",
+    "ar": "تعذّرت إعادة تحميل سجل المصادر."
+  },
+  "diagnostics.build": {
+    "en": "Installed version",
+    "es": "Versión instalada",
+    "fa": "نسخهٔ نصب‌شده",
+    "ar": "الإصدار المثبّت"
+  },
+  "diagnostics.version": {
+    "en": "NextReader v{0}",
+    "es": "NextReader v{0}",
+    "fa": "NextReader نسخهٔ {0}",
+    "ar": "NextReader الإصدار {0}"
+  },
+  "diagnostics.release": {
+    "en": "This build has no online update feed.",
+    "es": "Esta compilación no tiene un canal de actualizaciones en línea.",
+    "fa": "این نسخه کانال به‌روزرسانی آنلاین ندارد.",
+    "ar": "لا توجد قناة تحديثات عبر الإنترنت لهذا الإصدار."
+  },
+  "diagnostics.changelog": {
+    "en": "View changelog",
+    "es": "Ver los cambios",
+    "fa": "مشاهدهٔ تغییرات",
+    "ar": "عرض سجل التغييرات"
+  },
+  "diagnostics.copy": {
+    "en": "Copy diagnostic report",
+    "es": "Copiar informe de diagnóstico",
+    "fa": "کپی گزارش عیب‌یابی",
+    "ar": "نسخ تقرير التشخيص"
+  },
+  "diagnostics.copied": {
+    "en": "Diagnostic report copied",
+    "es": "Informe de diagnóstico copiado",
+    "fa": "گزارش عیب‌یابی کپی شد",
+    "ar": "تم نسخ تقرير التشخيص"
+  },
+  "diagnostics.copyHint": {
+    "en": "The report includes the app version, platform, counts and check result. It omits paths, lock settings, titles and account details.",
+    "es": "El informe incluye la versión, la plataforma, los recuentos y el resultado. Omite rutas, bloqueos, títulos y datos de cuentas.",
+    "fa": "گزارش شامل نسخهٔ برنامه، سکو، آمار و نتیجهٔ بررسی است. مسیرها، تنظیمات قفل، عنوان‌ها و جزئیات حساب در آن نیست.",
+    "ar": "يتضمّن التقرير إصدار التطبيق والمنصة والأعداد ونتيجة الفحص. ولا يتضمّن المسارات أو إعدادات القفل أو العناوين أو بيانات الحساب."
+  },
+  "diagnostics.line": {
+    "en": "{0}: {1}",
+    "es": "{0}: {1}",
+    "fa": "{0}‌: {1}",
+    "ar": "{0}‏: {1}"
+  },
+  "diagnostics.schema": {
+    "en": "Library schema",
+    "es": "Esquema de la biblioteca",
+    "fa": "ساختار کتابخانه",
+    "ar": "مخطط المكتبة"
+  }
+}

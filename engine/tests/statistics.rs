@@ -13,6 +13,82 @@ use nextreader_engine::{
 
 const MONDAY: u32 = 19_723; // 2024-01-01
 
+#[test]
+fn profile_counts_a_decade_of_reading_without_expanding_the_chart_or_counting_replays() {
+    let (_tmp, db, _) = fixture();
+    // Two visits to each completed chapter, one visual and one narrated.
+    // Numeric history remains after the book has been removed.
+    rusqlite::Connection::open(&db)
+        .expect("history")
+        .execute(
+            "WITH RECURSIVE days(n) AS (
+                VALUES(0) UNION ALL SELECT n+1 FROM days WHERE n<3649
+             ), modes(kind,elapsed) AS (VALUES(0,1800000),(1,600000))
+             INSERT INTO reading_sessions(session_id,book_key,ordinal,day,elapsed_ms,listening,words)
+             SELECT printf('profile-session-%06d-%d',n,kind),zeroblob(32),n,?1-n,elapsed,kind,1000
+             FROM days CROSS JOIN modes",
+            [MONDAY],
+        )
+        .expect("two sessions per day");
+    let stats = api::reading_statistics(db, MONDAY).expect("ten years");
+    assert_eq!(stats.days.len(), 365);
+    assert_eq!(
+        (stats.active_days, stats.sessions, stats.chapters),
+        (3650, 7300, 3650)
+    );
+    let profile = stats.insights.expect("profile");
+    assert_eq!((profile.xp, profile.level), (328_950, 5));
+    assert_eq!(profile.unlocked_badges, 9);
+    assert_eq!(
+        (profile.visual_percent, profile.listening_percent),
+        (75, 25)
+    );
+    assert_eq!(
+        (
+            profile.average_daily_seconds,
+            profile.average_session_seconds
+        ),
+        (2400, 1200)
+    );
+    assert!(serde_json::to_vec(&profile).expect("wire profile").len() < 2048);
+}
+
+#[test]
+fn reading_insights_follow_replayed_checkpoints_and_reset_in_one_result() {
+    let (_tmp, db, id) = fixture();
+    let goals = ReadingGoals {
+        daily_minutes: 10,
+        ..Default::default()
+    };
+    api::set_reading_goals(db.clone(), goals.clone()).expect("goals");
+    let visit = reading(id, 1, MONDAY, 70_000, 1.0);
+    assert!(api::record_reading(db.clone(), visit.clone()).expect("visit"));
+    assert!(!api::record_reading(db.clone(), visit).expect("replay"));
+    let report = || {
+        serde_json::to_value(api::reading_statistics(db.clone(), MONDAY).expect("statistics"))
+            .expect("wire statistics")
+    };
+    let result = report();
+    let profile = &result["insights"];
+    assert_eq!(profile["xp"], 62);
+    assert_eq!(profile["rank"], "apprentice");
+    assert_eq!(profile["buddy"], "minutesLeft");
+    assert_eq!(profile["remainingMinutes"], 9);
+    assert_eq!(profile["visualSeconds"], 70);
+    assert_eq!(profile["averageDailySeconds"], 70);
+    assert_eq!(profile["unlockedBadges"], 1);
+    assert_eq!(profile["badges"][0]["id"], "first_chapter");
+    assert_eq!(profile["badges"][0]["unlocked"], true);
+    assert_eq!(profile["badges"][0]["unit"], "chapter");
+    assert!(profile["badges"][0].get("title").is_none());
+    api::clear_reading_statistics(db.clone()).expect("reset");
+    let cleared = report();
+    assert_eq!(cleared["insights"]["xp"], 0);
+    assert_eq!(cleared["insights"]["buddy"], "start");
+    assert_eq!(cleared["insights"]["unlockedBadges"], 0);
+    assert_eq!(cleared["goals"]["dailyMinutes"], 10);
+}
+
 fn fixture() -> (tempfile::TempDir, String, u32) {
     let folder = tempfile::tempdir().expect("workspace");
     let db = folder.path().join("reader.db").display().to_string();
@@ -381,8 +457,14 @@ fn review_then_restore_sessions_once_with_local_goals_winning_and_longest_checkp
     restore(&dst, &second, true).expect("merge");
     restore(&dst, &first, true).expect("stale retry");
     restore(&dst, &second, true).expect("duplicate");
-    let mut revised = reading_statistics(&mut src, MONDAY).expect("current source");
-    revised.goals = ReadingGoals::default();
+    // The local goal changes both the settings and the reading prompt.
+    // Recompute the reference snapshot with those goals after exporting.
+    save_reading_goals(&mut src, ReadingGoals::default()).expect("match local goals");
+    let revised = reading_statistics(&mut src, MONDAY).expect("current source");
+    assert_eq!(
+        revised.insights.as_ref().expect("profile").buddy,
+        nextreader_engine::domain::statistics::ReadingPrompt::ContinueStreak
+    );
     assert_eq!(
         reading_statistics(&mut target, MONDAY).expect("merged once"),
         revised

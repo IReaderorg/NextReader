@@ -1,387 +1,379 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
-import '../../downloads/domain/linked_library.dart';
-import '../../downloads/download_services.dart';
+import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
+import '../../library/domain/library_diagnostics.dart';
 import '../../security/security_controller.dart';
+import '../../sources/domain/registry.dart';
 import '../../sources/source_services.dart';
 import '../../storage/storage_scope.dart';
 import 'info_pages.dart';
 
-typedef _DiagnosticsSnapshot = ({
-  String runtime,
-  int books,
-  int linkedBooks,
-  int chapters,
-  int downloadedChapters,
-  int unreadChapters,
-  int categories,
-  int enabledSources,
-  int totalSources,
-  int queuedDownloads,
-  String appLock,
-  String adultLock,
-  String backupDestination,
-});
-
-/// Read-only application health, crash recovery, and update diagnostics screen.
-/// Never includes credentials, tokens, or private paths in the exported summary.
 class DiagnosticsPage extends StatefulWidget {
-  const DiagnosticsPage({super.key, required this.library});
+  const DiagnosticsPage({super.key, required this.library, this.registry});
 
   final LibraryRepository library;
+  final SourceRegistry? registry;
 
   @override
   State<DiagnosticsPage> createState() => _DiagnosticsPageState();
 }
 
 class _DiagnosticsPageState extends State<DiagnosticsPage> {
-  Future<_DiagnosticsSnapshot>? _loading;
-  String? _integrityResult;
-  String? _updateStatus;
-  bool _checkingIntegrity = false;
-  bool _checkingUpdates = false;
-  bool _reloadingSources = false;
+  late Future<LibraryDiagnostics> _loading;
+  SourceRegistry get _registry => widget.registry ?? sourceRegistry;
+  bool? _sourcesReady;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _loading ??= _collect();
+  void initState() {
+    super.initState();
+    _loading = _collect(false);
+    unawaited(_loadSources());
   }
 
-  Future<_DiagnosticsSnapshot> _collect() async {
-    final downloads = context
-        .getInheritedWidgetOfExactType<DownloadScope>()
-        ?.downloads;
-    final security = SecurityScope.maybeOf(context);
-    final storage = StorageScope.of(context);
-
-    final books = await widget.library.books();
-    final categories = await widget.library.collections();
-    final linkedCount = widget.library is LinkedLibrary
-        ? (await (widget.library as LinkedLibrary).linkedIds()).length
-        : 0;
-
-    var totalChapters = 0;
-    var downloadedChapters = 0;
-    var unreadChapters = 0;
-    for (final book in books) {
-      totalChapters += book.count;
-      downloadedChapters += book.downloaded ?? 0;
-      unreadChapters +=
-          book.unread ?? (book.finished ? 0 : book.count - book.chapter);
+  @override
+  void didUpdateWidget(DiagnosticsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.library, oldWidget.library)) {
+      _loading = _collect(false);
     }
+    if (!identical(widget.registry, oldWidget.registry)) {
+      _sourcesReady = null;
+      unawaited(_loadSources());
+    }
+  }
 
-    final sources = sourceRegistry.entries;
-    final enabledSources = sources.where((entry) => entry.enabled).length;
-    final queuedDownloads = downloads?.queue.jobs.length ?? 0;
+  Future<LibraryDiagnostics> _collect(bool check) async {
+    final Object reader = widget.library;
+    if (reader is LibraryDiagnosticsReader) {
+      try {
+        return await reader.libraryDiagnostics(checkIntegrity: check);
+      } catch (_) {
+        // The user can retry even if the native service is temporarily down.
+      }
+    }
+    return const LibraryDiagnostics(LibraryHealth.unavailable);
+  }
 
-    final runtime = kIsWeb
-        ? 'Web (nextreader-server)'
-        : switch (defaultTargetPlatform) {
-            TargetPlatform.android => 'Android',
-            TargetPlatform.windows => 'Windows',
-            TargetPlatform.linux => 'Linux',
-            TargetPlatform.macOS => 'macOS',
-            TargetPlatform.iOS => 'iOS',
-            TargetPlatform.fuchsia => 'Fuchsia',
-          };
+  void _refresh({bool integrity = false}) {
+    setState(() {
+      _loading = _collect(integrity);
+      if (_sourcesReady == false) {
+        _sourcesReady = null;
+        unawaited(_loadSources());
+      }
+    });
+  }
 
-    final appLock = security == null || !security.ready
-        ? 'Unavailable'
-        : security.profile.protected
-        ? 'Enabled (${security.profile.credential?.kind.name ?? 'active'})'
-        : 'Off';
-    final adultLock = security == null || !security.ready
-        ? 'Unavailable'
-        : security.profile.adultLock
-        ? 'Enabled'
-        : 'Off';
-    final backupDestination = storage?.label ?? 'App storage';
+  Future<void> _loadSources({bool reload = false}) async {
+    final registry = _registry;
+    var loaded = false;
+    try {
+      if (reload) {
+        await registry.reload();
+      } else {
+        await registry.load();
+      }
+      loaded = true;
+    } catch (_) {
+      // The library summary remains useful if the source registry is unreadable.
+    }
+    if (!mounted || !identical(registry, _registry)) return;
+    setState(() => _sourcesReady = loaded);
+    if (reload) {
+      final s = context.l10n;
+      notify(
+        context,
+        loaded ? s.diagnosticsReloaded : s.diagnosticsReloadFailed,
+      );
+    }
+  }
 
-    return (
-      runtime: runtime,
-      books: books.length,
-      linkedBooks: linkedCount,
-      chapters: totalChapters,
-      downloadedChapters: downloadedChapters,
-      unreadChapters: unreadChapters,
-      categories: categories.length,
-      enabledSources: enabledSources,
-      totalSources: sources.length,
-      queuedDownloads: queuedDownloads,
-      appLock: appLock,
-      adultLock: adultLock,
-      backupDestination: backupDestination,
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return FutureBuilder<LibraryDiagnostics>(
+      key: ObjectKey(widget.library),
+      future: _loading,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        final busy = snapshot.connectionState != ConnectionState.done;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(s.diagnosticsTitle),
+            actions: [
+              IconButton(
+                tooltip: s.diagnosticsRefresh,
+                onPressed: busy ? null : _refresh,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
+          ),
+          body: data == null
+              ? const Center(child: CircularProgressIndicator())
+              : StreamBuilder<void>(
+                  stream: _registry.changes,
+                  builder: (context, _) => _details(context, data, busy),
+                ),
+        );
+      },
     );
   }
 
-  void _refresh() {
-    setState(() {
-      _loading = _collect();
-    });
-  }
-
-  Future<void> _runIntegrityCheck() async {
-    if (_checkingIntegrity) return;
-    setState(() => _checkingIntegrity = true);
-    try {
-      final books = await widget.library.books();
-      final categories = await widget.library.collections();
-      final sources = sourceRegistry.entries.length;
-      if (!mounted) return;
-      setState(() {
-        _integrityResult =
-            'Healthy · ${books.length} ${books.length == 1 ? 'book' : 'books'}, ${categories.length} ${categories.length == 1 ? 'category' : 'categories'}, $sources WASM ${sources == 1 ? 'source' : 'sources'} verified';
-      });
-      notify(context, 'Integrity check passed.');
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _integrityResult = 'Check could not read all library tables. Try restarting NextReader or restoring a backup.';
-      });
-    } finally {
-      if (mounted) setState(() => _checkingIntegrity = false);
-    }
-  }
-
-  Future<void> _reloadSources() async {
-    if (_reloadingSources) return;
-    setState(() => _reloadingSources = true);
-    try {
-      await sourceRegistry.load();
-      if (!mounted) return;
-      _refresh();
-      notify(context, 'Reloaded external WASM source registry.');
-    } catch (_) {
-      if (mounted) {
-        notify(context, 'Could not reload source registry.');
-      }
-    } finally {
-      if (mounted) setState(() => _reloadingSources = false);
-    }
-  }
-
-  Future<void> _checkForUpdates() async {
-    if (_checkingUpdates) return;
-    setState(() => _checkingUpdates = true);
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    if (!mounted) return;
-    setState(() {
-      _checkingUpdates = false;
-      _updateStatus =
-          'Up to date · NextReader v${AboutPage.appVersion} (local build)';
-    });
-    notify(context, 'NextReader v${AboutPage.appVersion} is up to date.');
-  }
-
-  String _formatReport(_DiagnosticsSnapshot data) => [
-    'NextReader Diagnostics',
-    'Version: ${AboutPage.appVersion}',
-    'Runtime: ${data.runtime}',
-    'Books: ${data.books} (${data.linkedBooks} linked, ${data.books - data.linkedBooks} local)',
-    'Chapters: ${data.chapters} (${data.downloadedChapters} offline, ${data.unreadChapters} unread)',
-    'Categories: ${data.categories}',
-    'WASM Sources: ${data.enabledSources} enabled / ${data.totalSources} installed',
-    'Download Queue: ${data.queuedDownloads} queued',
-    'App Lock: ${data.appLock}',
-    'Adult Content Lock: ${data.adultLock}',
-    'Backup Destination: ${data.backupDestination}',
-    if (_integrityResult != null) 'Integrity Check: $_integrityResult',
-  ].join('\n');
-
-  Future<void> _copy(_DiagnosticsSnapshot data) async {
-    await Clipboard.setData(ClipboardData(text: _formatReport(data)));
-    if (mounted) notify(context, 'Diagnostic report copied');
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Diagnostics'),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh diagnostics',
-          onPressed: _refresh,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: FutureBuilder<_DiagnosticsSnapshot>(
-      future: _loading,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return EmptyPanel(
-            title: 'Diagnostics unavailable',
-            message: 'Could not read current library and runtime metrics.',
-            action: TextButton(onPressed: _refresh, child: const Text('Retry')),
-          );
-        }
-        final data = snapshot.data;
-        if (data == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        return Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                Space.lg,
-                Space.sm,
-                Space.lg,
-                Space.xl,
-              ),
+  Widget _details(BuildContext context, LibraryDiagnostics data, bool busy) {
+    final s = context.l10n;
+    final sources = _registry.entries;
+    final summary = _Report(
+      s,
+      data,
+      _sourcesReady == true
+          ? s.diagnosticsSourceCounts(
+              sources.where((e) => e.enabled).length,
+              sources.length,
+            )
+          : s.diagnosticsUnknown,
+    );
+    final counts = data.counts;
+    final security = SecurityScope.maybeOf(context);
+    final destination =
+        StorageScope.of(context)?.label ?? s.diagnosticsAppStorage;
+    String lock(bool? enabled) => enabled == null
+        ? s.diagnosticsUnknown
+        : enabled
+        ? s.enabled
+        : s.off;
+    final profile = security != null && security.ready
+        ? security.profile
+        : null;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.sm,
+            Space.lg,
+            Space.xl,
+          ),
+          children: [
+            SectionHeader(s.diagnosticsRuntime, icon: Icons.memory_rounded),
+            SettingsGroup(
               children: [
-                const SectionHeader('Runtime', icon: Icons.memory_rounded),
-                SettingsGroup(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.memory_rounded),
-                      title: const Text('Platform'),
-                      subtitle: Text(data.runtime),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: const Text('Backup destination'),
-                      subtitle: Text(data.backupDestination),
-                    ),
-                  ],
+                _metric(
+                  Icons.memory_rounded,
+                  s.diagnosticsPlatform,
+                  summary.runtime,
                 ),
-                const SizedBox(height: Space.lg),
-                const SectionHeader(
-                  'Library health',
-                  icon: Icons.favorite_border_rounded,
-                ),
-                SettingsGroup(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.auto_stories_outlined),
-                      title: const Text('Books'),
-                      subtitle: Text(
-                        '${data.books} total · ${data.linkedBooks} linked · ${data.books - data.linkedBooks} local',
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.menu_book_outlined),
-                      title: const Text('Chapters'),
-                      subtitle: Text(
-                        '${data.chapters} total · ${data.downloadedChapters} offline · ${data.unreadChapters} unread',
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.category_outlined),
-                      title: const Text('Categories'),
-                      subtitle: Text('${data.categories}'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Space.lg),
-                const SectionHeader(
-                  'Sources and privacy',
-                  icon: Icons.shield_outlined,
-                ),
-                SettingsGroup(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.extension_outlined),
-                      title: const Text('External WASM sources'),
-                      subtitle: Text(
-                        '${data.enabledSources} enabled · ${data.totalSources} installed',
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.download_outlined),
-                      title: const Text('Download queue'),
-                      subtitle: Text('${data.queuedDownloads} queued'),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.lock_outline_rounded),
-                      title: const Text('App lock'),
-                      subtitle: Text(
-                        '${data.appLock} · Adult lock: ${data.adultLock}',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Space.lg),
-                const SectionHeader(
-                  'Crash & session recovery',
-                  icon: Icons.healing_rounded,
-                ),
-                SettingsGroup(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.verified_outlined),
-                      title: const Text('Session status'),
-                      subtitle: Text(
-                        _integrityResult ?? 'Clean startup · No unhandled session crashes recorded',
-                      ),
-                    ),
-                    ActionTile(
-                      icon: Icons.fact_check_outlined,
-                      title: 'Run integrity check',
-                      subtitle: 'Verify library database, categories and installed sources',
-                      onTap: _checkingIntegrity ? null : _runIntegrityCheck,
-                    ),
-                    ActionTile(
-                      icon: Icons.restart_alt_rounded,
-                      title: 'Reload WASM source registry',
-                      subtitle: 'Re-read installed source packages without deleting books',
-                      onTap: _reloadingSources ? null : _reloadSources,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Space.lg),
-                const SectionHeader(
-                  'App updates',
-                  icon: Icons.system_update_alt_rounded,
-                ),
-                SettingsGroup(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.info_outline_rounded),
-                      title: const Text('Installed version'),
-                      subtitle: Text(
-                        _updateStatus ??
-                            'NextReader v${AboutPage.appVersion} · Flutter & Rust',
-                      ),
-                    ),
-                    ActionTile(
-                      icon: Icons.update_rounded,
-                      title: 'Check for updates',
-                      subtitle:
-                          'Verify current build version and release notes',
-                      onTap: _checkingUpdates ? null : _checkForUpdates,
-                    ),
-                    ActionTile(
-                      icon: Icons.new_releases_outlined,
-                      title: 'View changelog',
-                      subtitle: 'See recent migration milestones',
-                      onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => const ChangelogPage(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Space.lg),
-                FilledButton.tonalIcon(
-                  onPressed: () => _copy(data),
-                  icon: const Icon(Icons.copy_rounded),
-                  label: const Text('Copy diagnostic report'),
+                _metric(
+                  Icons.folder_outlined,
+                  s.diagnosticsDestination,
+                  destination,
                 ),
               ],
             ),
-          ),
-        );
-      },
-    ),
+            const SizedBox(height: Space.lg),
+            SectionHeader(
+              s.diagnosticsHealth,
+              icon: Icons.favorite_border_rounded,
+            ),
+            SettingsGroup(
+              children: [
+                _metric(
+                  Icons.auto_stories_outlined,
+                  s.books,
+                  counts == null ? s.diagnosticsUnknown : summary.books(counts),
+                ),
+                _metric(
+                  Icons.menu_book_outlined,
+                  s.chapters,
+                  counts == null
+                      ? s.diagnosticsUnknown
+                      : summary.chapters(counts),
+                ),
+                _metric(
+                  Icons.category_outlined,
+                  s.categories,
+                  counts == null
+                      ? s.diagnosticsUnknown
+                      : s.formatNumber(counts.categories),
+                ),
+                _metric(
+                  Icons.storage_rounded,
+                  s.diagnosticsSchema,
+                  data.schemaVersion == 0
+                      ? s.diagnosticsUnknown
+                      : s.formatNumber(data.schemaVersion),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.lg),
+            SectionHeader(s.diagnosticsPrivacy, icon: Icons.shield_outlined),
+            SettingsGroup(
+              children: [
+                _metric(
+                  Icons.extension_outlined,
+                  s.diagnosticsSources,
+                  summary.sources,
+                ),
+                _metric(
+                  Icons.download_outlined,
+                  s.diagnosticsQueue,
+                  counts == null
+                      ? s.diagnosticsUnknown
+                      : s.formatNumber(counts.queuedDownloads),
+                ),
+                _metric(
+                  Icons.lock_outline_rounded,
+                  s.appLock,
+                  lock(profile?.protected),
+                ),
+                _metric(
+                  Icons.lock_outline_rounded,
+                  s.adultContentLock,
+                  lock(profile?.adultLock),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.lg),
+            SectionHeader(s.diagnosticsChecks, icon: Icons.healing_rounded),
+            SettingsGroup(
+              children: [
+                _metric(
+                  Icons.fact_check_outlined,
+                  s.diagnosticsIntegrity,
+                  busy ? s.diagnosticsChecking : summary.status,
+                ),
+                ActionTile(
+                  icon: Icons.fact_check_outlined,
+                  title: s.diagnosticsCheck,
+                  subtitle: s.diagnosticsCheckHint,
+                  onTap: busy ? null : () => _refresh(integrity: true),
+                ),
+                ActionTile(
+                  icon: Icons.restart_alt_rounded,
+                  title: s.diagnosticsReload,
+                  subtitle: s.diagnosticsReloadHint,
+                  onTap: _sourcesReady == null
+                      ? null
+                      : () {
+                          setState(() => _sourcesReady = null);
+                          unawaited(_loadSources(reload: true));
+                        },
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.lg),
+            SectionHeader(s.diagnosticsBuild, icon: Icons.info_outline_rounded),
+            SettingsGroup(
+              children: [
+                _metric(
+                  Icons.info_outline_rounded,
+                  s.diagnosticsVersion(AboutPage.appVersion),
+                  s.diagnosticsRelease,
+                ),
+                ActionTile(
+                  icon: Icons.new_releases_outlined,
+                  title: s.diagnosticsChangelog,
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const ChangelogPage()),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.lg),
+            Text(
+              s.diagnosticsCopyHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: Space.sm),
+            FilledButton.tonalIcon(
+              onPressed: busy || _sourcesReady == null
+                  ? null
+                  : () => copyText(
+                      context,
+                      summary.text,
+                      success: s.diagnosticsCopied,
+                    ),
+              icon: const Icon(Icons.copy_rounded),
+              label: Text(s.diagnosticsCopy),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _metric(IconData icon, String name, String value) =>
+    ListTile(leading: Icon(icon), title: Text(name), subtitle: Text(value));
+
+/// Keep local paths and lock settings outside the copyable summary.
+final class _Report {
+  const _Report(this.s, this.data, this.sources);
+
+  final AppStrings s;
+  final LibraryDiagnostics data;
+  final String sources;
+
+  String get runtime => kIsWeb
+      ? s.diagnosticsWeb
+      : switch (defaultTargetPlatform) {
+          TargetPlatform.android => s.diagnosticsAndroid,
+          TargetPlatform.windows => s.diagnosticsWindows,
+          TargetPlatform.linux => s.diagnosticsLinux,
+          TargetPlatform.macOS => s.diagnosticsMacos,
+          TargetPlatform.iOS => s.diagnosticsIos,
+          TargetPlatform.fuchsia => s.diagnosticsFuchsia,
+        };
+
+  String get status => switch (data.status) {
+    LibraryHealth.preview => s.diagnosticsPreview,
+    LibraryHealth.counted => s.diagnosticsNotChecked,
+    LibraryHealth.healthy => s.diagnosticsHealthy,
+    LibraryHealth.missing => s.diagnosticsMissing,
+    LibraryHealth.busy => s.diagnosticsBusy,
+    LibraryHealth.timedOut => s.diagnosticsTimedOut,
+    LibraryHealth.unavailable => s.diagnosticsUnavailable,
+    LibraryHealth.needsUpgrade => s.diagnosticsOlder,
+    LibraryHealth.newerSchema => s.diagnosticsNewer,
+    LibraryHealth.damaged => s.diagnosticsDamaged,
+    LibraryHealth.inconsistent => s.diagnosticsInconsistent,
+  };
+
+  String books(LibraryCounts totals) =>
+      s.diagnosticsBooks(totals.books, totals.linkedBooks);
+  String chapters(LibraryCounts totals) => s.diagnosticsChapters(
+    totals.chapters,
+    totals.downloadedChapters,
+    totals.unreadChapters,
   );
+
+  String get text => [
+    s.diagnosticsReport,
+    s.diagnosticsVersion(AboutPage.appVersion),
+    s.diagnosticsLine(s.diagnosticsPlatform, runtime),
+    if (data.schemaVersion > 0)
+      s.diagnosticsLine(
+        s.diagnosticsSchema,
+        s.formatNumber(data.schemaVersion),
+      ),
+    if (data.counts case final totals?) ...[
+      s.diagnosticsLine(s.books, books(totals)),
+      s.diagnosticsLine(s.chapters, chapters(totals)),
+      s.diagnosticsLine(s.categories, s.formatNumber(totals.categories)),
+      s.diagnosticsLine(
+        s.diagnosticsQueue,
+        s.formatNumber(totals.queuedDownloads),
+      ),
+    ],
+    s.diagnosticsLine(s.diagnosticsSources, sources),
+    s.diagnosticsLine(s.diagnosticsIntegrity, status),
+  ].join('\n');
 }

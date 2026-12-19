@@ -12,6 +12,7 @@ The engine requires an available chapter and a valid book. A day accepts up to 2
 
 ## Dashboard
 
+- Rust derives the [offline profile, level, badges and activity mix](reading-insights.md) from the same totals. A reader can review the summary and copy it without sending activity to a service.
 - Today, week and month include listening. The listening figure is a subset of total time. Weeks start Monday and months follow the calendar.
 - The chart returns up to 365 consecutive days ending today, including days without activity. Totals, longest streak, active days and completion counts include all logged dates through today.
 - A streak counts consecutive days with recorded time. Reading yesterday keeps the streak through today. After a missed day, the current streak resets. Goal settings do not affect streaks.

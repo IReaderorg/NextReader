@@ -1,6 +1,8 @@
 //! Session checkpoints use elapsed foreground time from a monotonic clock.
 //! A day is a local civil date counted from 1970-01-01, independent of DST.
 
+mod insights;
+
 pub(crate) const MIN_SESSION_MS: u32 = 5_000;
 pub(crate) const COMPLETION_THRESHOLD: f64 = 0.8;
 pub(crate) const MAX_SESSION_MS: u32 = 25 * 60 * 60 * 1000;
@@ -60,6 +62,70 @@ pub struct ReadingStatistics {
     pub goals: ReadingGoals,
     /// The last 365 civil days, oldest first, including days without activity.
     pub days: Vec<ReadingDay>,
+    /// Optional on older wire snapshots. Recomputed after each summary, never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insights: Option<ReadingInsights>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReadingRank {
+    Apprentice,
+    PageSeeker,
+    ChapterScholar,
+    LibraryArchivist,
+    GrandChronicler,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReadingPrompt {
+    Start,
+    ContinueStreak,
+    MinutesLeft,
+    GoalReached,
+    GoalStreak,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BadgeUnit {
+    Chapter,
+    Day,
+    Minute,
+    Word,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingBadge {
+    /// Stable v1 identifier, independent of translated names and descriptions.
+    pub id: String,
+    pub unit: BadgeUnit,
+    pub current: u32,
+    pub target: u32,
+    pub unlocked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingInsights {
+    pub level: u32,
+    pub rank: ReadingRank,
+    /// Ten points per chapter can exceed u32 even when library counters fit.
+    pub xp: i64,
+    pub level_current: u32,
+    pub level_target: u32,
+    pub buddy: ReadingPrompt,
+    pub remaining_minutes: u32,
+    pub visual_seconds: u32,
+    pub listening_seconds: u32,
+    pub visual_percent: u32,
+    pub listening_percent: u32,
+    pub average_daily_seconds: u32,
+    pub average_session_seconds: u32,
+    pub unlocked_badges: u32,
+    pub badges: Vec<ReadingBadge>,
 }
 
 /// Repository output, grouped in ascending day order.
@@ -235,5 +301,6 @@ pub fn reading_statistics(
     result.month_seconds = count(month / 1000)?;
     result.today_seconds = result.days.last().map_or(0, |row| row.seconds);
     result.words_per_minute = count((words * 60_000).checked_div(elapsed).unwrap_or_default())?;
+    result.insights = Some(insights::summarize(&result));
     Ok(result)
 }

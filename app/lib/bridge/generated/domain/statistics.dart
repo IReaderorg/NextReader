@@ -7,6 +7,44 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+enum BadgeUnit { chapter, day, minute, word }
+
+class ReadingBadge {
+  /// Stable v1 identifier, independent of translated names and descriptions.
+  final String id;
+  final BadgeUnit unit;
+  final int current;
+  final int target;
+  final bool unlocked;
+
+  const ReadingBadge({
+    required this.id,
+    required this.unit,
+    required this.current,
+    required this.target,
+    required this.unlocked,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      unit.hashCode ^
+      current.hashCode ^
+      target.hashCode ^
+      unlocked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingBadge &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          unit == other.unit &&
+          current == other.current &&
+          target == other.target &&
+          unlocked == other.unlocked;
+}
+
 class ReadingDay {
   final int day;
   final int seconds;
@@ -70,6 +108,99 @@ class ReadingGoals {
           dailyMinutes == other.dailyMinutes &&
           weeklyMinutes == other.weeklyMinutes &&
           monthlyMinutes == other.monthlyMinutes;
+}
+
+class ReadingInsights {
+  final int level;
+  final ReadingRank rank;
+
+  /// Ten points per chapter can exceed u32 even when library counters fit.
+  final PlatformInt64 xp;
+  final int levelCurrent;
+  final int levelTarget;
+  final ReadingPrompt buddy;
+  final int remainingMinutes;
+  final int visualSeconds;
+  final int listeningSeconds;
+  final int visualPercent;
+  final int listeningPercent;
+  final int averageDailySeconds;
+  final int averageSessionSeconds;
+  final int unlockedBadges;
+  final List<ReadingBadge> badges;
+
+  const ReadingInsights({
+    required this.level,
+    required this.rank,
+    required this.xp,
+    required this.levelCurrent,
+    required this.levelTarget,
+    required this.buddy,
+    required this.remainingMinutes,
+    required this.visualSeconds,
+    required this.listeningSeconds,
+    required this.visualPercent,
+    required this.listeningPercent,
+    required this.averageDailySeconds,
+    required this.averageSessionSeconds,
+    required this.unlockedBadges,
+    required this.badges,
+  });
+
+  @override
+  int get hashCode =>
+      level.hashCode ^
+      rank.hashCode ^
+      xp.hashCode ^
+      levelCurrent.hashCode ^
+      levelTarget.hashCode ^
+      buddy.hashCode ^
+      remainingMinutes.hashCode ^
+      visualSeconds.hashCode ^
+      listeningSeconds.hashCode ^
+      visualPercent.hashCode ^
+      listeningPercent.hashCode ^
+      averageDailySeconds.hashCode ^
+      averageSessionSeconds.hashCode ^
+      unlockedBadges.hashCode ^
+      badges.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingInsights &&
+          runtimeType == other.runtimeType &&
+          level == other.level &&
+          rank == other.rank &&
+          xp == other.xp &&
+          levelCurrent == other.levelCurrent &&
+          levelTarget == other.levelTarget &&
+          buddy == other.buddy &&
+          remainingMinutes == other.remainingMinutes &&
+          visualSeconds == other.visualSeconds &&
+          listeningSeconds == other.listeningSeconds &&
+          visualPercent == other.visualPercent &&
+          listeningPercent == other.listeningPercent &&
+          averageDailySeconds == other.averageDailySeconds &&
+          averageSessionSeconds == other.averageSessionSeconds &&
+          unlockedBadges == other.unlockedBadges &&
+          badges == other.badges;
+}
+
+enum ReadingPrompt {
+  start,
+  continueStreak,
+  minutesLeft,
+  goalReached,
+  goalStreak,
+}
+
+enum ReadingRank {
+  apprentice,
+  pageSeeker,
+  chapterScholar,
+  libraryArchivist,
+  grandChronicler,
 }
 
 class ReadingSession {
@@ -137,6 +268,9 @@ class ReadingStatistics {
   /// The last 365 civil days, oldest first, including days without activity.
   final List<ReadingDay> days;
 
+  /// Optional on older wire snapshots. Recomputed after each summary, never stored.
+  final ReadingInsights? insights;
+
   const ReadingStatistics({
     required this.today,
     required this.totalSeconds,
@@ -155,6 +289,7 @@ class ReadingStatistics {
     this.lastDay,
     required this.goals,
     required this.days,
+    this.insights,
   });
 
   @override
@@ -175,7 +310,8 @@ class ReadingStatistics {
       longestStreak.hashCode ^
       lastDay.hashCode ^
       goals.hashCode ^
-      days.hashCode;
+      days.hashCode ^
+      insights.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -198,5 +334,6 @@ class ReadingStatistics {
           longestStreak == other.longestStreak &&
           lastDay == other.lastDay &&
           goals == other.goals &&
-          days == other.days;
+          days == other.days &&
+          insights == other.insights;
 }

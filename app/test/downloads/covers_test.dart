@@ -1,47 +1,118 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/downloads/domain/source_covers.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/library/presentation/book_cover.dart';
+import 'package:nextreader/features/security/presentation/covered_art.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/presentation/catalog_cover.dart';
 import 'package:nextreader/preview.dart';
 
 import '../sources/fixtures.dart';
 import 'queue_probe.dart' show QueueProbe;
 import 'source_library_test.dart' show Store, TestCatalog;
 
-class _Previews extends PreviewLibrary implements CoverRenderer {
-  int decoded = 0;
+const _pixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+class _Previews extends QueueProbe implements CoverRenderer {
+  _Previews(this.preview);
+  final Future<Uint8List?> Function(Uri) preview;
+  final calls = <Uri>[];
+
   @override
-  Future<Uint8List> thumbnail(Uint8List bytes) async {
-    decoded++;
-    if (bytes.first == 0) throw StateError('invalid');
-    return Uint8List.fromList([bytes.first, 42]);
+  Future<Uint8List?> coverPreview(Source source, Uri image) {
+    expect(source, same(testSource));
+    calls.add(image);
+    return preview(image);
   }
 }
 
 void main() {
-  test('visible covers share two bounded workers, renderer results are cached only for a live installation', () async {
+  test('a newly visible card can reclaim a full offscreen queue', () async {
     final registry = SourceRegistry(Store());
     final source = testSource;
     await registry.install([source], null);
-    final library = _Previews();
     final gate = Completer<void>();
-    int active = 0, peak = 0, calls = 0;
-    final covers = SourceCovers((s, url) async {
-      calls++;
-      active++;
-      if (active > peak) peak = active;
+    final previews = _Previews((image) async {
       await gate.future;
-      active--;
-      return Uint8List.fromList([int.parse(url.pathSegments.last)]);
+      return Uint8List.fromList([int.parse(image.pathSegments.last)]);
     });
+    final covers = SourceCovers((_, _) async => fail('unexpected full image'));
     final service = SourceLibrary(
-      library,
+      PreviewLibrary(),
       registry,
       TestCatalog(),
-      QueueProbe(),
+      previews,
+      covers: covers,
+    );
+    addTearDown(service.dispose);
+    Uri book(int i) => source.base.resolve('books/$i');
+    for (var i = 0; i < 36; i++) {
+      covers.remember(source, book(i), source.base.resolve('art/$i'));
+    }
+    var visible = true;
+    final pending = [
+      for (var i = 0; i < 34; i++)
+        service.previewCover(source, book(i), visible: () => visible),
+    ];
+    await Future<void>.delayed(Duration.zero);
+    expect(await service.previewCover(source, book(34)), isNull);
+    visible = false;
+    final fresh = service.previewCover(source, book(35));
+    await Future<void>.delayed(Duration.zero);
+    expect(previews.calls, hasLength(2));
+    gate.complete();
+    expect(await fresh, [35]);
+    expect(await Future.wait(pending), everyElement(isNull));
+    expect(previews.calls, hasLength(3));
+  });
+
+  test('a late listing cannot replace a different installation’s image', () {
+    final covers = SourceCovers((_, _) async => fail('lookup must be local'));
+    final source = testSource;
+    final updated = Source(
+      id: source.id,
+      name: source.name,
+      base: source.base,
+      language: source.language,
+      version: source.version + 1,
+      sha256: 'b' * 64,
+    );
+    final book = source.base.resolve('listing');
+    final image = source.base.resolve('new.png');
+    covers.remember(updated, book, image);
+    covers.remember(source, book, source.base.resolve('old.png'));
+    expect(covers.imageFor(updated, book), image);
+    for (var i = 0; i < 256; i++) {
+      covers.remember(updated, source.base.resolve('book/$i'), image);
+    }
+    expect(covers.imageFor(updated, book), isNull);
+  });
+
+  test('visible requests coalesce and discard old views without fetching full images', () async {
+    final registry = SourceRegistry(Store());
+    final source = testSource;
+    await registry.install([source], null);
+    final gate = Completer<void>();
+    final previews = _Previews((url) async {
+      await gate.future;
+      final id = int.parse(url.pathSegments.last);
+      if (id == 0) throw StateError('unavailable');
+      return Uint8List.fromList([id, 42]);
+    });
+    final covers = SourceCovers((_, _) async => fail('unexpected full image'));
+    final service = SourceLibrary(
+      PreviewLibrary(),
+      registry,
+      TestCatalog(),
+      previews,
       covers: covers,
     );
     addTearDown(service.dispose);
@@ -49,28 +120,207 @@ void main() {
     for (int i = 0; i < 9; i++) {
       covers.remember(source, book(i), source.base.resolve('image/$i'));
     }
+    bool visible = true;
     final tasks = [
-      for (int i = 1; i < 9; i++) service.previewCover(source, book(i)),
+      for (int i = 1; i < 9; i++)
+        service.previewCover(source, book(i), visible: () => visible),
     ];
-    final duplicate = service.previewCover(source, book(1));
+    final keepFirst = service.previewCover(source, book(1));
+    final keepLast = service.previewCover(source, book(8));
     await Future<void>.delayed(Duration.zero);
-    expect(calls, 2);
+    expect(previews.calls, hasLength(2));
+    visible = false;
     gate.complete();
-    final results = await Future.wait(tasks);
-    expect(await duplicate, [1, 42]);
-    expect(results.last, [8, 42]);
-    expect(peak, 2);
-    expect(calls, 8);
-    expect(library.decoded, 8);
-    expect(await service.previewCover(source, book(5)), [5, 42]);
-    expect(calls, 8);
+    expect(await Future.wait(tasks), everyElement(isNull));
+    expect(await keepFirst, [1, 42]);
+    expect(await keepLast, [8, 42]);
+    expect(previews.calls.map((url) => url.pathSegments.last), ['1', '2', '8']);
     expect(await service.previewCover(source, book(0)), isNull);
-    await registry.enable(source.id, false);
-    expect(await service.previewCover(source, book(5)), isNull);
-    await registry.enable(source.id, true);
-    expect(await service.previewCover(source, book(5)), [5, 42]);
-    expect(calls, 10);
+    expect(await service.previewCover(source, book(8)), [8, 42]);
+    expect(previews.calls, hasLength(5));
   });
+
+  test('multiple libraries never share a response and a revoked session cannot finish', () async {
+    final registry = SourceRegistry(Store());
+    final source = testSource;
+    await registry.install([source], null);
+    final covers = SourceCovers(
+      (_, _) async => fail('preview cannot request the original'),
+    );
+    final book = source.base.resolve('book/1');
+    covers.remember(source, book, Uri.parse('https://cdn.example.org/art.png'));
+    final gate = Completer<Uint8List?>();
+    SourceLibrary service(_Previews previews) {
+      final value = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        TestCatalog(),
+        previews,
+        covers: covers,
+      );
+      addTearDown(value.dispose);
+      return value;
+    }
+
+    final first = service(_Previews((_) => gate.future));
+    final second = service(_Previews((_) async => Uint8List.fromList([2])));
+    final pending = first.previewCover(source, book);
+    expect(await second.previewCover(source, book), [2]);
+    await registry.enable(source.id, false);
+    await registry.enable(source.id, true);
+    gate.complete(Uint8List.fromList([1]));
+    expect(await pending, isNull);
+    expect(await first.previewCover(source, book), [1]);
+  });
+
+  test(
+    'a new source session cannot share or publish an old preview or save',
+    () async {
+      final registry = SourceRegistry(Store());
+      final source = testSource;
+      await registry.install([source], null);
+      final old = Completer<Uint8List>();
+      final covers = SourceCovers((_, _) => old.future);
+      final book = source.base.resolve('books/1');
+      final image = source.base.resolve('cover.png');
+      covers.remember(source, book, image);
+      var requests = 0;
+      final previews = _Previews((_) async {
+        if (++requests == 1) return old.future;
+        return Uint8List.fromList([2]);
+      });
+      final service = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        TestCatalog(),
+        previews,
+        covers: covers,
+      );
+      addTearDown(service.dispose);
+      final stale = service.previewCover(source, book);
+      final saving = covers.fetch(source, image);
+      await Future<void>.delayed(Duration.zero);
+      expect(requests, 1);
+      covers.sessionChanged(source);
+      final fresh = service.previewCover(source, book);
+      await Future<void>.delayed(Duration.zero);
+      old.complete(Uint8List.fromList([1]));
+      expect(await stale, isNull);
+      expect(await saving, isNull);
+      expect(await fresh, [2]);
+      expect(requests, 2);
+    },
+  );
+
+  testWidgets(
+    'session changes clear displayed artwork and retry a failed cover',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      final source = testSource;
+      await registry.install([source], null);
+      final covers = SourceCovers(
+        (_, _) async => fail('unexpected full image'),
+      );
+      final book = source.base.resolve('book/1');
+      covers.remember(source, book, source.base.resolve('art.png'));
+      final pixel = base64Decode(_pixel);
+      final replies = <Uint8List?>[pixel, null, pixel];
+      final previews = _Previews((_) async => replies.removeAt(0));
+      final service = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        TestCatalog(),
+        previews,
+        covers: covers,
+      );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DownloadScope(
+            downloads: service,
+            child: Center(
+              child: SizedBox(
+                width: 94,
+                child: CatalogCover(source: source, book: book),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CoveredArt), findsOneWidget);
+      final entry = registry.find(source.id);
+      covers.sessionChanged(source);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoveredArt), findsNothing);
+      expect(find.byType(MissingBookCover), findsOneWidget);
+      covers.sessionChanged(source);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoveredArt), findsOneWidget);
+      expect(previews.calls, hasLength(3));
+      expect(registry.find(source.id), same(entry));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'catalog artwork follows live permission changes and never reloads for layout',
+    (tester) async {
+      final registry = SourceRegistry(Store());
+      final source = testSource;
+      await registry.install([source], null);
+      final covers = SourceCovers(
+        (_, _) async => fail('unexpected full image'),
+      );
+      final book = source.base.resolve('book/1');
+      covers.remember(source, book, source.base.resolve('art.png'));
+      final previews = _Previews((_) async => base64Decode(_pixel));
+      final service = SourceLibrary(
+        PreviewLibrary(),
+        registry,
+        TestCatalog(),
+        previews,
+        covers: covers,
+      );
+      addTearDown(service.dispose);
+      Future<void> resize(double width) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DownloadScope(
+              downloads: service,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Center(
+                  child: SizedBox(
+                    width: width,
+                    child: CatalogCover(source: source, book: book),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await resize(94);
+      expect(find.byType(CoveredArt), findsOneWidget);
+      final artwork = tester.widget<BookArtwork>(find.byType(BookArtwork));
+      expect(artwork.identity.toString(), isNot(contains(source.base.host)));
+      await resize(110);
+      await resize(145);
+      expect(previews.calls, hasLength(1));
+      await registry.enable(source.id, false);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoveredArt), findsNothing);
+      expect(find.byType(MissingBookCover), findsOneWidget);
+      await registry.enable(source.id, true);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoveredArt), findsOneWidget);
+      expect(previews.calls, hasLength(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
   test('a saved book accepts an installed same-origin cover and drops a late revoked response', () async {
     final registry = SourceRegistry(Store());
     final source = testSource;

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/statistics/domain/statistics.dart';
 
 void statisticsTests() {
   testWidgets(
@@ -36,10 +37,23 @@ void statisticsTests() {
       expect(stats.books, 1);
       expect(stats.currentStreak, 1);
       expect(stats.goals, goals);
+      final profile = stats.insights!;
+      expect(profile.xp, 62);
+      expect(profile.rank, ReadingRank.apprentice);
+      expect(profile.buddy, ReadingPrompt.minutesLeft);
+      expect(profile.remainingMinutes, 9);
+      expect(profile.unlockedBadges, 1);
+      expect(profile.badges, hasLength(9));
+      final earned = profile.badges.singleWhere((badge) => badge.unlocked);
+      expect(earned.id, 'first_chapter');
+      expect(earned.unit, BadgeUnit.chapter);
       await reopened.clearReadingStatistics();
       final cleared = await library.readingStatistics(day);
       expect(cleared.todaySeconds, 0);
       expect(cleared.goals, goals);
+      expect(cleared.insights?.xp, 0);
+      expect(cleared.insights?.buddy, ReadingPrompt.start);
+      expect(cleared.insights?.unlockedBadges, 0);
       expect((await library.books()).single.id, book.id);
     },
   );

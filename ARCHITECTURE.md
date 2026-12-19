@@ -23,6 +23,27 @@ A new feature starts with an observable acceptance case. Add a small Dart servic
 3. Persist changes transactionally in the application data directory. Use migrations and keep originals untouched. Test with disposable copies. Isolate network, speech and plugin vendors so they can be replaced behind their existing services.
 4. Privileged operations stay with the host. Route source HTTP, storage and WebView requests through explicit policy. Native code installation is a separate compatibility decision. Never treat user-provided packages as trusted.
 
+## Application operations
+
+The same headless functions in `engine/src/api.rs` back native calls and
+the [server RPCs](docs/web-server.md#api). Flutter adapters translate the
+result into the feature's own view data. The in-memory preview has no
+authority over a production library.
+
+| Workflow | Rust owns | Flutter and platform responsibilities |
+| --- | --- | --- |
+| [Library](docs/library.md) | Shelf ordering, category counts and rules, chapter health scans, book mutations | Viewport requests, selection, progress and repair prompts |
+| [Reading](docs/reader.md) | Validating fonts, applying filters and glossary terms, preparing chapter variants | Font registration, layout, local page cache, gestures and text highlighting |
+| [Activity](docs/reading-insights.md) | Session checkpoints, goals, badges, reviews, quote storage and export formats | Activity timers, localized labels, dialogs and clipboard |
+| [Sources](docs/wasm-sources.md) | Module checks, network grants, session state, [cover previews](docs/cover-preview.md), [comparison](docs/source-comparison.md) and download jobs | Permission prompts, WebView handoff, visible cover requests and job controls |
+| [Translation](docs/translation-engine.md) and [speech](docs/speech.md) | Provider requests, translation queue and reuse, bilingual text, synthesis and audio validation | Text-sharing consent, playback, device voice selection and highlighting |
+| [Backup](docs/backup.md), sync and [Drive](docs/drive.md) | Archive validation, conflict handling, transfer jobs and protected credentials | Picking a destination, signing in, OS vault access and confirming restore |
+| [Tracking](docs/tracking.md) and [Community](docs/community.md) | Account checks, token refresh, provider requests and publication rules | Editing forms, confirmation, navigation and localized error messages |
+
+Use the [engineering roadmap](docs/engineering-roadmap.md) for future
+work. The [parity notes](PARITY.md) distinguish tested workflows from
+platform and provider gaps.
+
 ## Release boundaries
 
 Generated files are checked in. Pin the same bridge version in Cargo, Flutter, hooks and the code generator. Keep both lockfiles. Validate a clean Android and Windows build after changing SDKs, plugins, FFI or permissions. Debug artifacts are never release packages. Production signing and publication require separate credentials and authorization.

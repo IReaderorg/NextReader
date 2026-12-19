@@ -7,6 +7,7 @@ pub mod cloud_sync;
 pub mod community;
 pub(crate) mod cover;
 pub mod credentials;
+pub mod diagnostics;
 pub mod downloads;
 pub mod drive;
 pub mod epub;

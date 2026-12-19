@@ -16,6 +16,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 final class _FakeWasmBackend implements WasmSourceBackend {
   final List<InstalledSource> installed = [];
   final Map<String, Map<String, String>> settings = {};
+  SourceFailure? installFailure;
   WasmRepoIndex? nextIndex;
   LocalWasmPreview? nextLocal;
 
@@ -74,6 +75,7 @@ final class _FakeWasmBackend implements WasmSourceBackend {
     required List<String> coverOrigins,
     Uri? repository,
   }) async {
+    if (installFailure case final issue?) throw issue;
     final source = Source(
       id: entry.id,
       name: entry.name,
@@ -288,6 +290,131 @@ void main() {
       await tester.tap(find.text('Approve & install'));
       await tester.pumpAndSettle();
       expect(registry.find('org.example.alpha'), isNotNull);
+    },
+  );
+
+  testWidgets(
+    'source identity and unknown installation errors are localized without raw details',
+    (tester) async {
+      final backend = _FakeWasmBackend()
+        ..installFailure = const SourceFailure('source.id_mismatch');
+      final registry = SourceRegistry(backend, actions: backend);
+      await registry.load();
+      final index = WasmRepoIndex(
+        repoVersion: 1,
+        name: 'External',
+        sources: [
+          WasmRepoEntry(
+            id: 'test.organized',
+            name: 'Night Library',
+            language: 'en',
+            version: 3,
+            abi: supportedWasmAbi,
+            adult: false,
+            origins: const ['https://library.example.org'],
+            coverOrigins: const ['https://images.example.org'],
+            wasmUrl: 'https://sources.example.org/source.wasm',
+            sha256: 'c' * 64,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: AddSourcePage(
+            initialIndex: index,
+            backend: backend,
+            registry: registry,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> approve() async {
+        final install = find.text('Instalar');
+        await tester.ensureVisible(install);
+        await tester.tap(install);
+        await tester.pumpAndSettle();
+        for (final detail in [
+          'test.organized',
+          'https://library.example.org',
+          'https://images.example.org',
+          'c' * 64,
+        ]) {
+          expect(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.textContaining(detail),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(find.text('Aprobar e instalar'));
+        await tester.pumpAndSettle();
+      }
+
+      await approve();
+      expect(find.textContaining('El paquete no coincide'), findsOneWidget);
+      expect(find.textContaining('source.id_mismatch'), findsNothing);
+      backend.installFailure = const SourceFailure('source.metadata_mismatch');
+      await approve();
+      expect(find.textContaining('El paquete no coincide'), findsOneWidget);
+      backend.installFailure = const SourceFailure(
+        'private-path?token=private',
+      );
+      await approve();
+      expect(find.textContaining('No se pudo instalar'), findsOneWidget);
+      expect(find.textContaining('private'), findsNothing);
+      expect(registry.entries, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a restricted local preview stays masked and file errors do not echo private details',
+    (tester) async {
+      final backend = _FakeWasmBackend()
+        ..nextLocal = LocalWasmPreview(
+          id: 'test.restricted',
+          name: 'Private source',
+          language: 'en',
+          version: 1,
+          adult: true,
+          baseUrls: const ['https://private.example.org'],
+          description: 'Private description',
+          sha256: 'a' * 64,
+          bytes: const [0, 97, 115, 109],
+        );
+      final registry = SourceRegistry(backend);
+      await registry.setShowAdult(true);
+      registry.restrictAdult(true);
+      var attempts = 0;
+      await tester.pumpWidget(
+        _app(
+          AddSourcePage(
+            registry: registry,
+            backend: backend,
+            pickFile: () async {
+              if (++attempts == 1) return Uint8List.fromList([0, 97, 115, 109]);
+              throw const SourceFailure('private-path?token=private');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Install local .wasm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private source'), findsNothing);
+      expect(find.text('Approve & install .wasm'), findsNothing);
+      expect(find.textContaining('private.example.org'), findsNothing);
+      await tester.tap(find.text('Install local .wasm'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Could not open this .wasm file'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private-path'), findsNothing);
+      expect(registry.entries, isEmpty);
     },
   );
 

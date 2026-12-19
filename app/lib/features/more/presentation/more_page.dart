@@ -179,14 +179,13 @@ class MorePage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: Space.lg),
-                    const SectionHeader('Information and support'),
+                    SectionHeader(strings.diagnosticsSupport),
                     SettingsGroup(
                       children: [
                         ActionTile(
                           icon: Icons.monitor_heart_outlined,
-                          title: 'Diagnostics',
-                          subtitle:
-                              'Runtime, library health and copyable report',
+                          title: strings.diagnosticsTitle,
+                          subtitle: strings.diagnosticsHint,
                           onTap: () => Navigator.push<void>(
                             context,
                             MaterialPageRoute(
@@ -196,15 +195,14 @@ class MorePage extends StatelessWidget {
                         ),
                         ActionTile(
                           icon: Icons.keyboard_rounded,
-                          title: 'Keyboard shortcuts',
-                          subtitle: 'Ctrl+K command palette · Ctrl+1..5 tabs',
+                          title: strings.diagnosticsShortcuts,
+                          subtitle: strings.diagnosticsShortcutsHint,
                           onTap: () => showKeyboardShortcutsDialog(context),
                         ),
                         ActionTile(
                           icon: Icons.help_outline_rounded,
-                          title: 'Help & FAQ',
-                          subtitle:
-                              'WASM sources, backups, translation and speech',
+                          title: strings.diagnosticsHelp,
+                          subtitle: strings.diagnosticsHelpHint,
                           onTap: () => Navigator.push<void>(
                             context,
                             MaterialPageRoute(builder: (_) => const HelpPage()),
@@ -213,8 +211,9 @@ class MorePage extends StatelessWidget {
                         ActionTile(
                           icon: Icons.info_outline_rounded,
                           title: strings.about,
-                          subtitle:
-                              'NextReader ${AboutPage.appVersion} · Changelog & licenses',
+                          subtitle: strings.diagnosticsAbout(
+                            AboutPage.appVersion,
+                          ),
                           onTap: () => Navigator.push<void>(
                             context,
                             MaterialPageRoute(

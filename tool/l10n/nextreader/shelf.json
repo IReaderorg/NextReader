@@ -1,4 +1,10 @@
 {
+  "shelf.revealCover": {
+    "en": "Reveal cover",
+    "es": "Mostrar portada",
+    "fa": "نمایش جلد",
+    "ar": "إظهار الغلاف"
+  },
   "shelf.refreshBookFailed": {
     "en": "Could not refresh this book.",
     "es": "No se pudo actualizar este libro.",

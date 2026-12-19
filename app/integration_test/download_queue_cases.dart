@@ -6,6 +6,7 @@ import 'package:nextreader/features/downloads/data/engine_downloads.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/library/domain/library.dart'
     show BackupNoticeKind;
+import 'package:nextreader/features/sources/domain/source.dart' show Source;
 
 void downloadQueueTests() {
   group('Durable download queue', () {
@@ -39,6 +40,32 @@ void downloadQueueTests() {
         chapters: [first, second],
       ))).id;
     });
+
+    testWidgets(
+      'preview rejects missing installations without changing the saved library',
+      (_) async {
+        final source = Source(
+          id: 'test.missing',
+          name: 'Missing',
+          base: url,
+          version: 1,
+          language: 'en',
+          sha256: 'a' * 64,
+        );
+        await expectLater(
+          queue.coverPreview(source, url.resolve('art.png')),
+          throwsA(
+            isA<DownloadException>().having(
+              (error) => error.issue,
+              'issue',
+              DownloadIssue.unavailable,
+            ),
+          ),
+        );
+        expect(await library.cover(book), isNull);
+        expect((await queue.load()).jobs, isEmpty);
+      },
+    );
 
     testWidgets(
       'interactive saves checkpoint queued chapters and restore preserves only pending work',

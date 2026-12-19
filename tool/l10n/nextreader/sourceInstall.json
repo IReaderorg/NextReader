@@ -1,0 +1,374 @@
+{
+  "sourceInstall.title": {
+    "en": "Add external source",
+    "es": "Añadir fuente externa",
+    "fa": "افزودن منبع خارجی",
+    "ar": "إضافة مصدر خارجي"
+  },
+  "sourceInstall.intro": {
+    "en": "NextReader has no built-in sources. Enter the HTTPS address of a repository index (index.json) or choose a compiled Rust .wasm file.",
+    "es": "NextReader no incluye fuentes. Introduce la dirección HTTPS del índice de un repositorio (index.json) o elige un archivo .wasm compilado en Rust.",
+    "fa": "NextReader منبع داخلی ندارد. نشانی HTTPS فهرست یک مخزن (index.json) را وارد کنید یا یک فایل ‎.wasm کامپایل‌شده با Rust را انتخاب کنید.",
+    "ar": "لا يتضمن NextReader مصادر مدمجة. أدخل عنوان HTTPS لفهرس مستودع (index.json) أو اختر ملف ‎.wasm مترجمًا من Rust."
+  },
+  "sourceInstall.url": {
+    "en": "Repository HTTPS URL (index.json)",
+    "es": "URL HTTPS del repositorio (index.json)",
+    "fa": "نشانی HTTPS مخزن (index.json)",
+    "ar": "عنوان HTTPS للمستودع (index.json)"
+  },
+  "sourceInstall.example": {
+    "en": "https://example.org/sources/index.json",
+    "es": "https://example.org/sources/index.json",
+    "fa": "https://example.org/sources/index.json",
+    "ar": "https://example.org/sources/index.json"
+  },
+  "sourceInstall.review": {
+    "en": "Review repository",
+    "es": "Revisar repositorio",
+    "fa": "بررسی مخزن",
+    "ar": "مراجعة المستودع"
+  },
+  "sourceInstall.local": {
+    "en": "Install local .wasm",
+    "es": "Instalar .wasm local",
+    "fa": "نصب فایل ‎.wasm محلی",
+    "ar": "تثبيت ملف ‎.wasm محلي"
+  },
+  "sourceInstall.origins": {
+    "en": "Approved HTTPS origins (one per line)",
+    "es": "Orígenes HTTPS autorizados (uno por línea)",
+    "fa": "مبدأهای HTTPS مجاز (هرکدام در یک سطر)",
+    "ar": "عناوين HTTPS المسموح بها (عنوان في كل سطر)"
+  },
+  "sourceInstall.approveLocal": {
+    "en": "Approve & install .wasm",
+    "es": "Aprobar e instalar .wasm",
+    "fa": "تأیید و نصب ‎.wasm",
+    "ar": "موافقة وتثبيت ملف ‎.wasm"
+  },
+  "sourceInstall.available": {
+    "en": "Available sources ({0})",
+    "es": "Fuentes disponibles ({0})",
+    "fa": "منابع موجود ({0})",
+    "ar": "المصادر المتاحة ({0})"
+  },
+  "sourceInstall.namedCount": {
+    "en": "{0} ({1})",
+    "es": "{0} ({1})",
+    "fa": "{0} ({1})",
+    "ar": "{0} ({1})"
+  },
+  "sourceInstall.hidden": {
+    "en": {
+      "one": "{0} 18+ source is hidden in Security & privacy.",
+      "other": "{0} 18+ sources are hidden in Security & privacy."
+    },
+    "es": {
+      "one": "Seguridad y privacidad oculta {0} fuente para mayores de 18 años.",
+      "other": "Seguridad y privacidad oculta {0} fuentes para mayores de 18 años."
+    },
+    "fa": {
+      "one": "در بخش امنیت و حریم خصوصی، {0} منبع ویژهٔ بزرگسالان پنهان شده است.",
+      "other": "در بخش امنیت و حریم خصوصی، {0} منبع ویژهٔ بزرگسالان پنهان شده‌اند."
+    },
+    "ar": {
+      "one": "يخفي قسم الأمان والخصوصية مصدرًا واحدًا للبالغين.",
+      "two": "يخفي قسم الأمان والخصوصية مصدرين للبالغين.",
+      "few": "يخفي قسم الأمان والخصوصية {0} مصادر للبالغين.",
+      "many": "يخفي قسم الأمان والخصوصية {0} مصدرًا للبالغين.",
+      "other": "يخفي قسم الأمان والخصوصية {0} مصدر للبالغين."
+    }
+  },
+  "sourceInstall.summary": {
+    "en": "{0} · {1} · v{2}",
+    "es": "{0} · {1} · v{2}",
+    "fa": "{0} · {1} · v{2}",
+    "ar": "{0} · {1} · v{2}"
+  },
+  "sourceInstall.adultSummary": {
+    "en": "{0} · {1} · v{2} · 18+",
+    "es": "{0} · {1} · v{2} · 18+",
+    "fa": "{0} · {1} · v{2} · 18+",
+    "ar": "{0} · {1} · v{2} · 18+"
+  },
+  "sourceInstall.confirm": {
+    "en": "Install {0}?",
+    "es": "¿Instalar {0}?",
+    "fa": "«{0}» نصب شود؟",
+    "ar": "هل تريد تثبيت {0}؟"
+  },
+  "sourceInstall.abi": {
+    "en": "{0} requires ABI {1}. This app supports ABI {2}.",
+    "es": "{0} requiere la ABI {1}. Esta aplicación admite la ABI {2}.",
+    "fa": "«{0}» به ABI {1} نیاز دارد. این برنامه از ABI {2} پشتیبانی می‌کند.",
+    "ar": "يتطلب {0} الإصدار {1} من ABI. يدعم هذا التطبيق الإصدار {2}."
+  },
+  "sourceInstall.address": {
+    "en": "Enter a public HTTPS repository URL without credentials.",
+    "es": "Introduce una URL HTTPS pública de repositorio sin credenciales.",
+    "fa": "نشانی عمومی HTTPS مخزن را بدون اطلاعات ورود وارد کنید.",
+    "ar": "أدخل عنوان HTTPS عامًا للمستودع من دون بيانات تسجيل الدخول."
+  },
+  "sourceInstall.repositoryFailed": {
+    "en": "Could not load the repository. Check the index URL and try again.",
+    "es": "No se pudo cargar el repositorio. Revisa la URL del índice e inténtalo de nuevo.",
+    "fa": "مخزن بارگیری نشد. نشانی فهرست را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر تحميل المستودع. تحقق من عنوان الفهرس وحاول مجددًا."
+  },
+  "sourceInstall.inspectFailed": {
+    "en": "Could not open this .wasm file. Choose a compiled source compatible with NextReader.",
+    "es": "No se pudo abrir este archivo .wasm. Elige una fuente compilada compatible con NextReader.",
+    "fa": "این فایل ‎.wasm باز نشد. یک منبع کامپایل‌شدهٔ سازگار با NextReader انتخاب کنید.",
+    "ar": "تعذّر فتح ملف ‎.wasm هذا. اختر مصدرًا مترجمًا متوافقًا مع NextReader."
+  },
+  "sourceInstall.needsOrigins": {
+    "en": "Enter at least one HTTPS origin to approve.",
+    "es": "Introduce al menos un origen HTTPS para autorizarlo.",
+    "fa": "حداقل یک مبدأ HTTPS را برای تأیید وارد کنید.",
+    "ar": "أدخل عنوان HTTPS واحدًا على الأقل للموافقة عليه."
+  },
+  "sourceInstall.mismatch": {
+    "en": "The package does not match the repository listing. Refresh the repository and review the source again.",
+    "es": "El paquete no coincide con la ficha del repositorio. Actualiza el repositorio y vuelve a revisar la fuente.",
+    "fa": "بسته با مشخصات ثبت‌شده در مخزن مطابقت ندارد. مخزن را تازه‌سازی و منبع را دوباره بررسی کنید.",
+    "ar": "لا تتطابق الحزمة مع بياناتها في المستودع. حدّث المستودع وراجع المصدر مجددًا."
+  },
+  "sourceInstall.failed": {
+    "en": "Could not install this source. Refresh the repository and try again.",
+    "es": "No se pudo instalar esta fuente. Actualiza el repositorio e inténtalo de nuevo.",
+    "fa": "این منبع نصب نشد. مخزن را تازه‌سازی و دوباره تلاش کنید.",
+    "ar": "تعذّر تثبيت هذا المصدر. حدّث المستودع وحاول مجددًا."
+  },
+  "sourceInstall.localFailed": {
+    "en": "Could not install this .wasm file. Check the file and approved HTTPS origins.",
+    "es": "No se pudo instalar este archivo .wasm. Revisa el archivo y los orígenes HTTPS autorizados.",
+    "fa": "فایل ‎.wasm نصب نشد. فایل و مبدأهای HTTPS مجاز را بررسی کنید.",
+    "ar": "تعذّر تثبيت ملف ‎.wasm هذا. تحقق من الملف وعناوين HTTPS المسموح بها."
+  },
+  "sourceInstall.reloadFailed": {
+    "en": "Could not reload installed sources. Reopen Sources to check the result.",
+    "es": "No se pudieron recargar las fuentes instaladas. Vuelve a abrir Fuentes para comprobar el resultado.",
+    "fa": "بارگیری دوبارهٔ منابع نصب‌شده ممکن نشد. برای بررسی نتیجه، بخش منابع را دوباره باز کنید.",
+    "ar": "تعذّر إعادة تحميل المصادر المثبّتة. أعد فتح صفحة المصادر للتحقق من النتيجة."
+  },
+  "sourceInstall.locked": {
+    "en": "This source is hidden in Security & privacy.",
+    "es": "Esta fuente está oculta en Seguridad y privacidad.",
+    "fa": "این منبع در بخش امنیت و حریم خصوصی پنهان شده است.",
+    "ar": "هذا المصدر مخفي في قسم الأمان والخصوصية."
+  },
+  "sourceInstall.add": {
+    "en": "Add source",
+    "es": "Añadir fuente",
+    "fa": "افزودن منبع",
+    "ar": "إضافة مصدر"
+  },
+  "sourceInstall.repositories": {
+    "en": "Repositories",
+    "es": "Repositorios",
+    "fa": "مخزن‌ها",
+    "ar": "المستودعات"
+  },
+  "sourceInstall.repositoryCount": {
+    "en": "Repositories ({0})",
+    "es": "Repositorios ({0})",
+    "fa": "مخزن‌ها ({0})",
+    "ar": "المستودعات ({0})"
+  },
+  "sourceInstall.refresh": {
+    "en": "Refresh repositories",
+    "es": "Actualizar repositorios",
+    "fa": "تازه‌سازی مخزن‌ها",
+    "ar": "تحديث المستودعات"
+  },
+  "sourceInstall.empty": {
+    "en": "No repositories added yet",
+    "es": "Aún no se han añadido repositorios",
+    "fa": "هنوز مخزنی اضافه نشده است",
+    "ar": "لم تُضف أي مستودعات بعد"
+  },
+  "sourceInstall.emptyHelp": {
+    "en": "Add an external HTTPS repository to browse sources here. You can also install a local .wasm file.",
+    "es": "Añade un repositorio HTTPS externo para explorar sus fuentes aquí. También puedes instalar un archivo .wasm local.",
+    "fa": "برای مرور منابع، یک مخزن HTTPS خارجی اضافه کنید. همچنین می‌توانید یک فایل ‎.wasm محلی نصب کنید.",
+    "ar": "أضف مستودع HTTPS خارجيًا لتصفّح مصادره هنا. يمكنك أيضًا تثبيت ملف ‎.wasm محلي."
+  },
+  "sourceInstall.updates": {
+    "en": "Updates available",
+    "es": "Actualizaciones disponibles",
+    "fa": "به‌روزرسانی‌های موجود",
+    "ar": "تحديثات متاحة"
+  },
+  "sourceInstall.updateAll": {
+    "en": "Update all ({0})",
+    "es": "Actualizar todo ({0})",
+    "fa": "به‌روزرسانی همه ({0})",
+    "ar": "تحديث الكل ({0})"
+  },
+  "sourceInstall.confirmUpdates": {
+    "en": {
+      "one": "Update {0} source?",
+      "other": "Update {0} sources?"
+    },
+    "es": {
+      "one": "¿Actualizar {0} fuente?",
+      "other": "¿Actualizar {0} fuentes?"
+    },
+    "fa": {
+      "one": "{0} منبع به‌روزرسانی شود؟",
+      "other": "{0} منبع به‌روزرسانی شوند؟"
+    },
+    "ar": {
+      "one": "هل تريد تحديث مصدر واحد؟",
+      "two": "هل تريد تحديث مصدرين؟",
+      "few": "هل تريد تحديث {0} مصادر؟",
+      "many": "هل تريد تحديث {0} مصدرًا؟",
+      "other": "هل تريد تحديث {0} مصدر؟"
+    }
+  },
+  "sourceInstall.approveUpdates": {
+    "en": "Approve & update all",
+    "es": "Aprobar y actualizar todo",
+    "fa": "تأیید و به‌روزرسانی همه",
+    "ar": "موافقة وتحديث الكل"
+  },
+  "sourceInstall.updated": {
+    "en": "Updated {0} of {1} sources.",
+    "es": "Se actualizaron {0} de {1} fuentes.",
+    "fa": "{0} منبع از {1} منبع به‌روزرسانی شد.",
+    "ar": "تم تحديث {0} من أصل {1} من المصادر."
+  },
+  "sourceInstall.success": {
+    "en": "{0} installed",
+    "es": "Se instaló {0}",
+    "fa": "«{0}» نصب شد",
+    "ar": "تم تثبيت {0}"
+  },
+  "sourceInstall.noSources": {
+    "en": "No sources found in your enabled repositories.",
+    "es": "No se encontraron fuentes en los repositorios activos.",
+    "fa": "منبعی در مخزن‌های فعال پیدا نشد.",
+    "ar": "لم يتم العثور على مصادر في المستودعات المفعّلة."
+  },
+  "sourceInstall.noMatches": {
+    "en": "No available sources match “{0}”.",
+    "es": "Ninguna fuente disponible coincide con «{0}».",
+    "fa": "منبعی مطابق با «{0}» پیدا نشد.",
+    "ar": "لا توجد مصادر متاحة تطابق «{0}»."
+  },
+  "sourceInstall.warning": {
+    "en": "Could not refresh {0}. Check the repository and try again.",
+    "es": "No se pudo actualizar {0}. Revisa el repositorio e inténtalo de nuevo.",
+    "fa": "«{0}» تازه‌سازی نشد. مخزن را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر تحديث {0}. تحقق من المستودع وحاول مجددًا."
+  },
+  "sourceInstall.directoryFailed": {
+    "en": "Could not load your repositories. Try refreshing the list.",
+    "es": "No se pudieron cargar los repositorios. Intenta actualizar la lista.",
+    "fa": "مخزن‌ها بارگیری نشدند. فهرست را دوباره تازه‌سازی کنید.",
+    "ar": "تعذّر تحميل مستودعاتك. حاول تحديث القائمة."
+  },
+  "sourceInstall.version": {
+    "en": "v{0}",
+    "es": "v{0}",
+    "fa": "v{0}",
+    "ar": "v{0}"
+  },
+  "sourceInstall.wasm": {
+    "en": "WASM",
+    "es": "WASM",
+    "fa": "WASM",
+    "ar": "WASM"
+  },
+  "sourceInstall.languageEn": {
+    "en": "English",
+    "es": "Inglés",
+    "fa": "انگلیسی",
+    "ar": "الإنجليزية"
+  },
+  "sourceInstall.languageFa": {
+    "en": "Persian",
+    "es": "Persa",
+    "fa": "فارسی",
+    "ar": "الفارسية"
+  },
+  "sourceInstall.languageJa": {
+    "en": "Japanese",
+    "es": "Japonés",
+    "fa": "ژاپنی",
+    "ar": "اليابانية"
+  },
+  "sourceInstall.languageZh": {
+    "en": "Chinese",
+    "es": "Chino",
+    "fa": "چینی",
+    "ar": "الصينية"
+  },
+  "sourceInstall.languageKo": {
+    "en": "Korean",
+    "es": "Coreano",
+    "fa": "کره‌ای",
+    "ar": "الكورية"
+  },
+  "sourceInstall.languageEs": {
+    "en": "Spanish",
+    "es": "Español",
+    "fa": "اسپانیایی",
+    "ar": "الإسبانية"
+  },
+  "sourceInstall.languageFr": {
+    "en": "French",
+    "es": "Francés",
+    "fa": "فرانسوی",
+    "ar": "الفرنسية"
+  },
+  "sourceInstall.languageDe": {
+    "en": "German",
+    "es": "Alemán",
+    "fa": "آلمانی",
+    "ar": "الألمانية"
+  },
+  "sourceInstall.languageRu": {
+    "en": "Russian",
+    "es": "Ruso",
+    "fa": "روسی",
+    "ar": "الروسية"
+  },
+  "sourceInstall.languagePt": {
+    "en": "Portuguese",
+    "es": "Portugués",
+    "fa": "پرتغالی",
+    "ar": "البرتغالية"
+  },
+  "sourceInstall.languageAr": {
+    "en": "Arabic",
+    "es": "Árabe",
+    "fa": "عربی",
+    "ar": "العربية"
+  },
+  "sourceInstall.languageTr": {
+    "en": "Turkish",
+    "es": "Turco",
+    "fa": "ترکی",
+    "ar": "التركية"
+  },
+  "sourceInstall.languageId": {
+    "en": "Indonesian",
+    "es": "Indonesio",
+    "fa": "اندونزیایی",
+    "ar": "الإندونيسية"
+  },
+  "sourceInstall.languageVi": {
+    "en": "Vietnamese",
+    "es": "Vietnamita",
+    "fa": "ویتنامی",
+    "ar": "الفيتنامية"
+  },
+  "sourceInstall.languageAll": {
+    "en": "Multi-language",
+    "es": "Multilingüe",
+    "fa": "چندزبانه",
+    "ar": "متعدد اللغات"
+  }
+}

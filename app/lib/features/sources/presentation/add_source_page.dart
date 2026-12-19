@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../security/presentation/security_controls.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
@@ -10,6 +11,7 @@ import '../domain/wasm_backend.dart';
 import '../repositories.dart';
 import '../source_services.dart';
 import 'shared.dart';
+import 'source_install_controls.dart';
 
 /// Installs external Rust WebAssembly (`.wasm`) sources from a user-provided
 /// HTTPS repository `index.json` URL or a local `.wasm` file.
@@ -44,7 +46,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
   Uri? _origin;
   LocalWasmPreview? _local;
   bool _busy = false;
-  String? _error;
+  String Function(AppStrings)? _error;
 
   @override
   void initState() {
@@ -70,6 +72,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     setState(() {
       _busy = true;
       _error = null;
+      _index = null;
       _local = null;
     });
     try {
@@ -81,8 +84,12 @@ class _AddSourcePageState extends State<AddSourcePage> {
         _origin = uri;
         _index = idx;
       });
-    } catch (error) {
-      if (mounted) setState(() => _error = message(error));
+    } on FormatException {
+      if (mounted) setState(() => _error = (s) => s.sourceInstallAddress);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = (s) => s.sourceInstallRepositoryFailed);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -98,12 +105,18 @@ class _AddSourcePageState extends State<AddSourcePage> {
     try {
       final bytes = await (widget.pickFile ?? pickWasmFile)();
       if (bytes == null || !mounted) return;
+      await _registry.load();
       final preview = await _backend.inspectLocalWasm(bytes);
       if (!mounted) return;
       _originsInput.text = preview.baseUrls.join('\n');
       setState(() => _local = preview);
-    } catch (error) {
-      if (mounted) setState(() => _error = message(error));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _local = null;
+          _error = (s) => s.sourceInstallInspectFailed;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -112,70 +125,28 @@ class _AddSourcePageState extends State<AddSourcePage> {
   Future<void> _installEntry(WasmRepoEntry entry) async {
     if (entry.abi != supportedWasmAbi) {
       setState(
-        () => _error =
-            '${entry.name} requires ABI ${entry.abi} (this app supports ABI $supportedWasmAbi).',
+        () => _error = (s) => _registry.allows(entry.adult)
+            ? s.sourceInstallAbi(entry.name, entry.abi, supportedWasmAbi)
+            : s.sourceInstallLocked,
       );
       return;
     }
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Install ${entry.name}?'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Version ${entry.version} · ${entry.language} · ABI ${entry.abi}',
-              ),
-              const SizedBox(height: Space.sm),
-              const Text('Approved website origins:'),
-              Text(entry.origins.join('\n')),
-              if (entry.coverOrigins.isNotEmpty) ...[
-                const SizedBox(height: Space.sm),
-                const Text('Approved cover CDN origins:'),
-                Text(entry.coverOrigins.join('\n')),
-              ],
-              const SizedBox(height: Space.sm),
-              Text('SHA-256: ${entry.sha256}'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Approve & install'),
-          ),
-        ],
-      ),
+    final approved = await confirmSourceInstall(context, entry);
+    if (!approved || !mounted) return;
+    await _install(
+      adult: entry.adult,
+      apply: () async {
+        await _backend.installFromRepo(
+          entry,
+          approvedOrigins: entry.origins,
+          coverOrigins: entry.coverOrigins,
+          repository: _origin,
+        );
+        if (_origin case final repository?) {
+          await rememberSourceRepository(repository, name: _index?.name);
+        }
+      },
     );
-    if (approved != true || !mounted) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await _backend.installFromRepo(
-        entry,
-        approvedOrigins: entry.origins,
-        coverOrigins: entry.coverOrigins,
-        repository: _origin,
-      );
-      if (_origin != null) {
-        await rememberSourceRepository(_origin!, name: _index?.name);
-      }
-      await _registry.reload();
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (error) {
-      if (mounted) setState(() => _error = message(error));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _installLocal(LocalWasmPreview preview) async {
@@ -185,23 +156,46 @@ class _AddSourcePageState extends State<AddSourcePage> {
         .where((s) => s.isNotEmpty)
         .toList();
     if (origins.isEmpty) {
-      setState(() => _error = 'Enter at least one HTTPS origin to approve.');
+      setState(() => _error = (s) => s.sourceInstallNeedsOrigins);
+      return;
+    }
+    await _install(
+      adult: preview.adult,
+      localFile: true,
+      apply: () async {
+        await _backend.installLocalWasm(
+          Uint8List.fromList(preview.bytes),
+          approvedOrigins: origins,
+          coverOrigins: const [],
+        );
+      },
+    );
+  }
+
+  Future<void> _install({
+    required bool adult,
+    required Future<void> Function() apply,
+    bool localFile = false,
+  }) async {
+    if (!_registry.allows(adult)) {
+      setState(() => _error = SourceInstallIssue.locked.label);
       return;
     }
     setState(() {
       _busy = true;
       _error = null;
     });
+    var installed = false;
     try {
-      await _backend.installLocalWasm(
-        Uint8List.fromList(preview.bytes),
-        approvedOrigins: origins,
-        coverOrigins: const [],
-      );
+      await apply();
+      installed = true;
       await _registry.reload();
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() => _error = message(error));
+      final issue = installed
+          ? SourceInstallIssue.reload
+          : SourceInstallIssue.from(error, localFile: localFile);
+      if (mounted) setState(() => _error = issue.label);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -213,6 +207,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
 
   Widget _content(BuildContext context, AsyncSnapshot<void> _) {
     final theme = Theme.of(context);
+    final s = context.l10n;
+    final error = _error?.call(s);
     final index = _index;
     final visible = index == null
         ? const <WasmRepoEntry>[]
@@ -222,13 +218,13 @@ class _AddSourcePageState extends State<AddSourcePage> {
         : index.sources.length - visible.length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add external source')),
+      appBar: AppBar(title: Text(s.sourceInstallTitle)),
       body: SourceBody(
         child: ListView(
           padding: Space.sheet,
           children: [
             Text(
-              'NextReader ships with no built-in sources. Enter an external HTTPS repository URL (index.json) or select a compiled Rust .wasm source file.',
+              s.sourceInstallIntro,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -241,10 +237,10 @@ class _AddSourcePageState extends State<AddSourcePage> {
               autocorrect: false,
               enableSuggestions: false,
               keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Repository HTTPS URL (index.json)',
-                hintText: 'https://example.org/sources/index.json',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: s.sourceInstallUrl,
+                hintText: s.sourceInstallExample,
+                border: const OutlineInputBorder(),
               ),
               onSubmitted: (_) => _loadRepository(),
             ),
@@ -256,12 +252,12 @@ class _AddSourcePageState extends State<AddSourcePage> {
                 FilledButton.icon(
                   onPressed: _busy ? null : _loadRepository,
                   icon: const Icon(Icons.cloud_download_outlined),
-                  label: const Text('Review repository'),
+                  label: Text(s.sourceInstallReview),
                 ),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _pickLocalWasm,
                   icon: const Icon(Icons.folder_open_rounded),
-                  label: const Text('Install local .wasm'),
+                  label: Text(s.sourceInstallLocal),
                 ),
                 if (_registry.showAdult) const AdultAccessButton(),
               ],
@@ -270,11 +266,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
               const SizedBox(height: Space.md),
               const LinearProgressIndicator(),
             ],
-            if (_error != null) ...[
+            if (error != null) ...[
               const SizedBox(height: Space.md),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              Text(error, style: TextStyle(color: theme.colorScheme.error)),
             ],
-            if (_local case final preview?) ...[
+            if (_local case final preview?
+                when !_registry.allows(preview.adult)) ...[
+              const SizedBox(height: Space.md),
+              Text(s.sourceInstallLocked),
+            ] else if (_local case final preview?) ...[
               const SizedBox(height: Space.lg),
               Card(
                 child: Padding(
@@ -284,7 +284,11 @@ class _AddSourcePageState extends State<AddSourcePage> {
                     children: [
                       Text(preview.name, style: theme.textTheme.titleMedium),
                       Text(
-                        '${preview.id} · ${preview.language} · v${preview.version}',
+                        s.sourceInstallSummary(
+                          preview.id,
+                          preview.language,
+                          preview.version,
+                        ),
                       ),
                       if (preview.description.isNotEmpty) ...[
                         const SizedBox(height: Space.xs),
@@ -292,7 +296,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
                       ],
                       const SizedBox(height: Space.sm),
                       Text(
-                        'SHA-256: ${preview.sha256}',
+                        s.sourceReportFingerprint(preview.sha256),
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: Space.md),
@@ -302,16 +306,16 @@ class _AddSourcePageState extends State<AddSourcePage> {
                         textDirection: TextDirection.ltr,
                         minLines: 1,
                         maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'Approved HTTPS origins (one per line)',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: s.sourceInstallOrigins,
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: Space.md),
                       FilledButton.icon(
                         onPressed: _busy ? null : () => _installLocal(preview),
                         icon: const Icon(Icons.verified_user_outlined),
-                        label: const Text('Approve & install .wasm'),
+                        label: Text(s.sourceInstallApproveLocal),
                       ),
                     ],
                   ),
@@ -322,15 +326,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
               const SizedBox(height: Space.lg),
               Text(
                 index.name.isEmpty
-                    ? 'Available sources (${visible.length})'
-                    : '${index.name} (${visible.length})',
+                    ? s.sourceInstallAvailable(visible.length)
+                    : s.sourceInstallNamedCount(index.name, visible.length),
                 style: theme.textTheme.titleMedium,
               ),
               if (hiddenAdult > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.xs),
                   child: Text(
-                    '$hiddenAdult 18+ ${hiddenAdult == 1 ? 'source is' : 'sources are'} hidden in Security & privacy.',
+                    s.sourceInstallHidden(hiddenAdult),
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
@@ -340,12 +344,22 @@ class _AddSourcePageState extends State<AddSourcePage> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(entry.name),
                   subtitle: Text(
-                    '${entry.origins.join(', ')} · ${entry.language} · v${entry.version}${entry.adult ? ' · 18+' : ''}',
+                    entry.adult
+                        ? s.sourceInstallAdultSummary(
+                            entry.origins.join(', '),
+                            entry.language,
+                            entry.version,
+                          )
+                        : s.sourceInstallSummary(
+                            entry.origins.join(', '),
+                            entry.language,
+                            entry.version,
+                          ),
                   ),
                   trailing: FilledButton.tonal(
                     onPressed: _busy ? null : () => _installEntry(entry),
                     child: Text(
-                      _registry.find(entry.id) == null ? 'Install' : 'Update',
+                      _registry.find(entry.id) == null ? s.install : s.update,
                     ),
                   ),
                 ),
