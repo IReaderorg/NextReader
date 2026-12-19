@@ -27,6 +27,16 @@ Use the relevant guide under .agents/skills. Each has its own SKILL.md.
 - nextreader-engine for persistence, imports, sources and application behavior.
 - nextreader-bridge for Dart/Rust contracts and cross-platform packaging.
 
+## Replaceable dependencies, shared controls and localization
+
+These rules apply to every contributor and delegated agent. Include them when handing off work and check them in review.
+
+- Put a replaceable library or service behind one focused project-owned adapter. Expose the operation the application needs through a function, repository or use case. Keep vendor types, configuration, retry policy and error translation inside its owner. Reuse that owner at every call site so a fix or replacement has one home.
+- Choose dependencies for the actual workload. Check maintenance, correctness, safety, license, native and web support, runtime cost and bundle size. Replace an existing library when tests, benchmarks or a concrete compatibility issue show a meaningful improvement. Verify callers, remove obsolete dependencies and update the locks. Keep the smallest abstraction that isolates a real decision. Skip pass-through wrappers around stable language and framework primitives.
+- Use the design system and feature controls for repeated Flutter interactions and third-party widgets. Centralize styling, semantics, accessibility, loading and error behavior where they are shared. A screen should supply data, callbacks and localized labels. Simple layout primitives can stay inline.
+- All app-authored UI text must use the existing `AppStrings` localization system through `context.l10n`. This includes hints, validation, dialogs, notifications, tooltips, accessibility labels, empty states, errors and actions. Reuse typed messages. Add missing messages in the localization layer with placeholders, plurals and an English fallback. Resolve them at render time and test a non-English locale. Never display a raw exception or construct translated sentences from fragments. Preserve user text, book contents and source-provided names as data.
+- Keep failures easy to trace. Preserve the cause and operation at adapter boundaries, keep secrets and private content out of diagnostics, and test observable behavior through representative callers.
+
 ## Reuse, layers and workers
 
 - Find the owner before adding code. Search the design system, feature controls, domain operations, repositories and adapters. Change the owner and verify representative callers. Delete superseded copies. Avoid wrappers that only rename another wrapper.
