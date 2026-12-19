@@ -32,7 +32,13 @@ fn repeated_calls_reuse_pooled_sqlite_connections() {
         after - before
     );
 
-    sqlite::evict_path(&db);
+    api::release_idle_library(db.clone());
+    api::release_idle_library(db.clone());
+    let listed = api::list_books(db.clone()).expect("reopen released library");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, book.id);
+    api::release_idle_library(db);
+    dir.close().expect("all cached database handles released");
 }
 
 #[test]

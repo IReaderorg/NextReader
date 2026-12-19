@@ -18,6 +18,12 @@ pub fn list_books(db: String) -> Result<Vec<BookSummary>, String> {
     SqliteLibrary::open(&db)?.list()
 }
 
+/// Release cached handles after all work using a library has finished.
+/// Active operations keep their connections and the library can be reopened.
+pub fn release_idle_library(db: String) {
+    crate::data::sqlite::evict_path(&db);
+}
+
 pub fn read_chapter(db: String, id: u32, index: u32) -> Result<Chapter, String> {
     SqliteLibrary::open(&db)?.chapter(id, index)
 }

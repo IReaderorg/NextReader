@@ -122,6 +122,10 @@ Future<BookSummary> importUpload({
 Future<List<BookSummary>> listBooks({required String db}) async =>
     _many(await httpApiClient.call('list_books'), BookSummary.fromJson);
 
+Future<void> releaseIdleLibrary({required String db}) async {
+  await httpApiClient.call('release_idle_library');
+}
+
 Future<Chapter> readChapter({
   required String db,
   required int id,

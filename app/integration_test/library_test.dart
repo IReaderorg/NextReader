@@ -31,6 +31,7 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('nextreader-images-');
       addTearDown(() => dir.delete(recursive: true));
       final library = NativeLibrary(database: '${dir.path}/library.db');
+      addTearDown(library.releaseIdleConnections);
       final pixels = await library.thumbnail(
         base64Decode(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -59,6 +60,7 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('nextreader-backup-');
       addTearDown(() => dir.delete(recursive: true));
       final source = NativeLibrary(database: '${dir.path}/local.db');
+      addTearDown(source.releaseIdleConnections);
       final file = File('${dir.path}/Morning.txt');
       await file.writeAsString('Morning\n\nLight across the river.');
       final book = await source.importPath(file.path);
@@ -70,6 +72,7 @@ void main() {
       await folders.write(grant.id, name, bytes);
       await expectLater(folders.write(grant.id, name, bytes), throwsStateError);
       final reopened = NativeLibrary(database: '${dir.path}/restored.db');
+      addTearDown(reopened.releaseIdleConnections);
       await reopened.restorePath(
         '${dir.path}/$name',
         (plan) async => plan.added == 1,
@@ -106,6 +109,7 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('nextreader-bulk-');
       addTearDown(() => dir.delete(recursive: true));
       final library = NativeLibrary(database: '${dir.path}/shelf.sqlite3');
+      addTearDown(library.releaseIdleConnections);
       for (final title in ['Seasons', 'Ocean']) {
         final file = File('${dir.path}/$title.txt');
         await file.writeAsString('$title\n\nFirst chapter of $title.');
@@ -133,6 +137,7 @@ void main() {
       );
       addTearDown(() => dir.delete(recursive: true));
       final library = NativeLibrary(database: '${dir.path}/library.sqlite3');
+      addTearDown(library.releaseIdleConnections);
       final old = Uri.parse('https://old.example.org/light/');
       final fresh = Uri.parse('https://new.example.org/fresh/');
       final original = (
@@ -198,6 +203,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final db = '${dir.path}/library.sqlite3';
       final repo = NativeLibrary(database: db);
+      addTearDown(repo.releaseIdleConnections);
       const text = '🌿 Bright rain. Light rain.';
       final book = await repo.saveBook('Tea', 'Wise', [
         (title: 'Leaves', text: text),
@@ -260,6 +266,7 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final db = '${dir.path}/library.sqlite3';
     final library = NativeLibrary(database: db);
+    addTearDown(library.releaseIdleConnections);
     final source = File('${dir.path}/Tide.txt');
     await source.writeAsString(
       'Chapter 1\nThe first tide.\nChapter 2\nThe second tide.',
@@ -279,6 +286,7 @@ void main() {
     final snapshot = File('${dir.path}/export.nrb');
     await snapshot.writeAsBytes(await reopened.backupBytes());
     final destination = NativeLibrary(database: '${dir.path}/recovered.sqlite');
+    addTearDown(destination.releaseIdleConnections);
     expect(
       await destination.restorePath(snapshot.path, (report) async => false),
       isNull,
@@ -302,6 +310,7 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final db = '${dir.path}/library.sqlite3';
     final native = NativeLibrary(database: db);
+    addTearDown(native.releaseIdleConnections);
     final url = Uri.parse('https://fiction.example.org/river/');
     final book = (title: 'River', author: 'Author', url: url);
     final first = (title: 'Spring', url: url.resolve('spring'));
@@ -334,6 +343,7 @@ void main() {
     final archive = File('${dir.path}/linked.nrb');
     await archive.writeAsBytes(await reopened.backupBytes());
     final restored = NativeLibrary(database: '${dir.path}/restored.sqlite3');
+    addTearDown(restored.releaseIdleConnections);
     await restored.restorePath(archive.path, (plan) async => plan.added == 1);
     final id = (await restored.linkedIds()).single;
     expect((await restored.linkedBook(id))!.details.chapters, [first, second]);

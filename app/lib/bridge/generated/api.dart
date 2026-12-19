@@ -33,6 +33,11 @@ Future<BookSummary> importFile({required String db, required String path}) =>
 Future<List<BookSummary>> listBooks({required String db}) =>
     RustLib.instance.api.crateApiListBooks(db: db);
 
+/// Release cached handles after all work using a library has finished.
+/// Active operations keep their connections and the library can be reopened.
+Future<void> releaseIdleLibrary({required String db}) =>
+    RustLib.instance.api.crateApiReleaseIdleLibrary(db: db);
+
 Future<Chapter> readChapter({
   required String db,
   required int id,

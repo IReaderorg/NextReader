@@ -36,6 +36,10 @@ class NativeLibrary
   final String? database;
   Future<String>? _location;
 
+  /// After pending operations finish, release cached handles for this path.
+  Future<void> releaseIdleConnections() async =>
+      api.releaseIdleLibrary(db: await _db);
+
   Future<String> _open() async {
     await ensureEngine();
     return database ?? await libraryDatabasePath();

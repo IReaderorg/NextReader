@@ -11,6 +11,7 @@ void statisticsTests() {
       addTearDown(() => dir.delete(recursive: true));
       final file = '${dir.path}/collection.sqlite3';
       final library = NativeLibrary(database: file);
+      addTearDown(library.releaseIdleConnections);
       final book = await library.saveBook('Sky', 'Iris', [
         (title: 'Snow', text: 'All this white sky.'),
       ]);

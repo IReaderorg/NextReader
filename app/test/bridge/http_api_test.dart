@@ -50,6 +50,14 @@ final class _Failure {
 }
 
 void main() {
+  test('releasing idle connections never transmits a local path', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(_client((_) => null, log: calls));
+    await api.releaseIdleLibrary(db: 'local.sqlite3');
+    expect(calls.single.method, 'release_idle_library');
+    expect(calls.single.params, isEmpty);
+  });
+
   test(
     'listBooks calls list_books, omits db and decodes camelCase wire',
     () async {

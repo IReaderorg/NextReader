@@ -201,6 +201,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::list_books(db())?)
         }
+        "release_idle_library" => {
+            let _guard = lock(&state.db_lock);
+            api::release_idle_library(db());
+            Ok(Value::Null)
+        }
         "read_chapter" => {
             let _guard = lock(&state.db_lock);
             encode(api::read_chapter(
@@ -858,6 +863,16 @@ mod tests {
     use super::*;
     use crate::challenge::{ChallengeCookie, SolvedChallenge};
     use std::sync::Mutex;
+
+    #[test]
+    fn release_idle_library_only_uses_the_server_database() {
+        let dir = tempfile::tempdir().expect("temporary database");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        dispatch(&state, "list_books", &json!({})).expect("open library");
+        let params = json!({"db": "ignored.sqlite3"});
+        dispatch(&state, "release_idle_library", &params).expect("release handles");
+        dir.close().expect("the database must not be held open");
+    }
 
     fn marker_error(url: &str) -> String {
         format!(
