@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
-
+import '../../bridge/picked_file.dart' show pickSourceStream;
 import '../downloads/domain/source_covers.dart';
 import 'data/source_http.dart';
 import 'data/visibility_store.dart';
@@ -33,11 +32,7 @@ final sourceRegistry = SourceRegistry(
 final OrderedCatalog catalog = wasmBackend;
 
 Future<Uint8List?> pickWasmFile() async {
-  final file = await FilePicker.pickFile(
-    dialogTitle: 'Open Rust WASM source (.wasm)',
-    type: FileType.custom,
-    allowedExtensions: const ['wasm'],
-  );
-  if (file == null) return null;
-  return readBounded(file.readAsByteStream(), maxWasmFileBytes);
+  final stream = await pickSourceStream();
+  if (stream == null) return null;
+  return readBounded(stream, maxWasmFileBytes);
 }

@@ -1,65 +1,95 @@
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' as wire;
 import '../domain/category_rules.dart';
+import '../domain/library.dart';
+import '../domain/shelf/shelf_view.dart';
 
-/// Persists automatic category rules under `categoryRules.v1` in
-/// SharedPreferences (backed by `preferences.json` on nextreader-server).
-final class SharedPreferencesCategoryRulesStore implements CategoryRulesStore {
-  SharedPreferencesCategoryRulesStore([this._preferences]);
+final class EngineCategoryRulesStore implements CategoryRulesStore {
+  EngineCategoryRulesStore({String? database}) : _db = EngineDatabase(database);
+  final EngineDatabase _db;
 
-  static const _key = 'categoryRules.v1';
-  final SharedPreferences? _preferences;
-
-  Future<SharedPreferences> _store() async =>
-      _preferences ?? await SharedPreferences.getInstance();
+  CategoryAutoRule _fromWire(wire.CategoryRuleRecord row) => CategoryAutoRule(
+    id: row.id,
+    categoryId: row.categoryId,
+    kind: CategoryRuleKind.values.byName(row.kind.name),
+    value: row.value,
+    enabled: row.enabled,
+    updatedAtMs: row.updatedAtMs,
+  );
 
   @override
-  Future<List<CategoryAutoRule>> loadRules() async {
-    try {
-      final prefs = await _store();
-      final raw = prefs.getString(_key);
-      if (raw == null || raw.isEmpty) return const [];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
-      return [for (final item in decoded) ?CategoryAutoRule.fromJson(item)];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> _write(List<CategoryAutoRule> rules) async {
-    final prefs = await _store();
-    await prefs.setString(
-      _key,
-      jsonEncode([for (final r in rules) r.toJson()]),
+  Future<CategoryOverview> overview({int? bookId}) async {
+    final data = await api.categoryOverview(db: await _db.path, bookId: bookId);
+    return (
+      categories: [
+        for (final entry in data.categories)
+          (
+            category: Collection(entry.id, entry.name),
+            memberCount: entry.memberCount,
+            checked: entry.checked,
+          ),
+      ],
+      rules: data.rules.map(_fromWire).toList(growable: false),
+      smartCounts: {
+        SmartCategory.inProgress: data.smart.inProgress,
+        SmartCategory.unread: data.smart.unread,
+        SmartCategory.downloaded: data.smart.downloaded,
+        SmartCategory.finished: data.smart.finished,
+        SmartCategory.favorites: data.smart.favorites,
+        SmartCategory.uncategorized: data.smart.uncategorized,
+      },
     );
   }
 
   @override
-  Future<void> saveRule(CategoryAutoRule rule) async {
-    final list = List<CategoryAutoRule>.of(await loadRules());
-    final index = list.indexWhere((r) => r.id == rule.id);
-    if (index >= 0) {
-      list[index] = rule;
-    } else {
-      list.add(rule);
+  Future<CategoryAutoRule> saveRule(CategoryAutoRule rule) => _edit(
+    () async => _fromWire(
+      await api.categoryRuleSave(
+        db: await _db.path,
+        entry: wire.CategoryRuleRecord(
+          id: rule.id,
+          categoryId: rule.categoryId,
+          kind: wire.CategoryRuleKind.values.byName(rule.kind.name),
+          value: rule.value,
+          enabled: rule.enabled,
+          updatedAtMs: rule.updatedAtMs,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> deleteRule(CategoryAutoRule rule) => _edit(
+    () async => api.categoryRuleDelete(
+      db: await _db.path,
+      id: rule.id,
+      updatedAtMs: rule.updatedAtMs,
+    ),
+  );
+
+  Future<T> _edit<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } catch (error, stack) {
+      // Both FRB and the server envelope preserve the engine's stable codes.
+      final issue = switch (error.toString()) {
+        'categoryRule.keyword' => CategoryRuleIssue.keyword,
+        'categoryRule.threshold' => CategoryRuleIssue.threshold,
+        'categoryRule.value' => CategoryRuleIssue.value,
+        'categoryRule.conflict' => CategoryRuleIssue.conflict,
+        'categoryRule.full' => CategoryRuleIssue.full,
+        'categoryRule.membershipLimit' => CategoryRuleIssue.membershipLimit,
+        _ => null,
+      };
+      if (issue == null) rethrow;
+      Error.throwWithStackTrace(CategoryRuleFailure(issue, error), stack);
     }
-    await _write(list);
   }
 
   @override
-  Future<void> deleteRule(String id) async {
-    final list = List<CategoryAutoRule>.of(await loadRules())
-      ..removeWhere((r) => r.id == id);
-    await _write(list);
-  }
-
-  @override
-  Future<void> deleteForCategory(int categoryId) async {
-    final list = List<CategoryAutoRule>.of(await loadRules())
-      ..removeWhere((r) => r.categoryId == categoryId);
-    await _write(list);
-  }
+  Future<RuleApplication> applyRules() => _edit(() async {
+    final result = await api.applyCategoryRules(db: await _db.path);
+    return (assigned: result.assigned, rulesEvaluated: result.rulesEvaluated);
+  });
 }

@@ -7,6 +7,47 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class RestoreNotice {
+  final RestoreNoticeKind kind;
+
+  /// Zero for informational notices with no count.
+  final int count;
+
+  const RestoreNotice({required this.kind, required this.count});
+
+  @override
+  int get hashCode => kind.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RestoreNotice &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          count == other.count;
+}
+
+/// The UI localizes these notices, including the number and plural form.
+enum RestoreNoticeKind {
+  unmatchedHistory,
+  missingOfflineText,
+  booksWithoutChapters,
+  skippedPages,
+  numericHistory,
+  unsupportedFields,
+  excludedTrackers,
+  excludedThemes,
+  excludedStatistics,
+  excludedSettings,
+  pendingBooks,
+  collections,
+  annotations,
+  keepGoals,
+  importGoals,
+  readingSessions,
+  categoryRules,
+}
+
 class RestoreReport {
   /// Visible books to be added, excluding books with no chapter records.
   final int added;
@@ -19,7 +60,7 @@ class RestoreReport {
   final int quotes;
   final int reviews;
   final int translations;
-  final List<String> warnings;
+  final List<RestoreNotice> warnings;
 
   const RestoreReport({
     required this.added,

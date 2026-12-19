@@ -1,9 +1,8 @@
 //! Retire whole-collection preferences in the same transaction that writes
 //! their replacement rows. OS and server snapshots can arrive after the first
 //! library open, including after a user has already deleted the last row.
-use super::{kv::KvEntry, quotes, reviews, sqlite::db_error};
+use super::{category_rules, kv::KvEntry, quotes, reviews, sqlite::db_error};
 use rusqlite::{Connection, OptionalExtension, params};
-
 use serde_json::value::RawValue;
 
 type Import = fn(&Connection, &str) -> Result<bool, String>;
@@ -32,6 +31,7 @@ fn importer(name: &str) -> Option<Import> {
     match name {
         reviews::FEATURE_KEY => Some(reviews::import_legacy),
         quotes::FEATURE_KEY => Some(quotes::import_legacy),
+        category_rules::FEATURE_KEY => Some(category_rules::import_legacy),
         _ => None,
     }
 }

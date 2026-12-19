@@ -10,6 +10,29 @@ typedef ChapterInfo = ({
   bool available,
   bool wasRead,
 });
+
+enum BackupNoticeKind {
+  unmatchedHistory,
+  missingOfflineText,
+  booksWithoutChapters,
+  skippedPages,
+  numericHistory,
+  unsupportedFields,
+  excludedTrackers,
+  excludedThemes,
+  excludedStatistics,
+  excludedSettings,
+  pendingBooks,
+  collections,
+  annotations,
+  keepGoals,
+  importGoals,
+  readingSessions,
+  categoryRules,
+}
+
+typedef BackupNotice = ({BackupNoticeKind kind, int count});
+
 typedef BackupReport = ({
   int added,
   int duplicates,
@@ -17,7 +40,7 @@ typedef BackupReport = ({
   int quotes,
   int reviews,
   int translations,
-  List<String> warnings,
+  List<BackupNotice> warnings,
 });
 
 class Collection {

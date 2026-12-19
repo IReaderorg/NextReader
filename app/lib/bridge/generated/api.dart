@@ -9,6 +9,7 @@ import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
+import 'domain/category_rules.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
@@ -805,3 +806,24 @@ Future<QuoteExports> quoteExports({
   foreground: foreground,
   accent: accent,
 );
+
+Future<CategoryOverview> categoryOverview({required String db, int? bookId}) =>
+    RustLib.instance.api.crateApiCategoryOverview(db: db, bookId: bookId);
+
+Future<CategoryRuleRecord> categoryRuleSave({
+  required String db,
+  required CategoryRuleRecord entry,
+}) => RustLib.instance.api.crateApiCategoryRuleSave(db: db, entry: entry);
+
+Future<void> categoryRuleDelete({
+  required String db,
+  required String id,
+  required PlatformInt64 updatedAtMs,
+}) => RustLib.instance.api.crateApiCategoryRuleDelete(
+  db: db,
+  id: id,
+  updatedAtMs: updatedAtMs,
+);
+
+Future<RuleApplication> applyCategoryRules({required String db}) =>
+    RustLib.instance.api.crateApiApplyCategoryRules(db: db);

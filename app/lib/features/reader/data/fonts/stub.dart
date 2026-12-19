@@ -1,20 +1,12 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show ByteData, FontLoader, Uint8List;
 
+import '../../../../bridge/picked_file.dart' show pickFontStream;
 import '../../../../bridge/http/http_api.dart' as http_api;
 import '../../../../shared/data/bounded_bytes.dart';
 import '../../domain/reader_font.dart';
 import 'sfnt.dart';
 
 const _invalid = ReaderFontFailure();
-
-Future<Stream<List<int>>?> _choose() async {
-  final file = await FilePicker.pickFile(
-    type: FileType.custom,
-    allowedExtensions: const ['ttf', 'otf'],
-  );
-  return file?.readAsByteStream();
-}
 
 Future<void> _registerSystemFont(ReaderFont font, Uint8List bytes) async {
   final file =
@@ -30,7 +22,10 @@ ReaderFontRepository createRepository() => WebReaderFonts();
 
 /// Server-backed custom reader fonts for `nextreader-server` web mode.
 final class WebReaderFonts implements ReaderFontRepository {
-  WebReaderFonts({this._pick = _choose, this._register = _registerSystemFont});
+  WebReaderFonts({
+    this._pick = pickFontStream,
+    this._register = _registerSystemFont,
+  });
 
   final Future<Stream<List<int>>?> Function() _pick;
   final Future<void> Function(ReaderFont, Uint8List) _register;

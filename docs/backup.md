@@ -11,7 +11,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 - Chapter availability, read flags, bookmarks, addition and visit timestamps, favorites and reading positions
 - Highlight colors, quotes, notes, original text positions, passage context, edit revisions and timestamps
 - [Timed reading and listening sessions](statistics.md) and the daily, weekly and monthly goals you saved
-- Collections, including empty collections, and book memberships
+- Collections, including empty collections, book memberships and category rules
 - Linked source IDs, book and chapter URLs, synopsis and any downloaded chapters
 - IReader source IDs, book and chapter keys, descriptions, saved URL references, original category names, chapter metadata and pending books without chapter records
 
@@ -44,6 +44,12 @@ A highlight stores the selected quote, up to 32 Unicode characters on either sid
 Text selections use the original chapter's UTF-16 offsets. The start is inclusive and the end is exclusive. Both ends must be whole grapheme boundaries, so a combined emoji or accented character stays intact. The reader verifies the quote before highlighting. After a chapter changes, it looks for exactly one match for the passage with its saved context. If the text is unavailable, missing or ambiguous, the note retains the quote and explains why the reader cannot highlight it. Downloading the chapter again lets the reader check it again.
 
 Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an older editor from overwriting or deleting a newer note. Reviewing a backup reports the number of annotations that would be added.
+
+## Category rules
+
+Restore finds categories by name, even if they have different internal IDs on another device. A rule retains its identity, enabled state and last edit time. A newer edit of the same rule in the same category wins. A tie or an ID collision with a different category leaves the local rule unchanged.
+
+The preview reports the number of rules in the file. Restoring rules does not run them. Use **Apply** in **Categories** to add matching books to their categories. Applying a rule again keeps existing memberships and adds only new matches.
 
 ## Saved quotes
 
@@ -79,8 +85,9 @@ The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte
 | 6 | Saved chapter translations |
 | 7 | Local book and chapter reviews |
 | 8 | Standalone saved quote cards |
+| 9 | Category rules |
 
-A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. Session records follow the books, followed by standalone quote cards. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
+A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards and category rules, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -90,6 +97,8 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Expanded record stream | 160 MiB |
 | Books including pending metadata | 10,000 |
 | Chapters across all books | 100,000 |
+| Categories and memberships | 10,000 categories and 250,000 book memberships |
+| Category rules | 10,000 rules, 4 KiB per encoded record |
 | Saved translations | One per chapter, up to 2 MiB of UTF-8 text each |
 | Review title and body | 8 KiB and 512 KiB of UTF-8 text |
 | Chapter reviews per book | 16,384 reviews and 16 MiB of text |

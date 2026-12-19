@@ -119,6 +119,15 @@ lengths. Older clients can still send a precomputed fingerprint.
 The engine checks the old `translations/<book-id>/<index>.json` files on
 upgrade, including when the first action is a backup.
 
+`category_overview` reads the category names, member counts, smart category
+counts and saved rules together. Pass `bookId` to check memberships for one
+book. `category_rule_save` assigns the ID and revision for a new rule.
+Pass the latest `updatedAtMs` to edit a rule or call `category_rule_delete`.
+`apply_category_rules` runs the enabled rules in one write transaction and
+returns the number of new memberships and the number of rules evaluated.
+Both restore methods send typed `warnings` with a `kind` and `count` so the
+client can display backup notices in the reader's language.
+
 Local reviews live in `book_reviews` and `chapter_reviews`. Use `review_get`,
 `review_save` and `review_delete` with a book ID and an optional zero-based
 chapter index. An omitted index selects the book review. The book page uses

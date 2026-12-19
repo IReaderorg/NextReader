@@ -591,6 +591,115 @@
     "one": "{0} saved translation",
     "other": "{0} saved translations"
   },
+  "backupNotice.unmatchedHistory": {
+    "one": "{0} history entry has no matching chapter.",
+    "other": "{0} history entries have no matching chapter."
+  },
+  "backupNotice.missingOfflineText": {
+    "one": "The archive contains {0} chapter with no offline text.",
+    "other": "The archive contains {0} chapters with no offline text."
+  },
+  "backupNotice.booksWithoutChapters": {
+    "one": "{0} book has no chapters.",
+    "other": "{0} books have no chapters."
+  },
+  "backupNotice.skippedPages": {
+    "one": "{0} page was skipped because its format is unsupported.",
+    "other": "{0} pages were skipped because their format is unsupported."
+  },
+  "backupNotice.numericHistory": {
+    "one": "{0} reading history entry lacks a chapter ID.",
+    "other": "{0} reading history entries lack chapter IDs."
+  },
+  "backupNotice.unsupportedFields": "Some fields cannot be imported. Keep the original backup.",
+  "backupNotice.excludedTrackers": {
+    "one": "{0} tracking entry will be skipped.",
+    "other": "{0} tracking entries will be skipped."
+  },
+  "backupNotice.excludedThemes": {
+    "one": "{0} reader theme will be skipped.",
+    "other": "{0} reader themes will be skipped."
+  },
+  "backupNotice.excludedStatistics": {
+    "one": "{0} statistics record will be skipped.",
+    "other": "{0} statistics records will be skipped."
+  },
+  "backupNotice.excludedSettings": {
+    "one": "{0} setting will be skipped.",
+    "other": "{0} settings will be skipped."
+  },
+  "backupNotice.pendingBooks": {
+    "one": "{0} book has only metadata and will stay off the shelf.",
+    "other": "{0} books have only metadata and will stay off the shelf."
+  },
+  "backupNotice.collections": {
+    "one": "{0} category in the backup. A matching name reuses your category.",
+    "other": "{0} categories in the backup. Matching names reuse your categories."
+  },
+  "backupNotice.annotations": {
+    "one": "The new books include {0} highlight or note.",
+    "other": "The new books include {0} highlights and notes."
+  },
+  "backupNotice.keepGoals": "Your current reading goals will be kept.",
+  "backupNotice.importGoals": "Reading goals will be imported from the backup.",
+  "backupNotice.readingSessions": {
+    "one": "{0} reading session will be merged into your statistics. Duplicates count once.",
+    "other": "{0} reading sessions will be merged into your statistics. Duplicates count once."
+  },
+  "backupNotice.categoryRules": {
+    "one": "The backup contains {0} category rule. You decide when to apply it.",
+    "other": "The backup contains {0} category rules. You decide when to apply them."
+  },
+  "categoryRule.organize": "Organize book",
+  "categoryRule.newCategory": "New category",
+  "categoryRule.create": "Create category",
+  "categoryRule.delete": "Delete category",
+  "categoryRule.confirmDelete": "Delete “{0}”?",
+  "categoryRule.keepBooks": "The books will stay in your library.",
+  "categoryRule.loadFailed": "Could not load categories.",
+  "categoryRule.changeFailed": "Could not change this category. Check the name and try again.",
+  "categoryRule.selectionFailed": "Could not save the current category.",
+  "categoryRule.allBooks": "All books",
+  "categoryRule.smart": "Smart categories",
+  "categoryRule.smartCount": "{0} ({1})",
+  "categoryRule.favorites": "Favorites",
+  "categoryRule.finished": "Finished",
+  "categoryRule.uncategorized": "Uncategorized",
+  "categoryRule.auto": "Auto-rule",
+  "categoryRule.forCategory": "Auto-rule for {0}",
+  "categoryRule.titleContains": "Title contains",
+  "categoryRule.authorContains": "Author contains",
+  "categoryRule.minChapters": "Min chapters",
+  "categoryRule.titleKeyword": "Title keyword",
+  "categoryRule.authorKeyword": "Author keyword",
+  "categoryRule.minimum": "Minimum chapters",
+  "categoryRule.titleValue": "Title contains “{0}”",
+  "categoryRule.authorValue": "Author contains “{0}”",
+  "categoryRule.favoritesOnly": "Favorite books",
+  "categoryRule.downloadedOnly": "Has offline chapters",
+  "categoryRule.finishedOnly": "Finished books",
+  "categoryRule.minimumValue": "Minimum chapters · {0}",
+  "categoryRule.disabled": "{0} (disabled)",
+  "categoryRule.enabled": "Enable this rule",
+  "categoryRule.keyword": "Enter a keyword to match.",
+  "categoryRule.threshold": "Enter a positive chapter count.",
+  "categoryRule.value": "Use a shorter keyword without control characters.",
+  "categoryRule.conflict": "This rule changed. Reopen it to see the latest version.",
+  "categoryRule.saveFailed": "Could not save the rule. Try again.",
+  "categoryRule.removeFailed": "Could not remove the rule. Try again.",
+  "categoryRule.applyFailed": "Could not apply the rules. Try again.",
+  "categoryRule.remove": "Remove rule",
+  "categoryRule.save": "Save rule",
+  "categoryRule.saved": "Auto-rule saved for {0}.",
+  "categoryRule.removed": "Auto-rule removed.",
+  "categoryRule.noChanges": "No new matches.",
+  "categoryRule.applied": "New category assignments · {0}. Rules checked · {1}.",
+  "categoryRule.apply": {
+    "one": "Apply {0} auto-rule",
+    "other": "Apply {0} auto-rules"
+  },
+  "categoryRule.full": "Rule limit reached. Remove a rule before adding another.",
+  "categoryRule.membershipLimit": "Too many category assignments. No changes were made.",
   "common.copied": "Copied",
   "common.copyFailed": "Could not copy this text.",
   "health.check": "Check chapter health",

@@ -1,8 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-
 import '../features/downloads/domain/linked_library.dart';
 import '../features/downloads/domain/source_covers.dart';
 import '../features/library/domain/chapter_health.dart';
@@ -32,7 +29,9 @@ class NativeLibrary
         BackupArchive,
         RestorableBackupArchive,
         CoverRenderer {
-  NativeLibrary({this.database}) : _location = EngineDatabase(database);
+  NativeLibrary({this.database, this._saver = const DocumentSaver()})
+    : _location = EngineDatabase(database);
+  final DocumentSaver _saver;
   final String? database;
   final EngineDatabase _location;
 
@@ -91,20 +90,12 @@ class NativeLibrary
       (await api.listBooks(db: await _db)).map(_book).toList();
 
   @override
-  Future<Book?> importBook() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['txt', 'md', 'epub', 'pdf'],
-    );
-    if (file == null) return null;
-    return withPickedFile(
-      file,
-      snapshot: false,
-      local: importPath,
-      bytes: (name, data) async =>
-          _book(await api.importUpload(db: await _db, name: name, bytes: data)),
-    );
-  }
+  Future<Book?> importBook() => pickLibraryDocument<Book>(
+    backup: false,
+    local: importPath,
+    bytes: (name, data) async =>
+        _book(await api.importUpload(db: await _db, name: name, bytes: data)),
+  );
 
   Future<Book> importPath(String file) async =>
       _book(await api.importFile(db: await _db, path: file));
@@ -212,16 +203,8 @@ class NativeLibrary
   Future<void> remove(int id) async => api.removeBook(db: await _db, id: id);
 
   @override
-  Future<bool> export(Book book) async {
-    final bytes = await api.exportBook(db: await _db, id: book.id);
-    final title = book.title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
-    final saved = await FilePicker.saveFile(
-      fileName: '$title.epub',
-      bytes: bytes,
-      mimeType: 'application/epub+zip',
-    );
-    return kIsWeb || saved != null;
-  }
+  Future<bool> export(Book book) async =>
+      _saver.epub(book.title, await api.exportBook(db: await _db, id: book.id));
 
   @override
   Future<List<Collection>> collections() async => [
@@ -247,20 +230,12 @@ class NativeLibrary
       api.deleteCategory(db: await _db, category: category);
 
   @override
-  Future<BackupReport?> restore(
-    Future<bool> Function(BackupReport) approve,
-  ) async {
-    final file = await FilePicker.pickFile(
-      dialogTitle: 'IReader or NextReader backup',
-    );
-    if (file == null) return null;
-    return withPickedFile(
-      file,
-      snapshot: true,
-      local: (path) => restorePath(path, approve),
-      bytes: (name, data) => restoreBytes(name, data, approve),
-    );
-  }
+  Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve) =>
+      pickLibraryDocument<BackupReport?>(
+        backup: true,
+        local: (path) => restorePath(path, approve),
+        bytes: (name, data) => restoreBytes(name, data, approve),
+      );
 
   // Keep preview and apply tied to one immutable, bounded selection.
   Future<BackupReport?> _restore(
@@ -276,7 +251,13 @@ class NativeLibrary
         quotes: result.quotes,
         reviews: result.reviews,
         translations: result.translations,
-        warnings: result.warnings,
+        warnings: [
+          for (final notice in result.warnings)
+            (
+              kind: BackupNoticeKind.values.byName(notice.kind.name),
+              count: notice.count,
+            ),
+        ],
       );
     }
 
@@ -316,15 +297,5 @@ class NativeLibrary
   @override
   Future<Uint8List> backupBytes() async => api.backupLibrary(db: await _db);
   @override
-  Future<bool> backup() async {
-    final data = await backupBytes();
-    final date = DateTime.now().toIso8601String().substring(0, 10);
-    return kIsWeb ||
-        (await FilePicker.saveFile(
-              fileName: 'NextReader-$date.nrb',
-              bytes: data,
-              mimeType: 'application/octet-stream',
-            )) !=
-            null;
-  }
+  Future<bool> backup() async => _saver.backup(await backupBytes());
 }

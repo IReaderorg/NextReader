@@ -603,7 +603,7 @@ class _BookPageState extends State<BookPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'Organize book',
+                              tooltip: context.l10n.categoryRuleOrganize,
                               icon: const Icon(Icons.category_outlined),
                               onPressed: _organizeBook,
                             ),

@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/app_services.dart';
 import 'package:nextreader/preview.dart';
+
+import 'support/category_rules_fixture.dart';
 
 void main() {
   testWidgets(
     'create a collection from a book, filter, and remove the collection safely',
     (tester) async {
       final library = PreviewLibrary();
-      await tester.pumpWidget(NextReader(library: library));
+      final store = CategoryRulesFixture(library);
+      final services = AppServices.create(categoryRules: store);
+      addTearDown(services.dispose);
+      await tester.pumpWidget(NextReader(library: library, services: services));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Wild Orchard').first);
       await tester.pumpAndSettle();
@@ -18,6 +24,11 @@ void main() {
       await tester.tap(find.byTooltip('Create category'));
       await tester.pumpAndSettle();
       expect(find.text('Travel'), findsOneWidget);
+      expect(store.lastBook, isNotNull);
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       await tester.pageBack();

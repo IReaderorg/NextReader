@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod annotations;
+pub mod category_rules;
 pub mod health;
 pub mod linked;
 pub mod migration;

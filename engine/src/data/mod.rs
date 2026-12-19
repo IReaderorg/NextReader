@@ -2,6 +2,7 @@ mod activity;
 pub mod annotations;
 pub mod backup;
 mod categories;
+pub mod category_rules;
 pub(crate) mod cover;
 pub mod credentials;
 pub mod epub;

@@ -1098,3 +1098,35 @@ Future<QuoteExports> quoteExports({
   }),
   QuoteExports.fromJson,
 );
+
+Future<CategoryOverview> categoryOverview({
+  required String db,
+  int? bookId,
+}) async => _one(
+  await httpApiClient.call('category_overview', {'bookId': bookId}),
+  CategoryOverview.fromJson,
+);
+
+Future<CategoryRuleRecord> categoryRuleSave({
+  required String db,
+  required CategoryRuleRecord entry,
+}) async => _one(
+  await httpApiClient.call('category_rule_save', {'entry': entry.toJson()}),
+  CategoryRuleRecord.fromJson,
+);
+
+Future<void> categoryRuleDelete({
+  required String db,
+  required String id,
+  required int updatedAtMs,
+}) async {
+  await httpApiClient.call('category_rule_delete', {
+    'id': id,
+    'updatedAtMs': updatedAtMs,
+  });
+}
+
+Future<RuleApplication> applyCategoryRules({required String db}) async => _one(
+  await httpApiClient.call('apply_category_rules'),
+  RuleApplication.fromJson,
+);

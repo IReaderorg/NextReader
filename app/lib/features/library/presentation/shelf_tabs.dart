@@ -5,6 +5,7 @@ import '../../../design/reader_tabs.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 import '../domain/shelf/shelf_view.dart';
+import 'category_labels.dart';
 
 /// Tab taps, swipes and the category manager all select the same page.
 /// Category IDs, not their visible positions, persist across a reorder.
@@ -41,7 +42,9 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
     _rows = [
       if (view.show(ShelfDisplay.all) || (widget.groups.isEmpty && !showSmart))
         Collection.all,
-      if (showSmart) ...[for (final s in SmartCategory.values) s.collection],
+      if (showSmart) ...[
+        for (final s in SmartCategory.values) Collection(s.id, ''),
+      ],
       ...widget.groups.keys,
     ];
     final selected = _rows.indexWhere((c) => c.id == view.category);
@@ -116,7 +119,9 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
       return widget.books.where((b) => !categorized.contains(b.id)).toList();
     });
 
-    String name(Collection row) => row.id == 0 ? context.l10n.all : row.name;
+    String name(Collection row) => row.id == 0
+        ? context.l10n.all
+        : SmartCategory.byId(row.id)?.label(context.l10n) ?? row.name;
     final counts = view.show(ShelfDisplay.counts);
     if (!view.show(ShelfDisplay.tabs)) {
       final row = _rows[_controller.index];

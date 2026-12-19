@@ -315,7 +315,7 @@ class CountBadge extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Text(
-          '$count',
+          context.l10n.formatNumber(count),
           style: theme.textTheme.labelMedium?.copyWith(color: foreground),
         ),
       ),

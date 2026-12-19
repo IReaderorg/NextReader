@@ -15,6 +15,7 @@ import 'data/wasm_sources.dart';
 import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
+import 'domain/category_rules.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
@@ -56,6 +57,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
 
   @protected
@@ -93,6 +97,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Category dco_decode_category(dynamic raw);
+
+  @protected
+  CategoryEntry dco_decode_category_entry(dynamic raw);
+
+  @protected
+  CategoryOverview dco_decode_category_overview(dynamic raw);
+
+  @protected
+  CategoryRuleKind dco_decode_category_rule_kind(dynamic raw);
+
+  @protected
+  CategoryRuleRecord dco_decode_category_rule_record(dynamic raw);
 
   @protected
   Chapter dco_decode_chapter(dynamic raw);
@@ -146,6 +162,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Category> dco_decode_list_category(dynamic raw);
 
   @protected
+  List<CategoryEntry> dco_decode_list_category_entry(dynamic raw);
+
+  @protected
+  List<CategoryRuleRecord> dco_decode_list_category_rule_record(dynamic raw);
+
+  @protected
   List<Chapter> dco_decode_list_chapter(dynamic raw);
 
   @protected
@@ -188,6 +210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
+
+  @protected
+  List<RestoreNotice> dco_decode_list_restore_notice(dynamic raw);
 
   @protected
   List<ReviewRecord> dco_decode_list_review_record(dynamic raw);
@@ -300,16 +325,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingStatistics dco_decode_reading_statistics(dynamic raw);
 
   @protected
+  RestoreNotice dco_decode_restore_notice(dynamic raw);
+
+  @protected
+  RestoreNoticeKind dco_decode_restore_notice_kind(dynamic raw);
+
+  @protected
   RestoreReport dco_decode_restore_report(dynamic raw);
 
   @protected
   ReviewRecord dco_decode_review_record(dynamic raw);
 
   @protected
+  RuleApplication dco_decode_rule_application(dynamic raw);
+
+  @protected
   SearchHit dco_decode_search_hit(dynamic raw);
 
   @protected
   SearchPage dco_decode_search_page(dynamic raw);
+
+  @protected
+  SmartCounts dco_decode_smart_counts(dynamic raw);
 
   @protected
   TranslationRecord dco_decode_translation_record(dynamic raw);
@@ -389,6 +426,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CategoryRuleRecord sse_decode_box_autoadd_category_rule_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
@@ -440,6 +482,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Category sse_decode_category(SseDeserializer deserializer);
+
+  @protected
+  CategoryEntry sse_decode_category_entry(SseDeserializer deserializer);
+
+  @protected
+  CategoryOverview sse_decode_category_overview(SseDeserializer deserializer);
+
+  @protected
+  CategoryRuleKind sse_decode_category_rule_kind(SseDeserializer deserializer);
+
+  @protected
+  CategoryRuleRecord sse_decode_category_rule_record(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Chapter sse_decode_chapter(SseDeserializer deserializer);
@@ -499,6 +555,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Category> sse_decode_list_category(SseDeserializer deserializer);
 
   @protected
+  List<CategoryEntry> sse_decode_list_category_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CategoryRuleRecord> sse_decode_list_category_rule_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<Chapter> sse_decode_list_chapter(SseDeserializer deserializer);
 
   @protected
@@ -549,6 +615,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingDay> sse_decode_list_reading_day(SseDeserializer deserializer);
+
+  @protected
+  List<RestoreNotice> sse_decode_list_restore_notice(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ReviewRecord> sse_decode_list_review_record(
@@ -685,16 +756,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingStatistics sse_decode_reading_statistics(SseDeserializer deserializer);
 
   @protected
+  RestoreNotice sse_decode_restore_notice(SseDeserializer deserializer);
+
+  @protected
+  RestoreNoticeKind sse_decode_restore_notice_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RestoreReport sse_decode_restore_report(SseDeserializer deserializer);
 
   @protected
   ReviewRecord sse_decode_review_record(SseDeserializer deserializer);
 
   @protected
+  RuleApplication sse_decode_rule_application(SseDeserializer deserializer);
+
+  @protected
   SearchHit sse_decode_search_hit(SseDeserializer deserializer);
 
   @protected
   SearchPage sse_decode_search_page(SseDeserializer deserializer);
+
+  @protected
+  SmartCounts sse_decode_smart_counts(SseDeserializer deserializer);
 
   @protected
   TranslationRecord sse_decode_translation_record(SseDeserializer deserializer);
@@ -786,6 +871,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_category_rule_record(
+    CategoryRuleRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -855,6 +946,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_category(Category self, SseSerializer serializer);
 
   @protected
+  void sse_encode_category_entry(CategoryEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_category_overview(
+    CategoryOverview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_category_rule_kind(
+    CategoryRuleKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_category_rule_record(
+    CategoryRuleRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_chapter(Chapter self, SseSerializer serializer);
 
   @protected
@@ -916,6 +1028,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_category(List<Category> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_category_entry(
+    List<CategoryEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_category_rule_record(
+    List<CategoryRuleRecord> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_chapter(List<Chapter> self, SseSerializer serializer);
@@ -989,6 +1113,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_reading_day(
     List<ReadingDay> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_restore_notice(
+    List<RestoreNotice> self,
     SseSerializer serializer,
   );
 
@@ -1173,16 +1303,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_restore_notice(RestoreNotice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_restore_notice_kind(
+    RestoreNoticeKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_restore_report(RestoreReport self, SseSerializer serializer);
 
   @protected
   void sse_encode_review_record(ReviewRecord self, SseSerializer serializer);
 
   @protected
+  void sse_encode_rule_application(
+    RuleApplication self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
 
   @protected
   void sse_encode_search_page(SearchPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_smart_counts(SmartCounts self, SseSerializer serializer);
 
   @protected
   void sse_encode_translation_record(

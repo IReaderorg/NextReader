@@ -13,7 +13,36 @@ enum ChapterHealthReason {
   html,
 }
 
+enum CategoryRuleKind {
+  titleContains,
+  authorContains,
+  favoritesOnly,
+  downloadedOnly,
+  finishedOnly,
+  minChapters,
+}
+
 enum QuoteStyle { paper, midnight, sepia, ocean, forest }
+
+enum RestoreNoticeKind {
+  unmatchedHistory,
+  missingOfflineText,
+  booksWithoutChapters,
+  skippedPages,
+  numericHistory,
+  unsupportedFields,
+  excludedTrackers,
+  excludedThemes,
+  excludedStatistics,
+  excludedSettings,
+  pendingBooks,
+  collections,
+  annotations,
+  keepGoals,
+  importGoals,
+  readingSessions,
+  categoryRules,
+}
 
 class BookSummary {
   final int id;
@@ -626,6 +655,156 @@ class MigrationRow {
   };
 }
 
+class CategoryEntry {
+  final int id;
+  final String name;
+  final int memberCount;
+  final bool checked;
+
+  const CategoryEntry({
+    required this.id,
+    required this.name,
+    required this.memberCount,
+    required this.checked,
+  });
+
+  factory CategoryEntry.fromJson(Map<String, dynamic> json) => CategoryEntry(
+    id: (json['id'] as num).toInt(),
+    name: json['name'] as String,
+    memberCount: (json['memberCount'] as num).toInt(),
+    checked: json['checked'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'memberCount': memberCount,
+    'checked': checked,
+  };
+}
+
+class CategoryOverview {
+  final List<CategoryEntry> categories;
+  final List<CategoryRuleRecord> rules;
+  final SmartCounts smart;
+
+  const CategoryOverview({
+    required this.categories,
+    required this.rules,
+    required this.smart,
+  });
+
+  factory CategoryOverview.fromJson(Map<String, dynamic> json) =>
+      CategoryOverview(
+        categories: [
+          for (final e in json['categories'] as List)
+            CategoryEntry.fromJson(e as Map<String, dynamic>),
+        ],
+        rules: [
+          for (final e in json['rules'] as List)
+            CategoryRuleRecord.fromJson(e as Map<String, dynamic>),
+        ],
+        smart: SmartCounts.fromJson(json['smart'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'categories': [for (final e in categories) e.toJson()],
+    'rules': [for (final e in rules) e.toJson()],
+    'smart': smart.toJson(),
+  };
+}
+
+class CategoryRuleRecord {
+  final String id;
+  final int categoryId;
+  final CategoryRuleKind kind;
+  final String value;
+  final bool enabled;
+  final int updatedAtMs;
+
+  const CategoryRuleRecord({
+    required this.id,
+    required this.categoryId,
+    required this.kind,
+    required this.value,
+    required this.enabled,
+    required this.updatedAtMs,
+  });
+
+  factory CategoryRuleRecord.fromJson(Map<String, dynamic> json) =>
+      CategoryRuleRecord(
+        id: json['id'] as String,
+        categoryId: (json['categoryId'] as num).toInt(),
+        kind: CategoryRuleKind.values.byName(json['kind'] as String),
+        value: json['value'] as String,
+        enabled: json['enabled'] as bool,
+        updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'categoryId': categoryId,
+    'kind': kind.name,
+    'value': value,
+    'enabled': enabled,
+    'updatedAtMs': updatedAtMs,
+  };
+}
+
+class RuleApplication {
+  final int assigned;
+  final int rulesEvaluated;
+
+  const RuleApplication({required this.assigned, required this.rulesEvaluated});
+
+  factory RuleApplication.fromJson(Map<String, dynamic> json) =>
+      RuleApplication(
+        assigned: (json['assigned'] as num).toInt(),
+        rulesEvaluated: (json['rulesEvaluated'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'assigned': assigned,
+    'rulesEvaluated': rulesEvaluated,
+  };
+}
+
+class SmartCounts {
+  final int inProgress;
+  final int unread;
+  final int downloaded;
+  final int finished;
+  final int favorites;
+  final int uncategorized;
+
+  const SmartCounts({
+    required this.inProgress,
+    required this.unread,
+    required this.downloaded,
+    required this.finished,
+    required this.favorites,
+    required this.uncategorized,
+  });
+
+  factory SmartCounts.fromJson(Map<String, dynamic> json) => SmartCounts(
+    inProgress: (json['inProgress'] as num).toInt(),
+    unread: (json['unread'] as num).toInt(),
+    downloaded: (json['downloaded'] as num).toInt(),
+    finished: (json['finished'] as num).toInt(),
+    favorites: (json['favorites'] as num).toInt(),
+    uncategorized: (json['uncategorized'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'inProgress': inProgress,
+    'unread': unread,
+    'downloaded': downloaded,
+    'finished': finished,
+    'favorites': favorites,
+    'uncategorized': uncategorized,
+  };
+}
+
 class QuoteExports {
   final String plain;
   final String markdown;
@@ -1004,6 +1183,20 @@ class ReviewRecord {
   };
 }
 
+class RestoreNotice {
+  final RestoreNoticeKind kind;
+  final int count;
+
+  const RestoreNotice({required this.kind, required this.count});
+
+  factory RestoreNotice.fromJson(Map<String, dynamic> json) => RestoreNotice(
+    kind: RestoreNoticeKind.values.byName(json['kind'] as String),
+    count: (json['count'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {'kind': kind.name, 'count': count};
+}
+
 class RestoreReport {
   final int added;
   final int duplicates;
@@ -1011,7 +1204,7 @@ class RestoreReport {
   final int quotes;
   final int reviews;
   final int translations;
-  final List<String> warnings;
+  final List<RestoreNotice> warnings;
 
   const RestoreReport({
     required this.added,
@@ -1030,7 +1223,10 @@ class RestoreReport {
     quotes: (json['quotes'] as num).toInt(),
     reviews: (json['reviews'] as num).toInt(),
     translations: (json['translations'] as num).toInt(),
-    warnings: List<String>.from(json['warnings'] as List),
+    warnings: [
+      for (final e in json['warnings'] as List)
+        RestoreNotice.fromJson(e as Map<String, dynamic>),
+    ],
   );
 
   Map<String, dynamic> toJson() => {
@@ -1040,7 +1236,7 @@ class RestoreReport {
     'quotes': quotes,
     'reviews': reviews,
     'translations': translations,
-    'warnings': List<String>.from(warnings),
+    'warnings': [for (final e in warnings) e.toJson()],
   };
 }
 

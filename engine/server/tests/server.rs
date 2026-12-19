@@ -1608,3 +1608,68 @@ fn quote_rpc_enforces_revisions_and_preserves_standalone_cards() {
     rpc_ok(addr, "restore_backup_upload", restore(true));
     assert_eq!(rpc_ok(addr, "quote_list", json!({})), json!([saved]));
 }
+
+#[test]
+fn category_rules_migrate_apply_once_and_restore_by_name_without_silent_assignment() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let book = translation_book(addr);
+    let category = rpc_ok(addr, "create_category", json!({"name":"Port"}));
+    let rows = json!([{"id":"editor-1","categoryId":category,"kind":"titleContains","value":"LIGHT","enabled":true}]);
+    let prefs = server.data_dir().join("preferences.json");
+    std::fs::write(
+        &prefs,
+        json!({"flutter.categoryRules.v1":{"type":"String","value":rows.to_string()}}).to_string(),
+    )
+    .expect("legacy category preference");
+    let get = || rpc_ok(addr, "category_overview", json!({"bookId":book}));
+    let migrated = get();
+    assert_eq!(migrated["rules"][0]["kind"], "titleContains");
+    assert_eq!(migrated["smart"]["uncategorized"], 1);
+    assert_eq!(migrated["categories"][0]["memberCount"], 0);
+    assert!(!prefs.exists());
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    let mut entry = migrated["rules"][0].clone();
+    entry["kind"] = json!("authorContains");
+    entry["value"] = json!("river");
+    let edited = rpc_ok(addr, "category_rule_save", json!({"entry":entry}));
+    assert!(!rpc_err(addr, "category_rule_save", json!({"entry":entry})).is_empty());
+    let backup = rpc_ok(addr, "backup_library", json!({}));
+    for assigned in [1, 0] {
+        assert_eq!(
+            rpc_ok(addr, "apply_category_rules", json!({})),
+            json!({"assigned":assigned,"rulesEvaluated":1})
+        );
+    }
+    assert_eq!(get()["categories"][0]["checked"], true);
+    assert_eq!(get()["smart"]["uncategorized"], 0);
+    assert!(!rpc_err(addr, "category_rule_delete", entry).is_empty());
+    rpc_ok(addr, "category_rule_delete", edited);
+    assert_eq!(get()["rules"], json!([]));
+    assert_eq!(get()["categories"][0]["memberCount"], 1);
+    let dest = TestServer::start();
+    let other = dest.addr();
+    rpc_ok(other, "create_category", json!({"name":"Another"}));
+    let request = |apply: bool| json!({"apply":apply,"data":backup,"name":"portable.nrb"});
+    for apply in [false, true, true] {
+        let report = rpc_ok(other, "restore_backup_upload", request(apply));
+        assert!(
+            report["warnings"]
+                .as_array()
+                .expect("notices")
+                .contains(&json!({"kind":"categoryRules","count":1}))
+        );
+    }
+    let restored = rpc_ok(other, "category_overview", json!({}));
+    assert_eq!(restored["rules"].as_array().expect("rules").len(), 1);
+    assert_eq!(
+        restored["rules"][0]["categoryId"],
+        restored["categories"][1]["id"]
+    );
+    assert_eq!(restored["categories"][1]["name"], "Port");
+    assert_eq!(restored["categories"][1]["memberCount"], 0);
+    assert_eq!(
+        rpc_ok(other, "apply_category_rules", json!({}))["assigned"],
+        1
+    );
+}

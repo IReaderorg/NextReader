@@ -1,5 +1,6 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
+mod category_rules;
 mod quotes;
 mod reviews;
 mod statistics;
@@ -9,10 +10,12 @@ use annotations::BackupAnnotation;
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
-    LINK_COLLECTION, RestoreReport, legacy_digest, preview_library, table_exists,
+    LINK_COLLECTION, RestoreNotice, RestoreNoticeKind, RestoreReport, legacy_digest,
+    preview_library, table_exists,
 };
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::book_digest;
+use crate::domain::category_rules::{CategoryRuleRecord, MAX_RULES};
 use crate::domain::linked::{chapter_key, validate_book, validate_text};
 use crate::domain::quotes::{MAX_QUOTES, QuoteRecord};
 use crate::domain::reviews::ReviewRecord;
@@ -32,6 +35,7 @@ const READING_MAGIC: &[u8] = b"NextReader\x1a\x05";
 const TRANSLATED_MAGIC: &[u8] = b"NextReader\x1a\x06";
 const REVIEWED_MAGIC: &[u8] = b"NextReader\x1a\x07";
 const QUOTED_MAGIC: &[u8] = b"NextReader\x1a\x08";
+const RULES_MAGIC: &[u8] = b"NextReader\x1a\x09";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -39,7 +43,7 @@ const MAX_EXPANDED: usize = 160 * MIB;
 const MAX_BOOKS: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
 const MAX_COLLECTIONS: usize = 10_000;
-const MAX_MEMBERSHIPS: usize = 250_000;
+pub(super) const MAX_MEMBERSHIPS: usize = 250_000;
 const INVALID: &str = "The NextReader backup is incomplete or damaged.";
 const LIMIT: &str = "This library exceeds NextReader backup limits.";
 
@@ -57,6 +61,8 @@ struct BackupHeader {
     goals: Option<statistics::BackupGoals>,
     #[prost(uint32, tag = "6")]
     quotes: u32,
+    #[prost(uint32, tag = "7")]
+    rules: u32,
 }
 impl BackupHeader {
     fn validate(&self) -> Result<(), String> {
@@ -64,6 +70,7 @@ impl BackupHeader {
             || self.collections as usize > MAX_COLLECTIONS
             || self.sessions > statistics::MAX_SESSIONS
             || self.quotes as usize > MAX_QUOTES
+            || self.rules as usize > MAX_RULES
         {
             return Err(LIMIT.into());
         }
@@ -402,6 +409,35 @@ struct SavedData {
     reviews: Vec<ReviewRecord>,
 }
 
+/// A full collection can still accept updates. Compare distinct IDs only
+/// when counts cannot prove that the merge fits. Apply rechecks under lock.
+fn check_merge_limit<T>(
+    conn: &Connection,
+    incoming: &[T],
+    limit: usize,
+    count: fn(&Connection) -> Result<u32, String>,
+    list: fn(&Connection) -> Result<Vec<T>, String>,
+    id: fn(&T) -> &str,
+) -> Result<(), String> {
+    if incoming.len() > limit {
+        return Err(LIMIT.into());
+    }
+    if count(conn)? as usize > limit - incoming.len() {
+        let existing = list(conn)?;
+        let ids: HashSet<_> = existing.iter().chain(incoming).map(id).collect();
+        if ids.len() > limit {
+            return Err(LIMIT.into());
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct LibraryCounts {
+    quotes: u32,
+    rules: u32,
+}
+
 fn version(
     linked: bool,
     annotated: bool,
@@ -409,9 +445,11 @@ fn version(
     reading: bool,
     translated: bool,
     reviewed: bool,
-    quoted: bool,
+    counts: LibraryCounts,
 ) -> &'static [u8] {
-    if quoted {
+    if counts.rules > 0 {
+        RULES_MAGIC
+    } else if counts.quotes > 0 {
         QUOTED_MAGIC
     } else if reviewed {
         REVIEWED_MAGIC
@@ -433,6 +471,7 @@ struct Snapshot {
     shelf: Shelf,
     log: statistics::Log,
     quotes: Vec<QuoteRecord>,
+    rules: Vec<CategoryRuleRecord>,
 }
 
 struct Shelf {
@@ -446,7 +485,10 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     super::translations::migrate(db)?;
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
-    let quote_count = super::quotes::count_in(&txn)?;
+    let counts = LibraryCounts {
+        quotes: super::quotes::count_in(&txn)?,
+        rules: super::category_rules::count_in(&txn)?,
+    };
     // Old readers must reject features they cannot preserve.
     let magic = txn
         .query_row(
@@ -455,16 +497,17 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
              EXISTS(SELECT 1 FROM saved_translations),
              EXISTS(SELECT 1 FROM book_reviews) OR EXISTS(SELECT 1 FROM chapter_reviews)",
             [],
-            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,quote_count > 0)),
+            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,counts)),
         )
         .map_err(db_error)?;
     let mut out = Frames {
         stream: GzEncoder::new(magic.to_vec(), Compression::fast()),
         remaining: MAX_EXPANDED,
     };
-    write_snapshot(&txn, &mut out, quote_count)?;
+    write_snapshot(&txn, &mut out, counts)?;
     statistics::write(&txn, &mut out)?;
-    quotes::write(&txn, &mut out, quote_count)?;
+    quotes::write(&txn, &mut out, counts.quotes)?;
+    category_rules::write(&txn, &mut out, counts.rules)?;
     txn.commit().map_err(db_error)?;
     let data = out
         .stream
@@ -483,7 +526,7 @@ fn write_catalog(
     conn: &Connection,
     out: &mut Frames<impl Write>,
     legacy: bool,
-    quote_count: u32,
+    counts: LibraryCounts,
 ) -> Result<(), String> {
     let pending = if legacy {
         conn.query_row(
@@ -507,7 +550,8 @@ fn write_catalog(
                     pending,
                     sessions: r.get(2)?,
                     goals: super::statistics::goals(conn)?.map(Into::into),
-                    quotes: quote_count,
+                    quotes: counts.quotes,
+                    rules: counts.rules,
                 })
             },
         )
@@ -546,10 +590,10 @@ fn write_catalog(
 fn write_snapshot(
     conn: &Connection,
     out: &mut Frames<impl Write>,
-    quote_count: u32,
+    counts: LibraryCounts,
 ) -> Result<(), String> {
     let legacy = table_exists(conn, "legacy_books").map_err(db_error)?;
-    write_catalog(conn, out, legacy, quote_count)?;
+    write_catalog(conn, out, legacy, counts)?;
     let mut memberships = conn
         .prepare("SELECT category_id FROM membership WHERE book_id=? ORDER BY category_id")
         .map_err(db_error)?;
@@ -722,6 +766,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         && magic != TRANSLATED_MAGIC
         && magic != REVIEWED_MAGIC
         && magic != QUOTED_MAGIC
+        && magic != RULES_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -792,6 +837,10 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
             saved,
         });
     }
+    let counts = LibraryCounts {
+        quotes: header.quotes,
+        rules: header.rules,
+    };
     if magic
         != version(
             books.iter().any(|e| e.book.link.is_some()),
@@ -800,14 +849,14 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
             header.sessions > 0 || header.goals.is_some(),
             books.iter().any(|e| !e.saved.translations.is_empty()),
             books.iter().any(|e| !e.saved.reviews.is_empty()),
-            header.quotes > 0,
+            counts,
         )
     {
         return Err(INVALID.into());
     }
-    let quote_count = header.quotes;
     let log = statistics::read(&mut frames, header, &books)?;
-    let quotes = quotes::read(&mut frames, quote_count)?;
+    let quotes = quotes::read(&mut frames, counts.quotes)?;
+    let rules = category_rules::read(&mut frames, counts.rules, &collections)?;
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || frames.stream.get_ref().get_ref().limit() == 0
@@ -828,6 +877,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         },
         log,
         quotes,
+        rules,
     })
 }
 
@@ -957,6 +1007,7 @@ fn merge(
     conn: &Connection,
     backup: Shelf,
     apply: bool,
+    rules: &mut [CategoryRuleRecord],
 ) -> rusqlite::Result<(RestoreReport, SavedData)> {
     let mut report = RestoreReport {
         added: 0,
@@ -977,20 +1028,16 @@ fn merge(
         has_sources = true;
     }
     if !backup.collections.is_empty() {
-        let count = backup.collections.len();
-        let label = if count == 1 {
-            "collection"
-        } else {
-            "collections"
-        };
-        report.warnings.push(format!(
-            "The backup includes {count} {label}. Matching names are reused."
+        report.warnings.push(RestoreNotice::new(
+            RestoreNoticeKind::Collections,
+            backup.collections.len() as u32,
         ));
         if apply {
             let mut category = conn.prepare(ENSURE_COLLECTION)?;
             for name in backup.collections.values() {
                 category.execute([name])?;
             }
+            category_rules::remap(conn, rules, &backup.collections)?;
         }
     }
     let mut seen = HashSet::new();
@@ -1071,14 +1118,10 @@ fn merge(
         }
     }
     if annotations > 0 {
-        let label = if annotations == 1 {
-            "annotation"
-        } else {
-            "annotations"
-        };
-        report
-            .warnings
-            .push(format!("The new books include {annotations} {label}."));
+        report.warnings.push(RestoreNotice::new(
+            RestoreNoticeKind::Annotations,
+            annotations as u32,
+        ));
     }
     let mut pending = 0;
     for source in backup.pending {
@@ -1093,19 +1136,20 @@ fn merge(
         }
     }
     if pending > 0 {
-        let label = if pending == 1 { "record" } else { "records" };
-        report.warnings.push(format!("The backup includes {pending} IReader {label} with metadata only. These entries stay off the shelf."));
+        report
+            .warnings
+            .push(RestoreNotice::new(RestoreNoticeKind::PendingBooks, pending));
     }
     Ok((report, attached))
 }
 
 /// Always verify the complete archive before opening the destination library.
 pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
-    let Snapshot { shelf, log, quotes } = read_snapshot(path)?;
+    let snapshot = read_snapshot(path)?;
     if apply {
         // Resolve legacy files against the original library before any archive
         // can reuse a missing book's numeric ID, including pre-v6 backups.
-        if !shelf.books.is_empty() {
+        if !snapshot.shelf.books.is_empty() {
             super::translations::migrate(db)?;
         }
         let mut library = SqliteLibrary::open(db)?;
@@ -1113,21 +1157,37 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
             .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        let (mut report, saved) = merge(&txn, shelf, true).map_err(db_error)?;
-        for translation in saved.translations {
-            super::translations::upsert_if_newer(&txn, &translation)?;
-        }
-        reviews::merge(&txn, saved.reviews)?;
-        statistics::merge(&txn, log, true, &mut report)?;
-        quotes::merge(&txn, quotes, true, &mut report)?;
+        let report = merge_snapshot(&txn, snapshot, true)?;
         txn.commit().map_err(db_error)?;
         return Ok(report);
     }
     let mut reader = preview_library(db)?;
     let txn = reader.transaction().map_err(db_error)?;
-    let (mut report, _) = merge(&txn, shelf, false).map_err(db_error)?;
-    statistics::merge(&txn, log, false, &mut report)?;
-    quotes::merge(&txn, quotes, false, &mut report)?;
+    let report = merge_snapshot(&txn, snapshot, false)?;
     txn.rollback().map_err(db_error)?;
+    Ok(report)
+}
+
+fn merge_snapshot(
+    conn: &Connection,
+    snapshot: Snapshot,
+    apply: bool,
+) -> Result<RestoreReport, String> {
+    let Snapshot {
+        shelf,
+        log,
+        quotes,
+        mut rules,
+    } = snapshot;
+    let (mut report, saved) = merge(conn, shelf, apply, &mut rules).map_err(db_error)?;
+    if apply {
+        for translation in saved.translations {
+            super::translations::upsert_if_newer(conn, &translation)?;
+        }
+        reviews::merge(conn, saved.reviews)?;
+    }
+    statistics::merge(conn, log, apply, &mut report)?;
+    quotes::merge(conn, quotes, apply, &mut report)?;
+    category_rules::merge(conn, rules, apply, &mut report)?;
     Ok(report)
 }

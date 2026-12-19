@@ -1,0 +1,299 @@
+{
+  "categoryRule.organize": {
+    "en": "Organize book",
+    "es": "Organizar libro",
+    "fa": "سازمان‌دهی کتاب",
+    "ar": "تنظيم الكتاب"
+  },
+  "categoryRule.newCategory": {
+    "en": "New category",
+    "es": "Nueva categoría",
+    "fa": "دستهٔ جدید",
+    "ar": "فئة جديدة"
+  },
+  "categoryRule.create": {
+    "en": "Create category",
+    "es": "Crear categoría",
+    "fa": "ایجاد دسته",
+    "ar": "إنشاء فئة"
+  },
+  "categoryRule.delete": {
+    "en": "Delete category",
+    "es": "Eliminar categoría",
+    "fa": "حذف دسته",
+    "ar": "حذف الفئة"
+  },
+  "categoryRule.confirmDelete": {
+    "en": "Delete “{0}”?",
+    "es": "¿Eliminar «{0}»?",
+    "fa": "«{0}» حذف شود؟",
+    "ar": "هل تريد حذف «{0}»؟"
+  },
+  "categoryRule.keepBooks": {
+    "en": "The books will stay in your library.",
+    "es": "Los libros permanecerán en tu biblioteca.",
+    "fa": "کتاب‌ها در کتابخانه می‌مانند.",
+    "ar": "ستبقى الكتب في مكتبتك."
+  },
+  "categoryRule.loadFailed": {
+    "en": "Could not load categories.",
+    "es": "No se pudieron cargar las categorías.",
+    "fa": "بارگیری دسته‌ها ممکن نشد.",
+    "ar": "تعذّر تحميل الفئات."
+  },
+  "categoryRule.changeFailed": {
+    "en": "Could not change this category. Check the name and try again.",
+    "es": "No se pudo cambiar la categoría. Revisa el nombre e inténtalo de nuevo.",
+    "fa": "تغییر دسته ممکن نشد. نام را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر تعديل الفئة. تحقّق من الاسم وحاول مجددًا."
+  },
+  "categoryRule.selectionFailed": {
+    "en": "Could not save the current category.",
+    "es": "No se pudo guardar la categoría actual.",
+    "fa": "ذخیرهٔ دستهٔ فعلی ممکن نشد.",
+    "ar": "تعذّر حفظ الفئة الحالية."
+  },
+  "categoryRule.allBooks": {
+    "en": "All books",
+    "es": "Todos los libros",
+    "fa": "همهٔ کتاب‌ها",
+    "ar": "كل الكتب"
+  },
+  "categoryRule.smart": {
+    "en": "Smart categories",
+    "es": "Categorías inteligentes",
+    "fa": "دسته‌های هوشمند",
+    "ar": "الفئات الذكية"
+  },
+  "categoryRule.smartCount": {
+    "en": "{0} ({1})",
+    "es": "{0} ({1})",
+    "fa": "{0} ({1})",
+    "ar": "{0} ({1})"
+  },
+  "categoryRule.favorites": {
+    "en": "Favorites",
+    "es": "Favoritos",
+    "fa": "علاقه‌مندی‌ها",
+    "ar": "المفضلة"
+  },
+  "categoryRule.finished": {
+    "en": "Finished",
+    "es": "Terminados",
+    "fa": "خوانده‌شده",
+    "ar": "مكتملة"
+  },
+  "categoryRule.uncategorized": {
+    "en": "Uncategorized",
+    "es": "Sin categoría",
+    "fa": "بدون دسته",
+    "ar": "غير مصنّفة"
+  },
+  "categoryRule.auto": {
+    "en": "Auto-rule",
+    "es": "Regla automática",
+    "fa": "قانون خودکار",
+    "ar": "قاعدة تلقائية"
+  },
+  "categoryRule.forCategory": {
+    "en": "Auto-rule for {0}",
+    "es": "Regla automática para {0}",
+    "fa": "قانون خودکار برای {0}",
+    "ar": "قاعدة تلقائية للفئة {0}"
+  },
+  "categoryRule.titleContains": {
+    "en": "Title contains",
+    "es": "El título contiene",
+    "fa": "عنوان شامل",
+    "ar": "العنوان يتضمن"
+  },
+  "categoryRule.authorContains": {
+    "en": "Author contains",
+    "es": "El autor contiene",
+    "fa": "نام نویسنده شامل",
+    "ar": "اسم المؤلف يتضمن"
+  },
+  "categoryRule.minChapters": {
+    "en": "Min chapters",
+    "es": "Mín. de capítulos",
+    "fa": "حداقل فصل",
+    "ar": "أقل عدد من الفصول"
+  },
+  "categoryRule.titleKeyword": {
+    "en": "Title keyword",
+    "es": "Palabra clave del título",
+    "fa": "کلیدواژهٔ عنوان",
+    "ar": "كلمة في العنوان"
+  },
+  "categoryRule.authorKeyword": {
+    "en": "Author keyword",
+    "es": "Palabra clave del autor",
+    "fa": "کلیدواژهٔ نویسنده",
+    "ar": "كلمة في اسم المؤلف"
+  },
+  "categoryRule.minimum": {
+    "en": "Minimum chapters",
+    "es": "Mínimo de capítulos",
+    "fa": "حداقل تعداد فصل‌ها",
+    "ar": "الحد الأدنى لعدد الفصول"
+  },
+  "categoryRule.titleValue": {
+    "en": "Title contains “{0}”",
+    "es": "El título contiene «{0}»",
+    "fa": "عنوان شامل «{0}»",
+    "ar": "العنوان يتضمن «{0}»"
+  },
+  "categoryRule.authorValue": {
+    "en": "Author contains “{0}”",
+    "es": "El autor contiene «{0}»",
+    "fa": "نام نویسنده شامل «{0}»",
+    "ar": "اسم المؤلف يتضمن «{0}»"
+  },
+  "categoryRule.favoritesOnly": {
+    "en": "Favorite books",
+    "es": "Libros favoritos",
+    "fa": "کتاب‌های مورد علاقه",
+    "ar": "الكتب المفضلة"
+  },
+  "categoryRule.downloadedOnly": {
+    "en": "Has offline chapters",
+    "es": "Con capítulos sin conexión",
+    "fa": "دارای فصل‌های آفلاین",
+    "ar": "يتضمن فصولًا متاحة دون اتصال"
+  },
+  "categoryRule.finishedOnly": {
+    "en": "Finished books",
+    "es": "Libros terminados",
+    "fa": "کتاب‌های خوانده‌شده",
+    "ar": "الكتب المكتملة"
+  },
+  "categoryRule.minimumValue": {
+    "en": "Minimum chapters · {0}",
+    "es": "Mínimo de capítulos · {0}",
+    "fa": "حداقل تعداد فصل‌ها · {0}",
+    "ar": "الحد الأدنى لعدد الفصول · {0}"
+  },
+  "categoryRule.disabled": {
+    "en": "{0} (disabled)",
+    "es": "{0} (desactivada)",
+    "fa": "{0} (غیرفعال)",
+    "ar": "{0} (معطّلة)"
+  },
+  "categoryRule.enabled": {
+    "en": "Enable this rule",
+    "es": "Activar esta regla",
+    "fa": "فعال کردن این قانون",
+    "ar": "تفعيل هذه القاعدة"
+  },
+  "categoryRule.keyword": {
+    "en": "Enter a keyword to match.",
+    "es": "Escribe una palabra clave.",
+    "fa": "یک کلیدواژه وارد کنید.",
+    "ar": "أدخل كلمة للبحث عنها."
+  },
+  "categoryRule.threshold": {
+    "en": "Enter a positive chapter count.",
+    "es": "Escribe un número de capítulos mayor que cero.",
+    "fa": "تعداد فصل‌ها باید بیشتر از صفر باشد.",
+    "ar": "أدخل عدد فصول أكبر من صفر."
+  },
+  "categoryRule.value": {
+    "en": "Use a shorter keyword without control characters.",
+    "es": "Usa una palabra más corta y sin caracteres de control.",
+    "fa": "کلیدواژه‌ای کوتاه‌تر و بدون نویسهٔ کنترلی وارد کنید.",
+    "ar": "استخدم كلمة أقصر من دون محارف التحكم."
+  },
+  "categoryRule.conflict": {
+    "en": "This rule changed. Reopen it to see the latest version.",
+    "es": "La regla cambió. Vuelve a abrirla para ver la última versión.",
+    "fa": "قانون تغییر کرده است. برای دیدن آخرین نسخه دوباره آن را باز کنید.",
+    "ar": "تغيّرت هذه القاعدة. افتحها مجددًا للاطّلاع على آخر إصدار."
+  },
+  "categoryRule.saveFailed": {
+    "en": "Could not save the rule. Try again.",
+    "es": "No se pudo guardar la regla. Inténtalo de nuevo.",
+    "fa": "ذخیرهٔ قانون ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ القاعدة. حاول مجددًا."
+  },
+  "categoryRule.removeFailed": {
+    "en": "Could not remove the rule. Try again.",
+    "es": "No se pudo quitar la regla. Inténtalo de nuevo.",
+    "fa": "حذف قانون ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت إزالة القاعدة. حاول مجددًا."
+  },
+  "categoryRule.applyFailed": {
+    "en": "Could not apply the rules. Try again.",
+    "es": "No se pudieron aplicar las reglas. Inténtalo de nuevo.",
+    "fa": "اعمال قوانین ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر تطبيق القواعد. حاول مجددًا."
+  },
+  "categoryRule.remove": {
+    "en": "Remove rule",
+    "es": "Quitar regla",
+    "fa": "حذف قانون",
+    "ar": "إزالة القاعدة"
+  },
+  "categoryRule.save": {
+    "en": "Save rule",
+    "es": "Guardar regla",
+    "fa": "ذخیرهٔ قانون",
+    "ar": "حفظ القاعدة"
+  },
+  "categoryRule.saved": {
+    "en": "Auto-rule saved for {0}.",
+    "es": "Se guardó la regla de {0}.",
+    "fa": "قانون خودکار برای {0} ذخیره شد.",
+    "ar": "حُفظت القاعدة التلقائية للفئة {0}."
+  },
+  "categoryRule.removed": {
+    "en": "Auto-rule removed.",
+    "es": "Se quitó la regla automática.",
+    "fa": "قانون خودکار حذف شد.",
+    "ar": "أُزيلت القاعدة التلقائية."
+  },
+  "categoryRule.noChanges": {
+    "en": "No new matches.",
+    "es": "No hay nuevas coincidencias.",
+    "fa": "مورد تازه‌ای پیدا نشد.",
+    "ar": "لا توجد نتائج جديدة."
+  },
+  "categoryRule.applied": {
+    "en": "New category assignments · {0}. Rules checked · {1}.",
+    "es": "Nuevas asignaciones · {0}. Reglas comprobadas · {1}.",
+    "fa": "موارد افزوده‌شده به دسته‌ها · {0}. قوانین بررسی‌شده · {1}.",
+    "ar": "الإضافات إلى الفئات · {0}. القواعد المفحوصة · {1}."
+  },
+  "categoryRule.apply": {
+    "en": {
+      "one": "Apply {0} auto-rule",
+      "other": "Apply {0} auto-rules"
+    },
+    "es": {
+      "one": "Aplicar {0} regla automática",
+      "other": "Aplicar {0} reglas automáticas"
+    },
+    "fa": {
+      "one": "اعمال {0} قانون خودکار",
+      "other": "اعمال {0} قانون خودکار"
+    },
+    "ar": {
+      "one": "تطبيق {0} قاعدة تلقائية",
+      "two": "تطبيق قاعدتين تلقائيتين ({0})",
+      "few": "تطبيق {0} قواعد تلقائية",
+      "many": "تطبيق {0} قاعدة تلقائية",
+      "other": "تطبيق {0} قاعدة تلقائية"
+    }
+  },
+  "categoryRule.full": {
+    "en": "Rule limit reached. Remove a rule before adding another.",
+    "es": "Se alcanzó el límite de reglas. Elimina una para añadir otra.",
+    "fa": "به سقف تعداد قوانین رسیده‌اید. برای افزودن قانون دیگری یکی را حذف کنید.",
+    "ar": "تم بلوغ الحد الأقصى للقواعد. أزل قاعدة قبل إضافة أخرى."
+  },
+  "categoryRule.membershipLimit": {
+    "en": "Too many category assignments. No changes were made.",
+    "es": "Demasiadas asignaciones de categorías. No se hizo ningún cambio.",
+    "fa": "تعداد عضویت‌ها بیش از حد مجاز است. تغییری اعمال نشد.",
+    "ar": "عدد الإضافات إلى الفئات كبير جدًا. لم تُطبّق أي تغييرات."
+  }
+}

@@ -1,8 +1,26 @@
-use nextreader_engine::{api, data::restore::restore};
+use nextreader_engine::{
+    api,
+    data::restore::{RestoreNoticeKind, restore},
+};
 use rusqlite::Connection;
 #[path = "support/legacy.rs"]
 mod legacy;
 use legacy::{book, fixture};
+
+#[test]
+fn restore_notices_cross_the_bridge_as_typed_counts() {
+    let (_tmp, db, path) = fixture(vec![book("/harbour")]);
+    for apply in [false, true] {
+        let report = restore(&db, &path, apply).expect("legacy report");
+        let wire = serde_json::to_value(&report).expect("report");
+        assert_eq!(
+            wire["warnings"],
+            serde_json::json!([
+                { "kind":"missingOfflineText", "count":1 }
+            ])
+        );
+    }
+}
 
 #[test]
 fn dry_run_reports_impact_without_creating_or_mutating_a_database() {
@@ -17,7 +35,7 @@ fn dry_run_reports_impact_without_creating_or_mutating_a_database() {
         report
             .warnings
             .iter()
-            .any(|warning| warning.contains("offline"))
+            .any(|warning| warning.kind == RestoreNoticeKind::MissingOfflineText)
     );
     assert!(api::list_books(db.clone()).expect("initialize").is_empty());
     let schema = |db: &str| {
@@ -158,7 +176,12 @@ fn staged_metadata_never_creates_a_fake_chapter_and_later_accepts_content() {
     let (_tmp, db, path) = fixture(vec![empty]);
     let pending = restore(&db, &path, true).expect("stage unavailable book");
     assert_eq!(pending.added, 0);
-    assert!(pending.warnings.iter().any(|w| w.contains("metadata only")));
+    assert!(
+        pending
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::PendingBooks && w.count == 1)
+    );
     assert!(api::list_books(db.clone()).expect("empty shelf").is_empty());
     assert_eq!(restore(&db, &path, true).expect("repeat").duplicates, 1);
     let (_other, _, full) = fixture(vec![book("/harbour")]);

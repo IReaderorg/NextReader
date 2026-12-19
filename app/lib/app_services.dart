@@ -5,6 +5,7 @@ import 'features/community/community_services.dart';
 import 'features/community/data/supabase_community_repository.dart';
 import 'features/library/data/category_rules_store.dart';
 import 'features/library/data/reviews_store.dart';
+import 'features/library/domain/category_rules.dart';
 import 'features/library/reviews_service.dart';
 import 'features/platform/data/platform_services_impl.dart';
 import 'features/platform/platform_services.dart';
@@ -45,8 +46,7 @@ final class AppServices {
           community ??
           SupabaseCommunityRepository(syncConfigStore: resolvedSync),
       reviews: reviews ?? createReviewStore(),
-      categoryRules:
-          categoryRules ?? SharedPreferencesCategoryRulesStore(preferences),
+      categoryRules: categoryRules ?? EngineCategoryRulesStore(),
     );
   }
 

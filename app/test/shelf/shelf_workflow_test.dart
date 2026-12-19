@@ -1,11 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/features/library/presentation/shelf.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
+
+import '../support/category_rules_fixture.dart';
 
 class BulkLibrary extends PreviewLibrary implements ShelfMutations {
   final changes = <List<int>>[];
@@ -56,20 +59,27 @@ Future<void> mount(
   VoidCallback? changed,
 }) async {
   final preferences = settings ?? ReadingPreferences(null);
+  final services = AppServices.create(
+    categoryRules: CategoryRulesFixture(library),
+  );
+  addTearDown(services.dispose);
   addTearDown(preferences.dispose);
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: LibraryShelf(
-          library: library,
-          settings: preferences,
-          books: await library.books(),
-          open: (_, _) async {},
-          onImport: () {},
-          onSources: () {},
-          onRefresh: () async {},
-          onSelectionChanged: selection,
-          onChanged: changed,
+    AppServicesScope(
+      services: services,
+      child: MaterialApp(
+        home: Scaffold(
+          body: LibraryShelf(
+            library: library,
+            settings: preferences,
+            books: await library.books(),
+            open: (_, _) async {},
+            onImport: () {},
+            onSources: () {},
+            onRefresh: () async {},
+            onSelectionChanged: selection,
+            onChanged: changed,
+          ),
         ),
       ),
     ),

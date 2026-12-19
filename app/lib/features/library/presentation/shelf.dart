@@ -110,7 +110,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
     if (id == view.category) return;
     setState(() => view = view.inCategory(id));
     widget.settings.update(shelfView: view.encode()).catchError((Object _) {
-      if (mounted) notify(context, 'Could not save the current category.');
+      if (mounted) notify(context, context.l10n.categoryRuleSelectionFailed);
     });
   }
 

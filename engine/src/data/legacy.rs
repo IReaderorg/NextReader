@@ -1,4 +1,5 @@
 //! Import-only mapping of IReader local backups. Never install sources or follow URLs.
+use super::restore::{RestoreNotice, RestoreNoticeKind};
 use flate2::bufread::GzDecoder;
 use prost::encoding::{WireType, decode_key, decode_length_delimiter, decode_varint};
 use std::borrow::Cow;
@@ -15,7 +16,7 @@ const INVALID: &str = "Invalid IReader backup metadata.";
 #[derive(Debug, Default)]
 pub struct LegacyBackup {
     pub books: Vec<LegacyBook>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<RestoreNotice>,
 }
 
 #[derive(Debug, Default)]
@@ -271,8 +272,9 @@ impl Import {
             }
         }
         if unmatched > 0 {
-            self.backup.warnings.push(format!(
-                "{unmatched} history entries do not match an included chapter."
+            self.backup.warnings.push(RestoreNotice::new(
+                RestoreNoticeKind::UnmatchedHistory,
+                unmatched,
             ));
         }
         let mut missing = 0;
@@ -297,31 +299,33 @@ impl Import {
             missing += book.chapters.iter().filter(|c| c.text.is_none()).count();
         }
         if missing > 0 {
-            self.backup
-                .warnings
-                .push(format!("{missing} chapters have no offline text."));
+            self.backup.warnings.push(RestoreNotice::new(
+                RestoreNoticeKind::MissingOfflineText,
+                missing as u32,
+            ));
         }
         if empty > 0 {
-            self.backup
-                .warnings
-                .push(format!("{empty} books have no chapter records."));
+            self.backup.warnings.push(RestoreNotice::new(
+                RestoreNoticeKind::BooksWithoutChapters,
+                empty,
+            ));
         }
         if self.skipped > 0 {
-            self.backup.warnings.push(format!(
-                "{} non-text or unsupported pages skipped.",
-                self.skipped
+            self.backup.warnings.push(RestoreNotice::new(
+                RestoreNoticeKind::SkippedPages,
+                self.skipped as u32,
             ));
         }
         if self.numeric_histories > 0 {
-            self.backup.warnings.push(format!(
-                "{} numeric history entries lack matching chapter identifiers.",
-                self.numeric_histories
+            self.backup.warnings.push(RestoreNotice::new(
+                RestoreNoticeKind::NumericHistory,
+                self.numeric_histories as u32,
             ));
         }
         if self.unsupported {
             self.backup
                 .warnings
-                .push("Some backup fields cannot be imported. Keep the original backup.".into());
+                .push(RestoreNotice::new(RestoreNoticeKind::UnsupportedFields, 0));
         }
         Ok(self.backup)
     }
@@ -396,7 +400,7 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
         ..Import::default()
     };
     let mut counts = [None, None];
-    let mut other = [0usize; 4];
+    let mut other = [0u32; 4];
     fields(data, |tag, f| {
         match (stable, tag) {
             (false, 1) => {
@@ -436,16 +440,14 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
             return Err("IReader backup record counts do not match.".into());
         }
     }
-    for (count, name) in
-        other
-            .into_iter()
-            .zip(["tracker entries", "reader themes", "statistics", "settings"])
-    {
+    for (count, kind) in other.into_iter().zip([
+        RestoreNoticeKind::ExcludedTrackers,
+        RestoreNoticeKind::ExcludedThemes,
+        RestoreNoticeKind::ExcludedStatistics,
+        RestoreNoticeKind::ExcludedSettings,
+    ]) {
         if count > 0 {
-            import
-                .backup
-                .warnings
-                .push(format!("{count} {name} are outside the library import."));
+            import.backup.warnings.push(RestoreNotice::new(kind, count));
         }
     }
     Ok(import)

@@ -289,7 +289,10 @@ void main() {
           'quotes': 17,
           'reviews': 3,
           'translations': 1,
-          'warnings': ['already present'],
+          'warnings': [
+            {'kind': 'categoryRules', 'count': 12},
+            {'kind': 'importGoals', 'count': 0},
+          ],
         };
       }),
     );
@@ -304,7 +307,9 @@ void main() {
     expect(report.quotes, 17);
     expect(report.reviews, 3);
     expect(report.translations, 1);
-    expect(report.warnings, ['already present']);
+    expect(report.warnings.first.kind, wire.RestoreNoticeKind.categoryRules);
+    expect(report.warnings.first.count, 12);
+    expect(report.warnings.last.kind, wire.RestoreNoticeKind.importGoals);
   });
 
   test(
@@ -731,6 +736,77 @@ void main() {
       );
       expect(card.markdown, '> Light');
       await api.quoteDelete(
+        db: db,
+        id: saved.id,
+        updatedAtMs: saved.updatedAtMs,
+      );
+    },
+  );
+
+  test(
+    'category operations use typed counts, revisions and one apply call',
+    () async {
+      const db = 'private';
+      const rule = wire.CategoryRuleRecord(
+        id: 'r1',
+        categoryId: 42,
+        kind: wire.CategoryRuleKind.authorContains,
+        value: 'River',
+        enabled: true,
+        updatedAtMs: 1700000000123,
+      );
+      var applies = 0;
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params, isNot(contains('db')));
+          switch (call.method) {
+            case 'category_overview':
+              expect(call.params, {'bookId': 6});
+              return {
+                'categories': [
+                  {'id': 42, 'name': 'Port', 'memberCount': 2, 'checked': true},
+                ],
+                'rules': [rule.toJson()],
+                'smart': {
+                  'inProgress': 4,
+                  'unread': 8,
+                  'downloaded': 3,
+                  'finished': 2,
+                  'favorites': 1,
+                  'uncategorized': 5,
+                },
+              };
+            case 'category_rule_save':
+              expect(call.params, {'entry': rule.toJson()});
+              return rule.toJson();
+            case 'category_rule_delete':
+              expect(call.params, {
+                'id': rule.id,
+                'updatedAtMs': rule.updatedAtMs,
+              });
+              return null;
+            case 'apply_category_rules':
+              expect(call.params, isEmpty);
+              applies++;
+              return {'assigned': 10000, 'rulesEvaluated': 3};
+          }
+          throw StateError('Unexpected category request');
+        }),
+      );
+      final summary = await api.categoryOverview(db: db, bookId: 6);
+      expect(summary.categories.single.memberCount, 2);
+      expect(summary.categories.single.checked, isTrue);
+      expect(summary.smart.inProgress, 4);
+      expect(summary.rules.single.kind, wire.CategoryRuleKind.authorContains);
+      final saved = await api.categoryRuleSave(
+        db: db,
+        entry: summary.rules.single,
+      );
+      final result = await api.applyCategoryRules(db: db);
+      expect(result.assigned, 10000);
+      expect(result.rulesEvaluated, 3);
+      expect(applies, 1);
+      await api.categoryRuleDelete(
         db: db,
         id: saved.id,
         updatedAtMs: saved.updatedAtMs,

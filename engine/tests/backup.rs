@@ -1,10 +1,13 @@
 use nextreader_engine::{
     api,
     data::backup::{export, restore},
+    data::restore::RestoreNoticeKind,
     domain::{Chapter, translations::TranslationRecord},
 };
 use rusqlite::Connection;
 
+#[path = "backup/category_rules.rs"]
+mod category_rules;
 #[path = "backup/quotes.rs"]
 mod quotes;
 #[path = "backup/reviews.rs"]
@@ -231,7 +234,12 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
             (report.added, report.duplicates, report.unavailable),
             (1, 0, 1)
         );
-        assert!(report.warnings.iter().any(|w| w.contains("metadata")));
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.kind == RestoreNoticeKind::PendingBooks && w.count == 1)
+        );
     }
     let book = api::list_books(target.clone()).expect("shelf").remove(0);
     let names = api::categories(target.clone()).expect("legacy collections");

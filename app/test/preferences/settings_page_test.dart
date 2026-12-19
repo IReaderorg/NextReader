@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/translation/presentation/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,35 +11,44 @@ import 'package:nextreader/features/preferences/settings_page.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
+import '../support/category_rules_fixture.dart';
+
 Future<ReadingPreferences> openSettings(
   WidgetTester tester, {
   bool accessible = false,
 }) async {
   final settings = ReadingPreferences(null);
   final library = PreviewLibrary(empty: true);
+  final services = AppServices.create(
+    categoryRules: CategoryRulesFixture(library),
+  );
+  addTearDown(services.dispose);
   addTearDown(settings.dispose);
   await tester.pumpWidget(
-    MaterialApp(
-      builder: (context, child) => !accessible
-          ? child!
-          : Directionality(
-              textDirection: TextDirection.rtl,
-              child: MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(2)),
-                child: child!,
+    AppServicesScope(
+      services: services,
+      child: MaterialApp(
+        builder: (context, child) => !accessible
+            ? child!
+            : Directionality(
+                textDirection: TextDirection.rtl,
+                child: MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(2)),
+                  child: child!,
+                ),
               ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showSettings(
+                context,
+                settings: settings,
+                library: library,
+                onChanged: () {},
+              ),
+              child: const Text('Open'),
             ),
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => showSettings(
-              context,
-              settings: settings,
-              library: library,
-              onChanged: () {},
-            ),
-            child: const Text('Open'),
           ),
         ),
       ),

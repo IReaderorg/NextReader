@@ -529,6 +529,115 @@
     "one": "{0} traducción guardada",
     "other": "{0} traducciones guardadas"
   },
+  "backupNotice.unmatchedHistory": {
+    "one": "{0} entrada del historial no tiene un capítulo correspondiente.",
+    "other": "{0} entradas del historial no tienen un capítulo correspondiente."
+  },
+  "backupNotice.missingOfflineText": {
+    "one": "Hay {0} capítulo sin texto sin conexión en la copia.",
+    "other": "Hay {0} capítulos sin texto sin conexión en la copia."
+  },
+  "backupNotice.booksWithoutChapters": {
+    "one": "Hay {0} libro sin capítulos.",
+    "other": "Hay {0} libros sin capítulos."
+  },
+  "backupNotice.skippedPages": {
+    "one": "Se omitió {0} página por tener un formato incompatible.",
+    "other": "Se omitieron {0} páginas por tener un formato incompatible."
+  },
+  "backupNotice.numericHistory": {
+    "one": "Falta el identificador de capítulo en {0} entrada del historial.",
+    "other": "Falta el identificador de capítulo en {0} entradas del historial."
+  },
+  "backupNotice.unsupportedFields": "No se pueden importar algunos campos. Guarda la copia original.",
+  "backupNotice.excludedTrackers": {
+    "one": "Se omitirá {0} registro de seguimiento.",
+    "other": "Se omitirán {0} registros de seguimiento."
+  },
+  "backupNotice.excludedThemes": {
+    "one": "Se omitirá {0} tema del lector.",
+    "other": "Se omitirán {0} temas del lector."
+  },
+  "backupNotice.excludedStatistics": {
+    "one": "Se omitirá {0} registro de estadísticas.",
+    "other": "Se omitirán {0} registros de estadísticas."
+  },
+  "backupNotice.excludedSettings": {
+    "one": "Se omitirá {0} ajuste.",
+    "other": "Se omitirán {0} ajustes."
+  },
+  "backupNotice.pendingBooks": {
+    "one": "{0} libro solo tiene metadatos y no aparecerá en la estantería.",
+    "other": "{0} libros solo tienen metadatos y no aparecerán en la estantería."
+  },
+  "backupNotice.collections": {
+    "one": "Hay {0} categoría en la copia. Si coincide el nombre, se usará tu categoría.",
+    "other": "Hay {0} categorías en la copia. Se usarán tus categorías del mismo nombre."
+  },
+  "backupNotice.annotations": {
+    "one": "Los libros nuevos incluyen {0} subrayado o nota.",
+    "other": "Los libros nuevos incluyen {0} subrayados y notas."
+  },
+  "backupNotice.keepGoals": "Se conservarán tus objetivos de lectura actuales.",
+  "backupNotice.importGoals": "Se importarán los objetivos de lectura de la copia.",
+  "backupNotice.readingSessions": {
+    "one": "Se combinará {0} sesión con tus estadísticas. Las duplicadas se cuentan una vez.",
+    "other": "Se combinarán {0} sesiones con tus estadísticas. Las duplicadas se cuentan una vez."
+  },
+  "backupNotice.categoryRules": {
+    "one": "La copia contiene {0} regla de categoría. Tú decides cuándo aplicarla.",
+    "other": "La copia contiene {0} reglas de categoría. Tú decides cuándo aplicarlas."
+  },
+  "categoryRule.organize": "Organizar libro",
+  "categoryRule.newCategory": "Nueva categoría",
+  "categoryRule.create": "Crear categoría",
+  "categoryRule.delete": "Eliminar categoría",
+  "categoryRule.confirmDelete": "¿Eliminar «{0}»?",
+  "categoryRule.keepBooks": "Los libros permanecerán en tu biblioteca.",
+  "categoryRule.loadFailed": "No se pudieron cargar las categorías.",
+  "categoryRule.changeFailed": "No se pudo cambiar la categoría. Revisa el nombre e inténtalo de nuevo.",
+  "categoryRule.selectionFailed": "No se pudo guardar la categoría actual.",
+  "categoryRule.allBooks": "Todos los libros",
+  "categoryRule.smart": "Categorías inteligentes",
+  "categoryRule.smartCount": "{0} ({1})",
+  "categoryRule.favorites": "Favoritos",
+  "categoryRule.finished": "Terminados",
+  "categoryRule.uncategorized": "Sin categoría",
+  "categoryRule.auto": "Regla automática",
+  "categoryRule.forCategory": "Regla automática para {0}",
+  "categoryRule.titleContains": "El título contiene",
+  "categoryRule.authorContains": "El autor contiene",
+  "categoryRule.minChapters": "Mín. de capítulos",
+  "categoryRule.titleKeyword": "Palabra clave del título",
+  "categoryRule.authorKeyword": "Palabra clave del autor",
+  "categoryRule.minimum": "Mínimo de capítulos",
+  "categoryRule.titleValue": "El título contiene «{0}»",
+  "categoryRule.authorValue": "El autor contiene «{0}»",
+  "categoryRule.favoritesOnly": "Libros favoritos",
+  "categoryRule.downloadedOnly": "Con capítulos sin conexión",
+  "categoryRule.finishedOnly": "Libros terminados",
+  "categoryRule.minimumValue": "Mínimo de capítulos · {0}",
+  "categoryRule.disabled": "{0} (desactivada)",
+  "categoryRule.enabled": "Activar esta regla",
+  "categoryRule.keyword": "Escribe una palabra clave.",
+  "categoryRule.threshold": "Escribe un número de capítulos mayor que cero.",
+  "categoryRule.value": "Usa una palabra más corta y sin caracteres de control.",
+  "categoryRule.conflict": "La regla cambió. Vuelve a abrirla para ver la última versión.",
+  "categoryRule.saveFailed": "No se pudo guardar la regla. Inténtalo de nuevo.",
+  "categoryRule.removeFailed": "No se pudo quitar la regla. Inténtalo de nuevo.",
+  "categoryRule.applyFailed": "No se pudieron aplicar las reglas. Inténtalo de nuevo.",
+  "categoryRule.remove": "Quitar regla",
+  "categoryRule.save": "Guardar regla",
+  "categoryRule.saved": "Se guardó la regla de {0}.",
+  "categoryRule.removed": "Se quitó la regla automática.",
+  "categoryRule.noChanges": "No hay nuevas coincidencias.",
+  "categoryRule.applied": "Nuevas asignaciones · {0}. Reglas comprobadas · {1}.",
+  "categoryRule.apply": {
+    "one": "Aplicar {0} regla automática",
+    "other": "Aplicar {0} reglas automáticas"
+  },
+  "categoryRule.full": "Se alcanzó el límite de reglas. Elimina una para añadir otra.",
+  "categoryRule.membershipLimit": "Demasiadas asignaciones de categorías. No se hizo ningún cambio.",
   "common.copied": "Copiado",
   "common.copyFailed": "No se pudo copiar el texto.",
   "health.check": "Comprobar el estado de los capítulos",

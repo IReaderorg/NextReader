@@ -7,6 +7,43 @@ use rusqlite::{
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
 
+/// The UI localizes these notices, including the number and plural form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RestoreNoticeKind {
+    UnmatchedHistory,
+    MissingOfflineText,
+    BooksWithoutChapters,
+    SkippedPages,
+    NumericHistory,
+    UnsupportedFields,
+    ExcludedTrackers,
+    ExcludedThemes,
+    ExcludedStatistics,
+    ExcludedSettings,
+    PendingBooks,
+    Collections,
+    Annotations,
+    KeepGoals,
+    ImportGoals,
+    ReadingSessions,
+    CategoryRules,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreNotice {
+    pub kind: RestoreNoticeKind,
+    /// Zero for informational notices with no count.
+    pub count: u32,
+}
+
+impl RestoreNotice {
+    pub(super) fn new(kind: RestoreNoticeKind, count: u32) -> Self {
+        Self { kind, count }
+    }
+}
+
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreReport {
@@ -19,7 +56,7 @@ pub struct RestoreReport {
     pub quotes: u32,
     pub reviews: u32,
     pub translations: u32,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<RestoreNotice>,
 }
 
 fn read_backup(path: &str) -> Result<LegacyBackup, String> {
@@ -81,8 +118,9 @@ fn plan(
         additions.push(book);
     }
     if pending > 0 {
-        let label = if pending == 1 { "book" } else { "books" };
-        report.warnings.push(format!("The backup includes {pending} {label} with metadata only. These entries stay off the shelf."));
+        report
+            .warnings
+            .push(RestoreNotice::new(RestoreNoticeKind::PendingBooks, pending));
     }
     Ok((report, additions))
 }

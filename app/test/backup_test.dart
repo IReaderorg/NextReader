@@ -16,7 +16,11 @@ class ReviewLibrary extends PreviewLibrary {
       quotes: 12,
       reviews: 1,
       translations: 2,
-      warnings: ['One source is missing.'],
+      warnings: [
+        (kind: BackupNoticeKind.categoryRules, count: 2),
+        (kind: BackupNoticeKind.keepGoals, count: 0),
+        (kind: BackupNoticeKind.missingOfflineText, count: 3),
+      ],
     ),
   });
 
@@ -108,6 +112,9 @@ void main() {
     expect(find.text('۱۲ نقل‌قول ذخیره‌شده'), findsOneWidget);
     expect(find.text('۱ نقد محلی'), findsOneWidget);
     expect(find.text('۲ ترجمهٔ ذخیره‌شده'), findsOneWidget);
+    expect(find.textContaining('۲ قانون دسته‌بندی'), findsOneWidget);
+    expect(find.text('هدف‌های فعلی مطالعه حفظ می‌شوند.'), findsOneWidget);
+    expect(find.textContaining('Existing'), findsNothing);
     final dialog = tester.element(find.byType(AlertDialog));
     expect(Directionality.of(dialog), TextDirection.rtl);
     await tester.tap(find.text(dialog.l10n.cancel));
@@ -128,7 +135,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Restore Backup'));
         await tester.pumpAndSettle();
-        expect(find.text('One source is missing.'), findsOneWidget);
+        expect(find.textContaining('2 category rules'), findsOneWidget);
+        expect(
+          find.text('Your current reading goals will be kept.'),
+          findsOneWidget,
+        );
         expect(find.textContaining('3 chapters'), findsWidgets);
         expect(find.text('12 saved quotes'), findsOneWidget);
         expect(find.text('1 local review'), findsOneWidget);

@@ -1,7 +1,7 @@
 //! Portable statistics share the same transaction, checks and replay rules as live sessions.
 use super::{BackupHeader, Entry, Frames, INVALID, LIMIT, MIB, Record, RestoreReport};
 use crate::data::{
-    restore::table_exists,
+    restore::{RestoreNotice, RestoreNoticeKind, table_exists},
     sqlite::db_error,
     statistics::{self as store, CONFLICT, SavedSession},
 };
@@ -210,11 +210,11 @@ pub(super) fn merge(
         if active && store::goals(conn).map_err(db_error)?.is_some() {
             report
                 .warnings
-                .push("Keep your current reading goals.".into());
+                .push(RestoreNotice::new(RestoreNoticeKind::KeepGoals, 0));
         } else {
             report
                 .warnings
-                .push("Import the reading goals from this backup.".into());
+                .push(RestoreNotice::new(RestoreNoticeKind::ImportGoals, 0));
             if apply {
                 store::set_goals(conn, &goals).map_err(db_error)?;
             }
@@ -300,8 +300,10 @@ pub(super) fn merge(
         }
     }
     if changed > 0 {
-        let suffix = if changed == 1 { "" } else { "s" };
-        report.warnings.push(format!("Merge {changed} reading session{suffix} into your statistics. Repeated sessions count only once."));
+        report.warnings.push(RestoreNotice::new(
+            RestoreNoticeKind::ReadingSessions,
+            changed,
+        ));
     }
     Ok(())
 }

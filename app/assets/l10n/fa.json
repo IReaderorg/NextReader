@@ -524,6 +524,101 @@
   "backup.translations": {
     "other": "{0} ترجمهٔ ذخیره‌شده"
   },
+  "backupNotice.unmatchedHistory": {
+    "other": "برای {0} مورد از تاریخچه فصلی پیدا نشد."
+  },
+  "backupNotice.missingOfflineText": {
+    "other": "متن آفلاین {0} فصل در نسخهٔ پشتیبان نیست."
+  },
+  "backupNotice.booksWithoutChapters": {
+    "other": "{0} کتاب بدون فصل است."
+  },
+  "backupNotice.skippedPages": {
+    "other": "از {0} صفحه با قالب پشتیبانی‌نشده صرف‌نظر شد."
+  },
+  "backupNotice.numericHistory": {
+    "other": "شناسهٔ فصل برای {0} مورد از تاریخچهٔ مطالعه موجود نیست."
+  },
+  "backupNotice.unsupportedFields": "برخی فیلدها قابل ورود نیستند. نسخهٔ پشتیبان اصلی را نگه دارید.",
+  "backupNotice.excludedTrackers": {
+    "other": "از {0} مورد پیگیری صرف‌نظر می‌شود."
+  },
+  "backupNotice.excludedThemes": {
+    "other": "از {0} پوستهٔ مطالعه صرف‌نظر می‌شود."
+  },
+  "backupNotice.excludedStatistics": {
+    "other": "از {0} مورد آماری صرف‌نظر می‌شود."
+  },
+  "backupNotice.excludedSettings": {
+    "other": "از {0} مورد از تنظیمات صرف‌نظر می‌شود."
+  },
+  "backupNotice.pendingBooks": {
+    "other": "{0} کتاب فقط فراداده دارد و در قفسه ظاهر نمی‌شود."
+  },
+  "backupNotice.collections": {
+    "other": "نسخهٔ پشتیبان شامل {0} دسته است. دسته‌های هم‌نام ادغام می‌شوند."
+  },
+  "backupNotice.annotations": {
+    "other": "کتاب‌های جدید شامل {0} نشانه‌گذاری یا یادداشت هستند."
+  },
+  "backupNotice.keepGoals": "هدف‌های فعلی مطالعه حفظ می‌شوند.",
+  "backupNotice.importGoals": "هدف‌های مطالعه از نسخهٔ پشتیبان وارد می‌شوند.",
+  "backupNotice.readingSessions": {
+    "other": "{0} نوبت مطالعه با آمار شما ادغام می‌شود. موارد تکراری یک بار شمرده می‌شوند."
+  },
+  "backupNotice.categoryRules": {
+    "other": "نسخهٔ پشتیبان شامل {0} قانون دسته‌بندی است. زمان اعمال آن‌ها با شماست."
+  },
+  "categoryRule.organize": "سازمان‌دهی کتاب",
+  "categoryRule.newCategory": "دستهٔ جدید",
+  "categoryRule.create": "ایجاد دسته",
+  "categoryRule.delete": "حذف دسته",
+  "categoryRule.confirmDelete": "«{0}» حذف شود؟",
+  "categoryRule.keepBooks": "کتاب‌ها در کتابخانه می‌مانند.",
+  "categoryRule.loadFailed": "بارگیری دسته‌ها ممکن نشد.",
+  "categoryRule.changeFailed": "تغییر دسته ممکن نشد. نام را بررسی کنید و دوباره تلاش کنید.",
+  "categoryRule.selectionFailed": "ذخیرهٔ دستهٔ فعلی ممکن نشد.",
+  "categoryRule.allBooks": "همهٔ کتاب‌ها",
+  "categoryRule.smart": "دسته‌های هوشمند",
+  "categoryRule.smartCount": "{0} ({1})",
+  "categoryRule.favorites": "علاقه‌مندی‌ها",
+  "categoryRule.finished": "خوانده‌شده",
+  "categoryRule.uncategorized": "بدون دسته",
+  "categoryRule.auto": "قانون خودکار",
+  "categoryRule.forCategory": "قانون خودکار برای {0}",
+  "categoryRule.titleContains": "عنوان شامل",
+  "categoryRule.authorContains": "نام نویسنده شامل",
+  "categoryRule.minChapters": "حداقل فصل",
+  "categoryRule.titleKeyword": "کلیدواژهٔ عنوان",
+  "categoryRule.authorKeyword": "کلیدواژهٔ نویسنده",
+  "categoryRule.minimum": "حداقل تعداد فصل‌ها",
+  "categoryRule.titleValue": "عنوان شامل «{0}»",
+  "categoryRule.authorValue": "نام نویسنده شامل «{0}»",
+  "categoryRule.favoritesOnly": "کتاب‌های مورد علاقه",
+  "categoryRule.downloadedOnly": "دارای فصل‌های آفلاین",
+  "categoryRule.finishedOnly": "کتاب‌های خوانده‌شده",
+  "categoryRule.minimumValue": "حداقل تعداد فصل‌ها · {0}",
+  "categoryRule.disabled": "{0} (غیرفعال)",
+  "categoryRule.enabled": "فعال کردن این قانون",
+  "categoryRule.keyword": "یک کلیدواژه وارد کنید.",
+  "categoryRule.threshold": "تعداد فصل‌ها باید بیشتر از صفر باشد.",
+  "categoryRule.value": "کلیدواژه‌ای کوتاه‌تر و بدون نویسهٔ کنترلی وارد کنید.",
+  "categoryRule.conflict": "قانون تغییر کرده است. برای دیدن آخرین نسخه دوباره آن را باز کنید.",
+  "categoryRule.saveFailed": "ذخیرهٔ قانون ممکن نشد. دوباره تلاش کنید.",
+  "categoryRule.removeFailed": "حذف قانون ممکن نشد. دوباره تلاش کنید.",
+  "categoryRule.applyFailed": "اعمال قوانین ممکن نشد. دوباره تلاش کنید.",
+  "categoryRule.remove": "حذف قانون",
+  "categoryRule.save": "ذخیرهٔ قانون",
+  "categoryRule.saved": "قانون خودکار برای {0} ذخیره شد.",
+  "categoryRule.removed": "قانون خودکار حذف شد.",
+  "categoryRule.noChanges": "مورد تازه‌ای پیدا نشد.",
+  "categoryRule.applied": "موارد افزوده‌شده به دسته‌ها · {0}. قوانین بررسی‌شده · {1}.",
+  "categoryRule.apply": {
+    "one": "اعمال {0} قانون خودکار",
+    "other": "اعمال {0} قانون خودکار"
+  },
+  "categoryRule.full": "به سقف تعداد قوانین رسیده‌اید. برای افزودن قانون دیگری یکی را حذف کنید.",
+  "categoryRule.membershipLimit": "تعداد عضویت‌ها بیش از حد مجاز است. تغییری اعمال نشد.",
   "common.copied": "کپی شد",
   "common.copyFailed": "کپی کردن این متن ممکن نشد.",
   "health.check": "بررسی سلامت فصل‌ها",

@@ -1,5 +1,6 @@
 use nextreader_engine::{
     api,
+    data::restore::{RestoreNotice, RestoreNoticeKind},
     data::statistics::open,
     domain::{
         Chapter,
@@ -350,7 +351,7 @@ fn review_then_restore_sessions_once_with_local_goals_winning_and_longest_checkp
         review
             .warnings
             .iter()
-            .any(|m| m.contains("reading session"))
+            .any(|m| m.kind == RestoreNoticeKind::ReadingSessions)
     );
     let saved = restore(&dst, &first, true).expect("apply");
     assert_eq!(review.warnings, saved.warnings);
@@ -369,7 +370,7 @@ fn review_then_restore_sessions_once_with_local_goals_winning_and_longest_checkp
         update
             .warnings
             .iter()
-            .any(|m| m.contains("2 reading sessions"))
+            .any(|m| m.kind == RestoreNoticeKind::ReadingSessions && m.count == 2)
     );
     assert_eq!(
         reading_statistics(&mut target, MONDAY)
@@ -414,7 +415,7 @@ fn deleting_a_book_preserves_only_numeric_activity_and_still_restores_without_bo
         review
             .warnings
             .iter()
-            .any(|text| text.contains("1 reading session"))
+            .any(|text| text.kind == RestoreNoticeKind::ReadingSessions && text.count == 1)
     );
     let saved = restore(&dst, &archive, true).expect("restore");
     assert_eq!(review.warnings, saved.warnings);
@@ -697,7 +698,10 @@ fn goals_only_preview_does_not_upgrade_a_v6_library_or_invent_time_from_history(
     assert_eq!(preview.added, 0);
     assert_eq!(
         preview.warnings,
-        ["Import the reading goals from this backup."]
+        [RestoreNotice {
+            kind: RestoreNoticeKind::ImportGoals,
+            count: 0
+        }]
     );
     assert_eq!(version(), 6);
     restore(&db, &archive, true).expect("apply");

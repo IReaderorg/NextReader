@@ -1,19 +1,19 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../bridge/picked_file.dart' show pickBackupDirectory;
 import 'device_setup.dart';
 
 DeviceSetup createStorage(SharedPreferences preferences) => DeviceSetup(
   preferences,
   Platform.isAndroid
       ? NativeFolders.android(temporary: getTemporaryDirectory)
-      : NativeFolders.desktop(pickDirectory: () => FilePicker.pickDirectory()),
+      : NativeFolders.desktop(pickDirectory: pickBackupDirectory),
 );
 
 final class NativeFolders implements FolderDriver {

@@ -690,3 +690,25 @@ pub fn quote_exports(
 ) -> Result<QuoteExports, String> {
     quote_export::export(&db, &id, updated_at_ms, background, foreground, accent)
 }
+
+use crate::data::category_rules;
+use crate::domain::category_rules::{CategoryOverview, CategoryRuleRecord, RuleApplication};
+
+pub fn category_overview(db: String, book_id: Option<u32>) -> Result<CategoryOverview, String> {
+    category_rules::overview(&db, book_id)
+}
+
+pub fn category_rule_save(
+    db: String,
+    entry: CategoryRuleRecord,
+) -> Result<CategoryRuleRecord, String> {
+    category_rules::save(&db, entry)
+}
+
+pub fn category_rule_delete(db: String, id: String, updated_at_ms: i64) -> Result<(), String> {
+    category_rules::delete(&db, &id, updated_at_ms)
+}
+
+pub fn apply_category_rules(db: String) -> Result<RuleApplication, String> {
+    category_rules::apply(&db)
+}

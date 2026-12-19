@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/app_services.dart';
+import 'package:nextreader/features/library/data/category_rules_store.dart';
 import 'package:nextreader/features/library/data/reviews_store.dart';
 import 'package:nextreader/features/statistics/data/quotes_store.dart';
 import 'package:nextreader/features/translation/data/saved_translations_store.dart';
@@ -16,6 +18,7 @@ import 'package:nextreader/features/security/data/device_auth.dart';
 import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
+import 'category_rule_cases.dart';
 import 'health_cases.dart';
 import 'preference_cases.dart';
 import 'quote_cases.dart';
@@ -27,6 +30,9 @@ import 'vault_cases.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('native default stores always use the engine', (_) async {
+    final services = AppServices.create();
+    addTearDown(services.dispose);
+    expect(services.categoryRules, isA<EngineCategoryRulesStore>());
     expect(createQuoteStore(), isA<EngineQuoteStore>());
     expect(createReviewStore(), isA<EngineReviewStore>());
     expect(
@@ -34,6 +40,7 @@ void main() {
       isA<EngineSavedTranslationRepository>(),
     );
   });
+  categoryRuleTests();
   quoteTests();
   reviewTests();
   translationTests();

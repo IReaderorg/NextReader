@@ -25,6 +25,7 @@ SOURCES = [
     GENERATED / "domain" / "health.dart",
     GENERATED / "domain" / "linked.dart",
     GENERATED / "domain" / "migration.dart",
+    GENERATED / "domain" / "category_rules.dart",
     GENERATED / "domain" / "quotes.dart",
     GENERATED / "domain" / "statistics.dart",
     GENERATED / "domain" / "translations.dart",

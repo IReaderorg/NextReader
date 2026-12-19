@@ -1,25 +1,17 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../bridge/picked_file.dart' show pickFontStream;
 import '../../../../shared/data/bounded_bytes.dart';
 import '../../../../shared/data/managed_blobs.dart';
 import '../../domain/reader_font.dart';
 import 'sfnt.dart';
 
 const _invalid = ReaderFontFailure();
-
-Future<Stream<List<int>>?> _choose() async {
-  final file = await FilePicker.pickFile(
-    type: FileType.custom,
-    allowedExtensions: const ['ttf', 'otf'],
-  );
-  return file?.readAsByteStream();
-}
 
 Future<void> _registerSystemFont(ReaderFont font, Uint8List bytes) async {
   final file =
@@ -41,7 +33,7 @@ ReaderFontRepository createRepository() =>
 final class NativeReaderFonts implements ReaderFontRepository {
   NativeReaderFonts({
     required Future<Directory> Function() support,
-    this._pick = _choose,
+    this._pick = pickFontStream,
     this._register = _registerSystemFont,
   }) : _files = ManagedBlobs<ReaderFontFailure>(
          support: support,

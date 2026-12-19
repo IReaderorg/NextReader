@@ -1,6 +1,6 @@
 //! A quote card snapshots titles and attribution. It has no dependency on a
 //! live book, chapter or annotation and follows the archive's reading sessions.
-use super::{Frames, INVALID, LIMIT, Record, RestoreReport, db_error, table_exists};
+use super::{Frames, INVALID, Record, RestoreReport, check_merge_limit, db_error, table_exists};
 use crate::data::{feature_preferences, quotes as stored};
 use crate::domain::quotes::{MAX_QUOTES, QuoteRecord, QuoteStyle};
 use prost::Message;
@@ -94,18 +94,14 @@ pub(super) fn merge(
     if records.is_empty() || (!apply && !table_exists(conn, "saved_quotes").map_err(db_error)?) {
         return Ok(());
     }
-    // A full collection can still accept updates. Check distinct IDs in
-    // preview and again under the restore transaction's write lock.
-    if stored::count_in(conn)? as usize > MAX_QUOTES - records.len() {
-        let mut ids: HashSet<_> = stored::list_in(conn)?
-            .into_iter()
-            .map(|card| card.id)
-            .collect();
-        ids.extend(records.iter().map(|card| card.id.clone()));
-        if ids.len() > MAX_QUOTES {
-            return Err(LIMIT.into());
-        }
-    }
+    check_merge_limit(
+        conn,
+        &records,
+        MAX_QUOTES,
+        stored::count_in,
+        stored::list_in,
+        |record| &record.id,
+    )?;
     if apply {
         let mut changed = false;
         for record in records {

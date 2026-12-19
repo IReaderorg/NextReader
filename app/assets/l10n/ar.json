@@ -540,6 +540,104 @@
     "few": "{0} ترجمات محفوظة",
     "other": "عدد الترجمات المحفوظة: {0}"
   },
+  "backupNotice.unmatchedHistory": {
+    "other": "لم يُعثر على فصول مطابقة لعدد من سجلات القراءة يبلغ {0}."
+  },
+  "backupNotice.missingOfflineText": {
+    "other": "عدد الفصول التي لا يتوفر نصها دون اتصال في النسخة هو {0}."
+  },
+  "backupNotice.booksWithoutChapters": {
+    "other": "عدد الكتب التي لا تحتوي على فصول هو {0}."
+  },
+  "backupNotice.skippedPages": {
+    "other": "عدد الصفحات التي تخطيناها بسبب تنسيق غير مدعوم هو {0}."
+  },
+  "backupNotice.numericHistory": {
+    "other": "عدد سجلات القراءة التي تفتقر إلى معرّف فصل هو {0}."
+  },
+  "backupNotice.unsupportedFields": "تعذّر استيراد بعض الحقول. احتفظ بالنسخة الاحتياطية الأصلية.",
+  "backupNotice.excludedTrackers": {
+    "other": "عدد سجلات التتبع التي لن تُستورد هو {0}."
+  },
+  "backupNotice.excludedThemes": {
+    "other": "عدد سمات القارئ التي لن تُستورد هو {0}."
+  },
+  "backupNotice.excludedStatistics": {
+    "other": "عدد السجلات الإحصائية التي لن تُستورد هو {0}."
+  },
+  "backupNotice.excludedSettings": {
+    "other": "عدد الإعدادات التي لن تُستورد هو {0}."
+  },
+  "backupNotice.pendingBooks": {
+    "other": "لن تظهر الكتب التي لا تضم سوى بيانات وصفية على الرف. عددها {0}."
+  },
+  "backupNotice.collections": {
+    "other": "تحتوي النسخة على فئات عددها {0}. ستُدمج الفئات التي تتطابق أسماؤها."
+  },
+  "backupNotice.annotations": {
+    "other": "إجمالي التظليلات والملاحظات في الكتب الجديدة هو {0}."
+  },
+  "backupNotice.keepGoals": "ستحتفظ بأهداف القراءة الحالية.",
+  "backupNotice.importGoals": "ستُستورد أهداف القراءة من النسخة الاحتياطية.",
+  "backupNotice.readingSessions": {
+    "other": "سيُدمج في إحصاءاتك ما مجموعه {0} من جلسات القراءة. تُحسب الجلسات المكررة مرة واحدة."
+  },
+  "backupNotice.categoryRules": {
+    "other": "تحتوي النسخة على قواعد تصنيف عددها {0}. يمكنك تطبيقها في الوقت الذي تختاره."
+  },
+  "categoryRule.organize": "تنظيم الكتاب",
+  "categoryRule.newCategory": "فئة جديدة",
+  "categoryRule.create": "إنشاء فئة",
+  "categoryRule.delete": "حذف الفئة",
+  "categoryRule.confirmDelete": "هل تريد حذف «{0}»؟",
+  "categoryRule.keepBooks": "ستبقى الكتب في مكتبتك.",
+  "categoryRule.loadFailed": "تعذّر تحميل الفئات.",
+  "categoryRule.changeFailed": "تعذّر تعديل الفئة. تحقّق من الاسم وحاول مجددًا.",
+  "categoryRule.selectionFailed": "تعذّر حفظ الفئة الحالية.",
+  "categoryRule.allBooks": "كل الكتب",
+  "categoryRule.smart": "الفئات الذكية",
+  "categoryRule.smartCount": "{0} ({1})",
+  "categoryRule.favorites": "المفضلة",
+  "categoryRule.finished": "مكتملة",
+  "categoryRule.uncategorized": "غير مصنّفة",
+  "categoryRule.auto": "قاعدة تلقائية",
+  "categoryRule.forCategory": "قاعدة تلقائية للفئة {0}",
+  "categoryRule.titleContains": "العنوان يتضمن",
+  "categoryRule.authorContains": "اسم المؤلف يتضمن",
+  "categoryRule.minChapters": "أقل عدد من الفصول",
+  "categoryRule.titleKeyword": "كلمة في العنوان",
+  "categoryRule.authorKeyword": "كلمة في اسم المؤلف",
+  "categoryRule.minimum": "الحد الأدنى لعدد الفصول",
+  "categoryRule.titleValue": "العنوان يتضمن «{0}»",
+  "categoryRule.authorValue": "اسم المؤلف يتضمن «{0}»",
+  "categoryRule.favoritesOnly": "الكتب المفضلة",
+  "categoryRule.downloadedOnly": "يتضمن فصولًا متاحة دون اتصال",
+  "categoryRule.finishedOnly": "الكتب المكتملة",
+  "categoryRule.minimumValue": "الحد الأدنى لعدد الفصول · {0}",
+  "categoryRule.disabled": "{0} (معطّلة)",
+  "categoryRule.enabled": "تفعيل هذه القاعدة",
+  "categoryRule.keyword": "أدخل كلمة للبحث عنها.",
+  "categoryRule.threshold": "أدخل عدد فصول أكبر من صفر.",
+  "categoryRule.value": "استخدم كلمة أقصر من دون محارف التحكم.",
+  "categoryRule.conflict": "تغيّرت هذه القاعدة. افتحها مجددًا للاطّلاع على آخر إصدار.",
+  "categoryRule.saveFailed": "تعذّر حفظ القاعدة. حاول مجددًا.",
+  "categoryRule.removeFailed": "تعذّرت إزالة القاعدة. حاول مجددًا.",
+  "categoryRule.applyFailed": "تعذّر تطبيق القواعد. حاول مجددًا.",
+  "categoryRule.remove": "إزالة القاعدة",
+  "categoryRule.save": "حفظ القاعدة",
+  "categoryRule.saved": "حُفظت القاعدة التلقائية للفئة {0}.",
+  "categoryRule.removed": "أُزيلت القاعدة التلقائية.",
+  "categoryRule.noChanges": "لا توجد نتائج جديدة.",
+  "categoryRule.applied": "الإضافات إلى الفئات · {0}. القواعد المفحوصة · {1}.",
+  "categoryRule.apply": {
+    "one": "تطبيق {0} قاعدة تلقائية",
+    "two": "تطبيق قاعدتين تلقائيتين ({0})",
+    "few": "تطبيق {0} قواعد تلقائية",
+    "many": "تطبيق {0} قاعدة تلقائية",
+    "other": "تطبيق {0} قاعدة تلقائية"
+  },
+  "categoryRule.full": "تم بلوغ الحد الأقصى للقواعد. أزل قاعدة قبل إضافة أخرى.",
+  "categoryRule.membershipLimit": "عدد الإضافات إلى الفئات كبير جدًا. لم تُطبّق أي تغييرات.",
   "common.copied": "تم النسخ",
   "common.copyFailed": "تعذّر نسخ هذا النص.",
   "health.check": "فحص سلامة الفصول",

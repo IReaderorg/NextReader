@@ -284,6 +284,26 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(b64(api::export_book(db(), u32_of(params, "id")?)?))
         }
+        "category_overview" => {
+            let _guard = collection_lock(state)?;
+            encode(api::category_overview(db(), opt_u32(params, "bookId")?)?)
+        }
+        "category_rule_save" => {
+            let _guard = collection_lock(state)?;
+            encode(api::category_rule_save(db(), typed(params, "entry")?)?)
+        }
+        "category_rule_delete" => {
+            let _guard = collection_lock(state)?;
+            encode(api::category_rule_delete(
+                db(),
+                string(params, "id")?,
+                typed(params, "updatedAtMs")?,
+            )?)
+        }
+        "apply_category_rules" => {
+            let _guard = collection_lock(state)?;
+            encode(api::apply_category_rules(db())?)
+        }
         "create_category" => {
             let _guard = lock(&state.db_lock);
             encode(api::create_category(

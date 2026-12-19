@@ -4,6 +4,43 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 
+String _noticeText(
+  AppStrings strings,
+  BackupNotice notice,
+) => switch (notice.kind) {
+  BackupNoticeKind.unmatchedHistory => strings.backupUnmatchedHistory(
+    notice.count,
+  ),
+  BackupNoticeKind.missingOfflineText => strings.backupMissingOfflineText(
+    notice.count,
+  ),
+  BackupNoticeKind.booksWithoutChapters => strings.backupBooksWithoutChapters(
+    notice.count,
+  ),
+  BackupNoticeKind.skippedPages => strings.backupSkippedPages(notice.count),
+  BackupNoticeKind.numericHistory => strings.backupNumericHistory(notice.count),
+  BackupNoticeKind.unsupportedFields => strings.backupUnsupportedFields,
+  BackupNoticeKind.excludedTrackers => strings.backupExcludedTrackers(
+    notice.count,
+  ),
+  BackupNoticeKind.excludedThemes => strings.backupExcludedThemes(notice.count),
+  BackupNoticeKind.excludedStatistics => strings.backupExcludedStatistics(
+    notice.count,
+  ),
+  BackupNoticeKind.excludedSettings => strings.backupExcludedSettings(
+    notice.count,
+  ),
+  BackupNoticeKind.pendingBooks => strings.backupPendingBooks(notice.count),
+  BackupNoticeKind.collections => strings.backupCollections(notice.count),
+  BackupNoticeKind.annotations => strings.backupAnnotations(notice.count),
+  BackupNoticeKind.keepGoals => strings.backupKeepGoals,
+  BackupNoticeKind.importGoals => strings.backupImportGoals,
+  BackupNoticeKind.readingSessions => strings.backupReadingSessions(
+    notice.count,
+  ),
+  BackupNoticeKind.categoryRules => strings.backupCategoryRules(notice.count),
+};
+
 /// Both the file picker and Google Drive require approval of the same plan.
 Future<bool> showBackupPreview(
   BuildContext context,
@@ -44,10 +81,12 @@ Future<bool> showBackupPreview(
                   Text(strings.backupNewer),
                 ],
                 for (final warning in report.warnings)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.sm),
-                    child: Text(warning),
-                  ),
+                  if (warning.kind != BackupNoticeKind.missingOfflineText ||
+                      warning.count != report.unavailable)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.sm),
+                      child: Text(_noticeText(strings, warning)),
+                    ),
               ],
             ),
             actions: [

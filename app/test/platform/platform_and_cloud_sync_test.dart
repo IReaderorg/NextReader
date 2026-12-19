@@ -43,7 +43,7 @@ class _TestRestorableLibrary extends PreviewLibrary
       quotes: 0,
       reviews: 0,
       translations: 0,
-      warnings: <String>[],
+      warnings: <BackupNotice>[],
     );
     if (!await approve(report)) return null;
     lastRestoredBytes = bytes;

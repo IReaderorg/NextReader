@@ -23,18 +23,15 @@ enum ShelfDisplay {
 /// Built-in automatic categories use negative IDs so they never collide with
 /// user-created SQLite categories (which have positive IDs) or `Collection.all` (0).
 enum SmartCategory {
-  inProgress(-1, 'In progress'),
-  unread(-2, 'Unread'),
-  downloaded(-3, 'Downloaded'),
-  finished(-4, 'Finished'),
-  favorites(-5, 'Favorites'),
-  uncategorized(-6, 'Uncategorized');
+  inProgress(-1),
+  unread(-2),
+  downloaded(-3),
+  finished(-4),
+  favorites(-5),
+  uncategorized(-6);
 
-  const SmartCategory(this.id, this.name);
+  const SmartCategory(this.id);
   final int id;
-  final String name;
-
-  Collection get collection => Collection(id, name);
 
   static SmartCategory? byId(int id) {
     for (final value in values) {

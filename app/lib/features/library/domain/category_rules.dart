@@ -1,4 +1,5 @@
 import 'library.dart';
+import 'shelf/shelf_view.dart';
 
 enum CategoryRuleKind {
   titleContains,
@@ -9,14 +10,15 @@ enum CategoryRuleKind {
   minChapters,
 }
 
-/// User-defined automatic category assignment rule.
+/// An empty ID and zero revision denote a draft. Only the engine assigns IDs.
 final class CategoryAutoRule {
   const CategoryAutoRule({
-    required this.id,
+    this.id = '',
     required this.categoryId,
     required this.kind,
     this.value = '',
     this.enabled = true,
+    this.updatedAtMs = 0,
   });
 
   final String id;
@@ -24,108 +26,38 @@ final class CategoryAutoRule {
   final CategoryRuleKind kind;
   final String value;
   final bool enabled;
+  final int updatedAtMs;
+}
 
-  bool matches(Book book) {
-    if (!enabled) return false;
-    final needle = value.trim().toLowerCase();
-    return switch (kind) {
-      CategoryRuleKind.titleContains =>
-        needle.isNotEmpty && book.title.toLowerCase().contains(needle),
-      CategoryRuleKind.authorContains =>
-        needle.isNotEmpty && book.author.toLowerCase().contains(needle),
-      CategoryRuleKind.favoritesOnly => book.favorite,
-      CategoryRuleKind.downloadedOnly => (book.downloaded ?? 0) > 0,
-      CategoryRuleKind.finishedOnly => book.finished,
-      CategoryRuleKind.minChapters => () {
-        final min = int.tryParse(needle);
-        return min != null && min > 0 && book.count >= min;
-      }(),
-    };
-  }
+typedef CategoryEntry = ({Collection category, int memberCount, bool checked});
 
-  String describe() => switch (kind) {
-    CategoryRuleKind.titleContains => 'Title contains “${value.trim()}”',
-    CategoryRuleKind.authorContains => 'Author contains “${value.trim()}”',
-    CategoryRuleKind.favoritesOnly => 'Favorite books',
-    CategoryRuleKind.downloadedOnly => 'Has offline chapters',
-    CategoryRuleKind.finishedOnly => 'Finished books',
-    CategoryRuleKind.minChapters => 'At least ${value.trim()} chapters',
-  };
+typedef CategoryOverview = ({
+  List<CategoryEntry> categories,
+  List<CategoryAutoRule> rules,
+  Map<SmartCategory, int> smartCounts,
+});
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'categoryId': categoryId,
-    'kind': kind.name,
-    'value': value,
-    'enabled': enabled,
-  };
+typedef RuleApplication = ({int assigned, int rulesEvaluated});
 
-  static CategoryAutoRule? fromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final id = raw['id'];
-    final categoryId = raw['categoryId'];
-    final kindRaw = raw['kind'];
-    if (id is! String ||
-        id.isEmpty ||
-        categoryId is! int ||
-        categoryId <= 0 ||
-        kindRaw is! String) {
-      return null;
-    }
-    final kind = CategoryRuleKind.values
-        .where((k) => k.name == kindRaw)
-        .firstOrNull;
-    if (kind == null) return null;
-    return CategoryAutoRule(
-      id: id,
-      categoryId: categoryId,
-      kind: kind,
-      value: raw['value'] is String ? raw['value'] as String : '',
-      enabled: raw['enabled'] != false,
-    );
-  }
+enum CategoryRuleIssue {
+  keyword,
+  threshold,
+  value,
+  conflict,
+  full,
+  membershipLimit,
+}
+
+final class CategoryRuleFailure implements Exception {
+  const CategoryRuleFailure(this.issue, this.cause);
+
+  final CategoryRuleIssue issue;
+  final Object cause;
 }
 
 abstract interface class CategoryRulesStore {
-  Future<List<CategoryAutoRule>> loadRules();
-  Future<void> saveRule(CategoryAutoRule rule);
-  Future<void> deleteRule(String id);
-  Future<void> deleteForCategory(int categoryId);
-}
-
-/// Evaluates all enabled automatic rules against the library and assigns
-/// matching books into their target categories without duplicating existing
-/// memberships.
-Future<({int assigned, int rulesEvaluated})> applyCategoryRules(
-  LibraryRepository library,
-  List<CategoryAutoRule> rules,
-) async {
-  final active = [
-    for (final r in rules)
-      if (r.enabled) r,
-  ];
-  if (active.isEmpty) return (assigned: 0, rulesEvaluated: 0);
-  final books = await library.books();
-  final existingCollections = {
-    for (final c in await library.collections()) c.id,
-  };
-  final byCategory = <int, Set<int>>{};
-  for (final rule in active) {
-    if (!existingCollections.contains(rule.categoryId)) continue;
-    byCategory[rule.categoryId] ??= await library.members(rule.categoryId);
-  }
-  var assigned = 0;
-  for (final rule in active) {
-    final currentMembers = byCategory[rule.categoryId];
-    if (currentMembers == null) continue;
-    for (final book in books) {
-      if (currentMembers.contains(book.id)) continue;
-      if (rule.matches(book)) {
-        await library.assign(rule.categoryId, book.id, true);
-        currentMembers.add(book.id);
-        assigned++;
-      }
-    }
-  }
-  return (assigned: assigned, rulesEvaluated: active.length);
+  Future<CategoryOverview> overview({int? bookId});
+  Future<CategoryAutoRule> saveRule(CategoryAutoRule rule);
+  Future<void> deleteRule(CategoryAutoRule rule);
+  Future<RuleApplication> applyRules();
 }

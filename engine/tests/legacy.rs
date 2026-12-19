@@ -1,4 +1,5 @@
 use nextreader_engine::data::legacy::decode;
+use nextreader_engine::data::restore::RestoreNoticeKind;
 use prost::encoding::{WireType, encode_key, encode_varint};
 
 // Independent wire fixtures mirror the Kotlin @ProtoNumber declarations.
@@ -56,7 +57,12 @@ fn stable_library_retains_metadata_without_inventing_missing_text() {
     assert!(chapter.read && chapter.bookmark);
     assert_eq!(chapter.last_page_read, 9);
     assert_eq!(chapter.text, None);
-    assert!(decoded.warnings.iter().any(|w| w.contains("offline")));
+    assert!(
+        decoded
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::MissingOfflineText && w.count == 1)
+    );
 }
 
 fn gzip(data: &[u8]) -> Vec<u8> {
@@ -141,8 +147,18 @@ fn zip_joins_metadata_and_page_json_by_source_book_and_chapter_identity() {
     assert_eq!(first.text.as_deref(), Some("Opening line.\n\nآخرین جمله"));
     assert_eq!(first.progress, 0.625);
     assert_eq!(first.title, "Opening");
-    assert!(restored.warnings.iter().any(|w| w.contains("non-text")));
-    assert!(!restored.warnings.iter().any(|w| w.contains("offline")));
+    assert!(
+        restored
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::SkippedPages)
+    );
+    assert!(
+        !restored
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::MissingOfflineText)
+    );
 }
 
 #[test]
@@ -166,5 +182,10 @@ fn old_string_list_content_keeps_page_order_and_reports_unmatched_numeric_histor
     let entry = &restored.books[0].chapters[0];
     assert_eq!(entry.text.as_deref(), Some("One.\n\nTwo."));
     assert_eq!(entry.last_read, 0);
-    assert!(restored.warnings.iter().any(|w| w.contains("numeric")));
+    assert!(
+        restored
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::NumericHistory)
+    );
 }

@@ -1,0 +1,244 @@
+{
+  "backupNotice.unmatchedHistory": {
+    "en": {
+      "one": "{0} history entry has no matching chapter.",
+      "other": "{0} history entries have no matching chapter."
+    },
+    "es": {
+      "one": "{0} entrada del historial no tiene un capítulo correspondiente.",
+      "other": "{0} entradas del historial no tienen un capítulo correspondiente."
+    },
+    "fa": {
+      "other": "برای {0} مورد از تاریخچه فصلی پیدا نشد."
+    },
+    "ar": {
+      "other": "لم يُعثر على فصول مطابقة لعدد من سجلات القراءة يبلغ {0}."
+    }
+  },
+  "backupNotice.missingOfflineText": {
+    "en": {
+      "one": "The archive contains {0} chapter with no offline text.",
+      "other": "The archive contains {0} chapters with no offline text."
+    },
+    "es": {
+      "one": "Hay {0} capítulo sin texto sin conexión en la copia.",
+      "other": "Hay {0} capítulos sin texto sin conexión en la copia."
+    },
+    "fa": {
+      "other": "متن آفلاین {0} فصل در نسخهٔ پشتیبان نیست."
+    },
+    "ar": {
+      "other": "عدد الفصول التي لا يتوفر نصها دون اتصال في النسخة هو {0}."
+    }
+  },
+  "backupNotice.booksWithoutChapters": {
+    "en": {
+      "one": "{0} book has no chapters.",
+      "other": "{0} books have no chapters."
+    },
+    "es": {
+      "one": "Hay {0} libro sin capítulos.",
+      "other": "Hay {0} libros sin capítulos."
+    },
+    "fa": {
+      "other": "{0} کتاب بدون فصل است."
+    },
+    "ar": {
+      "other": "عدد الكتب التي لا تحتوي على فصول هو {0}."
+    }
+  },
+  "backupNotice.skippedPages": {
+    "en": {
+      "one": "{0} page was skipped because its format is unsupported.",
+      "other": "{0} pages were skipped because their format is unsupported."
+    },
+    "es": {
+      "one": "Se omitió {0} página por tener un formato incompatible.",
+      "other": "Se omitieron {0} páginas por tener un formato incompatible."
+    },
+    "fa": {
+      "other": "از {0} صفحه با قالب پشتیبانی‌نشده صرف‌نظر شد."
+    },
+    "ar": {
+      "other": "عدد الصفحات التي تخطيناها بسبب تنسيق غير مدعوم هو {0}."
+    }
+  },
+  "backupNotice.numericHistory": {
+    "en": {
+      "one": "{0} reading history entry lacks a chapter ID.",
+      "other": "{0} reading history entries lack chapter IDs."
+    },
+    "es": {
+      "one": "Falta el identificador de capítulo en {0} entrada del historial.",
+      "other": "Falta el identificador de capítulo en {0} entradas del historial."
+    },
+    "fa": {
+      "other": "شناسهٔ فصل برای {0} مورد از تاریخچهٔ مطالعه موجود نیست."
+    },
+    "ar": {
+      "other": "عدد سجلات القراءة التي تفتقر إلى معرّف فصل هو {0}."
+    }
+  },
+  "backupNotice.unsupportedFields": {
+    "en": "Some fields cannot be imported. Keep the original backup.",
+    "es": "No se pueden importar algunos campos. Guarda la copia original.",
+    "fa": "برخی فیلدها قابل ورود نیستند. نسخهٔ پشتیبان اصلی را نگه دارید.",
+    "ar": "تعذّر استيراد بعض الحقول. احتفظ بالنسخة الاحتياطية الأصلية."
+  },
+  "backupNotice.excludedTrackers": {
+    "en": {
+      "one": "{0} tracking entry will be skipped.",
+      "other": "{0} tracking entries will be skipped."
+    },
+    "es": {
+      "one": "Se omitirá {0} registro de seguimiento.",
+      "other": "Se omitirán {0} registros de seguimiento."
+    },
+    "fa": {
+      "other": "از {0} مورد پیگیری صرف‌نظر می‌شود."
+    },
+    "ar": {
+      "other": "عدد سجلات التتبع التي لن تُستورد هو {0}."
+    }
+  },
+  "backupNotice.excludedThemes": {
+    "en": {
+      "one": "{0} reader theme will be skipped.",
+      "other": "{0} reader themes will be skipped."
+    },
+    "es": {
+      "one": "Se omitirá {0} tema del lector.",
+      "other": "Se omitirán {0} temas del lector."
+    },
+    "fa": {
+      "other": "از {0} پوستهٔ مطالعه صرف‌نظر می‌شود."
+    },
+    "ar": {
+      "other": "عدد سمات القارئ التي لن تُستورد هو {0}."
+    }
+  },
+  "backupNotice.excludedStatistics": {
+    "en": {
+      "one": "{0} statistics record will be skipped.",
+      "other": "{0} statistics records will be skipped."
+    },
+    "es": {
+      "one": "Se omitirá {0} registro de estadísticas.",
+      "other": "Se omitirán {0} registros de estadísticas."
+    },
+    "fa": {
+      "other": "از {0} مورد آماری صرف‌نظر می‌شود."
+    },
+    "ar": {
+      "other": "عدد السجلات الإحصائية التي لن تُستورد هو {0}."
+    }
+  },
+  "backupNotice.excludedSettings": {
+    "en": {
+      "one": "{0} setting will be skipped.",
+      "other": "{0} settings will be skipped."
+    },
+    "es": {
+      "one": "Se omitirá {0} ajuste.",
+      "other": "Se omitirán {0} ajustes."
+    },
+    "fa": {
+      "other": "از {0} مورد از تنظیمات صرف‌نظر می‌شود."
+    },
+    "ar": {
+      "other": "عدد الإعدادات التي لن تُستورد هو {0}."
+    }
+  },
+  "backupNotice.pendingBooks": {
+    "en": {
+      "one": "{0} book has only metadata and will stay off the shelf.",
+      "other": "{0} books have only metadata and will stay off the shelf."
+    },
+    "es": {
+      "one": "{0} libro solo tiene metadatos y no aparecerá en la estantería.",
+      "other": "{0} libros solo tienen metadatos y no aparecerán en la estantería."
+    },
+    "fa": {
+      "other": "{0} کتاب فقط فراداده دارد و در قفسه ظاهر نمی‌شود."
+    },
+    "ar": {
+      "other": "لن تظهر الكتب التي لا تضم سوى بيانات وصفية على الرف. عددها {0}."
+    }
+  },
+  "backupNotice.collections": {
+    "en": {
+      "one": "{0} category in the backup. A matching name reuses your category.",
+      "other": "{0} categories in the backup. Matching names reuse your categories."
+    },
+    "es": {
+      "one": "Hay {0} categoría en la copia. Si coincide el nombre, se usará tu categoría.",
+      "other": "Hay {0} categorías en la copia. Se usarán tus categorías del mismo nombre."
+    },
+    "fa": {
+      "other": "نسخهٔ پشتیبان شامل {0} دسته است. دسته‌های هم‌نام ادغام می‌شوند."
+    },
+    "ar": {
+      "other": "تحتوي النسخة على فئات عددها {0}. ستُدمج الفئات التي تتطابق أسماؤها."
+    }
+  },
+  "backupNotice.annotations": {
+    "en": {
+      "one": "The new books include {0} highlight or note.",
+      "other": "The new books include {0} highlights and notes."
+    },
+    "es": {
+      "one": "Los libros nuevos incluyen {0} subrayado o nota.",
+      "other": "Los libros nuevos incluyen {0} subrayados y notas."
+    },
+    "fa": {
+      "other": "کتاب‌های جدید شامل {0} نشانه‌گذاری یا یادداشت هستند."
+    },
+    "ar": {
+      "other": "إجمالي التظليلات والملاحظات في الكتب الجديدة هو {0}."
+    }
+  },
+  "backupNotice.keepGoals": {
+    "en": "Your current reading goals will be kept.",
+    "es": "Se conservarán tus objetivos de lectura actuales.",
+    "fa": "هدف‌های فعلی مطالعه حفظ می‌شوند.",
+    "ar": "ستحتفظ بأهداف القراءة الحالية."
+  },
+  "backupNotice.importGoals": {
+    "en": "Reading goals will be imported from the backup.",
+    "es": "Se importarán los objetivos de lectura de la copia.",
+    "fa": "هدف‌های مطالعه از نسخهٔ پشتیبان وارد می‌شوند.",
+    "ar": "ستُستورد أهداف القراءة من النسخة الاحتياطية."
+  },
+  "backupNotice.readingSessions": {
+    "en": {
+      "one": "{0} reading session will be merged into your statistics. Duplicates count once.",
+      "other": "{0} reading sessions will be merged into your statistics. Duplicates count once."
+    },
+    "es": {
+      "one": "Se combinará {0} sesión con tus estadísticas. Las duplicadas se cuentan una vez.",
+      "other": "Se combinarán {0} sesiones con tus estadísticas. Las duplicadas se cuentan una vez."
+    },
+    "fa": {
+      "other": "{0} نوبت مطالعه با آمار شما ادغام می‌شود. موارد تکراری یک بار شمرده می‌شوند."
+    },
+    "ar": {
+      "other": "سيُدمج في إحصاءاتك ما مجموعه {0} من جلسات القراءة. تُحسب الجلسات المكررة مرة واحدة."
+    }
+  },
+  "backupNotice.categoryRules": {
+    "en": {
+      "one": "The backup contains {0} category rule. You decide when to apply it.",
+      "other": "The backup contains {0} category rules. You decide when to apply them."
+    },
+    "es": {
+      "one": "La copia contiene {0} regla de categoría. Tú decides cuándo aplicarla.",
+      "other": "La copia contiene {0} reglas de categoría. Tú decides cuándo aplicarlas."
+    },
+    "fa": {
+      "other": "نسخهٔ پشتیبان شامل {0} قانون دسته‌بندی است. زمان اعمال آن‌ها با شماست."
+    },
+    "ar": {
+      "other": "تحتوي النسخة على قواعد تصنيف عددها {0}. يمكنك تطبيقها في الوقت الذي تختاره."
+    }
+  }
+}

@@ -1,6 +1,7 @@
 use nextreader_engine::{
     api,
     data::annotations::open,
+    data::restore::RestoreNoticeKind,
     domain::{
         Chapter,
         annotations::{
@@ -380,7 +381,12 @@ fn portable_backup_remaps_book_ids_and_keeps_annotations_even_when_text_is_missi
     std::fs::write(&path, &bytes).expect("write");
     let preview = restore(&target, &path, false).expect("preview");
     assert_eq!(preview.added, 2);
-    assert!(preview.warnings.iter().any(|s| s.contains("3 annotations")));
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|s| s.kind == RestoreNoticeKind::Annotations && s.count == 3)
+    );
     assert!(!std::path::Path::new(&target).exists());
     seed(&target, "Other book.");
     assert_eq!(restore(&target, &path, true).expect("apply").added, 2);
