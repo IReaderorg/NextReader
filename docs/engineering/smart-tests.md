@@ -90,3 +90,9 @@ Optional `--reuse` or `-Reuse` applies only to focused runs in a clean checkout.
 `--json` returns one versioned report with status, change counts and ordered plans. Each plan lists features, reasons, fallback use, check IDs, relative working directories, arguments and prerequisites. Executions add elapsed milliseconds, status, exit codes when available and recovery hints. Results omit raw tool output, changed filenames, absolute SDK paths and device identifiers. Run the identified command locally to inspect detailed failures. Substitute the current device or Cargo target directory for placeholders.
 
 Exit code 0 covers successful checks, a dry run (`planned`) or an explicit empty selection (`no_changes`). A failed, blocked or unavailable check exits 1. Input and discovery errors exit 2. Interruption exits 130. In CI, require a completed milestone with status `passed` before declaring the full suite green.
+
+## Reproducing a failed Flutter suite
+
+On a failed expanded Flutter report, the runner looks for the final failing test files and prints a command to run from `app`. The hint accepts up to eight tracked `test/..._test.dart` paths. It discards raw lines, local paths and test descriptions. The receipt stores the status and exit code only. Unrecognized or missing reports retain the generic hint. A hint never changes the exit code or counts as a successful rerun.
+
+This addresses a real review delay. A Persian settings image change failed a 213-second mixed run. Finding the case by replaying the complete Flutter suite took another 109 seconds. The isolated visual suite reproduced it with the tracked path hint in 7.5 seconds on the same host. These are separate workloads. The benefit is smaller reproduction scope. Keep the complete milestone gate after fixing the issue. Inspect Flutter's ignored `failures` images locally and approve only the intended reference changes.

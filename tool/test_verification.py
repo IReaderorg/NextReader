@@ -450,6 +450,8 @@ class Invocation(unittest.TestCase):
         steps = self._flutter_steps()
         with patch("verification.run.shutil.which",
                    side_effect=lambda name: f"C:/Test sdk/bin/{name}.bat"), \
+                patch("verification.run.flutter_result",
+                      side_effect=lambda *a, **kw: (run(*a, **kw).returncode, ())), \
                 patch("verification.run.subprocess.run") as run:
             run.return_value.returncode = 0
             result = execute(steps, ROOT)

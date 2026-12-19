@@ -10,11 +10,12 @@ import sys
 import time
 
 from . import VerificationError
+from .failures import flutter_result
 from .ledger import FOCUSED
 from .resources import groups, reserve
 
 
-def invoke(step, root: Path) -> int:
+def invoke(step, root: Path) -> int | tuple[int, tuple[str, ...]]:
     argv = list(step.argv)
     if argv[0] == "python":
         argv[0] = sys.executable
@@ -32,11 +33,12 @@ def invoke(step, root: Path) -> int:
         argv[-1] = str(Path(os.environ.get("CARGO_TARGET_DIR") or "target") / "debug" / binary)
     # Pass only reviewed command tokens. Test logs may include source text,
     # paths, API data or device identities, even on a successful run.
-    return subprocess.run(
-        argv, cwd=root / step.cwd, env=dict(os.environ, PUB_HOSTED_URL="https://pub.dev"),
-        shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, check=False,
-    ).returncode
+    options = dict(cwd=root / step.cwd, env=dict(os.environ, PUB_HOSTED_URL="https://pub.dev"),
+                   shell=False, stdin=subprocess.DEVNULL)
+    if step.key == "flutter.test":
+        return flutter_result(argv, **options)
+    return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          check=False, **options).returncode
 
 
 def _validate(steps, jobs):
@@ -54,9 +56,12 @@ def _validate(steps, jobs):
 def _check(step, root):
     started = time.monotonic()
     try:
-        code = invoke(step, root)
+        outcome = invoke(step, root)
+        code, suites = outcome if isinstance(outcome, tuple) else (outcome, ())
         row = {"status": "passed" if code == 0 else "failed", "exitCode": code}
-        if code:
+        if code and suites:
+            row["hint"] = "From app, run flutter test --no-pub " + " ".join(suites)
+        elif code:
             row["hint"] = "Run this check separately to inspect the local SDK output."
     except OSError:
         row = {"status": "failed", "hint": "Check this tool's installation and working directory."}
