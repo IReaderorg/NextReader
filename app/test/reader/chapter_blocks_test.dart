@@ -1,0 +1,410 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/settings.dart';
+
+String _chapter(int count) => List.generate(count, (i) {
+  final marker = switch (i % 5) {
+    0 => 'e\u0301',
+    1 => '🧑🏽‍🚀',
+    2 => 'لَا',
+    3 => '🇪🇸',
+    _ => 'A',
+  };
+  return '$marker $i. The water gathers along a narrow shore. '
+      'Light descends below the ridge and the boats turn back to port.';
+}, growable: false).join('\n');
+
+String _geometryText() => _chapter(180).replaceAll('20. ', '20.\n\n');
+
+const _surface = ValueKey('chapter-viewport');
+
+class _Page {
+  final settings = ReadingPreferences(null);
+  final scroll = ScrollController(keepScrollOffset: false);
+
+  void dispose() {
+    settings.dispose();
+    scroll.dispose();
+  }
+
+  Future<void> show(
+    WidgetTester tester,
+    ChapterBody body, {
+    bool rtl = false,
+    bool accessible = false,
+  }) async {
+    await tester.pumpWidget(
+      ReadingScope(
+        preferences: settings,
+        child: MaterialApp(
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                accessibleNavigation: accessible,
+                textScaler: TextScaler.linear(rtl ? 1.4 : 1),
+              ),
+              child: Directionality(
+                textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                child: Scaffold(
+                  body: RepaintBoundary(
+                    key: _surface,
+                    child: SingleChildScrollView(
+                      controller: scroll,
+                      child: body,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> select(WidgetTester tester, bool enabled) async {
+    await settings.saveReaderOptions(
+      settings.readerOptions.copyWith(selectable: enabled),
+    );
+    await tester.pumpAndSettle();
+  }
+}
+
+List<EditableTextState> _fields(WidgetTester tester) =>
+    tester.stateList<EditableTextState>(find.byType(EditableText)).toList();
+
+Offset _caret(EditableTextState field, int offset) {
+  final render = field.renderEditable;
+  final point = render.getLocalRectForCaret(TextPosition(offset: offset));
+  return render.localToGlobal(point.topLeft);
+}
+
+Rect _glyph(EditableTextState field, int offset) {
+  final render = field.renderEditable;
+  // Native selection highlights include inter-line spacing except at the
+  // outside edges. Compare tight glyph bounds and restore the paint policy.
+  final saved = render.selectionHeightStyle;
+  try {
+    render.selectionHeightStyle = ui.BoxHeightStyle.tight;
+    final box = render
+        .getBoxesForSelection(
+          TextSelection(baseOffset: offset, extentOffset: offset + 1),
+        )
+        .single;
+    return box.toRect().shift(render.localToGlobal(Offset.zero));
+  } finally {
+    render.selectionHeightStyle = saved;
+  }
+}
+
+Future<List<int>> _paint(WidgetTester tester, _Page page, double y) async {
+  page.scroll.jumpTo(y);
+  await tester.pumpAndSettle();
+  expect(page.scroll.offset, y);
+  final frame = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(_surface),
+  );
+  final pixels = await tester.runAsync(() async {
+    final image = await frame.toImage();
+    try {
+      final rgba = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      return rgba.buffer.asUint32List(
+        rgba.offsetInBytes,
+        rgba.lengthInBytes ~/ 4,
+      );
+    } finally {
+      image.dispose();
+    }
+  });
+  final width = frame.size.width.toInt();
+  final height = frame.size.height.toInt();
+  expect(pixels!.length, width * height);
+  // A pair of empty pictures would also compare equal.
+  for (final row in [0, height ~/ 2]) {
+    final half = pixels.getRange(row * width, (row + height ~/ 2) * width);
+    expect(half.any((pixel) => pixel != half.first), isTrue);
+  }
+  return pixels;
+}
+
+void main() {
+  testWidgets(
+    'bounded blocks restore one read-only chapter when semantics starts',
+    (tester) async {
+      final page = _Page();
+      addTearDown(page.dispose);
+      final text = _chapter(420);
+      await page.show(tester, ChapterBody(text: text));
+      final fields = _fields(tester);
+      expect(fields.length, inInclusiveRange(2, 16));
+      expect(fields.map((f) => f.textEditingValue.text).join('\n'), text);
+      expect(
+        tester
+            .widgetList<SelectableText>(find.byType(SelectableText))
+            .every(
+              (view) =>
+                  !view.enableInteractiveSelection && view.textSpan != null,
+            ),
+        isTrue,
+      );
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpAndSettle();
+        expect(_fields(tester).single.textEditingValue.text, text);
+        expect(
+          find.semantics.byValue(text).evaluate().single,
+          isSemantics(isTextField: true, isReadOnly: true, isMultiline: true),
+        );
+      } finally {
+        semantics.dispose();
+      }
+      await tester.pumpAndSettle();
+      expect(_fields(tester).length, fields.length);
+      expect(page.scroll.position.maxScrollExtent, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets(
+    'mixed direction paragraphs stay intact without disabling later LTR breaks',
+    (tester) async {
+      final page = _Page();
+      addTearDown(page.dispose);
+      final mixed = List.generate(
+        100,
+        (i) =>
+            'Chapter $i opens with a walk past the harbor. '
+            'The last words change direction. در کنار دریا.',
+      );
+      final tail = _chapter(130);
+      final text = '${mixed.join('\n')}\n$tail';
+      await page.show(tester, ChapterBody(text: text));
+      final fields = _fields(tester);
+      expect(fields.length, greaterThan(1));
+      final first = fields.first.textEditingValue.text;
+      expect(first, startsWith('${mixed.join('\n')}\n'));
+      expect(fields.map((f) => f.textEditingValue.text).join('\n'), text);
+
+      const directionalOverride =
+          'A paragraph with \u202eoverridden\u202c punctuation.';
+      final controls = List.filled(200, directionalOverride).join('\n');
+      await page.show(tester, ChapterBody(text: controls));
+      expect(_fields(tester).single.textEditingValue.text, controls);
+    },
+    semanticsEnabled: false,
+  );
+
+  for (final rtl in [false, true]) {
+    testWidgets(
+      'hard breaks retain line positions and scroll restoration with rtl=$rtl',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(354, 718));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final page = _Page();
+        addTearDown(page.dispose);
+        final text = _geometryText();
+        await page.show(tester, ChapterBody(text: text), rtl: rtl);
+        final fields = _fields(tester);
+        if (rtl) {
+          expect(fields.single.textEditingValue.text, text);
+        } else {
+          expect(fields.length, greaterThan(1));
+        }
+        final glyphs = <int, Rect>{};
+        final points = <int, Offset>{};
+        int start = 0;
+        for (final field in fields) {
+          final value = field.textEditingValue.text;
+          final length = value.length;
+          for (final end in RegExp(r'\.(?:\n|$)').allMatches(value)) {
+            glyphs[start + end.start] = _glyph(field, end.start);
+            points[start + end.start] = _caret(field, end.start);
+          }
+          points[start] = _caret(field, 0);
+          points[start + length - 1] = _caret(field, length - 1);
+          start += length + 1;
+        }
+        final extent = page.scroll.position.maxScrollExtent;
+        await page.select(tester, true);
+        final single = _fields(tester).single;
+        expect(single.textEditingValue.text, text);
+        expect(page.scroll.position.maxScrollExtent, closeTo(extent, 1));
+        for (final point in points.entries) {
+          final actual = _caret(single, point.key);
+          expect(actual.dx, closeTo(point.value.dx, 1));
+          expect(actual.dy, closeTo(point.value.dy, 1));
+        }
+        for (final glyph in glyphs.entries) {
+          expect(
+            _glyph(single, glyph.key),
+            rectMoreOrLessEquals(glyph.value, epsilon: 1),
+            reason: 'period at UTF-16 offset ${glyph.key}',
+          );
+        }
+        final restored = extent * .67;
+        page.scroll.jumpTo(restored);
+        await tester.pumpAndSettle();
+        await page.select(tester, false);
+        expect(page.scroll.offset, closeTo(restored, 1));
+        expect(page.scroll.position.maxScrollExtent, closeTo(extent, 1));
+        expect(tester.takeException(), isNull);
+      },
+      semanticsEnabled: false,
+    );
+  }
+
+  testWidgets(
+    'the same pixels are painted above and below each LTR block break',
+    (tester) async {
+      const viewport = Size(354, 180);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final page = _Page();
+      addTearDown(page.dispose);
+      final text = _geometryText();
+      await page.show(tester, ChapterBody(text: text));
+      final fields = _fields(tester);
+      expect(fields.length, greaterThan(1));
+      final offsets = <int, double>{};
+      var start = 0;
+      for (final field in fields.take(fields.length - 1)) {
+        final length = field.textEditingValue.text.length;
+        final period = start + length - 1;
+        expect(text.substring(period, period + 2), '.\n');
+        final caret = _caret(field, length - 1);
+        offsets[period] = (caret.dy - viewport.height / 3).roundToDouble();
+        start += length + 1;
+      }
+      final pictures = <int, List<int>>{};
+      for (final edge in offsets.entries) {
+        pictures[edge.key] = await _paint(tester, page, edge.value);
+      }
+      await page.select(tester, true);
+      expect(_fields(tester).single.textEditingValue.text, text);
+      for (final edge in offsets.entries) {
+        final expected = pictures[edge.key]!;
+        final actual = await _paint(tester, page, edge.value);
+        expect(actual.length, expected.length);
+        var differences = 0;
+        for (var i = 0; i < actual.length; i++) {
+          if (actual[i] != expected[i]) differences++;
+        }
+        expect(differences, 0, reason: 'pixels near UTF-16 offset ${edge.key}');
+      }
+      expect(tester.takeException(), isNull);
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets(
+    'enabling selection restores one range across block boundaries for note creation',
+    (tester) async {
+      final page = _Page();
+      addTearDown(page.dispose);
+      final text = _chapter(160);
+      TextRange? note;
+      await page.show(
+        tester,
+        ChapterBody(text: text, onAnnotate: (value) => note = value),
+      );
+      final fields = _fields(tester);
+      expect(fields.length, greaterThan(1));
+      final split = fields.first.textEditingValue.text.length;
+      expect(text.codeUnitAt(split), 10);
+      await page.select(tester, true);
+      final field = _fields(tester).single;
+      final view = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(view.enableInteractiveSelection, isTrue);
+      final end = text.indexOf(' ', split + 1);
+      final selection = TextSelection(baseOffset: split - 4, extentOffset: end);
+      tester
+              .widget<EditableText>(find.byType(EditableText))
+              .controller
+              .selection =
+          selection;
+      await tester.pump();
+      final toolbar = view.contextMenuBuilder!(
+        field.context,
+        field,
+      ) as AdaptiveTextSelectionToolbar;
+      toolbar.buttonItems!.last.onPressed!();
+      expect(note, TextRange(start: selection.start, end: selection.end));
+      expect(note!.textInside(text), selection.textInside(text));
+      expect(tester.takeException(), isNull);
+    },
+    semanticsEnabled: false,
+  );
+
+  testWidgets(
+    'annotations, translated text, speech, assistive navigation and pages retain exact source content',
+    (tester) async {
+      final page = _Page();
+      addTearDown(page.dispose);
+      final text = _chapter(150);
+      final mark = text.indexOf('🧑🏽‍🚀');
+      final end = mark + '🧑🏽‍🚀'.length;
+      final highlighted = ChapterBody(
+        text: text,
+        spans: [
+          TextSpan(text: text.substring(0, mark)),
+          TextSpan(
+            text: text.substring(mark, end),
+            style: const TextStyle(backgroundColor: Colors.amber),
+          ),
+          TextSpan(text: text.substring(end)),
+        ],
+      );
+      await page.show(tester, highlighted);
+      expect(_fields(tester).single.textEditingValue.text, text);
+      final rich = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(
+        rich.textSpan!.children!.whereType<TextSpan>().any(
+          (span) =>
+              span.text == '🧑🏽‍🚀' &&
+              span.style?.backgroundColor == Colors.amber,
+        ),
+        isTrue,
+      );
+
+      final spoken = ChapterBody(text: text, onTapOffset: (_) {});
+      await page.show(tester, spoken);
+      expect(_fields(tester).single.textEditingValue.text, text);
+
+      final plain = ChapterBody(text: text);
+      await page.show(tester, plain, accessible: true);
+      expect(_fields(tester).single.textEditingValue.text, text);
+      final window = plain.window(TextRange(start: mark, end: text.length));
+      await page.show(tester, window);
+      expect(
+        _fields(tester).single.textEditingValue.text,
+        text.substring(mark),
+      );
+
+      const prefix = 'ترجمه\n';
+      await page.show(tester, ChapterBody(text: prefix + text), rtl: true);
+      expect(
+        _fields(tester).map((field) => field.textEditingValue.text).join('\n'),
+        prefix + text,
+      );
+      await page.settings.saveReaderOptions(
+        const ReaderOptions(mode: ReadingMode.infinite),
+      );
+      await tester.pumpAndSettle();
+      expect(_fields(tester).single.textEditingValue.text, prefix + text);
+      expect(tester.takeException(), isNull);
+    },
+    semanticsEnabled: false,
+  );
+}

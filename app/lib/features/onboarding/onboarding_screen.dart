@@ -26,7 +26,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   late final _flow = Onboarding(widget.repository);
-  String? _error;
+  String Function(AppStrings)? _error;
 
   void _move(void Function() action) {
     if (_flow.busy) return;
@@ -38,7 +38,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _run(
     Future<bool> Function() action,
-    String failure, {
+    String Function(AppStrings) failure, {
     bool finalStep = false,
   }) async {
     if (_flow.busy) return;
@@ -108,7 +108,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             MaterialPageRoute(builder: (_) => const QuickStartTutorialPage()),
           ),
           icon: const Icon(Icons.explore_outlined, size: 18),
-          label: const Text('Quick-Start Guide', textAlign: TextAlign.center),
+          label: Text(strings.optionsGuide, textAlign: TextAlign.center),
         ),
       ],
     );
@@ -122,29 +122,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       step: _flow.step,
       title: strings.storageSetup,
       subtitle: canChoose
-          ? 'Choose a folder for local backups or use app storage. Your books and reading progress stay in private app storage.'
-          : 'Your books and reading progress stay in private app storage.',
+          ? strings.setupStorageChoice
+          : strings.setupPrivateStorage,
       symbol: _icon(context, Icons.folder_open_rounded),
       content: selected ? _folder(context) : null,
-      error: _error,
+      error: _error?.call(strings),
       actions: [
         if (selected)
           _button(strings.continueAction, () => _move(_flow.keepFolder)),
         if (canChoose)
           _button(
             strings.selectFolder,
-            () => _run(
-              _flow.chooseFolder,
-              'Could not access that folder. Try another folder or use app storage.',
-            ),
+            () => _run(_flow.chooseFolder, (s) => s.setupFolderFailed),
             secondary: selected,
           ),
         _button(
           canChoose ? strings.useAppStorage : strings.continueAction,
-          () => _run(
-            _flow.useAppStorage,
-            'Could not save your storage choice. Please try again.',
-          ),
+          () => _run(_flow.useAppStorage, (s) => s.setupStorageFailed),
           secondary: canChoose,
         ),
         _back(strings),
@@ -164,7 +158,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         context,
         available ? Icons.cloud_outlined : Icons.cloud_off_outlined,
       ),
-      error: _error,
+      error: _error?.call(strings),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -194,7 +188,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             )
           else
             Text(
-              'No account is needed. Setup won’t upload your reading history or translations.',
+              strings.setupOffline,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
@@ -207,11 +201,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       actions: [
         _button(
           strings.completeSetup,
-          () => _run(
-            _flow.finish,
-            'Could not save your setup. Please try again.',
-            finalStep: true,
-          ),
+          () => _run(_flow.finish, (s) => s.setupSaveFailed, finalStep: true),
         ),
         _back(strings),
       ],

@@ -5,6 +5,7 @@ pub mod cloud_sync;
 pub mod collection_page;
 pub mod community;
 pub mod diagnostics;
+
 pub mod downloads;
 pub mod drive;
 pub mod health;
@@ -26,6 +27,18 @@ pub mod tracking;
 pub mod translation_service;
 pub mod translations;
 pub mod waveform;
+
+/// Lowercase hexadecimal representation used by persisted and review identifiers.
+pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut result = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        result.push(HEX[(byte >> 4) as usize] as char);
+        result.push(HEX[(byte & 15) as usize] as char);
+    }
+    result
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chapter {

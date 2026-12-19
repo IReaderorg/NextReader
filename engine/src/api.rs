@@ -138,16 +138,33 @@ pub fn delete_category(db: String, category: u32) -> Result<(), String> {
     SqliteLibrary::open(&db)?.delete(category)
 }
 
-use crate::data::restore::RestoreReport;
+use crate::data::restore::{self, PreparedRestore, RestorePreview, RestoreReport};
 pub fn restore_backup(db: String, path: String, apply: bool) -> Result<RestoreReport, String> {
-    if std::path::Path::new(&path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("nrb"))
-    {
-        crate::data::backup::restore(&db, &path, apply)
+    if restore::legacy_path(std::path::Path::new(&path)) {
+        restore::restore(&db, &path, apply)
     } else {
-        crate::data::restore::restore(&db, &path, apply)
+        crate::data::backup::restore(&db, &path, apply)
     }
+}
+
+/// Return the counts and the opaque change detector from a single read snapshot.
+pub fn restore_backup_preview(db: String, path: String) -> Result<RestorePreview, String> {
+    PreparedRestore::path(std::path::Path::new(&path))
+        .and_then(|input| input.preview(&db))
+        .map_err(restore::checked_error)
+}
+
+/// Caller approval is separate from preview freshness.
+pub fn restore_backup_checked(
+    db: String,
+    path: String,
+    preview_id: String,
+) -> Result<RestoreReport, String> {
+    restore::validate_preview_id(&preview_id)?;
+    PreparedRestore::path(std::path::Path::new(&path))
+        .and_then(|input| input.confirm(&db, &preview_id))
+        .and_then(|approved| approved.apply())
+        .map_err(restore::checked_error)
 }
 
 pub fn backup_library(db: String) -> Result<Vec<u8>, String> {

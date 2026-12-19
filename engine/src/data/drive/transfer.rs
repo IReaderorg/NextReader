@@ -1,7 +1,10 @@
 //! Track bounded foreground work. A restore owns an anonymous file handle,
 //! never a path supplied by the client or a second download from the provider.
 use super::{BUSY, DrivePreview, INVALID, LIMIT, STORAGE, account::Session, identifier, random_id};
-use crate::data::{backup, restore::RestoreReport};
+use crate::data::{
+    backup,
+    restore::{PreparedRestore, RestoreReport},
+};
 use crate::domain::drive::DriveProgress;
 use std::fs::File;
 use std::io::{self, Read, Seek};
@@ -22,6 +25,7 @@ struct Ticket {
     key: String,
     token: String,
     fingerprint: String,
+    preview_id: String,
     expires: Instant,
     file: File,
     length: u64,
@@ -115,7 +119,9 @@ impl Transfer {
             return Err(LIMIT.into());
         }
         let snapshot = file.try_clone().map_err(|_| STORAGE)?;
-        let report = backup::restore_file(db, snapshot, false).map_err(|_| PREVIEW)?;
+        let plan = PreparedRestore::read(snapshot, false)
+            .and_then(|input| input.preview(db))
+            .map_err(|_| PREVIEW)?;
         file.rewind().map_err(|_| STORAGE)?;
         Session::verify(db, &session.fingerprint)?;
         let token = random_id()?;
@@ -140,11 +146,15 @@ impl Transfer {
             key: self.0.key.clone(),
             token: token.clone(),
             fingerprint: session.fingerprint,
+            preview_id: plan.preview_id,
             expires: Instant::now() + EXPIRY,
             file,
             length,
         });
-        Ok(DrivePreview { token, report })
+        Ok(DrivePreview {
+            token,
+            report: plan.report,
+        })
     }
 }
 
@@ -270,7 +280,10 @@ pub fn apply(db: &str, token: &str) -> Result<RestoreReport, String> {
         return Err(PREVIEW.into());
     }
     Session::verify(db, &ticket.fingerprint)?;
-    backup::restore_file(db, ticket.file, true).map_err(|_| PREVIEW.into())
+    PreparedRestore::read(ticket.file, false)
+        .and_then(|input| input.confirm(db, &ticket.preview_id))
+        .and_then(|approved| approved.apply())
+        .map_err(|_| PREVIEW.into())
 }
 
 #[cfg(test)]
@@ -321,6 +334,7 @@ mod tests {
                 key: "sample".into(),
                 token: token.into(),
                 fingerprint: "bound".into(),
+                preview_id: "expired".into(),
                 expires,
                 file: tempfile::tempfile().expect("preview"),
                 length: 1,

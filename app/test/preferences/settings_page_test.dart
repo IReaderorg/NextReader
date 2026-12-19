@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/app.dart';
 import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
+import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
 import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/translation/presentation/settings_page.dart';
@@ -75,6 +78,29 @@ Future<void> select(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets(
+    'manual downloads remain reachable without promising a Wi-Fi restriction',
+    (tester) async {
+      await tester.pumpWidget(NextReader(library: PreviewLibrary()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('More').last);
+      await tester.pumpAndSettle();
+      await select(tester, 'Settings');
+      await select(tester, 'Notifications & Platform');
+
+      expect(find.text('Downloads can use mobile data'), findsOneWidget);
+      expect(find.text('Background downloads on Wi-Fi only'), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
+      await select(tester, 'Downloads');
+      expect(find.byType(DownloadsPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(PlatformSettingsPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Settings and the reader share live appearance and typography preferences',
     (tester) async {

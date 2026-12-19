@@ -189,3 +189,89 @@ fn staged_metadata_never_creates_a_fake_chapter_and_later_accepts_content() {
     assert_eq!(api::list_books(db.clone()).expect("full shelf").len(), 1);
     assert_eq!(restore(&db, &full, true).expect("again").duplicates, 1);
 }
+
+#[test]
+fn both_restore_previews_refuse_unusable_profiles_without_replacement() {
+    let (source, source_db, legacy) = fixture(vec![book("/harbour")]);
+    restore(&source_db, &legacy, true).expect("source");
+    let portable = source.path().join("archive.nrb");
+    std::fs::write(
+        &portable,
+        api::backup_library(source_db.clone()).expect("export"),
+    )
+    .expect("portable");
+    for unknown in [false, true] {
+        let target = tempfile::tempdir().expect("target");
+        let path = target.path().join("library.sqlite3");
+        if unknown {
+            Connection::open(&path)
+                .expect("unrelated")
+                .execute_batch("CREATE TABLE originals (id INTEGER)")
+                .expect("foreign schema");
+        } else {
+            std::fs::File::create_new(&path).expect("truncated");
+        }
+        let before = std::fs::read(&path).expect("original");
+        for archive in [&legacy, &portable.display().to_string()] {
+            for apply in [false, true] {
+                let result =
+                    api::restore_backup(path.display().to_string(), archive.to_owned(), apply);
+                assert_eq!(result.expect_err("recovery required"), "profile.damaged");
+                assert_eq!(std::fs::read(&path).expect("unchanged"), before);
+            }
+        }
+    }
+    api::release_idle_library(source_db);
+}
+
+#[test]
+fn prepared_restores_hold_the_validated_input_and_replan_after_intervening_edits() {
+    use nextreader_engine::data::restore::PreparedRestore;
+    let (source, source_db, legacy) = fixture(vec![book("/harbour")]);
+    restore(&source_db, &legacy, true).expect("source");
+    let portable = source.path().join("archive.nrb");
+    std::fs::write(
+        &portable,
+        api::backup_library(source_db.clone()).expect("export"),
+    )
+    .expect("write fixture");
+    for (archive, old) in [
+        (std::path::Path::new(&legacy), true),
+        (portable.as_path(), false),
+    ] {
+        let target = tempfile::tempdir().expect("target");
+        let db_path = target.path().join("library.sqlite3");
+        let db = db_path.display().to_string();
+        let prepare = || {
+            PreparedRestore::read(std::fs::File::open(archive).expect("archive"), old)
+                .expect("validated")
+        };
+        let preview = prepare().merge(&db, false).expect("preview");
+        assert_eq!(preview.added, 1);
+        assert!(!db_path.exists());
+        let approved = prepare();
+        let concurrent = prepare().merge(&db, true).expect("concurrent restore");
+        assert_eq!(
+            serde_json::to_value(&concurrent).expect("report"),
+            serde_json::to_value(&preview).expect("report")
+        );
+        let id = api::list_books(db.clone()).expect("shelf")[0].id;
+        api::set_position(db.clone(), id, 1, 0.25).expect("newer progress");
+        api::bookmark(db.clone(), id, 1, false).expect("newer bookmark");
+        std::fs::write(archive, b"different file").expect("input replaced after validation");
+        let applied = approved
+            .merge(&db, true)
+            .expect("replan under the write lock");
+        assert_eq!((applied.added, applied.duplicates), (0, 1));
+        assert_eq!(api::list_books(db.clone()).expect("shelf").len(), 1);
+        let row = api::list_books(db.clone()).expect("preserved").remove(0);
+        assert_eq!(row.progress, 0.25);
+        assert!(!api::contents(db.clone(), id).expect("contents")[1].bookmarked);
+        assert_eq!(
+            api::read_chapter(db.clone(), id, 1).expect("saved").text,
+            "From the sea."
+        );
+        api::release_idle_library(db);
+    }
+    api::release_idle_library(source_db);
+}

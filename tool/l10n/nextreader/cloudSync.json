@@ -78,10 +78,10 @@
     "ar": "السماح بالوصول عبر شبكة WiFi المحلية"
   },
   "cloudSync.settingsHint": {
-    "en": "Configure Supabase, Google Drive and automatic local backups",
-    "es": "Configura Supabase, Google Drive y las copias de seguridad locales automáticas",
-    "fa": "تنظیم Supabase، ‏Google Drive و پشتیبان‌گیری خودکار محلی",
-    "ar": "إعداد Supabase وGoogle Drive والنسخ الاحتياطي المحلي التلقائي"
+    "en": "Supabase, Google Drive and manual backups",
+    "es": "Supabase, Google Drive y copias de seguridad manuales",
+    "fa": "Supabase، ‏Google Drive و پشتیبان‌گیری دستی",
+    "ar": "Supabase وGoogle Drive والنسخ الاحتياطي اليدوي"
   },
   "cloudSync.wifiHint": {
     "en": "Use NextReader on trusted devices over your local network",
@@ -210,10 +210,10 @@
     "ar": "تم حفظ الإعدادات."
   },
   "cloudSync.localTitle": {
-    "en": "Automatic Local Backup",
-    "es": "Copia local automática",
-    "fa": "پشتیبان‌گیری خودکار محلی",
-    "ar": "النسخ الاحتياطي المحلي التلقائي"
+    "en": "Local backups",
+    "es": "Copias de seguridad locales",
+    "fa": "نسخه‌های پشتیبان محلی",
+    "ar": "النسخ الاحتياطية المحلية"
   },
   "cloudSync.schedule": {
     "en": "Scheduled local backups",
@@ -796,5 +796,23 @@
     "es": "No se pudo completar la operación. Inténtalo de nuevo.",
     "fa": "عملیات کامل نشد. دوباره تلاش کنید.",
     "ar": "تعذّر إكمال العملية. أعِد المحاولة."
+  },
+  "cloudSync.manualBackup": {
+    "en": "NextReader does not create or delete local backups automatically.",
+    "es": "NextReader no crea ni elimina copias locales de forma automática.",
+    "fa": "NextReader به‌طور خودکار نسخهٔ پشتیبان محلی ایجاد یا حذف نمی‌کند.",
+    "ar": "لا ينشئ NextReader نسخًا احتياطية محلية ولا يحذفها تلقائيًا."
+  },
+  "cloudSync.backupLocation": {
+    "en": "Open {0} in {1} to save or restore a file.",
+    "es": "En {1}, abre {0} para guardar o restaurar un archivo.",
+    "fa": "برای ذخیره یا بازیابی فایل، در بخش «{1}» گزینهٔ «{0}» را باز کنید.",
+    "ar": "افتح «{0}» ضمن «{1}» لحفظ ملف أو استعادته."
+  },
+  "cloudSync.manualCovers": {
+    "en": "Save copies of stored images in manual .nrb files. Cover links stay in the archive either way. Google Drive backups always include saved book covers.",
+    "es": "Guarda las imágenes en los archivos .nrb manuales. Los enlaces a las portadas se conservan en ambos casos. Las copias de Google Drive siempre incluyen las portadas guardadas.",
+    "fa": "تصاویر ذخیره‌شده را در فایل‌های دستی ‎.nrb‎ بگنجانید. پیوند جلدها در هر دو حالت حفظ می‌شود. پشتیبان‌های Google Drive همیشه جلدهای ذخیره‌شدهٔ کتاب‌ها را دارند.",
+    "ar": "أدرج الصور المحفوظة في ملفات ‎.nrb‎ اليدوية. تبقى روابط الأغلفة في الحالتين. تشمل نسخ Google Drive دائمًا أغلفة الكتب المحفوظة."
   }
 }

@@ -7,6 +7,7 @@ import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 
 import '../sources/fixtures.dart';
@@ -66,7 +67,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Synopsis'), findsOneWidget);
       expect(find.text('Salt.'), findsOneWidget);
-      await tester.tap(find.text('Add to library'));
+      final labels = tester.element(find.byType(DetailsPage)).l10n;
+      await tester.tap(find.text(labels.addToLibrary));
       await tester.pumpAndSettle();
       expect(catalog.calls, isEmpty);
       await tester.pumpWidget(NextReader(library: library, downloads: linked));

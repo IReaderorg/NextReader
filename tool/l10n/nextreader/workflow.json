@@ -1,0 +1,512 @@
+{
+  "workflow.repositoryOpen": {
+    "en": "Open repository",
+    "es": "Abrir repositorio",
+    "fa": "باز کردن مخزن",
+    "ar": "فتح المستودع"
+  },
+  "workflow.repositoryEdit": {
+    "en": "Edit repository",
+    "es": "Editar repositorio",
+    "fa": "ویرایش مخزن",
+    "ar": "تعديل المستودع"
+  },
+  "workflow.repositoryDisable": {
+    "en": "Disable repository",
+    "es": "Desactivar repositorio",
+    "fa": "غیرفعال کردن مخزن",
+    "ar": "تعطيل المستودع"
+  },
+  "workflow.repositoryEnable": {
+    "en": "Enable repository",
+    "es": "Activar repositorio",
+    "fa": "فعال کردن مخزن",
+    "ar": "تفعيل المستودع"
+  },
+  "workflow.repositoryRemove": {
+    "en": "Remove repository",
+    "es": "Quitar repositorio",
+    "fa": "حذف مخزن",
+    "ar": "إزالة المستودع"
+  },
+  "workflow.repositoryRemoveTitle": {
+    "en": "Remove repository?",
+    "es": "¿Quitar el repositorio?",
+    "fa": "مخزن حذف شود؟",
+    "ar": "هل تريد إزالة المستودع؟"
+  },
+  "workflow.repositoryRemoveDetail": {
+    "en": "Remove {0} from the list? Installed sources and saved books will stay on this device.",
+    "es": "¿Quieres quitar «{0}» de la lista? Las fuentes instaladas y los libros guardados permanecerán en este dispositivo.",
+    "fa": "«{0}» از فهرست حذف شود؟ منابع نصب‌شده و کتاب‌های ذخیره‌شده روی این دستگاه باقی می‌مانند.",
+    "ar": "هل تريد إزالة «{0}» من القائمة؟ ستبقى المصادر المثبّتة والكتب المحفوظة على هذا الجهاز."
+  },
+  "workflow.repositoryAdd": {
+    "en": "Add repository",
+    "es": "Añadir repositorio",
+    "fa": "افزودن مخزن",
+    "ar": "إضافة مستودع"
+  },
+  "workflow.repositoryPublicHint": {
+    "en": "Save a public HTTPS index URL without passwords or access tokens. Refresh it when you want to check for updates.",
+    "es": "Guarda una URL HTTPS pública del índice sin contraseñas ni tokens de acceso. Actualiza el repositorio cuando quieras buscar nuevas versiones.",
+    "fa": "نشانی عمومی HTTPS فهرست را بدون گذرواژه یا توکن دسترسی ذخیره کنید. برای بررسی نسخه‌های تازه، مخزن را تازه‌سازی کنید.",
+    "ar": "احفظ رابط HTTPS عامًا للفهرس من دون كلمات مرور أو رموز وصول. حدّث المستودع للتحقق من وجود إصدارات جديدة."
+  },
+  "workflow.repositorySave": {
+    "en": "Save repository",
+    "es": "Guardar repositorio",
+    "fa": "ذخیرهٔ مخزن",
+    "ar": "حفظ المستودع"
+  },
+  "workflow.repositoryInstalled": {
+    "en": "Source installed",
+    "es": "Fuente instalada",
+    "fa": "منبع نصب شد",
+    "ar": "تم تثبيت المصدر"
+  },
+  "workflow.repositoryEmptyHint": {
+    "en": "Save an external HTTPS repository URL to browse Rust WASM sources and check for updates.",
+    "es": "Guarda la URL HTTPS de un repositorio externo para explorar fuentes WASM de Rust y buscar actualizaciones.",
+    "fa": "برای مرور منابع WASM نوشته‌شده با Rust و بررسی به‌روزرسانی‌ها، نشانی HTTPS یک مخزن خارجی را ذخیره کنید.",
+    "ar": "احفظ رابط HTTPS لمستودع خارجي لتصفّح مصادر WASM المكتوبة بلغة Rust والتحقق من وجود تحديثات."
+  },
+  "workflow.repositoryRefreshHint": {
+    "en": "Refresh a repository to check for updates. You choose which sources to install.",
+    "es": "Actualiza un repositorio para buscar nuevas versiones. Tú decides qué fuentes instalar.",
+    "fa": "برای بررسی به‌روزرسانی‌ها مخزن را تازه‌سازی کنید. انتخاب منابع برای نصب با شماست.",
+    "ar": "حدّث المستودع للتحقق من وجود تحديثات. أنت تختار المصادر التي تريد تثبيتها."
+  },
+  "workflow.repositoryRefresh": {
+    "en": "Refresh {0}",
+    "es": "Actualizar {0}",
+    "fa": "تازه‌سازی {0}",
+    "ar": "تحديث {0}"
+  },
+  "workflow.repositoryUnchecked": {
+    "en": "Never checked",
+    "es": "Sin comprobar",
+    "fa": "هنوز بررسی نشده است",
+    "ar": "لم يتم التحقق من قبل"
+  },
+  "workflow.repositorySources": {
+    "en": {
+      "one": "{0} source",
+      "other": "{0} sources"
+    },
+    "es": {
+      "one": "{0} fuente",
+      "other": "{0} fuentes"
+    },
+    "fa": {
+      "other": "{0} منبع"
+    },
+    "ar": {
+      "zero": "لا مصادر",
+      "one": "مصدر واحد",
+      "two": "مصدران",
+      "few": "{0} مصادر",
+      "many": "{0} مصدرًا",
+      "other": "{0} مصدر"
+    }
+  },
+  "workflow.repositoryChecked": {
+    "en": "{0} · {1} {2}",
+    "es": "{0} · {1}, {2}",
+    "fa": "{0} · {1}، {2}",
+    "ar": "{0} · {1}، {2}"
+  },
+  "workflow.repositoryCurrent": {
+    "en": "No matching updates",
+    "es": "No hay actualizaciones aplicables",
+    "fa": "به‌روزرسانی سازگاری یافت نشد",
+    "ar": "لا توجد تحديثات مطابقة"
+  },
+  "workflow.repositoryReview": {
+    "en": "Review updates ({0})",
+    "es": "Revisar actualizaciones ({0})",
+    "fa": "بررسی به‌روزرسانی‌ها ({0})",
+    "ar": "مراجعة التحديثات ({0})"
+  },
+  "workflow.repositoryVersions": {
+    "en": "From v{0} to v{1}",
+    "es": "De la versión {0} a la {1}",
+    "fa": "از نسخهٔ {0} به نسخهٔ {1}",
+    "ar": "من الإصدار {0} إلى الإصدار {1}"
+  },
+  "workflow.repositoryChanged": {
+    "en": "This source changed. Check the update again.",
+    "es": "Esta fuente ha cambiado. Vuelve a comprobar la actualización.",
+    "fa": "این منبع تغییر کرده است. به‌روزرسانی را دوباره بررسی کنید.",
+    "ar": "تغيّر هذا المصدر. تحقّق من التحديث مجددًا."
+  },
+  "workflow.repositoryReviewAll": {
+    "en": "Review all sources",
+    "es": "Revisar todas las fuentes",
+    "fa": "بررسی همهٔ منابع",
+    "ar": "مراجعة كل المصادر"
+  },
+  "workflow.catalogLayoutFailed": {
+    "en": "Could not save the layout.",
+    "es": "No se pudo guardar el diseño.",
+    "fa": "ذخیرهٔ چیدمان ممکن نشد.",
+    "ar": "تعذّر حفظ التخطيط."
+  },
+  "workflow.catalogChanged": {
+    "en": "The source changed. Open it again.",
+    "es": "La fuente ha cambiado. Vuelve a abrirla.",
+    "fa": "منبع تغییر کرده است. دوباره آن را باز کنید.",
+    "ar": "تغيّر المصدر. افتحه من جديد."
+  },
+  "workflow.catalogFilter": {
+    "en": "Browse filter",
+    "es": "Filtro de exploración",
+    "fa": "فیلتر مرور",
+    "ar": "تصفية التصفّح"
+  },
+  "workflow.catalogSearchHint": {
+    "en": "Enter a book title to search.",
+    "es": "Introduce el título de un libro para buscarlo.",
+    "fa": "برای جست‌وجو، عنوان کتاب را وارد کنید.",
+    "ar": "أدخل عنوان كتاب للبحث عنه."
+  },
+  "workflow.catalogSaved": {
+    "en": "Saved to your library. Manage downloads in More.",
+    "es": "Se guardó en tu biblioteca. Gestiona las descargas en «Más».",
+    "fa": "در کتابخانه‌تان ذخیره شد. بارگیری‌ها را از بخش «بیشتر» مدیریت کنید.",
+    "ar": "تم الحفظ في مكتبتك. يمكنك إدارة التنزيلات من قسم «المزيد»."
+  },
+  "workflow.catalogRelated": {
+    "en": "Find related titles",
+    "es": "Buscar títulos relacionados",
+    "fa": "یافتن عنوان‌های مرتبط",
+    "ar": "البحث عن عناوين ذات صلة"
+  },
+  "workflow.catalogCancelSelection": {
+    "en": "Cancel selection",
+    "es": "Cancelar selección",
+    "fa": "لغو انتخاب",
+    "ar": "إلغاء التحديد"
+  },
+  "workflow.catalogDownload": {
+    "en": "Download {0}",
+    "es": "Descargar {0}",
+    "fa": "بارگیری {0}",
+    "ar": "تنزيل {0}"
+  },
+  "workflow.chapterPosition": {
+    "en": "Chapter {0} of {1}",
+    "es": "Capítulo {0} de {1}",
+    "fa": "فصل {0} از {1}",
+    "ar": "الفصل {0} من {1}"
+  },
+  "workflow.chapterRatio": {
+    "en": "{0} / {1}",
+    "es": "{0} / {1}",
+    "fa": "{0} / {1}",
+    "ar": "{0} / {1}"
+  },
+  "workflow.migrationUndoTitle": {
+    "en": "Undo migration?",
+    "es": "¿Deshacer la migración?",
+    "fa": "انتقال لغو شود؟",
+    "ar": "هل تريد التراجع عن النقل؟"
+  },
+  "workflow.migrationUndoDetail": {
+    "en": "Restore the previous source links. Added chapters, downloads, bookmarks and notes stay in your library. Any pending downloads for this book will stop.",
+    "es": "Se restaurarán los enlaces de la fuente anterior. Los capítulos añadidos, las descargas, los marcadores y las notas permanecerán en tu biblioteca. Se detendrán las descargas pendientes de este libro.",
+    "fa": "پیوندهای منبع قبلی بازیابی می‌شوند. فصل‌های افزوده‌شده، بارگیری‌ها، نشانک‌ها و یادداشت‌ها در کتابخانه می‌مانند. بارگیری‌های در انتظار این کتاب متوقف می‌شوند.",
+    "ar": "ستُستعاد روابط المصدر السابق. ستبقى الفصول المضافة والتنزيلات والإشارات المرجعية والملاحظات في مكتبتك. ستتوقف التنزيلات المعلّقة لهذا الكتاب."
+  },
+  "workflow.migrationReview": {
+    "en": "Review chapters",
+    "es": "Revisar capítulos",
+    "fa": "بررسی فصل‌ها",
+    "ar": "مراجعة الفصول"
+  },
+  "workflow.migrationFind": {
+    "en": "Find book",
+    "es": "Buscar libro",
+    "fa": "یافتن کتاب",
+    "ar": "البحث عن كتاب"
+  },
+  "workflow.migrationUndo": {
+    "en": "Undo migration",
+    "es": "Deshacer migración",
+    "fa": "لغو انتقال",
+    "ar": "التراجع عن النقل"
+  },
+  "workflow.migrationNoSources": {
+    "en": "Install or enable a searchable source in Extensions first.",
+    "es": "Primero instala o activa una fuente que permita buscar en «Extensiones».",
+    "fa": "ابتدا در «افزونه‌ها» منبعی با قابلیت جست‌وجو نصب یا فعال کنید.",
+    "ar": "ثبّت أو فعّل أولًا مصدرًا يتيح البحث ضمن «الإضافات»."
+  },
+  "workflow.migrationNone": {
+    "en": "No books found",
+    "es": "No se encontraron libros",
+    "fa": "کتابی یافت نشد",
+    "ar": "لم يتم العثور على كتب"
+  },
+  "workflow.migrationSummary": {
+    "en": "{0} matched · {1} unmatched · {2} new",
+    "es": "Vinculados {0} · Sin vincular {1} · Nuevos {2}",
+    "fa": "تطبیق‌یافته {0} · بدون تطبیق {1} · تازه {2}",
+    "ar": "مطابق {0} · غير مطابق {1} · جديد {2}"
+  },
+  "workflow.migrationDetails": {
+    "en": "Tap a chapter to change its match. Unmatched chapters keep their local text, notes and progress. Pending downloads for this book will stop.",
+    "es": "Toca un capítulo para cambiar el vínculo. Los capítulos sin vincular conservan el texto local, las notas y el progreso. Se detendrán las descargas pendientes de este libro.",
+    "fa": "برای تغییر تطبیق روی فصل بزنید. متن محلی، یادداشت‌ها و پیشرفت مطالعهٔ فصل‌های بدون تطبیق حفظ می‌شوند. بارگیری‌های در انتظار این کتاب متوقف می‌شوند.",
+    "ar": "انقر على فصل لتغيير مطابقته. تحتفظ الفصول غير المطابقة بالنص المحلي والملاحظات وتقدّم القراءة. ستتوقف التنزيلات المعلّقة لهذا الكتاب."
+  },
+  "workflow.migrationNotes": {
+    "en": {
+      "one": "{0} note",
+      "other": "{0} notes"
+    },
+    "es": {
+      "one": "{0} nota",
+      "other": "{0} notas"
+    },
+    "fa": {
+      "other": "{0} یادداشت"
+    },
+    "ar": {
+      "zero": "لا ملاحظات",
+      "one": "ملاحظة واحدة",
+      "two": "ملاحظتان",
+      "few": "{0} ملاحظات",
+      "many": "{0} ملاحظةً",
+      "other": "{0} ملاحظة"
+    }
+  },
+  "workflow.migrationUnmatched": {
+    "en": "No match",
+    "es": "Sin vincular",
+    "fa": "بدون تطبیق",
+    "ar": "بلا تطابق"
+  },
+  "workflow.migrationMatched": {
+    "en": "Matched with {0}",
+    "es": "Vinculado a «{0}»",
+    "fa": "تطبیق با «{0}»",
+    "ar": "يطابق «{0}»"
+  },
+  "workflow.migrationAutomatic": {
+    "en": "Automatic match",
+    "es": "Vincular automáticamente",
+    "fa": "تطبیق خودکار",
+    "ar": "مطابقة تلقائية"
+  },
+  "workflow.migrationKeep": {
+    "en": "Keep unmatched",
+    "es": "Dejar sin vincular",
+    "fa": "بدون تطبیق بماند",
+    "ar": "إبقاء الفصل بلا تطابق"
+  },
+  "workflow.migrationAssigned": {
+    "en": "Already assigned",
+    "es": "Ya asignado",
+    "fa": "قبلاً اختصاص داده شده",
+    "ar": "تم إسناده من قبل"
+  },
+  "workflow.activityClearTitle": {
+    "en": "Clear history?",
+    "es": "¿Borrar el historial?",
+    "fa": "تاریخچه پاک شود؟",
+    "ar": "هل تريد محو السجل؟"
+  },
+  "workflow.activityRemoveTitle": {
+    "en": "Remove from history?",
+    "es": "¿Quitar del historial?",
+    "fa": "از تاریخچه حذف شود؟",
+    "ar": "هل تريد الإزالة من السجل؟"
+  },
+  "workflow.activityClearDetail": {
+    "en": "This clears reading history for all books. Progress and bookmarks stay on your device.",
+    "es": "Se borrará el historial de lectura de todos los libros. El progreso y los marcadores se conservarán en el dispositivo.",
+    "fa": "تاریخچهٔ مطالعهٔ همهٔ کتاب‌ها پاک می‌شود. پیشرفت مطالعه و نشانک‌ها روی دستگاهتان باقی می‌مانند.",
+    "ar": "سيُمحى سجل القراءة لكل الكتب. سيبقى تقدّم القراءة والإشارات المرجعية على جهازك."
+  },
+  "workflow.activityRemoveDetail": {
+    "en": "Clear the reading history for “{0}”? Your progress is kept.",
+    "es": "¿Borrar el historial de lectura de «{0}»? Se conservará tu progreso.",
+    "fa": "تاریخچهٔ مطالعهٔ «{0}» پاک شود؟ پیشرفت مطالعه‌تان حفظ می‌شود.",
+    "ar": "هل تريد محو سجل قراءة «{0}»؟ سيُحفظ تقدّمك."
+  },
+  "workflow.activityFailed": {
+    "en": "Could not update history.",
+    "es": "No se pudo actualizar el historial.",
+    "fa": "به‌روزرسانی تاریخچه ممکن نشد.",
+    "ar": "تعذّر تحديث السجل."
+  },
+  "workflow.activityClear": {
+    "en": "Clear history",
+    "es": "Borrar historial",
+    "fa": "پاک کردن تاریخچه",
+    "ar": "محو السجل"
+  },
+  "workflow.activityNoHistory": {
+    "en": "No reading history",
+    "es": "Sin historial de lectura",
+    "fa": "تاریخچهٔ مطالعه خالی است",
+    "ar": "سجل القراءة فارغ"
+  },
+  "workflow.activityNoUpdates": {
+    "en": "No recent updates",
+    "es": "Sin actualizaciones recientes",
+    "fa": "به‌روزرسانی تازه‌ای نیست",
+    "ar": "لا توجد تحديثات حديثة"
+  },
+  "workflow.activityUpdatesHint": {
+    "en": "New chapters added to your library will appear here.",
+    "es": "Aquí aparecerán los capítulos nuevos que se añadan a tu biblioteca.",
+    "fa": "فصل‌های تازه‌ای که به کتابخانه‌تان افزوده شوند اینجا نمایش داده می‌شوند.",
+    "ar": "ستظهر هنا الفصول الجديدة التي تُضاف إلى مكتبتك."
+  },
+  "workflow.activityMore": {
+    "en": "Load more",
+    "es": "Cargar más",
+    "fa": "بارگیری موارد بیشتر",
+    "ar": "تحميل المزيد"
+  },
+  "workflow.activityUnavailable": {
+    "en": "Text unavailable",
+    "es": "Texto no disponible",
+    "fa": "متن در دسترس نیست",
+    "ar": "النص غير متاح"
+  },
+  "workflow.activityRemove": {
+    "en": "Remove from history",
+    "es": "Quitar del historial",
+    "fa": "حذف از تاریخچه",
+    "ar": "إزالة من السجل"
+  },
+  "workflow.activityChapterFailed": {
+    "en": "Could not update this chapter.",
+    "es": "No se pudo actualizar este capítulo.",
+    "fa": "به‌روزرسانی این فصل ممکن نشد.",
+    "ar": "تعذّر تحديث هذا الفصل."
+  },
+  "workflow.readerExcerptCopied": {
+    "en": "Chapter excerpt copied to share.",
+    "es": "Se copió el fragmento del capítulo para compartirlo.",
+    "fa": "بخشی از فصل برای اشتراک‌گذاری کپی شد.",
+    "ar": "تم نسخ مقتطف من الفصل لمشاركته."
+  },
+  "workflow.readerSaveProgressFailed": {
+    "en": "Could not save reading progress.",
+    "es": "No se pudo guardar el progreso de lectura.",
+    "fa": "ذخیرهٔ پیشرفت مطالعه ممکن نشد.",
+    "ar": "تعذّر حفظ تقدّم القراءة."
+  },
+  "workflow.readerBookmarkFailed": {
+    "en": "Could not update bookmark.",
+    "es": "No se pudo actualizar el marcador.",
+    "fa": "به‌روزرسانی نشانک ممکن نشد.",
+    "ar": "تعذّر تحديث الإشارة المرجعية."
+  },
+  "workflow.readerRemoveBookmark": {
+    "en": "Remove bookmark",
+    "es": "Quitar marcador",
+    "fa": "حذف نشانک",
+    "ar": "إزالة الإشارة المرجعية"
+  },
+  "workflow.readerBookmarkChapter": {
+    "en": "Bookmark chapter",
+    "es": "Marcar capítulo",
+    "fa": "نشان کردن فصل",
+    "ar": "إضافة إشارة مرجعية للفصل"
+  },
+  "workflow.readerReloadChapter": {
+    "en": "Reload chapter",
+    "es": "Volver a cargar el capítulo",
+    "fa": "بارگیری دوبارهٔ فصل",
+    "ar": "إعادة تحميل الفصل"
+  },
+  "workflow.readerActions": {
+    "en": "Reader actions",
+    "es": "Acciones de lectura",
+    "fa": "گزینه‌های مطالعه",
+    "ar": "إجراءات القارئ"
+  },
+  "workflow.readerShowControls": {
+    "en": "Show reading controls for {0}",
+    "es": "Mostrar controles de lectura para {0}",
+    "fa": "نمایش کنترل‌های مطالعه برای {0}",
+    "ar": "إظهار عناصر التحكم في القراءة للفصل «{0}»"
+  },
+  "workflow.readerSearchChapter": {
+    "en": "Search in chapter",
+    "es": "Buscar en el capítulo",
+    "fa": "جست‌وجو در فصل",
+    "ar": "البحث في الفصل"
+  },
+  "workflow.readerShareChapter": {
+    "en": "Share chapter",
+    "es": "Compartir capítulo",
+    "fa": "اشتراک‌گذاری فصل",
+    "ar": "مشاركة الفصل"
+  },
+  "workflow.readerProgressPercent": {
+    "en": "{0}%",
+    "es": "{0} %",
+    "fa": "{0}٪",
+    "ar": "{0}٪"
+  },
+  "workflow.transferRange": {
+    "en": "Chapters {0}–{1}",
+    "es": "Capítulos del {0} al {1}",
+    "fa": "فصل‌های {0} تا {1}",
+    "ar": "الفصول من {0} إلى {1}"
+  },
+  "workflow.transferRetain": {
+    "en": "{0} · Downloaded\n\nBookmarks and reading progress stay in your library.",
+    "es": "Descargas · {0}\n\nLos marcadores y el progreso de lectura permanecerán en tu biblioteca.",
+    "fa": "{0} · بارگیری‌شده\n\nنشانک‌ها و پیشرفت مطالعه در کتابخانه‌تان باقی می‌مانند.",
+    "ar": "{0} · تم التنزيل\n\nستبقى الإشارات المرجعية وتقدّم القراءة في مكتبتك."
+  },
+  "workflow.setupPosition": {
+    "en": "Page {0} of {1}",
+    "es": "Página {0} de {1}",
+    "fa": "صفحهٔ {0} از {1}",
+    "ar": "الصفحة {0} من {1}"
+  },
+  "workflow.setupStorageChoice": {
+    "en": "Choose a folder for local backups or use app storage. Your books and reading progress stay in private app storage.",
+    "es": "Elige una carpeta para las copias de seguridad locales o usa el almacenamiento de la aplicación. Tus libros y tu progreso de lectura se guardan en el almacenamiento privado de la aplicación.",
+    "fa": "برای پشتیبان‌گیری محلی یک پوشه انتخاب کنید یا از فضای ذخیره‌سازی برنامه استفاده کنید. کتاب‌ها و پیشرفت مطالعه‌تان در فضای خصوصی برنامه باقی می‌مانند.",
+    "ar": "اختر مجلدًا للنسخ الاحتياطية المحلية أو استخدم مساحة تخزين التطبيق. تبقى كتبك وتقدّم القراءة في مساحة التخزين الخاصة بالتطبيق."
+  },
+  "workflow.setupPrivateStorage": {
+    "en": "Your books and reading progress stay in private app storage.",
+    "es": "Tus libros y tu progreso de lectura se guardan en el almacenamiento privado de la aplicación.",
+    "fa": "کتاب‌ها و پیشرفت مطالعه‌تان در فضای خصوصی برنامه باقی می‌مانند.",
+    "ar": "تبقى كتبك وتقدّم القراءة في مساحة التخزين الخاصة بالتطبيق."
+  },
+  "workflow.setupFolderFailed": {
+    "en": "Could not access that folder. Try another folder or use app storage.",
+    "es": "No se pudo acceder a esa carpeta. Prueba con otra o usa el almacenamiento de la aplicación.",
+    "fa": "دسترسی به این پوشه ممکن نشد. پوشهٔ دیگری انتخاب کنید یا از فضای ذخیره‌سازی برنامه استفاده کنید.",
+    "ar": "تعذّر الوصول إلى هذا المجلد. جرّب مجلدًا آخر أو استخدم مساحة تخزين التطبيق."
+  },
+  "workflow.setupStorageFailed": {
+    "en": "Could not save your storage choice. Please try again.",
+    "es": "No se pudo guardar tu elección de almacenamiento. Inténtalo de nuevo.",
+    "fa": "ذخیرهٔ محل انتخابی ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ اختيارك لمساحة التخزين. حاول مجددًا."
+  },
+  "workflow.setupOffline": {
+    "en": "No account is needed. Setup won’t upload your reading history or translations.",
+    "es": "No necesitas una cuenta. Durante la configuración no se subirán tu historial de lectura ni tus traducciones.",
+    "fa": "نیازی به حساب کاربری نیست. تاریخچهٔ مطالعه و ترجمه‌هایتان هنگام راه‌اندازی بارگذاری نمی‌شوند.",
+    "ar": "لا تحتاج إلى حساب. لن يُرفع سجل القراءة أو الترجمات أثناء الإعداد."
+  },
+  "workflow.setupSaveFailed": {
+    "en": "Could not save your setup. Please try again.",
+    "es": "No se pudo guardar la configuración. Inténtalo de nuevo.",
+    "fa": "ذخیرهٔ تنظیمات ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ الإعدادات. حاول مجددًا."
+  }
+}

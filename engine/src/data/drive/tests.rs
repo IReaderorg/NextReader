@@ -148,15 +148,19 @@ fn preview_does_not_commit_and_approval_uses_the_same_downloaded_file_once() {
         .read_to_end(&mut bytes)
         .expect("archive");
     api::remove_book(db.clone(), book.id).expect("empty library");
-    let metadata = json(&format!(
-        r#"{{"id":"book","name":"Backup.nrb","spaces":["appDataFolder"],"trashed":false,"size":"{}"}}"#,
-        bytes.len()
-    ));
-    let (loaded, req) = provider(
-        "https://www.googleapis.com",
-        vec![metadata, Reply(200, bytes, None)],
-        || preview(&db, "book", "one"),
-    );
+    let load = |key: &str| {
+        let metadata = json(&format!(
+            r#"{{"id":"book","name":"Backup.nrb","spaces":["appDataFolder"],"trashed":false,"size":"{}"}}"#,
+            bytes.len()
+        ));
+        provider(
+            "https://www.googleapis.com",
+            vec![metadata, Reply(200, bytes.clone(), None)],
+            || preview(&db, "book", key),
+        )
+    };
+    let second = load("two").0.expect("parallel preview");
+    let (loaded, req) = load("one");
     assert!(req[1].line.contains("alt=media"));
     let checked = loaded.expect("preview");
     assert_eq!(checked.report.added, 1);
@@ -164,6 +168,10 @@ fn preview_does_not_commit_and_approval_uses_the_same_downloaded_file_once() {
     assert!(apply(&other, &checked.token).is_err());
     let applied = apply(&db, &checked.token).expect("approved");
     assert_eq!(applied.added, 1);
+    assert_eq!(
+        apply(&db, &second.token).expect_err("stale plan"),
+        "drive.preview"
+    );
     assert_eq!(
         apply(&db, &checked.token).expect_err("already consumed"),
         "drive.preview"

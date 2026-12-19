@@ -156,7 +156,7 @@ pub(super) fn exchange(
     } else if request.method == "GET" || request.method == "HEAD" {
         route_get(state, &request, &headers)
     } else if request.method == "POST" {
-        route_post(state, &request, socket)
+        route_post(state, request, socket)
     } else {
         Response::text(405, "Method Not Allowed", "method not allowed")
     };
@@ -228,10 +228,10 @@ fn read_body(stream: &mut impl Read, headers: &Headers, body: &mut Vec<u8>) -> R
     if body.len() > length {
         body.truncate(length);
     }
+    let mut part = vec![0u8; (length - body.len()).min(64 * 1024)];
     while body.len() < length {
-        let remaining = length - body.len();
-        let mut part = vec![0u8; remaining.min(64 * 1024)];
-        match stream.read(&mut part) {
+        let remaining = (length - body.len()).min(part.len());
+        match stream.read(&mut part[..remaining]) {
             Ok(0) => return Err("connection closed while reading body".into()),
             Ok(read) => body.extend_from_slice(&part[..read]),
             Err(error) => return Err(format!("cannot read request body: {error}")),
@@ -268,7 +268,7 @@ fn route_get(state: &ServerState, request: &Request, headers: &Headers) -> Respo
     }
 }
 
-fn route_post(state: &ServerState, request: &Request, socket: &TcpStream) -> Response {
+fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Response {
     if request.path != "/rpc" {
         return Response::text(404, "Not Found", "unknown endpoint");
     }
@@ -282,8 +282,12 @@ fn route_post(state: &ServerState, request: &Request, socket: &TcpStream) -> Res
             );
         }
     };
+    // The parsed envelope owns its strings. Release the raw request before
+    // opening a document and borrow params rather than copying all base64 data.
+    let request_bytes = request.body.len() as u64;
+    drop(request.body);
     let method = match payload.get("method").and_then(Value::as_str) {
-        Some(method) if !method.is_empty() => method.to_string(),
+        Some(method) if !method.is_empty() => method,
         _ => {
             return Response::json(
                 400,
@@ -292,7 +296,7 @@ fn route_post(state: &ServerState, request: &Request, socket: &TcpStream) -> Res
             );
         }
     };
-    let params = payload.get("params").cloned().unwrap_or(Value::Null);
+    let params = payload.get("params").unwrap_or(&Value::Null);
     let terminal = payload.get("terminal").is_some();
     if terminal {
         let expected = state
@@ -308,19 +312,19 @@ fn route_post(state: &ServerState, request: &Request, socket: &TcpStream) -> Res
     let trace = if terminal {
         payload["operationId"]
             .as_str()
-            .and_then(|id| Trace::start(&state.config.data_dir, Some(id), Layer::Http, &method))
+            .and_then(|id| Trace::start(&state.config.data_dir, Some(id), Layer::Http, method))
     } else {
-        Trace::start(&state.config.data_dir, None, Layer::Http, &method)
+        Trace::start(&state.config.data_dir, None, Layer::Http, method)
     };
     let mut response = trace_scope::during(trace.as_ref(), || {
         if terminal {
             let cancelled = || method == "terminal_update_book" && update::disconnected(socket);
-            match rpc::terminal_with_cancel(state, &method, &params, &cancelled) {
+            match rpc::terminal_with_cancel(state, method, params, &cancelled) {
                 Ok(value) => json!({"ok":true,"result":value}),
                 Err(error) => json!({"ok":false,"error":error}),
             }
         } else {
-            rpc::envelope(state, &method, &params)
+            rpc::envelope(state, method, params)
         }
     });
     let Some(trace) = trace else {
@@ -334,10 +338,10 @@ fn route_post(state: &ServerState, request: &Request, socket: &TcpStream) -> Res
         }
     });
     response["operationId"] = trace.id().into();
-    let bridge = trace.child(Layer::Bridge, &method);
+    let bridge = trace.child(Layer::Bridge, method);
     let result = Response::json(200, "OK", response);
     let metrics = Metrics {
-        request_bytes: Some(request.body.len() as u64),
+        request_bytes: Some(request_bytes),
         response_bytes: Some(result.body.len() as u64),
         ..Metrics::default()
     };

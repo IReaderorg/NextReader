@@ -354,20 +354,35 @@ class NativeLibrary
         bytes: (name, data) => restoreBytes(name, data, approve),
       );
 
-  // Keep preview and apply tied to one immutable, bounded selection.
+  // A file path or in-memory upload can change while the dialog is open.
+  // Never downgrade to unchecked apply when the server lacks this contract.
   Future<BackupReport?> _restore(
-    Future<wire.RestoreReport> Function(bool apply) request,
+    Future<wire.RestorePreview> Function() preview,
+    Future<wire.RestoreReport> Function(String previewId) apply,
     Future<bool> Function(BackupReport) approve,
   ) async {
-    if (!await approve(mapBackupReport(await request(false)))) return null;
-    return mapBackupReport(await request(true));
+    try {
+      final plan = await preview();
+      if (!await approve(mapBackupReport(plan.report))) return null;
+      return mapBackupReport(await apply(plan.previewId));
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'restore.stale' => RestoreIssue.stale,
+        'restore.limit' => RestoreIssue.limit,
+        _ => null,
+      };
+      if (issue == null) rethrow;
+      Error.throwWithStackTrace(issue, stack);
+    }
   }
 
   Future<BackupReport?> restorePath(
     String path,
     Future<bool> Function(BackupReport) approve,
   ) => _restore(
-    (apply) async => api.restoreBackup(db: await _db, path: path, apply: apply),
+    () async => api.restoreBackupPreview(db: await _db, path: path),
+    (id) async =>
+        api.restoreBackupChecked(db: await _db, path: path, previewId: id),
     approve,
   );
 
@@ -377,11 +392,13 @@ class NativeLibrary
     List<int> bytes,
     Future<bool> Function(BackupReport) approve,
   ) => _restore(
-    (apply) async => api.restoreBackupUpload(
+    () async =>
+        api.restoreBackupPreviewUpload(db: await _db, name: name, bytes: bytes),
+    (id) async => api.restoreBackupCheckedUpload(
       db: await _db,
       name: name,
       bytes: bytes,
-      apply: apply,
+      previewId: id,
     ),
     approve,
   );

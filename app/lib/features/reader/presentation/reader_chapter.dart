@@ -23,12 +23,15 @@ class ReaderChapter extends StatelessWidget {
     required this.child,
     this.pages,
     this.elapsed,
+    this.headerInViewport = false,
   });
 
   final Duration Function()? elapsed;
   final String title;
   final int index, count;
   final bool active;
+  // A hidden dock gives the viewport the active title and restore action.
+  final bool headerInViewport;
   final ReadingPreferences settings;
   final ValueChanged<ReadingAction> onAction;
   final Widget child;
@@ -36,11 +39,17 @@ class ReaderChapter extends StatelessWidget {
 
   Widget _counter(BuildContext context, PageProgress? page) {
     final strings = context.l10n;
-    final current = strings.formatNumber((page?.page ?? index) + 1);
-    final total = strings.formatNumber(page?.count ?? count);
-    return Text(
-      '$current / $total',
-      key: active ? const Key('reader-position') : null,
+    final current = (page?.page ?? index) + 1;
+    final total = page?.count ?? count;
+    return Semantics(
+      container: true,
+      child: Text(
+        strings.chapterRatio(current, total),
+        key: active ? const Key('reader-position') : null,
+        semanticsLabel: page == null
+            ? strings.chapterPosition(current, total)
+            : strings.setupPosition(current, total),
+      ),
     );
   }
 
@@ -81,13 +90,18 @@ class ReaderChapter extends StatelessWidget {
           ),
           const SizedBox(height: Space.sm),
         ],
-        Text(
-          title,
-          style: paged
-              ? theme.textTheme.titleMedium
-              : theme.textTheme.headlineMedium,
-          maxLines: paged ? 1 : null,
-          overflow: paged ? TextOverflow.ellipsis : null,
+        Semantics(
+          container: !headerInViewport,
+          header: headerInViewport ? null : true,
+          excludeSemantics: headerInViewport,
+          child: Text(
+            title,
+            style: paged
+                ? theme.textTheme.titleMedium
+                : theme.textTheme.headlineMedium,
+            maxLines: paged ? 1 : null,
+            overflow: paged ? TextOverflow.ellipsis : null,
+          ),
         ),
         SizedBox(height: paged ? Space.sm : Space.section),
         if (paged) Expanded(child: child) else child,

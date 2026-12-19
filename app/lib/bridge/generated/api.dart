@@ -187,6 +187,23 @@ Future<RestoreReport> restoreBackup({
   apply: apply,
 );
 
+/// Return the counts and the opaque change detector from a single read snapshot.
+Future<RestorePreview> restoreBackupPreview({
+  required String db,
+  required String path,
+}) => RustLib.instance.api.crateApiRestoreBackupPreview(db: db, path: path);
+
+/// Caller approval is separate from preview freshness.
+Future<RestoreReport> restoreBackupChecked({
+  required String db,
+  required String path,
+  required String previewId,
+}) => RustLib.instance.api.crateApiRestoreBackupChecked(
+  db: db,
+  path: path,
+  previewId: previewId,
+);
+
 Future<Uint8List> backupLibrary({required String db}) =>
     RustLib.instance.api.crateApiBackupLibrary(db: db);
 

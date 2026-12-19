@@ -137,6 +137,16 @@ impl State {
     }
 }
 
+/// Read only the local cover preference from the archive's own snapshot.
+pub(super) fn include_covers_in(conn: &Connection) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT include_covers=1 FROM sync_configuration WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(|_| STORAGE.into())
+}
+
 /// The caller holds a transaction. Check the approved configuration before
 /// reading project material or replacing any account credentials.
 pub(super) fn check_revision_in(conn: &Connection, revision: i64) -> Result<(), String> {

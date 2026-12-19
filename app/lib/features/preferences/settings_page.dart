@@ -124,6 +124,11 @@ class _SettingsPageState extends State<SettingsPage> {
         .getInheritedWidgetOfExactType<DownloadScope>()
         ?.downloads;
 
+    Future<void> openDownloads() async {
+      await showDownloads(context);
+      if (context.mounted) widget.onChanged();
+    }
+
     return [
       _SettingSection(
         title: strings.appearanceTheme,
@@ -194,10 +199,7 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.downloads,
               subtitle: strings.downloadQueue,
               keywords: 'offline chapters queue pause retry',
-              onTap: () async {
-                await showDownloads(context);
-                if (context.mounted) widget.onChanged();
-              },
+              onTap: openDownloads,
             ),
             _SettingEntry(
               icon: Icons.cleaning_services_outlined,
@@ -329,7 +331,10 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.storageHubPlatform,
             subtitle: strings.storageHubPlatformHint,
             keywords: 'notifications background schedule deep links multi window biometric wifi battery',
-            onTap: () => showPlatformSettingsPage(context),
+            onTap: () => showPlatformSettingsPage(
+              context,
+              onDownloads: downloads == null ? null : openDownloads,
+            ),
           ),
           if (activity != null)
             _SettingEntry(

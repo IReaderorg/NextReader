@@ -46,3 +46,24 @@ Future<restore_wire.RestoreReport> restoreBackupUpload({
   bytes,
   (file) => restoreBackup(db: db, path: file, apply: apply),
 );
+
+Future<restore_wire.RestorePreview> restoreBackupPreviewUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => restoreBackupPreview(db: db, path: file),
+);
+
+Future<restore_wire.RestoreReport> restoreBackupCheckedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => restoreBackupChecked(db: db, path: file, previewId: previewId),
+);

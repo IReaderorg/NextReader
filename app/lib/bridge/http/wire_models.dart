@@ -5065,6 +5065,23 @@ class RestoreNotice {
   Map<String, dynamic> toJson() => {'kind': kind.name, 'count': count};
 }
 
+class RestorePreview {
+  final RestoreReport report;
+  final String previewId;
+
+  const RestorePreview({required this.report, required this.previewId});
+
+  factory RestorePreview.fromJson(Map<String, dynamic> json) => RestorePreview(
+    report: RestoreReport.fromJson(json['report'] as Map<String, dynamic>),
+    previewId: json['previewId'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'report': report.toJson(),
+    'previewId': previewId,
+  };
+}
+
 class RestoreReport {
   final int added;
   final int duplicates;

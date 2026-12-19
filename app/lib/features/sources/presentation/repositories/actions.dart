@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/theme.dart';
 
+import '../../../../l10n/app_strings.dart';
 import '../../domain/repositories/directory.dart';
 
 enum RepositoryAction { open, edit, toggle, earlier, later, remove }
@@ -14,6 +15,7 @@ Future<RepositoryAction?> repositoryActions(
   context,
   Builder(
     builder: (dialog) {
+      final s = dialog.l10n;
       Widget option(RepositoryAction action, IconData icon, String label) =>
           ActionTile(
             icon: icon,
@@ -43,41 +45,41 @@ Future<RepositoryAction?> repositoryActions(
               option(
                 RepositoryAction.open,
                 Icons.extension_outlined,
-                'Open repository',
+                s.repositoryOpen,
               ),
             option(
               RepositoryAction.edit,
               Icons.edit_outlined,
-              'Edit repository',
+              s.repositoryEdit,
             ),
             if (pin.enabled)
               option(
                 RepositoryAction.toggle,
                 Icons.pause_circle_outline,
-                'Disable repository',
+                s.repositoryDisable,
               )
             else
               option(
                 RepositoryAction.toggle,
                 Icons.play_circle_outline,
-                'Enable repository',
+                s.repositoryEnable,
               ),
             if (pin != pins.first)
               option(
                 RepositoryAction.earlier,
                 Icons.arrow_upward_rounded,
-                'Move up',
+                s.readingRuleMoveUp,
               ),
             if (pin != pins.last)
               option(
                 RepositoryAction.later,
                 Icons.arrow_downward_rounded,
-                'Move down',
+                s.readingRuleMoveDown,
               ),
             option(
               RepositoryAction.remove,
               Icons.delete_outline_rounded,
-              'Remove repository',
+              s.repositoryRemove,
             ),
             const SizedBox(height: Space.sm),
           ],
@@ -87,25 +89,11 @@ Future<RepositoryAction?> repositoryActions(
   ),
 );
 
-Future<bool?> confirmRepositoryRemoval(
-  BuildContext context,
-  RepositoryPin pin,
-) => showDialog<bool>(
-  context: context,
-  builder: (dialog) => AlertDialog(
-    title: const Text('Remove repository?'),
-    content: Text(
-      'Remove ${pin.name} from the list? Installed sources and saved books will stay on this device.',
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(dialog).pop(false),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.of(dialog).pop(true),
-        child: const Text('Remove'),
-      ),
-    ],
-  ),
-);
+Future<bool> confirmRepositoryRemoval(BuildContext context, RepositoryPin pin) {
+  final s = context.l10n;
+  return confirmReaderAction(
+    context,
+    s.repositoryRemoveTitle,
+    s.repositoryRemoveDetail(pin.name),
+  );
+}

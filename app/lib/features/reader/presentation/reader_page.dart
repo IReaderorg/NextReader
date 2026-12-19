@@ -45,7 +45,7 @@ Future<void> openChapter(
     final rows = chapters ?? await library.contents(book.id);
     if (!context.mounted) return;
     if (index < 0 || index >= rows.length) {
-      notify(context, 'Chapter text is missing from the backup.');
+      notify(context, context.l10n.safeSourceBackupMissing);
       return;
     }
     if (!rows[index].available &&
@@ -53,7 +53,7 @@ Future<void> openChapter(
                 .containsKey(index) !=
             true) {
       if (context.mounted) {
-        notify(context, 'Chapter text is missing from the backup.');
+        notify(context, context.l10n.safeSourceBackupMissing);
       }
       return;
     }
@@ -71,8 +71,14 @@ Future<void> openChapter(
         ),
       ),
     );
-  } catch (_) {
-    if (context.mounted) notify(context, 'Could not open this chapter.');
+  } catch (error) {
+    if (context.mounted) {
+      final s = context.l10n;
+      notify(
+        context,
+        error is SourceFailure ? error.issue.label(s) : s.safeSourceReadTitle,
+      );
+    }
   }
 }
 
@@ -337,8 +343,11 @@ class _ReaderPageState extends State<ReaderPage> {
             ? '${shareText.substring(0, 600).trimRight()}…'
             : shareText;
         final payload = '${widget.book.title} — $shareTitle\n\n$excerpt';
-        await Clipboard.setData(ClipboardData(text: payload));
-        if (mounted) notify(context, 'Chapter excerpt copied to share.');
+        await copyText(
+          context,
+          payload,
+          success: context.l10n.readerExcerptCopied,
+        );
     }
   }
 
@@ -563,7 +572,7 @@ class _ReaderPageState extends State<ReaderPage> {
         })
         .catchError((Object e) {
           if (saved == (current, value)) saved = null;
-          if (mounted) notify(context, 'Could not save reading progress.');
+          if (mounted) notify(context, context.l10n.readerSaveProgressFailed);
         });
   }
 
@@ -591,6 +600,12 @@ class _ReaderPageState extends State<ReaderPage> {
     } else if (scroll.hasClients) {
       scroll.jumpTo(value * scroll.position.maxScrollExtent);
     }
+  }
+
+  void _showControls() {
+    if (!mounted || closing || chrome) return;
+    _auto.stop();
+    setState(() => chrome = true);
   }
 
   void _move(ReadingAction action) {
@@ -652,7 +667,7 @@ class _ReaderPageState extends State<ReaderPage> {
       await widget.library.bookmark(widget.book.id, current, !marks[current]);
       marks[current] = !marks[current];
     } catch (_) {
-      if (mounted) notify(context, 'Could not update bookmark.');
+      if (mounted) notify(context, context.l10n.readerBookmarkFailed);
     } finally {
       if (mounted) setState(() => marking = false);
     }
@@ -683,6 +698,8 @@ class _ReaderPageState extends State<ReaderPage> {
     final last = index == marks.length - 1;
     final part = displayed;
     final settings = widget.settings;
+    final title = part?.title ?? widget.chapters[index].title;
+    final strings = context.l10n;
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -742,13 +759,34 @@ class _ReaderPageState extends State<ReaderPage> {
                           ),
                   ),
                 ),
-                if (chrome)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: _floatingTopBar(context, part),
-                  ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: chrome
+                      ? _floatingTopBar(context, part)
+                      // Keep the heading reachable beyond the first viewport.
+                      // A sibling leaves the text and scroll semantics intact.
+                      : SafeArea(
+                          bottom: false,
+                          child: Semantics(
+                            container: true,
+                            header: true,
+                            button: true,
+                            label: strings.readerShowControls(
+                              title.isEmpty
+                                  ? strings.bookOrdinal(
+                                      strings.formatNumber(index + 1),
+                                    )
+                                  : title,
+                            ),
+                            onTap: _showControls,
+                            child: const SizedBox(
+                              height: kMinInteractiveDimension,
+                            ),
+                          ),
+                        ),
+                ),
                 if (chrome)
                   Positioned(
                     left: 0,
@@ -757,7 +795,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     child: ReaderNavigationBar(
                       index: index,
                       count: marks.length,
-                      chapterTitle: part?.title ?? widget.chapters[index].title,
+                      chapterTitle: title,
                       progress: _position,
                       autoScroll: _paged ? null : _auto,
                       seek: part == null ? null : _seek,
@@ -786,6 +824,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Widget _floatingTopBar(BuildContext context, Chapter? part) {
+    final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final simple = MediaQuery.disableAnimationsOf(context);
@@ -820,7 +859,9 @@ class _ReaderPageState extends State<ReaderPage> {
             ),
             IconButton(
               onPressed: marking ? null : _mark,
-              tooltip: marks[index] ? 'Remove bookmark' : 'Bookmark chapter',
+              tooltip: marks[index]
+                  ? s.readerRemoveBookmark
+                  : s.readerBookmarkChapter,
               icon: Icon(
                 marks[index]
                     ? Icons.bookmark_rounded
@@ -829,20 +870,20 @@ class _ReaderPageState extends State<ReaderPage> {
             ),
             IconButton(
               onPressed: part == null ? null : () => _open(index),
-              tooltip: 'Reload chapter',
+              tooltip: s.readerReloadChapter,
               icon: const Icon(Icons.sync_rounded),
             ),
             PopupMenuButton<String>(
-              tooltip: 'Reader actions',
+              tooltip: s.readerActions,
               enabled: part != null,
               icon: const Icon(Icons.more_horiz_rounded),
               onSelected: _readerAction,
               itemBuilder: (_) => [
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'search',
-                  child: Text('Search in chapter'),
+                  child: Text(s.readerSearchChapter),
                 ),
-                const PopupMenuItem(value: 'notes', child: Text('Notes')),
+                PopupMenuItem(value: 'notes', child: Text(s.bookNotes)),
                 if (translated != null || original?.text != chapter?.text)
                   PopupMenuItem(
                     value: 'original',
@@ -876,9 +917,9 @@ class _ReaderPageState extends State<ReaderPage> {
                   value: 'review',
                   child: Text(context.l10n.reviewChapter),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'share',
-                  child: Text('Share chapter'),
+                  child: Text(s.readerShareChapter),
                 ),
               ],
             ),
@@ -924,6 +965,7 @@ class _ReaderPageState extends State<ReaderPage> {
         index: data.index,
         count: marks.length,
         active: active,
+        headerInViewport: active && !chrome,
         pages: _paged ? _pages : null,
         settings: settings,
         onAction: _move,

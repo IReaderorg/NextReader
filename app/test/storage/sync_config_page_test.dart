@@ -1,12 +1,24 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/storage/domain/sync_config.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
 
 import 'cloud_fixture.dart';
 import 'sync_config_fixture.dart';
+
+final class _ManualLibrary extends PreviewLibrary {
+  int copies = 0;
+
+  @override
+  Future<bool> backup() async {
+    copies++;
+    return true;
+  }
+}
 
 final _url = find.byKey(const ValueKey('sync-project-url'));
 final _key = find.byKey(const ValueKey('sync-project-key'));
@@ -24,6 +36,7 @@ Future<AppStrings> _mount(
   SyncConfigFixture store, {
   String language = 'en',
   double scale = 1,
+  PreviewLibrary? library,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -35,7 +48,11 @@ Future<AppStrings> _mount(
             .copyWith(textScaler: TextScaler.linear(scale)),
         child: child!,
       ),
-      home: SyncAndBackupPage(store: store, cloudStore: CloudFixture()),
+      home: SyncAndBackupPage(
+        store: store,
+        cloudStore: CloudFixture(),
+        library: library,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -43,6 +60,113 @@ Future<AppStrings> _mount(
 }
 
 void main() {
+  testWidgets(
+    'manual local backup opens the real action without rewriting old settings',
+    (tester) async {
+      const previous = SyncConfig(
+        revision: 6,
+        autoBackupEnabled: true,
+        backupIntervalHours: 72,
+        maxLocalBackups: 3,
+        includeCovers: false,
+      );
+      final store = SyncConfigFixture(state: previous);
+      final library = _ManualLibrary();
+      final labels = await _mount(tester, store, library: library);
+
+      expect(find.text('Scheduled local backups'), findsNothing);
+      expect(find.text(labels.cloudCovers), findsOneWidget);
+      expect(find.text('Every 3 days'), findsNothing);
+      expect(find.textContaining('saved book covers'), findsOneWidget);
+      expect(
+        find.textContaining('create or delete local backups automatically'),
+        findsOneWidget,
+      );
+      await _press(tester, find.text(labels.backupManageNow));
+      expect(find.byType(BackupPage), findsOneWidget);
+      expect(library.copies, 0);
+      await _press(tester, find.text(labels.createBackup));
+      expect(library.copies, 1);
+      expect(find.text(labels.backupSaved), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(store.state, same(previous));
+      expect(store.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'manual backup remains available when sync settings cannot load',
+    (tester) async {
+      final store = SyncConfigFixture()
+        ..loadFailure = StateError('canary-private-root');
+      final library = _ManualLibrary();
+      final labels = await _mount(tester, store, library: library);
+      expect(find.text(labels.cloudStorage), findsOneWidget);
+      expect(find.text(labels.cloudCovers), findsNothing);
+      expect(find.textContaining('canary-private-root'), findsNothing);
+      await _press(tester, find.text(labels.backupManageNow));
+      expect(find.byType(BackupPage), findsOneWidget);
+      expect(library.copies, 0);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      store.loadFailure = null;
+      await _press(tester, find.byKey(const ValueKey('cloud-retry')));
+      expect(find.byKey(const ValueKey('sync-project-url')), findsOneWidget);
+      expect(store.calls, isEmpty);
+    },
+  );
+
+  testWidgets('manual backups explain covers in Spanish without a library', (
+    tester,
+  ) async {
+    final store = SyncConfigFixture();
+    final labels = await _mount(tester, store, language: 'es');
+    expect(find.textContaining('portadas guardadas'), findsOneWidget);
+    expect(find.textContaining(labels.backupAndRestore), findsOneWidget);
+    expect(find.text(labels.backupManageNow), findsNothing);
+    expect(find.textContaining('saved book covers'), findsNothing);
+    expect(store.calls, isEmpty);
+    expect(find.text(labels.cloudCovers), findsOneWidget);
+    expect(find.text('Include book covers'), findsNothing);
+    store.next = const SyncConfig(revision: 1, includeCovers: false);
+    await _press(tester, find.text(labels.cloudCovers));
+    expect(store.covers, isFalse);
+    expect(store.scheduled, isNull);
+    expect(store.interval, isNull);
+    expect(store.calls, [('update', 0)]);
+    final toggle = find.widgetWithText(SwitchListTile, labels.cloudCovers);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    store.failure = StateError('canary-private-root');
+    await _press(tester, find.text(labels.cloudCovers));
+    expect(store.calls.last, ('update', 1));
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(find.text(labels.cloudStorage), findsOneWidget);
+    expect(find.textContaining('canary-private-root'), findsNothing);
+  });
+
+  testWidgets('manual backup navigation fits narrow scaled Arabic', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(340, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final library = _ManualLibrary();
+    final labels = await _mount(
+      tester,
+      SyncConfigFixture(),
+      language: 'ar',
+      scale: 1.35,
+      library: library,
+    );
+    final notice = find.textContaining('أغلفة الكتب المحفوظة');
+    expect(Directionality.of(tester.element(notice)), TextDirection.rtl);
+    await _press(tester, find.text(labels.backupManageNow));
+    expect(find.byType(BackupPage), findsOneWidget);
+    expect(library.copies, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a saved key stays blank, unchanged unless replaced, and cannot be revealed',
     (tester) async {

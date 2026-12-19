@@ -62,6 +62,7 @@ class _EditorState extends State<_Editor> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: Space.sheet,
@@ -70,7 +71,7 @@ class _EditorState extends State<_Editor> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            widget.previous == null ? 'Add repository' : 'Edit repository',
+            widget.previous == null ? s.repositoryAdd : s.repositoryEdit,
             style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: Space.lg),
@@ -78,9 +79,9 @@ class _EditorState extends State<_Editor> {
             controller: _name,
             enabled: !_saving,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: s.name,
+              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: Space.md),
@@ -93,15 +94,15 @@ class _EditorState extends State<_Editor> {
             keyboardType: TextInputType.url,
             minLines: 2,
             maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'HTTPS index.json URL',
-              hintText: 'https://example.org/sources/index.json',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: s.sourceInstallUrl,
+              hintText: s.sourceInstallExample,
+              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: Space.md),
           Text(
-            'Save a public HTTPS index URL without passwords or access tokens. Refresh it when you want to check for updates.',
+            s.repositoryPublicHint,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -109,14 +110,14 @@ class _EditorState extends State<_Editor> {
           if (_error != null) ...[
             const SizedBox(height: Space.sm),
             Text(
-              _error!.label(context.l10n),
+              _error!.label(s),
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ],
           const SizedBox(height: Space.lg),
           FilledButton(
             onPressed: _saving ? null : _save,
-            child: const Text('Save repository'),
+            child: Text(s.repositorySave),
           ),
         ],
       ),

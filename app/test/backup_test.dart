@@ -9,6 +9,7 @@ import 'package:nextreader/preview.dart';
 
 class ReviewLibrary extends PreviewLibrary {
   ReviewLibrary({
+    this.issue,
     this.plan = const (
       added: 2,
       duplicates: 1,
@@ -24,6 +25,7 @@ class ReviewLibrary extends PreviewLibrary {
     ),
   });
 
+  final RestoreIssue? issue;
   final BackupReport plan;
   int writes = 0;
   @override
@@ -31,12 +33,47 @@ class ReviewLibrary extends PreviewLibrary {
     Future<bool> Function(BackupReport) approve,
   ) async {
     if (!await approve(plan)) return null;
+    if (issue case final failure?) throw failure;
     writes++;
     return plan;
   }
 }
 
 void main() {
+  testWidgets('a stale preview in Spanish prompts review without success', (
+    tester,
+  ) async {
+    final library = ReviewLibrary(issue: RestoreIssue.stale);
+    var changes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: BackupPage(library: library, onChanged: () => changes++),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final action = find.text('Restaurar copia de seguridad');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restaurar'));
+    await tester.pumpAndSettle();
+    expect(library.writes, 0);
+    expect(changes, 0);
+    expect(
+      find.text(
+        'La copia de seguridad o la biblioteca ha cambiado. Vuelve a revisar la copia antes de restaurarla.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('RestoreIssue'), findsNothing);
+    expect(find.text('Copia de seguridad restaurada con éxito'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Spanish quote-only restore fits at 320 px and confirms success',
     (tester) async {

@@ -144,8 +144,7 @@ class _Progress extends StatelessWidget {
         ? Duration.zero
         : kThemeAnimationDuration;
     return Semantics(
-      label:
-          '${strings.page} ${strings.formatNumber(step.index + 1)} / ${strings.formatNumber(SetupStep.values.length)}',
+      label: strings.setupPosition(step.index + 1, SetupStep.values.length),
       child: Row(
         children: [
           for (final page in SetupStep.values) ...[

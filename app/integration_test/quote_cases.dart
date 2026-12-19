@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/bridge/api_client_io.dart' as api;
 import 'package:nextreader/bridge/generated/data/kv.dart' show KvEntry;
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/library/domain/library.dart'
+    show RestoreIssue;
 import 'package:nextreader/features/statistics/data/quotes_store.dart';
 import 'package:nextreader/features/statistics/domain/quotes.dart';
 
@@ -156,6 +158,22 @@ void quoteTests() {
         expect(await store.count(), 0);
       },
     );
+
+    testWidgets('deleting a quote during review prevents stale recreation', (
+      tester,
+    ) async {
+      final quote = await store.save(_draft);
+      final archive = await library.backupBytes();
+      await expectLater(
+        library.restoreBytes('quotes.nrb', archive, (plan) async {
+          expect(plan.quotes, 1);
+          await store.delete(quote);
+          return true;
+        }),
+        throwsA(RestoreIssue.stale),
+      );
+      expect(await store.count(), 0);
+    });
 
     testWidgets(
       'restores a quotes-only archive without inventing a library book',

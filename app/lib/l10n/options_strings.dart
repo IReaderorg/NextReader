@@ -7,6 +7,28 @@ extension OptionsStrings on AppStrings {
     'options.preferencesNotice',
     'Preferences are saved. This build does not use them to schedule tasks, send download or chapter alerts, change playback controls or open windows automatically.',
   );
+  String get optionsDownloadConnection =>
+      _text('options.downloadConnection', 'Downloads can use mobile data');
+  String get optionsTransferLimits => _text(
+    'options.transferLimits',
+    'NextReader does not check Wi-Fi, charging or battery level before downloading. Pause downloads before leaving Wi-Fi.',
+  );
+  String get optionsWebTransferLimits => _text(
+    'options.webTransferLimits',
+    'The server downloads chapters using its own connection. It does not check Wi-Fi, charging or battery level. Reading online also uses your device’s connection.',
+  );
+  String get optionsManualTransfers => _text(
+    'options.manualTransfers',
+    'Check for updates manually. Keep NextReader or its server running and resume interrupted transfers in Downloads.',
+  );
+  String get optionsAlertLimits => _text(
+    'options.alertLimits',
+    'Download and new chapter alerts are unavailable. Saved quiet hours and playback preferences do not change system notifications.',
+  );
+  String get optionsDownloadRunning =>
+      _text('options.downloadRunning', 'Downloading chapters');
+  String get optionsDownloadDone =>
+      _text('options.downloadDone', 'Downloads complete');
   String get optionsProgress =>
       _text('options.progress', 'Download progress notifications');
   String get optionsProgressHint => _text(
@@ -48,7 +70,7 @@ extension OptionsStrings on AppStrings {
     'In Android settings, open Apps, select NextReader, then open Notifications.',
   );
   String get optionsBackground =>
-      _text('options.background', 'Background Downloads & Lifecycle');
+      _text('options.background', 'Downloads and updates');
   String get optionsSchedule =>
       _text('options.schedule', 'Background download scheduling');
   String get optionsScheduleHint => _text(
@@ -69,13 +91,12 @@ extension OptionsStrings on AppStrings {
     'options.resumeHint',
     'Continue interrupted transfers when I return to the app.',
   );
-  String get optionsDesktop =>
-      _text('options.desktop', 'Multiple windows and device unlock');
+  String get optionsDesktop => _text('options.desktop', 'Device options');
   String get optionsNewWindow =>
       _text('options.newWindow', 'Open books in a new window');
   String get optionsNewWindowHint => _text(
     'options.newWindowHint',
-    'You can open a new window or tab from the book details.',
+    'Books open here by default. Use the book details menu to open a separate window or tab.',
   );
   String get optionsNewWindowMissing => _text(
     'options.newWindowMissing',

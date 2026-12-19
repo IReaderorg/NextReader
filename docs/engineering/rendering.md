@@ -108,6 +108,21 @@ The synthetic 10,000-book workload also completed in a standalone Windows profil
 
 These are smoke samples with different rendering environments. The native run reported 189.0 MB idle RSS. Browser raster and process memory were unavailable. The synthetic window does not exercise the server, startup, a user database or WebView2.
 
+## Bounded paragraph layout
+
+The continuous reader can split long unmarked text at existing paragraph breaks into at most 16 editable groups. It keeps whole paragraphs adjacent to a split in left-to-right text and avoids boundaries with mixed direction or directional controls. Turning on selection or screen-reader semantics restores one continuous editable. Right-to-left layout, speech hit testing, marked text and paged reading keep the original layout. The [layout tests](../../app/test/reader/chapter_blocks_test.dart) compare tight glyph bounds, caret coordinates, actual rendered pixels across each split, exact text, restored scroll position and note selection.
+
+The following paired runs used the profile web target in isolated headless Chrome on Windows. The reference checkout was `1bbe6e1`. Each fresh browser used the same local CanvasKit assets, 500 × 917 viewport, scale 1, 10,000 synthetic books, 420 paragraphs, 46,929 UTF-16 units, three repetitions, 1,800 ms scroll and five seconds idle. The order alternated to reduce drift.
+
+| Run | First chapter frame, ms | Subsequent chapter frames, ms | Long reader frame intervals |
+| --- | ---: | --- | ---: |
+| Original 1 | 60.700 | 38.500, 38.000 | 0 |
+| Grouped 1 | 64.801 | 33.901, 32.000 | 0 |
+| Grouped 2 | 67.500 | 33.599, 35.201 | 0 |
+| Original 2 | 63.000 | 39.600, 37.800 | 0 |
+
+The four warm observations per build give medians of 38.25 and 33.75 ms. The two first opens per build averaged 61.85 and 66.15 ms. The sample is small and the first-open cost increased. Chrome reported no pipeline timings. The Windows window and physical Samsung attempts did not meet the foreground requirement. Keep both out of this comparison. Repeat on the phone and check the [startup journey](android-startup.md) before judging the Android objective.
+
 ## Reports and opt-in gates
 
 The versioned JSON contains the validated environment, all first and warm rows, session observations, warm wall-time percentiles, comparable metrics and any requested regressions. The extractor drops log prefixes, timestamps, nonce and process identity. It rejects missing, interleaved, oversize or truncated samples. Keep records locally and compare only against an accepted report from the same lab slot.

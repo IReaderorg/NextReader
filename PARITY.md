@@ -4,11 +4,15 @@ Use the [workflow inventory](docs/engineering/workflow-inventory.md) and [platfo
 
 ## Core release journey
 
+- Secondary home tabs now return to Library with Back. Nested routes retain priority. The backup page explains manual creation and included covers even when cloud configuration fails. The platform page links to the queue and explains transfer limits. Scheduled local backups and automatic pruning are still pending. Test actual device gestures and storage grants independently.
+
 The initial source review found two settings that imply protection without the required execution. Use manual backup and verify the resulting archive until scheduled jobs are available. The cover option has no effect on current manual archives. The Wi-Fi preference is also pending enforcement. The browser voice resolver requires a verified local default or a fresh check of the approved online voice before any text is sent. See B2, D3 and T4 in the inventory.
 
 Track actual IReader workflows and defaults against NextReader while the [core CLI](docs/engineering/capability-matrix.md) advances. Prioritize adding, obtaining, reading, listening to and recovering books. Verify every visible action, especially network and battery policies, on the applicable OS. Preserve deliberate branding and platform differences. The [release evidence](docs/engineering/production-readiness.md) separates static comparisons, fixture tests, physical debug runs and verified release artifacts.
 
 ## Rust engine migrations
+
+- The Flutter picker, native engine and HTTP server check a restore fingerprint before merging. CLI callers can pass `backup restore --preview-id`. Older exports and the original unchecked merge method remain supported. An unrelated change inside a guarded collection can require another review. The [transfer guide](docs/engineering/transfer-cli.md) documents bounds and safe recovery from interrupted startup.
 
 - Installed-source rows use one production tile across the app and [component playground](docs/engineering/playground.md). The tablet and desktop rail keeps equal targets and allows translated labels more width. Chrome on Windows exercised pin and unpin with an existing compiled fixture, the Spanish rail and the phone-width bottom bar. The 16 reviewed widget images cover layout. They do not establish device or provider behavior.
 

@@ -51,6 +51,25 @@ enum RestoreNoticeKind {
   cloudStrategy,
 }
 
+/// A preview ID detects changes. It never grants access or counts as consent.
+class RestorePreview {
+  final RestoreReport report;
+  final String previewId;
+
+  const RestorePreview({required this.report, required this.previewId});
+
+  @override
+  int get hashCode => report.hashCode ^ previewId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RestorePreview &&
+          runtimeType == other.runtimeType &&
+          report == other.report &&
+          previewId == other.previewId;
+}
+
 class RestoreReport {
   /// Visible books to be added, excluding books with no chapter records.
   final int added;

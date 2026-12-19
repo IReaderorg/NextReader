@@ -58,5 +58,255 @@
     "es": "Importar un archivo",
     "fa": "وارد کردن فایل",
     "ar": "استيراد ملف"
+  },
+  "readerSettings": {
+    "es": "Ajustes de lectura",
+    "fa": "تنظیمات مطالعه",
+    "ar": "إعدادات القارئ"
+  },
+  "textReplacement": {
+    "es": "Sustitución de texto",
+    "fa": "جایگزینی متن",
+    "ar": "استبدال النص"
+  },
+  "enabled": {
+    "es": "Activado",
+    "fa": "فعال",
+    "ar": "مفعّل"
+  },
+  "searchChapters": {
+    "es": "Buscar capítulos",
+    "fa": "جست‌وجوی فصل‌ها",
+    "ar": "البحث في الفصول"
+  },
+  "emptyCategory": {
+    "es": "No hay libros en esta categoría",
+    "fa": "در این دسته کتابی نیست",
+    "ar": "لا توجد كتب في هذه الفئة"
+  },
+  "emptyHistoryHint": {
+    "es": "Aquí verás los libros que has leído para que puedas continuar donde lo dejaste.",
+    "fa": "کتاب‌هایی که خوانده‌اید اینجا نمایش داده می‌شوند تا بتوانید از همان‌جا به خواندن ادامه دهید.",
+    "ar": "ستظهر هنا الكتب التي قرأتها لتتمكن من متابعة القراءة من حيث توقفت."
+  },
+  "emptyFilteredLibraryHint": {
+    "es": "Cambia los filtros para ver más libros.",
+    "fa": "برای دیدن کتاب‌های بیشتر فیلترها را تغییر دهید.",
+    "ar": "غيّر عوامل التصفية لعرض المزيد من الكتب."
+  },
+  "licensed": {
+    "es": "Con licencia",
+    "fa": "دارای مجوز",
+    "ar": "مرخّص"
+  },
+  "finished": {
+    "es": "Publicación finalizada",
+    "fa": "انتشار پایان یافته",
+    "ar": "اكتمل النشر"
+  },
+  "cancelled": {
+    "es": "Cancelado",
+    "fa": "لغو شده",
+    "ar": "ملغى"
+  },
+  "hiatus": {
+    "es": "En pausa",
+    "fa": "توقف موقت",
+    "ar": "متوقف مؤقتًا"
+  },
+  "nextPage": {
+    "es": "Página siguiente",
+    "fa": "صفحهٔ بعد",
+    "ar": "الصفحة التالية"
+  },
+  "addedToLibrary": {
+    "es": "Se añadió a tu biblioteca",
+    "fa": "به کتابخانه‌تان افزوده شد",
+    "ar": "تمت الإضافة إلى مكتبتك"
+  },
+  "connect": {
+    "es": "Conectar",
+    "fa": "اتصال",
+    "ar": "اتصال"
+  },
+  "readingGoals": {
+    "es": "Objetivos de lectura",
+    "fa": "هدف‌های مطالعه",
+    "ar": "أهداف القراءة"
+  },
+  "tapToSetGoal": {
+    "es": "Toca para fijar un objetivo",
+    "fa": "برای تعیین هدف ضربه بزنید",
+    "ar": "انقر لتحديد هدف"
+  },
+  "showCurrentTime": {
+    "es": "Mostrar la hora actual",
+    "fa": "نمایش ساعت فعلی",
+    "ar": "عرض الوقت الحالي"
+  },
+  "chapterFilterDuplicates": {
+    "es": "Duplicados",
+    "fa": "تکراری‌ها",
+    "ar": "الفصول المكرّرة"
+  },
+  "chapterFilterLocked": {
+    "es": "Bloqueados",
+    "fa": "قفل‌شده‌ها",
+    "ar": "الفصول المقفلة"
+  },
+  "downloadChapterRange": {
+    "es": "Descargar un intervalo de capítulos",
+    "fa": "بارگیری بازه‌ای از فصل‌ها",
+    "ar": "تنزيل مجموعة متتالية من الفصول"
+  },
+  "downloadNextChapters": {
+    "es": "Descargar los capítulos siguientes",
+    "fa": "بارگیری فصل‌های بعدی",
+    "ar": "تنزيل الفصول التالية"
+  },
+  "startChapter": {
+    "es": "Capítulo inicial",
+    "fa": "فصل آغازین",
+    "ar": "فصل البداية"
+  },
+  "endChapter": {
+    "es": "Capítulo final",
+    "fa": "فصل پایانی",
+    "ar": "فصل النهاية"
+  },
+  "numberOfChapters": {
+    "es": "Número de capítulos",
+    "fa": "تعداد فصل‌ها",
+    "ar": "عدد الفصول"
+  },
+  "sortBySourceOrder": {
+    "es": "Según el orden de la fuente",
+    "fa": "به ترتیب منبع",
+    "ar": "حسب ترتيب المصدر"
+  },
+  "backupRetention": {
+    "es": "Conservación de copias de seguridad",
+    "fa": "نگهداری نسخه‌های پشتیبان",
+    "ar": "الاحتفاظ بالنسخ الاحتياطية"
+  },
+  "invertVolumeKeys": {
+    "es": "Invertir los botones de volumen",
+    "fa": "جابه‌جایی عملکرد کلیدهای صدا",
+    "ar": "عكس وظيفة زري الصوت"
+  },
+  "pageMode": {
+    "es": "Modo de página",
+    "fa": "حالت صفحه‌ای",
+    "ar": "وضع الصفحات"
+  },
+  "securityDescription": {
+    "es": "Gestiona los ajustes de seguridad y privacidad",
+    "fa": "مدیریت تنظیمات امنیت و حریم خصوصی",
+    "ar": "إدارة إعدادات الأمان والخصوصية"
+  },
+  "passwordsDoNotMatch": {
+    "es": "Las contraseñas no coinciden",
+    "fa": "گذرواژه‌ها یکسان نیستند",
+    "ar": "كلمتا المرور غير متطابقتين"
+  },
+  "enterYourPassword": {
+    "es": "Introduce tu contraseña",
+    "fa": "گذرواژهٔ خود را وارد کنید",
+    "ar": "أدخل كلمة المرور"
+  },
+  "ttsPauseOnExit": {
+    "es": "Pausar al salir del reproductor",
+    "fa": "توقف موقت هنگام خروج از پخش‌کننده",
+    "ar": "الإيقاف المؤقت عند مغادرة المشغّل"
+  },
+  "ttsPauseOnExitSummary": {
+    "es": "Pausa la lectura en voz alta al volver desde la pantalla de escucha.",
+    "fa": "وقتی از صفحهٔ شنیدن برمی‌گردید، خواندن با صدا موقتاً متوقف شود.",
+    "ar": "أوقف النطق مؤقتًا عند الرجوع من شاشة الاستماع."
+  },
+  "currentParagraphHighlight": {
+    "es": "Resaltado del párrafo actual",
+    "fa": "برجسته‌سازی بند فعلی",
+    "ar": "تظليل الفقرة الحالية"
+  },
+  "customMinutes": {
+    "es": "Personalizado (minutos)",
+    "fa": "دلخواه (دقیقه)",
+    "ar": "مدة مخصّصة (بالدقائق)"
+  },
+  "keepSpokenParagraphCentered": {
+    "es": "Centrar en el lector el párrafo que se está leyendo en voz alta",
+    "fa": "بندی که با صدا خوانده می‌شود در وسط صفحه بماند",
+    "ar": "إبقاء الفقرة التي تُقرأ بصوت عالٍ في وسط شاشة القراءة"
+  },
+  "pinsDoNotMatch": {
+    "es": "Los códigos PIN no coinciden",
+    "fa": "پین‌ها یکسان نیستند",
+    "ar": "رمزا PIN غير متطابقين"
+  },
+  "ttsImmersiveSummary": {
+    "es": "Empieza a escuchar en pantalla completa. Toca el centro para mostrar u ocultar los controles.",
+    "fa": "شنیدن را در حالت تمام‌صفحه آغاز کنید. برای نمایش یا پنهان کردن کنترل‌ها به وسط صفحه ضربه بزنید.",
+    "ar": "ابدأ الاستماع بملء الشاشة. انقر في الوسط لإظهار عناصر التحكم أو إخفائها."
+  },
+  "manageTextReplacements": {
+    "es": "Gestionar sustituciones de texto",
+    "fa": "مدیریت جایگزینی‌های متن",
+    "ar": "إدارة بدائل النص"
+  },
+  "background": {
+    "es": "Fondo",
+    "fa": "پس‌زمینه",
+    "ar": "الخلفية"
+  },
+  "currentParagraphColor": {
+    "es": "Color del párrafo actual",
+    "fa": "رنگ بند فعلی",
+    "ar": "لون الفقرة الحالية"
+  },
+  "setToTransparentToDisableHighlighting": {
+    "es": "Selecciona un color transparente para desactivar el resaltado.",
+    "fa": "برای غیرفعال کردن برجسته‌سازی، رنگ را شفاف کنید.",
+    "ar": "اختر لونًا شفافًا لإيقاف التظليل."
+  },
+  "otherTextColor": {
+    "es": "Color del resto del texto",
+    "fa": "رنگ سایر بخش‌های متن",
+    "ar": "لون بقية النص"
+  },
+  "colorForNonCurrentParagraphs": {
+    "es": "Color de los demás párrafos",
+    "fa": "رنگ بندهای دیگر",
+    "ar": "لون الفقرات الأخرى"
+  },
+  "endOfAllLoadedChapters": {
+    "es": "Fin de los capítulos cargados",
+    "fa": "پایان فصل‌های بارگذاری‌شده",
+    "ar": "نهاية الفصول المحمّلة"
+  },
+  "userSourcesHint": {
+    "es": "Crea fuentes para extraer novelas de sitios web o importa las que compartan otras personas.",
+    "fa": "برای دریافت رمان از وب‌سایت‌ها منبع بسازید یا منابعی را که دیگران به اشتراک گذاشته‌اند وارد کنید.",
+    "ar": "أنشئ مصادر لاستخراج الروايات من مواقع الويب أو استورد مصادر شاركها الآخرون."
+  },
+  "noUserSources": {
+    "es": "No hay fuentes de usuario",
+    "fa": "منبعی از کاربران وجود ندارد",
+    "ar": "لا توجد مصادر من المستخدمين"
+  },
+  "copyUrl": {
+    "es": "Copiar URL",
+    "fa": "کپی نشانی",
+    "ar": "نسخ الرابط"
+  },
+  "autoDetect": {
+    "es": "Detectar automáticamente",
+    "fa": "تشخیص خودکار",
+    "ar": "اكتشاف تلقائي"
+  },
+  "serverUrl": {
+    "es": "URL del servidor",
+    "fa": "نشانی سرور",
+    "ar": "رابط الخادم"
   }
 }

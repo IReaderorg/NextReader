@@ -15,7 +15,7 @@ extension StorageHubStrings on AppStrings {
       _text('storageHub.platform', 'Notifications & Platform');
   String get storageHubPlatformHint => _text(
     'storageHub.platformHint',
-    'OS notifications, background scheduling, deep links & multi-window',
+    'Download limits, notifications, device unlock and app links',
   );
   String get storageHubCleanTitle =>
       _text('storageHub.cleanTitle', 'Clean read downloads?');

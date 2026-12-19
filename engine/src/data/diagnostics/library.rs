@@ -5,7 +5,7 @@ use crate::{
 };
 use rusqlite::{Connection, ErrorCode, InterruptHandle, OpenFlags};
 use std::{
-    fs, io,
+    path::Path,
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::{Duration, Instant},
 };
@@ -109,11 +109,13 @@ fn integrity(conn: &Connection, deadline: Instant) -> rusqlite::Result<LibraryHe
     let invalid = conn
         .prepare(
             "SELECT 1 FROM books b
-             WHERE b.chapter_count < 1 OR b.chapter NOT BETWEEN 0 AND b.chapter_count-1
+             WHERE b.chapter_count < 1 OR typeof(b.chapter)<>'integer'
+                OR b.chapter NOT BETWEEN 0 AND b.chapter_count-1
                 OR b.progress NOT BETWEEN 0 AND 1
                 OR b.chapter_count <> (SELECT count(*) FROM chapters c WHERE c.book_id=b.id)
                 OR EXISTS (SELECT 1 FROM chapters c
-                    WHERE c.book_id=b.id AND c.ordinal NOT BETWEEN 0 AND b.chapter_count-1)
+                    WHERE c.book_id=b.id AND (typeof(c.ordinal)<>'integer'
+                        OR c.ordinal NOT BETWEEN 0 AND b.chapter_count-1))
              LIMIT 1",
         )?
         .exists([])?;
@@ -121,6 +123,59 @@ fn integrity(conn: &Connection, deadline: Instant) -> rusqlite::Result<LibraryHe
         LibraryHealth::Inconsistent
     } else {
         LibraryHealth::Healthy
+    })
+}
+
+fn complete(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT count(*)=5 FROM sqlite_schema WHERE type='table'
+            AND name IN ('books','linked_books','chapters','categories','download_jobs')",
+        [],
+        |row| row.get(0),
+    )
+}
+
+/// Run recovery checks on the caller's snapshot, including the IMMEDIATE
+/// transaction that will merge the archive. A probe on a different connection
+/// could miss an intervening edit or observe a different library entirely.
+pub(crate) fn require_restore(conn: &Connection) -> Result<(), String> {
+    let deadline = Instant::now() + BUDGET;
+    let interrupt = conn.get_interrupt_handle();
+    std::thread::scope(|scope| {
+        // Disconnect on every return or unwind. The scope joins the timer
+        // before any further statement can run on this pooled connection.
+        let (done, receiver) = mpsc::channel::<()>();
+        std::thread::Builder::new()
+            .name("restore-integrity".into())
+            .spawn_scoped(scope, move || {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if let Err(mpsc::RecvTimeoutError::Timeout) = receiver.recv_timeout(remaining) {
+                    interrupt.interrupt();
+                }
+            })
+            .map_err(|_| "profile.storage")?;
+        let check = || -> rusqlite::Result<LibraryHealth> {
+            let version: u32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+            // Older libraries may still need migrations before their first write.
+            if version == SCHEMA_VERSION && !complete(conn)? {
+                return Ok(LibraryHealth::Inconsistent);
+            }
+            integrity(conn, deadline)
+        };
+        let result = check();
+        drop(done);
+        let status = match result {
+            Ok(LibraryHealth::Unavailable) => return Err("restore.limit".into()),
+            Ok(status) => status,
+            Err(error) => unavailable(error).status,
+        };
+        match status {
+            LibraryHealth::Healthy if Instant::now() < deadline => Ok(()),
+            LibraryHealth::Healthy | LibraryHealth::TimedOut => Err(TIMEOUT.into()),
+            LibraryHealth::Busy => Err("profile.busy".into()),
+            LibraryHealth::Damaged | LibraryHealth::Inconsistent => Err("profile.damaged".into()),
+            _ => Err("profile.storage".into()),
+        }
     })
 }
 
@@ -136,12 +191,13 @@ fn inspect(
     deadline: Instant,
     interrupt: &OnceLock<InterruptHandle>,
 ) -> rusqlite::Result<LibraryDiagnostics> {
-    let metadata = match fs::metadata(db) {
-        Ok(value) if value.is_file() => value,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(incomplete(LibraryHealth::Missing, 0));
+    let metadata = match crate::data::ownership::database_files(Path::new(db)) {
+        Ok(Some(file)) => file,
+        Ok(None) => return Ok(incomplete(LibraryHealth::Missing, 0)),
+        Err(error) if error == "profile.damaged" => {
+            return Ok(incomplete(LibraryHealth::Damaged, 0));
         }
-        _ => return Ok(incomplete(LibraryHealth::Unavailable, 0)),
+        Err(_) => return Ok(incomplete(LibraryHealth::Unavailable, 0)),
     };
     if metadata.len() == 0 {
         return Ok(incomplete(LibraryHealth::Damaged, 0));
@@ -168,13 +224,7 @@ fn inspect(
             version,
         ));
     }
-    let complete: bool = tx.query_row(
-        "SELECT count(*)=5 FROM sqlite_schema WHERE type='table'
-            AND name IN ('books','linked_books','chapters','categories','download_jobs')",
-        [],
-        |row| row.get(0),
-    )?;
-    if !complete {
+    if !complete(&tx)? {
         return Ok(incomplete(LibraryHealth::Inconsistent, version));
     }
     let status = if check {
@@ -198,11 +248,16 @@ fn inspect(
 }
 
 pub fn library_diagnostics(db: &str, check_integrity: bool) -> Result<LibraryDiagnostics, String> {
-    run(db, check_integrity, BUDGET)
+    run(&ACTIVE, db, check_integrity, BUDGET)
 }
 
-fn run(db: &str, check: bool, budget: Duration) -> Result<LibraryDiagnostics, String> {
-    match bounded_probe(&ACTIVE, db, budget, move |path, deadline, control| {
+fn run(
+    pool: &'static Mutex<u8>,
+    db: &str,
+    check: bool,
+    budget: Duration,
+) -> Result<LibraryDiagnostics, String> {
+    match bounded_probe(pool, db, budget, move |path, deadline, control| {
         Ok(inspect(path, check, deadline, control).unwrap_or_else(unavailable))
     }) {
         Err(code) if code == BUSY => Ok(incomplete(LibraryHealth::Busy, 0)),
@@ -256,6 +311,9 @@ mod tests {
     use super::*;
     #[test]
     fn bounded_workers_report_busy_or_timeout_without_changing_user_version() {
+        // Saturate an isolated pool. Other tests legitimately run diagnostics
+        // against their own fixtures on the production pool at the same time.
+        static SLOTS: Mutex<u8> = Mutex::new(0);
         let dir = tempfile::tempdir().expect("library");
         let db = dir.path().join("offline.sqlite").display().to_string();
         let db_handle = Connection::open(&db).expect("fixture");
@@ -263,25 +321,27 @@ mod tests {
             .execute_batch("PRAGMA user_version=1; BEGIN EXCLUSIVE;")
             .expect("lock");
         let guards = [
-            Slot::claim(&ACTIVE).expect("slot"),
-            Slot::claim(&ACTIVE).expect("slot"),
+            Slot::claim(&SLOTS).expect("slot"),
+            Slot::claim(&SLOTS).expect("slot"),
         ];
         assert_eq!(
-            library_diagnostics(&db, true).expect("saturated").status,
+            run(&SLOTS, &db, true, BUDGET).expect("saturated").status,
             LibraryHealth::Busy
         );
         drop(guards);
         assert_eq!(
-            library_diagnostics(&db, true).expect("lock").status,
+            run(&SLOTS, &db, true, BUDGET).expect("lock").status,
             LibraryHealth::Busy
         );
         assert_eq!(
-            run(&db, true, Duration::ZERO).expect("deadline").status,
+            run(&SLOTS, &db, true, Duration::ZERO)
+                .expect("deadline")
+                .status,
             LibraryHealth::TimedOut
         );
         db_handle.execute_batch("ROLLBACK;").expect("release");
         assert_eq!(
-            library_diagnostics(&db, true).expect("retry").status,
+            run(&SLOTS, &db, true, BUDGET).expect("retry").status,
             LibraryHealth::NeedsUpgrade
         );
     }

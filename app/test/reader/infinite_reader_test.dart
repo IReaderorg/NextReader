@@ -229,7 +229,7 @@ void main() {
         height(tester, 0) / 4,
         ratio,
       );
-      await tester.tap(find.byTooltip('Auto Scroll'));
+      await tester.tap(find.bySemanticsLabel('Auto Scroll'));
       await tester.pump();
       for (int i = 0; i < 10; i++) {
         await tester.pump(step);

@@ -77,7 +77,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   Future<void> _open(RepositoryPin pin, [WasmRepoIndex? index]) async {
     if (!directory.active(pin)) return;
     final result = await widget.review(context, pin.url, index);
-    if (result == true && mounted) notify(context, 'Source installed');
+    if (result == true && mounted) {
+      notify(context, context.l10n.repositoryInstalled);
+    }
   }
 
   Future<void> _options(RepositoryPin pin) async {
@@ -96,8 +98,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           final delta = action == RepositoryAction.earlier ? -1 : 1;
           await directory.move(pin, directory.pins.indexOf(pin) + delta);
         case RepositoryAction.remove:
-          if (await confirmRepositoryRemoval(context, pin) != true ||
-              !mounted) {
+          if (!await confirmRepositoryRemoval(context, pin) || !mounted) {
             return;
           }
           await directory.remove(pin);
@@ -112,15 +113,16 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   Widget build(BuildContext context) => FutureBuilder<void>(
     future: _ready,
     builder: (context, snapshot) {
+      final s = context.l10n;
       final ready =
           snapshot.connectionState == ConnectionState.done &&
           !snapshot.hasError;
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Repositories'),
+          title: Text(s.sourceInstallRepositories),
           actions: [
             IconButton(
-              tooltip: 'Add repository',
+              tooltip: s.repositoryAdd,
               icon: const Icon(Icons.add_rounded),
               onPressed: ready ? () => _edit() : null,
             ),
@@ -129,7 +131,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
         body: SourceBody(
           child: snapshot.hasError
               ? SourceMessage(
-                  sourceMessage(context.l10n, snapshot.error),
+                  sourceMessage(s, snapshot.error),
                   retry: () => setState(() => _ready = _load()),
                 )
               : !ready
@@ -137,12 +139,12 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
               : directory.pins.isEmpty
               ? EmptyPanel(
                   icon: Icons.extension_outlined,
-                  title: 'No repositories',
-                  message: 'Save an external HTTPS repository URL to browse Rust WASM sources and check for updates.',
+                  title: s.sourceInstallEmpty,
+                  message: s.repositoryEmptyHint,
                   action: FilledButton.icon(
                     onPressed: () => _edit(),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add repository'),
+                    label: Text(s.repositoryAdd),
                   ),
                 )
               : StreamBuilder<void>(
@@ -155,13 +157,14 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   );
 
   Widget _list() {
+    final s = context.l10n;
     final theme = Theme.of(context);
     final report = _report;
     return ListView(
       padding: Space.sheet,
       children: [
         Text(
-          'Refresh a repository to check for updates. You choose which sources to install.',
+          s.repositoryRefreshHint,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -185,7 +188,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
             ),
             trailing: pin.enabled
                 ? IconButton(
-                    tooltip: 'Refresh ${pin.name}',
+                    tooltip: s.repositoryRefresh(pin.name),
                     icon: const Icon(Icons.sync_rounded),
                     onPressed: _checking == null ? () => _refresh(pin) : null,
                   )
@@ -195,7 +198,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           if (_checking == pin) const LinearProgressIndicator(),
           if (_failure?.pin == pin)
             Text(
-              _failure!.issue.label(context.l10n),
+              _failure!.issue.label(s),
               style: TextStyle(color: theme.colorScheme.error),
             ),
           if (report != null && report.pin == pin) ..._results(report),
@@ -205,15 +208,18 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   }
 
   String _status(RepositoryPin pin) {
-    if (!pin.enabled) return 'Disabled';
+    final s = context.l10n;
+    if (!pin.enabled) return s.disabled;
     final checked = pin.checkedAt?.toLocal();
-    if (checked == null) return 'Never checked';
+    final count = pin.count;
+    if (checked == null || count == null) return s.repositoryUnchecked;
     final date = MaterialLocalizations.of(context).formatShortDate(checked);
     final time = TimeOfDay.fromDateTime(checked).format(context);
-    return '${pin.count} ${pin.count == 1 ? 'source' : 'sources'} · $date $time';
+    return s.repositoryChecked(count, date, time);
   }
 
   List<Widget> _results(RepositoryReport report) {
+    final s = context.l10n;
     final visible = WasmRepoIndex(
       repoVersion: report.index.repoVersion,
       name: report.index.name,
@@ -228,16 +234,18 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       const SizedBox(height: Space.sm),
       Text(
         updates.isEmpty
-            ? 'No matching updates'
-            : 'Review updates (${updates.length})',
+            ? s.repositoryCurrent
+            : s.repositoryReview(updates.length),
         style: Theme.of(context).textTheme.titleMedium,
       ),
       for (final update in updates)
         ActionTile(
           icon: Icons.upgrade_rounded,
           title: update.installed.source.name,
-          subtitle:
-              'v${update.installed.source.versionLabel} → v${update.entry.version}',
+          subtitle: s.repositoryVersions(
+            update.installed.source.version,
+            update.entry.version,
+          ),
           onTap: () {
             final current = widget.registry.find(update.installed.source.id);
             if (identical(current, update.installed)) {
@@ -250,14 +258,14 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
                 ),
               );
             } else {
-              notify(context, 'This source changed. Check the update again.');
+              notify(context, context.l10n.repositoryChanged);
             }
           },
         ),
       const SizedBox(height: Space.md),
       OutlinedButton(
         onPressed: () => _open(report.pin, report.index),
-        child: const Text('Review all sources'),
+        child: Text(s.repositoryReviewAll),
       ),
       const SizedBox(height: Space.md),
     ];

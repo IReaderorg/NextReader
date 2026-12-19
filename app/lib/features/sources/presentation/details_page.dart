@@ -47,8 +47,8 @@ class _DetailsPageState extends State<DetailsPage> {
       notify(
         context,
         chapters.isEmpty
-            ? 'Added to your library'
-            : 'Saved to your library. Manage downloads in More.',
+            ? context.l10n.addedToLibrary
+            : context.l10n.catalogSaved,
       );
     } catch (error) {
       if (mounted) notify(context, sourceMessage(context.l10n, error));
@@ -92,6 +92,7 @@ class _DetailsPageState extends State<DetailsPage> {
   );
 
   Widget _body(BookDetails detail) {
+    final s = context.l10n;
     final book = detail.book;
     final theme = Theme.of(context);
     final chapters = detail.chapters;
@@ -133,9 +134,7 @@ class _DetailsPageState extends State<DetailsPage> {
                                   ? Icons.favorite_rounded
                                   : Icons.favorite_border_rounded,
                             ),
-                            label: Text(
-                              _saved ? 'In Library' : 'Add to library',
-                            ),
+                            label: Text(_saved ? s.inLibrary : s.addToLibrary),
                             onPressed: _busy || chapters.isEmpty || _saved
                                 ? null
                                 : () => _save(detail, const []),
@@ -199,7 +198,7 @@ class _DetailsPageState extends State<DetailsPage> {
                             Icons.auto_awesome_outlined,
                             size: 18,
                           ),
-                          label: const Text('Find related titles'),
+                          label: Text(s.catalogRelated),
                         ),
                       ),
                     Wrap(
@@ -207,7 +206,7 @@ class _DetailsPageState extends State<DetailsPage> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          '${chapters.length} chapters',
+                          s.bookCount(chapters.length),
                           style: theme.textTheme.titleMedium,
                         ),
                         TextButton(
@@ -218,7 +217,9 @@ class _DetailsPageState extends State<DetailsPage> {
                                   _selected.clear();
                                 }),
                           child: Text(
-                            _selecting ? 'Cancel selection' : 'Select chapters',
+                            _selecting
+                                ? s.catalogCancelSelection
+                                : s.selectChapters,
                           ),
                         ),
                       ],
@@ -272,7 +273,9 @@ class _DetailsPageState extends State<DetailsPage> {
                         ? null
                         : () => _save(detail, batch),
                     label: Text(
-                      _selecting ? 'Download ${batch.length}' : 'Download all',
+                      _selecting
+                          ? s.catalogDownload(batch.length)
+                          : s.downloadAll,
                     ),
                   ),
                 ),
@@ -345,15 +348,24 @@ class _LiveChapterState extends State<_LiveChapter> {
                 children: [
                   IconButton(
                     onPressed: _index == 0 ? null : () => _jump(_index - 1),
-                    tooltip: 'Previous chapter',
+                    tooltip: context.l10n.previousChapter,
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
-                  Text('${_index + 1} / ${widget.chapters.length}'),
+                  Text(
+                    context.l10n.chapterRatio(
+                      _index + 1,
+                      widget.chapters.length,
+                    ),
+                    semanticsLabel: context.l10n.chapterPosition(
+                      _index + 1,
+                      widget.chapters.length,
+                    ),
+                  ),
                   IconButton(
                     onPressed: _index == widget.chapters.length - 1
                         ? null
                         : () => _jump(_index + 1),
-                    tooltip: 'Next chapter',
+                    tooltip: context.l10n.nextChapter,
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),
                 ],

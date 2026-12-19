@@ -5,7 +5,6 @@ use nextreader_engine::domain::shelf_query::{
     ShelfConstraint, ShelfFilter, ShelfOrder, ShelfQuery,
 };
 use serde_json::{Value, json};
-use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub(crate) enum LibraryCommand {
@@ -26,10 +25,7 @@ pub(crate) enum LibraryCommand {
         view: ShelfArgs,
     },
     /// Save a portable library snapshot to a new file.
-    Export {
-        #[arg(long, short = 'o', default_value = "backup.nrb")]
-        output: PathBuf,
-    },
+    Export(crate::transfer::BackupCreate),
     /// Show library counts without opening a writer.
     Stats,
     /// Mark every chapter of selected books as read.
@@ -135,9 +131,7 @@ pub(super) fn run(ctx: &Context, command: LibraryCommand) -> CliResult<Value> {
         Update => super::update::run(ctx),
         List { category, view } => list(ctx, view, category, None),
         Search { query, view } => list(ctx, view, 0, Some(query)),
-        Export { output } => {
-            crate::transfer::backup(ctx, crate::transfer::BackupCommand::Create { output })
-        }
+        Export(args) => crate::transfer::backup(ctx, crate::transfer::BackupCommand::Create(args)),
         Stats => Ok(serde_json::to_value(ctx.counts()?)?),
         MarkRead(selected) => change(ctx, selected, Some(true)),
         MarkUnread(selected) => change(ctx, selected, Some(false)),

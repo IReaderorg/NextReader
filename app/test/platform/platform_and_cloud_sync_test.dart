@@ -228,9 +228,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppStrings.delegates,
           supportedLocales: AppStrings.supportedLocales,
-          home: PlatformSettingsPage(
-            store: SharedPreferencesPlatformSettingsStore(),
-          ),
+          home: const PlatformSettingsPage(),
         ),
       );
       await tester.pumpAndSettle();
@@ -249,23 +247,28 @@ void main() {
   );
 
   testWidgets(
-    'PlatformSettingsPage and SyncAndBackupPage render and persist new controls',
+    'platform links and sync work without changing dormant preferences',
     (tester) async {
       final platformStore = SharedPreferencesPlatformSettingsStore();
+      const previous = PlatformAutomationSettings(
+        quietHoursEnabled: true,
+        backgroundUpdateIntervalHours: 72,
+        openBooksInNewWindow: true,
+      );
+      await platformStore.save(previous);
       AppDeepLink? received;
 
       await tester.pumpWidget(
         MaterialApp(
-          home: PlatformSettingsPage(
-            store: platformStore,
-            onDeepLink: (link) => received = link,
-          ),
+          home: PlatformSettingsPage(onDeepLink: (link) => received = link),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('OS Notification Settings'), findsOneWidget);
-      expect(find.text('Background Downloads & Lifecycle'), findsOneWidget);
+      expect(find.text('Downloads can use mobile data'), findsOneWidget);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
 
       await tester.ensureVisible(find.text('Dispatch'));
       await tester.pumpAndSettle();
@@ -273,6 +276,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(received?.kind, DeepLinkKind.book);
       expect(received?.bookId, 1);
+      expect((await platformStore.load()).toJson(), previous.toJson());
 
       await tester.pumpWidget(
         MaterialApp(

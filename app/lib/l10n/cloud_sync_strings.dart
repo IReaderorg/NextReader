@@ -28,7 +28,7 @@ extension CloudSyncStrings on AppStrings {
   String get cloudTitle => _text('cloudSync.title', 'Sync & Cloud Backup');
   String get cloudSettingsHint => _text(
     'cloudSync.settingsHint',
-    'Configure Supabase, Google Drive and automatic local backups',
+    'Supabase, Google Drive and manual backups',
   );
   String get cloudWifiHint => _text(
     'cloudSync.wifiHint',
@@ -89,8 +89,20 @@ extension CloudSyncStrings on AppStrings {
   );
   String get cloudSettingsSaved =>
       _text('cloudSync.settingsSaved', 'Settings saved.');
-  String get cloudLocalTitle =>
-      _text('cloudSync.localTitle', 'Automatic Local Backup');
+  String get cloudLocalTitle => _text('cloudSync.localTitle', 'Local backups');
+  String get cloudManualBackup => _text(
+    'cloudSync.manualBackup',
+    'NextReader does not create or delete local backups automatically.',
+  );
+  String get cloudManualCovers => _text(
+    'cloudSync.manualCovers',
+    'Save copies of stored images in manual .nrb files. Cover links stay in the archive either way. Google Drive backups always include saved book covers.',
+  );
+  String get cloudBackupLocation => _text(
+    'cloudSync.backupLocation',
+    'Open {0} in {1} to save or restore a file.',
+    [backupAndRestore, settings],
+  );
   String get cloudSchedule =>
       _text('cloudSync.schedule', 'Scheduled local backups');
   String get cloudScheduleHint => _text(

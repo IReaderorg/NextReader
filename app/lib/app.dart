@@ -558,6 +558,20 @@ class _HomeState extends State<_Home> {
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);
     final floatingNav = !wide && !selecting;
+    // Library handles its own selection and search. Other root tabs return
+    // there on Back, unless the privacy gate is covering this navigator.
+    var body = _body();
+    if (tab != ReaderTab.library) {
+      body = PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (popped || !mounted) return;
+          if (SecurityScope.maybeOf(context)?.sealed == true) return;
+          _select(ReaderTab.library);
+        },
+        child: body,
+      );
+    }
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
@@ -621,7 +635,7 @@ class _HomeState extends State<_Home> {
                                 ],
                               ),
                             ),
-                          Expanded(child: _body()),
+                          Expanded(child: body),
                         ],
                       ),
                     ),

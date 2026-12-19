@@ -66,6 +66,30 @@ pub(super) struct Log {
     sessions: Vec<BackupSession>,
 }
 
+impl Log {
+    pub(super) fn bind(
+        &self,
+        conn: &Connection,
+        guard: &mut crate::data::restore::Guard,
+    ) -> Result<(), String> {
+        if self.goals.is_some() {
+            guard.scan(
+                conn,
+                "reading_goals",
+                "SELECT * FROM reading_goals ORDER BY id",
+            )?;
+        }
+        if !self.sessions.is_empty() {
+            guard.scan(
+                conn,
+                "reading_sessions",
+                "SELECT * FROM reading_sessions ORDER BY session_id",
+            )?;
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn write(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(), String> {
     let mut stmt = conn
         .prepare(

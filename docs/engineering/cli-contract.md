@@ -28,6 +28,8 @@ The integer `version` identifies the envelope. `command` contains canonical subc
 | 130 | `interrupted` | Preserve any checkpoint and inspect current state before resuming. |
 
 ## Selected payloads
+
+The v1 `backup preview` result adds `previewId`, an opaque lowercase hexadecimal string of length 64. Use it unchanged in `backup restore --preview-id`. Mismatches return `conflict` (5). Malformed IDs and budget errors use `invalid_input` or `limit` (2). The caller must handle a missing field on older binaries explicitly. A checked request cannot fall back to an unchecked server method. See [restore approval](transfer-cli.md#archive-workflow).
 - [Module inspection](source-cli.md) reports `id`, `name`, `language`, `version`, `sha256` and declared `origins`. Source browsing uses one-based provider pages and offset cursors within the page. A null book key means the key was withheld. Interactive challenges return `verification_required` without solver state.
 - `download status` returns job counts `total`, `queued`, `paused` and `failed`. `pending` counts remaining chapters. Use `download list` for `bookId`, per-job counts, state and a bounded failure category. Treat work delegated to the server as active until a new snapshot confirms otherwise.
 - [Update](update-cli.md#results-and-recovery) reports confirmed saves as `refreshed` and new chapters as `added`. On partial failure read the aggregate in `error.details`. Inspect any `unconfirmedBookId` before retrying. Do not retry an entire batch blindly.

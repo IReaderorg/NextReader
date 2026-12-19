@@ -133,7 +133,7 @@ class _RangeState extends State<_Range> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${strings.chapters} 1–${strings.formatNumber(widget.total)}'),
+          Text(strings.transferRange(widget.total)),
           const SizedBox(height: Space.lg),
           input(_start, strings.startChapter),
           const SizedBox(height: Space.lg),
@@ -157,27 +157,11 @@ class _RangeState extends State<_Range> {
   }
 }
 
-Future<bool?> confirmRemoval(BuildContext context, int count) {
+Future<bool> confirmRemoval(BuildContext context, int count) {
   final strings = context.l10n;
-  return showDialog<bool>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      scrollable: true,
-      title: Text(strings.deleteContent),
-      content: Text(
-        '${strings.formatNumber(count)} ${count == 1 ? strings.chapter : strings.chapters} · ${strings.downloaded}\n\n'
-        'Bookmarks and reading progress stay in your library.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: Text(strings.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialog, true),
-          child: Text(strings.remove),
-        ),
-      ],
-    ),
+  return confirmReaderAction(
+    context,
+    strings.deleteContent,
+    strings.transferRetain(count),
   );
 }

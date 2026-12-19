@@ -98,14 +98,14 @@ class _BackupPageState extends State<BackupPage> {
         }
         if (saved && mounted) notify(context, context.l10n.backupSaved);
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        notify(
-          context,
-          restore
-              ? context.l10n.backupRestoreFailed
-              : context.l10n.backupSaveFailed,
-        );
+        final strings = context.l10n;
+        notify(context, switch (error) {
+          RestoreIssue.stale => strings.backupPreviewChanged,
+          RestoreIssue.limit => strings.backupPreviewLimit,
+          _ => restore ? strings.backupRestoreFailed : strings.backupSaveFailed,
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);

@@ -484,11 +484,5 @@ fn fingerprint(
             row.bookmarked as u8,
         ]);
     }
-    use std::fmt::Write;
-    hash.finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
+    super::hex_digest(&hash.finalize())
 }

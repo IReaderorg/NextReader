@@ -30,10 +30,10 @@
     "ar": "الإشعارات والنظام"
   },
   "storageHub.platformHint": {
-    "en": "OS notifications, background scheduling, deep links & multi-window",
-    "es": "Notificaciones del sistema, tareas en segundo plano, enlaces profundos y ventanas múltiples",
-    "fa": "اعلان‌های سیستم، زمان‌بندی در پس‌زمینه، پیوندهای عمیق و چندپنجره‌ای",
-    "ar": "إشعارات النظام وجدولة المهام في الخلفية والروابط العميقة والنوافذ المتعددة"
+    "en": "Download limits, notifications, device unlock and app links",
+    "es": "Límites de descarga, notificaciones, desbloqueo y enlaces de la aplicación",
+    "fa": "محدودیت‌های دانلود، اعلان‌ها، باز کردن قفل دستگاه و پیوندهای برنامه",
+    "ar": "قيود التنزيل والإشعارات وفتح القفل وروابط التطبيق"
   },
   "storageHub.cleanTitle": {
     "en": "Clean read downloads?",

@@ -81,15 +81,26 @@ fn edit_with_result<T>(
     db: &str,
     change: impl FnOnce(&Connection) -> Result<T, String>,
 ) -> Result<(DownloadQueue, T), String> {
-    let _claim = registry::database(db)?;
-    let result = write(db, |tx| {
-        let value = change(tx)?;
-        feature_preferences::mark_active(tx, FEATURE_KEY)?;
-        // A failed snapshot rolls back the edit. The response and its revision
-        // cannot include a worker checkpoint committed after this transaction.
-        Ok((queue::snapshot(tx, db, queue_revision(tx)?)?, value))
+    coordinated_edit(db, || {
+        write(db, |tx| {
+            let value = change(tx)?;
+            feature_preferences::mark_active(tx, FEATURE_KEY)?;
+            // A failed snapshot rolls back the edit. The response and its revision
+            // cannot include a worker checkpoint committed after this transaction.
+            Ok((queue::snapshot(tx, db, queue_revision(tx)?)?, value))
+        })
     })
-    .map_err(public_error)?;
+    .map_err(public_error)
+}
+
+/// Share the worker's nonblocking ownership claim with all queue edits.
+/// Wake the worker and cancel stale host requests only after SQLite commits.
+pub(super) fn coordinated_edit<T>(
+    db: &str,
+    edit: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let _claim = registry::database(db)?;
+    let result = edit()?;
     registry::notify(db);
     Ok(result)
 }

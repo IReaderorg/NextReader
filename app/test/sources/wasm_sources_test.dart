@@ -445,7 +445,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No repositories'), findsOneWidget);
+    final labels = tester.element(find.byType(RepositoriesPage)).l10n;
+    expect(find.text(labels.sourceInstallEmpty), findsOneWidget);
     await tester.tap(find.text('Add repository'));
     await tester.pumpAndSettle();
     expect(find.text('IReader'), findsNothing);

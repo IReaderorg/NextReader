@@ -54,7 +54,16 @@ void main() {
       expect((await AppStrings.load(const Locale('fa'))).library, 'کتابخانه');
     },
   );
-  test('uses upstream workflow labels with exact English fallback and localized speed units', () async {
+  test('uses English for missing keys in a partial catalog', () async {
+    final previous = AppStrings.testCatalogLoader;
+    addTearDown(() => AppStrings.testCatalogLoader = previous);
+    AppStrings.testCatalogLoader = (_) async => '{"library":"Biblioteca"}';
+    final partial = await AppStrings.load(const Locale('es'));
+    expect(partial.library, 'Biblioteca');
+    expect(partial.readingGoals, 'Reading goals');
+  });
+
+  test('uses translated workflow labels and localized speed units', () async {
     final english = await AppStrings.load(const Locale('en'));
     final spanish = await AppStrings.load(const Locale('es'));
     expect(english.selectMigrationSource, 'Select a source to migrate to');
@@ -66,7 +75,7 @@ void main() {
     expect(spanish.tracking, 'Seguimiento');
     expect(spanish.noMatchesFound, 'No se encontraron coincidencias');
     expect(spanish.readingRate(120), '120 PPM');
-    expect(spanish.readingGoals, english.readingGoals);
+    expect(spanish.readingGoals, 'Objetivos de lectura');
     for (final locale in AppStrings.supportedLocales) {
       final text = await AppStrings.load(locale);
       expect(text.readingRate(120), isNotEmpty);

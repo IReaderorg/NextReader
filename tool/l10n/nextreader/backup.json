@@ -35,6 +35,18 @@
     "fa": "نسخهٔ پشتیبان ذخیره شد.",
     "ar": "حُفظت النسخة الاحتياطية."
   },
+  "backup.previewChanged": {
+    "en": "The backup or library changed. Review the backup again before restoring it.",
+    "es": "La copia de seguridad o la biblioteca ha cambiado. Vuelve a revisar la copia antes de restaurarla.",
+    "fa": "نسخهٔ پشتیبان یا کتابخانه تغییر کرده است. پیش از بازیابی، نسخهٔ پشتیبان را دوباره بررسی کنید.",
+    "ar": "تغيّرت النسخة الاحتياطية أو المكتبة. راجع النسخة الاحتياطية مجددًا قبل استعادتها."
+  },
+  "backup.previewLimit": {
+    "en": "There’s too much data to check this restore safely. Try a smaller backup.",
+    "es": "Hay demasiados datos para verificar la restauración de forma segura. Prueba con una copia más pequeña.",
+    "fa": "حجم داده‌ها برای بررسی ایمن بازیابی بیش از حد است. نسخهٔ پشتیبان کوچک‌تری را امتحان کنید.",
+    "ar": "حجم البيانات كبير جدًا للتحقق من الاستعادة بأمان. جرّب نسخة احتياطية أصغر."
+  },
   "backup.restoreFailed": {
     "en": "Couldn’t restore this backup. Choose an intact IReader or NextReader backup up to 128 MiB.",
     "es": "No se pudo restaurar esta copia. Elige una copia de IReader o NextReader sin daños de hasta 128 MiB.",

@@ -5,7 +5,7 @@ use crate::domain::{Chapter, EpubOptions, Manuscript};
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use zip::ZipArchive;
 
 const MIB: usize = 1024 * 1024;
@@ -13,6 +13,7 @@ pub const MAX_ARCHIVE: usize = 128 * MIB;
 pub(super) const MAX_EXPANDED: usize = 96 * MIB;
 pub(super) const MAX_CHAPTER: usize = 4 * MIB;
 const MAX_ENTRIES: usize = 25_000;
+const MAX_TAGS: usize = 100_000;
 pub(super) const MAX_CHAPTERS: usize = 10_000;
 pub(super) const MAX_HEADING: usize = 4096;
 pub(super) const MAX_METADATA: usize = 16 * 1024;
@@ -86,9 +87,15 @@ impl<'a> Archive<'a> {
         if !remainder.is_empty() {
             return Err("Truncated UTF-16 in EPUB".into());
         }
-        let decoded = char::decode_utf16(pairs.iter().copied().map(order))
-            .collect::<Result<String, _>>()
-            .map_err(|_| "Invalid UTF-16 in EPUB")?;
+        let limit = limit.min(raw.len() + self.remaining);
+        let mut decoded = String::with_capacity(raw.len());
+        for scalar in char::decode_utf16(pairs.iter().copied().map(order)) {
+            let scalar = scalar.map_err(|_| "Invalid UTF-16 in EPUB")?;
+            if decoded.len() + scalar.len_utf8() > limit {
+                return Err("EPUB expansion limit exceeded".into());
+            }
+            decoded.push(scalar);
+        }
         self.remaining = self
             .remaining
             .checked_sub(decoded.len().saturating_sub(raw.len()))
@@ -240,9 +247,17 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
     })
 }
 
+// Imported and generated XHTML must both fit the parser's DOM budget.
+fn excessive_tags(source: &str) -> bool {
+    source
+        .bytes()
+        .filter(|&b| b == b'<')
+        .nth(MAX_TAGS)
+        .is_some()
+}
+
 fn read_chapter(source: &str, index: usize) -> Result<Option<Chapter>, String> {
-    // Bound DOM allocation independently of the compressed entry size.
-    if source.bytes().filter(|&b| b == b'<').count() > 100_000 {
+    if excessive_tags(source) {
         return Err("EPUB chapter has too many tags".into());
     }
     let document = Html::parse_document(source);
@@ -341,25 +356,142 @@ fn visible_text(
     Ok(())
 }
 
+// ZipWriter retries finalization on drop and prints unhandled I/O errors to
+// stderr. Detach the first failed destination permanently. ZIP can finish its
+// bookkeeping without touching it again or retaining any discarded bytes.
+// The caller checks the sticky error after each entry and after the footer.
+struct ExportTarget<W> {
+    writer: io::Result<W>,
+    position: u64,
+    end: u64,
+}
+
+impl<W> ExportTarget<W> {
+    fn attempt<T>(&mut self, operation: impl FnOnce(&mut W) -> io::Result<T>) -> Option<T> {
+        match operation(self.writer.as_mut().ok()?) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                self.writer = Err(error);
+                None
+            }
+        }
+    }
+}
+
+impl<W: Write> Write for ExportTarget<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let _ = self.attempt(|out| out.write_all(bytes));
+        self.position = self.position.saturating_add(bytes.len() as u64);
+        self.end = self.end.max(self.position);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let _ = self.attempt(Write::flush);
+        Ok(())
+    }
+}
+
+impl<W: Seek> Seek for ExportTarget<W> {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        self.position = self
+            .attempt(|out| out.seek(from))
+            .unwrap_or_else(|| match from {
+                SeekFrom::Start(n) => n,
+                SeekFrom::Current(n) => self.position.saturating_add_signed(n),
+                SeekFrom::End(n) => self.end.saturating_add_signed(n),
+            });
+        self.end = self.end.max(self.position);
+        Ok(self.position)
+    }
+}
+
+const EXPORT_LIMIT: &str = "EPUB export is too large";
+
+fn append_paragraphs(body: &mut String, text: &str, limit: usize) -> Result<(), String> {
+    // XML entities and line-break markup never occupy fewer bytes than the
+    // input. Reject an impossible fit before allocating any escaped copy.
+    if body.len() + text.len() > limit {
+        return Err(EXPORT_LIMIT.into());
+    }
+    // Let geometric growth reach the 4 MiB ceiling without overshooting it.
+    let capacity = (body.len() + text.len()).next_power_of_two();
+    body.reserve_exact(capacity - body.len());
+    let mut push = |part: &str| -> Result<(), String> {
+        if part.len() > limit.saturating_sub(body.len()) {
+            return Err(EXPORT_LIMIT.into());
+        }
+        body.push_str(part);
+        Ok(())
+    };
+
+    // Emit unchanged runs directly. Hold one normalized newline so pairs
+    // form paragraphs, including pairs split across LF and CRLF.
+    let mut start = 0;
+    let mut newline = false;
+    for (at, c) in text.char_indices() {
+        let entity = super::xml_text::replacement(c);
+        if entity.is_none() && c != '\n' {
+            continue;
+        }
+        let mut run = &text[start..at];
+        start = at + c.len_utf8();
+        if c == '\n' {
+            run = run.strip_suffix('\r').unwrap_or(run);
+            if newline && run.is_empty() {
+                push("</p><p>")?;
+                newline = false;
+                continue;
+            }
+        }
+        if newline {
+            push("<br/>")?;
+        }
+        newline = c == '\n';
+        push(run)?;
+        if let Some(entity) = entity {
+            push(entity)?;
+        }
+    }
+    if newline {
+        push("<br/>")?;
+    }
+    push(&text[start..])
+}
+
+// Keep the accumulated index in its own buffer. Check the complete document
+// before inserting a prefix or footer into a potentially large navigation map.
+fn wrap_index(
+    mut entries: String,
+    prefix: &str,
+    suffix: &str,
+    limit: usize,
+) -> Result<String, String> {
+    let extra = prefix.len() + suffix.len();
+    if extra > limit.saturating_sub(entries.len()) {
+        return Err(EXPORT_LIMIT.into());
+    }
+    entries.reserve_exact(extra);
+    entries.insert_str(0, prefix);
+    entries.push_str(suffix);
+    Ok(entries)
+}
+
 /// Emit an EPUB 2 publication with a navigable NCX and an optional raster cover.
 pub fn export(book: &Manuscript) -> Result<Vec<u8>, String> {
     export_to(book, Cursor::new(Vec::new())).map(Cursor::into_inner)
 }
 
-pub fn export_to<W: std::io::Write + std::io::Seek>(
-    book: &Manuscript,
-    output: W,
-) -> Result<W, String> {
+pub fn export_to<W: Write + Seek>(book: &Manuscript, output: W) -> Result<W, String> {
     export_configured_to(book, EpubOptions::default(), output)
 }
 
-pub fn export_configured_to<W: std::io::Write + std::io::Seek>(
+pub fn export_configured_to<W: Write + Seek>(
     book: &Manuscript,
     options: EpubOptions,
     output: W,
 ) -> Result<W, String> {
     use sha2::{Digest, Sha256};
-    use std::io::Write;
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
     if book.chapters.is_empty() || book.chapters.len() > MAX_CHAPTERS {
@@ -369,12 +501,15 @@ pub fn export_configured_to<W: std::io::Write + std::io::Seek>(
         return Err("Invalid EPUB metadata".into());
     }
 
-    let mut zip = ZipWriter::new(output);
+    const STORAGE: &str = "transfer.storage";
+    let mut zip = ZipWriter::new(ExportTarget {
+        writer: Ok(output),
+        position: 0,
+        end: 0,
+    });
     let mut budget = MAX_EXPANDED;
-    let mut add = |path: &str, bytes: &[u8]| -> Result<(), String> {
-        budget = budget
-            .checked_sub(bytes.len())
-            .ok_or("EPUB export is too large")?;
+    let mut add = |path: &str, bytes: &[u8]| -> Result<usize, String> {
+        budget = budget.checked_sub(bytes.len()).ok_or(EXPORT_LIMIT)?;
         let method = if path == "mimetype" {
             CompressionMethod::Stored
         } else {
@@ -384,8 +519,12 @@ pub fn export_configured_to<W: std::io::Write + std::io::Seek>(
             path,
             SimpleFileOptions::default().compression_method(method),
         )
-        .map_err(|e| e.to_string())?;
-        zip.write_all(bytes).map_err(|e| e.to_string())
+        .map_err(|_| STORAGE)?;
+        zip.write_all(bytes).map_err(|_| STORAGE)?;
+        if zip.get_ref().is_none_or(|out| out.writer.is_err()) {
+            return Err(STORAGE.into());
+        }
+        Ok(budget)
     };
     add("mimetype", b"application/epub+zip")?;
     add("META-INF/container.xml", br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -419,40 +558,48 @@ pub fn export_configured_to<W: std::io::Write + std::io::Seek>(
         } else {
             escape(&chapter.title)
         };
-        let paragraphs = escape(&chapter.text)
-            .replace("\r\n", "\n")
-            .replace("\n\n", "</p><p>")
-            .replace('\n', "<br/>");
-        let body = format!(
+        const END: &str = "</p></body></html>";
+        let mut body = format!(
             r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{label}</title>{style}</head>
-        <body><h1>{label}</h1><p>{paragraphs}</p></body></html>"#
+        <body><h1>{label}</h1><p>"#
         );
-        if body.len() > MAX_CHAPTER {
-            return Err(format!("EPUB chapter {number} is too large"));
+        append_paragraphs(&mut body, &chapter.text, MAX_CHAPTER - END.len())?;
+        body.push_str(END);
+        if excessive_tags(&body) {
+            return Err(EXPORT_LIMIT.into());
         }
         digest.update(body.as_bytes());
         let path = format!("c{number}.xhtml");
-        add(&path, body.as_bytes())?;
+        let remaining = add(&path, body.as_bytes())?;
         manifest.push_str(&format!(
             r#"<item id="c{number}" href="{path}" media-type="application/xhtml+xml"/>"#
         ));
         spine.push_str(&format!(r#"<itemref idref="c{number}"/>"#));
         if options.include_toc {
-            links.push_str(&format!(r#"<li><a href="{path}">{label}</a></li>"#));
-            if links.len() > MAX_CHAPTER {
-                return Err("EPUB export is too large".into());
+            let item = format!(r#"<li><a href="{path}">{label}</a></li>"#);
+            if item.len() > MAX_CHAPTER.saturating_sub(links.len()) {
+                return Err(EXPORT_LIMIT.into());
             }
+            links.push_str(&item);
         }
-        nav.push_str(&format!(r#"<navPoint id="n{number}" playOrder="{number}"><navLabel><text>{label}</text></navLabel><content src="{path}"/></navPoint>"#));
+        let point = format!(
+            r#"<navPoint id="n{number}" playOrder="{number}"><navLabel><text>{label}</text></navLabel><content src="{path}"/></navPoint>"#
+        );
+        if point.len() > remaining.saturating_sub(nav.len() + links.len()) {
+            return Err(EXPORT_LIMIT.into());
+        }
+        nav.push_str(&point);
     }
     let mut guide = String::new();
     if options.include_toc {
-        let contents = format!(
-            r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1><ul>{links}</ul></body></html>"#
-        );
-        if contents.len() > MAX_CHAPTER {
-            return Err("EPUB export is too large".into());
-        }
+        let contents = wrap_index(
+            links,
+            &format!(
+                r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1><ul>"#
+            ),
+            "</ul></body></html>",
+            MAX_CHAPTER,
+        )?;
         add("contents.xhtml", contents.as_bytes())?;
         manifest.push_str(
             r#"<item id="contents" href="contents.xhtml" media-type="application/xhtml+xml"/>"#,
@@ -495,14 +642,95 @@ pub fn export_configured_to<W: std::io::Write + std::io::Seek>(
       <spine toc="toc">{spine}</spine>{guide}
     </package>"#
     );
-    let toc = format!(
-        r#"<ncx version="2005-1" xmlns="http://www.daisy.org/z3986/2005/ncx/">
+    let remaining = add("book.opf", package.as_bytes())?;
+    let toc = wrap_index(
+        nav,
+        &format!(
+            r#"<ncx version="2005-1" xmlns="http://www.daisy.org/z3986/2005/ncx/">
       <head><meta name="dtb:uid" content="{id}"/><meta name="dtb:depth" content="1"/>
         <meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>
-      <docTitle><text>{title}</text></docTitle><navMap>{nav}</navMap>
-    </ncx>"#
-    );
-    add("book.opf", package.as_bytes())?;
+      <docTitle><text>{title}</text></docTitle><navMap>"#
+        ),
+        "</navMap>\n    </ncx>",
+        remaining,
+    )?;
     add("toc.ncx", toc.as_bytes())?;
-    zip.finish().map_err(|e| e.to_string())
+    let mut output = zip
+        .finish()
+        .map_err(|_| STORAGE)?
+        .writer
+        .map_err(|_| STORAGE)?;
+    output.flush().map_err(|_| STORAGE)?;
+    Ok(output)
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn large_indexes_use_the_remaining_entry_budget_including_their_wrappers() {
+        let entries = "x".repeat(MAX_CHAPTER - 7);
+        let document = wrap_index(entries, "<a>", "</a>", MAX_CHAPTER).expect("exact fit");
+        assert_eq!(document.len(), MAX_CHAPTER);
+        assert!(document.starts_with("<a>x"));
+        assert!(document.ends_with("x</a>"));
+        assert_eq!(
+            wrap_index("item".to_owned(), "<a>", "</a>", 10).expect_err("over"),
+            EXPORT_LIMIT
+        );
+    }
+
+    #[test]
+    fn escaped_paragraphs_fit_the_buffer_even_while_rejecting_oversized_input() {
+        for text in [
+            "&".repeat(MAX_CHAPTER),
+            "<".repeat(MAX_CHAPTER / 4 + 1),
+            "\n".repeat(MAX_CHAPTER / 2),
+        ] {
+            let mut out = String::from("<p>");
+            let result = append_paragraphs(&mut out, &text, MAX_CHAPTER);
+            assert_eq!(result.expect_err("oversized"), EXPORT_LIMIT);
+            assert!(out.len() <= MAX_CHAPTER, "oversized temporary output");
+            assert!(
+                out.capacity() <= MAX_CHAPTER,
+                "oversized temporary capacity"
+            );
+        }
+    }
+
+    #[test]
+    fn escaped_paragraphs_match_existing_xml_and_line_break_bytes_at_the_exact_limit() {
+        assert_eq!(
+            escape("<>&\t\r\n\u{0}\u{fffe}"),
+            "&lt;&gt;&amp;\t\r\n\u{fffd}\u{fffd}"
+        );
+        let cases = [
+            "",
+            "\r",
+            "\n",
+            "\r\n",
+            "\r\r\n",
+            "\n\n\n",
+            "\r\n\n\r\n\r\n\n",
+            "A\r\nB\nC\n\nD\rE\n\r\nF\n",
+            "\r\n\r\nlast\r\n",
+            "<&>\t\u{0}\u{8}\u{b}\u{fffe}\u{ffff} \u{6d77}\u{1f305}\n\u{645}\r\n\r\n&",
+        ];
+        for text in cases {
+            let expected = escape(text)
+                .replace("\r\n", "\n")
+                .replace("\n\n", "</p><p>")
+                .replace('\n', "<br/>");
+            let mut out = String::from("<p>");
+            let limit = out.len() + expected.len();
+            append_paragraphs(&mut out, text, limit).expect("exact fit");
+            assert_eq!(&out[3..], expected);
+            if !expected.is_empty() {
+                let mut out = String::from("<p>");
+                assert!(append_paragraphs(&mut out, text, limit - 1).is_err());
+                assert!(out.len() < limit);
+            }
+        }
+    }
 }

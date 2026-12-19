@@ -11,6 +11,7 @@ mod terminal;
 pub use terminal::{terminal, terminal_with_cancel, transfer};
 mod tracking;
 mod translation;
+mod upload;
 
 use crate::ServerState;
 use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse_challenge};
@@ -27,7 +28,6 @@ use nextreader_engine::domain::statistics::{ReadingGoals, ReadingSession};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -147,47 +147,6 @@ fn collection_lock(state: &ServerState) -> Result<std::sync::MutexGuard<'_, ()>,
     Ok(lock(&state.db_lock))
 }
 
-fn sanitize_name(name: &str) -> String {
-    let base = Path::new(name)
-        .file_name()
-        .and_then(|part| part.to_str())
-        .unwrap_or("upload.bin");
-    let cleaned: String = base
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let trimmed = cleaned.trim_matches('.');
-    if trimmed.is_empty() {
-        "upload.bin".into()
-    } else {
-        trimmed.chars().take(80).collect()
-    }
-}
-
-/// Writes uploaded bytes into the server's uploads directory, runs `use_path`
-/// against the temporary file, and removes it afterwards.
-fn with_upload<T>(
-    state: &ServerState,
-    name: &str,
-    data: Vec<u8>,
-    use_path: impl FnOnce(&str) -> Result<T, String>,
-) -> Result<T, String> {
-    let dir = state.uploads_dir().join(state.next_upload_id().to_string());
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot prepare uploads directory: {e}"))?;
-    let file = dir.join(sanitize_name(name));
-    fs::write(&file, &data).map_err(|e| format!("cannot store upload: {e}"))?;
-    let path = file.to_string_lossy().into_owned();
-    let outcome = use_path(&path);
-    let _ = fs::remove_dir_all(&dir);
-    outcome
-}
-
 /// Executes one RPC call. `method` uses the engine API's snake_case names.
 pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
     let empty = Map::new();
@@ -210,15 +169,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::import_file(db(), string(params, "path")?)?)
         }
-        "import_upload" => {
-            let _guard = lock(&state.db_lock);
-            let name = opt_string(params, "name")?.unwrap_or_else(|| "book.epub".into());
-            let data = bytes(params, "data")?;
-            let path = db();
-            with_upload(state, &name, data, |file| {
-                encode(api::import_file(path.clone(), file.to_string())?)
-            })
-        }
+        "import_upload" => upload::import(state, params),
         "cloud_load"
         | "cloud_revision"
         | "cloud_enqueue_snapshot"
@@ -458,23 +409,35 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::delete_category(db(), u32_of(params, "category")?)?)
         }
         "restore_backup" => {
-            let _guard = collection_lock(state)?;
-            let path = db();
-            encode(api::restore_backup(
-                path,
-                string(params, "path")?,
-                bool_of(params, "apply")?,
-            )?)
-        }
-        "restore_backup_upload" => {
-            let _guard = collection_lock(state)?;
-            let name = opt_string(params, "name")?.unwrap_or_else(|| "backup.nrb".into());
-            let data = bytes(params, "data")?;
+            let path = string(params, "path")?;
             let apply = bool_of(params, "apply")?;
-            let path = db();
-            with_upload(state, &name, data, |file| {
-                encode(api::restore_backup(path.clone(), file.to_string(), apply)?)
-            })
+            if apply {
+                upload::restore_path(state, Path::new(&path), upload::RestoreMode::Legacy(true))
+            } else {
+                let _guard = lock(&state.db_lock);
+                encode(api::restore_backup(db(), path, apply)?)
+            }
+        }
+        "restore_backup_upload" => upload::restore_upload(
+            state,
+            params,
+            upload::RestoreMode::Legacy(bool_of(params, "apply")?),
+        ),
+        "restore_backup_preview" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::Preview,
+        ),
+        "restore_backup_preview_upload" => {
+            upload::restore_upload(state, params, upload::RestoreMode::Preview)
+        }
+        "restore_backup_checked" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::checked(params)?,
+        ),
+        "restore_backup_checked_upload" => {
+            upload::restore_upload(state, params, upload::RestoreMode::checked(params)?)
         }
         "backup_library" => {
             let _guard = collection_lock(state)?;

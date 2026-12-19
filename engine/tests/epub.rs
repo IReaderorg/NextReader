@@ -1,5 +1,5 @@
 use nextreader_engine::data::epub;
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Seek, SeekFrom, Write};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -246,4 +246,166 @@ fn configured_export_keeps_navigation_valid_and_formats_only_the_exported_copy()
     }
     assert_eq!(book.chapters[0].title, "Bread & Butter");
     assert_eq!(book.cover.as_deref(), Some(COVER));
+}
+
+#[test]
+fn utf16_chapters_must_also_fit_the_decoded_entry_budget() {
+    let source = format!("\u{feff}<p>{}</p>", "海".repeat(1_400_000));
+    let bytes = source
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect::<Vec<_>>();
+    assert!(bytes.len() < 4 * 1024 * 1024 && source.len() > 4 * 1024 * 1024);
+    let archive = single_chapter("c.xhtml", &bytes);
+    assert!(epub::parse(&archive).is_err());
+}
+
+#[test]
+fn export_does_not_create_a_chapter_the_reader_will_reject_for_excessive_tags() {
+    use nextreader_engine::domain::{Chapter, Manuscript};
+    let mut book = Manuscript {
+        title: "Sea".into(),
+        author: String::new(),
+        cover: None,
+        chapters: vec![Chapter {
+            title: "Tides".into(),
+            text: "OK\n\n".repeat(50_001),
+        }],
+    };
+    assert_eq!(
+        epub::export(&book).expect_err("tag budget"),
+        "EPUB export is too large"
+    );
+    book.chapters[0].text = "One\n\nTwo".into();
+    let bytes = epub::export(&book).expect("retry");
+    assert_eq!(epub::parse(&bytes).expect("valid").chapters, book.chapters);
+}
+
+#[test]
+fn a_failed_epub_writer_reports_only_the_stable_storage_error() {
+    use nextreader_engine::domain::{Chapter, Manuscript};
+    let dir = tempfile::tempdir().expect("private destination");
+    let path = dir.path().join("private.epub");
+    std::fs::write(&path, b"retained").expect("existing");
+    let output = std::fs::File::open(&path).expect("read-only fixture");
+    let book = Manuscript {
+        title: "Sea".into(),
+        author: String::new(),
+        cover: None,
+        chapters: vec![Chapter {
+            title: "Tides".into(),
+            text: "One".into(),
+        }],
+    };
+    assert_eq!(
+        epub::export_to(&book, output).expect_err("write failed"),
+        "transfer.storage"
+    );
+    assert_eq!(std::fs::read(path).expect("preserved"), b"retained");
+
+    for fault in [
+        Fault::Write,
+        Fault::Zero,
+        Fault::Seek,
+        Fault::Footer,
+        Fault::Flush,
+    ] {
+        let mut writer = Destination::new(fault);
+        assert_eq!(
+            epub::export_to(&book, &mut writer).expect_err("incomplete destination"),
+            "transfer.storage"
+        );
+        assert_eq!(
+            writer.failures, 1,
+            "failed destination retried on {fault:?}"
+        );
+        if fault == Fault::Footer {
+            // Complete-looking bytes cannot overrule the final I/O failure.
+            assert!(epub::parse(writer.bytes.get_ref()).is_ok());
+        }
+    }
+    let writer = epub::export_to(&book, Destination::new(Fault::Short)).expect("short writes");
+    assert_eq!(
+        epub::parse(writer.bytes.get_ref())
+            .expect("complete ZIP")
+            .chapters,
+        book.chapters
+    );
+}
+
+#[test]
+fn epub_writer_cleanup_keeps_stderr_private() {
+    // The dependency writes directly to the process stderr handle on Drop.
+    let case = "a_failed_epub_writer_reports_only_the_stable_storage_error";
+    let child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args(["--exact", case, "--nocapture"])
+        .output()
+        .expect("capture writer diagnostics");
+    assert!(child.status.success() && String::from_utf8_lossy(&child.stdout).contains(case));
+    let stderr = String::from_utf8_lossy(&child.stderr);
+    assert!(!stderr.contains("ZipWriter::drop") && !stderr.contains("private.epub"));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fault {
+    Write,
+    Zero,
+    Seek,
+    Footer,
+    Flush,
+    Short,
+}
+
+#[derive(Debug)]
+struct Destination {
+    bytes: Cursor<Vec<u8>>,
+    fault: Fault,
+    failures: usize,
+}
+
+impl Destination {
+    fn new(fault: Fault) -> Self {
+        Self {
+            bytes: Cursor::new(Vec::new()),
+            fault,
+            failures: 0,
+        }
+    }
+
+    fn check(&mut self, operation: Fault) -> std::io::Result<()> {
+        if self.failures != 0
+            || (self.fault == operation && (operation != Fault::Write || self.bytes.position() > 0))
+        {
+            self.failures += 1;
+            return Err(std::io::Error::other("private.epub"));
+        }
+        Ok(())
+    }
+}
+
+impl Write for Destination {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.check(Fault::Write)?;
+        if self.fault == Fault::Zero && !bytes.is_empty() {
+            self.failures += 1;
+            return Ok(0);
+        }
+        self.bytes.write(&bytes[..bytes.len().min(3)])
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.check(Fault::Flush)
+    }
+}
+
+impl Seek for Destination {
+    fn seek(&mut self, from: SeekFrom) -> std::io::Result<u64> {
+        // The seek to EOF checks for a stale tail after writing the central directory.
+        self.check(if matches!(from, SeekFrom::End(0)) {
+            Fault::Footer
+        } else {
+            Fault::Seek
+        })?;
+        self.bytes.seek(from)
+    }
 }

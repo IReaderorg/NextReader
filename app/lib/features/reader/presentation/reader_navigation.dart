@@ -123,12 +123,10 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     final colors = theme.colorScheme;
     final simple = MediaQuery.disableAnimationsOf(context);
     final current = labels.formatNumber(widget.index + 1);
-    final total = labels.formatNumber(widget.count);
     final progressSlider = ValueListenableBuilder<double>(
       valueListenable: widget.progress,
       builder: (context, value, _) {
         final progress = (_drag ?? value).clamp(0.0, 1.0);
-        final percentage = '${labels.formatNumber((progress * 100).round())}%';
         return Row(
           children: [
             IconButton(
@@ -148,7 +146,8 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 child: Slider(
                   key: const Key('reader-progress'),
                   value: progress,
-                  semanticFormatterCallback: (_) => percentage,
+                  semanticFormatterCallback: (candidate) =>
+                      labels.readerProgressPercent((candidate * 100).round()),
                   onChanged: widget.seek == null
                       ? null
                       : (n) => setState(() => _drag = n),
@@ -178,37 +177,47 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       required String label,
       required String tooltip,
       required VoidCallback? onTap,
-      bool active = false,
+      bool? active,
     }) {
-      final fg = active
+      final fg = active == true
           ? colors.primary
           : onTap == null
           ? colors.onSurface.withValues(alpha: .38)
           : colors.onSurface;
       return Expanded(
-        child: Tooltip(
-          message: tooltip,
-          child: InkWell(
-            key: key,
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 22, color: fg),
-                  const SizedBox(height: 2),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: fg,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+        child: Semantics(
+          container: true,
+          button: true,
+          enabled: onTap != null,
+          toggled: active,
+          child: Tooltip(
+            message: tooltip,
+            excludeFromSemantics: true,
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 22, color: fg),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      semanticsLabel: tooltip,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: fg,
+                        fontWeight: active == true
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -250,11 +259,18 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                     ),
                   ),
                   const SizedBox(width: Space.sm),
-                  Text(
-                    '$current / $total',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
+                  Semantics(
+                    container: true,
+                    child: Text(
+                      labels.chapterRatio(widget.index + 1, widget.count),
+                      semanticsLabel: labels.chapterPosition(
+                        widget.index + 1,
+                        widget.count,
+                      ),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],

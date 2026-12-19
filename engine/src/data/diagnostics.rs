@@ -5,6 +5,7 @@ mod runtime;
 mod source;
 
 pub use library::library_diagnostics;
+pub(super) use library::require_restore;
 pub use runtime::runtime_diagnostics;
 pub use source::source_diagnostics;
 

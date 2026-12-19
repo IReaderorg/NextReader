@@ -189,3 +189,31 @@ fn old_string_list_content_keeps_page_order_and_reports_unmatched_numeric_histor
             .any(|w| w.kind == RestoreNoticeKind::NumericHistory)
     );
 }
+
+#[test]
+fn a_reused_legacy_file_handle_cannot_silently_drop_leading_books() {
+    use nextreader_engine::data::restore::PreparedRestore;
+    use std::io::{Seek, SeekFrom, Write};
+    let chapter = field(1, "/one");
+    let first = field(1, book(chapter));
+    let second = field(
+        1,
+        [
+            number(1, -42),
+            field(2, "/second"),
+            field(3, "Second"),
+            field(15, field(1, "/two")),
+        ]
+        .concat(),
+    );
+    let mut file = tempfile::tempfile().expect("input");
+    file.write_all(&first).expect("first");
+    file.write_all(&second).expect("second");
+    file.seek(SeekFrom::Start(first.len() as u64))
+        .expect("other reader");
+    let preview = PreparedRestore::read(file, true)
+        .expect("legacy")
+        .preview(":memory:")
+        .expect("preview");
+    assert_eq!(preview.report.added, 2);
+}

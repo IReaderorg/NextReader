@@ -100,6 +100,85 @@ fn an_external_worker_lock_allows_status_but_prevents_takeover() {
     drop(lease);
 }
 
+fn archive(lib: &Library, name: &str) -> String {
+    let path = lib._tmp.path().join(name);
+    std::fs::write(&path, crate::data::backup::export(&lib.db).expect("encode")).expect("archive");
+    path.display().to_string()
+}
+
+#[test]
+fn restored_choices_interrupt_the_in_flight_host_only_when_the_job_changes() {
+    use crate::api;
+    use std::sync::atomic::Ordering;
+    let lib = Library::new();
+    let id = lib.enqueue("restored", &[0]);
+    let duplicate = archive(&lib, "duplicate.nrb");
+    downloads::add(&lib.db, id, vec![2]).expect("extra choice");
+    let extended = archive(&lib, "extended.nrb");
+    downloads::control(&lib.db, Action::Cancel, Some(id)).expect("reset");
+    downloads::add(&lib.db, id, vec![0]).expect("start again");
+
+    // Interleave inside the actual fetch callback. The running source host
+    // sees only the atomic token while SQLite already shows the paused job.
+    let called = Cell::new(false);
+    lib.run(&|task, active| {
+        assert!(!called.replace(true));
+        api::restore_backup(lib.db.clone(), duplicate.clone(), true).expect("unchanged job");
+        assert!(active());
+        assert!(!task.cancelled.load(Ordering::Relaxed));
+        let review = api::restore_backup_preview(lib.db.clone(), extended.clone()).expect("review");
+        assert!(!task.cancelled.load(Ordering::Relaxed));
+        api::restore_backup_checked(lib.db.clone(), extended.clone(), review.preview_id)
+            .expect("extend paused");
+        assert!(!active());
+        assert!(task.cancelled.load(Ordering::Relaxed));
+        Ok("late response".into())
+    });
+    assert!(called.get());
+    let queue = downloads::load(&lib.db).expect("updated");
+    assert_eq!(queue.jobs.len(), 1);
+    assert_eq!(
+        (queue.jobs[0].state, queue.jobs[0].total),
+        (State::Paused, 2)
+    );
+    assert_eq!(lib.body(id, 0), "");
+}
+
+#[test]
+fn restore_respects_an_external_queue_owner_without_blocking_read_only_or_unrelated_work() {
+    use crate::api;
+    let lib = Library::new();
+    let id = lib.enqueue("held", &[1]);
+    let pending = archive(&lib, "pending.nrb");
+    downloads::control(&lib.db, Action::Cancel, Some(id)).expect("remove");
+    let unrelated = archive(&lib, "books.nrb");
+    let before = downloads::add(&lib.db, id, vec![0]).expect("live");
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(format!("{}.downloads.lock", lib.db))
+        .expect("sidecar");
+    lock.try_lock().expect("external owner");
+
+    api::restore_backup(lib.db.clone(), unrelated, true).expect("no queue edit");
+    let review = api::restore_backup_preview(lib.db.clone(), pending.clone()).expect("read only");
+    let apply =
+        || api::restore_backup_checked(lib.db.clone(), pending.clone(), review.preview_id.clone());
+    assert_eq!(apply().expect_err("held"), "profile.busy");
+    assert_eq!(
+        api::restore_backup(lib.db.clone(), pending.clone(), true).expect_err("old caller"),
+        "profile.busy"
+    );
+    assert_eq!(downloads::load(&lib.db).expect("unchanged"), before);
+    drop(lock);
+    apply().expect("retry approved changes");
+    let queue = downloads::load(&lib.db).expect("paused");
+    assert_eq!(
+        (queue.jobs[0].state, queue.jobs[0].total),
+        (State::Paused, 2)
+    );
+}
+
 #[test]
 fn a_worker_claim_cannot_alias_an_unrelated_file() {
     let lib = Library::new();

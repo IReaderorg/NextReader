@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
+import '../../../design/controls.dart' show sheet;
 import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
+import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/source_library.dart';
@@ -158,7 +160,7 @@ class _BrowsePageState extends State<BrowsePage> {
     try {
       await settings.saveBrowseLayout(next);
     } catch (_) {
-      if (mounted) notify(context, 'Could not save the layout.');
+      if (mounted) notify(context, context.l10n.catalogLayoutFailed);
     }
   }
 
@@ -175,7 +177,9 @@ class _BrowsePageState extends State<BrowsePage> {
     final orders = _multi
         ? const <SourceOrder>[]
         : widget.sources.single.orders;
-    final title = _multi ? 'Search all sources' : widget.sources.single.name;
+    final title = _multi
+        ? strings.sourceHubSearchAll
+        : widget.sources.single.name;
     return PopScope(
       canPop: !_searching || !_feed.canBrowse || _expired,
       onPopInvokedWithResult: (didPop, _) {
@@ -184,9 +188,9 @@ class _BrowsePageState extends State<BrowsePage> {
       child: Scaffold(
         floatingActionButton: !_expired && !_multi && orders.isNotEmpty
             ? FloatingActionButton.extended(
-                onPressed: () => _showFilterSheet(orders, strings),
+                onPressed: () => _showFilterSheet(orders),
                 icon: const Icon(Icons.filter_list_rounded),
-                label: const Text('Filter'),
+                label: Text(strings.filter),
               )
             : null,
         body: SourceBody(
@@ -217,7 +221,7 @@ class _BrowsePageState extends State<BrowsePage> {
                           ),
                         if (!_multi)
                           IconButton(
-                            tooltip: 'Source settings',
+                            tooltip: strings.sourceReportSettings,
                             icon: const Icon(Icons.public_rounded),
                             onPressed: () => Navigator.of(context).push<void>(
                               MaterialPageRoute(
@@ -265,11 +269,7 @@ class _BrowsePageState extends State<BrowsePage> {
                 ),
               Expanded(
                 child: _expired
-                    ? const Center(
-                        child: SourceMessage(
-                          'The source changed. Open it again.',
-                        ),
-                      )
+                    ? Center(child: SourceMessage(strings.catalogChanged))
                     : _content(layout, settings?.columns ?? 0),
               ),
             ],
@@ -279,34 +279,37 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 
-  Future<void> _showFilterSheet(
-    List<SourceOrder> orders,
-    AppStrings strings,
-  ) async {
-    final chosen = await showModalBottomSheet<SourceOrder>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Browse filter', style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 12),
-              for (final order in orders)
-                ListTile(
-                  leading: Icon(
-                    _feed.order == order
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                  ),
-                  title: Text(_title(order, strings)),
-                  onTap: () => Navigator.pop(ctx, order),
+  Future<void> _showFilterSheet(List<SourceOrder> orders) async {
+    final chosen = await sheet<SourceOrder>(
+      context,
+      Builder(
+        builder: (dialog) {
+          final strings = dialog.l10n;
+          return SingleChildScrollView(
+            padding: Space.sheet,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  strings.catalogFilter,
+                  style: Theme.of(dialog).textTheme.titleLarge,
                 ),
-            ],
-          ),
-        ),
+                const SizedBox(height: Space.md),
+                for (final order in orders)
+                  ListTile(
+                    leading: Icon(
+                      _feed.order == order
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                    ),
+                    title: Text(_title(order, strings)),
+                    onTap: () => Navigator.pop(dialog, order),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
     if (mounted && chosen != null && _feed.order != chosen) {
@@ -316,9 +319,9 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Widget _content(ShelfLayout layout, int columns) {
     if (_feed.waitingForQuery) {
-      return const Center(
+      return Center(
         child: SourceMessage(
-          'Enter a book title to search.',
+          context.l10n.catalogSearchHint,
           icon: Icons.search,
         ),
       );

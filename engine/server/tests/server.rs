@@ -23,6 +23,8 @@ mod diagnostics;
 mod engine_jobs;
 #[path = "cases/speech.rs"]
 mod speech;
+#[path = "cases/transfer_safety.rs"]
+mod transfer_safety;
 #[path = "cases/web_gzip.rs"]
 mod web_gzip;
 
@@ -1086,6 +1088,10 @@ fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_prote
         credentials::read(&db, key).expect("rotated").as_deref(),
         Some(winner)
     );
+    // Close the idle handles before examining the files. A concurrent WAL
+    // checkpoint between these two reads can otherwise hide the envelope
+    // from both byte snapshots even though the same row was just decrypted.
+    nextreader_engine::api::release_idle_library(db.clone());
     let mut protected = false;
     for path in [db.clone(), format!("{db}-wal")] {
         let bytes = match std::fs::read(path) {

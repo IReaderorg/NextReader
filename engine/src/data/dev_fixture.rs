@@ -129,7 +129,7 @@ fn checkpoint(cancelled: &mut impl FnMut() -> bool) -> Result<(), Error> {
     }
 }
 
-fn reserve(root: &Path, corrupted: bool) -> Result<String, Error> {
+fn destination(root: &Path) -> Result<String, Error> {
     if !root.is_absolute()
         || !fs::symlink_metadata(root)
             .is_ok_and(|metadata| metadata.is_dir() && !ownership::link(&metadata))
@@ -141,17 +141,20 @@ fn reserve(root: &Path, corrupted: bool) -> Result<String, Error> {
         return Err(Error::Occupied);
     }
     let path = root.join("library.sqlite3");
-    let db = path.to_str().ok_or(Error::Invalid)?;
-    let mut created = fs::File::create_new(&path).map_err(|e| match e.kind() {
+    path.to_str().map(str::to_owned).ok_or(Error::Invalid)
+}
+
+fn damaged(db: &str) -> Result<(), Error> {
+    ownership::open_single(
+        Path::new(db),
+        fs::OpenOptions::new().create_new(true).write(true),
+    )
+    .map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => Error::Occupied,
         _ => Error::Storage,
-    })?;
-    if corrupted {
-        created
-            .write_all(DAMAGED_BYTES)
-            .map_err(|_| Error::Storage)?;
-    }
-    Ok(db.to_owned())
+    })?
+    .write_all(DAMAGED_BYTES)
+    .map_err(|_| Error::Storage)
 }
 
 /// The directory must be a new private workspace. Never take a caller-supplied
@@ -159,9 +162,9 @@ fn reserve(root: &Path, corrupted: bool) -> Result<String, Error> {
 pub fn seed(root: &Path, recipe: Recipe, mut cancelled: impl FnMut() -> bool) -> Result<(), Error> {
     recipe.validate()?;
     checkpoint(&mut cancelled)?;
-    let db = reserve(root, recipe.preset == Preset::Corrupted)?;
+    let db = destination(root)?;
     let result = match recipe.preset {
-        Preset::Corrupted => Ok(()),
+        Preset::Corrupted => damaged(&db),
         Preset::Migration => historical::stage(&db, 5, recipe.seed),
         _ => populate(&db, recipe, &mut cancelled),
     };
@@ -173,6 +176,9 @@ pub fn seed(root: &Path, recipe: Recipe, mut cancelled: impl FnMut() -> bool) ->
 }
 
 fn populate(db: &str, recipe: Recipe, cancelled: &mut impl FnMut() -> bool) -> Result<(), Error> {
+    if !sqlite::create_fixture(db).map_err(|_| Error::Storage)? {
+        return Err(Error::Occupied);
+    }
     {
         let mut library = SqliteLibrary::open(db).map_err(|_| Error::Storage)?;
         let tx = library

@@ -90,10 +90,10 @@
     "ar": "في إعدادات Android، افتح التطبيقات واختر NextReader ثم افتح الإشعارات."
   },
   "options.background": {
-    "en": "Background Downloads & Lifecycle",
-    "es": "Descargas en segundo plano y reanudación",
-    "fa": "دانلود در پس‌زمینه و ازسرگیری",
-    "ar": "التنزيل في الخلفية والاستئناف"
+    "en": "Downloads and updates",
+    "es": "Descargas y actualizaciones",
+    "fa": "دانلودها و به‌روزرسانی‌ها",
+    "ar": "التنزيلات والتحديثات"
   },
   "options.schedule": {
     "en": "Background download scheduling",
@@ -150,10 +150,10 @@
     "ar": "متابعة عمليات النقل المتوقفة عند العودة إلى التطبيق."
   },
   "options.desktop": {
-    "en": "Multiple windows and device unlock",
-    "es": "Varias ventanas y desbloqueo del dispositivo",
-    "fa": "چند پنجره و باز کردن قفل با دستگاه",
-    "ar": "النوافذ المتعددة وفتح القفل بالجهاز"
+    "en": "Device options",
+    "es": "Opciones del dispositivo",
+    "fa": "گزینه‌های دستگاه",
+    "ar": "خيارات الجهاز"
   },
   "options.newWindow": {
     "en": "Open books in a new window",
@@ -162,10 +162,10 @@
     "ar": "فتح الكتب في نافذة جديدة"
   },
   "options.newWindowHint": {
-    "en": "You can open a new window or tab from the book details.",
-    "es": "Puedes abrir otra ventana o pestaña desde la ficha del libro.",
-    "fa": "از جزئیات کتاب می‌توانید پنجره یا زبانهٔ جدیدی باز کنید.",
-    "ar": "يمكنك فتح نافذة أو علامة تبويب جديدة من تفاصيل الكتاب."
+    "en": "Books open here by default. Use the book details menu to open a separate window or tab.",
+    "es": "Los libros se abren aquí de forma predeterminada. Usa el menú de detalles del libro para abrir otra ventana o pestaña.",
+    "fa": "کتاب‌ها به‌طور پیش‌فرض همین‌جا باز می‌شوند. از منوی جزئیات کتاب، پنجره یا زبانهٔ دیگری باز کنید.",
+    "ar": "تُفتح الكتب هنا تلقائيًا. استخدم قائمة تفاصيل الكتاب لفتح نافذة أو علامة تبويب منفصلة."
   },
   "options.newWindowMissing": {
     "en": "Available on Windows, Linux, macOS and the web.",
@@ -484,5 +484,47 @@
     "es": "En Más, abre Copia de seguridad y restauración para exportar un archivo .nrb. Mantén en privado esta copia sin cifrar.",
     "fa": "در بخش بیشتر، پشتیبان‌گیری و بازیابی را باز کنید و فایل ‎.nrb بگیرید. این نسخهٔ رمزگذاری‌نشده را محرمانه نگه دارید.",
     "ar": "من قسم المزيد افتح النسخ الاحتياطي والاستعادة لتصدير ملف ‎.nrb. حافظ على خصوصية هذه النسخة غير المشفّرة."
+  },
+  "options.downloadConnection": {
+    "en": "Downloads can use mobile data",
+    "es": "Las descargas pueden usar datos móviles",
+    "fa": "ممکن است دانلودها از اینترنت همراه استفاده کنند",
+    "ar": "قد تستخدم التنزيلات بيانات الجوّال"
+  },
+  "options.transferLimits": {
+    "en": "NextReader does not check Wi-Fi, charging or battery level before downloading. Pause downloads before leaving Wi-Fi.",
+    "es": "NextReader no comprueba la conexión wifi, la carga ni el nivel de batería. Pausa las descargas antes de desconectarte del wifi.",
+    "fa": "NextReader پیش از دانلود، اتصال وای‌فای، وضعیت شارژ یا میزان باتری را بررسی نمی‌کند. پیش از قطع وای‌فای، دانلودها را موقتاً متوقف کنید.",
+    "ar": "لا يتحقق NextReader من اتصال واي فاي أو الشحن أو مستوى البطارية قبل التنزيل. أوقف التنزيلات مؤقتًا قبل قطع اتصال واي فاي."
+  },
+  "options.webTransferLimits": {
+    "en": "The server downloads chapters using its own connection. It does not check Wi-Fi, charging or battery level. Reading online also uses your device’s connection.",
+    "es": "El servidor descarga los capítulos con su propia conexión. No comprueba el wifi, la carga ni el nivel de batería. Leer en línea también usa la conexión de tu dispositivo.",
+    "fa": "سرور فصل‌ها را با اتصال خودش دانلود می‌کند و وای‌فای، وضعیت شارژ یا میزان باتری را بررسی نمی‌کند. مطالعهٔ آنلاین از اتصال دستگاه شما هم استفاده می‌کند.",
+    "ar": "ينزّل الخادم الفصول عبر اتصاله الخاص دون التحقق من واي فاي أو الشحن أو مستوى البطارية. تستخدم القراءة عبر الإنترنت اتصال جهازك أيضًا."
+  },
+  "options.manualTransfers": {
+    "en": "Check for updates manually. Keep NextReader or its server running and resume interrupted transfers in Downloads.",
+    "es": "Busca actualizaciones manualmente. Mantén NextReader o el servidor en ejecución y reanuda las transferencias interrumpidas en Descargas.",
+    "fa": "به‌روزرسانی‌ها را دستی بررسی کنید. NextReader یا سرور آن را باز نگه دارید و انتقال‌های قطع‌شده را از بخش دانلودها ادامه دهید.",
+    "ar": "تحقّق من التحديثات يدويًا. أبقِ NextReader أو خادمه قيد التشغيل واستأنف عمليات النقل المنقطعة من قسم التنزيلات."
+  },
+  "options.alertLimits": {
+    "en": "Download and new chapter alerts are unavailable. Saved quiet hours and playback preferences do not change system notifications.",
+    "es": "No hay avisos de descargas ni de capítulos nuevos. El horario de silencio y las preferencias de reproducción guardados no cambian las notificaciones del sistema.",
+    "fa": "اعلان دانلود و فصل‌های جدید در دسترس نیست. ساعت‌های سکوت و تنظیمات پخش ذخیره‌شده، اعلان‌های سیستم را تغییر نمی‌دهند.",
+    "ar": "لا تتوفر تنبيهات التنزيل أو الفصول الجديدة. لا تغيّر ساعات الهدوء وتفضيلات التشغيل المحفوظة إشعارات النظام."
+  },
+  "options.downloadRunning": {
+    "en": "Downloading chapters",
+    "es": "Descargando capítulos",
+    "fa": "در حال دانلود فصل‌ها",
+    "ar": "جارٍ تنزيل الفصول"
+  },
+  "options.downloadDone": {
+    "en": "Downloads complete",
+    "es": "Descargas completadas",
+    "fa": "دانلودها کامل شدند",
+    "ar": "اكتملت التنزيلات"
   }
 }

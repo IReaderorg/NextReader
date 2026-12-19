@@ -1,4 +1,6 @@
 //! Public commands, disposable profiles and the real loopback server.
+#[path = "transfer/limits.rs"]
+mod limits;
 use nextreader_engine::api;
 use nextreader_server::{RunningServer, ServerConfig};
 use serde_json::Value;
@@ -164,7 +166,21 @@ fn local_and_verified_server_share_streamed_epub_and_portable_backup_workflows()
             "confirmation_required"
         );
         assert!(!destination.db().exists());
-        let apply = destination.call(&["backup", "restore", "backup.nrb", "--yes"], 0);
+        let id = preview["previewId"].as_str().expect("checked preview");
+        assert_eq!(id.len(), 64);
+        let checked = &[
+            "backup",
+            "restore",
+            "backup.nrb",
+            "--preview-id",
+            id,
+            "--yes",
+        ];
+        let apply = destination.call(checked, 0);
+        assert!(apply.get("previewId").is_none());
+        let stale = destination.call(checked, 5);
+        assert_eq!(stale["code"], "conflict");
+        assert!(!stale.to_string().contains(id));
         assert_eq!(apply["report"], preview["report"]);
         assert_eq!(apply["applied"], true);
         let repeat = destination.call(&["backup", "restore", "backup.nrb", "--yes"], 0);
@@ -173,6 +189,41 @@ fn local_and_verified_server_share_streamed_epub_and_portable_backup_workflows()
             destination.call(&["health", "scan", "--all"], 0)["chapters"],
             2
         );
+    }
+}
+
+#[test]
+fn local_and_loopback_backup_can_omit_covers_once_without_changing_defaults() {
+    for remote in [false, true] {
+        let lib = Library::new(remote);
+        lib.put("Private book.txt", "A small ship crossed the harbor.");
+        lib.call(&["import", "Private book.txt"], 0);
+        rusqlite::Connection::open(lib.db())
+            .expect("source")
+            .execute("UPDATE books SET cover=X'ffd8ff0041ffd9'", [])
+            .expect("saved cover");
+        lib.call(&["backup", "create", "--no-covers", "--dry-run"], 0);
+        assert!(!lib.work.path().join("backup.nrb").exists());
+        lib.call(&["backup", "create", "--no-covers"], 0);
+        lib.call(&["backup", "create", "--output", "full.nrb"], 0);
+        lib.call(&["library", "export", "--no-covers", "-o", "alias.nrb"], 0);
+        for (file, has_cover) in [
+            ("backup.nrb", false),
+            ("alias.nrb", false),
+            ("full.nrb", true),
+        ] {
+            let db = lib
+                .work
+                .path()
+                .join(format!("{file}.db"))
+                .display()
+                .to_string();
+            let archive = lib.work.path().join(file).display().to_string();
+            api::restore_backup(db.clone(), archive, true).expect("restore");
+            let book = api::list_books(db.clone()).expect("shelf").remove(0);
+            assert_eq!(book.has_cover, has_cover);
+            api::release_idle_library(db);
+        }
     }
 }
 
@@ -187,7 +238,45 @@ fn historical_ireader_archive_preserves_missing_text_and_deduplicates() {
         assert_eq!(plan["format"], "legacy");
         assert_eq!(plan["report"]["unavailable"], 1);
         assert!(!lib.db().exists());
-        let apply = lib.call(&["backup", "restore", "sensitive.gz", "--yes"], 0);
+        let id = plan["previewId"].as_str().expect("legacy guard");
+        assert_eq!(
+            lib.call(
+                &[
+                    "backup",
+                    "restore",
+                    "sensitive.gz",
+                    "--yes",
+                    "--preview-id",
+                    "sensitive"
+                ],
+                2
+            )["code"],
+            "invalid_input"
+        );
+        assert!(!lib.db().exists());
+        let apply = lib.call(
+            &[
+                "backup",
+                "restore",
+                "sensitive.gz",
+                "--yes",
+                "--preview-id",
+                id,
+            ],
+            0,
+        );
+        let stale = lib.call(
+            &[
+                "backup",
+                "restore",
+                "sensitive.gz",
+                "--dry-run",
+                "--preview-id",
+                id,
+            ],
+            5,
+        );
+        assert_eq!(stale["code"], "conflict");
         assert_eq!(plan["report"], apply["report"]);
         assert_eq!(
             lib.call(&["health", "scan", "--all"], 0)["missingOffline"],
@@ -265,6 +354,53 @@ fn malformed_archives_and_documents_leave_new_and_damaged_profiles_intact() {
 }
 
 #[test]
+fn recovery_and_restore_agree_before_writing_a_library_with_a_missing_chapter() {
+    let source = Library::new(false);
+    source.put("good.txt", "An unrelated book.");
+    source.call(&["import", "good.txt"], 0);
+    source.call(&["backup", "create"], 0);
+    let bytes = fs::read(source.work.path().join("backup.nrb")).expect("archive");
+
+    for remote in [false, true] {
+        let library = Library::new(remote);
+        library.put("good.nrb", &bytes);
+        library.put(
+            "Private book.md",
+            "# One\nStart.\n# Middle\nMiddle.\n# Last\nRetained.",
+        );
+        let local = library.call(&["import", "Private book.md"], 0);
+        assert_eq!(local["chapters"], 3);
+        let plan = library.call(&["backup", "preview", "good.nrb"], 0);
+        let id = plan["previewId"].as_str().expect("approval ID");
+        let writer = rusqlite::Connection::open(library.db()).expect("profile");
+        writer
+            .execute("DELETE FROM chapters WHERE ordinal=1", [])
+            .expect("gap");
+
+        let status = library.call(&["recovery", "inspect"], 0);
+        assert_eq!(status["database"]["status"], "inconsistent");
+        assert_eq!(status["canRestoreHere"], false);
+        assert_eq!(
+            library.call(&["backup", "inspect", "good.nrb"], 0)["report"]["added"],
+            1
+        );
+        for args in [
+            &["backup", "preview", "good.nrb"][..],
+            &["backup", "restore", "good.nrb", "--dry-run"],
+            &["backup", "restore", "good.nrb", "--preview-id", id, "--yes"],
+            &["backup", "restore", "good.nrb", "--yes"],
+        ] {
+            assert_eq!(library.call(args, 6)["code"], "damaged");
+        }
+        let remaining: (u32,u32,String) = writer.query_row(
+            "SELECT (SELECT count(*) FROM books), (SELECT count(*) FROM chapters), body FROM chapters WHERE ordinal=2",
+            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))
+        ).expect("preserved");
+        assert_eq!(remaining, (1, 2, "Retained.".into()));
+    }
+}
+
+#[test]
 fn import_does_not_replace_an_orphaned_database_journal() {
     for mode in [false, true] {
         let lib = Library::new(mode);
@@ -272,6 +408,11 @@ fn import_does_not_replace_an_orphaned_database_journal() {
         lib.put("Private book.txt", "Valid text.");
         let journal = lib.root.join("library.sqlite3-wal");
         fs::write(&journal, b"interrupted").expect("orphaned journal");
+        let diagnosis = lib.call(&["recovery", "inspect"], 0);
+        assert_eq!(diagnosis["database"]["status"], "damaged");
+        assert_eq!(diagnosis["canRestoreHere"], false);
+        assert_eq!(diagnosis["actions"][0], "preserveProfile");
+        assert!(!lib.db().exists());
         assert_eq!(
             lib.call(&["import", "Private book.txt"], 6)["code"],
             "damaged"
@@ -479,5 +620,39 @@ fn export_options_change_the_shared_epub_without_changing_the_book() {
         assert_eq!(copy.chapters[0].title, "1. Beacon");
         let saved = lib.call(&["book", "chapters", &id], 0);
         assert_eq!(saved["items"][0]["title"], "Beacon");
+    }
+}
+
+#[test]
+fn export_dry_run_and_publish_both_stop_on_a_gap_in_the_stored_sequence() {
+    for mode in [false, true] {
+        let lib = Library::new(mode);
+        lib.put("Private book.md", "# First\nTide.\n# Second\nWaves.");
+        let id = lib.call(&["import", "Private book.md"], 0)["bookId"]
+            .as_u64()
+            .expect("id")
+            .to_string();
+        let db = rusqlite::Connection::open(lib.db()).expect("fixture");
+        db.execute("UPDATE chapters SET ordinal=2 WHERE ordinal=1", [])
+            .expect("simulate ordinal gap");
+        let diagnosis = lib.call(&["recovery", "inspect"], 0);
+        assert_eq!(diagnosis["database"]["status"], "inconsistent");
+        assert_eq!(diagnosis["canRestoreHere"], false);
+        assert_eq!(diagnosis["actions"][0], "preserveProfile");
+        let output = lib.work.path().join("book.epub");
+        for dry in [true, false] {
+            let mut args = vec!["export", "--book", id.as_str(), "--output", "book.epub"];
+            if dry {
+                args.push("--dry-run")
+            }
+            assert_eq!(lib.call(&args, 5)["code"], "conflict");
+            assert!(!output.exists());
+        }
+        db.execute("UPDATE chapters SET ordinal=1 WHERE ordinal=2", [])
+            .expect("repair fixture");
+        lib.call(&["export", "--book", &id, "--output", "book.epub"], 0);
+        let book =
+            nextreader_engine::data::epub::parse(&fs::read(output).expect("retry")).expect("valid");
+        assert_eq!(book.chapters.len(), 2);
     }
 }

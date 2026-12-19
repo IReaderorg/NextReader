@@ -21,6 +21,8 @@ pub struct PdfInspection {
 const MIB: usize = 1024 * 1024;
 pub(super) const MAX_FILE: u64 = 32 * 1024 * 1024;
 const MAX_PAGES: usize = 2048;
+const MAX_PAGE_IMAGES: usize = 256;
+const MAX_COVER_CANDIDATES: usize = 16;
 const MAX_STREAM: usize = 4 * MIB;
 const MAX_TEXT: usize = 32 * MIB;
 const INVALID: &str = "Cannot read this PDF. It is damaged or uses an unsupported format.";
@@ -93,71 +95,10 @@ fn check_time(start: Instant) -> Result<(), String> {
     Ok(())
 }
 
-fn page_image_streams(doc: &Document, page_id: ObjectId) -> Vec<(bool, Vec<u8>)> {
-    let Ok(page_dict) = doc.get_dictionary(page_id) else {
-        return Vec::new();
-    };
-    let Ok(resources) = page_dict
-        .get_deref(b"Resources", doc)
-        .and_then(Object::as_dict)
-    else {
-        return Vec::new();
-    };
-    let Ok(xobjects) = resources
-        .get_deref(b"XObject", doc)
-        .and_then(Object::as_dict)
-    else {
-        return Vec::new();
-    };
-    let mut images = Vec::new();
-    for (_name, obj) in xobjects.iter() {
-        let stream = match obj {
-            Object::Reference(id) => doc.get_object(*id).ok().and_then(|o| o.as_stream().ok()),
-            Object::Stream(s) => Some(s),
-            _ => None,
-        };
-        let Some(stream) = stream else {
-            continue;
-        };
-        let is_image = stream
-            .dict
-            .get_deref(b"Subtype", doc)
-            .ok()
-            .and_then(|v| v.as_name().ok())
-            .is_some_and(|n| n == b"Image");
-        if !is_image {
-            continue;
-        }
-        let is_jpeg = match stream.dict.get_deref(b"Filter", doc).ok() {
-            Some(Object::Name(n)) => n == b"DCTDecode",
-            Some(Object::Array(arr)) => arr
-                .iter()
-                .any(|item| matches!(item, Object::Name(n) if n == b"DCTDecode")),
-            _ => false,
-        };
-        if is_jpeg && !stream.content.is_empty() && stream.content.len() <= MAX_STREAM {
-            images.push((true, stream.content.clone()));
-        } else {
-            images.push((false, Vec::new()));
-        }
+fn document(bytes: &[u8]) -> Result<(Document, usize), String> {
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(LIMIT.into());
     }
-    images
-}
-
-fn extract_cover_image(doc: &Document) -> Option<Vec<u8>> {
-    let first_page_id = doc.page_iter().next()?;
-    for (is_jpeg, raw) in page_image_streams(doc, first_page_id) {
-        if is_jpeg && let Ok(normalized) = cover::thumbnail(&raw) {
-            return Some(normalized);
-        }
-    }
-    None
-}
-
-/// Inspects a PDF buffer for text-layer vs. scanned image-only page counts
-/// and embedded cover imagery (for pre-import OCR diagnostics).
-pub fn inspect_pdf_pages(bytes: &[u8]) -> Result<PdfInspection, String> {
-    let start = Instant::now();
     if !bytes.starts_with(b"%PDF-") || !bytes.trim_ascii_end().ends_with(b"%%EOF") {
         return Err(INVALID.into());
     }
@@ -173,6 +114,73 @@ pub fn inspect_pdf_pages(bytes: &[u8]) -> Result<PdfInspection, String> {
         return Err(LIMIT.into());
     }
     let count = pages(&doc)?;
+    Ok((doc, count))
+}
+
+/// Yield one item per embedded image without allocating a copy. Unsupported
+/// codecs still identify scanned pages. Repeated names for one indirect
+/// object must not multiply its memory or thumbnail work.
+fn page_images(doc: &Document, page_id: ObjectId) -> impl Iterator<Item = Option<&[u8]>> {
+    let resources = doc
+        .get_dictionary(page_id)
+        .and_then(|page| page.get_deref(b"Resources", doc))
+        .and_then(Object::as_dict)
+        .and_then(|resources| resources.get_deref(b"XObject", doc))
+        .and_then(Object::as_dict)
+        .ok();
+    let mut seen = HashSet::new();
+    resources
+        .into_iter()
+        .flat_map(|objects| objects.iter())
+        .filter_map(move |(_, obj)| {
+            let stream = match obj {
+                Object::Reference(id) => {
+                    let stream = doc.get_object(*id).ok()?.as_stream().ok()?;
+                    if !seen.insert(*id) {
+                        return None;
+                    }
+                    stream
+                }
+                Object::Stream(stream) => stream,
+                _ => return None,
+            };
+            let is_image = stream
+                .dict
+                .get_deref(b"Subtype", doc)
+                .ok()
+                .and_then(|value| value.as_name().ok())
+                .is_some_and(|name| name == b"Image");
+            if !is_image {
+                return None;
+            }
+            let is_jpeg = match stream.dict.get_deref(b"Filter", doc).ok() {
+                Some(Object::Name(n)) => n == b"DCTDecode",
+                Some(Object::Array(arr)) => arr
+                    .iter()
+                    .any(|item| matches!(item, Object::Name(n) if n == b"DCTDecode")),
+                _ => false,
+            };
+            Some(
+                (is_jpeg && !stream.content.is_empty() && stream.content.len() <= MAX_STREAM)
+                    .then_some(stream.content.as_slice()),
+            )
+        })
+}
+
+fn extract_cover_image(doc: &Document) -> Option<Vec<u8>> {
+    let page = doc.page_iter().next()?;
+    // An optional thumbnail never makes a readable document fail.
+    page_images(doc, page)
+        .flatten()
+        .take(MAX_COVER_CANDIDATES)
+        .find_map(|bytes| cover::thumbnail(bytes).ok())
+}
+
+/// Inspects a PDF buffer for text-layer vs. scanned image-only page counts
+/// and embedded cover imagery (for pre-import OCR diagnostics).
+pub fn inspect_pdf_pages(bytes: &[u8]) -> Result<PdfInspection, String> {
+    let start = Instant::now();
+    let (doc, count) = document(bytes)?;
     let page_ids: Vec<ObjectId> = doc.page_iter().collect();
     let mut text_pages = 0u32;
     let mut image_only_pages = 0u32;
@@ -186,7 +194,7 @@ pub fn inspect_pdf_pages(bytes: &[u8]) -> Result<PdfInspection, String> {
             .any(|c| !c.is_whitespace() && !c.is_control() && c != '\u{fffd}');
         if has_text {
             text_pages += 1;
-        } else if !page_image_streams(&doc, *page_id).is_empty() {
+        } else if page_images(&doc, *page_id).next().is_some() {
             image_only_pages += 1;
         }
     }
@@ -205,45 +213,26 @@ pub fn extract_page_images(bytes: &[u8], page_number: u32) -> Result<Vec<Vec<u8>
     if page_number == 0 {
         return Err("PDF page numbers are 1-based.".into());
     }
-    if !bytes.starts_with(b"%PDF-") || !bytes.trim_ascii_end().ends_with(b"%%EOF") {
-        return Err(INVALID.into());
-    }
-    let options = LoadOptions {
-        strict: true,
-        ..LoadOptions::with_max_decompressed_size(MAX_STREAM)
-    };
-    let doc = Document::load_mem_with_options(bytes, options).map_err(pdf_error)?;
-    if doc.is_encrypted() || doc.was_encrypted() {
-        return Err(ENCRYPTED.into());
-    }
-    let _ = pages(&doc)?;
+    let (doc, _) = document(bytes)?;
     let page_id = doc
         .page_iter()
         .nth((page_number - 1) as usize)
         .ok_or_else(|| "Requested PDF page does not exist.".to_string())?;
-    Ok(page_image_streams(&doc, page_id)
-        .into_iter()
-        .filter_map(|(is_jpeg, data)| (is_jpeg && !data.is_empty()).then_some(data))
-        .collect())
+    let mut images = Vec::new();
+    let mut remaining = MAX_FILE as usize;
+    for bytes in page_images(&doc, page_id).flatten() {
+        if images.len() >= MAX_PAGE_IMAGES {
+            return Err(LIMIT.into());
+        }
+        remaining = remaining.checked_sub(bytes.len()).ok_or(LIMIT)?;
+        images.push(bytes.to_vec());
+    }
+    Ok(images)
 }
 
 fn parse(bytes: &[u8], fallback: String) -> Result<Manuscript, String> {
     let start = Instant::now();
-    if !bytes.starts_with(b"%PDF-") || !bytes.trim_ascii_end().ends_with(b"%%EOF") {
-        return Err(INVALID.into());
-    }
-    let options = LoadOptions {
-        strict: true,
-        ..LoadOptions::with_max_decompressed_size(MAX_STREAM)
-    };
-    let doc = Document::load_mem_with_options(bytes, options).map_err(pdf_error)?;
-    if doc.is_encrypted() || doc.was_encrypted() {
-        return Err(ENCRYPTED.into());
-    }
-    if doc.objects.len() > 100_000 {
-        return Err(LIMIT.into());
-    }
-    let count = pages(&doc)?;
+    let (doc, count) = document(bytes)?;
     // Match IReader's desktop chapter boundaries, with one-based page labels.
     let group = match count {
         1..=10 => count,

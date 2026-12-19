@@ -52,19 +52,30 @@ pub(crate) struct ExportArgs {
     output: Option<PathBuf>,
 }
 
+#[derive(Args)]
+pub(crate) struct BackupCreate {
+    #[arg(long, short = 'o', default_value = "backup.nrb")]
+    output: PathBuf,
+    /// Omit saved images from this backup only. Keep source cover links.
+    #[arg(long)]
+    no_covers: bool,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum BackupCommand {
     /// Save a portable snapshot to a new file.
-    Create {
-        #[arg(long, short = 'o', default_value = "backup.nrb")]
-        output: PathBuf,
-    },
+    Create(BackupCreate),
     /// Validate an archive independently of the selected library.
     Inspect { file: PathBuf },
     /// Plan an additive merge against the current library.
     Preview { file: PathBuf },
     /// Merge a NextReader or legacy IReader archive. Requires --yes.
-    Restore { file: PathBuf },
+    Restore {
+        file: PathBuf,
+        /// Apply only if this archive and the library still match backup preview.
+        #[arg(long)]
+        preview_id: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -140,10 +151,8 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
     output_path(&path, format)?;
     ctx.read_only()?;
     let bytes = if ctx.dry_run {
-        let first = health::page(ctx, id, 0)?;
-        if first.missing_offline > 0 {
-            return Err(CliError::new("conflict"));
-        }
+        local::preview_export(&ctx.db(), id).map_err(CliError::engine)?;
+        ctx.check()?;
         None
     } else {
         Some(download(
@@ -159,7 +168,7 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
 
 pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> {
     match command {
-        BackupCommand::Create { output } => {
+        BackupCommand::Create(BackupCreate { output, no_covers }) => {
             output_path(&output, "nrb")?;
             let bytes = if ctx.dry_run {
                 ctx.read_only()?;
@@ -169,61 +178,90 @@ pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> 
                 Some(download(
                     ctx,
                     &output,
-                    "terminal_backup_create",
+                    // An older server must reject the request instead of
+                    // silently ignoring an unknown exclusion parameter.
+                    if no_covers {
+                        "terminal_backup_create_without_covers"
+                    } else {
+                        "terminal_backup_create"
+                    },
                     json!({}),
                     portable::MAX_FILE as u64,
                 )?)
             };
             Ok(json!({"dryRun":ctx.dry_run,"format":"nrb","bytes":bytes}))
         }
-        BackupCommand::Inspect { file } => archive(ctx, &file, true, false),
-        BackupCommand::Preview { file } => archive(ctx, &file, false, false),
-        BackupCommand::Restore { file } => {
+        BackupCommand::Inspect { file } => archive(ctx, &file, true, false, None),
+        BackupCommand::Preview { file } => archive(ctx, &file, false, false, None),
+        BackupCommand::Restore { file, preview_id } => {
             ctx.confirm()?;
-            archive(ctx, &file, false, !ctx.dry_run)
+            archive(ctx, &file, false, !ctx.dry_run, preview_id.as_deref())
         }
     }
 }
 
-fn archive(ctx: &Context, path: &Path, inspect: bool, apply: bool) -> CliResult<Value> {
-    // Match the engine's original extension-based compatibility decision.
-    let old = extension(path) != "nrb";
+fn archive(
+    ctx: &Context,
+    path: &Path,
+    inspect: bool,
+    apply: bool,
+    preview_id: Option<&str>,
+) -> CliResult<Value> {
+    if let Some(id) = preview_id {
+        restore::validate_preview_id(id).map_err(CliError::engine)?;
+    }
+    let old = restore::legacy_path(path);
     let limit = if old {
         legacy::MAX_FILE_BYTES
     } else {
         portable::MAX_FILE
     };
     let input = Input::open(path, limit as u64)?;
-    let bytes = input.bytes;
+    let mut output = json!({"dryRun":ctx.dry_run,"applied":apply,"format":if old{"legacy"}else{"nrb"},"bytes":input.bytes});
     let report: RestoreReport = if apply {
         ctx.initialize()?;
-        serde_json::from_value(input.upload(
-            ctx,
-            "terminal_backup_restore",
-            json!({"legacy":old,"confirmed":true}),
-        )?)?
-    } else {
-        let empty = inspect
-            || match ctx.read_only() {
-                Ok(()) => false,
-                Err(error) if error.code == "not_found" => true,
-                Err(error) => return Err(error),
-            };
-        // No staging file for inspection or preview. The selected local or
-        // verified server profile is the same read-only SQLite snapshot source.
-        let plan = match (empty, old) {
-            (true, true) => restore::inspect_file(input.file),
-            (true, false) => portable::inspect_file(input.file),
-            (false, true) => restore::restore_file(&ctx.db(), input.file, false),
-            (false, false) => portable::restore_file(&ctx.db(), input.file, false),
+        // Never send a guard as an optional field on the old method. An
+        // older server must reject a checked restore instead of ignoring it.
+        let mut params = json!({"legacy":old,"confirmed":true});
+        let method = if let Some(id) = preview_id {
+            params["previewId"] = id.into();
+            "terminal_backup_restore_checked"
+        } else {
+            "terminal_backup_restore"
+        };
+        serde_json::from_value(input.upload(ctx, method, params)?)?
+    } else if inspect {
+        if old {
+            restore::inspect_file(input.file)
+        } else {
+            portable::inspect_file(input.file)
         }
-        .map_err(|error| CliError::engine(archive_error(error)))?;
-        ctx.check()?;
-        plan
+        .map_err(|error| CliError::engine(archive_error(error)))?
+    } else {
+        // The selected local or verified server profile is the same read-only
+        // snapshot source. No upload or database creation for preview.
+        match ctx.read_only() {
+            Ok(()) => {}
+            Err(error) if error.code == "not_found" => {}
+            Err(error) => return Err(error),
+        }
+        let preview = restore::PreparedRestore::read(input.file, old)
+            .and_then(|input| input.preview(&ctx.db()))
+            .map_err(|error| CliError::engine(restore::checked_error(error)))?;
+        if let Some(expected) = preview_id {
+            if preview.preview_id != expected {
+                return Err(CliError::new("conflict"));
+            }
+        } else {
+            output["previewId"] = preview.preview_id.into();
+        }
+        preview.report
     };
-    Ok(
-        json!({"dryRun":ctx.dry_run,"applied":apply,"format":if old{"legacy"}else{"nrb"},"bytes":bytes,"report":report}),
-    )
+    if !apply {
+        ctx.check()?;
+    }
+    output["report"] = serde_json::to_value(report)?;
+    Ok(output)
 }
 
 pub(crate) fn health(ctx: &Context, command: HealthCommand) -> CliResult<Value> {

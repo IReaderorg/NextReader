@@ -64,6 +64,9 @@ class Collection {
   static const all = Collection(0, 'All');
 }
 
+/// Recoverable outcomes that need guidance beyond a generic file error.
+enum RestoreIssue implements Exception { stale, limit }
+
 abstract interface class BackupRepository {
   Future<bool> backup();
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve);

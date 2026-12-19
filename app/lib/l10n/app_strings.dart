@@ -11,6 +11,7 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'workflow_strings.dart';
 part 'safe_error_strings.dart';
 part 'voice_label_strings.dart';
 part 'playground_strings.dart';
@@ -61,6 +62,18 @@ final class AppStrings with _Messages {
   const AppStrings._(this.locale, this._values);
   final Locale locale;
   final Map<String, dynamic> _values;
+
+  // intl's RTL test omits explicit bidi controls and newer RTL blocks.
+  static final _directionalRuns = RegExp(
+    r'[\u0800-\u08ff\u200e\u200f\u202a-\u202e\u2066-\u2069'
+    r'\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]',
+    unicode: true,
+  );
+
+  /// Keep both sides of a hard break together when shaping depends on
+  /// directional runs, even if the first strong letter is Latin.
+  static bool canSeparateParagraphs(String neighbors) =>
+      !Bidi.hasAnyRtl(neighbors) && !_directionalRuns.hasMatch(neighbors);
 
   static const _english = AppStrings._(Locale('en'), {});
   static const _names = {

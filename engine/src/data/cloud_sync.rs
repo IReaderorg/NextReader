@@ -15,6 +15,7 @@ use super::{
 use crate::domain::cloud_sync::{
     CloudChoice, CloudDevice, CloudOperation, CloudReport, CloudStrategy, CloudSyncState,
 };
+use crate::domain::hex_digest;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -34,16 +35,6 @@ const MAX_DEVICES: usize = 128;
 const MAX_CHANGES: usize = 10_000;
 const MAX_TIME: i64 = 253_402_300_799_999;
 const MAX_DATA: usize = 8 * 1024 * 1024;
-
-fn hex_digest(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut result = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        result.push(HEX[(byte >> 4) as usize] as char);
-        result.push(HEX[(byte & 15) as usize] as char);
-    }
-    result
-}
 
 fn public(error: String) -> String {
     if error.starts_with("cloud.") {

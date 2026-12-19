@@ -1,6 +1,6 @@
 //! Build historical schemas with the original checked-in SQL. Only
 //! SqliteLibrary::open can upgrade these fixtures.
-use super::{Error, books::SOURCE, checkpoint, reserve};
+use super::{Error, books::SOURCE, checkpoint, destination};
 use crate::{
     data::{
         diagnostics::library_diagnostics,
@@ -16,7 +16,14 @@ const URL: &str = "https://fixture.invalid/book/7";
 const BODY: &str = "A sail appeared on the horizon.";
 
 pub(super) fn stage(db: &str, version: u32, seed: u32) -> Result<(), Error> {
-    let mut conn = Connection::open(db)?;
+    let created = sqlite::publish_fixture(std::path::Path::new(db), |conn| {
+        initialize(conn, version, seed).map_err(|_| "fixture.storage".into())
+    })
+    .map_err(|_| Error::Storage)?;
+    created.then_some(()).ok_or(Error::Occupied)
+}
+
+fn initialize(conn: &mut Connection, version: u32, seed: u32) -> Result<(), Error> {
     let tx = conn.transaction()?;
     for migration in [
         include_str!("../library.sql"),
@@ -133,7 +140,7 @@ pub fn verify_migrations(mut cancelled: impl FnMut() -> bool) -> Result<(), Erro
     for version in HISTORICAL_VERSIONS {
         checkpoint(&mut cancelled)?;
         let root = tempfile::tempdir().map_err(|_| Error::Storage)?;
-        let db = reserve(root.path(), false)?;
+        let db = destination(root.path())?;
         let result = exercise(&db, version, &mut cancelled);
         sqlite::evict_path(&db);
         result?;

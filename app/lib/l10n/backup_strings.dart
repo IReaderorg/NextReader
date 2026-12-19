@@ -17,6 +17,14 @@ extension BackupStrings on AppStrings {
     'Could not change the backup folder. Try a writable folder.',
   );
   String get backupSaved => _text('backup.saved', 'Backup saved.');
+  String get backupPreviewChanged => _text(
+    'backup.previewChanged',
+    'The backup or library changed. Review the backup again before restoring it.',
+  );
+  String get backupPreviewLimit => _text(
+    'backup.previewLimit',
+    'There’s too much data to check this restore safely. Try a smaller backup.',
+  );
   String get backupRestoreFailed => _text(
     'backup.restoreFailed',
     'Couldn’t restore this backup. Choose an intact IReader or NextReader backup up to 128 MiB.',

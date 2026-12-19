@@ -935,6 +935,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RestoreNoticeKind dco_decode_restore_notice_kind(dynamic raw);
 
   @protected
+  RestorePreview dco_decode_restore_preview(dynamic raw);
+
+  @protected
   RestoreReport dco_decode_restore_report(dynamic raw);
 
   @protected
@@ -2267,6 +2270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RestoreNoticeKind sse_decode_restore_notice_kind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RestorePreview sse_decode_restore_preview(SseDeserializer deserializer);
 
   @protected
   RestoreReport sse_decode_restore_report(SseDeserializer deserializer);
@@ -3933,6 +3939,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_restore_notice_kind(
     RestoreNoticeKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_restore_preview(
+    RestorePreview self,
     SseSerializer serializer,
   );
 

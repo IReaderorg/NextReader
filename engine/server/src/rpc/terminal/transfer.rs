@@ -1,8 +1,8 @@
 //! Same-profile file exchange for the authenticated loopback terminal. The
 //! sender owns a short-lived private directory. No RPC accepts a path.
-use super::super::{bool_of, collection_lock, encode, lock, string, typed, u32_of};
+use super::super::{bool_of, collection_lock, encode, lock, string, typed, u32_of, upload};
 use crate::ServerState;
-use nextreader_engine::data::{backup, epub, local, ownership, restore};
+use nextreader_engine::data::{backup, epub, local, ownership};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},
@@ -121,7 +121,15 @@ fn file_error(error: io::Error) -> String {
 /// Keep private parser diagnostics on this side of the terminal boundary.
 pub fn archive_error(error: String) -> String {
     match error.as_str() {
-        "profile.busy" | "profile.unsafe" | "profile.storage" => error,
+        "profile.busy"
+        | "profile.unsafe"
+        | "profile.storage"
+        | "profile.damaged"
+        | "restore.stale"
+        | "restore.invalid"
+        | "restore.limit"
+        | "diagnostics.timeout" => error,
+        backup::LIMIT => "restore.limit".into(),
         _ if error.starts_with("Could not access the library:") => STORAGE.into(),
         _ => INVALID.into(),
     }
@@ -159,27 +167,35 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
                 epub::export_configured_to(&book, options, slot.write().map_err(file_error)?)?;
             encode(output.metadata().map_err(file_error)?.len())
         }
-        "terminal_backup_create" => {
+        "terminal_backup_create" | "terminal_backup_create_without_covers" => {
             // As with configured-folder saves, migrate the original preferences
             // under the shared lock. Export owns its SQLite read transaction.
             drop(collection_lock(state)?);
-            let output = backup::export_to(&db, slot.write().map_err(file_error)?)?;
+            let include = (method == "terminal_backup_create_without_covers").then_some(false);
+            let file = slot.write().map_err(file_error)?;
+            let output = backup::export_configured_to(&db, file, include).map_err(|error| {
+                match error.as_str() {
+                    backup::LIMIT => "restore.limit",
+                    "profile.busy" => "profile.busy",
+                    "profile.unsafe" => "profile.unsafe",
+                    "profile.damaged" => "profile.damaged",
+                    _ => STORAGE,
+                }
+            })?;
             encode(output.metadata().map_err(file_error)?.len())
         }
-        "terminal_backup_restore" => {
+        "terminal_backup_restore" | "terminal_backup_restore_checked" => {
             if !bool_of(params, "confirmed")? {
                 return Err("transfer.confirmation".into());
             }
             let legacy = bool_of(params, "legacy")?;
-            let input = slot.read().map_err(file_error)?;
-            let _guard = collection_lock(state)?;
-            let report = if legacy {
-                restore::restore_file(&db, input, true)
+            let mode = if method == "terminal_backup_restore_checked" {
+                upload::RestoreMode::checked(params)?
             } else {
-                backup::restore_file(&db, input, true)
-            }
-            .map_err(archive_error)?;
-            encode(report)
+                upload::RestoreMode::Legacy(true)
+            };
+            let input = slot.read().map_err(file_error)?;
+            upload::restore(state, input, legacy, mode).map_err(archive_error)
         }
         _ => Err("platform.unavailable".into()),
     }
@@ -205,8 +221,13 @@ mod tests {
         let root = tempfile::tempdir().expect("profile");
         let state = ServerState::new(ServerConfig::new(root.path())).expect("server");
         for token in ["", "../vault.json", "a", "1234567890123456789012345678901/"] {
-            let result = dispatch(&state, "terminal_backup_create", &json!({"token":token}));
-            assert_eq!(result.expect_err("bad token"), INVALID);
+            for method in [
+                "terminal_backup_create",
+                "terminal_backup_create_without_covers",
+            ] {
+                let result = dispatch(&state, method, &json!({"token":token}));
+                assert_eq!(result.expect_err("bad token"), INVALID);
+            }
         }
         let slot = Handoff::reserve(root.path(), private).expect("private slot");
         let params = json!({"name":"../sensitive.epub","token":slot.token()});

@@ -21,9 +21,15 @@ changes, choose it again. A failed export keeps the previous selection.
 **Save backup as…** still opens the ordinary save flow and transfers the
 archive to the client. The configured folder stays selected.
 
+Under **Sync & Cloud Backup → Local backups**, **Include book covers** controls
+stored images in manual archives, including Save As, folder saves and
+[`nextreader backup create`](engineering/transfer-cli.md). The default is on.
+Turning it off leaves source links in the archive and keeps the original
+images in your library. Google Drive backups still include stored covers.
+
 ## What travels with the library
 
-- Book titles, authors, cover bytes, chapter order and offline text
+- Book titles, authors, optional cover images, chapter order and offline text
 - Saved chapter translations, language pairs, original-text fingerprints and update times
 - Global and book-specific [reading rules](translation.md), including replacements, filters, glossary terms, notes and enabled states
 - Local book and chapter reviews, including ratings, review text, spoiler flags and update times

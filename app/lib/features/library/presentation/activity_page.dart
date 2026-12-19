@@ -78,33 +78,19 @@ class _ActivityPageState extends State<ActivityPage> {
       widget.history ? _load(reset: true) : widget.onRefresh();
 
   Future<void> _clear([Book? book]) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(book == null ? 'Clear history?' : 'Remove from history?'),
-        content: Text(
-          book == null
-              ? 'This clears reading history for all books. Progress and bookmarks stay on your device.'
-              : 'Clear the reading history for “${book.title}”? Your progress is kept.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.clear),
-          ),
-        ],
-      ),
+    final s = context.l10n;
+    final yes = await confirmReaderAction(
+      context,
+      book == null ? s.activityClearTitle : s.activityRemoveTitle,
+      book == null ? s.activityClearDetail : s.activityRemoveDetail(book.title),
+      action: s.clear,
     );
-    if (yes != true || !mounted) return;
+    if (!yes || !mounted) return;
     try {
       await widget.library.clearHistory(id: book?.id);
       if (mounted) await _load(reset: true);
     } catch (_) {
-      if (mounted) notify(context, 'Could not update history.');
+      if (mounted) notify(context, context.l10n.activityFailed);
     }
   }
 
@@ -112,34 +98,35 @@ class _ActivityPageState extends State<ActivityPage> {
       DateTime.fromMillisecondsSinceEpoch((event.time * 1000).round());
   String _day(BuildContext context, DateTime stamp) {
     final now = DateTime.now();
-    if (DateUtils.isSameDay(now, stamp)) return 'Today';
+    if (DateUtils.isSameDay(now, stamp)) return context.l10n.today;
     if (DateUtils.isSameDay(
       DateTime(now.year, now.month, now.day - 1),
       stamp,
     )) {
-      return 'Yesterday';
+      return context.l10n.yesterday;
     }
     return MaterialLocalizations.of(context).formatMediumDate(stamp);
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final history = widget.history;
     final books = {for (final b in widget.books) b.id: b};
     final type = Theme.of(context).textTheme;
     return Column(
       children: [
         HomeToolbar(
-          history ? context.l10n.history : context.l10n.updates,
+          history ? s.history : s.updates,
           actions: [
             if (history && items.isNotEmpty)
               IconButton(
-                tooltip: 'Clear history',
+                tooltip: s.activityClear,
                 onPressed: () => _clear(),
                 icon: const Icon(Icons.delete_outline_rounded),
               ),
             IconButton(
-              tooltip: context.l10n.refresh,
+              tooltip: s.refresh,
               onPressed: loading ? null : _refresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
@@ -149,10 +136,8 @@ class _ActivityPageState extends State<ActivityPage> {
         Expanded(
           child: items.isEmpty && !loading && !failed
               ? EmptyPanel(
-                  title: history ? 'No reading history' : 'No recent updates',
-                  message: history
-                      ? 'Open a chapter to find it here later.'
-                      : 'New chapters added to your library will appear here.',
+                  title: history ? s.activityNoHistory : s.activityNoUpdates,
+                  message: history ? s.emptyHistoryHint : s.activityUpdatesHint,
                   icon: history
                       ? Icons.history_rounded
                       : Icons.notifications_none_rounded,
@@ -174,7 +159,7 @@ class _ActivityPageState extends State<ActivityPage> {
                         return Center(
                           child: TextButton(
                             onPressed: () => _load(reset: items.isEmpty),
-                            child: Text(failed ? 'Retry' : 'Load more'),
+                            child: Text(failed ? s.retry : s.activityMore),
                           ),
                         );
                       }
@@ -235,7 +220,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                           event.available
                                               ? TimeOfDay.fromDateTime(date)
                                                     .format(context)
-                                              : 'Text unavailable',
+                                              : s.activityUnavailable,
                                           style: type.bodySmall,
                                         ),
                                       ],
@@ -244,7 +229,7 @@ class _ActivityPageState extends State<ActivityPage> {
                                   if (history)
                                     IconButton(
                                       icon: const Icon(Icons.delete_outline),
-                                      tooltip: 'Remove from history',
+                                      tooltip: s.activityRemove,
                                       onPressed: () => _clear(book),
                                     )
                                   else
@@ -255,8 +240,8 @@ class _ActivityPageState extends State<ActivityPage> {
                                             : Icons.done_rounded,
                                       ),
                                       tooltip: event.wasRead
-                                          ? 'Mark as unread'
-                                          : 'Mark as read',
+                                          ? s.markAsUnread
+                                          : s.markAsRead,
                                       onPressed: () async {
                                         try {
                                           await widget.library.markRead(
@@ -269,7 +254,9 @@ class _ActivityPageState extends State<ActivityPage> {
                                           if (context.mounted) {
                                             notify(
                                               context,
-                                              'Could not update this chapter.',
+                                              context
+                                                  .l10n
+                                                  .activityChapterFailed,
                                             );
                                           }
                                         }

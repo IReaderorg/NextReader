@@ -376,6 +376,76 @@ void main() {
     expect(await api.backupLibrary(db: 'server'), utf8.encode('backup-bytes'));
   });
 
+  test('checked file and upload restores require their preview on distinct methods', () async {
+    final log = <_Call>[];
+    final id = 'c' * 64;
+    const report = {
+      'added': 1,
+      'duplicates': 0,
+      'unavailable': 0,
+      'quotes': 3,
+      'reviews': 0,
+      'translations': 0,
+      'warnings': <Object>[],
+    };
+    api.configureHttpApi(
+      _client((call) {
+        final upload = call.method.endsWith('_upload');
+        final checked = call.method.startsWith('restore_backup_checked');
+        expect(call.params, {
+          if (upload) ...{
+            'data': base64Encode([1, 2]),
+            'name': 'archive.nrb',
+          } else
+            'path': 'private.nrb',
+          if (checked) 'previewId': id,
+        });
+        if (!checked) return {'report': report, 'previewId': id};
+        return upload ? const _Failure('restore.stale') : report;
+      }, log: log),
+    );
+    final file = await api.restoreBackupPreview(
+      db: 'server',
+      path: 'private.nrb',
+    );
+    expect(file.report.quotes, 3);
+    expect(file.previewId, id);
+    expect(
+      (await api.restoreBackupChecked(
+        db: 'server',
+        path: 'private.nrb',
+        previewId: file.previewId,
+      )).added,
+      1,
+    );
+    final memory = await api.restoreBackupPreviewUpload(
+      db: 'server',
+      name: 'archive.nrb',
+      bytes: [1, 2],
+    );
+    await expectLater(
+      api.restoreBackupCheckedUpload(
+        db: 'server',
+        name: 'archive.nrb',
+        bytes: [1, 2],
+        previewId: memory.previewId,
+      ),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => e.message,
+          'stable code',
+          'restore.stale',
+        ),
+      ),
+    );
+    expect(log.map((call) => call.method), [
+      'restore_backup_preview',
+      'restore_backup_checked',
+      'restore_backup_preview_upload',
+      'restore_backup_checked_upload',
+    ]);
+  });
+
   test('upload helpers send name and base64 payload', () async {
     api.configureHttpApi(
       _client((call) {

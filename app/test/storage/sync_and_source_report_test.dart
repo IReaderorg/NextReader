@@ -228,7 +228,7 @@ Future<List<String>> _showReport(
 
 void main() {
   testWidgets(
-    'SyncAndBackupPage saves WiFi Sync, Supabase, and backup preferences',
+    'LAN and Supabase edits preserve manual cover and dormant schedule choices',
     (tester) async {
       final store = SyncConfigFixture();
 
@@ -296,12 +296,11 @@ void main() {
       );
       expect(savedKey.controller!.text, isEmpty);
       expect(find.text('Your Supabase project is configured.'), findsOneWidget);
-      await tester.ensureVisible(find.text('Scheduled local backups'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Scheduled local backups'));
-      await tester.pumpAndSettle();
-      expect(store.scheduled, isTrue);
-      expect(store.calls.last, ('update', 2));
+      expect(find.text('Scheduled local backups'), findsNothing);
+      expect(find.text('Include book covers'), findsOneWidget);
+      expect(store.scheduled, isNull);
+      expect(store.interval, isNull);
+      expect(store.covers, isNull);
     },
   );
 

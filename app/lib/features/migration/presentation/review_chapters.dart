@@ -7,6 +7,7 @@ class _ReviewChapters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final plan = review.plan;
     final type = Theme.of(context).textTheme;
     return ListView.builder(
@@ -22,14 +23,15 @@ class _ReviewChapters extends StatelessWidget {
                 Text(review.source.name, style: type.bodySmall),
                 const SizedBox(height: Space.md),
                 Text(
-                  '${plan.matched} matched · ${plan.unmatched} unmatched · ${plan.append.length} new',
+                  s.migrationSummary(
+                    plan.matched,
+                    plan.unmatched,
+                    plan.append.length,
+                  ),
                   style: type.labelLarge,
                 ),
                 const SizedBox(height: Space.sm),
-                Text(
-                  'Tap a chapter to change its match. Unmatched chapters keep their local text, notes and progress. Pending downloads for this book will stop.',
-                  style: type.bodySmall,
-                ),
+                Text(s.migrationDetails, style: type.bodySmall),
               ],
             ),
           );
@@ -37,15 +39,14 @@ class _ReviewChapters extends StatelessWidget {
         final row = plan.rows[i - 1];
         final target = row.targetIndex;
         final details = [
-          if (row.available) 'Offline',
-          if (row.wasRead) 'Read',
-          if (row.bookmarked) 'Bookmarked',
-          if (row.notes > 0)
-            '${row.notes} ${row.notes == 1 ? 'note' : 'notes'}',
+          if (row.available) s.offline,
+          if (row.wasRead) s.read,
+          if (row.bookmarked) s.bookmarked,
+          if (row.notes > 0) s.migrationNotes(row.notes),
         ];
         final match = target == null
-            ? 'No match'
-            : '→ ${review.details.chapters[target].title}';
+            ? s.migrationUnmatched
+            : s.migrationMatched(review.details.chapters[target].title);
         return ListTile(
           title: Text(row.title),
           subtitle: Text(
@@ -72,6 +73,7 @@ class _MatchPickerState extends State<_MatchPicker> {
   String filter = '';
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final assigned = {
       for (final entry in widget.review.choices.entries)
         if (entry.key != widget.row.index && entry.value != null) entry.value!,
@@ -87,9 +89,9 @@ class _MatchPickerState extends State<_MatchPicker> {
           return Padding(
             padding: const EdgeInsets.all(Space.lg),
             child: TextField(
-              decoration: const InputDecoration(
-                labelText: 'Find chapter',
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                labelText: s.searchChapters,
+                prefixIcon: const Icon(Icons.search),
               ),
               onChanged: (text) =>
                   setState(() => filter = text.trim().toLowerCase()),
@@ -99,14 +101,14 @@ class _MatchPickerState extends State<_MatchPicker> {
         if (i == 1) {
           return ListTile(
             leading: const Icon(Icons.auto_fix_high),
-            title: const Text('Automatic match'),
+            title: Text(s.migrationAutomatic),
             onTap: () => Navigator.pop(context, -2),
           );
         }
         if (i == 2) {
           return ListTile(
             leading: const Icon(Icons.link_off),
-            title: const Text('Keep unmatched'),
+            title: Text(s.migrationKeep),
             onTap: () => Navigator.pop(context, -1),
           );
         }
@@ -114,11 +116,9 @@ class _MatchPickerState extends State<_MatchPicker> {
         return ListTile(
           selected: index == widget.row.targetIndex,
           title: Text(chapter.title),
-          leading: Text('${index + 1}'),
+          leading: Text(s.formatNumber(index + 1)),
           enabled: !assigned.contains(index),
-          subtitle: assigned.contains(index)
-              ? const Text('Already assigned')
-              : null,
+          subtitle: assigned.contains(index) ? Text(s.migrationAssigned) : null,
           onTap: () => Navigator.pop(context, index),
         );
       },

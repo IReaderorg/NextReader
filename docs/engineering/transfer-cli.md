@@ -24,15 +24,24 @@ nextreader health scan --all --page-size 20 --json
 
 ```sh
 nextreader backup create --output library.nrb
+nextreader backup create --no-covers --output compact.nrb
+nextreader library export --no-covers --output portable.nrb
 nextreader backup inspect library.nrb --json
 nextreader backup preview library.nrb --json
-nextreader backup restore library.nrb --dry-run --json
-nextreader backup restore library.nrb --yes --json
+# After reviewing the counts and warnings, set PREVIEW_ID to result.previewId.
+nextreader backup restore library.nrb --preview-id "$PREVIEW_ID" --dry-run --json
+nextreader backup restore library.nrb --preview-id "$PREVIEW_ID" --yes --json
 ```
 
-Create defaults to `backup.nrb`. A dry run checks the library and destination without writing a snapshot. Inspection checks the archive against an empty in-memory library. A preview uses the selected library’s existing state, so it can identify duplicates. On a missing library, preview uses the same empty-library plan as inspection. Restore with `--dry-run` returns the preview and leaves the target unchanged.
+Create defaults to `backup.nrb` and uses the library’s saved cover preference. New libraries include images. Use `--no-covers` to skip stored images for one archive. This preserves the saved preference, original images and source links. An older server rejects that option. A dry run checks the library and destination without writing a snapshot.
 
-A restore requires `--yes` and merges records in a transaction. The engine recalculates the merge at apply time. If the archive and library stay unchanged, the returned `report` should match preview, including its warnings. Check the final report if another client has changed the library in the meantime. Restoring a second time preserves stable book identities.
+Inspection checks the archive against an empty in-memory library. A preview uses the selected library’s existing state, so it can identify duplicates. On a missing library, preview uses the same empty-library plan as inspection. Restore with `--dry-run` returns the preview and leaves the target unchanged.
+
+A restore requires `--yes`. The current app also binds confirmation to a preview. Use `--preview-id` for the same safeguard in the CLI. The engine verifies the exact archive input, format, destination and relevant collections before initializing a profile. It checks again under the write transaction before merging. A changed archive, edited or deleted quote, or change in another record in a guarded collection can return `conflict` with exit 5. Review a new preview before retrying. Normal reading progress can continue when it does not affect the merge.
+
+The preview ID is an opaque 64-character fingerprint. Keep it with the local report. It grants no access. Each check can scan up to 1,000,000 rows and 256 MiB of values, with a 32 MiB cap per original chapter needed to match a translation. Large collections can exceed this budget. Review can be conservative if another item in the same collection changes. File aliases can require another preview. Separate archive size and expansion limits still apply.
+
+Older clients and `backup restore --yes` without an ID retain transactional re-planning at apply time. A changed library can change that result. Restoring an unchanged archive preserves stable book identities. Existing archives and schema versions are unchanged.
 
 Keep the `.nrb` extension for portable NextReader archives. Other file extensions select the existing IReader compatibility parser, which recognizes supported protobuf, gzip and ZIP backups. Legacy metadata may describe chapters for which no offline text was saved. The report identifies those gaps and unsupported fields. The importer never executes archived plugins.
 
@@ -44,8 +53,9 @@ Keep the `.nrb` extension for portable NextReader archives. Other file extension
 4. Preview in a **new data directory** and check the counts. Apply only after reviewing the plan.
 
 ```sh
-nextreader --data-dir ./recovered backup preview library.nrb
-nextreader --data-dir ./recovered backup restore library.nrb --yes
+nextreader --data-dir ./recovered backup preview library.nrb --json
+# Review this destination and use its own preview ID.
+nextreader --data-dir ./recovered backup restore library.nrb --preview-id "$RECOVERY_PREVIEW_ID" --yes
 nextreader --data-dir ./recovered database verify
 nextreader --data-dir ./recovered health scan --all
 ```
@@ -53,6 +63,14 @@ nextreader --data-dir ./recovered health scan --all
 `canRestoreHere` describes the database condition. Profile ownership, application locks, disk space and archive validation still apply. Recovery inspection does not repair databases or reset credentials. Portable backups contain private reading material. Keep them in protected storage.
 
 ## File handling and limits
+
+An existing destination must pass the engine's read-only SQLite checks before restore. They run again under the write lock, including checks for missing chapter ordinals. If the check times out or the database exceeds the check budget, keep the original intact and inspect a safe copy. The limit error uses exit 2. A backup carrying download jobs must also obtain the download owner's permission to change the queue. An active external owner can return `busy`. A successful change cancels any obsolete fetch after commit.
+
+The SQLite reader checks cover and chapter sizes before loading those bytes. The EPUB writer enforces its expansion budget while escaping the chapter and constructing both indexes. Failed publication removes only the staging file and omits operating system diagnostics from terminal output.
+
+The managed database is initialized in private staging storage, checkpointed and closed before publication without replacement. A damaged or empty database, an orphaned journal or an unexpected file type blocks initialization. Preserve the database and all sidecar files for recovery. Never remove a journal to make a failed startup appear successful.
+
+Browser uploads use a bounded JSON envelope and a temporary file. The user-supplied filename selects a format and title. It cannot name a temporary storage directory. The browser sends the selected bytes again when you confirm. The engine checks those bytes against the reviewed preview. The current HTTP encoding can still require memory for the request and decoded strings.
 
 Use an existing destination directory and a fresh output filename. The CLI refuses to replace an existing file. Both modes use a private, random transfer directory in the selected profile. The verified loopback RPC carries an opaque identifier, request metadata and compact results. The server resolves only the fixed payload under that profile. A book’s basename supplies fallback title metadata.
 

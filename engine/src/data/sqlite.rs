@@ -1,3 +1,7 @@
+mod startup;
+#[cfg(feature = "cli-dev")]
+pub(super) use startup::{create as create_fixture, publish as publish_fixture};
+
 use crate::domain::{BookSummary, Chapter, ChapterInfo, LibraryRepository, Manuscript};
 use rusqlite::{Connection, Row, params};
 use std::collections::HashMap;
@@ -116,6 +120,19 @@ pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapt
 
 pub const SCHEMA_VERSION: u32 = 23;
 
+pub(super) fn schema_version(conn: &Connection, allow_initial_schema: bool) -> Result<u32, String> {
+    let version: u32 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(db_error)?;
+    if version == 0 && !allow_initial_schema {
+        return Err("profile.damaged".into());
+    }
+    if version > SCHEMA_VERSION {
+        return Err("This library requires a newer NextReader version.".into());
+    }
+    Ok(version)
+}
+
 // Two first-time openers can both hold a read lock when switching to WAL.
 // SQLite can report a failed lock upgrade before its normal busy timeout.
 fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
@@ -143,7 +160,9 @@ impl SqliteLibrary {
     pub fn open(path: &str) -> Result<Self, String> {
         let key = pool_key(path);
         if let Some(ref lookup) = key
-            && Path::new(path).exists()
+            && Path::new(path)
+                .symlink_metadata()
+                .is_ok_and(|file| file.is_file() && !super::ownership::link(&file))
             && let Ok(mut guard) = pool().lock()
             && let Some(bucket) = guard.get_mut(lookup)
             && let Some((conn, lease)) = bucket.pop()
@@ -161,27 +180,43 @@ impl SqliteLibrary {
         }
 
         let lease = super::ownership::database(path)?;
-        let mut conn = Connection::open(path).map_err(db_error)?;
+        // A recovery copy can have any name. Every on-disk database needs
+        // the same no-clobber publication as the named application profile,
+        // even when a separate process lease is not required.
+        let in_memory = key.is_none();
+        let mut conn = if !in_memory {
+            startup::profile(path)?
+        } else {
+            Connection::open(path).map_err(db_error)?
+        };
+        Self::configure(&mut conn, path, in_memory)?;
+        // Recompute canonical key now that the file exists on disk.
+        let key = pool_key(path);
+        Ok(Self {
+            key,
+            conn: Some(conn),
+            lease,
+        })
+    }
+
+    fn configure(
+        conn: &mut Connection,
+        path: &str,
+        allow_initial_schema: bool,
+    ) -> Result<(), String> {
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(db_error)?;
         conn.execute_batch("PRAGMA foreign_keys=ON;")
             .map_err(db_error)?;
-        let version: u32 = conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(db_error)?;
-        if version > SCHEMA_VERSION {
-            return Err("This library requires a newer NextReader version.".into());
-        }
+        let version = schema_version(conn, allow_initial_schema)?;
         if version < SCHEMA_VERSION {
             if version == 0 {
-                enable_wal(&conn).map_err(db_error)?;
+                enable_wal(conn).map_err(db_error)?;
             }
             let txn = conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(db_error)?;
-            let current: u32 = txn
-                .query_row("PRAGMA user_version", [], |r| r.get(0))
-                .map_err(db_error)?;
+            let current = schema_version(&txn, allow_initial_schema)?;
             if current == 0 {
                 txn.execute_batch(include_str!("library.sql"))
                     .map_err(db_error)?;
@@ -316,13 +351,7 @@ impl SqliteLibrary {
             }
             txn.commit().map_err(db_error)?;
         }
-        // Recompute canonical key now that the file exists on disk.
-        let key = pool_key(path);
-        Ok(Self {
-            key,
-            conn: Some(conn),
-            lease,
-        })
+        Ok(())
     }
 
     fn conn(&self) -> &Connection {
@@ -333,6 +362,51 @@ impl SqliteLibrary {
         self.conn.as_mut().expect("active sqlite connection")
     }
 }
+
+/// An absent chapter row is just as incomplete as an offline placeholder.
+/// A book can only be exported if its stored count and ordinal range agree.
+pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
+    use super::{cover::MAX_COVER, epub};
+    // Check the export budget in this read snapshot before materializing
+    // chapter bodies or artwork. SQLite can count bytes from row headers.
+    let (missing, fits) = conn
+        .query_row(
+            "SELECT count(c.ordinal)<>b.chapter_count
+                    OR min(c.ordinal)<>0 OR max(c.ordinal)<>(b.chapter_count-1)
+                    OR min(typeof(c.ordinal)='integer')=0
+                    OR min(c.available)<>1 OR max(c.available)<>1,
+                    count(c.ordinal) BETWEEN 1 AND ?2
+                    AND max(octet_length(c.title))<=?3
+                    AND max(octet_length(c.body))<=?4
+                    AND sum(octet_length(c.title)+octet_length(c.body))<=?5
+                    AND octet_length(b.title)+octet_length(b.author)<=?6
+                    AND coalesce(octet_length(b.cover),0)<=?7
+                 FROM books b LEFT JOIN chapters c ON c.book_id=b.id
+                 WHERE b.id=?1 GROUP BY b.id",
+            params![
+                id,
+                epub::MAX_CHAPTERS as i64,
+                epub::MAX_HEADING as i64,
+                epub::MAX_CHAPTER as i64,
+                epub::MAX_EXPANDED as i64,
+                epub::MAX_METADATA as i64,
+                MAX_COVER as i64
+            ],
+            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
+        )
+        .map_err(|error| match error {
+            rusqlite::Error::QueryReturnedNoRows => "No such book.".to_owned(),
+            other => db_error(other),
+        })?;
+    if missing {
+        return Err("Cannot export a book with unavailable chapters.".into());
+    }
+    if !fits {
+        return Err("EPUB export is too large".into());
+    }
+    Ok(())
+}
+
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
         let txn = self.connection().transaction().map_err(db_error)?;
@@ -414,42 +488,8 @@ impl LibraryRepository for SqliteLibrary {
     }
 
     fn manuscript(&mut self, id: u32) -> Result<Manuscript, String> {
-        use super::{cover::MAX_COVER, epub};
         let txn = self.connection().transaction().map_err(db_error)?;
-        // Check the export budget in this read snapshot before materializing
-        // chapter bodies or artwork. SQLite can count bytes from row headers.
-        let (missing, fits) = txn
-            .query_row(
-                "SELECT coalesce(min(c.available),1)=0,
-                    count(c.ordinal) BETWEEN 1 AND ?2
-                    AND max(octet_length(c.title))<=?3
-                    AND max(octet_length(c.body))<=?4
-                    AND sum(octet_length(c.title)+octet_length(c.body))<=?5
-                    AND octet_length(b.title)+octet_length(b.author)<=?6
-                    AND coalesce(octet_length(b.cover),0)<=?7
-                 FROM books b LEFT JOIN chapters c ON c.book_id=b.id
-                 WHERE b.id=?1 GROUP BY b.id",
-                params![
-                    id,
-                    epub::MAX_CHAPTERS as i64,
-                    epub::MAX_HEADING as i64,
-                    epub::MAX_CHAPTER as i64,
-                    epub::MAX_EXPANDED as i64,
-                    epub::MAX_METADATA as i64,
-                    MAX_COVER as i64
-                ],
-                |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
-            )
-            .map_err(|error| match error {
-                rusqlite::Error::QueryReturnedNoRows => "No such book.".to_owned(),
-                other => db_error(other),
-            })?;
-        if missing {
-            return Err("Cannot export a book with unavailable chapters.".into());
-        }
-        if !fits {
-            return Err("EPUB export is too large".into());
-        }
+        check_export(&txn, id)?;
         let (title, author, cover) = txn
             .query_row(
                 "SELECT title,author,cover FROM books WHERE id=?",

@@ -293,11 +293,70 @@ class ChapterBody extends StatefulWidget {
   State<ChapterBody> createState() => _ChapterBodyState();
 }
 
+// Keep independent shaping runs bounded without estimating any scroll extent.
+// A block ends at a real paragraph break. The next span already contains the
+// complete raised first grapheme, as in the single-editable layout.
+List<TextSpan>? _paragraphBlocks(List<TextSpan> spans, String text) {
+  final units = text.length;
+  const minimum = 4096;
+  const maxBlocks = 16;
+  if (units < minimum * 2 || spans.length < 64) return null;
+  final target = ((units + maxBlocks - 1) ~/ maxBlocks).clamp(minimum, units);
+  final blocks = <TextSpan>[];
+  int start = 0, used = 0, blockUnits = 0;
+  for (int i = 0; i + 1 < spans.length; i++) {
+    final piece = spans[i].text!;
+    blockUnits += piece.length;
+    used += piece.length;
+    if (units - used < minimum ~/ 2) break;
+    if (blockUnits < target ||
+        piece.length < 2 ||
+        !piece.endsWith('\n') ||
+        piece.endsWith('\r\n') ||
+        spans[i + 1].text!.startsWith('\n')) {
+      continue;
+    }
+    // Removing the LF can move punctuation in either neighboring bidi run.
+    // Inspect only candidate boundaries, with a bounded temporary substring.
+    final before = text.lastIndexOf('\n', used - 2) + 1;
+    final next = text.indexOf('\n', used);
+    final after = next < 0 ? units : next;
+    if (after - before > target ||
+        !AppStrings.canSeparateParagraphs(text.substring(before, after))) {
+      continue;
+    }
+    // A terminal LF would create an empty extra line in this block.
+    final children = spans.sublist(start, i)
+      ..add(
+        TextSpan(
+          text: piece.substring(0, piece.length - 1),
+          style: spans[i].style,
+        ),
+      );
+    blocks.add(TextSpan(children: children));
+    start = i + 1;
+    blockUnits = 0;
+  }
+  if (blocks.isEmpty) return null;
+  blocks.add(TextSpan(children: spans.sublist(start)));
+  return blocks;
+}
+
 class _ChapterBodyState extends State<ChapterBody> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addSemanticsEnabledListener(_semanticsChanged);
     _reveal();
+  }
+
+  // A screen reader can attach independently of accessibleNavigation.
+  void _semanticsChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeSemanticsEnabledListener(_semanticsChanged);
+    super.dispose();
   }
 
   @override
@@ -402,18 +461,50 @@ class _ChapterBodyState extends State<ChapterBody> {
     final alignment = ChapterBody.alignmentOf(context);
     // The listening player uses SelectableText's gesture recognizer for
     // exact offset seeking and keeps its own long-press selection behavior.
+    final options = ReadingScope.maybeOf(context)?.readerOptions;
     final selectable =
-        widget.onTapOffset != null ||
-        (ReadingScope.maybeOf(context)?.readerOptions.selectable ?? true);
+        widget.onTapOffset != null || (options?.selectable ?? true);
+    final bionic = options?.bionic ?? false;
     final spans = ChapterBody.layoutSpans(
       widget.text,
       style,
       MediaQuery.textScalerOf(context),
       ChapterBody.spacingOf(context),
       marks: widget._visibleMarks,
-      bionic: ChapterBody.bionicOf(context),
+      bionic: bionic,
       source: widget._source,
     );
+    final defaults = DefaultTextStyle.of(context);
+    final heights =
+        defaults.textHeightBehavior ??
+        DefaultTextHeightBehavior.maybeOf(context);
+    final blocks =
+        spans != null &&
+            !selectable &&
+            !bionic &&
+            options?.mode == ReadingMode.continuous &&
+            widget.spans == null &&
+            widget.focus == null &&
+            widget._source == null &&
+            defaults.maxLines == null &&
+            defaults.textWidthBasis == TextWidthBasis.parent &&
+            heights?.applyHeightToFirstAscent != false &&
+            heights?.applyHeightToLastDescent != false &&
+            Directionality.of(context) == TextDirection.ltr &&
+            !WidgetsBinding.instance.semanticsEnabled &&
+            !MediaQuery.accessibleNavigationOf(context)
+        ? _paragraphBlocks(spans, widget.text)
+        : null;
+
+    Widget paragraph(TextSpan content) => SelectableText.rich(
+      content,
+      style: style,
+      textAlign: alignment,
+      enableInteractiveSelection: selectable,
+      onTap: widget.onTapOffset == null ? null : _tap,
+      contextMenuBuilder: blocks == null ? _menu : null,
+    );
+
     final child = Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -427,13 +518,11 @@ class _ChapterBodyState extends State<ChapterBody> {
                 onTap: widget.onTapOffset == null ? null : _tap,
                 contextMenuBuilder: _menu,
               )
-            : SelectableText.rich(
-                TextSpan(children: spans),
-                style: style,
-                textAlign: alignment,
-                enableInteractiveSelection: selectable,
-                onTap: widget.onTapOffset == null ? null : _tap,
-                contextMenuBuilder: _menu,
+            : blocks == null
+            ? paragraph(TextSpan(children: spans))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final block in blocks) paragraph(block)],
               ),
       ),
     );

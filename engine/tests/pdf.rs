@@ -335,3 +335,80 @@ fn inspects_scanned_pages_and_extracts_embedded_jpeg_cover() {
     assert!(imported.has_cover);
     assert!(api::cover(db, imported.id).expect("cover").is_some());
 }
+
+#[test]
+fn image_aliases_do_not_repeat_allocations_and_distinct_images_keep_their_order() {
+    use nextreader_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
+    let mut parts = objects(&[stream(b"q /Scan0 Do Q", "")]);
+    let first = parts.len() + 1;
+    let refs = (0..128)
+        .map(|name| format!("/Scan{name} {first} 0 R "))
+        .collect::<String>();
+    parts[4] = format!(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]
+         /Resources << /Font << /F1 3 0 R >> /XObject << {refs}/Last {} 0 R >> >>
+         /Contents 6 0 R >>",
+        first + 1
+    )
+    .into_bytes();
+    for content in [b"first".as_slice(), b"second".as_slice()] {
+        parts.push(stream(
+            content,
+            "/Type /XObject /Subtype /Image /Filter /DCTDecode",
+        ));
+    }
+    let bytes = assemble(parts, "");
+    let info = inspect_pdf_pages(&bytes).expect("image-only page");
+    assert_eq!(info.image_only_pages, 1);
+    let extracted = extract_page_images(&bytes, 1).expect("raw JPEG resources");
+    assert_eq!(extracted, [b"first".to_vec(), b"second".to_vec()]);
+}
+
+#[test]
+fn inspection_and_image_extraction_reject_oversized_pdf_input_before_parsing() {
+    use nextreader_engine::data::pdf::{extract_page_images, inspect_pdf_pages};
+    let oversized = vec![0; 32 * 1024 * 1024 + 1];
+    for failure in [
+        inspect_pdf_pages(&oversized).expect_err("oversize"),
+        extract_page_images(&oversized, 1).expect_err("oversize"),
+    ] {
+        assert!(failure.contains("limits"));
+    }
+}
+
+#[test]
+fn excessive_image_fanout_fails_explicit_extraction_without_hiding_readable_text() {
+    use nextreader_engine::data::pdf::extract_page_images;
+    let mut parts = objects(&[page("Page text.")]);
+    let mut refs = String::new();
+    for index in 0..257 {
+        use std::fmt::Write as _;
+        write!(refs, "/Scan{index} {} 0 R ", parts.len() + 1).expect("reference");
+        parts.push(stream(
+            &[1, 2, 3],
+            "/Type /XObject /Subtype /Image /Filter /DCTDecode",
+        ));
+    }
+    parts[4] = format!(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]
+         /Resources << /Font << /F1 3 0 R >> /XObject << {refs} >> >>
+         /Contents 6 0 R >>"
+    )
+    .into_bytes();
+    let bytes = assemble(parts, "");
+    assert!(
+        extract_page_images(&bytes, 1)
+            .expect_err("many images")
+            .contains("limits")
+    );
+    let (_tmp, path, db) = paths();
+    std::fs::write(&path, bytes).expect("fixture");
+    let book = api::import_file(db.clone(), path).expect("readable text");
+    assert_eq!(
+        api::read_chapter(db.clone(), book.id, 0)
+            .expect("text")
+            .text,
+        "Page text."
+    );
+    api::release_idle_library(db);
+}

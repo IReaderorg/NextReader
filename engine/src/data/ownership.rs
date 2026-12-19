@@ -103,22 +103,66 @@ pub fn database_metadata(path: &Path) -> io::Result<Metadata> {
         }
         Ok(meta)
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(windows, unix)))]
     {
-        // A Windows WAL checkpoint can unlink a journal between opening
-        // its handle and checking the link count. Only a fresh lookup which
-        // proves the entry absent may turn a failed check into NotFound.
-        match open_single(path, OpenOptions::new().read(true)) {
-            Ok(file) => file.metadata(),
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                match path.symlink_metadata() {
-                    Err(missing) if missing.kind() == io::ErrorKind::NotFound => Err(missing),
-                    _ => Err(error),
+        open_single(path, OpenOptions::new().read(true))?.metadata()
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
+        // SQLite can retire and recreate a Windows sidecar between opening
+        // its handle and checking the link count. Retry the full guarded
+        // lookup, never treating a failed handle check alone as absence.
+        for delay in [0, 1, 2, 4] {
+            match open_single(path, OpenOptions::new().read(true)) {
+                Ok(file) => return file.metadata(),
+                Err(error)
+                    if error.kind() == io::ErrorKind::PermissionDenied
+                        || matches!(
+                            error.raw_os_error().map(|value| value as u32),
+                            Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+                        ) =>
+                {
+                    match path.symlink_metadata() {
+                        Err(missing) if missing.kind() == io::ErrorKind::NotFound => {
+                            return Err(missing);
+                        }
+                        Ok(meta) if !meta.is_file() || link(&meta) => return Err(error),
+                        _ => {}
+                    }
+                    if delay == 0 {
+                        std::thread::yield_now();
+                    } else {
+                        std::thread::sleep(std::time::Duration::from_millis(delay));
+                    }
                 }
+                Err(error) => return Err(error),
             }
-            Err(error) => Err(error),
+        }
+        open_single(path, OpenOptions::new().read(true))?.metadata()
+    }
+}
+
+/// Check all members before trusting an existing library or interpreting
+/// absence as permission to initialize one. Never discard an orphaned journal.
+pub fn database_files(path: &Path) -> Result<Option<Metadata>, String> {
+    let entry = |path: &Path| match database_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => Err(UNSAFE),
+        Err(_) => Err(STORAGE),
+    };
+    let mut database = entry(path)?;
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let mut sidecar = path.as_os_str().to_owned();
+        sidecar.push(suffix);
+        if entry(Path::new(&sidecar))?.is_some() && database.is_none() {
+            // A concurrent first open may have published a complete database
+            // and begun a transaction since the initial metadata lookup.
+            database = Some(entry(path)?.ok_or("profile.damaged")?);
         }
     }
+    Ok(database)
 }
 
 fn lock_file(root: &Path) -> Result<File, String> {
@@ -173,9 +217,14 @@ pub fn shared(root: &Path) -> Result<Arc<File>, String> {
     acquire(root, false)
 }
 
+pub(super) fn is_profile(db: &Path) -> bool {
+    db.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("library.sqlite3"))
+}
+
 pub(super) fn database(path: &str) -> Result<Option<Arc<File>>, String> {
     let db = Path::new(path);
-    if db.file_name().and_then(|s| s.to_str()) != Some("library.sqlite3") {
+    if !is_profile(db) {
         return Ok(None);
     }
     let root = db

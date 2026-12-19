@@ -126,26 +126,14 @@ class _MigrateState extends State<_Migrate> {
   }
 
   Future<void> _undo() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Undo migration?'),
-        content: const Text(
-          'Restore the previous source links. Added chapters, downloads, bookmarks and notes stay in your library. Any pending downloads for this book will stop.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Undo'),
-          ),
-        ],
-      ),
+    final s = context.l10n;
+    final confirmed = await confirmReaderAction(
+      context,
+      s.migrationUndoTitle,
+      s.migrationUndoDetail,
+      action: s.undo,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await _perform(() async {
       await widget.service.undoMigration(widget.book.id, widget.undoRevision!);
     }, apply: true);
@@ -168,6 +156,7 @@ class _MigrateState extends State<_Migrate> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final type = Theme.of(context).textTheme;
     final plan = review;
     final found = results;
@@ -202,14 +191,14 @@ class _MigrateState extends State<_Migrate> {
                     const SizedBox(width: Space.sm),
                     Expanded(
                       child: Text(
-                        plan == null ? 'Migrate' : 'Review chapters',
+                        plan == null ? s.migrate : s.migrationReview,
                         style: type.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: s.close,
                       onPressed: writing ? null : () => Navigator.pop(context),
                       icon: const Icon(Icons.close),
                     ),
@@ -237,7 +226,7 @@ class _MigrateState extends State<_Migrate> {
                     vertical: Space.xs,
                   ),
                   child: Text(
-                    problem!.label(context.l10n),
+                    problem!.label(s),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: type.bodySmall?.copyWith(
@@ -254,7 +243,7 @@ class _MigrateState extends State<_Migrate> {
                   children: [
                     TextButton(
                       onPressed: busy ? null : _back,
-                      child: Text(found == null ? 'Cancel' : 'Back'),
+                      child: Text(found == null ? s.cancel : s.back),
                     ),
                     if (plan != null)
                       FilledButton(
@@ -263,14 +252,14 @@ class _MigrateState extends State<_Migrate> {
                             : () => _perform(() async {
                                 await widget.service.migrate(plan);
                               }, apply: true),
-                        child: const Text('Migrate'),
+                        child: Text(s.migrate),
                       )
                     else if (found == null && widget.sources.isNotEmpty)
                       FilledButton(
                         onPressed: busy || chosen == null
                             ? null
                             : () => _search(),
-                        child: const Text('Find book'),
+                        child: Text(s.migrationFind),
                       ),
                   ],
                 ),
@@ -296,14 +285,14 @@ class _MigrateState extends State<_Migrate> {
                 ListTile(
                   onTap: _undo,
                   leading: const Icon(Icons.undo_rounded),
-                  title: const Text('Undo migration'),
+                  title: Text(context.l10n.migrationUndo),
                 ),
               Padding(
                 padding: const EdgeInsets.all(Space.lg),
                 child: Text(
                   widget.sources.isEmpty
-                      ? 'Install or enable a searchable source in Extensions first.'
-                      : 'Select a source to migrate to',
+                      ? context.l10n.migrationNoSources
+                      : context.l10n.selectMigrationSource,
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
@@ -332,10 +321,10 @@ class _MigrateState extends State<_Migrate> {
     controller: query,
     textInputAction: TextInputAction.search,
     decoration: InputDecoration(
-      labelText: 'Book title',
+      labelText: context.l10n.bookTitle,
       border: const OutlineInputBorder(),
       suffixIcon: IconButton(
-        tooltip: 'Search',
+        tooltip: context.l10n.search,
         onPressed: chosen == null ? null : () => _search(),
         icon: const Icon(Icons.search),
       ),
@@ -355,18 +344,18 @@ class _MigrateState extends State<_Migrate> {
       if (i > found.matches.length) {
         return Column(
           children: [
-            if (found.matches.isEmpty) const Text('No books found'),
+            if (found.matches.isEmpty) Text(context.l10n.migrationNone),
             Wrap(
               children: [
                 if (page > 1)
                   TextButton(
                     onPressed: () => _search(page - 1),
-                    child: const Text('Previous'),
+                    child: Text(context.l10n.optionsPrevious),
                   ),
                 if (found.hasNext)
                   TextButton(
                     onPressed: () => _search(page + 1),
-                    child: const Text('Next'),
+                    child: Text(context.l10n.next),
                   ),
               ],
             ),

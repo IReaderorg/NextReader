@@ -90,6 +90,53 @@ fn roundtrip_restores_a_checked_snapshot_and_preview_never_creates_a_library() {
 }
 
 #[test]
+fn stored_cover_choice_applies_to_save_as_and_folder_without_editing_the_library() {
+    use nextreader_engine::{data::sync_config, domain::sync_config::SyncSettingsPatch};
+    let (tmp, db, path, target) = fixture();
+    let id = seed(&db, "Private ending.");
+    api::bookmark(db.clone(), id, 1, true).expect("bookmark");
+    let conn = Connection::open(&db).expect("source");
+    conn.execute("UPDATE books SET cover=X'ffd8ff0041ffd9'", [])
+        .expect("stored cover");
+    let previous = sync_config::load(&db, None).expect("preferences");
+    assert!(previous.include_covers);
+    let full = api::backup_library(db.clone()).expect("default");
+    let set = |revision, include_covers| {
+        sync_config::update(
+            &db,
+            revision,
+            SyncSettingsPatch {
+                include_covers: Some(include_covers),
+                ..Default::default()
+            },
+        )
+        .expect("cover preference")
+    };
+    let compact = set(previous.revision, false);
+    let bytes = api::backup_library(db.clone()).expect("save as");
+    let folder = tmp.path().canonicalize().expect("folder");
+    let name = "NextReader-2026-12-19T040512.nrb";
+    let directory = folder.display().to_string();
+    assert_eq!(
+        api::backup_library_to_folder(db.clone(), directory, name.into(), false),
+        Ok(None)
+    );
+    assert_eq!(std::fs::read(folder.join(name)).expect("archive"), bytes);
+    std::fs::write(&path, bytes).expect("write compact archive");
+    restore(&target, &path, true).expect("restore");
+    let book = api::list_books(target.clone()).expect("shelf").remove(0);
+    assert!(!book.has_cover);
+    assert!(api::contents(target.clone(), book.id).expect("flags")[1].bookmarked);
+    assert_eq!(
+        api::read_chapter(target, book.id, 1).expect("body").text,
+        "Private ending."
+    );
+    assert!(api::cover(db.clone(), id).expect("source cover").is_some());
+    set(compact.revision, true);
+    assert_eq!(export(&db).expect("original format"), full);
+}
+
+#[test]
 fn merge_matches_by_digest_keeps_local_state_and_restores_empty_and_shared_collections() {
     let (_tmp, db, path, target) = fixture();
     let copied = seed(&db, "Other ending.");
@@ -229,6 +276,13 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
         api::category_books(db.clone(), existing).expect("existing membership"),
         [imported.id]
     );
+    Connection::open(&db)
+        .expect("source")
+        .execute_batch(
+            "UPDATE books SET cover=X'ffd8ff0041ffd9';
+             UPDATE sync_configuration SET include_covers=0",
+        )
+        .expect("omit embedded covers, retain source links");
     std::fs::write(&path, export(&db).expect("snapshot")).expect("write");
     for apply in [false, true] {
         let report = restore(&target, &path, apply).expect("merge");
@@ -245,6 +299,7 @@ fn retains_unavailable_chapters_original_keys_and_pending_ireader_records() {
     }
     let book = api::list_books(target.clone()).expect("shelf").remove(0);
     let names = api::categories(target.clone()).expect("legacy collections");
+    assert!(!book.has_cover);
     assert_eq!(names.len(), 1);
     assert_eq!(names[0].name, "Ocean");
     assert_eq!(
@@ -975,4 +1030,46 @@ fn a_valid_gzip_checksum_cannot_authorize_mismatched_annotation_data() {
     conn.execute_batch("DROP TRIGGER fail_mark")
         .expect("release");
     assert_eq!(restore(&target, &path, true).expect("retry").added, 1);
+}
+
+#[test]
+fn interrupted_backup_writer_never_yields_an_accepted_restore_and_can_retry() {
+    use nextreader_engine::data::backup::export_to;
+    use std::io::{self, Write};
+    #[derive(Debug)]
+    struct Interrupted(Vec<u8>);
+    impl Write for Interrupted {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.0.len() >= 32 {
+                return Err(io::Error::other("private output"));
+            }
+            let count = bytes.len().min(32 - self.0.len());
+            self.0.extend_from_slice(&bytes[..count]);
+            Ok(count)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let (_tmp, db, path, target) = fixture();
+    let id = seed(&db, "Keep this chapter.");
+    let mut sink = Interrupted(Vec::new());
+    let error = export_to(&db, &mut sink).expect_err("interrupted");
+    assert!(!error.contains("private output"));
+    assert_eq!(sink.0.len(), 32);
+    std::fs::write(&path, sink.0).expect("partial bytes");
+    for apply in [false, true] {
+        assert!(restore(&target, &path, apply).is_err());
+        assert!(!std::path::Path::new(&target).exists());
+    }
+    assert_eq!(
+        api::read_chapter(db.clone(), id, 1)
+            .expect("recoverable")
+            .text,
+        "Keep this chapter."
+    );
+    std::fs::write(&path, export(&db).expect("retry")).expect("save");
+    assert_eq!(restore(&target, &path, true).expect("success").added, 1);
+    api::release_idle_library(db);
+    api::release_idle_library(target);
 }

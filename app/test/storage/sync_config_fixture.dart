@@ -26,6 +26,7 @@ final class SyncConfigFixture implements SyncConfigStore {
   String? imported;
   String exportText = '';
   Object? failure;
+  Object? loadFailure;
   SyncConfig? next;
   bool? wifi;
   int? port;
@@ -34,7 +35,10 @@ final class SyncConfigFixture implements SyncConfigStore {
   bool? covers;
 
   @override
-  Future<SyncConfig> load() async => state;
+  Future<SyncConfig> load() async {
+    if (loadFailure case final issue?) throw issue;
+    return state;
+  }
 
   Future<SyncConfig> _result(String operation, int revision) async {
     calls.add((operation, revision));

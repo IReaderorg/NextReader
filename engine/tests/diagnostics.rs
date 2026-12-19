@@ -75,6 +75,31 @@ fn counts_are_distinct_from_verification_and_damaged_relationships_are_detected(
         assert!(!json.to_lowercase().contains("private"));
         assert_eq!(revision(), initial);
     }
+    // SQLite's INTEGER affinity can still retain a fractional ordinal. Both
+    // values below are within the valid numeric range but cannot be indexed.
+    for (break_ordinal, repair) in [
+        (
+            "UPDATE chapters SET ordinal=0.5 WHERE ordinal=1",
+            "UPDATE chapters SET ordinal=1 WHERE ordinal=0.5",
+        ),
+        ("UPDATE books SET chapter=0.5", "UPDATE books SET chapter=0"),
+    ] {
+        writes
+            .execute_batch(break_ordinal)
+            .expect("fractional position");
+        assert_eq!(
+            library_diagnostics(&db, true)
+                .expect("verify ordinal")
+                .status,
+            LibraryHealth::Inconsistent
+        );
+        assert_eq!(revision(), initial);
+        writes.execute_batch(repair).expect("restore fixture");
+    }
+    assert_eq!(
+        library_diagnostics(&db, true).expect("repaired").status,
+        LibraryHealth::Healthy
+    );
     writes
         .execute_batch("UPDATE books SET chapter_count=3")
         .expect("logical damage");
@@ -293,4 +318,51 @@ fn invalid_ids_missing_records_and_excessive_registry_data_fail_privately() {
         .set_len(4 * 1024 * 1024 + 1)
         .expect("length");
     assert_eq!(project("book"), "diagnostics.limit");
+}
+
+#[test]
+fn recovery_and_first_open_preserve_an_orphaned_database_journal() {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let root = tempfile::tempdir().expect("private library");
+        let db_path = root.path().join("library.sqlite3");
+        let db = db_path.display().to_string();
+        let file = root.path().join(format!("library.sqlite3{suffix}"));
+        fs::write(&file, b"retained").expect("journal");
+        for check in [false, true] {
+            let report = library_diagnostics(&db, check).expect("recovery report");
+            assert_eq!(report.status, LibraryHealth::Damaged);
+            assert!(report.counts.is_none());
+            assert!(!db_path.exists());
+        }
+        assert_eq!(
+            api::list_books(db.clone()).expect_err("no automatic recreation"),
+            "profile.damaged"
+        );
+        assert_eq!(fs::read(&file).expect("journal"), b"retained");
+        assert!(!db_path.exists());
+        fs::remove_file(file).expect("simulate explicit recovery");
+        assert!(
+            api::list_books(db.clone())
+                .expect("fresh after recovery")
+                .is_empty()
+        );
+        evict_path(&db);
+    }
+}
+
+#[test]
+fn diagnostics_reject_aliases_to_unrelated_databases_and_journals() {
+    let dir = tempfile::tempdir().expect("private library");
+    let other = dir.path().join("external.sqlite");
+    library(&other.display().to_string());
+    let original = fs::read(&other).expect("original");
+    let db = dir.path().join("library.sqlite3");
+    fs::hard_link(&other, &db).expect("alias");
+    let probe = || library_diagnostics(&db.display().to_string(), true).expect("diagnostic report");
+    assert_eq!(probe().status, LibraryHealth::Unavailable);
+    fs::remove_file(&db).expect("detach alias");
+    let journal = dir.path().join("library.sqlite3-journal");
+    fs::hard_link(&other, &journal).expect("alias");
+    assert_eq!(probe().status, LibraryHealth::Unavailable);
+    assert_eq!(fs::read(&other).expect("unchanged"), original);
 }

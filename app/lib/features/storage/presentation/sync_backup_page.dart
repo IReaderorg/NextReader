@@ -33,9 +33,6 @@ Future<void> showSyncAndBackupConfig(
   ),
 );
 
-/// Unified Sync, Supabase Cloud Backup & Remote Sync Queue, Conflict
-/// Resolution, Cloud OAuth (Google Drive & Trackers), Trusted Devices,
-/// Automatic Local Backup, and WiFi Sync configuration screen.
 class SyncAndBackupPage extends StatefulWidget {
   const SyncAndBackupPage({
     super.key,
@@ -364,70 +361,48 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     ]);
   }
 
-  Widget _backup(SyncConfig config) {
+  Widget _backup() {
     final s = context.l10n;
     return _Section(s.cloudLocalTitle, [
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(s.cloudSchedule),
-        subtitle: Text(s.cloudScheduleHint),
-        value: config.autoBackupEnabled,
-        onChanged: _saving
-            ? null
-            : (value) => _save(
-                () => _store.update(config.revision, autoBackupEnabled: value),
-              ),
-      ),
-      _Actions([
-        for (final (hours, label) in [
-          (24, s.daily),
-          (72, s.cloudThreeDays),
-          (168, s.weekly),
-        ])
-          ChoiceChip(
-            label: Text(label),
-            selected: config.backupIntervalHours == hours,
-            onSelected: _saving
-                ? null
-                : (_) => _save(
-                    () => _store.update(
-                      config.revision,
-                      backupIntervalHours: hours,
-                    ),
-                  ),
-          ),
-      ]),
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(s.cloudCovers),
-        value: config.includeCovers,
-        onChanged: _saving
-            ? null
-            : (value) => _save(
-                () => _store.update(config.revision, includeCovers: value),
-              ),
-      ),
+      Text(s.cloudManualBackup),
+      if (_config case final config? when !_failed)
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(s.cloudCovers),
+          subtitle: Text(s.cloudManualCovers),
+          value: config.includeCovers,
+          onChanged: _saving
+              ? null
+              : (value) => _save(
+                  () => _store.update(config.revision, includeCovers: value),
+                ),
+        ),
+      const SizedBox(height: Space.sm),
       if (widget.library case final library?)
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
-            onPressed: () => Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (_) => BackupPage(
-                  library: library,
-                  onChanged: () {
-                    if (!mounted) return;
-                    setState(() => _localRestores++);
-                    widget.onChanged?.call();
-                  },
-                ),
-              ),
-            ),
+            onPressed: _saving
+                ? null
+                : () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BackupPage(
+                        library: library,
+                        onChanged: () {
+                          if (!mounted) return;
+                          setState(() => _localRestores++);
+                          widget.onChanged?.call();
+                        },
+                      ),
+                    ),
+                  ),
             icon: const Icon(Icons.settings_backup_restore_rounded),
             label: Text(s.backupManageNow),
           ),
-        ),
+        )
+      else
+        Text(s.cloudBackupLocation),
     ]);
   }
 
@@ -443,25 +418,27 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: _failed
-                ? _Retry(s.cloudStorage, _load)
-                : config == null
+            child: config == null && !_failed
                 ? const Center(child: CircularProgressIndicator())
                 : SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _network(config),
-                        _project(config),
-                        _CloudPanel(
-                          localRestores: _localRestores,
-                          store: _cloud,
-                          config: config,
-                          hasLibrary: widget.library != null,
-                          onChanged: widget.onChanged,
-                        ),
-                        _backup(config),
+                        if (_failed)
+                          _Retry(s.cloudStorage, _load)
+                        else if (config != null) ...[
+                          _network(config),
+                          _project(config),
+                          _CloudPanel(
+                            localRestores: _localRestores,
+                            store: _cloud,
+                            config: config,
+                            hasLibrary: widget.library != null,
+                            onChanged: widget.onChanged,
+                          ),
+                        ],
+                        _backup(),
                       ],
                     ),
                   ),

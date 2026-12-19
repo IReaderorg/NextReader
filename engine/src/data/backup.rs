@@ -2,6 +2,7 @@
 mod annotations;
 mod category_rules;
 mod cloud_sync;
+mod consent;
 mod downloads;
 mod folder;
 mod quotes;
@@ -15,8 +16,8 @@ pub use folder::{export_to_folder, write_to_folder};
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
-    LINK_COLLECTION, RestoreNotice, RestoreNoticeKind, RestoreReport, legacy_digest,
-    preview_library, table_exists,
+    LINK_COLLECTION, PreparedRestore, RestoreNotice, RestoreNoticeKind, RestoreReport,
+    legacy_digest, table_exists,
 };
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::book_digest;
@@ -29,7 +30,8 @@ use crate::domain::reviews::ReviewRecord;
 use crate::domain::translations::TranslationRecord;
 use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
 use prost::Message;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, Write};
@@ -55,7 +57,8 @@ const MAX_CHAPTERS: usize = 100_000;
 const MAX_COLLECTIONS: usize = 10_000;
 pub(super) const MAX_MEMBERSHIPS: usize = 250_000;
 const INVALID: &str = "The NextReader backup is incomplete or damaged.";
-const LIMIT: &str = "This library exceeds NextReader backup limits.";
+/// Preserved across legacy engine callers and mapped to a stable terminal code.
+pub const LIMIT: &str = "This library exceeds NextReader backup limits.";
 
 #[cfg(test)]
 #[test]
@@ -413,7 +416,7 @@ impl<W: Write> Frames<W> {
         self.stream
             .write_all(&(len as u32).to_le_bytes())
             .and_then(|_| self.stream.write_all(&record.encode_to_vec()))
-            .map_err(|_| "Cannot create a NextReader backup.".into())
+            .map_err(backup_write_error)
     }
 }
 impl<R: Read> Frames<R> {
@@ -515,7 +518,7 @@ fn version(
         MAGIC
     }
 }
-struct Snapshot {
+pub(super) struct Snapshot {
     shelf: Shelf,
     log: statistics::Log,
     quotes: Vec<QuoteRecord>,
@@ -539,7 +542,8 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
 pub(crate) fn export_file(db: &str) -> Result<File, String> {
     let parent = std::path::Path::new(db).parent().ok_or(INVALID)?;
     let file = tempfile::tempfile_in(parent).map_err(|_| "Cannot create a NextReader backup.")?;
-    let mut file = export_to(db, file)?;
+    // The local backup switch does not change Drive's existing full export.
+    let mut file = export_configured_to(db, file, Some(true))?;
     file.rewind().map_err(|_| INVALID)?;
     Ok(file)
 }
@@ -552,7 +556,7 @@ struct LimitedWriter<W> {
 impl<W: Write> Write for LimitedWriter<W> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if bytes.len() > self.remaining {
-            return Err(std::io::Error::other(LIMIT));
+            return Err(std::io::ErrorKind::FileTooLarge.into());
         }
         let written = self.inner.write(bytes)?;
         self.remaining -= written;
@@ -564,11 +568,33 @@ impl<W: Write> Write for LimitedWriter<W> {
     }
 }
 
+fn backup_write_error(error: std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::FileTooLarge {
+        LIMIT.into()
+    } else {
+        "Cannot create a NextReader backup.".into()
+    }
+}
+
 /// The read transaction spans the entire snapshot, including every chapter body.
 pub fn export_to<W: Write>(db: &str, inner: W) -> Result<W, String> {
+    export_configured_to(db, inner, None)
+}
+
+/// An explicit choice affects only this archive. Otherwise read the saved
+/// preference in the same transaction as the book data.
+pub fn export_configured_to<W: Write>(
+    db: &str,
+    inner: W,
+    include_covers: Option<bool>,
+) -> Result<W, String> {
     super::translations::migrate(db)?;
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
+    let include_covers = match include_covers {
+        Some(value) => value,
+        None => super::sync_config::include_covers_in(&txn)?,
+    };
     let text_rules = super::reading_rules::rules_in(&txn, None)?;
     let counts = LibraryCounts {
         quotes: super::quotes::count_in(&txn)?,
@@ -599,7 +625,7 @@ pub fn export_to<W: Write>(db: &str, inner: W) -> Result<W, String> {
         stream: GzEncoder::new(writer, Compression::fast()),
         remaining: MAX_EXPANDED,
     };
-    write_snapshot(&txn, &mut out, counts)?;
+    write_snapshot(&txn, &mut out, counts, include_covers)?;
     statistics::write(&txn, &mut out)?;
     quotes::write(&txn, &mut out, counts.quotes)?;
     category_rules::write(&txn, &mut out, counts.rules)?;
@@ -607,10 +633,7 @@ pub fn export_to<W: Write>(db: &str, inner: W) -> Result<W, String> {
     downloads::write(&txn, &mut out, counts.downloads)?;
     cloud_sync::write(&txn, &mut out, counts.cloud)?;
     txn.commit().map_err(db_error)?;
-    let data = out
-        .stream
-        .finish()
-        .map_err(|_| "Cannot finish writing the backup.")?;
+    let data = out.stream.finish().map_err(backup_write_error)?;
     Ok(data.inner)
 }
 
@@ -689,6 +712,7 @@ fn write_snapshot(
     conn: &Connection,
     out: &mut Frames<impl Write>,
     counts: LibraryCounts,
+    include_covers: bool,
 ) -> Result<(), String> {
     let legacy = table_exists(conn, "legacy_books").map_err(db_error)?;
     write_catalog(conn, out, legacy, counts)?;
@@ -707,64 +731,76 @@ fn write_snapshot(
     let mut mark_rows=conn.prepare("SELECT ordinal,start_utf16,end_utf16,quote,note,color,revision,updated_at,body_hash,prefix,suffix
         FROM annotations WHERE book_id=? ORDER BY ordinal,start_utf16,id").map_err(db_error)?;
     let mut remaining_marks = MAX_MARKS;
+    // Check storage lengths in SQLite before materializing large fields.
+    // An excluded cover is deliberately never read, even if it is oversized.
     let mut books = conn
         .prepare(
-            "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover,
+            "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,
+                    CASE WHEN ?1 AND octet_length(cover)<=?2 THEN cover END,
                     source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id),link_revision>0,
                     (SELECT count(*) FROM saved_translations WHERE book_id=books.id),
                     (SELECT count(*) FROM book_reviews WHERE book_id=books.id)
-                    + (SELECT count(*) FROM chapter_reviews WHERE book_id=books.id) FROM books
+                    + (SELECT count(*) FROM chapter_reviews WHERE book_id=books.id),
+                    ?1 AND coalesce(octet_length(cover)>?2,0) FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
     let mut pages = conn
         .prepare(if legacy {
-            "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at,
+            "SELECT ordinal,title,CASE WHEN octet_length(body)<=?2 THEN body END,
+                    bookmarked,available,was_read,added_at,visited_at,
                     chapter_url,chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress
              FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
              LEFT JOIN legacy_chapters USING(book_id,ordinal)
-             WHERE book_id=? ORDER BY ordinal"
+             WHERE book_id=?1 ORDER BY ordinal"
         } else {
-            "SELECT ordinal,title,body,bookmarked,available,was_read,added_at,visited_at,chapter_url
+            "SELECT ordinal,title,CASE WHEN octet_length(body)<=?2 THEN body END,
+                    bookmarked,available,was_read,added_at,visited_at,chapter_url
              FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
-             WHERE book_id=? ORDER BY ordinal"
+             WHERE book_id=?1 ORDER BY ordinal"
         })
         .map_err(db_error)?;
     let rows = books
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                BackupBook {
-                    digest: r.get(1)?,
-                    title: r.get(2)?,
-                    author: r.get(3)?,
-                    count: r.get(4)?,
-                    chapter: r.get(5)?,
-                    progress: r.get(6)?,
-                    last_read: r.get(7)?,
-                    favorite: r.get(8)?,
-                    cover: r.get(9)?,
-                    collections: Vec::new(),
-                    source: None,
-                    annotation_count: r.get(13)?,
-                    migrated: r.get(14)?,
-                    translation_count: r.get(15)?,
-                    review_count: r.get(16)?,
-                    link: match r.get(10)? {
-                        Some(source_id) => Some(BackupLink {
-                            source_id,
-                            book_url: r.get(11)?,
-                            synopsis: r.get(12)?,
-                        }),
-                        None => None,
+        .query_map(
+            params![include_covers, super::cover::MAX_COVER as i64],
+            |r| {
+                if r.get::<_, bool>(17)? {
+                    return Ok(None);
+                }
+                Ok(Some((
+                    r.get::<_, i64>(0)?,
+                    BackupBook {
+                        digest: r.get(1)?,
+                        title: r.get(2)?,
+                        author: r.get(3)?,
+                        count: r.get(4)?,
+                        chapter: r.get(5)?,
+                        progress: r.get(6)?,
+                        last_read: r.get(7)?,
+                        favorite: r.get(8)?,
+                        cover: r.get(9)?,
+                        collections: Vec::new(),
+                        source: None,
+                        annotation_count: r.get(13)?,
+                        migrated: r.get(14)?,
+                        translation_count: r.get(15)?,
+                        review_count: r.get(16)?,
+                        link: match r.get(10)? {
+                            Some(source_id) => Some(BackupLink {
+                                source_id,
+                                book_url: r.get(11)?,
+                                synopsis: r.get(12)?,
+                            }),
+                            None => None,
+                        },
                     },
-                },
-            ))
-        })
+                )))
+            },
+        )
         .map_err(db_error)?;
     let mut remaining = MAX_CHAPTERS;
     for row in rows {
-        let (id, mut book) = row.map_err(db_error)?;
+        let (id, mut book) = row.map_err(db_error)?.ok_or(LIMIT)?;
         if let Some(s) = source.as_mut() {
             book.source = s
                 .query_row([id], SourceBook::read)
@@ -781,7 +817,10 @@ fn write_snapshot(
         remaining = remaining.checked_sub(book.count as usize).ok_or(LIMIT)?;
         out.put(&book)?;
         let records = pages
-            .query_map([id], |r| {
+            .query_map(params![id, BackupChapter::MAX_BYTES as i64], |r| {
+                let Some(body) = r.get(2)? else {
+                    return Ok(None);
+                };
                 let source = if book.source.is_some()
                     && let Some(key) = r.get::<_, Option<String>>(9)?
                 {
@@ -796,11 +835,11 @@ fn write_snapshot(
                 } else {
                     None
                 };
-                Ok((
+                Ok(Some((
                     r.get::<_, u32>(0)? as usize,
                     BackupChapter {
                         title: r.get(1)?,
-                        body: r.get(2)?,
+                        body,
                         bookmarked: r.get(3)?,
                         available: r.get(4)?,
                         was_read: r.get(5)?,
@@ -809,12 +848,12 @@ fn write_snapshot(
                         link_url: r.get(8)?,
                         source,
                     },
-                ))
+                )))
             })
             .map_err(db_error)?;
         let mut chapters = Vec::new();
         for record in records {
-            let (ordinal, chapter) = record.map_err(db_error)?;
+            let (ordinal, chapter) = record.map_err(db_error)?.ok_or(LIMIT)?;
             if ordinal != chapters.len() || ordinal >= book.count as usize {
                 return Err(INVALID.into());
             }
@@ -848,12 +887,24 @@ fn write_snapshot(
     Ok(())
 }
 
-fn read_snapshot(mut file: File) -> Result<Snapshot, String> {
+/// Hash the exact bytes fed to the verified parser, even when the file is
+/// replaced while it is open. Do not reopen for a separate fingerprint pass.
+struct ArchiveReader<'a>(File, &'a mut Sha256);
+impl Read for ArchiveReader<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.0.read(buffer)?;
+        self.1.update(&buffer[..count]);
+        Ok(count)
+    }
+}
+
+pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snapshot, String> {
     let info = file.metadata().map_err(|_| INVALID)?;
     if !info.is_file() || info.len() > MAX_FILE as u64 {
         return Err(LIMIT.into());
     }
     file.rewind().map_err(|_| INVALID)?;
+    let mut file = ArchiveReader(file, digest);
     let mut magic = [0u8; MAGIC.len()];
     file.read_exact(&mut magic).map_err(|_| INVALID)?;
     if magic != MAGIC
@@ -871,7 +922,8 @@ fn read_snapshot(mut file: File) -> Result<Snapshot, String> {
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
-    let input = BufReader::new(file.take((MAX_FILE + 1 - MAGIC.len()) as u64));
+    let expected = info.len().checked_sub(MAGIC.len() as u64).ok_or(INVALID)?;
+    let input = BufReader::new(file.take(expected + 1));
     let mut frames = Frames {
         stream: GzDecoder::new(input),
         remaining: MAX_EXPANDED,
@@ -983,13 +1035,13 @@ fn read_snapshot(mut file: File) -> Result<Snapshot, String> {
     let strategy = cloud_sync::read(&mut frames, counts.cloud)?;
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
-        || frames.stream.get_ref().get_ref().limit() == 0
         || !frames
             .stream
             .get_mut()
             .fill_buf()
             .map_err(|_| INVALID)?
             .is_empty()
+        || frames.stream.get_ref().get_ref().limit() != 1
     {
         return Err(INVALID.into());
     }
@@ -1130,6 +1182,32 @@ fn matched_ordinal(
     Ok((book.source.is_none() && book.link.is_none()).then_some(ordinal))
 }
 
+fn existing_book(
+    conn: &Connection,
+    book: &BackupBook,
+    has_sources: bool,
+    has_books: bool,
+) -> rusqlite::Result<Option<u32>> {
+    if let Some(source) = &book.source
+        && has_sources
+        && let Some(id) = conn
+            .prepare_cached(
+                "SELECT book_id FROM legacy_books
+             WHERE source_id=? AND book_key=? AND book_id IS NOT NULL",
+            )?
+            .query_row(params![source.id, source.key], |r| r.get(0))
+            .optional()?
+    {
+        return Ok(Some(id));
+    }
+    if !has_books {
+        return Ok(None);
+    }
+    conn.prepare_cached("SELECT id FROM books WHERE digest=?")?
+        .query_row([&book.digest], |r| r.get(0))
+        .optional()
+}
+
 fn merge(
     conn: &Connection,
     backup: Shelf,
@@ -1187,20 +1265,7 @@ fn merge(
             .source
             .as_ref()
             .map(|s| legacy_digest(s.id, &s.key).to_vec());
-        let mut existing = if let Some(source) = &book.source
-            && has_sources
-        {
-            conn.prepare_cached("SELECT book_id FROM legacy_books WHERE source_id=? AND book_key=? AND book_id IS NOT NULL")?
-                .query_row(params![source.id,source.key],|r|r.get::<_,u32>(0)).optional()?
-        } else {
-            None
-        };
-        if existing.is_none() && has_books {
-            existing = conn
-                .prepare_cached("SELECT id FROM books WHERE digest=?")?
-                .query_row([&book.digest], |r| r.get(0))
-                .optional()?;
-        }
+        let existing = existing_book(conn, &book, has_sources, has_books)?;
         if existing.is_some()
             || seen.contains(&book.digest)
             || origin.as_ref().is_some_and(|key| seen.contains(key))
@@ -1284,34 +1349,29 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
 /// Validate a portable archive independently of the selected library.
 pub fn inspect_file(file: File) -> Result<RestoreReport, String> {
     let empty = Connection::open_in_memory().map_err(db_error)?;
-    merge_snapshot(&empty, read_snapshot(file)?, false)
+    merge_snapshot(&empty, read_snapshot(file, &mut Sha256::new())?, false)
 }
 
 pub fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, String> {
-    let snapshot = read_snapshot(file)?;
-    if apply {
-        // Resolve legacy files against the original library before any archive
-        // can reuse a missing book's numeric ID, including pre-v6 backups.
-        if !snapshot.shelf.books.is_empty() {
-            super::translations::migrate(db)?;
-        }
-        let mut library = SqliteLibrary::open(db)?;
-        let txn = library
-            .connection()
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
-        let report = merge_snapshot(&txn, snapshot, true)?;
-        txn.commit().map_err(db_error)?;
-        return Ok(report);
-    }
-    let mut reader = preview_library(db)?;
-    let txn = reader.transaction().map_err(db_error)?;
-    let report = merge_snapshot(&txn, snapshot, false)?;
-    txn.rollback().map_err(db_error)?;
-    Ok(report)
+    PreparedRestore::read(file, false)?.merge(db, apply)
 }
 
-fn merge_snapshot(
+impl Snapshot {
+    pub(super) fn restores_downloads(&self) -> bool {
+        !self.downloads.is_empty()
+    }
+
+    pub(super) fn migrate_before_merge(&self, db: &str) -> Result<(), String> {
+        // Resolve legacy files against the original library before any archive
+        // can reuse a missing book's numeric ID, including pre-v6 backups.
+        if !self.shelf.books.is_empty() {
+            super::translations::migrate(db)?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn merge_snapshot(
     conn: &Connection,
     snapshot: Snapshot,
     apply: bool,

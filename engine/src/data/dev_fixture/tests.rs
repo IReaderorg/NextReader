@@ -168,3 +168,18 @@ fn all_presets_have_resumable_application_state_and_real_error_conditions() {
         api::release_idle_library(db);
     }
 }
+
+#[test]
+fn no_fixture_can_reuse_a_preexisting_zero_length_library() {
+    let dir = tempfile::tempdir().expect("folder");
+    let db = dir.path().join("library.sqlite3");
+    fs::File::create_new(&db).expect("interrupted profile");
+    for preset in [Preset::Small, Preset::Migration, Preset::Corrupted] {
+        assert_eq!(
+            seed(dir.path(), Recipe::preset(preset, 0), || false),
+            Err(Error::Occupied)
+        );
+        assert_eq!(fs::metadata(&db).expect("unchanged").len(), 0);
+    }
+    assert!(api::list_books(db.display().to_string()).is_err());
+}

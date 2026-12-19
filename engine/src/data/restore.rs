@@ -1,11 +1,14 @@
 //! Import a verified IReader backup without replacing existing library records.
+mod consent;
+pub(super) use consent::Guard;
+
 use super::legacy::{self, LegacyBackup, LegacyBook};
 use super::sqlite::{SqliteLibrary, db_error};
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
 };
 use sha2::{Digest, Sha256};
-use std::{fs::File, io::Read, path::Path};
+use std::{fs::File, path::Path};
 
 /// The UI localizes these notices, including the number and plural form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -62,17 +65,210 @@ pub struct RestoreReport {
     pub warnings: Vec<RestoreNotice>,
 }
 
-fn read_backup(file: File) -> Result<LegacyBackup, String> {
+fn read_backup(file: File, digest: &mut Sha256) -> Result<LegacyBackup, String> {
     let limit = legacy::MAX_FILE_BYTES as u64;
     let info = file.metadata().map_err(|_| "Cannot inspect backup file.")?;
     if !info.is_file() || info.len() > limit {
         return Err("Select a backup file no larger than 128 MiB.".into());
     }
-    let mut bytes = Vec::with_capacity(info.len() as usize);
-    file.take(limit + 1)
-        .read_to_end(&mut bytes)
+    let bytes = super::local::read_complete(file, info.len())
         .map_err(|_| "Could not read the selected backup.")?;
+    digest.update(&bytes);
     legacy::decode(&bytes)
+}
+
+/// The server must validate the entire archive before taking its preferences
+/// lock. The snapshot owns decoded records, never a path that can change.
+pub struct PreparedRestore {
+    archive: Archive,
+    input: [u8; 32],
+}
+
+/// A preview ID detects changes. It never grants access or counts as consent.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestorePreview {
+    pub report: RestoreReport,
+    pub preview_id: String,
+}
+
+/// Own the decoded input across the server's preference migration and lock.
+/// Final verification still takes place in the write transaction.
+pub struct ApprovedRestore {
+    input: PreparedRestore,
+    db: String,
+    expected: Option<String>,
+}
+
+impl ApprovedRestore {
+    pub fn apply(self) -> Result<RestoreReport, String> {
+        let queue = matches!(&self.input.archive, Archive::Portable(snapshot) if snapshot.restores_downloads());
+        let commit = || self.input.commit(&self.db, self.expected.as_deref());
+        if !queue {
+            return commit();
+        }
+        super::downloads::coordinated_edit(&self.db, commit).map_err(|error| match error.as_str() {
+            "downloads.busy" => "profile.busy".into(),
+            "downloads.storage" => "profile.storage".into(),
+            _ => error,
+        })
+    }
+}
+
+enum Archive {
+    Legacy(LegacyBackup),
+    Portable(Box<super::backup::Snapshot>),
+}
+
+pub fn legacy_path(path: &Path) -> bool {
+    !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("nrb"))
+}
+
+/// Public checked operations expose stable codes, never parser diagnostics.
+pub fn checked_error(error: String) -> String {
+    match error.as_str() {
+        "restore.stale"
+        | "restore.invalid"
+        | "restore.limit"
+        | "profile.busy"
+        | "profile.unsafe"
+        | "profile.storage"
+        | "profile.damaged"
+        | "transfer.storage"
+        | "diagnostics.timeout" => error,
+        super::backup::LIMIT => "restore.limit".into(),
+        _ if error.starts_with("Could not access the library:") => "profile.storage".into(),
+        _ => "restore.invalid".into(),
+    }
+}
+
+pub fn validate_preview_id(id: &str) -> Result<(), String> {
+    if id.len() != 64
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    {
+        return Err("restore.invalid".into());
+    }
+    Ok(())
+}
+
+fn inspect_target<T>(
+    db: &str,
+    plan: impl FnOnce(&Transaction<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut reader = preview_library(db)?;
+    let txn = reader.transaction().map_err(db_error)?;
+    // A missing library is represented by preview_library's empty in-memory
+    // connection. Check every on-disk snapshot before reading the merge plan.
+    if txn.path() != Some("") {
+        super::diagnostics::require_restore(&txn)?;
+    }
+    let result = plan(&txn)?;
+    txn.rollback().map_err(db_error)?;
+    Ok(result)
+}
+
+impl PreparedRestore {
+    pub fn path(path: &Path) -> Result<Self, String> {
+        let file = super::ownership::open_guarded(path, std::fs::OpenOptions::new().read(true))
+            .map_err(|_| "transfer.storage")?;
+        Self::read(file, legacy_path(path))
+    }
+
+    pub fn read(file: File, legacy: bool) -> Result<Self, String> {
+        let mut digest = Sha256::new().chain_update([u8::from(legacy)]);
+        let archive = if legacy {
+            Archive::Legacy(read_backup(file, &mut digest)?)
+        } else {
+            Archive::Portable(Box::new(super::backup::read_snapshot(file, &mut digest)?))
+        };
+        Ok(Self {
+            archive,
+            input: digest.finalize().into(),
+        })
+    }
+
+    pub fn preview(self, db: &str) -> Result<RestorePreview, String> {
+        inspect_target(db, |txn| {
+            let preview_id = self.preview_id(txn, db)?;
+            let report = self.merge_in(txn, false)?;
+            Ok(RestorePreview { report, preview_id })
+        })
+    }
+
+    /// Check before initializing storage or migrating any old preferences.
+    pub fn confirm(self, db: &str, expected: &str) -> Result<ApprovedRestore, String> {
+        validate_preview_id(expected)?;
+        inspect_target(db, |txn| self.verify(txn, db, expected))?;
+        Ok(ApprovedRestore {
+            input: self,
+            db: db.to_owned(),
+            expected: Some(expected.to_owned()),
+        })
+    }
+
+    /// Check the target before an older client's additive restore is allowed
+    /// to initialize storage or migrate preferences without a preview ID.
+    pub fn replan(self, db: &str) -> Result<ApprovedRestore, String> {
+        inspect_target(db, |_| Ok(()))?;
+        Ok(ApprovedRestore {
+            input: self,
+            db: db.to_owned(),
+            expected: None,
+        })
+    }
+
+    fn verify(&self, conn: &Connection, db: &str, expected: &str) -> Result<(), String> {
+        if self.preview_id(conn, db)? != expected {
+            return Err("restore.stale".into());
+        }
+        Ok(())
+    }
+
+    fn preview_id(&self, conn: &Connection, db: &str) -> Result<String, String> {
+        let mut guard = Guard::new(db, &self.input)?;
+        match &self.archive {
+            Archive::Legacy(_) => guard.catalog(conn)?,
+            Archive::Portable(snapshot) => snapshot.bind(conn, &mut guard)?,
+        }
+        Ok(guard.finish())
+    }
+
+    /// Older callers retain additive re-planning without a required preview.
+    pub fn merge(self, db: &str, apply: bool) -> Result<RestoreReport, String> {
+        if apply {
+            return self.replan(db)?.apply();
+        }
+        inspect_target(db, |txn| self.merge_in(txn, false))
+    }
+
+    fn commit(self, db: &str, expected: Option<&str>) -> Result<RestoreReport, String> {
+        if let Archive::Portable(snapshot) = &self.archive {
+            snapshot.migrate_before_merge(db)?;
+        }
+        let mut library = SqliteLibrary::open(db)?;
+        let txn = library
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        super::diagnostics::require_restore(&txn)?;
+        if let Some(expected) = expected {
+            self.verify(&txn, db, expected)?;
+        }
+        let report = self.merge_in(&txn, true)?;
+        txn.commit().map_err(db_error)?;
+        Ok(report)
+    }
+
+    fn merge_in(self, txn: &Transaction<'_>, apply: bool) -> Result<RestoreReport, String> {
+        match self.archive {
+            Archive::Legacy(backup) => merge_legacy(txn, backup, apply),
+            Archive::Portable(snapshot) => super::backup::merge_snapshot(txn, *snapshot, apply),
+        }
+    }
 }
 
 /// Plan against a single snapshot. Applying always replans inside the write transaction.
@@ -245,21 +441,21 @@ fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
     Ok(book_id)
 }
 
-fn apply_backup(conn: &mut Connection, backup: LegacyBackup) -> Result<RestoreReport, String> {
-    // The unique identity constraint and writer reservation prevent racing imports from
-    // adding the same book twice. DDL belongs to the same transaction as all records.
-    let txn = conn
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(db_error)?;
-    let (report, additions) = plan(&txn, backup).map_err(db_error)?;
-    if !additions.is_empty() {
+fn merge_legacy(
+    txn: &Transaction<'_>,
+    backup: LegacyBackup,
+    apply: bool,
+) -> Result<RestoreReport, String> {
+    // DDL and all records share the same writer reservation.
+    let (report, additions) = plan(txn, backup).map_err(db_error)?;
+    if apply && !additions.is_empty() {
         txn.execute_batch(LEGACY_SCHEMA).map_err(db_error)?;
         let mut source = txn.prepare(INSERT_SOURCE_BOOK).map_err(db_error)?;
         for book in additions {
             let id = if book.chapters.is_empty() {
                 None
             } else {
-                Some(add_book(&txn, &book).map_err(db_error)?)
+                Some(add_book(txn, &book).map_err(db_error)?)
             };
             let categories =
                 serde_json::to_string(&book.categories).map_err(|_| "Cannot encode categories.")?;
@@ -277,7 +473,6 @@ fn apply_backup(conn: &mut Connection, backup: LegacyBackup) -> Result<RestoreRe
                 .map_err(db_error)?;
         }
     }
-    txn.commit().map_err(db_error)?;
     Ok(report)
 }
 
@@ -290,15 +485,14 @@ pub(super) fn table_exists(conn: &Connection, name: &str) -> rusqlite::Result<bo
 }
 
 pub(super) fn preview_library(db: &str) -> Result<Connection, String> {
-    if Path::new(db)
-        .try_exists()
-        .map_err(|_| "Cannot inspect library.")?
-    {
-        Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
-    } else {
-        Connection::open_in_memory()
+    let path = Path::new(db);
+    if db == ":memory:" || super::ownership::database_files(path)?.is_none() {
+        return Connection::open_in_memory().map_err(db_error);
     }
-    .map_err(db_error)
+    let reader =
+        Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(db_error)?;
+    super::sqlite::schema_version(&reader, false)?;
+    Ok(reader)
 }
 
 pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
@@ -309,19 +503,11 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
 /// Validate an IReader archive independently of the selected library.
 pub fn inspect_file(file: File) -> Result<RestoreReport, String> {
     let empty = Connection::open_in_memory().map_err(db_error)?;
-    plan(&empty, read_backup(file)?)
+    plan(&empty, read_backup(file, &mut Sha256::new())?)
         .map(|(report, _)| report)
         .map_err(db_error)
 }
 
 pub fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, String> {
-    let backup = read_backup(file)?;
-    if apply {
-        return apply_backup(SqliteLibrary::open(db)?.connection(), backup);
-    }
-    let mut reader = preview_library(db)?;
-    let txn = reader.transaction().map_err(db_error)?;
-    let (report, _) = plan(&txn, backup).map_err(db_error)?;
-    txn.rollback().map_err(db_error)?;
-    Ok(report)
+    PreparedRestore::read(file, true)?.merge(db, apply)
 }

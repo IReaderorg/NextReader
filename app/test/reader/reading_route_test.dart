@@ -135,7 +135,7 @@ void main() {
         tester.element(find.byType(ReaderPage)),
       );
       expect(controller().offset, 0);
-      await tester.tap(find.byTooltip('Auto Scroll'));
+      await tester.tap(find.bySemanticsLabel('Auto Scroll'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 320));
       expect(controller().offset, closeTo(20 / ratio, .3));
@@ -160,7 +160,7 @@ void main() {
     'auto scroll pauses under menus and in background and advances one local chapter',
     (tester) async {
       await open(tester, paged: false);
-      final trigger = find.byTooltip('Auto Scroll');
+      final trigger = find.bySemanticsLabel('Auto Scroll');
       final active = find.byKey(const Key('reader-stop-scroll'));
       Future<void> start() async {
         await tester.tap(trigger);
@@ -197,7 +197,7 @@ void main() {
     'auto scroll stops at a missing chapter without a source or network request',
     (tester) async {
       await open(tester, paged: false, nextAvailable: false);
-      await tester.tap(find.byTooltip('Auto Scroll'));
+      await tester.tap(find.bySemanticsLabel('Auto Scroll'));
       await tester.pump();
       await tester.pump(const Duration(minutes: 10));
       await tester.pumpAndSettle();
@@ -237,7 +237,7 @@ void main() {
       await tester.tap(find.text('Noon'));
       await tester.pumpAndSettle();
       expect(tester.widget<NotebookBody>(find.byType(NotebookBody)).index, 1);
-      await tester.tap(find.byTooltip('Reading preferences'));
+      await tester.tap(find.bySemanticsLabel('Reading preferences'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Scroll Mode'),
@@ -408,7 +408,7 @@ void main() {
       await tester.tap(find.text('Open reader'));
       await tester.pumpAndSettle();
       expect(platform.calls, isEmpty);
-      await tester.tap(find.byTooltip('Listen'));
+      await tester.tap(find.bySemanticsLabel('Listen'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await platform.emit(tester, narration.id, 'speaking', 1);

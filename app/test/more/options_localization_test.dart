@@ -1,24 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/more/presentation/info_pages.dart';
 import 'package:nextreader/features/platform/platform_services.dart';
 import 'package:nextreader/features/platform/presentation/platform_settings_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
-
-class _Preferences implements PlatformSettingsStore {
-  PlatformAutomationSettings current = const PlatformAutomationSettings(
-    quietStartHour: 21,
-    quietEndHour: 6,
-  );
-
-  @override
-  Future<PlatformAutomationSettings> load() async => current;
-
-  @override
-  Future<void> save(PlatformAutomationSettings settings) async {
-    current = settings;
-  }
-}
 
 Widget _app(Widget page, String language, {double scale = 1}) => MaterialApp(
   locale: Locale(language),
@@ -39,32 +25,51 @@ Future<void> _press(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('Spanish preferences use the saved hours and dispatch a link', (
+  testWidgets('Spanish download limits and deep links are usable', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(340, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final store = _Preferences();
     final opened = <AppDeepLink>[];
     await tester.pumpWidget(
-      _app(PlatformSettingsPage(store: store, onDeepLink: opened.add), 'es'),
+      _app(PlatformSettingsPage(onDeepLink: opened.add), 'es'),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Notificaciones y plataforma'), findsOneWidget);
     expect(find.text('Notificaciones del sistema'), findsOneWidget);
-    expect(find.textContaining('Tus preferencias se guardan.'), findsOneWidget);
-    expect(find.textContaining('Horario de silencio'), findsOneWidget);
-    expect(find.textContaining('21:00'), findsOneWidget);
-    expect(find.textContaining('6:00'), findsOneWidget);
-    expect(find.textContaining('22:00'), findsNothing);
-    await _press(tester, find.text('Cada 24 h'));
-    expect(store.current.backgroundUpdateIntervalHours, 24);
+    expect(find.textContaining('datos móviles'), findsOneWidget);
+    expect(find.textContaining('Horario de silencio'), findsNothing);
+    expect(find.text('Cada 24 h'), findsNothing);
+    expect(find.byType(SwitchListTile), findsNothing);
     await _press(tester, find.text('Abrir'));
     expect(opened.single.kind, DeepLinkKind.book);
     expect(opened.single.bookId, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Android notification settings remain available without enabling alerts',
+    (tester) async {
+      const channel = MethodChannel('dev.nextreader.app/notifications');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return false;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(_app(const PlatformSettingsPage(), 'es'));
+      await tester.pumpAndSettle();
+      final labels = tester.element(find.byType(PlatformSettingsPage)).l10n;
+      expect(calls, isEmpty);
+      await _press(tester, find.text(labels.optionsAndroid));
+      expect(calls, ['openNotificationSettings']);
+      expect(find.text(labels.optionsAndroidFallback), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets('About, release notes, FAQs and tour work in Spanish', (
     tester,
@@ -127,14 +132,13 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final store = _Preferences();
     await tester.pumpWidget(
-      _app(PlatformSettingsPage(store: store), 'fa', scale: 1.5),
+      _app(const PlatformSettingsPage(), 'fa', scale: 1.5),
     );
     await tester.pumpAndSettle();
     expect(find.text('اعلان‌های سیستم'), findsOneWidget);
-    await _press(tester, find.text('دستی'));
-    expect(store.current.backgroundUpdateIntervalHours, 0);
+    expect(find.textContaining('اینترنت همراه'), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsNothing);
     final input = find.byKey(const ValueKey('deeplink-input'));
     await tester.ensureVisible(input);
     await tester.pumpAndSettle();

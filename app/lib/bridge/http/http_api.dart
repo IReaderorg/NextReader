@@ -447,6 +447,52 @@ Future<RestoreReport> restoreBackupUpload({
   RestoreReport.fromJson,
 );
 
+Future<RestorePreview> restoreBackupPreview({
+  required String db,
+  required String path,
+}) async => _one(
+  await httpApiClient.call('restore_backup_preview', {'path': path}),
+  RestorePreview.fromJson,
+);
+
+Future<RestoreReport> restoreBackupChecked({
+  required String db,
+  required String path,
+  required String previewId,
+}) async => _one(
+  await httpApiClient.call('restore_backup_checked', {
+    'path': path,
+    'previewId': previewId,
+  }),
+  RestoreReport.fromJson,
+);
+
+Future<RestorePreview> restoreBackupPreviewUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('restore_backup_preview_upload', {
+    'name': name,
+    'data': _b64(bytes),
+  }),
+  RestorePreview.fromJson,
+);
+
+Future<RestoreReport> restoreBackupCheckedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+}) async => _one(
+  await httpApiClient.call('restore_backup_checked_upload', {
+    'name': name,
+    'data': _b64(bytes),
+    'previewId': previewId,
+  }),
+  RestoreReport.fromJson,
+);
+
 Future<Uint8List> backupLibrary({required String db}) async =>
     _unb64(await httpApiClient.call('backup_library'));
 
