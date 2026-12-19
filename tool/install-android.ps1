@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)] [string] $Device,
     [ValidatePattern('^[0-9a-f]{32}$')] [string] $ProbeId,
     [switch] $Render,
+    [switch] $StartupBuild,
     [ValidateSet('debug','profile')] [string] $ProbeMode = 'debug',
     [ValidateRange(1,10)] [int] $Repeats = 3,
     [ValidateRange(24,240)] [int] $Hz = 60,
@@ -16,7 +17,10 @@ $ErrorActionPreference = 'Stop'
 if ($Render -and (!$ProbeId -or $ProbeId -cnotmatch '^[0-9a-f]{32}$')) {
     throw 'The render probe needs a fresh test identifier.'
 }
-if (!$Render -and $ProbeMode -ne 'debug') { throw 'Profile mode requires the render probe.' }
+if ($StartupBuild -and ($Render -or $ProbeMode -ne 'profile' -or !$ProbeId -or $ProbeId -cnotmatch '^[0-9a-f]{32}$')) {
+    throw 'A startup build requires an explicit standalone profile and fresh identifier.'
+}
+if (!$StartupBuild -and !$Render -and $ProbeMode -ne 'debug') { throw 'Profile mode requires the render probe.' }
 $ProbeMode = $ProbeMode.ToLowerInvariant()
 $abis = adb -s $Device shell getprop ro.product.cpu.abilist
 if ($LASTEXITCODE -or !$abis) { throw 'Unable to read device architecture.' }
@@ -24,7 +28,7 @@ $targets = @{ 'x86_64' = 'android-x64'; 'arm64-v8a' = 'android-arm64'; 'armeabi-
 $target = $abis.Trim().Split(',') | ForEach-Object { $targets[$_] } |
     Where-Object { $_ } | Select-Object -First 1
 if (!$target) { throw 'Unsupported device architecture.' }
-if ($Render) {
+if ($Render -or $StartupBuild) {
     if ($target -ne 'android-arm64' -or $Device -match '^emulator-') {
         throw 'Choose the designated physical ARM64 device.'
     }
@@ -45,7 +49,20 @@ if ($Render) {
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
     $build = @('build','apk','--no-pub',"--$ProbeMode",'--target-platform',$target)
-    if ($Render) {
+    if ($StartupBuild) {
+        # The guarded startup launcher owns the install after retaining the
+        # exact signed APK. This branch is build-only.
+        $build += @('-t','performance_test/startup_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId")
+        $prior = $env:NEXTREADER_STARTUP_ID
+        try {
+            $env:NEXTREADER_STARTUP_ID = $ProbeId
+            flutter @build
+            if ($LASTEXITCODE) { throw 'Startup build failed.' }
+        } finally {
+            $env:NEXTREADER_STARTUP_ID = $prior
+        }
+        return
+    } elseif ($Render) {
         $build += @('-t','performance_test/render_probe.dart',"--dart-define=NEXTREADER_PROBE_ID=$ProbeId",
             "--dart-define=RENDER_BOOKS=$Books","--dart-define=RENDER_PARAGRAPHS=$Paragraphs",
             "--dart-define=RENDER_REPEATS=$Repeats","--dart-define=RENDER_SCROLL_MS=$ScrollMs",

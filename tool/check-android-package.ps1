@@ -1,12 +1,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)] [string] $Apk,
-    [switch] $Probe
+    [switch] $Probe,
+    [switch] $Startup
 )
 $ErrorActionPreference = 'Stop'
 # Inspect the actual artifact immediately before installation. Flutter reuses
 # app-debug.apk for the reader, the integration listener and standalone tests.
-$expected = if ($Probe) { 'dev.nextreader.app.probe' } else { 'dev.nextreader.app' }
+if ($Probe -and $Startup) { throw 'Select only one probe identity.' }
+$expected = if ($Startup) { 'dev.nextreader.app.probe.startup' } elseif ($Probe) { 'dev.nextreader.app.probe' } else { 'dev.nextreader.app' }
 $platformTools = Split-Path (Get-Command adb -CommandType Application).Source
 $roots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Split-Path $platformTools))
 $aapt = $null
@@ -30,5 +32,18 @@ if ($LASTEXITCODE) { throw 'Cannot read APK identity. Nothing installed.' }
 $packageLine = @($badging | Where-Object { $_ -match '^package: ' })
 if ($packageLine.Count -ne 1 -or $packageLine[0] -cnotmatch "^package: name='([^']+)'" -or $Matches[1] -cne $expected) {
     throw "Expected $expected. Refusing to install a different APK."
+}
+if ($Startup) {
+    . "$PSScriptRoot/startup-package.ps1"
+    $name = if ([IO.Path]::DirectorySeparatorChar -eq '\') { 'apksigner.bat' } else { 'apksigner' }
+    $signer = Join-Path (Split-Path -Parent $aapt) $name
+    if (!(Test-Path -LiteralPath $signer -PathType Leaf)) { throw 'Missing package signer verifier.' }
+    $tree = & $aapt dump xmltree $path AndroidManifest.xml
+    if ($LASTEXITCODE) { throw 'Cannot inspect startup manifest.' }
+    $certs = & $signer verify --print-certs $path
+    if ($LASTEXITCODE) { throw 'Startup APK signature validation failed.' }
+    Read-StartupProfile -PackageLine $packageLine[0] -Manifest $tree -Certificates $certs |
+        ConvertTo-Json -Compress
+    return
 }
 Write-Output "Verified Android package $expected"

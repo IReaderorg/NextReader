@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/startup_extraction"
+        android:testOnly="true"
+        tools:replace="android:fullBackupContent,android:dataExtractionRules">
+        <meta-data android:name="nextreader.startup" android:value="${startupOwner}" />
+        <activity android:name="dev.nextreader.app.MainActivity" tools:node="remove" />
+        <activity
+            android:name="dev.nextreader.app.probe.startup.StartupActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+        </activity>
+        <activity
+            android:name="dev.nextreader.app.probe.startup.HandoffActivity"
+            android:exported="false"
+            android:theme="@style/LaunchTheme" />
+    </application>
+</manifest>

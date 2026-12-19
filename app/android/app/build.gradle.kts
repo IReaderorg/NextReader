@@ -7,6 +7,8 @@ plugins {
 val readerTarget = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
 val renderProbe = Regex("""(?:^|/)performance_test/render_probe\.dart$""").containsMatchIn(readerTarget)
 
+val startupProbe = Regex("""(?:^|/)performance_test/startup_probe\.dart$""").containsMatchIn(readerTarget)
+
 android {
     namespace = "dev.nextreader.app"
     compileSdk = flutter.compileSdkVersion
@@ -19,8 +21,17 @@ android {
 
     defaultConfig {
 
-        applicationId = if (renderProbe) "dev.nextreader.app.probe" else "dev.nextreader.app"
-        manifestPlaceholders["readerLabel"] = if (renderProbe) "NextReader tests" else "NextReader"
+        applicationId = when {
+            startupProbe -> "dev.nextreader.app.probe.startup"
+            renderProbe -> "dev.nextreader.app.probe"
+            else -> "dev.nextreader.app"
+        }
+        if (startupProbe) {
+            val owner = providers.environmentVariable("NEXTREADER_STARTUP_ID").orNull.orEmpty()
+            require(owner.matches(Regex("[a-f0-9]{32}"))) { "Missing startup identifier." }
+            manifestPlaceholders["startupOwner"] = "startup-v1-$owner"
+        }
+        manifestPlaceholders["readerLabel"] = if (renderProbe || startupProbe) "NextReader tests" else "NextReader"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -50,7 +61,16 @@ android {
             signingConfig = null
         }
     }
-    if (renderProbe) {
+    if (startupProbe) {
+        sourceSets.configureEach {
+            if (name == "profile") {
+                manifest.srcFile("src/startup/AndroidManifest.xml")
+                java.srcDir("src/startup/kotlin")
+                res.srcDir("src/startup/res")
+            }
+        }
+    }
+    if (renderProbe || startupProbe) {
         val probeSigner = signingConfigs.getByName("debug")
         buildTypes.configureEach {
             if (name == "profile") signingConfig = probeSigner
@@ -58,7 +78,9 @@ android {
     }
 }
 
-if (renderProbe) {
+if (startupProbe) {
+    androidComponents.beforeVariants { if (it.buildType != "profile") it.enable = false }
+} else if (renderProbe) {
     androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
         it.enable = false
     }
