@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,7 +10,7 @@ abstract interface class FolderDriver {
   bool get supported;
   Future<FolderGrant?> pick();
   Future<void> release(String id);
-  Future<void> write(String id, String name, Uint8List data);
+  Future<void> write(String id, String name, BackupArchive archive);
 }
 
 /// One private preference holds the setup state and a reference to the grant.
@@ -137,16 +136,13 @@ final class DeviceSetup implements BackupDestination {
   );
 
   @override
-  Future<void> write(Uint8List bytes) => _run(() async {
+  Future<void> write(BackupArchive archive) => _run(() async {
     final grant = _grant;
     if (grant == null) throw StateError('Choose a backup location.');
-    if (bytes.isEmpty || bytes.length > 128 * 1024 * 1024) {
-      throw StateError('Backup size is invalid.');
-    }
     final date = DateTime.now().toUtc().toIso8601String().replaceAll(
       RegExp('[^T0-9-]'),
       '',
     );
-    await _driver.write(grant.id, 'NextReader-$date.nrb', bytes);
+    await _driver.write(grant.id, 'NextReader-$date.nrb', archive);
   });
 }

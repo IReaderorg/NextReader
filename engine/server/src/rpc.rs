@@ -469,6 +469,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = collection_lock(state)?;
             encode(b64(api::backup_library(db())?))
         }
+        "backup_library_to_folder" => {
+            let name = string(params, "name")?;
+            let dir = platform::backup_directory(state)?;
+            // Migrate old platform preferences first. The exporter then
+            // keeps its own SQLite read transaction for the whole snapshot.
+            drop(collection_lock(state)?);
+            encode(api::backup_library_to_folder(db(), dir, name, false)?)
+        }
         "library_activity" => {
             let _guard = lock(&state.db_lock);
             encode(api::library_activity(

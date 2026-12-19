@@ -3,12 +3,14 @@ mod annotations;
 mod category_rules;
 mod cloud_sync;
 mod downloads;
+mod folder;
 mod quotes;
 mod reading_rules;
 mod reviews;
 mod statistics;
 mod translations;
 use annotations::BackupAnnotation;
+pub use folder::{export_to_folder, write_to_folder};
 
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{

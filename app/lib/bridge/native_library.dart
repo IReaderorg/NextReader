@@ -336,6 +336,19 @@ class NativeLibrary
 
   @override
   Future<Uint8List> backupBytes() async => api.backupLibrary(db: await _db);
+
+  @override
+  Future<String?> backupToFolder({
+    required String directory,
+    required String name,
+    required bool stageForAndroid,
+  }) async => api.backupLibraryToFolder(
+    db: await _db,
+    directory: directory,
+    name: name,
+    stageForAndroid: stageForAndroid,
+  );
+
   @override
   Future<bool> backup() async => _saver.backup(await backupBytes());
 }

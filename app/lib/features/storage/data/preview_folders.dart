@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../bridge/http/http_api.dart' as http_api;
@@ -23,7 +21,14 @@ final class ServerFolders implements FolderDriver {
   Future<void> release(String id) async {}
 
   @override
-  Future<void> write(String id, String name, Uint8List data) async {
-    await http_api.storageWriteBackup(name: name, data: data);
+  Future<void> write(String id, String name, BackupArchive archive) async {
+    // Older grants may contain the server's original filesystem path.
+    // The active server always chooses its own destination.
+    final stage = await archive.backupToFolder(
+      directory: '',
+      name: name,
+      stageForAndroid: false,
+    );
+    if (stage != null) throw StateError('Unexpected staged backup.');
   }
 }

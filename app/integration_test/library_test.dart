@@ -121,9 +121,25 @@ void main() {
       final folders = NativeFolders.desktop(pickDirectory: () async => dir.uri);
       final grant = (await folders.pick())!;
       const name = 'NextReader-2026-12-18T000000000000.nrb';
-      final bytes = await source.backupBytes();
-      await folders.write(grant.id, name, bytes);
-      await expectLater(folders.write(grant.id, name, bytes), throwsStateError);
+      await folders.write(grant.id, name, source);
+      await expectLater(
+        folders.write(grant.id, name, source),
+        throwsA(
+          predicate<Object>((e) => e.toString().contains('backup.exists')),
+        ),
+      );
+      final staged = await source.backupToFolder(
+        directory: grant.id,
+        name: name,
+        stageForAndroid: true,
+      );
+      expect(staged, matches(RegExp(r'^\.nextreader-[0-9a-f]{32}\.tmp$')));
+      final cache = File('${grant.id}/$staged');
+      expect(
+        await cache.readAsBytes(),
+        await File('${grant.id}/$name').readAsBytes(),
+      );
+      await cache.delete();
       final reopened = NativeLibrary(database: '${dir.path}/restored.db');
       addTearDown(reopened.releaseIdleConnections);
       await reopened.restorePath(
@@ -138,6 +154,16 @@ void main() {
       );
       if (Platform.isAndroid) {
         final mobile = NativeFolders.android(temporary: () async => dir);
+        await expectLater(
+          mobile.write('file:///unsupported', name, source),
+          throwsA(
+            isA<PlatformException>().having((e) => e.code, 'type', 'folder'),
+          ),
+        );
+        expect(
+          await dir.list().where((item) => item.path.endsWith('.tmp')).isEmpty,
+          isTrue,
+        );
         await expectLater(
           mobile.release('file:///unsupported'),
           throwsA(

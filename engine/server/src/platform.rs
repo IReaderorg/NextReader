@@ -16,7 +16,6 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 const MAX_VALUE_BYTES: usize = 64 * 1024;
-const MAX_BACKUP_BYTES: usize = 128 * 1024 * 1024;
 const CLOUD_NAMESPACE: &str = "nextreader_cloud";
 const TRACKING_NAMESPACE: &str = "nextreader_tracking";
 
@@ -34,23 +33,6 @@ type PrefsMap = BTreeMap<String, PrefEntry>;
 fn check_identifier(label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > kv::MAX_KEY_BYTES || value.contains('\0') {
         return Err(format!("invalid {label}"));
-    }
-    Ok(())
-}
-
-fn check_backup_name(name: &str) -> Result<(), String> {
-    let Some(rest) = name.strip_prefix("NextReader-") else {
-        return Err("invalid backup name".into());
-    };
-    let Some(stamp) = rest.strip_suffix(".nrb") else {
-        return Err("invalid backup name".into());
-    };
-    if !(15..=32).contains(&stamp.len())
-        || !stamp
-            .bytes()
-            .all(|b| b.is_ascii_digit() || matches!(b, b'T' | b'-'))
-    {
-        return Err("invalid backup name".into());
     }
     Ok(())
 }
@@ -235,58 +217,46 @@ fn prepare_cloud_vault(state: &ServerState) -> Result<(), String> {
     Ok(())
 }
 
-pub fn storage_backup_dir(state: &ServerState) -> Result<(String, String), String> {
-    let dir = state.backups_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot prepare backups directory: {e}"))?;
-    let id = dir.to_string_lossy().into_owned();
-    let label = dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("backups")
-        .to_string();
-    Ok((id, label))
+pub fn backup_directory(state: &ServerState) -> Result<String, String> {
+    let root = fs::canonicalize(&state.config.data_dir).map_err(|_| "backup.folder")?;
+    let dir = root.join("backups");
+    fs::create_dir_all(&dir).map_err(|_| "backup.folder")?;
+    // Keep the intended directory underneath the server data root. A
+    // replaced symlink or junction must never redirect future exports.
+    if fs::canonicalize(&dir).map_err(|_| "backup.folder")? != dir {
+        return Err("backup.folder".into());
+    }
+    dir.into_os_string()
+        .into_string()
+        .map_err(|_| "backup.folder".into())
 }
 
+pub fn storage_backup_dir(state: &ServerState) -> Result<(String, String), String> {
+    backup_directory(state)?;
+    Ok(("server-backups".into(), "backups".into()))
+}
+
+// Retained for pre-streaming web bundles. Only this legacy method accepts
+// archive bytes and returns the original path-shaped response.
 pub fn storage_write_backup(
     state: &ServerState,
     name: &str,
     data: &[u8],
 ) -> Result<String, String> {
-    check_backup_name(name)?;
-    if data.is_empty() || data.len() > MAX_BACKUP_BYTES {
-        return Err("backup size is invalid".into());
-    }
-    let _guard = state
-        .platform_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let dir = state.backups_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot prepare backups directory: {e}"))?;
-    let target = dir.join(name);
-    if target.exists() {
-        return Err("a backup file already has this name".into());
-    }
-    let tmp = dir.join(format!(".nextreader-{}.tmp", state.next_upload_id()));
-    let write_res = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        file.write_all(data)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-    if let Err(e) = write_res {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("cannot write backup: {e}"));
-    }
-    if target.exists() {
-        let _ = fs::remove_file(&tmp);
-        return Err("a backup file already has this name".into());
-    }
-    if let Err(e) = fs::rename(&tmp, &target) {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("cannot publish backup: {e}"));
-    }
-    Ok(target.to_string_lossy().into_owned())
+    let directory = backup_directory(state)?;
+    nextreader_engine::data::backup::write_to_folder(&directory, name, data).map_err(|code| {
+        match code.as_str() {
+            "backup.name" => "invalid backup name",
+            "backup.exists" => "a backup file already has this name",
+            "backup.size" => "backup size is invalid",
+            _ => "cannot write backup",
+        }
+    })?;
+    Ok(state
+        .backups_dir()
+        .join(name)
+        .to_string_lossy()
+        .into_owned())
 }
 
 // Older web bundles send the digest separately and expect a null save result.

@@ -127,6 +127,18 @@ pub fn backup_library(db: String) -> Result<Vec<u8>, String> {
     crate::data::backup::export(&db)
 }
 
+/// Save directly into a selected desktop directory or prepare one private
+/// cache file for Android's document provider. Only a staging basename can
+/// cross the native bridge. The HTTP adapter owns its entire destination.
+pub fn backup_library_to_folder(
+    db: String,
+    directory: String,
+    name: String,
+    stage_for_android: bool,
+) -> Result<Option<String>, String> {
+    crate::data::backup::export_to_folder(&db, &directory, &name, stage_for_android)
+}
+
 use crate::domain::activity::{Activity, ActivityRepository, recent_chapters};
 pub fn library_activity(
     db: String,

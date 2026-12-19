@@ -2,6 +2,25 @@
 
 Keep a private copy of your `.nrb` file. A backup includes the book text, reading history, highlights and private notes in the library. It is compressed and **unencrypted**. Only import backups you trust. Use [IReader backup import](legacy-import.md) for files exported by IReader.
 
+## Choosing a folder
+
+After you choose a backup folder, **Create Backup** writes a new file there.
+Rust streams the snapshot to a temporary file, syncs it and publishes it
+without overwriting an existing archive. If a folder moves or its permission
+changes, choose it again. A failed export keeps the previous selection.
+
+- On the desktop, the selected directory must still match its original
+  canonical path. This catches a redirected directory. A new ordinary
+  directory at exactly the same path cannot be distinguished by that grant.
+- On Android, Rust stages the file in the app cache. The system document
+  provider receives a copy through the selected folder grant. The app removes
+  the private staging file after the handoff, including when access is revoked.
+- In the browser or WebView2, the configured folder is the server's
+  `backups` directory. Only the new filename travels over the network.
+
+**Save backup as…** still opens the ordinary save flow and transfers the
+archive to the client. The configured folder stays selected.
+
 ## What travels with the library
 
 - Book titles, authors, cover bytes, chapter order and offline text

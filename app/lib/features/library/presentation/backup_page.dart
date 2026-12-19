@@ -91,7 +91,7 @@ class _BackupPageState extends State<BackupPage> {
             storage != null &&
             storage.label != null &&
             archive is BackupArchive) {
-          await storage.write(await (archive as BackupArchive).backupBytes());
+          await storage.write(archive as BackupArchive);
           saved = true;
         } else {
           saved = await widget.library.backup();

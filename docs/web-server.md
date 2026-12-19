@@ -141,6 +141,22 @@ TTF/OTF reader fonts on the Windows server so state is shared identically across
 WebView2 (`./tool/dev.ps1 app`), Chrome (`./tool/dev.ps1 serve`), and test
 browsers.
 
+### Configured backups
+
+`storage_backup_dir` returns the opaque grant `server-backups` and the
+folder label. Older grants still work. `backup_library_to_folder` accepts
+the generated `name` and returns null after a successful export. The server
+chooses the library and destination, validates the filename and writes a new
+archive under its data directory. Duplicate names return `backup.exists`.
+Invalid names return `backup.name`. The client sends no database path,
+folder path or archive data. The previous `storage_write_backup` operation
+remains available to older clients and shares the same file publisher.
+
+At the 128 MiB archive limit, eliminating a base64 download followed by a
+base64 upload removes about 341 MiB of encoded payload. This is a calculation
+for an archive at the limit, excluding protocol overhead and compression.
+See [choosing a folder](backup.md#choosing-a-folder) for the other platforms.
+
 ### Diagnostics
 
 `library_diagnostics` takes `checkIntegrity`. The server opens its library

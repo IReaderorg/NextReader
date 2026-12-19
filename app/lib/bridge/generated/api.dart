@@ -177,6 +177,21 @@ Future<RestoreReport> restoreBackup({
 Future<Uint8List> backupLibrary({required String db}) =>
     RustLib.instance.api.crateApiBackupLibrary(db: db);
 
+/// Save directly into a selected desktop directory or prepare one private
+/// cache file for Android's document provider. Only a staging basename can
+/// cross the native bridge. The HTTP adapter owns its entire destination.
+Future<String?> backupLibraryToFolder({
+  required String db,
+  required String directory,
+  required String name,
+  required bool stageForAndroid,
+}) => RustLib.instance.api.crateApiBackupLibraryToFolder(
+  db: db,
+  directory: directory,
+  name: name,
+  stageForAndroid: stageForAndroid,
+);
+
 Future<List<Activity>> libraryActivity({
   required String db,
   required bool history,

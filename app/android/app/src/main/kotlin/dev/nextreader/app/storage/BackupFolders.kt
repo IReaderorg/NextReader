@@ -9,7 +9,6 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 
@@ -32,16 +31,11 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                     null
                 }
                 "write" -> background(result) {
-                    val tree = tree(call.argument<String>("id"))
-                    require(granted(tree))
                     val name = requireNotNull(call.argument<String>("name"))
                     val stage = requireNotNull(call.argument<String>("staging"))
-                    require(BackupTransfer.valid(name, stage))
-                    val file = File(activity.cacheDir.canonicalFile, stage)
-                    require(file.isFile && file.canonicalFile == file.absoluteFile)
-                    val size = file.length()
-                    require(size in 1L..128L * 1024 * 1024)
-                    file.inputStream().use { input ->
+                    BackupTransfer.useStaged(activity.cacheDir, name, stage) { input, size ->
+                        val tree = tree(call.argument<String>("id"))
+                        require(granted(tree))
                         val document = DocumentsContract.createDocument(
                             resolver, root(tree), "application/octet-stream", name
                         ) ?: throw IOException("Could not create a new backup")

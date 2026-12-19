@@ -1960,6 +1960,77 @@ fn reading_rules_apply_to_prepared_chapters_without_editing_the_original() {
     assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
 }
 
+#[test]
+fn configured_folder_export_uses_only_the_server_library_and_directory() {
+    let source = TestServer::start();
+    let addr = source.addr();
+    let restore = TestServer::start();
+    let name = "NextReader-2026-12-19T150000123.nrb";
+    let dest = source._data.path().join("backups");
+    let other = restore._data.path().join("backups");
+    let method = "backup_library_to_folder";
+    rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title":"Winter Harbor","author":"Ada",
+            "chapters":[{"title":"Arrival","text":"A single lantern"}]
+        }),
+    );
+    let grant = rpc_ok(addr, "storage_backup_dir", json!({}));
+    assert_eq!(grant["id"], "server-backups");
+    assert_eq!(grant["label"], "backups");
+    assert!(
+        rpc_ok(
+            addr,
+            method,
+            json!({
+                "name":name, "db":restore._data.path().join("library.sqlite3"),
+                "directory":other, "stageForAndroid":true, "data":"not an archive"
+            })
+        )
+        .is_null()
+    );
+    let archive = dest.join(name);
+    assert!(!other.join(name).exists());
+    let original = std::fs::read(&archive).expect("configured backup");
+    assert!(!original.is_empty());
+    assert_eq!(rpc_err(addr, method, json!({"name":name})), "backup.exists");
+    assert_eq!(
+        rpc_err(addr, method, json!({"name": format!("../{name}")})),
+        "backup.name"
+    );
+    assert_eq!(std::fs::read(&archive).expect("untouched"), original);
+    assert_eq!(
+        std::fs::read_dir(&dest).expect("backup directory").count(),
+        1
+    );
+    let restored = restore
+        ._data
+        .path()
+        .join("library.sqlite3")
+        .to_string_lossy()
+        .into_owned();
+    for apply in [false, true] {
+        nextreader_engine::api::restore_backup(
+            restored.clone(),
+            archive.to_string_lossy().into_owned(),
+            apply,
+        )
+        .expect("restore exported backup");
+    }
+    let books = rpc_ok(restore.addr(), "list_books", json!({}));
+    assert_eq!(books[0]["title"], "Winter Harbor");
+    assert_eq!(
+        rpc_ok(
+            restore.addr(),
+            "read_chapter",
+            json!({"id":books[0]["id"],"index":0})
+        )["text"],
+        "A single lantern"
+    );
+}
+
 fn queue_book(addr: SocketAddr, source: &str, url: &str) -> Value {
     rpc_ok(
         addr,

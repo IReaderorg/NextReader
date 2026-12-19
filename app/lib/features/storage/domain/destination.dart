@@ -1,13 +1,17 @@
-import 'dart:typed_data';
-
 import '../../onboarding/domain/onboarding.dart';
 
 abstract interface class BackupArchive {
-  Future<Uint8List> backupBytes();
+  /// Publishes a new archive, returning null when complete. Only Android
+  /// receives a staging basename for the document provider handoff.
+  Future<String?> backupToFolder({
+    required String directory,
+    required String name,
+    required bool stageForAndroid,
+  });
 }
 
 abstract interface class BackupDestination implements OnboardingRepository {
   bool get completed;
   String? get label;
-  Future<void> write(Uint8List bytes);
+  Future<void> write(BackupArchive archive);
 }

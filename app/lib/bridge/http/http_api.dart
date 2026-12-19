@@ -390,6 +390,18 @@ Future<RestoreReport> restoreBackupUpload({
 Future<Uint8List> backupLibrary({required String db}) async =>
     _unb64(await httpApiClient.call('backup_library'));
 
+Future<String?> backupLibraryToFolder({
+  required String db,
+  required String directory,
+  required String name,
+  required bool stageForAndroid,
+}) async {
+  // Only the server knows the location of its backups directory. A web
+  // client has no staging file or filesystem path to pass on to the UI.
+  await httpApiClient.call('backup_library_to_folder', {'name': name});
+  return null;
+}
+
 Future<List<Activity>> libraryActivity({
   required String db,
   required bool history,

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:path/path.dart' as path;
 
+import 'storage_test.dart' show RecordingArchive;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
@@ -14,64 +16,161 @@ void main() {
   tearDown(() => root.delete(recursive: true));
   const name = 'NextReader-2026-12-17T234512123456.nrb';
 
-  test('desktop backup publishes only a complete new archive and keeps an existing file intact', () async {
-    final folder = NativeFolders.desktop(pickDirectory: () async => root.uri);
+  test(
+    'desktop publishes via the archive using the canonical original grant',
+    () async {
+      final folder = NativeFolders.desktop(pickDirectory: () async => root.uri);
+      final grant = (await folder.pick())!;
+      expect(grant.label, path.basename(root.path));
+      // Windows' temporary directory may use an 8.3 alias such as RUNNER~1.
+      expect(await FileSystemEntity.identical(grant.id, root.path), isTrue);
+      expect(path.equals(grant.id, await root.resolveSymbolicLinks()), isTrue);
+      final archive = RecordingArchive();
+      await folder.write(grant.id, name, archive);
+      expect(archive.requests.single, (
+        directory: grant.id,
+        name: name,
+        stageForAndroid: false,
+      ));
+      expect(await root.list().isEmpty, isTrue);
+      await expectLater(
+        folder.write(grant.id, '../invalid.nrb', archive),
+        throwsArgumentError,
+      );
+      expect(archive.requests, hasLength(1));
+      final saved = File(path.join(root.path, name));
+      await saved.writeAsBytes([10, 42]);
+      final collision = StateError('backup already exists');
+      archive.onExport = (_, _) async => throw collision;
+      await expectLater(
+        folder.write(grant.id, name, archive),
+        throwsA(same(collision)),
+      );
+      archive.onExport = (_, _) async => 'unexpected-stage';
+      await expectLater(
+        folder.write(grant.id, name, archive),
+        throwsStateError,
+      );
+      await folder.release(grant.id);
+      expect(await root.list().length, 1);
+      expect(await saved.readAsBytes(), [10, 42]);
+    },
+  );
+
+  test('desktop refuses a grant replaced with a directory link', () async {
+    final chosen = await Directory(path.join(root.path, 'chosen')).create();
+    final folder = NativeFolders.desktop(pickDirectory: () async => chosen.uri);
     final grant = (await folder.pick())!;
-    expect(grant.label, path.basename(root.path));
-    // Windows' temporary directory may use an 8.3 alias such as RUNNER~1.
-    expect(await FileSystemEntity.identical(grant.id, root.path), isTrue);
-    expect(path.equals(grant.id, await root.resolveSymbolicLinks()), isTrue);
-    final bytes = Uint8List.fromList([10, 42]);
-    await folder.write(grant.id, name, bytes);
-    await expectLater(
-      folder.write(grant.id, name, Uint8List(1)),
-      throwsA(anything),
-    );
-    await expectLater(
-      folder.write(grant.id, '../invalid.nrb', bytes),
-      throwsArgumentError,
-    );
-    expect(await root.list().length, 1);
-    final saved = File(path.join(root.path, name));
-    expect(await saved.readAsBytes(), bytes);
-    await folder.release(grant.id);
-    expect(await saved.exists(), isTrue);
+    final moved = await chosen.rename(path.join(root.path, 'moved'));
+    await Link(chosen.path).create(moved.path);
+    final archive = RecordingArchive();
+    await expectLater(folder.write(grant.id, name, archive), throwsStateError);
+    expect(archive.requests, isEmpty);
   });
 
-  test('Android writes via a private temporary file, cleans up even on revoked access and passes only a name to the host', () async {
+  test(
+    'a malformed persisted grant cannot be normalized into a valid one',
+    () async {
+      final chosen = await Directory(path.join(root.path, 'chosen')).create();
+      final folder = NativeFolders.desktop(pickDirectory: () async => root.uri);
+      final archive = RecordingArchive();
+      await expectLater(
+        folder.write(path.join(chosen.path, '..'), name, archive),
+        throwsStateError,
+      );
+      expect(archive.requests, isEmpty);
+    },
+  );
+
+  group('Android', () {
     const channel = MethodChannel('dev.nextreader.app/folders');
     const id = 'content://reader/tree/123';
-    final messages = <String>[];
+    const stage = '.nextreader-0123456789abcdef0123456789abcdef.tmp';
+    late NativeFolders folder;
+    late List<String> messages;
+    late bool revoked;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      messages.add(call.method);
-      if (call.method == 'pick') return {'id': id, 'label': 'Test'};
-      final args = call.arguments as Map<Object?, Object?>;
-      expect(args['id'], id);
-      if (call.method == 'write') {
-        expect(args['name'], name);
-        expect(args.keys.toSet(), {'id', 'name', 'staging'});
-        final staging = args['staging'] as String;
-        expect(path.basename(staging), staging);
-        expect(await File(path.join(root.path, staging)).readAsBytes(), [
-          30,
-          42,
-        ]);
-        throw PlatformException(code: 'revoked');
-      }
-      return null;
+
+    setUp(() {
+      messages = [];
+      revoked = false;
+      folder = NativeFolders.android(temporary: () async => root);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        messages.add(call.method);
+        if (call.method == 'pick') return {'id': id, 'label': 'Test'};
+        final args = call.arguments as Map<Object?, Object?>;
+        expect(args['id'], id);
+        if (call.method == 'write') {
+          expect(args, {'id': id, 'name': name, 'staging': stage});
+          expect(await File(path.join(root.path, stage)).readAsBytes(), [
+            30,
+            42,
+          ]);
+          if (revoked) throw PlatformException(code: 'revoked');
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final folder = NativeFolders.android(temporary: () async => root);
-    final grant = (await folder.pick())!;
-    expect(grant.label, 'Test');
-    await expectLater(
-      folder.write(grant.id, name, Uint8List.fromList([30, 42])),
-      throwsA(isA<PlatformException>()),
+
+    test('only a staged basename reaches SAF and files are removed even on revoked access', () async {
+      final grant = (await folder.pick())!;
+      expect(grant.label, 'Test');
+      final archive = RecordingArchive()
+        ..onExport = (directory, _) async {
+          await File(path.join(directory, stage)).writeAsBytes([30, 42]);
+          return stage;
+        };
+      await folder.write(grant.id, name, archive);
+      expect(archive.requests.single, (
+        directory: path.normalize(await root.resolveSymbolicLinks()),
+        name: name,
+        stageForAndroid: true,
+      ));
+      expect(await root.list().isEmpty, isTrue);
+      revoked = true;
+      await expectLater(
+        folder.write(grant.id, name, archive),
+        throwsA(
+          isA<PlatformException>().having((e) => e.code, 'code', 'revoked'),
+        ),
+      );
+      expect(await root.list().isEmpty, isTrue);
+      await folder.release(grant.id);
+      expect(messages, ['pick', 'write', 'write', 'release']);
+    });
+
+    test(
+      'staging failures and invalid paths cause no transfer or unsafe cleanup',
+      () async {
+        final unrelated = File(path.join(root.path, stage));
+        await unrelated.writeAsString('another export');
+        final failure = StateError('archive failed');
+        final archive = RecordingArchive()
+          ..onExport = (_, _) async => throw failure;
+        await expectLater(
+          folder.write(id, name, archive),
+          throwsA(same(failure)),
+        );
+        for (final invalid in <String?>[
+          null,
+          '',
+          unrelated.path,
+          './$stage',
+          '../$stage',
+          '..\\$stage',
+          stage.toUpperCase(),
+          '$stage\n',
+          '.nextreader-0123456789abcdef.tmp',
+          '.nextreader-0123456789abcdef0123456789abcdef0.tmp',
+        ]) {
+          archive.onExport = (_, _) async => invalid;
+          await expectLater(folder.write(id, name, archive), throwsStateError);
+        }
+        expect(messages, isEmpty);
+        expect(await unrelated.readAsString(), 'another export');
+      },
     );
-    expect(await root.list().isEmpty, isTrue);
-    await folder.release(grant.id);
-    expect(messages, ['pick', 'write', 'release']);
   });
 }

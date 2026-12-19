@@ -8,6 +8,8 @@ use rusqlite::Connection;
 
 #[path = "backup/category_rules.rs"]
 mod category_rules;
+#[path = "backup/folder.rs"]
+mod folder;
 #[path = "backup/quotes.rs"]
 mod quotes;
 #[path = "backup/reviews.rs"]

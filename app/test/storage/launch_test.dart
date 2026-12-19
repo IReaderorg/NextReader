@@ -11,8 +11,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'storage_test.dart' show FakeDriver;
 
 class _Library extends PreviewLibrary implements BackupArchive {
+  int byteExports = 0;
+  int manualExports = 0;
+  bool denied = false;
+  final folders = <String>[];
+
+  // The concrete library still offers this API for other export clients.
+  Future<Uint8List> backupBytes() async {
+    byteExports++;
+    return Uint8List.fromList([3, 4, 5]);
+  }
+
   @override
-  Future<Uint8List> backupBytes() async => Uint8List.fromList([3, 4, 5]);
+  Future<String?> backupToFolder({
+    required String directory,
+    required String name,
+    required bool stageForAndroid,
+  }) async {
+    folders.add(directory);
+    if (denied) throw StateError('sensitive-folder-path');
+    return null;
+  }
+
+  @override
+  Future<bool> backup() async {
+    manualExports++;
+    return true;
+  }
 }
 
 void main() {
@@ -56,14 +81,30 @@ void main() {
       await tap('Backup and restore');
       expect(find.text('My backups'), findsOneWidget);
       await tap('Create Backup');
+      expect(library.byteExports, 0);
+      expect(library.manualExports, 0);
+      expect(library.folders, ['content://tree/123']);
+      expect(find.text('Backup saved.'), findsOneWidget);
       expect(
         driver.writes.single,
         startsWith('content://tree/123/NextReader-'),
       );
+      library.denied = true;
+      await tap('Create Backup');
+      expect(find.textContaining('Couldn’t save the backup.'), findsOneWidget);
+      expect(find.textContaining('sensitive-folder-path'), findsNothing);
+      expect(library.manualExports, 0);
+      expect(driver.releases, isEmpty);
+      await tap('Save backup as…');
+      expect(library.manualExports, 1);
+      expect(library.folders, ['content://tree/123', 'content://tree/123']);
+      expect(library.byteExports, 0);
       await tap('Backup folder');
       await tap('Use App Storage Instead');
       expect(driver.releases, ['content://tree/123']);
       expect(find.text('My backups'), findsNothing);
+      await tap('Create Backup');
+      expect(library.manualExports, 2);
     },
   );
 }

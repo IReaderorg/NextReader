@@ -1981,6 +1981,45 @@ void main() {
       );
     },
   );
+
+  test('configured backups pass only a filename to the server', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.method, 'backup_library_to_folder');
+        expect(call.params.keys, ['name']);
+        return call.params['name'] == 'bad-name'
+            ? const _Failure('backup.name')
+            : null;
+      }, log: calls),
+    );
+    const name = 'NextReader-2026-12-19T150000123.nrb';
+    expect(
+      await api.backupLibraryToFolder(
+        db: 'private-db',
+        directory: 'private-folder',
+        name: name,
+        stageForAndroid: true,
+      ),
+      isNull,
+    );
+    expect(calls.single.params, {'name': name});
+    await expectLater(
+      api.backupLibraryToFolder(
+        db: 'server',
+        directory: '',
+        name: 'bad-name',
+        stageForAndroid: false,
+      ),
+      throwsA(
+        isA<Object>().having(
+          (e) => e.toString(),
+          'code',
+          contains('backup.name'),
+        ),
+      ),
+    );
+  });
 }
 
 final class SocketFailure implements Exception {

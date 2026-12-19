@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
@@ -7,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../bridge/picked_file.dart' show pickBackupDirectory;
+import '../domain/destination.dart';
 import 'device_setup.dart';
 
 DeviceSetup createStorage(SharedPreferences preferences) => DeviceSetup(
@@ -25,19 +25,24 @@ final class NativeFolders implements FolderDriver {
   final Future<Directory> Function()? _temporary;
   static const _channel = MethodChannel('dev.nextreader.app/folders');
   static final _filename = RegExp(r'^NextReader-[0-9T-]{15,32}\.nrb$');
+  static final _stage = RegExp(r'\.nextreader-[a-f0-9]{32}\.tmp');
   @override
   bool get supported => true;
+
+  Future<String> _directory(Directory root) async {
+    final canonical = path.normalize(await root.resolveSymbolicLinks());
+    if (!await Directory(canonical).exists()) {
+      throw StateError('Folder unavailable.');
+    }
+    return canonical;
+  }
 
   @override
   Future<FolderGrant?> pick() async {
     if (_pick case final pickDirectory?) {
       final uri = await pickDirectory();
       if (uri == null) return null;
-      final directory = Directory(uri.toFilePath());
-      final id = path.normalize(await directory.resolveSymbolicLinks());
-      if (!await Directory(id).exists()) {
-        throw StateError('Folder unavailable.');
-      }
+      final id = await _directory(Directory(uri.toFilePath()));
       final label = path.basename(id);
       return (id: id, label: label.isEmpty ? id : label);
     }
@@ -53,40 +58,50 @@ final class NativeFolders implements FolderDriver {
     }
   }
 
+  Future<bool> _isStagedFile(File file) async =>
+      await FileSystemEntity.type(file.path, followLinks: false) ==
+          FileSystemEntityType.file &&
+      path.equals(file.path, await file.resolveSymbolicLinks());
+
   @override
-  Future<void> write(String id, String name, Uint8List data) async {
+  Future<void> write(String id, String name, BackupArchive archive) async {
     if (!_filename.hasMatch(name)) throw ArgumentError('Invalid backup name.');
     final mobile = _temporary;
-    final root = mobile == null ? Directory(id) : await mobile();
-    if (mobile == null && !path.equals(await root.resolveSymbolicLinks(), id)) {
+    if (mobile == null && (!path.isAbsolute(id) || path.normalize(id) != id)) {
+      throw StateError('Invalid folder grant.');
+    }
+    final root = await _directory(
+      mobile == null ? Directory(id) : await mobile(),
+    );
+    if (mobile == null && !path.equals(root, id)) {
       throw StateError('Folder changed.');
     }
-    final rng = Random.secure();
-    final nonce = List.generate(
-      16,
-      (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-    final staging = '.nextreader-$nonce.tmp';
-    final file = await File(path.join(root.path, staging))
-        .create(exclusive: true);
+    final staging = await archive.backupToFolder(
+      directory: root,
+      name: name,
+      stageForAndroid: mobile != null,
+    );
+    if (mobile == null) {
+      if (staging != null) throw StateError('Unexpected staged backup.');
+      return;
+    }
+    // Validate before constructing a path, including for failure cleanup.
+    if (staging == null ||
+        _stage.matchAsPrefix(staging)?.end != staging.length) {
+      throw StateError('Invalid backup staging name.');
+    }
+    final file = File(path.join(root, staging));
     try {
-      await file.writeAsBytes(data, flush: true);
-      if (mobile != null) {
-        await _channel.invokeMethod<void>('write', {
-          'id': id,
-          'name': name,
-          'staging': staging,
-        });
-      } else {
-        final to = path.join(root.path, name);
-        if (await FileSystemEntity.type(to, followLinks: false) !=
-            FileSystemEntityType.notFound) {
-          throw StateError('A file already has this name.');
-        }
-        await file.rename(to);
+      if (!await _isStagedFile(file)) {
+        throw StateError('Backup staging file unavailable.');
       }
+      await _channel.invokeMethod<void>('write', {
+        'id': id,
+        'name': name,
+        'staging': staging,
+      });
     } finally {
-      if (await file.exists()) await file.delete();
+      if (await _isStagedFile(file)) await file.delete();
     }
   }
 }
