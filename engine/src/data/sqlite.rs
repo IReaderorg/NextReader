@@ -160,9 +160,10 @@ impl SqliteLibrary {
     pub fn open(path: &str) -> Result<Self, String> {
         let key = pool_key(path);
         if let Some(ref lookup) = key
-            && Path::new(path)
-                .symlink_metadata()
-                .is_ok_and(|file| file.is_file() && !super::ownership::link(&file))
+            // A second name can appear while a connection is idle. Match
+            // cold admission without opening another file descriptor on Unix.
+            && super::ownership::database_metadata(Path::new(path))
+                .is_ok_and(|file| file.len() > 0)
             && let Ok(mut guard) = pool().lock()
             && let Some(bucket) = guard.get_mut(lookup)
             && let Some((conn, lease)) = bucket.pop()

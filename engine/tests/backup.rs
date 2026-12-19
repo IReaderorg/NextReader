@@ -791,6 +791,93 @@ fn concurrent_restores_recheck_duplicates_after_the_write_lock() {
 }
 
 #[test]
+#[ignore = "bounded synthetic restore and reading stress, run alone with --ignored --exact"]
+fn repeated_restores_preserve_concurrent_reading_across_reopens() {
+    use nextreader_engine::{
+        data::diagnostics::library_diagnostics, domain::diagnostics::LibraryHealth,
+    };
+    use std::{sync::Barrier, time::Instant};
+
+    let (dir, db, path, _) = fixture();
+    let target = dir.path().join("library.sqlite3").display().to_string();
+    seed(&db, "Retained chapter");
+    seed(&db, "Imported chapter");
+    std::fs::write(&path, export(&db).expect("snapshot")).expect("fixture");
+    api::release_idle_library(db);
+    let id = seed(&target, "Retained chapter");
+    api::set_favorite(target.clone(), id, true).expect("favorite");
+    let started = Instant::now();
+    for round in 0..10u32 {
+        api::release_idle_library(target.clone());
+        let gate = Barrier::new(3);
+        let added = std::thread::scope(|scope| {
+            let merge = || {
+                gate.wait();
+                let mut added = 0;
+                for _ in 0..6 {
+                    let report = restore(&target, &path, true).expect("restore");
+                    assert_eq!(report.added + report.duplicates, 2);
+                    added += report.added;
+                }
+                added
+            };
+            let first = scope.spawn(merge);
+            let second = scope.spawn(merge);
+            gate.wait();
+            for step in 1..=24 {
+                let progress = f64::from(round * 24 + step) / 256.0;
+                api::set_position(target.clone(), id, 1, progress).expect("reading position");
+                api::bookmark(target.clone(), id, 1, (step + round).is_multiple_of(2))
+                    .expect("bookmark");
+                assert_eq!(
+                    api::read_chapter(target.clone(), id, 1)
+                        .expect("offline")
+                        .text,
+                    "Retained chapter"
+                );
+                if step.is_multiple_of(4) {
+                    assert_eq!(seed(&target, "Retained chapter"), id);
+                }
+            }
+            first.join().expect("restore A") + second.join().expect("restore B")
+        });
+        assert_eq!(added, u32::from(round == 0));
+        api::release_idle_library(target.clone());
+        let health = library_diagnostics(&target, true).expect("integrity");
+        assert_eq!(health.status, LibraryHealth::Healthy);
+        let counts = health.counts.expect("counts");
+        assert_eq!(
+            (counts.books, counts.chapters, counts.downloaded_chapters),
+            (2, 4, 4)
+        );
+        let shelf = api::list_books(target.clone()).expect("cold shelf");
+        let retained = shelf.iter().find(|book| book.id == id).expect("saved id");
+        assert!(retained.favorite);
+        assert_eq!(retained.chapter, 1);
+        assert_eq!(retained.progress, f64::from((round + 1) * 24) / 256.0);
+        assert_eq!(
+            api::contents(target.clone(), id).expect("read marks")[1].bookmarked,
+            round.is_multiple_of(2)
+        );
+        let other = shelf.iter().find(|book| book.id != id).expect("import");
+        assert_eq!(
+            api::read_chapter(target.clone(), other.id, 1)
+                .expect("imported")
+                .text,
+            "Imported chapter"
+        );
+        eprintln!(
+            "round={} integrity=healthy restores={} reads={} elapsed_ms={}",
+            round + 1,
+            (round + 1) * 12,
+            (round + 1) * 24,
+            started.elapsed().as_millis()
+        );
+    }
+    api::release_idle_library(target);
+}
+
+#[test]
 fn export_during_a_write_only_sees_committed_data() {
     let (_tmp, db, path, target) = fixture();
     seed(&db, "Original");

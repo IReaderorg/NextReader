@@ -39,6 +39,18 @@ Trace the active default route, preferences and behavior before comparing a scre
 | Personal library | History, statistics, achievements, annotations, bookmarks, notes, quotes and their behavior across restore or source replacement |
 | Accounts and privacy | Tracking, sync, conflicts, sign-out, permission denial, credentials, lock, consent, diagnostics, community and moderation where applicable |
 
+## Repeatable storage checks for phases 27 and 29
+
+Use synthetic temporary libraries. The ordinary suite forces SQLite to hit a per-database page cap during an upgrade and an import. It verifies retained text, progress, bookmarks, rollback and a clean retry. The ownership tests add a hard link to an open library, require reads and writes to fail and check that normal access recovers after removing the alias.
+
+Run the concurrent restore scenario from the engine directory when changing startup, restore, ownership or pool behavior.
+
+```sh
+cargo test --locked -p nextreader_engine --test backup -- --exact repeated_restores_preserve_concurrent_reading_across_reopens --ignored --nocapture
+```
+
+In two Windows development runs the ten integrity checks passed after 120 restores, 60 repeated imports and 240 progress and bookmark updates per run. The first run reported 2.738 seconds inside the test loop. The second took 2.523 seconds wall time for the test process and peaked at 13,062,144 sampled working-set bytes at 50 ms intervals. These are separate observations. Keep the exercise free of timing assertions. Actual device storage exhaustion, long sessions and physical interruption still require separate testing.
+
 ## Evidence for phases 23–32
 
 Use a row per platform and workflow, keyed by reviewed revision and package digest. Record fixture version, build mode, device class, prerequisites, steps, expected and actual outcome, evidence location, known limits, test owner and local fix commit. Keep private materials outside version control. Recheck affected rows against the candidate after a change.
