@@ -48,6 +48,8 @@ Enter the API name and an ordered JSON array of inputs. Include `"{text}"` exact
 
 The app accepts uncompressed 16-bit PCM WAV, mono or stereo at 8–96 kHz, up to 6 MiB and 90 seconds per passage. A synthesis request times out after 45 seconds. Audio stays in memory. Pausing, seeking and resuming can repeat a short passage, and slow servers can introduce gaps. Speed works on both platforms. Android also supports pitch for server audio. Windows pitch remains a system voice option. If the Flutter session or server becomes unavailable, playback stops. NextReader does not forward the text to another provider.
 
+Before playback, Rust checks the WAV structure against the actual payload length. The audio data must be the final chunk. The parser accepts at most 64 chunks and a data header beginning within the first 64 KiB. On web the configured NextReader server receives up to 65,544 bytes for this check, which can include audio samples. Cancelling a passage also cancels the wait for validation.
+
 ## State and ownership
 
 - `SpeechRepository` is the playback port. `VoiceRepository` handles voice discovery and selection. The native Android service and Windows runner own audio, media controls, timers and the pending chapter. `SpeechSynthesis` isolates HTTP details. `ServerSession` limits server access to the approved book, validates requested ranges and discards late responses. Speech and translation share the `trustedEndpoint` address policy.

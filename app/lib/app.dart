@@ -69,8 +69,7 @@ class NextReader extends StatefulWidget {
 
 class _NextReaderState extends State<NextReader> {
   late bool _started = widget.storage?.completed ?? true;
-  late final downloads =
-      widget.downloads ?? createDownloads(widget.library, widget.preferences);
+  late final downloads = widget.downloads ?? createDownloads(widget.library);
   late final settings = ReadingPreferences(widget.preferences);
   late final AppServices services =
       widget.services ?? AppServices.create(preferences: widget.preferences);

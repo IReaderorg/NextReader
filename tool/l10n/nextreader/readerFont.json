@@ -1,0 +1,14 @@
+{
+  "readerFont.formats": {
+    "en": "TTF or OTF up to {0} MiB",
+    "es": "TTF u OTF de hasta {0} MiB",
+    "fa": "قلم TTF یا OTF تا {0} مِبی‌بایت",
+    "ar": "ملف TTF أو OTF بحجم يصل إلى {0} ميبيبايت"
+  },
+  "readerFont.deleteFailed": {
+    "en": "Could not finish removing this font.",
+    "es": "No se pudo completar la eliminación de esta fuente.",
+    "fa": "حذف این قلم کامل نشد.",
+    "ar": "تعذّر إكمال إزالة هذا الخط."
+  }
+}

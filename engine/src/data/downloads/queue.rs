@@ -1,0 +1,358 @@
+//! SQLite owns order, checkpoints and job identity. A mutation that changes a
+//! selection rotates its generation so a previous fetch cannot complete it.
+use super::{INVALID, LIMIT, STORAGE, UNAVAILABLE, db_error, session};
+use crate::data::feature_preferences::{self, LegacyRows};
+use crate::domain::{
+    downloads::{
+        DownloadAction, DownloadFailure, DownloadJob, DownloadQueue, DownloadState, MAX_JOBS,
+        MAX_PENDING,
+    },
+    linked::{MAX_CHAPTERS, valid_title},
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Deserializer};
+use serde_json::value::RawValue;
+use std::collections::HashSet;
+
+pub(super) fn snapshot(
+    conn: &Connection,
+    db: &str,
+    revision: i64,
+) -> Result<DownloadQueue, String> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT j.book_id,b.title,j.completed,j.state,j.failure,j.owner=?1,j.generation,
+            (SELECT count(*) FROM download_pending p WHERE p.book_id=j.book_id)
+         FROM download_jobs j JOIN books b ON b.id=j.book_id ORDER BY j.position LIMIT ?2",
+        )
+        .map_err(db_error)?;
+    let mut rows = statement
+        .query(params![session()?, (MAX_JOBS + 1) as u32])
+        .map_err(db_error)?;
+    let mut jobs = Vec::new();
+    let mut verifying = Vec::new();
+    let mut wake_after_ms = None;
+    while let Some(row) = rows.next().map_err(db_error)? {
+        if jobs.len() == MAX_JOBS {
+            return Err(LIMIT.into());
+        }
+        let book_id = row.get(0).map_err(db_error)?;
+        let title = row.get(1).map_err(db_error)?;
+        let completed: u32 = row.get(2).map_err(db_error)?;
+        let pending: u32 = row.get(7).map_err(db_error)?;
+        if pending == 0 || pending > MAX_CHAPTERS as u32 || completed > MAX_CHAPTERS as u32 {
+            return Err(STORAGE.into());
+        }
+        let state = match row.get::<_, String>(3).map_err(db_error)?.as_str() {
+            "queued" if row.get::<_, bool>(5).map_err(db_error)? => {
+                wake_after_ms = Some(350);
+                DownloadState::Queued
+            }
+            "queued" | "paused" => DownloadState::Paused,
+            "failed" => DownloadState::Failed,
+            _ => return Err(STORAGE.into()),
+        };
+        let failure = match row
+            .get::<_, Option<String>>(4)
+            .map_err(db_error)?
+            .as_deref()
+        {
+            None => None,
+            Some("unavailable") => Some(DownloadFailure::Unavailable),
+            Some("changed") => Some(DownloadFailure::Changed),
+            Some("network") => Some(DownloadFailure::Network),
+            Some("content") => Some(DownloadFailure::Content),
+            Some("verification") => {
+                verifying.push((book_id, row.get::<_, String>(6).map_err(db_error)?));
+                Some(DownloadFailure::Verification)
+            }
+            Some("storage") => Some(DownloadFailure::Storage),
+            Some(_) => return Err(STORAGE.into()),
+        };
+        jobs.push(DownloadJob {
+            book_id,
+            title,
+            total: completed + pending,
+            completed,
+            state,
+            failure,
+        });
+    }
+    let challenge = super::registry::challenge(db, &verifying);
+    Ok(DownloadQueue {
+        jobs,
+        revision,
+        wake_after_ms,
+        challenge,
+    })
+}
+
+pub(in crate::data) fn check_capacity(
+    conn: &Connection,
+    new_jobs: usize,
+    new_chapters: usize,
+) -> Result<(), String> {
+    let (jobs, pending): (u32, u32) = conn
+        .query_row(
+            "SELECT (SELECT count(*) FROM download_jobs),(SELECT count(*) FROM download_pending)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(db_error)?;
+    if jobs as usize + new_jobs > MAX_JOBS || pending as usize + new_chapters > MAX_PENDING {
+        return Err(LIMIT.into());
+    }
+    Ok(())
+}
+
+pub(super) fn control(
+    conn: &Connection,
+    action: DownloadAction,
+    id: Option<u32>,
+) -> Result<(), String> {
+    if id == Some(0) || (id.is_some() && action == DownloadAction::RetryFailed) {
+        return Err(INVALID.into());
+    }
+    match action {
+        DownloadAction::Cancel => {
+            conn.execute(
+                "DELETE FROM download_jobs WHERE ?1 IS NULL OR book_id=?1",
+                [id],
+            )
+            .map_err(db_error)?;
+        }
+        DownloadAction::Pause => {
+            conn.execute("UPDATE download_jobs SET state='paused',owner=NULL,failure=NULL,
+                generation=lower(hex(randomblob(16))) WHERE (?1 IS NULL AND state='queued') OR book_id=?1",
+                [id]).map_err(db_error)?;
+        }
+        DownloadAction::Resume | DownloadAction::RetryFailed => {
+            conn.execute(
+                "UPDATE download_jobs SET state='queued',owner=?1,failure=NULL,
+                generation=lower(hex(randomblob(16))) WHERE (?2 IS NULL OR book_id=?2)
+                AND (state<>'queued' OR owner<>?1) AND (?3=0 OR state='failed')",
+                params![session()?, id, action == DownloadAction::RetryFailed],
+            )
+            .map_err(db_error)?;
+        }
+    }
+    Ok(())
+}
+
+fn selection(id: u32, chapters: &[u32]) -> Result<(), String> {
+    if id == 0
+        || chapters.len() > MAX_CHAPTERS
+        || chapters.iter().any(|&n| n as usize >= MAX_CHAPTERS)
+    {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+pub(super) fn exclude(conn: &Connection, id: u32, chapters: &[u32]) -> Result<(), String> {
+    selection(id, chapters)?;
+    let mut delete = conn
+        .prepare_cached("DELETE FROM download_pending WHERE book_id=?1 AND ordinal=?2")
+        .map_err(db_error)?;
+    let mut changed = false;
+    for index in chapters {
+        changed |= delete.execute(params![id, index]).map_err(db_error)? != 0;
+    }
+    if changed {
+        conn.execute("UPDATE download_jobs SET completed=0,generation=lower(hex(randomblob(16))) WHERE book_id=?1",[id]).map_err(db_error)?;
+    }
+    Ok(())
+}
+
+enum Origin {
+    User,
+    Restore,
+    Legacy {
+        title: String,
+        completed: u32,
+        failed: bool,
+    },
+}
+
+pub(super) fn add(conn: &Connection, id: u32, chapters: Vec<u32>) -> Result<(), String> {
+    if chapters.is_empty() {
+        return Err(INVALID.into());
+    }
+    append(conn, id, &chapters, Origin::User)
+}
+
+pub(in crate::data) fn restore_pending(
+    conn: &Connection,
+    id: u32,
+    chapters: &[u32],
+) -> Result<(), String> {
+    append(conn, id, chapters, Origin::Restore)?;
+    feature_preferences::mark_active(conn, super::FEATURE_KEY)
+}
+
+fn append(conn: &Connection, id: u32, chapters: &[u32], origin: Origin) -> Result<(), String> {
+    selection(id, chapters)?;
+    let (count,revision,exists,title):(u32,u32,bool,String)=conn.prepare_cached(
+        "SELECT chapter_count,link_revision,EXISTS(SELECT 1 FROM download_jobs WHERE book_id=?1),b.title
+         FROM books b JOIN linked_books l ON l.book_id=b.id WHERE b.id=?1")
+        .map_err(db_error)?.query_row([id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))
+        .optional().map_err(db_error)?.ok_or(UNAVAILABLE)?;
+    // Legacy records only had an ID and title. A reused numeric ID must not
+    // silently attach the old selection to a different book.
+    let skip = if let Origin::Legacy {
+        title: expected,
+        completed,
+        ..
+    } = &origin
+    {
+        if exists || expected != &title {
+            return Err(INVALID.into());
+        }
+        *completed as usize
+    } else {
+        0
+    };
+    let mut inspect=conn.prepare_cached(
+        "SELECT c.available,EXISTS(SELECT 1 FROM download_pending WHERE book_id=?1 AND ordinal=?2)
+        FROM chapters c JOIN linked_chapters l USING(book_id,ordinal)
+        WHERE c.book_id=?1 AND c.ordinal=?2").map_err(db_error)?;
+    let mut seen = HashSet::new();
+    let mut new = Vec::new();
+    let mut offline = 0;
+    let mut pending = false;
+    for (offset, &index) in chapters.iter().enumerate() {
+        if index >= count {
+            return Err(INVALID.into());
+        }
+        if !seen.insert(index) {
+            if matches!(origin, Origin::Legacy { .. }) {
+                return Err(INVALID.into());
+            }
+            continue;
+        }
+        if offset < skip {
+            continue;
+        }
+        let status: Option<(bool, bool)> = inspect
+            .query_row(params![id, index], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(db_error)?;
+        match status {
+            Some((true, _)) => offline += 1,
+            Some((false, true)) => pending = true,
+            Some((false, false)) => new.push(index),
+            None if matches!(origin, Origin::User) => {}
+            None => return Err(INVALID.into()),
+        }
+    }
+    if new.is_empty() {
+        if pending && matches!(origin, Origin::User) {
+            control(conn, DownloadAction::Resume, Some(id))?;
+        }
+        return Ok(());
+    }
+    check_capacity(conn, usize::from(!exists), new.len())?;
+    let (state, owner, completed, failure) = match origin {
+        Origin::User => ("queued", Some(session()?), 0, None),
+        // Never authorize a new request by merging it into an active job.
+        Origin::Restore => ("paused", None, 0, None),
+        Origin::Legacy {
+            completed,
+            failed: true,
+            ..
+        } => ("failed", None, completed + offline, Some("network")),
+        Origin::Legacy {
+            completed,
+            failed: false,
+            ..
+        } => ("paused", None, completed + offline, None),
+    };
+    conn.execute("INSERT INTO download_jobs(book_id,link_revision,state,owner,completed,failure)
+        VALUES(?1,?2,?3,?4,?5,?6)
+        ON CONFLICT(book_id) DO UPDATE SET generation=lower(hex(randomblob(16))),
+        state=excluded.state,owner=excluded.owner,completed=excluded.completed,failure=excluded.failure",
+        params![id,revision,state,owner,completed,failure]).map_err(db_error)?;
+    let mut add = conn
+        .prepare_cached("INSERT INTO download_pending(book_id,ordinal) VALUES(?1,?2)")
+        .map_err(db_error)?;
+    for index in new {
+        add.execute(params![id, index]).map_err(db_error)?;
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OldJob<'a> {
+    id: u32,
+    title: String,
+    #[serde(borrow)]
+    chapters: &'a RawValue,
+    completed: u32,
+    state: DownloadState,
+    #[serde(rename = "failure")]
+    _failure: Option<String>,
+}
+
+fn parse(raw: &str) -> Option<(u32, Vec<u32>, Origin)> {
+    let job: OldJob = serde_json::from_str(raw).ok()?;
+    if !valid_title(&job.title) || job.id == 0 {
+        return None;
+    }
+    let chapters = serde_json::Deserializer::from_str(job.chapters.get())
+        .deserialize_seq(LegacyRows)
+        .ok()?;
+    if chapters.len() > MAX_CHAPTERS || job.completed as usize >= chapters.len() {
+        return None;
+    }
+    let ordinals = chapters
+        .into_iter()
+        .map(|index| serde_json::from_str::<u32>(index.get()))
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    Some((
+        job.id,
+        ordinals,
+        Origin::Legacy {
+            title: job.title,
+            completed: job.completed,
+            failed: job.state == DownloadState::Failed,
+        },
+    ))
+}
+
+pub(super) fn import_legacy(conn: &Connection, raw: &str) -> Result<bool, String> {
+    const UNITS: usize = 512 * 1024;
+    if raw.len() > UNITS * 3 || raw.encode_utf16().count() > UNITS {
+        return Ok(false);
+    }
+    let mut parser = serde_json::Deserializer::from_str(raw);
+    let Ok(entries) = parser.deserialize_seq(LegacyRows) else {
+        return Ok(false);
+    };
+    if parser.end().is_err() {
+        return Ok(false);
+    }
+    let mut seen = HashSet::new();
+    let mut complete = true;
+    for entry in entries {
+        let Some((id, ordinals, origin)) = parse(entry.get()) else {
+            complete = false;
+            continue;
+        };
+        if seen.contains(&id) {
+            complete = false;
+            continue;
+        }
+        match append(conn, id, &ordinals, origin) {
+            Ok(()) => {
+                seen.insert(id);
+            }
+            Err(error) if matches!(error.as_str(), INVALID | LIMIT | UNAVAILABLE) => {
+                complete = false
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(complete)
+}

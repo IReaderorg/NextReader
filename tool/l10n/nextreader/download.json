@@ -1,0 +1,182 @@
+{
+  "download.clearTitle": {
+    "en": "Clear download queue?",
+    "es": "¿Vaciar la cola de descargas?",
+    "fa": "صف دانلود پاک شود؟",
+    "ar": "هل تريد مسح قائمة التنزيلات؟"
+  },
+  "download.clearHint": {
+    "en": "Cancel all queued, paused, and failed chapter downloads? Already downloaded chapters stay offline.",
+    "es": "¿Cancelar todas las descargas en cola, en pausa o fallidas? Los capítulos descargados seguirán disponibles sin conexión.",
+    "fa": "همهٔ دانلودهای در صف، متوقف و ناموفق لغو شوند؟ فصل‌های دانلودشده برای مطالعهٔ آفلاین باقی می‌مانند.",
+    "ar": "هل تريد إلغاء تنزيل الفصول المنتظرة والمتوقفة مؤقتًا والمتعثرة؟ ستبقى الفصول المنزّلة متاحة دون اتصال."
+  },
+  "download.clearAll": {
+    "en": "Clear all",
+    "es": "Borrar todo",
+    "fa": "پاک کردن همه",
+    "ar": "مسح الكل"
+  },
+  "download.cleared": {
+    "en": "Download queue cleared.",
+    "es": "Se vació la cola de descargas.",
+    "fa": "صف دانلود پاک شد.",
+    "ar": "تم مسح قائمة التنزيلات."
+  },
+  "download.pauseAll": {
+    "en": "Pause all",
+    "es": "Pausar todo",
+    "fa": "توقف همه",
+    "ar": "إيقاف الكل مؤقتًا"
+  },
+  "download.resumeAll": {
+    "en": "Resume all",
+    "es": "Reanudar todo",
+    "fa": "ادامهٔ همه",
+    "ar": "استئناف الكل"
+  },
+  "download.pausedAll": {
+    "en": "All downloads paused.",
+    "es": "Se pausaron todas las descargas.",
+    "fa": "همهٔ دانلودها متوقف شدند.",
+    "ar": "توقفت كل التنزيلات مؤقتًا."
+  },
+  "download.resumedAll": {
+    "en": "Resumed all downloads.",
+    "es": "Se reanudaron todas las descargas.",
+    "fa": "همهٔ دانلودها از سر گرفته شدند.",
+    "ar": "تم استئناف كل التنزيلات."
+  },
+  "download.storageCleanup": {
+    "en": "Storage & cleanup",
+    "es": "Almacenamiento y limpieza",
+    "fa": "فضای ذخیره‌سازی و پاک‌سازی",
+    "ar": "التخزين والتنظيف"
+  },
+  "download.actions": {
+    "en": "Queue actions",
+    "es": "Acciones de la cola",
+    "fa": "عملیات صف",
+    "ar": "إجراءات قائمة التنزيلات"
+  },
+  "download.retryFailed": {
+    "en": "Retry failed",
+    "es": "Reintentar descargas fallidas",
+    "fa": "تلاش دوباره برای دانلودهای ناموفق",
+    "ar": "إعادة محاولة التنزيلات المتعثرة"
+  },
+  "download.retrying": {
+    "en": "Retrying failed downloads.",
+    "es": "Reintentando las descargas fallidas.",
+    "fa": "دانلودهای ناموفق دوباره امتحان می‌شوند.",
+    "ar": "تجري إعادة محاولة التنزيلات المتعثرة."
+  },
+  "download.clearQueue": {
+    "en": "Clear queue",
+    "es": "Vaciar cola",
+    "fa": "پاک کردن صف",
+    "ar": "مسح قائمة التنزيلات"
+  },
+  "download.loadFailed": {
+    "en": "Downloads unavailable",
+    "es": "Descargas no disponibles",
+    "fa": "دانلودها در دسترس نیستند",
+    "ar": "التنزيلات غير متاحة"
+  },
+  "download.empty": {
+    "en": "No downloads",
+    "es": "Sin descargas",
+    "fa": "هیچ دانلودی نیست",
+    "ar": "لا توجد تنزيلات"
+  },
+  "download.emptyHint": {
+    "en": "Select chapters in a book to read them offline.",
+    "es": "Selecciona capítulos de un libro para leerlos sin conexión.",
+    "fa": "فصل‌های کتاب را برای مطالعهٔ آفلاین انتخاب کنید.",
+    "ar": "اختر فصولًا من كتاب لقراءتها دون اتصال."
+  },
+  "download.storageIssue": {
+    "en": "Could not access your download queue. Check the available storage and try again.",
+    "es": "No se pudo acceder a la cola de descargas. Comprueba el espacio disponible e inténtalo de nuevo.",
+    "fa": "دسترسی به صف دانلود ممکن نیست. فضای خالی را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر الوصول إلى قائمة التنزيلات. تحقق من مساحة التخزين المتاحة وحاول مجددًا."
+  },
+  "download.invalid": {
+    "en": "Select chapters from an available book.",
+    "es": "Selecciona capítulos de un libro disponible.",
+    "fa": "فصل‌هایی از یک کتاب در دسترس را انتخاب کنید.",
+    "ar": "اختر فصولًا من كتاب متاح."
+  },
+  "download.limit": {
+    "en": "The download queue is full. Finish or cancel a download before adding more.",
+    "es": "La cola de descargas está llena. Completa o cancela una descarga antes de añadir más.",
+    "fa": "صف دانلود پر است. پیش از افزودن مورد دیگر، یک دانلود را کامل یا لغو کنید.",
+    "ar": "قائمة التنزيلات ممتلئة. أكمل تنزيلًا أو ألغِه قبل إضافة المزيد."
+  },
+  "download.unavailable": {
+    "en": "The book or source is unavailable. Check that the source is installed and enabled.",
+    "es": "El libro o la fuente no está disponible. Comprueba que la fuente esté instalada y activada.",
+    "fa": "کتاب یا منبع در دسترس نیست. مطمئن شوید منبع نصب و فعال است.",
+    "ar": "الكتاب أو المصدر غير متاح. تأكد من تثبيت المصدر وتفعيله."
+  },
+  "download.busy": {
+    "en": "Downloads are busy. Try again in a moment.",
+    "es": "Hay una operación en curso. Inténtalo de nuevo en un momento.",
+    "fa": "دانلودها مشغول هستند. کمی بعد دوباره تلاش کنید.",
+    "ar": "التنزيلات مشغولة. حاول مجددًا بعد قليل."
+  },
+  "download.verification": {
+    "en": "The source needs browser verification. Resume this book to continue.",
+    "es": "La fuente requiere verificación en el navegador. Reanuda este libro para continuar.",
+    "fa": "منبع به تأیید در مرورگر نیاز دارد. برای ادامه دانلود این کتاب را از سر بگیرید.",
+    "ar": "يتطلب المصدر التحقق في المتصفح. استأنف تنزيل هذا الكتاب للمتابعة."
+  },
+  "download.verificationFailed": {
+    "en": "Verification did not finish. Resume this book to try again.",
+    "es": "La verificación no se completó. Reanuda este libro para volver a intentarlo.",
+    "fa": "تأیید کامل نشد. برای تلاش دوباره دانلود این کتاب را از سر بگیرید.",
+    "ar": "لم يكتمل التحقق. استأنف تنزيل هذا الكتاب للمحاولة مجددًا."
+  },
+  "download.changed": {
+    "en": "The book or source changed. Check the chapter list and try again.",
+    "es": "El libro o la fuente ha cambiado. Comprueba la lista de capítulos e inténtalo de nuevo.",
+    "fa": "کتاب یا منبع تغییر کرده است. فهرست فصل‌ها را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تغيّر الكتاب أو المصدر. راجع قائمة الفصول وحاول مجددًا."
+  },
+  "download.network": {
+    "en": "Could not reach the source. Check your connection and try again.",
+    "es": "No se pudo conectar con la fuente. Comprueba tu conexión e inténtalo de nuevo.",
+    "fa": "اتصال به منبع ممکن نیست. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر الاتصال بالمصدر. تحقق من الاتصال وحاول مجددًا."
+  },
+  "download.content": {
+    "en": "The source did not return a readable chapter.",
+    "es": "La fuente no devolvió un capítulo legible.",
+    "fa": "منبع فصل قابل خواندن برنگرداند.",
+    "ar": "لم يرسل المصدر فصلًا قابلًا للقراءة."
+  },
+  "download.failedProgress": {
+    "en": "Failed · {0}/{1}",
+    "es": "Error · {0}/{1}",
+    "fa": "ناموفق · {0}/{1}",
+    "ar": "تعذّر التنزيل · {0}/{1}"
+  },
+  "download.pausedProgress": {
+    "en": "Paused · {0}/{1}",
+    "es": "En pausa · {0}/{1}",
+    "fa": "متوقف · {0}/{1}",
+    "ar": "متوقف مؤقتًا · {0}/{1}"
+  },
+  "download.activeProgress": {
+    "en": "Downloading · {0}/{1}",
+    "es": "Descargando · {0}/{1}",
+    "fa": "در حال دانلود · {0}/{1}",
+    "ar": "جارٍ التنزيل · {0}/{1}"
+  },
+  "download.queuedProgress": {
+    "en": "Queued · {0}/{1}",
+    "es": "En cola · {0}/{1}",
+    "fa": "در صف · {0}/{1}",
+    "ar": "في الانتظار · {0}/{1}"
+  }
+}

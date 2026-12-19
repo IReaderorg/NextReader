@@ -56,6 +56,7 @@ void main() {
     final seen = <(Uri, Map<String, Object?>)>[];
     final wav = _sampleWav(sampleRate: 22050, samples: 2205);
     final synthesis = ServerSynthesis(
+      validate: (bytes) async => expect(bytes, orderedEquals(wav)),
       createClient: () => MockClient((request) async {
         seen.add((
           request.url,

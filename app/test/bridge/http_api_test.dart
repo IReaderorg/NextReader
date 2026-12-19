@@ -461,7 +461,7 @@ void main() {
     },
   );
 
-  test('server platform RPCs round-trip vault, storage, and fonts', () async {
+  test('server platform RPCs round-trip vault and storage', () async {
     final calls = <Map<String, dynamic>>[];
     api.configureHttpApi(
       api.HttpApiClient(
@@ -476,9 +476,6 @@ void main() {
             'storage_backup_dir' => {'id': 'C:/backups', 'label': 'backups'},
             'storage_write_backup' =>
               'C:/backups/NextReader-2026-12-18T120000.nrb',
-            'font_save' => null,
-            'font_read' => base64Encode([1, 2, 3, 4]),
-            'font_collect' => null,
             _ => throw StateError('unexpected $method'),
           };
           return http.Response(jsonEncode({'ok': true, 'result': result}), 200);
@@ -504,20 +501,11 @@ void main() {
       ),
       contains('NextReader-2026-12-18T120000.nrb'),
     );
-    await api.fontSave(digest: 'a' * 64, data: [1, 2, 3, 4]);
-    expect(
-      await api.fontRead(digest: 'a' * 64),
-      Uint8List.fromList([1, 2, 3, 4]),
-    );
-    await api.fontCollect(keep: ['a' * 64]);
     expect(calls.map((c) => c['method']), [
       'vault_read',
       'vault_replace',
       'storage_backup_dir',
       'storage_write_backup',
-      'font_save',
-      'font_read',
-      'font_collect',
     ]);
   });
 
@@ -1010,6 +998,113 @@ void main() {
       );
       await api.readingReset(db: db, revision: rev);
       expect(calls.length, 11);
+    },
+  );
+
+  test('download polling transfers changes and carries a scoped verification token', () async {
+    const db = 'private database';
+    final jobs = [
+      {
+        'bookId': 3,
+        'title': 'Sea',
+        'total': 2,
+        'completed': 1,
+        'state': 'failed',
+        'failure': 'verification',
+      },
+    ];
+    final response = {
+      'jobs': jobs,
+      'revision': 44,
+      'wakeAfterMs': null,
+      'challenge': {
+        'bookId': 3,
+        'sourceId': 'fixture',
+        'request': '',
+        'token': 'opaque',
+      },
+    };
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('db'), isFalse);
+        expect(call.params.containsKey('dir'), isFalse);
+        switch (call.method) {
+          case 'downloads_load' || 'downloads_work':
+            expect(call.params, isEmpty);
+          case 'downloads_add' || 'downloads_exclude':
+            expect(call.params, {
+              'bookId': 3,
+              'chapters': [7, 2],
+            });
+          case 'downloads_poll':
+            if (call.params['revision'] == 44) return null;
+          case 'downloads_control':
+            expect(call.params, {'operation': 'retryFailed', 'bookId': null});
+          case 'downloads_verify':
+            expect(call.params['expected'], response['challenge']);
+          default:
+            fail(call.method);
+        }
+        return response;
+      }),
+    );
+    final queue = await api.downloadsLoad(db: db);
+    expect(queue.jobs.single.failure, wire.DownloadFailure.verification);
+    expect(queue.jobs.single.state, wire.DownloadState.failed);
+    await api.downloadsAdd(db: db, bookId: 3, chapters: [7, 2]);
+    await api.downloadsExclude(db: db, bookId: 3, chapters: [7, 2]);
+    await api.downloadsControl(
+      db: db,
+      operation: wire.DownloadAction.retryFailed,
+    );
+    await api.downloadsWork(db: db, dir: 'private');
+    expect(await api.downloadsPoll(db: db, revision: 44), isNull);
+    expect((await api.downloadsPoll(db: db, revision: 43))?.revision, 44);
+    await api.downloadsVerify(db: db, expected: queue.challenge!);
+  });
+
+  test(
+    'media adapters send bytes as base64 and never expose local paths',
+    () async {
+      const db = 'client path';
+      final data = Uint8List.fromList([1, 4, 250, 2]);
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('db'), isFalse);
+          switch (call.method) {
+            case 'reader_font_save':
+              expect(call.params['data'], base64Encode(data));
+              return {'digest': 'a', 'name': 'Lora', 'size': 4};
+            case 'reader_font_read':
+              return call.params['digest'] == 'a' ? base64Encode(data) : null;
+            case 'reader_font_collect':
+              expect(call.params['keep'], ['a']);
+              return null;
+            case 'validate_wave':
+              expect(call.params, {
+                'size': 123456,
+                'header': base64Encode(data),
+              });
+              return null;
+            default:
+              fail(call.method);
+          }
+        }),
+      );
+      final face = await api.readerFontSave(db: db, data: data);
+      expect(face.name, 'Lora');
+      expect(
+        await api.readerFontRead(
+          db: db,
+          digest: face.digest,
+          name: face.name,
+          size: face.size,
+        ),
+        data,
+      );
+      expect(await api.readerFontRead(db: db, digest: 'missing'), isNull);
+      await api.readerFontCollect(db: db, keep: ['a']);
+      await api.validateWave(header: data, size: 123456);
     },
   );
 }

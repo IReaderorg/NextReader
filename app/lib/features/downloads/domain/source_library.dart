@@ -18,19 +18,17 @@ class SourceLibrary {
     this.library,
     this.registry,
     this.catalog,
-    QueueStore store, {
+    DownloadStore store, {
     this.covers,
-  }) {
-    queue = DownloadQueue(store, _fetch);
-  }
+  }) : queue = DownloadQueue(store);
   final LinkedLibrary library;
   final SourceRegistry registry;
   final Catalog catalog;
   final SourceCovers? covers;
-  late final DownloadQueue queue;
+  final DownloadQueue queue;
 
-  // A sequential queue can reuse a single validated table of contents. It
-  // never holds chapter text or an unbounded cache of every saved book.
+  // Interactive reads and source management can reuse a single linked table
+  // of contents. Background work uses the engine's own transactional snapshot.
   int? _cachedId;
   LinkedBook? _cached;
   bool _disposed = false;
@@ -149,18 +147,11 @@ class SourceLibrary {
   }
 
   Future<void> download(Book book, Iterable<int> indices) async {
-    final chapters = await library.contents(book.id);
-    final link = await _linked(book.id);
-    final missing = [
-      for (final i in indices)
-        if (!chapters[i].available && link.byIndex.containsKey(i)) i,
-    ];
-    if (missing.isNotEmpty) {
-      await queue.add(book.id, book.title, missing);
-    }
+    final selected = indices.toList();
+    if (selected.isNotEmpty) await queue.add(book.id, selected);
   }
 
-  Future<void> _fetch(int id, int index, bool Function() active) async {
+  Future<void> readNow(int id, int index, bool Function() active) async {
     await registry.load();
     final link = await _linked(id);
     final chapter = link.byIndex[index];
@@ -176,9 +167,6 @@ class SourceLibrary {
     _recheck(entry, chapter.url);
     await library.storeLinked(id, link.revision, index, chapter.url, text);
   }
-
-  Future<void> readNow(int id, int index, bool Function() active) =>
-      _fetch(id, index, active);
 
   Future<void> evict(int id, int index) => evictMany(id, {index});
 

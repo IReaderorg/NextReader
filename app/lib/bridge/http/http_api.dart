@@ -440,6 +440,102 @@ Future<Uint32List> linkedIds({required String db}) async =>
         (value as num).toInt(),
     ]);
 
+Future<DownloadQueue> _downloadQueue(
+  String method, [
+  Map<String, dynamic> params = const {},
+]) async =>
+    _one(await httpApiClient.call(method, params), DownloadQueue.fromJson);
+
+Future<DownloadQueue> downloadsLoad({required String db}) =>
+    _downloadQueue('downloads_load');
+
+Future<DownloadQueue?> downloadsPoll({
+  required String db,
+  required int revision,
+}) async {
+  final result = await httpApiClient.call('downloads_poll', {
+    'revision': revision,
+  });
+  return result == null ? null : _one(result, DownloadQueue.fromJson);
+}
+
+Future<DownloadQueue> downloadsAdd({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+}) => _downloadQueue('downloads_add', {'bookId': bookId, 'chapters': chapters});
+
+Future<DownloadQueue> downloadsExclude({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+}) => _downloadQueue('downloads_exclude', {
+  'bookId': bookId,
+  'chapters': chapters,
+});
+
+Future<DownloadQueue> downloadsControl({
+  required String db,
+  required DownloadAction operation,
+  int? bookId,
+}) => _downloadQueue('downloads_control', {
+  'bookId': bookId,
+  'operation': operation.name,
+});
+
+Future<DownloadQueue> downloadsWork({
+  required String db,
+  required String dir,
+}) => _downloadQueue('downloads_work');
+
+Future<DownloadQueue> downloadsVerify({
+  required String db,
+  required DownloadChallenge expected,
+}) => _downloadQueue('downloads_verify', {'expected': expected.toJson()});
+
+Future<ReaderFontInfo> readerFontSave({
+  required String db,
+  required Uint8List data,
+  String? digest,
+}) async => _one(
+  await httpApiClient.call('reader_font_save', {
+    'data': _b64(data),
+    'digest': digest,
+  }),
+  ReaderFontInfo.fromJson,
+);
+
+Future<Uint8List?> readerFontRead({
+  required String db,
+  required String digest,
+  String? name,
+  int? size,
+}) async {
+  final result = await httpApiClient.call('reader_font_read', {
+    'digest': digest,
+    'name': name,
+    'size': size,
+  });
+  return result == null ? null : _unb64(result);
+}
+
+Future<void> readerFontCollect({
+  required String db,
+  required List<String> keep,
+}) async {
+  await httpApiClient.call('reader_font_collect', {'keep': keep});
+}
+
+Future<void> validateWave({
+  required Uint8List header,
+  required int size,
+}) async {
+  await httpApiClient.call('validate_wave', {
+    'header': _b64(header),
+    'size': size,
+  });
+}
+
 Future<void> storeDownload({
   required String db,
   required int id,
@@ -998,19 +1094,6 @@ Future<String> storageWriteBackup({
   'name': name,
   'data': _b64(data),
 }) as String;
-
-Future<void> fontSave({required String digest, required List<int> data}) async {
-  await httpApiClient.call('font_save', {'digest': digest, 'data': _b64(data)});
-}
-
-Future<Uint8List?> fontRead({required String digest}) async {
-  final raw = await httpApiClient.call('font_read', {'digest': digest});
-  return raw == null ? null : _unb64(raw);
-}
-
-Future<void> fontCollect({required List<String> keep}) async {
-  await httpApiClient.call('font_collect', {'keep': keep});
-}
 
 Future<Map<String, Object>> prefsGetAll() async {
   final raw = await httpApiClient.call('prefs_get_all') as Map<String, dynamic>;

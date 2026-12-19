@@ -4,6 +4,7 @@ import 'data/audio_studio_store.dart';
 import 'data/listening_store.dart';
 import 'data/server_synthesis.dart';
 import 'data/speech_backend.dart';
+import 'data/waveform.dart' show validateWave;
 import 'domain/audio_studio.dart';
 import 'domain/listening_preferences.dart';
 import 'domain/narration_sequence.dart';
@@ -21,7 +22,7 @@ bool get speechSupported =>
 
 bool get speechServersSupported => !kIsWeb && speechSupported;
 
-final speechSynthesis = ServerSynthesis();
+final speechSynthesis = ServerSynthesis(validate: validateWave);
 final speechServers = ServerSession(speechSynthesis);
 final AudioStudioStore audioStudioStore = SharedPreferencesAudioStudioStore();
 final SpeechBackend _device = createSpeechBackend(speechServers);

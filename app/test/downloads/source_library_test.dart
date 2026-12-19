@@ -1,14 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/downloads/data/queue_preferences.dart';
-import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
 
 import '../sources/fixtures.dart';
+import 'queue_probe.dart';
 
 class Store implements SourceRepository {
   @override
@@ -52,76 +51,65 @@ class TestCatalog implements Catalog {
 }
 
 void main() {
-  test(
-    'refresh updates enabled books only and eviction supersedes late downloads',
-    () async {
-      final registry = SourceRegistry(Store());
-      final source = testSource;
-      await registry.install([source], null);
-      final library = PreviewLibrary(empty: true);
-      final catalog = TestCatalog();
-      final linked = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueuePreferences(null),
-      );
-      addTearDown(linked.dispose);
-      final book = await linked.save(source, catalog.current, catalog.chapters);
-      await catalog.started.future;
-      await library.linkSource('removed', catalog.current);
-      catalog.chapters.add((
-        title: 'Later',
-        url: catalog.book.url.resolve('later'),
-      ));
-      final report = await linked.refreshAll();
-      expect(report.added, 1);
-      expect(report.failed, 1);
-      expect(
-        (await library.linkedBook(book.id))!.details.chapters,
-        hasLength(3),
-      );
-      await linked.evict(book.id, 0);
-      catalog.release.complete();
-      await linked.queue.idle();
-      final chapters = await library.contents(book.id);
-      expect(chapters.first.available, isFalse);
-      expect(chapters[1].available, isTrue);
-      expect(chapters.last.available, isFalse);
-    },
-  );
+  test('refresh updates enabled books only and eviction excludes the pending chapter', () async {
+    final registry = SourceRegistry(Store());
+    final source = testSource;
+    await registry.install([source], null);
+    final library = PreviewLibrary(empty: true);
+    final catalog = TestCatalog();
+    final store = QueueProbe();
+    final linked = SourceLibrary(library, registry, catalog, store);
+    addTearDown(linked.dispose);
+    final book = await linked.save(source, catalog.current, catalog.chapters);
+    expect(store.adds.single.$2, [0, 1]);
+    expect(catalog.calls, isEmpty);
+    catalog.release.complete();
+    await linked.readNow(book.id, 1, () => true);
+    await library.linkSource('removed', catalog.current);
+    catalog.chapters.add((
+      title: 'Later',
+      url: catalog.book.url.resolve('later'),
+    ));
+    final report = await linked.refreshAll();
+    expect(report.added, 1);
+    expect(report.failed, 1);
+    expect((await library.linkedBook(book.id))!.details.chapters, hasLength(3));
+    await linked.evict(book.id, 0);
+    expect(store.excludes.single.$1, book.id);
+    expect(store.excludes.single.$2, [0]);
+    final chapters = await library.contents(book.id);
+    expect(chapters.first.available, isFalse);
+    expect(chapters[1].available, isTrue);
+    expect(chapters.last.available, isFalse);
+  });
   test('add without network, request just one chapter, revoke, then retry and refresh', () async {
     final registry = SourceRegistry(Store());
     final source = testSource;
     await registry.install([source], null);
     final library = PreviewLibrary(empty: true);
     final catalog = TestCatalog();
-    final linked = SourceLibrary(
-      library,
-      registry,
-      catalog,
-      QueuePreferences(null),
-    );
+    final store = QueueProbe();
+    final linked = SourceLibrary(library, registry, catalog, store);
     addTearDown(linked.dispose);
     final book = await linked.save(source, catalog.current, []);
     expect(book.count, 2);
     expect(catalog.calls, isEmpty);
     expect((await library.contents(book.id)).first.available, isFalse);
     await linked.save(source, catalog.current, [catalog.chapters.last]);
+    expect(store.adds.single.$2, [1]);
+    expect(catalog.calls, isEmpty);
+    final reading = linked.readNow(book.id, 1, () => true);
     await catalog.started.future;
     await registry.enable(source.id, false);
     catalog.release.complete();
-    await linked.queue.idle();
-    expect(linked.queue.jobs.single.state, DownloadState.failed);
+    await expectLater(reading, throwsA(isA<SourceFailure>()));
     expect((await library.contents(book.id)).last.available, isFalse);
     await registry.enable(source.id, true);
-    await linked.queue.resume(book.id);
-    await linked.queue.idle();
-    expect(linked.queue.jobs, isEmpty);
+    await linked.readNow(book.id, 1, () => true);
     expect(catalog.calls, ['Summer', 'Summer']);
     expect((await library.read(book.id, 1)).text, 'Read Summer');
     await linked.save(source, catalog.current, [catalog.chapters.last]);
-    await linked.queue.idle();
+    expect(store.adds.last.$2, [1]);
     expect(catalog.calls, hasLength(2));
     catalog.chapters.insert(0, (
       title: 'Winter',

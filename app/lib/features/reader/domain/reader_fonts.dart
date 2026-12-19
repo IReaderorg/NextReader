@@ -37,8 +37,10 @@ final class ReaderFonts {
     _changed();
     try {
       return await action();
-    } on Object {
-      throw const ReaderFontFailure();
+    } on ReaderFontFailure {
+      rethrow;
+    } on Object catch (error) {
+      throw ReaderFontFailure(ReaderFontOperation.selection, error);
     } finally {
       _busy = false;
       _changed();
@@ -61,7 +63,17 @@ final class ReaderFonts {
   }
 
   Future<bool> choose() => _run(() async {
-    final face = await _files.importFont();
+    final ReaderFont? face;
+    try {
+      face = await _files.importFont();
+    } on ReaderFontFailure catch (error) {
+      // A renderer can reject a valid file after the store published it.
+      // Keep the previous selection and reclaim the staged copy.
+      if (error.operation == ReaderFontOperation.register) {
+        await _files.collect(_selected);
+      }
+      rethrow;
+    }
     if (face == null) return false;
     await _commit(face);
     return true;

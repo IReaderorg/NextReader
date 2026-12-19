@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/reader/domain/reader_font.dart';
+import 'package:nextreader/features/reader/domain/reader_fonts.dart';
+import 'package:nextreader/features/reader/presentation/reader_font_choice.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,6 +37,25 @@ class _Files implements ReaderFontRepository {
 }
 
 void main() {
+  testWidgets('font format and size use the current language', (tester) async {
+    final fonts = ReaderFonts(
+      files: _Files(),
+      persist: (_) async {},
+      record: null,
+      changed: () {},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: AppStrings.delegates,
+        home: Scaffold(body: ReaderFontChoice(fonts: fonts)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('TTF u OTF de hasta 16 MiB'), findsOneWidget);
+  });
+
   testWidgets(
     'local face activation, relaunch, fallback and removal share one typography control',
     (tester) async {

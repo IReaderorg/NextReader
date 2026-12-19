@@ -29,6 +29,7 @@ pub enum RestoreNoticeKind {
     ReadingSessions,
     CategoryRules,
     ReadingRules,
+    Downloads,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -6,18 +6,17 @@
 use crate::ServerState;
 use nextreader_engine::data::credentials as cloud;
 use nextreader_engine::data::kv::{self, KvEntry, LegacySource};
-use nextreader_source_host::runtime::sha256_hex;
+use nextreader_engine::data::reader_fonts;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
 const MAX_VALUE_BYTES: usize = 64 * 1024;
 const MAX_BACKUP_BYTES: usize = 128 * 1024 * 1024;
-const MAX_FONT_BYTES: usize = 8 * 1024 * 1024;
 const CLOUD_NAMESPACE: &str = "nextreader_cloud";
 
 type VaultMap = BTreeMap<String, BTreeMap<String, String>>;
@@ -34,17 +33,6 @@ type PrefsMap = BTreeMap<String, PrefEntry>;
 fn check_identifier(label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > kv::MAX_KEY_BYTES || value.contains('\0') {
         return Err(format!("invalid {label}"));
-    }
-    Ok(())
-}
-
-fn check_digest(digest: &str) -> Result<(), String> {
-    if digest.len() != 64
-        || !digest
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    {
-        return Err("invalid font digest".into());
     }
     Ok(())
 }
@@ -258,77 +246,17 @@ pub fn storage_write_backup(
     Ok(target.to_string_lossy().into_owned())
 }
 
-fn font_file(dir: &Path, digest: &str) -> PathBuf {
-    dir.join(format!("{digest}.nrf"))
-}
-
+// Older web bundles send the digest separately and expect a null save result.
 pub fn font_save(state: &ServerState, digest: &str, data: &[u8]) -> Result<(), String> {
-    check_digest(digest)?;
-    if data.is_empty() || data.len() > MAX_FONT_BYTES {
-        return Err("font size is invalid".into());
-    }
-    if sha256_hex(data) != digest {
-        return Err("font digest mismatch".into());
-    }
-    let _guard = state
-        .platform_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let dir = state.fonts_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot prepare fonts directory: {e}"))?;
-    let target = font_file(&dir, digest);
-    if target.exists() {
-        return Ok(());
-    }
-    write_atomic_replace(&target, data, state.next_upload_id())
+    reader_fonts::save(&state.db_path(), data, Some(digest)).map(|_| ())
 }
 
 pub fn font_read(state: &ServerState, digest: &str) -> Result<Option<Vec<u8>>, String> {
-    check_digest(digest)?;
-    let _guard = state
-        .platform_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let target = font_file(&state.fonts_dir(), digest);
-    if !target.exists() {
-        return Ok(None);
-    }
-    let meta = fs::metadata(&target).map_err(|e| format!("cannot inspect font: {e}"))?;
-    if !meta.is_file() || meta.len() as usize > MAX_FONT_BYTES {
-        return Err("saved font is invalid".into());
-    }
-    let data = fs::read(&target).map_err(|e| format!("cannot read font: {e}"))?;
-    if sha256_hex(&data) != digest {
-        return Err("saved font digest mismatch".into());
-    }
-    Ok(Some(data))
+    reader_fonts::read(&state.db_path(), digest, None, None)
 }
 
 pub fn font_collect(state: &ServerState, keep: &[String]) -> Result<(), String> {
-    let mut retained = HashSet::new();
-    for digest in keep {
-        check_digest(digest)?;
-        retained.insert(format!("{digest}.nrf"));
-    }
-    let _guard = state
-        .platform_lock
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let dir = state.fonts_dir();
-    if !dir.exists() {
-        return Ok(());
-    }
-    let entries = fs::read_dir(&dir).map_err(|e| format!("cannot scan fonts directory: {e}"))?;
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name_str) = name.to_str() else {
-            continue;
-        };
-        if name_str.ends_with(".nrf") && !retained.contains(name_str) {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
-    Ok(())
+    reader_fonts::collect(&state.db_path(), keep)
 }
 
 fn read_prefs(path: &Path) -> Result<Option<PrefsMap>, String> {

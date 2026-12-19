@@ -6,15 +6,16 @@ import 'package:http/http.dart' as http;
 
 import '../../../shared/data/bounded_bytes.dart';
 import '../domain/speech_server.dart';
-import 'waveform.dart';
 
 /// One in-flight utterance. Pausing or seeking closes the request and prevents
 /// any follow-up poll or download from a stale Gradio job.
 final class ServerSynthesis implements SpeechSynthesis {
   ServerSynthesis({
+    required this._validate,
     this.createClient = http.Client.new,
     this.timeout = const Duration(seconds: 45),
   });
+  final Future<void> Function(Uint8List bytes) _validate;
   final http.Client Function() createClient;
   final Duration timeout;
   _Request? _active;
@@ -31,11 +32,17 @@ final class ServerSynthesis implements SpeechSynthesis {
     _active = task;
     try {
       final response = await Future.any([
-        task.render(server, passage),
+        task.render(server, passage).then((bytes) async {
+          if (task.cancelled.isCompleted) throw _failure;
+          await _validate(bytes);
+          return bytes;
+        }),
         task.cancelled.future.then<Uint8List>((_) => throw _failure),
       ]).timeout(timeout);
       if (task.cancelled.isCompleted) throw _failure;
-      return checkedWave(response);
+      return response;
+    } on SynthesisFailure {
+      rethrow;
     } on Exception {
       // Never surface HTTP errors, response bodies or request parameters.
       throw _failure;

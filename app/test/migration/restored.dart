@@ -1,4 +1,3 @@
-import 'package:nextreader/features/downloads/data/queue_preferences.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/migration/domain/migration.dart';
@@ -6,6 +5,7 @@ import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/preview.dart';
 
+import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../sources/fixtures.dart';
 
@@ -14,12 +14,7 @@ class Restored extends PreviewLibrary implements MigrationRepository {
   final source = testSource;
   final registry = SourceRegistry(Store());
   final catalog = TestCatalog();
-  late final service = SourceLibrary(
-    this,
-    registry,
-    catalog,
-    QueuePreferences(null),
-  );
+  late final service = SourceLibrary(this, registry, catalog, QueueProbe());
   String? applied;
   int previews = 0;
   bool undo = false;

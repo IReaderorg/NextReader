@@ -1,0 +1,134 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+
+import 'queue_probe.dart' show QueueProbe;
+import 'source_library_test.dart' show Store, TestCatalog;
+
+void main() {
+  late QueueProbe store;
+  late SourceLibrary service;
+  late Book book;
+
+  setUp(() async {
+    final library = PreviewLibrary(empty: true);
+    book = await library.saveBook('Tide', 'Ada', [
+      for (var i = 0; i < 3; i++) (title: 'Chapter $i', text: 'Test'),
+    ]);
+    store = QueueProbe();
+    service = SourceLibrary(
+      library,
+      SourceRegistry(Store()),
+      TestCatalog(),
+      store,
+    );
+    addTearDown(service.dispose);
+  });
+
+  Future<void> mount(WidgetTester tester, Locale locale) async {
+    tester.view
+      ..physicalSize = const Size(320, 690)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      DownloadScope(
+        downloads: service,
+        child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: const DownloadsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'returning to an empty queue reads restored jobs and app resume picks up completion',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await mount(tester, const Locale('es'));
+      expect(find.text('Sin descargas'), findsOneWidget);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final covering = navigator.push<void>(
+        MaterialPageRoute(builder: (_) => const Scaffold(body: SizedBox())),
+      );
+      await tester.pumpAndSettle();
+      store.response = DownloadSnapshot(
+        revision: 1,
+        jobs: [
+          DownloadJob(
+            bookId: book.id,
+            title: book.title,
+            total: 3,
+            completed: 1,
+            state: DownloadState.paused,
+          ),
+        ],
+      );
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await covering;
+      expect(find.textContaining('En pausa'), findsWidgets);
+      expect(store.starts, 0);
+      expect(store.polls, isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      store.response = const DownloadSnapshot(revision: 2);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Sin descargas'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'RTL verification remains failed after cancellation and never exposes a raw error',
+    (tester) async {
+      var prompts = 0;
+      store.response = DownloadSnapshot(
+        revision: 1,
+        jobs: [
+          DownloadJob(
+            bookId: book.id,
+            title: book.title,
+            total: 3,
+            completed: 1,
+            state: DownloadState.failed,
+            failure: DownloadFailure.verification,
+          ),
+        ],
+        verification: DownloadVerification(book.id, () async {
+          prompts++;
+          throw const DownloadException(DownloadIssue.verification);
+        }),
+      );
+      await mount(tester, const Locale('fa'));
+      final context = tester.element(find.byType(DownloadsPage));
+      final strings = context.l10n;
+      expect(Directionality.of(context), TextDirection.rtl);
+      expect(prompts, 0);
+      expect(find.textContaining('تأیید در مرورگر'), findsOneWidget);
+      await tester.tap(find.byTooltip(strings.resume).last);
+      await tester.pumpAndSettle();
+      expect(prompts, 1);
+      expect(find.text(strings.downloadVerificationFailed), findsOneWidget);
+      expect(find.textContaining('DownloadException'), findsNothing);
+      expect(service.queue.jobs.single.failure, DownloadFailure.verification);
+      expect(store.starts, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

@@ -1,10 +1,12 @@
 pub mod activity;
 pub mod annotations;
 pub mod category_rules;
+pub mod downloads;
 pub mod health;
 pub mod linked;
 pub mod migration;
 pub mod quotes;
+pub mod reader_font;
 pub mod reading_preferences;
 pub mod reading_rules;
 pub mod reviews;
@@ -12,6 +14,7 @@ pub mod shelf;
 pub mod shelf_query;
 pub mod statistics;
 pub mod translations;
+pub mod waveform;
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chapter {

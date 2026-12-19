@@ -1,246 +1,222 @@
 import 'dart:async';
 
-import '../../sources/domain/source.dart';
-
 enum DownloadState { queued, paused, failed }
 
-class DownloadJob {
-  DownloadJob({
+enum DownloadAction { pause, resume, cancel, retryFailed }
+
+enum DownloadFailure {
+  unavailable,
+  changed,
+  network,
+  content,
+  verification,
+  storage,
+}
+
+enum DownloadIssue {
+  storage,
+  invalid,
+  limit,
+  unavailable,
+  busy,
+  verification,
+  stale,
+}
+
+final class DownloadException implements Exception {
+  const DownloadException(this.issue);
+  final DownloadIssue issue;
+}
+
+/// A queue row carries progress only. Pending ordinals, source URLs, chapter
+/// contents and attempt identities stay with the engine.
+final class DownloadJob {
+  const DownloadJob({
     required this.bookId,
     required this.title,
-    required List<int> chapters,
-    this.completed = 0,
-    this.state = DownloadState.queued,
+    required this.total,
+    required this.completed,
+    required this.state,
     this.failure,
-  }) : chapters = List.unmodifiable(chapters) {
-    if (bookId <= 0 ||
-        chapters.isEmpty ||
-        chapters.length > 10000 ||
-        chapters.any((i) => i < 0 || i >= 10000) ||
-        completed < 0 ||
-        completed >= chapters.length) {
-      throw const FormatException('Invalid download selection.');
-    }
-  }
+  });
   final int bookId;
   final String title;
-  final List<int> chapters;
+  final int total;
   final int completed;
   final DownloadState state;
-  final String? failure;
-  int get next => chapters[completed];
-  DownloadJob._(DownloadJob from, this.completed, this.state, this.failure)
-    : bookId = from.bookId,
-      title = from.title,
-      chapters = from.chapters;
-  DownloadJob status(DownloadState state, [String? error]) =>
-      DownloadJob._(this, completed, state, error);
-  DownloadJob? advance() => completed + 1 == chapters.length
-      ? null
-      : DownloadJob._(this, completed + 1, state, null);
+  final DownloadFailure? failure;
 }
 
-abstract interface class QueueStore {
-  Future<List<DownloadJob>> load();
-  Future<void> save(List<DownloadJob> items);
+/// A one-book verification can only be requested by a deliberate resume.
+/// Its adapter owns the opaque request and verifies it against the current job.
+final class DownloadVerification {
+  const DownloadVerification(this.bookId, this.resume);
+  final int bookId;
+  final Future<DownloadSnapshot> Function() resume;
 }
 
-typedef FetchChapter = Future<void> Function(
-  int bookId,
-  int index,
-  bool Function() active,
-);
+final class DownloadSnapshot {
+  const DownloadSnapshot({
+    required this.revision,
+    this.jobs = const [],
+    this.wakeAfterMs,
+    this.verification,
+  });
+  final int revision;
+  final List<DownloadJob> jobs;
+  final int? wakeAfterMs;
+  final DownloadVerification? verification;
+}
 
-/// The network worker never holds the write queue. Pause, revocation and
-/// cancellation can overtake a request, which checks its job before committing.
-class DownloadQueue {
-  DownloadQueue(this.store, this.fetch);
-  final QueueStore store;
-  final FetchChapter fetch;
-  final _events = StreamController<void>.broadcast();
+abstract interface class DownloadStore {
+  Future<DownloadSnapshot> load();
+  Future<DownloadSnapshot?> poll(int revision);
+  Future<DownloadSnapshot> add(int bookId, List<int> chapters);
+  Future<DownloadSnapshot> exclude(int bookId, List<int> chapters);
+  Future<DownloadSnapshot> control(DownloadAction operation, {int? bookId});
+  Future<DownloadSnapshot> work();
+}
+
+/// A projection shared by the book and queue screens. The engine schedules
+/// transfers independently, so closing a screen stops only progress polling.
+final class DownloadQueue {
+  DownloadQueue(this._store);
+
+  final DownloadStore _store;
+  late final _events = StreamController<void>.broadcast(
+    onListen: _schedule,
+    onCancel: _stop,
+  );
   Stream<void> get changes => _events.stream;
-  List<DownloadJob> _jobs = const [];
-  List<DownloadJob> get jobs => _jobs;
-  Future<void>? _initializing;
-  Future<void> _writes = Future.value();
-  Future<void>? _worker;
+  DownloadSnapshot _snapshot = const DownloadSnapshot(revision: -1);
+  List<DownloadJob> get jobs => _snapshot.jobs;
+  DownloadIssue? _issue;
+  DownloadIssue? get issue => _issue;
+  Timer? _timer;
   bool _disposed = false;
-  bool storageFailed = false;
+  bool _polling = false;
+  bool _verifying = false;
 
-  Future<void> load() => _initializing ??= _load();
-  Future<void> _load() async {
+  void _stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _schedule() {
+    _stop();
+    final ms = _snapshot.wakeAfterMs;
+    if (_disposed ||
+        _polling ||
+        _issue != null ||
+        ms == null ||
+        !_events.hasListener) {
+      return;
+    }
+    _timer = Timer(Duration(milliseconds: ms.clamp(100, 30000)), _poll);
+  }
+
+  Future<void> _poll() async {
+    final revision = _snapshot.revision;
+    _polling = true;
     try {
-      final prior = await store.load();
-      if (_disposed) return;
-      // Restart never silently issues network requests.
-      _jobs = List.unmodifiable(
-        prior.map(
-          (job) => job.state == DownloadState.queued
-              ? job.status(DownloadState.paused)
-              : job,
-        ),
-      );
-      _events.add(null);
-    } catch (_) {
-      _initializing = null;
+      final next = await _store.poll(revision);
+      if (next != null) _accept(next);
+    } on DownloadException catch (error) {
+      _failed(revision, error.issue);
+    } finally {
+      _polling = false;
+      _schedule();
+    }
+  }
+
+  void _failed(int revision, DownloadIssue issue) {
+    if (_disposed || revision != _snapshot.revision) return;
+    _issue = issue;
+    _stop();
+    _events.add(null);
+  }
+
+  void _accept(DownloadSnapshot next) {
+    if (_disposed || next.revision < _snapshot.revision) return;
+    _snapshot = next;
+    _issue = null;
+    _events.add(null);
+    _schedule();
+  }
+
+  Future<void> load() async {
+    final next = await _store.load();
+    // A passive screen refresh cannot repair an interrupted worker start.
+    // Keep the retry action available until progress or an explicit retry.
+    if (_issue != null &&
+        next.revision == _snapshot.revision &&
+        next.wakeAfterMs != null) {
+      return;
+    }
+    _accept(next);
+  }
+
+  Future<void> retry() => _apply(_store.load(), start: true);
+
+  Future<void> _apply(
+    Future<DownloadSnapshot> command, {
+    bool start = false,
+  }) async {
+    final next = await command;
+    _accept(next);
+    // Once the engine accepts a start request it must be nudged even if a
+    // newer snapshot won the UI race or the caller already closed the page.
+    // The worker checks the current queue before starting any transfer.
+    if (!start || next.wakeAfterMs == null) return;
+    try {
+      _accept(await _store.work());
+    } on DownloadException catch (error) {
+      _failed(next.revision, error.issue);
       rethrow;
     }
   }
 
-  Future<void> add(int bookId, String title, List<int> chapters) {
-    final requested = chapters.toSet();
-    return _edit(bookId, (prior) {
-      final pending = <int>{
-        if (prior != null) ...prior.chapters.skip(prior.completed),
-        ...requested,
-      };
-      return DownloadJob(
-        bookId: bookId,
-        title: title,
-        chapters: pending.toList(),
-      );
-    });
-  }
+  Future<void> add(int bookId, List<int> chapters) =>
+      _apply(_store.add(bookId, chapters), start: true);
+
+  Future<void> exclude(int bookId, Set<int> chapters) =>
+      _apply(_store.exclude(bookId, chapters.toList()));
 
   Future<void> pause(int bookId) =>
-      _edit(bookId, (job) => job?.status(DownloadState.paused));
-  Future<void> resume(int bookId) =>
-      _edit(bookId, (job) => job?.status(DownloadState.queued));
-  Future<void> cancel(int bookId) => _edit(bookId, (_) => null);
+      _apply(_store.control(DownloadAction.pause, bookId: bookId));
 
-  Future<void> pauseAll() => _editAll(
-    (jobs) => [
-      for (final job in jobs)
-        job.state == DownloadState.queued
-            ? job.status(DownloadState.paused)
-            : job,
-    ],
-  );
-
-  Future<void> resumeAll() => _editAll(
-    (jobs) => [
-      for (final job in jobs)
-        job.state != DownloadState.queued
-            ? job.status(DownloadState.queued)
-            : job,
-    ],
-  );
-
-  Future<void> retryFailed() => _editAll(
-    (jobs) => [
-      for (final job in jobs)
-        job.state == DownloadState.failed
-            ? job.status(DownloadState.queued)
-            : job,
-    ],
-  );
-
-  Future<void> clearAll() => _editAll((_) => const []);
-
-  Future<void> _editAll(
-    List<DownloadJob> Function(List<DownloadJob>) transform,
-  ) {
-    final action = _writes.then((_) async {
-      await load();
-      if (_disposed) return;
-      final updated = List<DownloadJob>.unmodifiable(transform(_jobs));
-      await store.save(updated);
-      if (_disposed) return;
-      _jobs = updated;
-      storageFailed = false;
-      _events.add(null);
-      _kick();
-    });
-    _writes = action.catchError((Object _) {});
-    return action;
-  }
-
-  Future<void> exclude(int bookId, Set<int> chapters) => _edit(bookId, (job) {
-    if (job == null) return null;
-    final pending = job.chapters.skip(job.completed);
-    final kept = pending.where((i) => !chapters.contains(i)).toList();
-    if (kept.length == job.chapters.length - job.completed) return job;
-    if (kept.isEmpty) return null;
-    return DownloadJob(
-      bookId: bookId,
-      title: job.title,
-      chapters: kept,
-      state: job.state,
-      failure: job.failure,
-    );
-  });
-
-  Future<void> _edit(int id, DownloadJob? Function(DownloadJob?) change) {
-    final action = _writes.then((_) async {
-      await load();
-      if (_disposed) return;
-      final prior = _jobs.where((e) => e.bookId == id).firstOrNull;
-      final next = change(prior);
-      if (identical(prior, next)) return;
-      final updated = List<DownloadJob>.unmodifiable([
-        for (final item in _jobs)
-          if (item.bookId != id) item else ?next,
-        if (prior == null && next != null) next,
-      ]);
-      await store.save(updated);
-      if (_disposed) return;
-      _jobs = updated;
-      storageFailed = false;
-      _events.add(null);
-      _kick();
-    });
-    _writes = action.catchError((Object _) {});
-    return action;
-  }
-
-  DownloadJob? get _next =>
-      _jobs.where((e) => e.state == DownloadState.queued).firstOrNull;
-  void _kick() {
-    if (_disposed || storageFailed || _next == null || _worker != null) return;
-    _worker = _drain().whenComplete(() {
-      _worker = null;
-      _kick();
-    });
-  }
-
-  Future<void> _drain() async {
-    while (!_disposed) {
-      final current = _next;
-      if (current == null) return;
-      bool active() => !_disposed && _jobs.contains(current);
-      String? failure;
-      try {
-        await fetch(current.bookId, current.next, active);
-      } catch (error) {
-        failure = error is SourceFailure
-            ? error.message
-            : 'Chapter download failed.';
-      }
-      if (!active()) continue;
-      try {
-        await _edit(current.bookId, (job) {
-          if (!identical(job, current)) return job;
-          return failure == null
-              ? current.advance()
-              : current.status(DownloadState.failed, failure);
-        });
-      } catch (_) {
-        storageFailed = true;
-        if (!_disposed) _events.add(null);
-        return;
-      }
+  Future<void> resume(int bookId) async {
+    final verification = _snapshot.verification;
+    if (verification == null || verification.bookId != bookId) {
+      return _apply(
+        _store.control(DownloadAction.resume, bookId: bookId),
+        start: true,
+      );
+    }
+    if (_verifying) throw const DownloadException(DownloadIssue.busy);
+    _verifying = true;
+    try {
+      await _apply(verification.resume(), start: true);
+    } finally {
+      _verifying = false;
     }
   }
 
-  Future<void> idle() async {
-    await _writes;
-    while (_worker != null) {
-      await _worker;
-    }
-  }
+  Future<void> cancel(int bookId) =>
+      _apply(_store.control(DownloadAction.cancel, bookId: bookId));
+
+  Future<void> pauseAll() => _apply(_store.control(DownloadAction.pause));
+  Future<void> resumeAll() =>
+      _apply(_store.control(DownloadAction.resume), start: true);
+  Future<void> retryFailed() =>
+      _apply(_store.control(DownloadAction.retryFailed), start: true);
+  Future<void> clearAll() => _apply(_store.control(DownloadAction.cancel));
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
+    _stop();
+    _snapshot = const DownloadSnapshot(revision: -1);
     unawaited(_events.close());
   }
 }

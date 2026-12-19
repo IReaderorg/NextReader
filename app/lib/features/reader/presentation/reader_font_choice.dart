@@ -9,20 +9,17 @@ class ReaderFontChoice extends StatelessWidget {
   const ReaderFontChoice({super.key, required this.fonts});
   final ReaderFonts fonts;
 
-  String _limits(BuildContext context) {
-    final limit = context.l10n.formatNumber(ReaderFont.maxBytes >> 20);
-    return 'TTF, OTF · ≤ $limit MiB';
-  }
+  String _limits(BuildContext context) =>
+      context.l10n.readerFontFormats(ReaderFont.maxBytes >> 20);
 
   Future<void> _pick(BuildContext context) async {
-    final strings = context.l10n;
     try {
       if (await fonts.choose() && context.mounted) {
-        notify(context, strings.fontImportedSuccessfully);
+        notify(context, context.l10n.fontImportedSuccessfully);
       }
     } on ReaderFontFailure {
       if (context.mounted) {
-        notify(context, strings.failedToLoadFont(_limits(context)));
+        notify(context, context.l10n.failedToLoadFont(_limits(context)));
       }
     }
   }
@@ -34,7 +31,10 @@ class ReaderFontChoice extends StatelessWidget {
       builder: (dialog) => AlertDialog(
         scrollable: true,
         title: Text(strings.deleteFont),
-        content: Text(font.name),
+        content: Text(
+          font.name,
+          textDirection: dialog.labelDirection(font.name),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
@@ -55,10 +55,12 @@ class ReaderFontChoice extends StatelessWidget {
     }
     try {
       await fonts.remove();
-      if (context.mounted) notify(context, strings.fontDeletedSuccessfully);
+      if (context.mounted) {
+        notify(context, context.l10n.fontDeletedSuccessfully);
+      }
     } on ReaderFontFailure {
       if (context.mounted) {
-        notify(context, '${strings.error} · ${strings.tryAgain}');
+        notify(context, context.l10n.readerFontDeleteFailed);
       }
     }
   }

@@ -6,11 +6,13 @@ import 'package:nextreader/features/reader/domain/reader_fonts.dart';
 class _Repository implements ReaderFontRepository {
   final kept = <ReaderFont?>[];
   bool broken = false;
+  bool rejected = false;
   ReaderFont? next;
   Completer<void>? pause;
   @override
   Future<ReaderFont?> importFont() async {
     if (pause != null) await pause!.future;
+    if (rejected) throw const ReaderFontFailure(ReaderFontOperation.register);
     return next;
   }
 
@@ -75,6 +77,17 @@ Future<void> exerciseFontSession() async {
   await invalid.restore();
   _assert(invalid.active == null && invalid.selected != null && !invalid.busy);
   files.next = fresh;
+  files.rejected = true;
+  final previousRecord = record;
+  final previousCollections = files.kept.length;
+  await _reject(font.choose);
+  _assert(
+    files.kept.length == previousCollections + 1 && files.kept.last == old,
+  );
+  _assert(
+    font.active == old && font.selected == old && record == previousRecord,
+  );
+  files.rejected = false;
   fail = true;
   await _reject(font.choose);
   _assert(font.active == old && files.kept.last == old);

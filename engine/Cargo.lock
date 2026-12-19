@@ -2067,6 +2067,7 @@ dependencies = [
  "flutter_rust_bridge",
  "getrandom 0.4.4",
  "image",
+ "libc",
  "lopdf",
  "nextreader_source_host",
  "nextreader_source_sdk",

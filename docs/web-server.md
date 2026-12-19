@@ -85,13 +85,36 @@ Server-backed platform methods (`vault_read`, `vault_replace`,
 `font_collect`, `prefs_get_all`, `prefs_set`, `prefs_remove`, `prefs_clear`,
 `translation_save`, `translation_get`, `translation_list`, `translation_delete`)
 persist app preferences in the library's `app_kv` table (onboarding,
-theme, language, shelf view, repositories, download queue),
+theme, language, shelf view, repositories),
 saved chapter translations (the library's `saved_translations` table),
 Security & Privacy (Argon2id app lock and adult lock in DPAPI-encrypted `vault.json` on Windows), Tracking
 credentials, Backup & Restore, EPUB export, backup folder writes, and custom
 TTF/OTF reader fonts on the Windows server so state is shared identically across
 WebView2 (`./tool/dev.ps1 app`), Chrome (`./tool/dev.ps1 serve`), and test
 browsers.
+
+### Download queue
+
+Schema 18 migrates `downloads.v1` into ordered SQLite jobs and pending chapter selections. Opening the library never starts a transfer. A legacy record must match the linked book ID, title and chapter bounds. The engine keeps unrecognized rows in local recovery storage. A changed title may require selecting the chapters again.
+
+- `downloads_load` returns a snapshot. `downloads_poll` takes the last revision and returns null if nothing changed. Neither call sends chapter bodies or source URLs.
+- `downloads_add` and `downloads_exclude` take a book ID and ordinals. `downloads_control` pauses, resumes, retries or cancels work. After an explicit start or resume, `downloads_work` schedules the Rust worker for the server library. It uses the server’s approved source directory.
+- A chapter and its checkpoint commit atomically. The worker retries transient network failures twice with backoff. Cancelling, replacing the source or changing the selection invalidates the in-flight result. Incomplete transfers require explicit resume after a process restart.
+- `downloads_verify` accepts the outstanding job token after the user requests verification. The server checks it before opening WebView2 and again after return. The browser never chooses the verification URL. A cancelled or unavailable WebView leaves the job retryable.
+
+### Reader media
+
+`reader_font_save` accepts base64 `data` and an optional expected `digest`.
+It returns the validated digest, name and byte size. `reader_font_read`
+requires the digest, optionally checks the saved name and size, and returns
+base64 bytes or null for a missing copy. `reader_font_collect` takes a `keep`
+list of digests and protects the active library selection. The older
+`font_save`, `font_read` and `font_collect` calls use the same engine store.
+Clients cannot choose a server filesystem path.
+
+`validate_wave` takes the total audio byte `size` and a base64 `header`
+containing the first 65,544 bytes, or the complete file if shorter.
+It checks PCM framing and duration without persisting audio.
 
 The server imports its legacy `preferences.json` file separately from the native
 OS preferences import. Both fill missing keys and keep existing SQLite values.

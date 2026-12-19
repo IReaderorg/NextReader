@@ -1,0 +1,217 @@
+//! Only active workers and short-lived native challenges live in memory.
+//! Do not hold the registry across disk, SQLite, network or WASM operations.
+use super::{STORAGE, worker::Task};
+use crate::domain::downloads::DownloadChallenge;
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, atomic::Ordering};
+use std::time::{Duration, Instant};
+
+const MAX_WORKERS: usize = 2;
+const MAX_CHALLENGES: usize = 64;
+const EXPIRES: Duration = Duration::from_secs(5 * 60);
+static CHANGED: Condvar = Condvar::new();
+
+#[derive(Default)]
+struct Registry {
+    next: u64,
+    workers: HashMap<PathBuf, Worker>,
+    pending: VecDeque<Pending>,
+}
+
+struct Worker {
+    id: u64,
+    dir: PathBuf,
+    version: u64,
+    task: Option<Arc<Task>>,
+}
+
+struct Pending {
+    key: PathBuf,
+    dir: PathBuf,
+    challenge: DownloadChallenge,
+    created: Instant,
+}
+
+fn registry() -> MutexGuard<'static, Registry> {
+    static STATE: OnceLock<Mutex<Registry>> = OnceLock::new();
+    STATE
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn path(value: &str) -> PathBuf {
+    std::fs::canonicalize(value)
+        .or_else(|_| std::path::absolute(value))
+        .unwrap_or_else(|_| PathBuf::from(value))
+}
+
+pub(super) struct Lease {
+    key: PathBuf,
+    id: u64,
+}
+
+impl Lease {
+    pub fn acquire(db: &str, dir: &str) -> Result<Option<Self>, String> {
+        let key = path(db);
+        let dir = path(dir);
+        let mut state = registry();
+        if let Some(active) = state.workers.get_mut(&key) {
+            if active.dir != dir {
+                return Err("downloads.busy".into());
+            }
+            active.version = active.version.wrapping_add(1);
+            CHANGED.notify_all();
+            return Ok(None);
+        }
+        if state.workers.len() >= MAX_WORKERS {
+            return Err("downloads.busy".into());
+        }
+        state.next = state.next.wrapping_add(1);
+        let id = state.next;
+        state.workers.insert(
+            key.clone(),
+            Worker {
+                id,
+                dir,
+                version: 0,
+                task: None,
+            },
+        );
+        Ok(Some(Self { key, id }))
+    }
+
+    pub fn version(&self) -> u64 {
+        registry().workers[&self.key].version
+    }
+
+    // A caller can enqueue while the worker is reading the last empty result.
+    // Check its wakeup and relinquish the slot in the same critical section.
+    pub fn finish_if_idle(&self, version: u64) -> bool {
+        let mut state = registry();
+        if state.workers[&self.key].version != version {
+            return false;
+        }
+        state.workers.remove(&self.key);
+        true
+    }
+
+    pub fn begin(&self, task: &Arc<Task>) -> Result<(), String> {
+        let mut state = registry();
+        let active = state.workers.get_mut(&self.key).ok_or(STORAGE)?;
+        active.task = Some(Arc::clone(task));
+        Ok(())
+    }
+
+    pub fn wait(&self, version: u64, delay: Duration) {
+        let _wait = CHANGED.wait_timeout_while(registry(), delay, |state| {
+            let active = &state.workers[&self.key];
+            active.version == version
+                && !active
+                    .task
+                    .as_ref()
+                    .is_some_and(|t| t.cancelled.load(Ordering::Relaxed))
+        });
+    }
+
+    pub fn publish(&self, challenge: DownloadChallenge) {
+        let mut state = registry();
+        let dir = state.workers[&self.key].dir.clone();
+        state.pending.retain(|p| {
+            p.created.elapsed() < EXPIRES
+                && (p.key != self.key || p.challenge.book_id != challenge.book_id)
+        });
+        if state.pending.len() == MAX_CHALLENGES {
+            state.pending.pop_front();
+        }
+        state.pending.push_back(Pending {
+            key: self.key.clone(),
+            dir,
+            challenge,
+            created: Instant::now(),
+        });
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let mut state = registry();
+        if state
+            .workers
+            .get(&self.key)
+            .is_some_and(|w| w.id == self.id)
+        {
+            state.workers.remove(&self.key);
+        }
+    }
+}
+
+pub(super) fn notify(db: &str) {
+    let key = path(db);
+    let task = {
+        let mut state = registry();
+        let Some(active) = state.workers.get_mut(&key) else {
+            return;
+        };
+        active.version = active.version.wrapping_add(1);
+        CHANGED.notify_all();
+        active.task.clone()
+    };
+    if let Some(task) = task
+        && matches!(task.pending(db), Ok(false))
+    {
+        task.cancelled.store(true, Ordering::Relaxed);
+    }
+}
+
+pub(super) fn release(db: &str) {
+    let key = path(db);
+    let mut state = registry();
+    if !state.workers.contains_key(&key) {
+        state.pending.retain(|p| p.key != key);
+    }
+}
+
+pub(super) fn challenge(db: &str, jobs: &[(u32, String)]) -> Option<DownloadChallenge> {
+    if jobs.is_empty() {
+        return None;
+    }
+    let key = path(db);
+    let mut state = registry();
+    state.pending.retain(|p| p.created.elapsed() < EXPIRES);
+    state
+        .pending
+        .iter()
+        .find(|p| {
+            p.key == key
+                && jobs
+                    .iter()
+                    .any(|(id, token)| *id == p.challenge.book_id && *token == p.challenge.token)
+        })
+        .map(|p| p.challenge.clone())
+}
+
+pub(in crate::data) fn source_changed(dir: &str, id: &str) {
+    let root = path(dir);
+    let mut state = registry();
+    state
+        .pending
+        .retain(|p| p.dir != root || p.challenge.source_id != id);
+    for worker in state.workers.values_mut() {
+        if worker.dir == root
+            && let Some(task) = worker.task.as_ref()
+            && task.source_id == id
+        {
+            task.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+    CHANGED.notify_all();
+}
+
+#[cfg(test)]
+pub(super) fn is_live(db: &str) -> bool {
+    let file = path(db);
+    let state = registry();
+    state.workers.contains_key(&file) || state.pending.iter().any(|p| p.key == file)
+}

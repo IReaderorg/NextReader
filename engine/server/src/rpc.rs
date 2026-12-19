@@ -1,5 +1,7 @@
 //! JSON RPC dispatch onto `nextreader_engine::api`.
 
+mod downloads;
+
 use crate::ServerState;
 use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse_challenge};
 use crate::platform;
@@ -102,7 +104,7 @@ fn u32_list(params: &Map<String, Value>, key: &str) -> Result<Vec<u32>, String> 
 }
 
 fn bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
-    let text = string(params, key)?;
+    let text = value(params, key)?.as_str().ok_or_else(|| invalid(key))?;
     BASE64
         .decode(text.as_bytes())
         .map_err(|_| format!("parameter '{key}' is not valid base64"))
@@ -206,6 +208,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             with_upload(state, &name, data, |file| {
                 encode(api::import_file(path.clone(), file.to_string())?)
             })
+        }
+        "downloads_load" | "downloads_poll" | "downloads_add" | "downloads_control"
+        | "downloads_exclude" | "downloads_work" | "downloads_verify" => {
+            downloads::dispatch(state, method, params)
         }
         "list_books" => {
             let _guard = lock(&state.db_lock);
@@ -867,16 +873,44 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?;
             encode(path)
         }
+        "reader_font_save" => encode(api::reader_font_save(
+            db(),
+            bytes(params, "data")?,
+            opt_string(params, "digest")?,
+        )?),
+        "reader_font_read" => encode(
+            api::reader_font_read(
+                db(),
+                string(params, "digest")?,
+                opt_string(params, "name")?,
+                opt_u32(params, "size")?,
+            )?
+            .map(b64),
+        ),
+        "reader_font_collect" => {
+            drop(collection_lock(state)?);
+            encode(api::reader_font_collect(
+                db(),
+                string_list(params, "keep")?,
+            )?)
+        }
+        "validate_wave" => encode(api::validate_wave(
+            bytes(params, "header")?,
+            u32_of(params, "size")?,
+        )?),
         "font_save" => encode(platform::font_save(
             state,
             &string(params, "digest")?,
             &bytes(params, "data")?,
         )?),
         "font_read" => encode(platform::font_read(state, &string(params, "digest")?)?.map(b64)),
-        "font_collect" => encode(platform::font_collect(
-            state,
-            &string_list(params, "keep")?,
-        )?),
+        "font_collect" => {
+            drop(collection_lock(state)?);
+            encode(platform::font_collect(
+                state,
+                &string_list(params, "keep")?,
+            )?)
+        }
         "prefs_get_all" => encode(platform::prefs_get_all(state)?),
         "prefs_set" => encode(platform::prefs_set(
             state,
@@ -1008,28 +1042,35 @@ fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Resu
     retry_with_challenge(
         solver,
         || dispatch(state, method, params),
-        |request, solved| {
-            let _guard = lock(&state.source_lock);
-            let cookies = solved
-                .cookies
-                .into_iter()
-                .map(|cookie| WasmCookie {
-                    name: cookie.name,
-                    value: cookie.value,
-                    domain: cookie.domain,
-                    path: cookie.path,
-                    secure: cookie.secure,
-                })
-                .collect();
-            api::wasm_source_cache_webview(
-                state.sources_dir(),
-                source_id.to_string(),
-                request.url.clone(),
-                solved.final_url,
-                solved.html,
-                cookies,
-            )
-        },
+        |request, solved| store_verified_page(state, source_id, request, solved),
+    )
+}
+
+fn store_verified_page(
+    state: &ServerState,
+    source_id: &str,
+    request: &ChallengeRequest,
+    solved: SolvedChallenge,
+) -> Result<(), String> {
+    let _guard = lock(&state.source_lock);
+    let cookies = solved
+        .cookies
+        .into_iter()
+        .map(|cookie| WasmCookie {
+            name: cookie.name,
+            value: cookie.value,
+            domain: cookie.domain,
+            path: cookie.path,
+            secure: cookie.secure,
+        })
+        .collect();
+    api::wasm_source_cache_webview(
+        state.sources_dir(),
+        source_id.to_string(),
+        request.url.clone(),
+        solved.final_url,
+        solved.html,
+        cookies,
     )
 }
 

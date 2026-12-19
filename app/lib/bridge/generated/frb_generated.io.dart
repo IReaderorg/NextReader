@@ -16,10 +16,12 @@ import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
+import 'domain/downloads.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/quotes.dart';
+import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
@@ -64,6 +66,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
+
+  @protected
+  DownloadChallenge dco_decode_box_autoadd_download_challenge(dynamic raw);
+
+  @protected
+  DownloadFailure dco_decode_box_autoadd_download_failure(dynamic raw);
+
+  @protected
+  DownloadQueue dco_decode_box_autoadd_download_queue(dynamic raw);
 
   @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
@@ -141,6 +152,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
+  DownloadAction dco_decode_download_action(dynamic raw);
+
+  @protected
+  DownloadChallenge dco_decode_download_challenge(dynamic raw);
+
+  @protected
+  DownloadFailure dco_decode_download_failure(dynamic raw);
+
+  @protected
+  DownloadJob dco_decode_download_job(dynamic raw);
+
+  @protected
+  DownloadQueue dco_decode_download_queue(dynamic raw);
+
+  @protected
+  DownloadState dco_decode_download_state(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
 
   @protected
@@ -192,6 +221,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
+
+  @protected
+  List<DownloadJob> dco_decode_list_download_job(dynamic raw);
 
   @protected
   List<KvEntry> dco_decode_list_kv_entry(dynamic raw);
@@ -298,6 +330,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  DownloadChallenge? dco_decode_opt_box_autoadd_download_challenge(dynamic raw);
+
+  @protected
+  DownloadFailure? dco_decode_opt_box_autoadd_download_failure(dynamic raw);
+
+  @protected
+  DownloadQueue? dco_decode_opt_box_autoadd_download_queue(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
 
   @protected
@@ -344,6 +385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
+
+  @protected
+  ReaderFontInfo dco_decode_reader_font_info(dynamic raw);
 
   @protected
   ReadingDay dco_decode_reading_day(dynamic raw);
@@ -500,6 +544,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DownloadChallenge sse_decode_box_autoadd_download_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DownloadFailure sse_decode_box_autoadd_download_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DownloadQueue sse_decode_box_autoadd_download_queue(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
@@ -599,6 +658,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
+  DownloadAction sse_decode_download_action(SseDeserializer deserializer);
+
+  @protected
+  DownloadChallenge sse_decode_download_challenge(SseDeserializer deserializer);
+
+  @protected
+  DownloadFailure sse_decode_download_failure(SseDeserializer deserializer);
+
+  @protected
+  DownloadJob sse_decode_download_job(SseDeserializer deserializer);
+
+  @protected
+  DownloadQueue sse_decode_download_queue(SseDeserializer deserializer);
+
+  @protected
+  DownloadState sse_decode_download_state(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
@@ -654,6 +731,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
+
+  @protected
+  List<DownloadJob> sse_decode_list_download_job(SseDeserializer deserializer);
 
   @protected
   List<KvEntry> sse_decode_list_kv_entry(SseDeserializer deserializer);
@@ -788,6 +868,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  DownloadChallenge? sse_decode_opt_box_autoadd_download_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DownloadFailure? sse_decode_opt_box_autoadd_download_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DownloadQueue? sse_decode_opt_box_autoadd_download_queue(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
@@ -846,6 +941,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
+
+  @protected
+  ReaderFontInfo sse_decode_reader_font_info(SseDeserializer deserializer);
 
   @protected
   ReadingDay sse_decode_reading_day(SseDeserializer deserializer);
@@ -1022,6 +1120,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_download_challenge(
+    DownloadChallenge self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_download_failure(
+    DownloadFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_download_queue(
+    DownloadQueue self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -1154,6 +1270,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_download_action(
+    DownloadAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_download_challenge(
+    DownloadChallenge self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_download_failure(
+    DownloadFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_download_job(DownloadJob self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_download_queue(DownloadQueue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_download_state(DownloadState self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -1216,6 +1359,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_chapter_info(
     List<ChapterInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_download_job(
+    List<DownloadJob> self,
     SseSerializer serializer,
   );
 
@@ -1400,6 +1549,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_download_challenge(
+    DownloadChallenge? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_download_failure(
+    DownloadFailure? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_download_queue(
+    DownloadQueue? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
 
   @protected
@@ -1474,6 +1641,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reader_annotation(
     ReaderAnnotation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_font_info(
+    ReaderFontInfo self,
     SseSerializer serializer,
   );
 

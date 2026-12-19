@@ -10,10 +10,12 @@ import 'domain.dart';
 import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
+import 'domain/downloads.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/quotes.dart';
+import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
@@ -924,3 +926,84 @@ Future<ReadingPreferences> readingReset({
   required String db,
   required PlatformInt64 revision,
 }) => RustLib.instance.api.crateApiReadingReset(db: db, revision: revision);
+
+Future<DownloadQueue> downloadsLoad({required String db}) =>
+    RustLib.instance.api.crateApiDownloadsLoad(db: db);
+
+Future<DownloadQueue> downloadsAdd({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+}) => RustLib.instance.api.crateApiDownloadsAdd(
+  db: db,
+  bookId: bookId,
+  chapters: chapters,
+);
+
+Future<DownloadQueue> downloadsExclude({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+}) => RustLib.instance.api.crateApiDownloadsExclude(
+  db: db,
+  bookId: bookId,
+  chapters: chapters,
+);
+
+Future<DownloadQueue> downloadsControl({
+  required String db,
+  required DownloadAction operation,
+  int? bookId,
+}) => RustLib.instance.api.crateApiDownloadsControl(
+  db: db,
+  operation: operation,
+  bookId: bookId,
+);
+
+Future<DownloadQueue> downloadsWork({
+  required String db,
+  required String dir,
+}) => RustLib.instance.api.crateApiDownloadsWork(db: db, dir: dir);
+
+/// Idle frames need neither an inventory nor a bridge allocation.
+Future<DownloadQueue?> downloadsPoll({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDownloadsPoll(db: db, revision: revision);
+
+/// The native WebView or server owns the authorization step. Re-check the
+/// job before accepting a solution from a previously opened verification UI.
+Future<DownloadQueue> downloadsVerify({
+  required String db,
+  required DownloadChallenge expected,
+}) => RustLib.instance.api.crateApiDownloadsVerify(db: db, expected: expected);
+
+Future<ReaderFontInfo> readerFontSave({
+  required String db,
+  required List<int> data,
+  String? digest,
+}) => RustLib.instance.api.crateApiReaderFontSave(
+  db: db,
+  data: data,
+  digest: digest,
+);
+
+Future<Uint8List?> readerFontRead({
+  required String db,
+  required String digest,
+  String? name,
+  int? size,
+}) => RustLib.instance.api.crateApiReaderFontRead(
+  db: db,
+  digest: digest,
+  name: name,
+  size: size,
+);
+
+Future<void> readerFontCollect({
+  required String db,
+  required List<String> keep,
+}) => RustLib.instance.api.crateApiReaderFontCollect(db: db, keep: keep);
+
+Future<void> validateWave({required List<int> header, required int size}) =>
+    RustLib.instance.api.crateApiValidateWave(header: header, size: size);

@@ -29,6 +29,8 @@ SOURCES = [
     GENERATED / "domain" / "quotes.dart",
     GENERATED / "domain" / "reading_preferences.dart",
     GENERATED / "domain" / "reading_rules.dart",
+    GENERATED / "domain" / "downloads.dart",
+    GENERATED / "domain" / "reader_font.dart",
     GENERATED / "domain" / "statistics.dart",
     GENERATED / "domain" / "translations.dart",
     GENERATED / "domain" / "reviews.dart",

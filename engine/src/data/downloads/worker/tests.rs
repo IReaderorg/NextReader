@@ -1,0 +1,339 @@
+use super::*;
+use crate::data::downloads::{self, registry};
+use crate::domain::{
+    downloads::{DownloadAction as Action, DownloadState as State},
+    linked::{LinkedChapter, LinkedDetails, link_book},
+};
+use std::cell::{Cell, RefCell};
+use std::sync::{Mutex, MutexGuard, mpsc};
+use std::thread;
+
+// These tests deliberately occupy the process-wide worker budget.
+struct Library {
+    _guard: MutexGuard<'static, ()>,
+    _tmp: tempfile::TempDir,
+    db: String,
+    dir: String,
+}
+
+impl Library {
+    fn new() -> Self {
+        static ONLY: Mutex<()> = Mutex::new(());
+        let guard = ONLY.lock().unwrap_or_else(|e| e.into_inner());
+        let root = tempfile::tempdir().expect("temporary library");
+        let db = root.path().join("library.sqlite3").display().to_string();
+        let dir = root.path().display().to_string();
+        Self {
+            _guard: guard,
+            _tmp: root,
+            db,
+            dir,
+        }
+    }
+    fn enqueue(&self, name: &str, chapters: &[u32]) -> u32 {
+        let id = link_book(
+            &mut linked::open(&self.db).expect("library"),
+            LinkedDetails {
+                source_id: "sample.example".into(),
+                book_url: format!("https://books.example/{name}"),
+                title: name.into(),
+                author: String::new(),
+                synopsis: String::new(),
+                chapters: (1..=3)
+                    .map(|n| LinkedChapter {
+                        title: format!("Chapter {n}"),
+                        url: format!("https://books.example/{name}/{n}"),
+                    })
+                    .collect(),
+            },
+        )
+        .expect("book")
+        .id;
+        downloads::add(&self.db, id, chapters.to_vec()).expect("enqueue");
+        id
+    }
+    fn body(&self, id: u32, index: u32) -> String {
+        Connection::open(&self.db)
+            .expect("library")
+            .query_row(
+                "SELECT body FROM chapters WHERE book_id=?1 AND ordinal=?2",
+                [id, index],
+                |r| r.get(0),
+            )
+            .expect("chapter")
+    }
+    fn run(&self, fetch: &Fetch<'_>) {
+        let lease = Lease::acquire(&self.db, &self.dir)
+            .expect("capacity")
+            .expect("worker");
+        drain(&self.db, &lease, fetch).expect("drain");
+    }
+}
+
+#[test]
+fn pause_resume_or_cancel_while_in_flight_rejects_stale_body_and_stops_host_requests() {
+    for resume in [false, true] {
+        let lib = Library::new();
+        let id = lib.enqueue("book", &[1]);
+        let (begun, wait) = mpsc::channel();
+        let (unblock, blocked) = mpsc::channel();
+        let (db, dir) = (lib.db.clone(), lib.dir.clone());
+        let handle = thread::spawn(move || {
+            let lease = Lease::acquire(&db, &dir)
+                .expect("capacity")
+                .expect("worker");
+            let first = Cell::new(true);
+            drain(&db, &lease, &|task, active| {
+                if first.replace(false) {
+                    begun.send(()).expect("announce");
+                    blocked
+                        .recv_timeout(Duration::from_secs(5))
+                        .expect("continue");
+                    assert!(!active());
+                    assert!(task.cancelled.load(std::sync::atomic::Ordering::Relaxed));
+                    Ok("late".into())
+                } else {
+                    assert!(active());
+                    Ok("fresh".into())
+                }
+            })
+            .expect("drain");
+        });
+        wait.recv_timeout(Duration::from_secs(5)).expect("started");
+        downloads::work(&lib.db, &lib.dir).expect("repeat start");
+        downloads::release(&lib.db);
+        assert!(registry::is_live(&lib.db));
+        if resume {
+            downloads::control(&lib.db, Action::Pause, Some(id)).expect("pause");
+            downloads::control(&lib.db, Action::Resume, Some(id)).expect("resume");
+        } else {
+            downloads::control(&lib.db, Action::Cancel, None).expect("cancel");
+        }
+        unblock.send(()).expect("unblock");
+        handle.join().expect("joined");
+        assert_eq!(lib.body(id, 1), if resume { "fresh" } else { "" });
+        assert!(downloads::load(&lib.db).expect("snapshot").jobs.is_empty());
+        assert!(!registry::is_live(&lib.db));
+    }
+}
+
+#[test]
+fn fail_a_bounded_number_of_times_then_drain_the_other_book_in_user_order() {
+    let lib = Library::new();
+    let first = lib.enqueue("first", &[0, 1]);
+    let second = lib.enqueue("second", &[2, 0]);
+    let attempts = RefCell::new(Vec::new());
+    lib.run(&|task, _| {
+        attempts.borrow_mut().push((task.book_id, task.ordinal));
+        if task.book_id == first {
+            Err(Failure::Network.into())
+        } else {
+            Ok("ready".into())
+        }
+    });
+    assert_eq!(
+        *attempts.borrow(),
+        [(first, 0), (first, 0), (first, 0), (second, 2), (second, 0)]
+    );
+    assert_eq!(lib.body(second, 2), "ready");
+    let queue = downloads::load(&lib.db).expect("failure status");
+    assert_eq!(queue.jobs.len(), 1);
+    assert_eq!(queue.jobs[0].failure, Some(Failure::Network));
+    assert_eq!(queue.wake_after_ms, None);
+    assert!(!registry::is_live(&lib.db));
+    downloads::control(&lib.db, Action::RetryFailed, None).expect("retry");
+    lib.run(&|_, _| Ok("retry succeeded".into()));
+    assert_eq!(lib.body(first, 1), "retry succeeded");
+}
+
+#[test]
+fn source_revocation_cancels_host_and_blocks_late_checkpoint() {
+    let lib = Library::new();
+    let id = lib.enqueue("book", &[0]);
+    lib.run(&|task, active| {
+        assert!(active());
+        downloads::source_changed(&lib.dir, "unrelated");
+        assert!(active());
+        downloads::source_changed(&lib.dir, &task.source_id);
+        assert!(!active());
+        assert!(task.cancelled.load(std::sync::atomic::Ordering::Relaxed));
+        Ok("stale".into())
+    });
+    assert_eq!(lib.body(id, 0), "");
+    assert_eq!(
+        downloads::load(&lib.db).expect("status").jobs[0].failure,
+        Some(Failure::Changed)
+    );
+}
+
+#[test]
+fn a_rejected_checkpoint_rolls_back_body_and_progress_then_recovers() {
+    let lib = Library::new();
+    let id = lib.enqueue("book", &[0, 1]);
+    let conn = Connection::open(&lib.db).expect("library");
+    conn.execute_batch("CREATE TRIGGER denied BEFORE DELETE ON download_pending BEGIN SELECT RAISE(ABORT,'denied'); END;").expect("trigger");
+    lib.run(&|_, _| Ok("body".into()));
+    let status = downloads::load(&lib.db).expect("status");
+    assert_eq!(status.jobs[0].failure, Some(Failure::Storage));
+    assert_eq!(status.jobs[0].completed, 0);
+    assert_eq!(lib.body(id, 0), "");
+    conn.execute_batch("DROP TRIGGER denied;")
+        .expect("allow writes");
+    downloads::control(&lib.db, Action::Resume, Some(id)).expect("resume");
+    lib.run(&|_, _| Ok("correct".into()));
+    assert_eq!(lib.body(id, 0), "correct");
+    assert_eq!(lib.body(id, 1), "correct");
+}
+
+#[test]
+fn challenges_are_scoped_in_memory_bound_to_one_job_generation_and_released_at_idle() {
+    let lib = Library::new();
+    let id = lib.enqueue("book", &[1]);
+    let verification = |_: &Task, _: &dyn Fn() -> bool| {
+        Err(Issue {
+            failure: Failure::Verification,
+            request: Some("temporary-webview-marker".into()),
+        })
+    };
+    lib.run(&verification);
+    let first = downloads::load(&lib.db)
+        .expect("status")
+        .challenge
+        .expect("challenge");
+    let other = lib.enqueue("other", &[0]);
+    downloads::control(&lib.db, Action::Cancel, Some(other)).expect("unrelated update");
+    let state = downloads::resume_after_challenge(&lib.db, &first).expect("CAS");
+    assert_eq!(state.jobs[0].state, State::Queued);
+    assert!(state.challenge.is_none());
+    lib.run(&verification);
+    let second = downloads::load(&lib.db)
+        .expect("new challenge")
+        .challenge
+        .expect("challenge");
+    assert_eq!(second.book_id, id);
+    assert_ne!(first.token, second.token);
+    assert_eq!(
+        downloads::resume_after_challenge(&lib.db, &first).expect_err("expired"),
+        "downloads.stale"
+    );
+    let mut spoofed = second.clone();
+    spoofed.source_id = "forged".into();
+    assert!(downloads::resume_after_challenge(&lib.db, &spoofed).is_err());
+    assert!(
+        !std::fs::read(&lib.db)
+            .expect("file")
+            .windows(first.request.len())
+            .any(|w| w == first.request.as_bytes())
+    );
+    downloads::release(&lib.db);
+    assert!(!registry::is_live(&lib.db));
+    let state = downloads::load(&lib.db).expect("idle");
+    assert!(state.challenge.is_none());
+    assert_eq!(state.jobs[0].failure, Some(Failure::Verification));
+    assert!(downloads::resume_after_challenge(&lib.db, &second).is_err());
+}
+
+#[test]
+fn an_idle_race_keeps_the_current_worker_and_a_late_drop_cannot_remove_its_replacement() {
+    let lib = Library::new();
+    let lease = Lease::acquire(&lib.db, &lib.dir)
+        .expect("capacity")
+        .expect("worker");
+    let version = lease.version();
+    assert!(
+        Lease::acquire(&lib.db, &lib.dir)
+            .expect("active worker")
+            .is_none()
+    );
+    assert!(!lease.finish_if_idle(version));
+    assert!(lease.finish_if_idle(lease.version()));
+    let replacement = Lease::acquire(&lib.db, &lib.dir)
+        .expect("capacity")
+        .expect("replacement");
+    drop(lease);
+    assert!(registry::is_live(&lib.db));
+    let other = format!("{}-other", lib.db);
+    let another = Lease::acquire(&other, &lib.dir)
+        .expect("second slot")
+        .expect("worker");
+    let excess = Lease::acquire(&format!("{other}-extra"), &lib.dir);
+    assert!(matches!(excess,Err(ref s) if s=="downloads.busy"));
+    drop((another, replacement));
+    assert!(!registry::is_live(&lib.db));
+}
+
+#[test]
+fn compiled_source_reads_local_http_and_worker_checkpoints_text_offline() {
+    use nextreader_source_host::{
+        http::UreqTransport,
+        policy::NetworkPolicy,
+        runtime::{SourceContext, WasmSourceHost},
+        webview::WebViewChallengeCache,
+    };
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    let lib = Library::new();
+    let id = lib.enqueue("chapter", &[0]);
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
+    );
+    let wasm=std::fs::read(fixture).expect("build source_examples/fixture_novel for wasm32-unknown-unknown in release mode before testing");
+    let socket = TcpListener::bind("127.0.0.1:0").expect("loopback fixture");
+    socket.set_nonblocking(true).expect("nonblocking socket");
+    let origin = format!("http://{}", socket.local_addr().expect("local address"));
+    let server = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut stream = loop {
+            match socket.accept() {
+                Ok((stream, _)) => break stream,
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(5))
+                }
+                Err(e) => panic!("loopback fixture did not receive a request: {e}"),
+            }
+        };
+        stream.set_nonblocking(false).expect("blocking socket");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("deadline");
+        let mut request = BufReader::new(&stream).lines();
+        assert!(
+            request
+                .next()
+                .expect("GET")
+                .expect("request")
+                .starts_with("GET /chapter/1 ")
+        );
+        for line in request.take(64) {
+            if line.expect("header").is_empty() {
+                break;
+            }
+        }
+        let body = r#"<html><body><div id="chapter-body"><p>First paragraph.</p><img src="/ignored.png"/><p>Second paragraph.</p></div></body></html>"#;
+        write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).expect("response");
+    });
+    let host = WasmSourceHost::new(
+        Arc::new(UreqTransport::new()),
+        Arc::new(WebViewChallengeCache::default()),
+    );
+    lib.run(&|task, active| {
+        assert!(active());
+        // Only this test host allows local HTTP. Stored source identities and
+        // the production host always retain the strict public HTTPS policy.
+        let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
+        ctx.settings.insert("base_url".into(), origin.clone());
+        ctx.cancelled = task.cancelled.clone();
+        let key = url::Url::parse(&task.url).expect("chapter URL");
+        let pages = host
+            .chapter_content(&wasm, key.path(), &mut ctx)
+            .expect("compiled fixture");
+        Ok(source::text(wasm_sources::chapter_pages(pages))?)
+    });
+    server.join().expect("local fixture");
+    assert_eq!(lib.body(id, 0), "First paragraph.\n\nSecond paragraph.");
+    assert!(downloads::load(&lib.db).expect("status").jobs.is_empty());
+}

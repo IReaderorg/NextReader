@@ -21,6 +21,7 @@ pub fn list_books(db: String) -> Result<Vec<BookSummary>, String> {
 /// Release cached handles after all work using a library has finished.
 /// Active operations keep their connections and the library can be reopened.
 pub fn release_idle_library(db: String) {
+    crate::data::downloads::release(&db);
     crate::data::sqlite::evict_path(&db);
 }
 
@@ -794,4 +795,78 @@ pub fn reading_server_set(
 
 pub fn reading_reset(db: String, revision: i64) -> Result<ReadingPreferences, String> {
     reading_rules::reset(&db, revision)
+}
+
+use crate::data::downloads;
+use crate::domain::downloads::{DownloadAction, DownloadChallenge, DownloadQueue};
+
+pub fn downloads_load(db: String) -> Result<DownloadQueue, String> {
+    downloads::load(&db)
+}
+
+pub fn downloads_add(
+    db: String,
+    book_id: u32,
+    chapters: Vec<u32>,
+) -> Result<DownloadQueue, String> {
+    downloads::add(&db, book_id, chapters)
+}
+
+pub fn downloads_exclude(
+    db: String,
+    book_id: u32,
+    chapters: Vec<u32>,
+) -> Result<DownloadQueue, String> {
+    downloads::exclude(&db, book_id, chapters)
+}
+
+pub fn downloads_control(
+    db: String,
+    operation: DownloadAction,
+    book_id: Option<u32>,
+) -> Result<DownloadQueue, String> {
+    downloads::control(&db, operation, book_id)
+}
+
+pub fn downloads_work(db: String, dir: String) -> Result<DownloadQueue, String> {
+    downloads::work(&db, &dir)
+}
+
+/// Idle frames need neither an inventory nor a bridge allocation.
+pub fn downloads_poll(db: String, revision: i64) -> Result<Option<DownloadQueue>, String> {
+    downloads::poll(&db, revision)
+}
+
+/// The native WebView or server owns the authorization step. Re-check the
+/// job before accepting a solution from a previously opened verification UI.
+pub fn downloads_verify(db: String, expected: DownloadChallenge) -> Result<DownloadQueue, String> {
+    downloads::resume_after_challenge(&db, &expected)
+}
+
+use crate::data::reader_fonts;
+use crate::domain::reader_font::ReaderFontInfo;
+
+pub fn reader_font_save(
+    db: String,
+    data: Vec<u8>,
+    digest: Option<String>,
+) -> Result<ReaderFontInfo, String> {
+    reader_fonts::save(&db, &data, digest.as_deref())
+}
+
+pub fn reader_font_read(
+    db: String,
+    digest: String,
+    name: Option<String>,
+    size: Option<u32>,
+) -> Result<Option<Vec<u8>>, String> {
+    reader_fonts::read(&db, &digest, name.as_deref(), size)
+}
+
+pub fn reader_font_collect(db: String, keep: Vec<String>) -> Result<(), String> {
+    reader_fonts::collect(&db, &keep)
+}
+
+pub fn validate_wave(header: Vec<u8>, size: u32) -> Result<(), String> {
+    crate::domain::waveform::validate(&header, size)
 }

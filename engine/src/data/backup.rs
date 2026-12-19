@@ -1,6 +1,7 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
 mod category_rules;
+mod downloads;
 mod quotes;
 mod reading_rules;
 mod reviews;
@@ -39,6 +40,7 @@ const REVIEWED_MAGIC: &[u8] = b"NextReader\x1a\x07";
 const QUOTED_MAGIC: &[u8] = b"NextReader\x1a\x08";
 const RULES_MAGIC: &[u8] = b"NextReader\x1a\x09";
 const TEXT_RULES_MAGIC: &[u8] = b"NextReader\x1a\x0a";
+const DOWNLOADS_MAGIC: &[u8] = b"NextReader\x1a\x0b";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -68,6 +70,8 @@ struct BackupHeader {
     rules: u32,
     #[prost(uint32, tag = "8")]
     text_rules: u32,
+    #[prost(uint32, tag = "9")]
+    downloads: u32,
 }
 impl BackupHeader {
     fn validate(&self) -> Result<(), String> {
@@ -77,6 +81,7 @@ impl BackupHeader {
             || self.quotes as usize > MAX_QUOTES
             || self.rules as usize > MAX_RULES
             || self.text_rules as usize > MAX_TEXT_RULES
+            || self.downloads as usize > crate::domain::downloads::MAX_JOBS
         {
             return Err(LIMIT.into());
         }
@@ -443,6 +448,7 @@ struct LibraryCounts {
     quotes: u32,
     rules: u32,
     text_rules: u32,
+    downloads: u32,
 }
 
 fn version(
@@ -454,7 +460,9 @@ fn version(
     reviewed: bool,
     counts: LibraryCounts,
 ) -> &'static [u8] {
-    if counts.text_rules > 0 {
+    if counts.downloads > 0 {
+        DOWNLOADS_MAGIC
+    } else if counts.text_rules > 0 {
         TEXT_RULES_MAGIC
     } else if counts.rules > 0 {
         RULES_MAGIC
@@ -482,6 +490,7 @@ struct Snapshot {
     quotes: Vec<QuoteRecord>,
     rules: Vec<CategoryRuleRecord>,
     text_rules: Vec<TextRule>,
+    downloads: Vec<downloads::Intent>,
 }
 
 struct Shelf {
@@ -500,6 +509,7 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
         quotes: super::quotes::count_in(&txn)?,
         rules: super::category_rules::count_in(&txn)?,
         text_rules: text_rules.len() as u32,
+        downloads: downloads::count(&txn)?,
     };
     // Old readers must reject features they cannot preserve.
     let magic = txn
@@ -521,6 +531,7 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
     quotes::write(&txn, &mut out, counts.quotes)?;
     category_rules::write(&txn, &mut out, counts.rules)?;
     reading_rules::write(&txn, &mut out, text_rules)?;
+    downloads::write(&txn, &mut out, counts.downloads)?;
     txn.commit().map_err(db_error)?;
     let data = out
         .stream
@@ -566,6 +577,7 @@ fn write_catalog(
                     quotes: counts.quotes,
                     rules: counts.rules,
                     text_rules: counts.text_rules,
+                    downloads: counts.downloads,
                 })
             },
         )
@@ -782,6 +794,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         && magic != QUOTED_MAGIC
         && magic != RULES_MAGIC
         && magic != TEXT_RULES_MAGIC
+        && magic != DOWNLOADS_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -852,8 +865,8 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
             saved,
         });
     }
-    if header.text_rules > 0 {
-        // Each portable rule scope must resolve to one distinct book frame.
+    if header.text_rules > 0 || header.downloads > 0 {
+        // Each portable rule or job must resolve to one distinct book frame.
         // A normal export is unique by digest. Reject ambiguous scopes before
         // either a read-only preview or an apply can allocate destination IDs.
         let mut identities = HashSet::new();
@@ -873,6 +886,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         quotes: header.quotes,
         rules: header.rules,
         text_rules: header.text_rules,
+        downloads: header.downloads,
     };
     if magic
         != version(
@@ -891,6 +905,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
     let quotes = quotes::read(&mut frames, counts.quotes)?;
     let rules = category_rules::read(&mut frames, counts.rules, &collections)?;
     let text_rules = reading_rules::read(&mut frames, counts.text_rules, books.len())?;
+    let downloads = downloads::read(&mut frames, counts.downloads, &books)?;
     // Force gzip trailer verification and reject trailing bytes or concatenated archives.
     if frames.stream.read(&mut [0]).map_err(|_| INVALID)? != 0
         || frames.stream.get_ref().get_ref().limit() == 0
@@ -913,6 +928,7 @@ fn read_snapshot(path: &str) -> Result<Snapshot, String> {
         quotes,
         rules,
         text_rules,
+        downloads,
     })
 }
 
@@ -1219,6 +1235,7 @@ fn merge_snapshot(
         quotes,
         mut rules,
         text_rules,
+        downloads,
     } = snapshot;
     let mut resolved_books = Vec::with_capacity(shelf.books.len());
     let (mut report, saved) =
@@ -1232,6 +1249,7 @@ fn merge_snapshot(
     statistics::merge(conn, log, apply, &mut report)?;
     quotes::merge(conn, quotes, apply, &mut report)?;
     category_rules::merge(conn, rules, apply, &mut report)?;
+    downloads::merge(conn, downloads, &resolved_books, apply, &mut report)?;
     reading_rules::merge(conn, text_rules, resolved_books, apply, &mut report)?;
     Ok(report)
 }

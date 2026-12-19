@@ -24,6 +24,16 @@ final class NativeWasmBackend implements WasmSourceBackend {
   final WebViewChallengeBridge challengeBridge;
   Future<String>? _root;
 
+  Future<String> get sourceDirectory => _dir();
+
+  /// Resume an explicit handoff from a background operation without
+  /// transferring cookies or rendered pages to the caller.
+  Future<void> verifyChallenge(String sourceId, String marker) async {
+    final request = WebViewChallengeRequest.tryParse(marker);
+    if (request == null) throw const FormatException();
+    await _solveAndCache(sourceId, request);
+  }
+
   /// Runs a source operation; when the WASM source asks the host for a page that
   /// needs a native WebView (Cloudflare/WAF or JS-rendered), opens the
   /// verification screen, submits the solved page to Rust, and retries.
@@ -46,6 +56,20 @@ final class NativeWasmBackend implements WasmSourceBackend {
     if (attempt >= 3) {
       throw SourceFailure('Verification for ${request.host} did not complete.');
     }
+    await _solveAndCache(sourceId, request);
+    try {
+      return await run();
+    } catch (next) {
+      final retry = WebViewChallengeRequest.tryParse(next);
+      if (retry == null) _fail(next);
+      return _retryWithChallenge(sourceId, retry, run, attempt + 1);
+    }
+  }
+
+  Future<void> _solveAndCache(
+    String sourceId,
+    WebViewChallengeRequest request,
+  ) async {
     final solution = await challengeBridge.solveChallenge(request);
     if (solution == null) {
       throw const SourceFailure('Verification was cancelled.');
@@ -70,13 +94,6 @@ final class NativeWasmBackend implements WasmSourceBackend {
       );
     } catch (error) {
       _fail(error);
-    }
-    try {
-      return await run();
-    } catch (next) {
-      final retry = WebViewChallengeRequest.tryParse(next);
-      if (retry == null) _fail(next);
-      return _retryWithChallenge(sourceId, retry, run, attempt + 1);
     }
   }
 

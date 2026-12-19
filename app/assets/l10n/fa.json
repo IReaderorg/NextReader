@@ -554,6 +554,9 @@
   "backup.translations": {
     "other": "{0} ترجمهٔ ذخیره‌شده"
   },
+  "backupNotice.downloads": {
+    "other": "نسخهٔ پشتیبان شامل {0} کار دانلود است. دانلودهای بازیابی‌شده در حالت مکث می‌مانند."
+  },
   "backupNotice.readingRules": {
     "other": "نسخهٔ پشتیبان شامل {0} قانون مطالعه است. اصطلاحات موجود حفظ می‌شوند."
   },
@@ -654,6 +657,36 @@
   "categoryRule.membershipLimit": "تعداد عضویت‌ها بیش از حد مجاز است. تغییری اعمال نشد.",
   "common.copied": "کپی شد",
   "common.copyFailed": "کپی کردن این متن ممکن نشد.",
+  "download.clearTitle": "صف دانلود پاک شود؟",
+  "download.clearHint": "همهٔ دانلودهای در صف، متوقف و ناموفق لغو شوند؟ فصل‌های دانلودشده برای مطالعهٔ آفلاین باقی می‌مانند.",
+  "download.clearAll": "پاک کردن همه",
+  "download.cleared": "صف دانلود پاک شد.",
+  "download.pauseAll": "توقف همه",
+  "download.resumeAll": "ادامهٔ همه",
+  "download.pausedAll": "همهٔ دانلودها متوقف شدند.",
+  "download.resumedAll": "همهٔ دانلودها از سر گرفته شدند.",
+  "download.storageCleanup": "فضای ذخیره‌سازی و پاک‌سازی",
+  "download.actions": "عملیات صف",
+  "download.retryFailed": "تلاش دوباره برای دانلودهای ناموفق",
+  "download.retrying": "دانلودهای ناموفق دوباره امتحان می‌شوند.",
+  "download.clearQueue": "پاک کردن صف",
+  "download.loadFailed": "دانلودها در دسترس نیستند",
+  "download.empty": "هیچ دانلودی نیست",
+  "download.emptyHint": "فصل‌های کتاب را برای مطالعهٔ آفلاین انتخاب کنید.",
+  "download.storageIssue": "دسترسی به صف دانلود ممکن نیست. فضای خالی را بررسی کنید و دوباره تلاش کنید.",
+  "download.invalid": "فصل‌هایی از یک کتاب در دسترس را انتخاب کنید.",
+  "download.limit": "صف دانلود پر است. پیش از افزودن مورد دیگر، یک دانلود را کامل یا لغو کنید.",
+  "download.unavailable": "کتاب یا منبع در دسترس نیست. مطمئن شوید منبع نصب و فعال است.",
+  "download.busy": "دانلودها مشغول هستند. کمی بعد دوباره تلاش کنید.",
+  "download.verification": "منبع به تأیید در مرورگر نیاز دارد. برای ادامه دانلود این کتاب را از سر بگیرید.",
+  "download.verificationFailed": "تأیید کامل نشد. برای تلاش دوباره دانلود این کتاب را از سر بگیرید.",
+  "download.changed": "کتاب یا منبع تغییر کرده است. فهرست فصل‌ها را بررسی کنید و دوباره تلاش کنید.",
+  "download.network": "اتصال به منبع ممکن نیست. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.",
+  "download.content": "منبع فصل قابل خواندن برنگرداند.",
+  "download.failedProgress": "ناموفق · {0}/{1}",
+  "download.pausedProgress": "متوقف · {0}/{1}",
+  "download.activeProgress": "در حال دانلود · {0}/{1}",
+  "download.queuedProgress": "در صف · {0}/{1}",
   "health.check": "بررسی سلامت فصل‌ها",
   "health.title": "سلامت فصل‌ها",
   "health.copy": "کپی گزارش",
@@ -741,6 +774,8 @@
   "quote.count": {
     "other": "{0} کارت نقل‌قول ذخیره‌شده"
   },
+  "readerFont.formats": "قلم TTF یا OTF تا {0} مِبی‌بایت",
+  "readerFont.deleteFailed": "حذف این قلم کامل نشد.",
   "readingRule.title": "متن و ترجمه",
   "readingRule.resetTitle": "تنظیمات ترجمه بازنشانی شود؟",
   "readingRule.resetHint": "جایگزینی‌ها، فیلترها، واژه‌نامه و تنظیمات سرور ترجمه از این دستگاه پاک می‌شوند.",

@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/downloads/data/queue_preferences.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 
+import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../sources/fixtures.dart';
 import 'fixtures.dart';
@@ -41,12 +41,8 @@ void main() {
       final source = testSource;
       await registry.install([source], null);
       final catalog = TestCatalog()..release.complete();
-      final service = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueuePreferences(null),
-      );
+      final store = QueueProbe();
+      final service = SourceLibrary(library, registry, catalog, store);
       final book = await service.save(source, catalog.current, []);
       await openBook(tester, library, book, service: service);
       await press(tester, find.byTooltip('Download chapters'));
@@ -56,12 +52,10 @@ void main() {
       await tester.enterText(fields.last, '2');
       await tester.pumpAndSettle();
       await press(tester, find.text('Download'));
-      await service.queue.idle();
       await tester.pumpAndSettle();
-      expect(catalog.calls, ['Summer']);
-      final rows = await library.contents(book.id);
-      expect(rows.first.available, isFalse);
-      expect(rows.last.available, isTrue);
+      expect(store.adds.single.$1, book.id);
+      expect(store.adds.single.$2, [1]);
+      expect(catalog.calls, isEmpty);
     },
   );
 }

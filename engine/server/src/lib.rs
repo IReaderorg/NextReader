@@ -100,10 +100,6 @@ impl ServerState {
         self.config.data_dir.join("backups")
     }
 
-    pub fn fonts_dir(&self) -> PathBuf {
-        self.config.data_dir.join("reader-fonts-v1")
-    }
-
     pub fn prefs_path(&self) -> PathBuf {
         self.config.data_dir.join("preferences.json")
     }

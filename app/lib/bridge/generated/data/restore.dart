@@ -47,6 +47,7 @@ enum RestoreNoticeKind {
   readingSessions,
   categoryRules,
   readingRules,
+  downloads,
 }
 
 class RestoreReport {

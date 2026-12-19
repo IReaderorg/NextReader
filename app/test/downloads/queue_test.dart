@@ -1,119 +1,218 @@
 import 'dart:async';
 
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:nextreader/features/downloads/data/queue_preferences.dart';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 
-class MemoryStore implements QueueStore {
-  List<DownloadJob> jobs = [];
-  bool fail = false;
-  @override
-  Future<List<DownloadJob>> load() async => jobs;
-  @override
-  Future<void> save(List<DownloadJob> items) async {
-    if (fail) throw StateError('storage failure');
-    jobs = items;
-  }
-}
+import 'queue_probe.dart';
 
 void main() {
-  test('cancel survives late responses, interrupted queue recovery and storage failure', () async {
-    final store = MemoryStore();
-    store.jobs = [
-      DownloadJob(bookId: 2, title: 'A', chapters: [4, 8], completed: 1),
-    ];
-    final started = Completer<void>();
-    final release = Completer<void>();
-    var writes = 0;
-    final queue = DownloadQueue(store, (id, index, active) async {
-      expect(index, 8);
-      started.complete();
-      await release.future;
-      if (active()) writes++;
-    });
-    addTearDown(queue.dispose);
-    await queue.load();
-    expect(queue.jobs.single.state, DownloadState.paused);
-    expect(started.isCompleted, isFalse);
-    store.fail = true;
-    await expectLater(queue.resume(2), throwsStateError);
-    expect(queue.jobs.single.state, DownloadState.paused);
-    store.fail = false;
-    await queue.resume(2);
-    await started.future;
-    await queue.cancel(2);
-    release.complete();
-    await queue.idle();
-    expect(writes, 0);
-    expect(store.jobs, isEmpty);
-  });
+  late QueueProbe store;
+  late DownloadQueue queue;
 
-  test('a stalled download never blocks pausing, and its late result cannot resume the queue', () async {
-    final store = MemoryStore();
-    final ready = Completer<void>();
-    final release = Completer<void>();
-    final fetched = <int>[];
-    final queue = DownloadQueue(store, (id, index, active) async {
-      if (!ready.isCompleted) {
-        ready.complete();
-        await release.future;
-      }
-      if (active()) fetched.add(index);
-    });
+  setUp(() {
+    store = QueueProbe();
+    queue = DownloadQueue(store);
     addTearDown(queue.dispose);
-    await queue.add(7, 'Rain', [1, 1, 3]);
-    await ready.future.timeout(const Duration(seconds: 3));
-    await queue.pause(7);
-    release.complete();
-    await queue.idle();
-    expect(fetched, isEmpty);
-    expect(store.jobs.single.state, DownloadState.paused);
-    await queue.resume(7);
-    await queue.idle();
-    expect(fetched, [1, 3]);
-    expect(store.jobs, isEmpty);
   });
 
   test(
-    'retry persists only unfinished chapters and does not block another book',
+    'loading paused work is passive and failed actions keep the last snapshot',
     () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final store = QueuePreferences(prefs);
-      final started = Completer<void>();
-      final release = Completer<void>();
-      final calls = <(int, int)>[];
-      final queue = DownloadQueue(store, (id, index, active) async {
-        calls.add((id, index));
-        if (id == 3 && index == 1) {
-          started.complete();
-          await release.future;
-          throw Exception('must never be shown: internal error');
-        }
-      });
-      await queue.add(3, 'Tide', [0, 1, 2]);
-      await started.future;
-      await queue.add(17, 'Flowers', [0]);
-      release.complete();
-      await queue.idle();
-      expect(calls, [(3, 0), (3, 1), (17, 0)]);
-      expect(queue.jobs.single.state, DownloadState.failed);
-      expect(queue.jobs.single.failure, 'Chapter download failed.');
-      queue.dispose();
-      final resumed = DownloadQueue(
-        QueuePreferences(prefs),
-        (id, index, active) async => calls.add((id, index)),
+      store.response = const DownloadSnapshot(revision: 1, jobs: [paused]);
+      await queue.load();
+      expect(queue.jobs.single.completed, 1);
+      expect(store.starts, 0);
+      store.onControl = (_, _) async =>
+          throw const DownloadException(DownloadIssue.storage);
+      await expectLater(queue.resume(2), throwsA(isA<DownloadException>()));
+      expect(queue.jobs.single.state, DownloadState.paused);
+      expect(store.starts, 0);
+      store.onControl = null;
+      store.response = const DownloadSnapshot(
+        revision: 2,
+        jobs: [active],
+        wakeAfterMs: 240,
       );
-      addTearDown(resumed.dispose);
-      await resumed.load();
-      expect(resumed.jobs.single.completed, 1);
-      expect(resumed.jobs.single.state, DownloadState.failed);
-      await resumed.resume(3);
-      await resumed.idle();
-      expect(calls, [(3, 0), (3, 1), (17, 0), (3, 1), (3, 2)]);
-      expect(await store.load(), isEmpty);
+      await queue.resume(2);
+      expect(store.starts, 1);
+      expect(queue.jobs.single, active);
+    },
+  );
+
+  test('a failed worker start retries only on explicit action and never resumes paused jobs', () async {
+    store.response = const DownloadSnapshot(
+      revision: 1,
+      jobs: [active],
+      wakeAfterMs: 350,
+    );
+    store.onWork = () async =>
+        throw const DownloadException(DownloadIssue.busy);
+    await expectLater(queue.add(2, [1]), throwsA(isA<DownloadException>()));
+    await queue.load();
+    expect(store.starts, 1);
+    expect(queue.issue, DownloadIssue.busy);
+    store.onWork = null;
+    await queue.retry();
+    expect(store.starts, 2);
+    expect(queue.issue, isNull);
+    store.response = const DownloadSnapshot(revision: 2, jobs: [paused]);
+    await queue.retry();
+    expect(store.starts, 2);
+    expect(queue.jobs.single, paused);
+  });
+
+  test(
+    'an accepted add starts the worker even after a newer unrelated response',
+    () async {
+      final slowAdd = Completer<DownloadSnapshot>();
+      store.onAdd = () => slowAdd.future;
+      final adding = queue.add(2, [1]);
+      store.response = const DownloadSnapshot(revision: 3, jobs: [paused]);
+      await queue.load();
+      slowAdd.complete(
+        const DownloadSnapshot(revision: 2, jobs: [active], wakeAfterMs: 300),
+      );
+      await adding;
+      expect(store.starts, 1);
+      expect(queue.jobs.single, paused);
+    },
+  );
+
+  test('disposing the observer cannot strand an accepted request', () async {
+    final slowAdd = Completer<DownloadSnapshot>();
+    store.onAdd = () => slowAdd.future;
+    final adding = queue.add(2, [1]);
+    queue.dispose();
+    slowAdd.complete(
+      const DownloadSnapshot(revision: 1, jobs: [active], wakeAfterMs: 300),
+    );
+    await adding;
+    expect(store.starts, 1);
+    expect(queue.jobs, isEmpty);
+  });
+
+  test('a late worker startup cannot restore a cancelled queue', () async {
+    final started = Completer<void>();
+    final delayed = Completer<DownloadSnapshot>();
+    const queued = DownloadSnapshot(
+      revision: 1,
+      jobs: [active],
+      wakeAfterMs: 240,
+    );
+    store.response = queued;
+    store.onWork = () {
+      started.complete();
+      return delayed.future;
+    };
+    final adding = queue.add(2, [1, 1, 2]);
+    await started.future;
+    store.response = const DownloadSnapshot(revision: 2);
+    await queue.cancel(2);
+    delayed.complete(queued);
+    await adding;
+    expect(store.adds.single.$2, [1, 1, 2]);
+    expect(store.actions, [(DownloadAction.cancel, 2)]);
+    expect(queue.jobs, isEmpty);
+  });
+
+  testWidgets(
+    'polls only while observed, respects wake intervals and ignores stale progress',
+    (tester) async {
+      const queued = DownloadSnapshot(
+        revision: 1,
+        jobs: [active],
+        wakeAfterMs: 240,
+      );
+      store.response = queued;
+      await queue.load();
+      await tester.pump(const Duration(seconds: 1));
+      expect(store.polls, isEmpty);
+      final subscription = queue.changes.listen((_) {});
+      addTearDown(subscription.cancel);
+      final pending = Completer<DownloadSnapshot?>();
+      store.onPoll = () => pending.future;
+      await tester.pump(const Duration(milliseconds: 239));
+      expect(store.polls, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(seconds: 2));
+      expect(store.polls, [1]);
+      store.response = const DownloadSnapshot(revision: 2, jobs: [paused]);
+      await queue.pause(2);
+      pending.complete(queued);
+      await tester.pump(const Duration(seconds: 2));
+      expect(queue.jobs.single, paused);
+      expect(store.polls, [1]);
+      expect(store.starts, 0);
+    },
+  );
+
+  testWidgets(
+    'unchanged polls repeat until completion and errors can be retried',
+    (tester) async {
+      final subscription = queue.changes.listen((_) {});
+      addTearDown(subscription.cancel);
+      store.response = const DownloadSnapshot(
+        revision: 4,
+        jobs: [active],
+        wakeAfterMs: 200,
+      );
+      await queue.load();
+      await tester.pump(const Duration(milliseconds: 200));
+      store.onPoll = () async =>
+          throw const DownloadException(DownloadIssue.busy);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(seconds: 2));
+      expect(queue.issue, DownloadIssue.busy);
+      expect(store.polls, [4, 4]);
+      store.onPoll = () async => const DownloadSnapshot(revision: 5);
+      await queue.retry();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(seconds: 2));
+      expect(store.polls, [4, 4, 4]);
+      expect(queue.issue, isNull);
+      expect(queue.jobs, isEmpty);
+    },
+  );
+
+  test(
+    'only explicit resume of the challenged book opens verification',
+    () async {
+      var requests = 0;
+      const waiting = DownloadJob(
+        bookId: 3,
+        title: 'Book',
+        total: 2,
+        completed: 1,
+        state: DownloadState.failed,
+        failure: DownloadFailure.verification,
+      );
+      store.response = DownloadSnapshot(
+        revision: 1,
+        jobs: const [paused, waiting],
+        verification: DownloadVerification(3, () async {
+          requests++;
+          if (requests == 1) {
+            throw const DownloadException(DownloadIssue.verification);
+          }
+          return const DownloadSnapshot(
+            revision: 2,
+            jobs: [active],
+            wakeAfterMs: 240,
+          );
+        }),
+      );
+      await queue.load();
+      await queue.resume(2);
+      expect(requests, 0);
+      await expectLater(queue.resume(3), throwsA(isA<DownloadException>()));
+      expect(queue.jobs.last.failure, DownloadFailure.verification);
+      expect(store.starts, 0);
+      store.onWork = () async => const DownloadSnapshot(revision: 3);
+      await queue.resume(3);
+      expect(requests, 2);
+      expect(store.actions, [(DownloadAction.resume, 2)]);
+      expect(store.starts, 1);
+      expect(queue.jobs, isEmpty);
     },
   );
 }

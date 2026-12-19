@@ -125,7 +125,10 @@ final class SpeechServer {
 }
 
 final class SynthesisFailure implements Exception {
-  const SynthesisFailure();
+  const SynthesisFailure([this.operation = 'synthesis', this.cause]);
+
+  final String operation;
+  final Object? cause;
 }
 
 abstract interface class SpeechSynthesis {

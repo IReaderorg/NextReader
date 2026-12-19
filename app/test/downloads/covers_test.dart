@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nextreader/features/downloads/data/queue_preferences.dart';
 import 'package:nextreader/features/downloads/domain/source_covers.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
 
 import '../sources/fixtures.dart';
+import 'queue_probe.dart' show QueueProbe;
 import 'source_library_test.dart' show Store, TestCatalog;
 
 class _Previews extends PreviewLibrary implements CoverRenderer {
@@ -41,7 +41,7 @@ void main() {
       library,
       registry,
       TestCatalog(),
-      QueuePreferences(null),
+      QueueProbe(),
       covers: covers,
     );
     addTearDown(service.dispose);
@@ -92,7 +92,7 @@ void main() {
       library,
       registry,
       catalog,
-      QueuePreferences(null),
+      QueueProbe(),
       covers: covers,
     );
     addTearDown(linked.dispose);

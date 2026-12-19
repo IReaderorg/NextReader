@@ -1,21 +1,28 @@
 import 'package:flutter/widgets.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../bridge/native_library.dart';
+import '../sources/data/wasm_backend_native.dart';
 import '../sources/source_services.dart';
-import 'data/queue_preferences.dart';
+import 'data/engine_downloads.dart';
+import 'data/preview_downloads.dart';
 import 'domain/linked_library.dart';
 import 'domain/source_library.dart';
 
-SourceLibrary createDownloads(
-  LinkedLibrary library,
-  SharedPreferences? preferences,
-) => SourceLibrary(
-  library,
-  sourceRegistry,
-  catalog,
-  QueuePreferences(preferences),
-  covers: sourceCovers,
-);
+SourceLibrary createDownloads(LinkedLibrary library) {
+  final sources = wasmBackend;
+  return SourceLibrary(
+    library,
+    sourceRegistry,
+    catalog,
+    library is NativeLibrary
+        ? EngineDownloads(
+            database: library.database,
+            sources: sources is NativeWasmBackend ? sources : null,
+          )
+        : const PreviewDownloads(),
+    covers: sourceCovers,
+  );
+}
 
 /// Created once for the application, so leaving a source never stops its queue.
 class DownloadScope extends InheritedWidget {

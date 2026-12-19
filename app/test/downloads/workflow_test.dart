@@ -4,12 +4,13 @@ import 'package:nextreader/features/sources/presentation/details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
 import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/downloads/data/queue_preferences.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
 
 import '../sources/fixtures.dart';
+import 'queue_probe.dart';
 import 'source_library_test.dart' show Store, TestCatalog;
 
 class UnavailableLibrary extends PreviewLibrary {
@@ -47,12 +48,7 @@ void main() {
       await registry.install([source], null);
       final library = PreviewLibrary(empty: true);
       final catalog = TestCatalog();
-      final linked = SourceLibrary(
-        library,
-        registry,
-        catalog,
-        QueuePreferences(null),
-      );
+      final linked = SourceLibrary(library, registry, catalog, QueueProbe());
       addTearDown(linked.dispose);
       await tester.pumpWidget(
         DownloadScope(
@@ -103,15 +99,32 @@ void main() {
     await registry.install([source], null);
     final library = PreviewLibrary(empty: true);
     final catalog = TestCatalog();
-    final linked = SourceLibrary(
-      library,
-      registry,
-      catalog,
-      QueuePreferences(null),
-    );
+    final store = QueueProbe();
+    final linked = SourceLibrary(library, registry, catalog, store);
     addTearDown(linked.dispose);
-    final saved = await linked.save(source, catalog.current, catalog.chapters);
-    await catalog.started.future;
+    final saved = await linked.save(source, catalog.current, []);
+    DownloadSnapshot snapshot(int revision, DownloadState state) =>
+        DownloadSnapshot(
+          revision: revision,
+          wakeAfterMs: state == DownloadState.queued ? 350 : null,
+          jobs: [
+            DownloadJob(
+              bookId: saved.id,
+              title: saved.title,
+              completed: 0,
+              total: 2,
+              state: state,
+            ),
+          ],
+        );
+    store.response = snapshot(1, DownloadState.queued);
+    await linked.download(saved, [0, 1]);
+    store.onControl = (operation, id) async {
+      expect(id, saved.id);
+      return operation == DownloadAction.pause
+          ? snapshot(2, DownloadState.paused)
+          : snapshot(3, DownloadState.queued);
+    };
     await tester.pumpWidget(NextReader(library: library, downloads: linked));
     await tester.pumpAndSettle();
     await tester.tap(find.text('More').last);
@@ -122,14 +135,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Pause').first);
     await tester.pumpAndSettle();
-    catalog.release.complete();
-    await linked.queue.idle();
     expect(find.textContaining('Paused'), findsWidgets);
     expect((await library.contents(saved.id)).first.available, isFalse);
+    // The worker commits both chapters before reporting the completed queue.
+    store.onWork = () async {
+      final record = (await library.linkedBook(saved.id))!;
+      for (final entry in record.byIndex.entries) {
+        await library.storeLinked(
+          saved.id,
+          record.revision,
+          entry.key,
+          entry.value.url,
+          'Offline ${entry.value.title}',
+        );
+      }
+      return const DownloadSnapshot(revision: 4);
+    };
     await tester.tap(find.byTooltip('Resume').first);
     await tester.pumpAndSettle();
     expect(find.text('No downloads'), findsWidgets);
     expect((await library.books()).single.downloaded, 2);
+    expect(store.actions, [
+      (DownloadAction.pause, saved.id),
+      (DownloadAction.resume, saved.id),
+    ]);
+    expect(catalog.calls, isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

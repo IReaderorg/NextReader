@@ -1,4 +1,20 @@
 {
+  "backupNotice.downloads": {
+    "en": {
+      "one": "The backup contains {0} download job. Restored downloads start paused.",
+      "other": "The backup contains {0} download jobs. Restored downloads start paused."
+    },
+    "es": {
+      "one": "La copia contiene {0} descarga. Las descargas restauradas quedan en pausa.",
+      "other": "La copia contiene {0} descargas. Las descargas restauradas quedan en pausa."
+    },
+    "fa": {
+      "other": "نسخهٔ پشتیبان شامل {0} کار دانلود است. دانلودهای بازیابی‌شده در حالت مکث می‌مانند."
+    },
+    "ar": {
+      "other": "تحتوي النسخة الاحتياطية على {0} من مهام التنزيل. تظل التنزيلات المستعادة متوقفة مؤقتًا."
+    }
+  },
   "backupNotice.readingRules": {
     "en": {
       "one": "The backup contains {0} reading rule. Existing terms are kept.",

@@ -1277,7 +1277,7 @@ fn vault_storage_and_fonts_work_across_rpc() {
     assert!(bad.contains("invalid"), "{bad}");
 
     // 3. Content-addressed custom reader fonts
-    let font_bytes = b"fake-sfnt-font-data";
+    let font_bytes = include_bytes!("../../../app/assets/fonts/Lora.ttf");
     let digest = nextreader_source_host::runtime::sha256_hex(font_bytes);
     let bad_digest = "0".repeat(64);
     let mismatch = rpc_err(
@@ -1286,6 +1286,14 @@ fn vault_storage_and_fonts_work_across_rpc() {
         json!({ "digest": bad_digest, "data": BASE64.encode(font_bytes) }),
     );
     assert!(mismatch.contains("mismatch"), "{mismatch}");
+    let invalid = b"fake-sfnt-font-data";
+    let invalid_digest = nextreader_source_host::runtime::sha256_hex(invalid);
+    let refused = rpc_err(
+        addr,
+        "font_save",
+        json!({ "digest": invalid_digest, "data": BASE64.encode(invalid) }),
+    );
+    assert!(refused.contains("font.invalid"), "{refused}");
 
     rpc_ok(
         addr,
@@ -1302,6 +1310,37 @@ fn vault_storage_and_fonts_work_across_rpc() {
 
     rpc_ok(addr, "font_collect", json!({ "keep": [] }));
     assert!(rpc_ok(addr, "font_read", json!({ "digest": digest })).is_null());
+
+    let info = rpc_ok(
+        addr,
+        "reader_font_save",
+        json!({ "data": BASE64.encode(font_bytes) }),
+    );
+    assert_eq!(info["digest"], digest);
+    assert_eq!(info["size"], font_bytes.len());
+    assert!(info["name"].as_str().expect("font name").contains("Lora"));
+    let loaded = rpc_ok(addr, "reader_font_read", info.clone());
+    assert_eq!(loaded, BASE64.encode(font_bytes));
+    let wrong = rpc_err(
+        addr,
+        "reader_font_read",
+        json!({ "digest": digest, "name": "different" }),
+    );
+    assert!(wrong.contains("mismatch"), "{wrong}");
+    rpc_ok(addr, "reader_font_collect", json!({ "keep": [] }));
+    assert!(rpc_ok(addr, "reader_font_read", info).is_null());
+
+    let audio = b"RIFF\x26\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x02\0\0\0\0\0";
+    rpc_ok(
+        addr,
+        "validate_wave",
+        json!({ "header": BASE64.encode(audio), "size": audio.len() }),
+    );
+    rpc_err(
+        addr,
+        "validate_wave",
+        json!({ "header": BASE64.encode(audio), "size": audio.len() + 1 }),
+    );
 
     // 4. Server-persisted SharedPreferences (`<data-dir>/preferences.json`)
     rpc_ok(
@@ -1823,4 +1862,185 @@ fn reading_rules_apply_to_prepared_chapters_without_editing_the_original() {
     );
     assert_eq!(prefs()["rules"], json!([]));
     assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+}
+
+fn queue_book(addr: SocketAddr, source: &str, url: &str) -> Value {
+    rpc_ok(
+        addr,
+        "link_source_book",
+        json!({"details":{
+            "sourceId":source,"bookUrl":"https://example.org/book/river",
+            "title":"River","author":"M. Vale","synopsis":"Seasons",
+            "chapters":[{"title":"Spring","url":url},
+            {"title":"Summer","url":"https://example.org/chapter/next"}]
+        }}),
+    )["id"]
+        .clone()
+}
+
+#[test]
+fn download_requests_preserve_legacy_checkpoints_and_respond_to_controls() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = queue_book(
+        addr,
+        "test.fixture.novel",
+        "https://example.org/chapter/first",
+    );
+    let legacy = json!([{"id":id,"title":"River","state":"queued","chapters":[0,1],"completed":1}]);
+    std::fs::write(
+        server.data_dir().join("preferences.json"),
+        json!({
+            "flutter.downloads.v1":{"type":"String","value":legacy.to_string()}
+        })
+        .to_string(),
+    )
+    .expect("legacy");
+    let load = || rpc_ok(addr, "downloads_load", json!({}));
+    let initial = load();
+    assert_eq!(
+        initial["jobs"][0],
+        json!({"bookId":id,"title":"River","total":2,
+        "completed":1,"state":"paused","failure":null})
+    );
+    assert_eq!(initial["wakeAfterMs"], Value::Null);
+    let poll = || {
+        rpc_ok(
+            addr,
+            "downloads_poll",
+            json!({"revision":initial["revision"]}),
+        )
+    };
+    assert_eq!(poll(), Value::Null);
+    let params = json!({"bookId":id,"chapters":[0,0,1]});
+    let added = rpc_ok(addr, "downloads_add", params);
+    assert_eq!(added["jobs"][0]["state"], "queued");
+    assert_eq!(poll(), added);
+    let control = |op: &str| {
+        rpc_ok(
+            addr,
+            "downloads_control",
+            json!({"operation":op,"bookId":id}),
+        )
+    };
+    assert_eq!(control("pause")["jobs"][0]["state"], "paused");
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "downloads_exclude",
+            json!({"bookId":id,"chapters":[0]})
+        )["jobs"][0]["total"],
+        1
+    );
+    assert_eq!(control("resume")["jobs"][0]["state"], "queued");
+    assert!(rpc_err(addr, "downloads_control", json!({"operation":"bogus"})).contains("operation"));
+    assert_eq!(control("cancel")["jobs"], json!([]));
+    assert_eq!(load()["jobs"], json!([]));
+}
+
+fn wait_for_queue(addr: SocketAddr, done: impl Fn(&Value) -> bool) -> Value {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let queue = rpc_ok(addr, "downloads_load", json!({}));
+        if done(&queue) {
+            return queue;
+        }
+        assert!(std::time::Instant::now() < deadline, "queue did not settle");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[test]
+#[ignore = "uses public DNS to validate the reserved example.org origin, runs in desktop CI"]
+fn download_worker_opens_verification_only_after_explicit_retry_and_stores_the_result() {
+    let url = "https://example.org/chapter/csr-challenge";
+    let solver = Arc::new(RecordingSolver {
+        page: Some(SolvedChallenge {
+            final_url: url.into(),
+            html: "<div id=\"chapter-body\"><p>Late afternoon.</p></div>".into(),
+            cookies: vec![],
+        }),
+        requests: Mutex::new(Vec::new()),
+    });
+    let server = TestServer::start_with_solver(Some(solver.clone()));
+    let addr = server.addr();
+    // The fixture calls the host WebView, which validates the public origin.
+    // It only needs DNS. The solver supplies a local page, never an HTTP fetch.
+    rpc_ok(
+        addr,
+        "wasm_install_from_bytes",
+        json!({
+            "wasmBytes":BASE64.encode(load_fixture_wasm()),
+            "approvedOrigins":["https://example.org","https://fixture.example.test"],
+            "coverOrigins":[]
+        }),
+    );
+    let id = queue_book(addr, "test.fixture.novel", url);
+    rpc_ok(addr, "downloads_add", json!({"bookId":id,"chapters":[0]}));
+    let start = || rpc_ok(addr, "downloads_work", json!({}));
+    start();
+    let failed = wait_for_queue(addr, |q| q["jobs"][0]["state"] == "failed");
+    assert_eq!(failed["jobs"][0]["failure"], "verification");
+    assert_eq!(failed["challenge"]["bookId"], id);
+    assert!(!failed.to_string().contains(url));
+    assert!(solver.requests.lock().expect("verification").is_empty());
+    let mut forged = failed["challenge"].clone();
+    forged["token"] = json!("replaced");
+    assert_eq!(
+        rpc_err(addr, "downloads_verify", json!({"expected":forged})),
+        "downloads.stale"
+    );
+    assert!(solver.requests.lock().expect("verification").is_empty());
+    rpc_ok(
+        addr,
+        "downloads_verify",
+        json!({"expected":failed["challenge"]}),
+    );
+    start();
+    wait_for_queue(addr, |q| q["jobs"] == json!([]));
+    let chapter = rpc_ok(addr, "read_chapter", json!({"id":id,"index":0}));
+    assert_eq!(chapter["text"], "Late afternoon.");
+    assert_eq!(solver.requests.lock().expect("verification").len(), 1);
+}
+
+#[test]
+fn media_endpoints_round_trip_font_bytes_and_check_wave_header_boundaries() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let data = include_bytes!("../../../app/assets/fonts/Lora.ttf");
+    let face = rpc_ok(
+        addr,
+        "reader_font_save",
+        json!({"data":BASE64.encode(data)}),
+    );
+    assert_eq!(face["size"], data.len());
+    assert_eq!(
+        face["digest"],
+        nextreader_source_host::runtime::sha256_hex(data)
+    );
+    let read = || rpc_ok(addr, "reader_font_read", face.clone());
+    assert_eq!(read(), BASE64.encode(data));
+    let mut bad = face.clone();
+    bad["size"] = json!(42);
+    assert!(rpc_err(addr, "reader_font_read", bad).starts_with("font."));
+    rpc_ok(
+        addr,
+        "reader_font_collect",
+        json!({"keep":[face["digest"]]}),
+    );
+    assert_eq!(read(), BASE64.encode(data));
+    rpc_ok(addr, "reader_font_collect", json!({"keep":[]}));
+    assert!(read().is_null());
+    // A 1-second, 48 kHz, mono 16-bit PCM file only needs the bounded prefix.
+    let size = 96_044u32;
+    let mut prefix=b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data\0\0\0\0".to_vec();
+    prefix[4..8].copy_from_slice(&(size - 8).to_le_bytes());
+    prefix[40..44].copy_from_slice(&(size - 44).to_le_bytes());
+    prefix.resize(65_544, 0);
+    let request = |reported| json!({"header":BASE64.encode(&prefix),"size":reported});
+    rpc_ok(addr, "validate_wave", request(size));
+    assert_eq!(
+        rpc_err(addr, "validate_wave", request(size - 1)),
+        "audio.invalid"
+    );
 }

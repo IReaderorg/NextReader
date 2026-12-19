@@ -14,6 +14,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 - [Timed reading and listening sessions](statistics.md) and the daily, weekly and monthly goals you saved
 - Collections, including empty collections, book memberships and category rules
 - Linked source IDs, book and chapter URLs, synopsis and any downloaded chapters
+- Pending chapter selections for linked books, restored in the paused state
 - IReader source IDs, book and chapter keys, descriptions, saved URL references, original category names, chapter metadata and pending books without chapter records
 
 The exporter reads one committed SQLite snapshot. Reading or editing the library later leaves the backup unchanged. It omits account credentials, extension code, source installations, app settings and the database file. Stored URLs stay inert during import. A chapter missing its offline text remains unavailable. Cleared history stays cleared, even when a book has a saved resume position. Libraries upgraded from v1 or v2 keep the known visit for each book. Older chapters without an addition date stay out of recent additions.
@@ -51,6 +52,12 @@ Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an
 Restore finds categories by name, even if they have different internal IDs on another device. A rule retains its identity, enabled state and last edit time. A newer edit of the same rule in the same category wins. A tie or an ID collision with a different category leaves the local rule unchanged.
 
 The preview reports the number of rules in the file. Restoring rules does not run them. Use **Apply** in **Categories** to add matching books to their categories. Applying a rule again keeps existing memberships and adds only new matches.
+
+## Pending downloads
+
+Version 11 adds pending chapter selections in queue order. Earlier versions leave the local queue unchanged. Preview reports the number of jobs in the archive. Restoring a job matches the linked book by source ID and book URL, then resolves each chapter by URL. Chapters already available, already queued or absent from the matching book are skipped.
+
+New or extended jobs stay paused until you resume them. Restoring a duplicate selection leaves an existing job running. Attempt counters, failures, worker IDs, verification requests, cookies and credentials stay off the archive. No source executes during restore.
 
 ## Reading rules
 
@@ -96,8 +103,9 @@ The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte
 | 8 | Standalone saved quote cards |
 | 9 | Category rules |
 | 10 | Ordered reading rules, including book-specific rules |
+| 11 | Pending chapter selections for linked books |
 
-A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards, category rules and reading rules, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
+A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards, category rules, reading rules and pending downloads, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -110,6 +118,7 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Categories and memberships | 10,000 categories and 250,000 book memberships |
 | Category rules | 10,000 rules, 4 KiB per encoded record |
 | Reading rules | 512 rules, 8 KiB per encoded record |
+| Pending downloads | 1,024 jobs, 10,000 chapters per book, 100,000 pending chapters total |
 | Saved translations | One per chapter, up to 2 MiB of UTF-8 text each |
 | Review title and body | 8 KiB and 512 KiB of UTF-8 text |
 | Chapter reviews per book | 16,384 reviews and 16 MiB of text |

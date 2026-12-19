@@ -90,6 +90,16 @@ Uint8List waveBytes({int size = 320}) {
   return wav;
 }
 
+// Validate the transport's hand-off. Real parser acceptance and rejection
+// run against the engine in reader_media_cases.dart and the Rust suite.
+Future<void> _fixtureWave(Uint8List bytes) async {
+  final expected = waveBytes();
+  if (bytes.length != expected.length) throw const SynthesisFailure();
+  for (var index = 0; index < bytes.length; index++) {
+    if (bytes[index] != expected[index]) throw const SynthesisFailure();
+  }
+}
+
 Future<void> serverProtocols() async {
   const sample = 'A & B 猫';
   var sent = 0;
@@ -99,6 +109,7 @@ Future<void> serverProtocols() async {
     language: 'ja',
   );
   final speech = ServerSynthesis(
+    validate: _fixtureWave,
     createClient: () => MockClient((request) async {
       sent++;
       _check(
@@ -133,6 +144,7 @@ Future<void> serverProtocols() async {
     final api = old ? '' : '/gradio_api';
     sent = 0;
     final speech = ServerSynthesis(
+      validate: _fixtureWave,
       createClient: () => MockClient((r) async {
         _check(
           !r.followRedirects &&
@@ -194,18 +206,8 @@ Future<void> _blocked(Future<Uint8List> task) async {
 
 Future<void> blockedSpeech() async {
   final server = SpeechServer.coqui('https://example.org');
-  // Repeated tiny metadata chunks must not trap the UI parsing arbitrary
-  // headers before playback. The sample remains valid PCM otherwise.
-  final wave = waveBytes();
-  final metadata = Uint8List.fromList([
-    ...wave.sublist(0, 36),
-    for (var i = 0; i < 128; i++) ...[...ascii.encode('JUNK'), 0, 0, 0, 0],
-    ...wave.sublist(36),
-  ]);
-  ByteData.sublistView(metadata)
-      .setUint32(4, metadata.length - 8, Endian.little);
   for (final response in [
-    http.Response.bytes(metadata, 200),
+    http.Response('private non-wave data', 200),
     http.Response.bytes(Uint8List(6 * 1024 * 1024 + 1), 200),
     http.Response('private text', 403),
     http.Response(
@@ -213,18 +215,30 @@ Future<void> blockedSpeech() async {
       302,
       headers: {'location': 'https://different.example'},
     ),
-    http.Response.bytes(waveBytes()..[20] = 3, 200),
-    http.Response.bytes(waveBytes()..[40] = 255, 200),
-    http.Response.bytes(waveBytes(size: 3), 200),
-    http.Response.bytes(waveBytes(size: 0), 200),
-    http.Response.bytes(waveBytes(size: 3200000), 200),
-    http.Response.bytes(waveBytes()..[4] = 0, 200),
   ]) {
     await _blocked(
-      ServerSynthesis(createClient: () => MockClient((r) async => response))
-          .render(server, 'private'),
+      ServerSynthesis(
+        validate: _fixtureWave,
+        createClient: () => MockClient((r) async => response),
+      ).render(server, 'private'),
     );
   }
+  final entered = Completer<void>();
+  final validating = Completer<void>();
+  final checking = ServerSynthesis(
+    createClient: () =>
+        MockClient((_) async => http.Response.bytes(waveBytes(), 200)),
+    validate: (_) async {
+      entered.complete();
+      await validating.future;
+    },
+  );
+  final check = checking.render(server, 'private');
+  await entered.future;
+  checking.cancel();
+  await _blocked(check.timeout(const Duration(seconds: 1)));
+  validating.complete();
+
   final gradio = SpeechServer.gradio('https://example.org', name: 'speak');
   for (final id in [
     '../secret',
@@ -234,6 +248,7 @@ Future<void> blockedSpeech() async {
   ]) {
     var calls = 0;
     final speech = ServerSynthesis(
+      validate: _fixtureWave,
       createClient: () => MockClient((r) async {
         calls++;
         return http.Response(jsonEncode({'event_id': id}), 200);
@@ -246,6 +261,7 @@ Future<void> blockedSpeech() async {
   final started = Completer<void>();
   var calls = 0;
   final interrupted = ServerSynthesis(
+    validate: _fixtureWave,
     createClient: () => MockClient((r) async {
       calls++;
       started.complete();
@@ -269,6 +285,7 @@ Future<void> blockedSpeech() async {
   ]) {
     var calls = 0;
     final rejected = ServerSynthesis(
+      validate: _fixtureWave,
       createClient: () => MockClient((r) async {
         if (calls++ == 0) return http.Response('{"event_id":"abc"}', 200);
         return http.Response(
@@ -283,6 +300,7 @@ Future<void> blockedSpeech() async {
   var sent = 0;
   final pending = Completer<http.Response>();
   final speech = ServerSynthesis(
+    validate: _fixtureWave,
     createClient: () => MockClient((r) {
       sent++;
       return pending.future;
@@ -295,6 +313,7 @@ Future<void> blockedSpeech() async {
   speech.cancel();
   await _blocked(waiting.timeout(const Duration(seconds: 1)));
   final timeout = ServerSynthesis(
+    validate: _fixtureWave,
     timeout: const Duration(milliseconds: 5),
     createClient: () => MockClient((r) => pending.future),
   );

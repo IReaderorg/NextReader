@@ -10,13 +10,15 @@ The default typeface is Lora at 20 logical pixels with line height 1.55 and weig
 
 ### Local fonts
 
-On Android and Windows, open **Typography → Import Font** and select a trusted local TTF or OTF file up to 16 MiB. A single custom face can be active. Choosing another replaces the app's copy after the new one is usable. Delete Font removes the selected copy after confirmation and restores the previous built-in choice. The original file stays in place. The web preview uses bundled fonts.
+On Android, Windows or the server-backed web app, open **Typography → Import Font** and select a trusted local TTF or OTF file up to 16 MiB. A single custom face can be active. Choosing another replaces the app's copy after the new one is usable. Delete Font removes the selected copy after confirmation and restores the previous built-in choice. The original file stays in place. On web, the browser sends a copy to the configured NextReader server. A standalone preview uses bundled fonts.
 
 The picker streams a bounded file into memory. A worker checks the [OpenType directory and checksums](https://learn.microsoft.com/en-us/typography/opentype/spec/otff), core tables, Unicode mapping, names and outline offsets before passing a face to [Flutter’s font loader](https://api.flutter.dev/flutter/services/FontLoader-class.html). This preflight rejects collections, web font containers and malformed data. It does not interpret every glyph or provide a sandbox for untrusted font programs. A stricter structural check can reject some otherwise renderable fonts. Use only local files from a trusted provider.
 
 Only the validated name, size and SHA-256 digest go into `readerFont.v1`. The app uses the digest as the registration name and verifies the saved bytes against the record on startup. A missing or damaged file leaves the built-in face in place and the broken entry available for removal. Listening preferences can keep an independent layout through `ReadingPreferences.preview` while sharing this active face.
 
-`ManagedBlobs` publishes complete, flushed files using a same-directory rename. It keeps separate directory names, record headers, byte limits, errors and validators for fonts and extension scripts. Cleanup checks ownership and content before deleting a record. A failed preference write retains the previous face. Verified copies can be removed from disk immediately, while a previously registered face can stay in the engine until restart. One process registers at most 32 unique local faces and at most 64 MiB of source font data.
+Rust stores validated faces in `reader-fonts-v1` beside the library. It flushes and publishes each complete copy atomically. Existing native records reopen as they are. The first successful read of an older server file upgrades it in place. If conversion fails, the original remains available for another attempt. Cleanup only removes verified, marked copies and keeps the current selection. Damaged or unrecognized files remain on disk.
+
+New imports are limited to 32 stored records and 64 MiB per library. A failed preference write retains the previous face. Flutter may keep a registered face until restart even after its file is removed. One process registers at most 32 local faces and 64 MiB of source font data.
 
 ## Display settings
 

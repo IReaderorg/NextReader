@@ -36,6 +36,7 @@ scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
+tempfile = "3.27.0"
 time = { version = "0.3.55", features = ["parsing"] }
 unicode-bidi = "0.3.18"
 unicode-segmentation = "1"
@@ -49,5 +50,5 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 [lints.clippy]
 unwrap_used = "deny"
 
-[dev-dependencies]
-tempfile = "3.27.0"
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"

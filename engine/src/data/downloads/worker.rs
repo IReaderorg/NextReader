@@ -1,0 +1,223 @@
+//! A bounded, process-owned worker per active library.
+#[cfg(test)]
+mod tests;
+use super::{
+    SqliteLibrary, db_error,
+    registry::Lease,
+    session,
+    source::{self, Issue},
+    write,
+};
+use crate::data::{linked, wasm_sources};
+use crate::domain::{
+    downloads::{DownloadChallenge, DownloadFailure as Failure},
+    linked::validate_text,
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::sync::{Arc, atomic::AtomicBool};
+use std::time::Duration;
+
+const BACKOFF: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
+
+pub(super) struct Task {
+    pub book_id: u32,
+    pub generation: String,
+    pub revision: u32,
+    pub source_id: String,
+    pub ordinal: u32,
+    pub url: String,
+    pub cancelled: Arc<AtomicBool>,
+}
+
+fn next(db: &str) -> Result<Option<Task>, String> {
+    SqliteLibrary::open(db)?
+        .connection()
+        .prepare_cached(
+            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url
+         FROM download_jobs j JOIN linked_books l USING(book_id)
+         JOIN download_pending p ON p.position=(
+            SELECT position FROM download_pending WHERE book_id=j.book_id ORDER BY position LIMIT 1)
+         JOIN linked_chapters c ON c.book_id=p.book_id AND c.ordinal=p.ordinal
+         WHERE j.state='queued' AND j.owner=?1 ORDER BY j.position LIMIT 1",
+        )
+        .map_err(db_error)?
+        .query_row([session()?], |row| {
+            Ok(Task {
+                book_id: row.get(0)?,
+                generation: row.get(1)?,
+                revision: row.get(2)?,
+                source_id: row.get(3)?,
+                ordinal: row.get(4)?,
+                url: row.get(5)?,
+                cancelled: Arc::default(),
+            })
+        })
+        .optional()
+        .map_err(db_error)
+}
+
+impl Task {
+    fn current(&self, conn: &Connection) -> Result<bool, String> {
+        conn.prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM download_jobs j JOIN download_pending p USING(book_id)
+             JOIN linked_books l USING(book_id) JOIN linked_chapters c USING(book_id,ordinal)
+             JOIN books b ON b.id=j.book_id
+             WHERE j.book_id=?1 AND j.generation=?2 AND j.owner=?3 AND j.state='queued'
+             AND b.link_revision=?4 AND l.source_id=?5 AND p.ordinal=?6 AND c.chapter_url=?7)",
+        )
+        .map_err(db_error)?
+        .query_row(
+            params![
+                self.book_id,
+                self.generation,
+                session()?,
+                self.revision,
+                self.source_id,
+                self.ordinal,
+                self.url
+            ],
+            |r| r.get(0),
+        )
+        .map_err(db_error)
+    }
+
+    pub(super) fn pending(&self, db: &str) -> Result<bool, String> {
+        self.current(SqliteLibrary::open(db)?.connection())
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn fail(&self, conn: &Connection, issue: Issue, lease: &Lease) -> Result<(), String> {
+        let key = match issue.failure {
+            Failure::Unavailable => "unavailable",
+            Failure::Changed => "changed",
+            Failure::Network => "network",
+            Failure::Content => "content",
+            Failure::Verification => "verification",
+            Failure::Storage => "storage",
+        };
+        conn.execute(
+            "UPDATE download_jobs SET state='failed',owner=NULL,failure=?1 WHERE book_id=?2",
+            params![key, self.book_id],
+        )
+        .map_err(db_error)?;
+        if let Some(request) = issue.request {
+            // A reader can only see this token if this transaction commits.
+            lease.publish(DownloadChallenge {
+                book_id: self.book_id,
+                token: self.generation.clone(),
+                source_id: self.source_id.clone(),
+                request,
+            });
+        }
+        Ok(())
+    }
+
+    fn checkpoint(
+        &self,
+        db: &str,
+        lease: &Lease,
+        outcome: Result<String, Issue>,
+    ) -> Result<(), String> {
+        let _guard = wasm_sources::source_guard();
+        write(db, |conn| {
+            if !self.current(conn)? {
+                return Ok(());
+            }
+            if self.cancelled() {
+                return self.fail(conn, Failure::Changed.into(), lease);
+            }
+            match outcome {
+                Ok(text) => linked::set_download(
+                    conn,
+                    self.book_id,
+                    self.revision,
+                    Some(self.ordinal),
+                    &self.url,
+                    Some(&text),
+                ),
+                Err(issue) => self.fail(conn, issue, lease),
+            }
+        })
+    }
+}
+
+type Fetch<'a> = dyn Fn(&Task, &dyn Fn() -> bool) -> Result<String, Issue> + 'a;
+
+fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<(), String> {
+    lease.begin(task)?;
+    let mut retries = BACKOFF.into_iter();
+    loop {
+        let version = lease.version();
+        if !task.pending(db)? {
+            return Ok(());
+        }
+        if task.cancelled() {
+            return task.checkpoint(db, lease, Err(Failure::Changed.into()));
+        }
+        let active = || !task.cancelled() && task.pending(db).unwrap_or(false);
+        let result = fetch(task, &active);
+        if result
+            .as_ref()
+            .is_err_and(|issue| issue.failure == Failure::Network)
+            && let Some(delay) = retries.next()
+        {
+            lease.wait(version, delay);
+            continue;
+        }
+        let result = result.and_then(|body| {
+            validate_text(&body).map_err(|_| Failure::Content)?;
+            Ok(body)
+        });
+        return task.checkpoint(db, lease, result);
+    }
+}
+
+fn drain(db: &str, lease: &Lease, fetch: &Fetch<'_>) -> Result<(), String> {
+    loop {
+        let version = lease.version();
+        if let Some(task) = next(db)? {
+            let task = Arc::new(task);
+            if process(db, lease, &task, fetch).is_err() {
+                // The original transaction failed, so a checkpoint and body
+                // can never diverge. Mark the job retryable in a fresh one.
+                task.checkpoint(db, lease, Err(Failure::Storage.into()))?;
+            }
+        } else if lease.finish_if_idle(version) {
+            return Ok(());
+        }
+    }
+}
+
+pub(super) fn start(db: &str, dir: &str) -> Result<(), String> {
+    let Some(lease) = Lease::acquire(db, dir)? else {
+        return Ok(());
+    };
+    let db = db.to_owned();
+    let dir = dir.to_owned();
+    std::thread::Builder::new()
+        .name("nextreader-download".into())
+        .spawn(move || {
+            if drain(&db, &lease, &|task, active| {
+                source::fetch(&dir, task, active)
+            })
+            .is_err()
+            {
+                // If even the failure checkpoint is unavailable, stop the loop.
+                // Leave the queue intact for explicit retry after storage recovers.
+                let _stop = write(&db, |conn| {
+                    conn.execute(
+                        "UPDATE download_jobs SET state='failed',failure='storage',owner=NULL
+                    WHERE state='queued' AND owner=?1",
+                        [session()?],
+                    )
+                    .map_err(db_error)?;
+                    Ok(())
+                });
+            }
+        })
+        .map_err(|_| super::STORAGE)?;
+    Ok(())
+}

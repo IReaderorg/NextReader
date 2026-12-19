@@ -9,7 +9,7 @@ use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex}
 use nextreader_source_host::webview::{WebViewChallengeCache, WebViewResult};
 use nextreader_source_sdk::protocol::{ChapterPageContent, HostHttpResponse};
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard};
 use std::time::Duration;
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
@@ -18,6 +18,13 @@ const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 static HOST: OnceLock<WasmSourceHost> = OnceLock::new();
 static TRANSPORT: OnceLock<BrowserTransport> = OnceLock::new();
 static WEBVIEW_CACHE: OnceLock<Arc<WebViewChallengeCache>> = OnceLock::new();
+// Serialize installation changes against download authorization and final
+// checkpoints. Neither side holds this lock during a network request.
+static INSTALLATIONS: RwLock<()> = RwLock::new(());
+
+pub(super) fn source_guard() -> RwLockReadGuard<'static, ()> {
+    INSTALLATIONS.read().unwrap_or_else(|e| e.into_inner())
+}
 
 fn webview_cache() -> &'static Arc<WebViewChallengeCache> {
     WEBVIEW_CACHE.get_or_init(|| Arc::new(WebViewChallengeCache::default()))
@@ -320,6 +327,7 @@ pub fn install_from_url(
     repository_url: Option<String>,
 ) -> Result<WasmInstalledSource, String> {
     let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
+    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
     let installed = SourceInstaller::new(dir).install_wasm(
         host(),
         &bytes,
@@ -328,6 +336,7 @@ pub fn install_from_url(
         cover_origins,
         repository_url,
     )?;
+    super::downloads::source_changed(dir, &installed.id);
     Ok(map_installed(installed))
 }
 
@@ -337,6 +346,7 @@ pub fn install_from_bytes(
     approved_origins: Vec<String>,
     cover_origins: Vec<String>,
 ) -> Result<WasmInstalledSource, String> {
+    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
     let installed = SourceInstaller::new(dir).install_wasm(
         host(),
         wasm_bytes,
@@ -345,15 +355,22 @@ pub fn install_from_bytes(
         cover_origins,
         None,
     )?;
+    super::downloads::source_changed(dir, &installed.id);
     Ok(map_installed(installed))
 }
 
 pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(), String> {
-    SourceInstaller::new(dir).set_enabled(source_id, enabled)
+    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
+    SourceInstaller::new(dir).set_enabled(source_id, enabled)?;
+    super::downloads::source_changed(dir, source_id);
+    Ok(())
 }
 
 pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
-    SourceInstaller::new(dir).uninstall(source_id)
+    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
+    SourceInstaller::new(dir).uninstall(source_id)?;
+    super::downloads::source_changed(dir, source_id);
+    Ok(())
 }
 
 pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, String> {
@@ -443,10 +460,39 @@ pub fn source_chapter_content(
     source_id: &str,
     chapter_key: &str,
 ) -> Result<Vec<WasmChapterPageContent>, String> {
-    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+    source_chapter_content_checked(dir, source_id, chapter_key, None, || true)
+}
+
+pub(super) fn source_chapter_content_checked(
+    dir: &str,
+    source_id: &str,
+    chapter_key: &str,
+    cancellation: Option<Arc<std::sync::atomic::AtomicBool>>,
+    valid: impl Fn() -> bool,
+) -> Result<Vec<WasmChapterPageContent>, String> {
+    let (installer, wasm, mut ctx) = {
+        let _guard = source_guard();
+        if !valid() {
+            return Err("downloads.stale".into());
+        }
+        load_source_runtime(dir, source_id)?
+    };
+    if let Some(token) = cancellation {
+        ctx.cancelled = token;
+    }
     let pages = host().chapter_content(&wasm, chapter_key, &mut ctx);
-    persist_context(&installer, source_id, &ctx);
-    Ok(pages?
+    {
+        let _guard = source_guard();
+        if !valid() {
+            return Err("downloads.stale".into());
+        }
+        persist_context(&installer, source_id, &ctx);
+    }
+    Ok(chapter_pages(pages?))
+}
+
+pub(super) fn chapter_pages(pages: Vec<ChapterPageContent>) -> Vec<WasmChapterPageContent> {
+    pages
         .into_iter()
         .map(|p| match p {
             ChapterPageContent::Text { text } => WasmChapterPageContent {
@@ -471,7 +517,7 @@ pub fn source_chapter_content(
                 alt,
             },
         })
-        .collect())
+        .collect()
 }
 
 pub fn source_fetch_cover(dir: &str, source_id: &str, url: &str) -> Result<Vec<u8>, String> {

@@ -1,0 +1,145 @@
+//! Durable queue operations shared by native and server clients.
+mod queue;
+mod registry;
+mod source;
+mod worker;
+
+use super::{
+    feature_preferences,
+    sqlite::{SqliteLibrary, db_error},
+};
+use crate::domain::downloads::{DownloadAction, DownloadChallenge, DownloadQueue};
+use rusqlite::{Connection, TransactionBehavior};
+use std::sync::OnceLock;
+
+pub(super) const FEATURE_KEY: &str = "downloads.v1";
+const STORAGE: &str = "downloads.storage";
+const INVALID: &str = "downloads.invalid";
+const LIMIT: &str = "downloads.limit";
+const UNAVAILABLE: &str = "downloads.unavailable";
+
+// An old process's jobs remain paused until an explicit resume. A read-only
+// status call cannot steal a job that is active in another process.
+fn session() -> Result<&'static str, String> {
+    static SESSION: OnceLock<Result<String, String>> = OnceLock::new();
+    SESSION
+        .get_or_init(|| {
+            let mut bytes = [0; 16];
+            getrandom::fill(&mut bytes).map_err(|_| STORAGE)?;
+            Ok(format!("{:032x}", u128::from_le_bytes(bytes)))
+        })
+        .as_deref()
+        .map_err(Clone::clone)
+}
+
+fn public_error(error: String) -> String {
+    if error.starts_with("downloads.") {
+        error
+    } else {
+        STORAGE.into()
+    }
+}
+
+fn write<T>(db: &str, change: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+    let mut library = SqliteLibrary::open(db)?;
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let result = change(&tx)?;
+    tx.commit().map_err(db_error)?;
+    Ok(result)
+}
+
+fn edit(
+    db: &str,
+    change: impl FnOnce(&Connection) -> Result<(), String>,
+) -> Result<DownloadQueue, String> {
+    write(db, |tx| {
+        change(tx)?;
+        feature_preferences::mark_active(tx, FEATURE_KEY)
+    })
+    .map_err(public_error)?;
+    registry::notify(db);
+    load(db)
+}
+
+pub fn load(db: &str) -> Result<DownloadQueue, String> {
+    poll(db, -1)?.ok_or_else(|| STORAGE.into())
+}
+
+pub fn poll(db: &str, revision: i64) -> Result<Option<DownloadQueue>, String> {
+    let mut library = SqliteLibrary::open(db).map_err(public_error)?;
+    let tx = library.connection().transaction().map_err(|_| STORAGE)?;
+    let current = tx
+        .query_row("SELECT revision FROM download_clock", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .map_err(|_| STORAGE)?;
+    let result = if current == revision {
+        None
+    } else {
+        Some(queue::snapshot(&tx, db, current).map_err(public_error)?)
+    };
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(result)
+}
+
+pub fn resume_after_challenge(
+    db: &str,
+    expected: &DownloadChallenge,
+) -> Result<DownloadQueue, String> {
+    let _source = super::wasm_sources::source_guard();
+    edit(db, |tx| {
+        if expected.token.len() != 32
+            || registry::challenge(db, &[(expected.book_id, expected.token.clone())]).as_ref()
+                != Some(expected)
+        {
+            return Err("downloads.stale".into());
+        }
+        let changed=tx.execute("UPDATE download_jobs SET state='queued',failure=NULL,owner=?1,
+            generation=lower(hex(randomblob(16))) WHERE book_id=?2 AND generation=?3 AND failure='verification'",
+            rusqlite::params![session()?,expected.book_id,&expected.token]).map_err(db_error)?;
+        if changed == 0 {
+            return Err("downloads.stale".into());
+        }
+        Ok(())
+    })
+}
+
+pub fn add(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, String> {
+    edit(db, |tx| queue::add(tx, book_id, chapters))
+}
+
+pub fn exclude(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, String> {
+    edit(db, |tx| queue::exclude(tx, book_id, &chapters))
+}
+
+pub fn control(
+    db: &str,
+    operation: DownloadAction,
+    book_id: Option<u32>,
+) -> Result<DownloadQueue, String> {
+    edit(db, |tx| queue::control(tx, operation, book_id))
+}
+
+/// Schedule once after enqueue or resume. The Rust worker owns retrieval,
+/// backoff and checkpointing even if the route that started it disappears.
+pub fn work(db: &str, dir: &str) -> Result<DownloadQueue, String> {
+    let queue = load(db)?;
+    if queue.wake_after_ms.is_some() {
+        worker::start(db, dir)?;
+    }
+    Ok(queue)
+}
+
+pub fn release(db: &str) {
+    registry::release(db);
+}
+
+pub(super) fn import_legacy(conn: &Connection, raw: &str) -> Result<bool, String> {
+    queue::import_legacy(conn, raw)
+}
+
+pub(super) use queue::{check_capacity, restore_pending};
+pub(super) use registry::source_changed;

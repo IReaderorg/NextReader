@@ -41,6 +41,7 @@ enum BackupNoticeKind {
   readingSessions,
   categoryRules,
   readingRules,
+  downloads,
 }
 
 typedef BackupNotice = ({BackupNoticeKind kind, int count});

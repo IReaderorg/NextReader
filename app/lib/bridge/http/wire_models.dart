@@ -28,6 +28,19 @@ enum RuleKind { replacement, glossary, filter }
 
 enum TermType { character, place, item, custom }
 
+enum DownloadAction { pause, resume, cancel, retryFailed }
+
+enum DownloadFailure {
+  unavailable,
+  changed,
+  network,
+  content,
+  verification,
+  storage,
+}
+
+enum DownloadState { queued, paused, failed }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -58,6 +71,7 @@ enum RestoreNoticeKind {
   readingSessions,
   categoryRules,
   readingRules,
+  downloads,
 }
 
 class BookSummary {
@@ -1029,6 +1043,130 @@ class TextRule {
     'bookId': bookId,
     'termType': termType.name,
     'note': note,
+  };
+}
+
+class DownloadChallenge {
+  final int bookId;
+  final String sourceId;
+  final String request;
+  final String token;
+
+  const DownloadChallenge({
+    required this.bookId,
+    required this.sourceId,
+    required this.request,
+    required this.token,
+  });
+
+  factory DownloadChallenge.fromJson(Map<String, dynamic> json) =>
+      DownloadChallenge(
+        bookId: (json['bookId'] as num).toInt(),
+        sourceId: json['sourceId'] as String,
+        request: json['request'] as String,
+        token: json['token'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'sourceId': sourceId,
+    'request': request,
+    'token': token,
+  };
+}
+
+class DownloadJob {
+  final int bookId;
+  final String title;
+  final int total;
+  final int completed;
+  final DownloadState state;
+  final DownloadFailure? failure;
+
+  const DownloadJob({
+    required this.bookId,
+    required this.title,
+    required this.total,
+    required this.completed,
+    required this.state,
+    this.failure,
+  });
+
+  factory DownloadJob.fromJson(Map<String, dynamic> json) => DownloadJob(
+    bookId: (json['bookId'] as num).toInt(),
+    title: json['title'] as String,
+    total: (json['total'] as num).toInt(),
+    completed: (json['completed'] as num).toInt(),
+    state: DownloadState.values.byName(json['state'] as String),
+    failure: json['failure'] == null
+        ? null
+        : DownloadFailure.values.byName(json['failure'] as String),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'title': title,
+    'total': total,
+    'completed': completed,
+    'state': state.name,
+    'failure': failure?.name,
+  };
+}
+
+class DownloadQueue {
+  final List<DownloadJob> jobs;
+  final int revision;
+  final int? wakeAfterMs;
+  final DownloadChallenge? challenge;
+
+  const DownloadQueue({
+    required this.jobs,
+    required this.revision,
+    this.wakeAfterMs,
+    this.challenge,
+  });
+
+  factory DownloadQueue.fromJson(Map<String, dynamic> json) => DownloadQueue(
+    jobs: [
+      for (final e in json['jobs'] as List)
+        DownloadJob.fromJson(e as Map<String, dynamic>),
+    ],
+    revision: (json['revision'] as num).toInt(),
+    wakeAfterMs: (json['wakeAfterMs'] as num?)?.toInt(),
+    challenge: json['challenge'] == null
+        ? null
+        : DownloadChallenge.fromJson(json['challenge'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'jobs': [for (final e in jobs) e.toJson()],
+    'revision': revision,
+    'wakeAfterMs': wakeAfterMs,
+    'challenge': challenge?.toJson(),
+  };
+}
+
+class ReaderFontInfo {
+  final String digest;
+  final String name;
+  final int size;
+
+  const ReaderFontInfo({
+    required this.digest,
+    required this.name,
+    required this.size,
+  });
+
+  factory ReaderFontInfo.fromJson(Map<String, dynamic> json) => ReaderFontInfo(
+    digest: json['digest'] as String,
+    name: json['name'] as String,
+    size: (json['size'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'digest': digest,
+    'name': name,
+    'size': size,
   };
 }
 

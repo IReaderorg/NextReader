@@ -1,5 +1,13 @@
+enum ReaderFontOperation { pick, save, register, read, selection, collect }
+
 class ReaderFontFailure implements Exception {
-  const ReaderFontFailure();
+  const ReaderFontFailure([
+    this.operation = ReaderFontOperation.selection,
+    this.cause,
+  ]);
+
+  final ReaderFontOperation operation;
+  final Object? cause;
 }
 
 final class ReaderFont {

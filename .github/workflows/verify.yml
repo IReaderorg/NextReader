@@ -61,6 +61,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --workspace --locked --jobs 3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The public DNS preflight stays separate from offline tests.
+          cargo test --locked -p nextreader_server --test server download_worker_opens_verification -- --ignored
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo clippy --workspace --locked --all-targets --jobs 3 -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build web preview

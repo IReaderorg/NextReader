@@ -1,7 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-
-import 'blob_checks.dart' show verifyManagedFiles;
-import 'font_checks.dart' show verifyBundledExamples;
+import 'package:nextreader/features/reader/domain/reader_font.dart';
 
 import 'session_checks.dart' show exerciseFontSession;
 
@@ -10,12 +8,18 @@ void main() {
     'font storage commits, rollback and restart use a single validated choice',
     exerciseFontSession,
   );
-  test(
-    'only complete, validated and owned records can be published or collected',
-    verifyManagedFiles,
-  );
-  test(
-    'validates bundled SFNT fonts and rejects damaged directories or tables',
-    verifyBundledExamples,
-  );
+  test('invalid selection metadata never becomes a family or file name', () {
+    final record = {'name': 'Lora', 'size': 120, 'digest': 'b' * 64};
+    final valid = ReaderFont.restore(record)!;
+    expect(ReaderFont.restore(valid.encode())?.family, valid.family);
+    for (final bad in [
+      {...record, 'digest': '../a'},
+      {...record, 'name': 'a/b'},
+      {...record, 'name': '\u202eb'},
+      {...record, 'name': 'a' * 97},
+      {...record, 'size': ReaderFont.maxBytes + 1},
+    ]) {
+      expect(ReaderFont.restore(bad), isNull);
+    }
+  });
 }
