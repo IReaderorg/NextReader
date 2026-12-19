@@ -1,4 +1,6 @@
 //! Reassign only URL mappings. Chapter rows and user data stay in place.
+pub mod update;
+
 use super::{
     linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest, read_link},
     restore::{INSERT_CHAPTER, preview_library, table_exists},

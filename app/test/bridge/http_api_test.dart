@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nextreader/bridge/http/http_api.dart' as api;
 import 'package:nextreader/bridge/http/wire_models.dart' as wire;
+import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/sources/data/challenge_bridge_web.dart';
+import 'package:nextreader/features/sources/data/source_errors.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/webview_handoff.dart';
 
@@ -230,6 +232,68 @@ void main() {
     );
     expect(saved.id, 1);
     expect(saved.chapterCount, 1);
+  });
+
+  test('catalog forwards the digest once without a directory and preserves the challenge', () async {
+    const marker =
+        'NEXTREADER_WEBVIEW_REQUIRED:{"url":"https://fixture.example.test/check"}';
+    const book = 'https://fixture.example.test/book';
+    final digest = List.filled(64, 'a').join();
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.method, 'wasm_source_catalog');
+        expect(call.params, {
+          'sourceId': 'fixture',
+          'expectedSha256': digest,
+          'bookKey': book,
+        });
+        return switch (calls.length) {
+          1 => {
+            'info': {
+              'key': book,
+              'title': 'Harbor',
+              'author': null,
+              'description': 'Summary',
+              'coverUrl': null,
+              'status': null,
+              'genres': <String>[],
+            },
+            'chapters': [
+              {'title': 'One', 'url': '$book/1'},
+            ],
+          },
+          2 => const _Failure('catalog.limit'),
+          _ => const _Failure(marker),
+        };
+      }, log: calls),
+    );
+    Future<wire.WasmSourceCatalog> load() => api.wasmSourceCatalog(
+      dir: 'local-only',
+      sourceId: 'fixture',
+      expectedSha256: digest,
+      bookKey: book,
+    );
+    final catalog = await load();
+    expect(calls, hasLength(1));
+    expect(catalog.info.title, 'Harbor');
+    expect(catalog.chapters.single.url, '$book/1');
+    await expectLater(
+      load(),
+      throwsA(
+        isA<api.RpcFailure>().having((e) => e.message, 'code', 'catalog.limit'),
+      ),
+    );
+    await expectLater(
+      load(),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => WebViewChallengeRequest.tryParse(e)?.host,
+          'challenge',
+          'fixture.example.test',
+        ),
+      ),
+    );
   });
 
   test('engine errors keep their raw message and challenge marker', () async {
@@ -490,20 +554,77 @@ void main() {
     );
   });
 
-  test('web challenge bridge explains native-only verification', () async {
-    final bridge = createChallengeBridge();
+  test(
+    'verification in a browser keeps private request data out of errors',
+    () async {
+      final bridge = createChallengeBridge();
+      await expectLater(
+        bridge.solveChallenge(
+          const WebViewChallengeRequest(
+            url:
+                'https://fixture.example.test/private-path?token=private-value',
+          ),
+        ),
+        throwsA(
+          isA<SourceFailure>()
+              .having(
+                (error) => error.issue,
+                'issue',
+                SourceIssue.nativeVerification,
+              )
+              .having(
+                (error) => error.operation,
+                'operation',
+                SourceOperation.verify,
+              )
+              .having(
+                (error) => error.toString(),
+                'summary',
+                isNot(contains('private-')),
+              ),
+        ),
+      );
+    },
+  );
+
+  test('source and lock failures retain typed RPC causes without displaying payloads', () async {
+    const privateText =
+        'private-cookie https://fixture.example.test/book?token=private-value';
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((_) => const _Failure(privateText), log: calls),
+    );
+    try {
+      await api.wasmSourceGetSettings(dir: 'native-only', sourceId: 'fixture');
+      fail('Expected refusal');
+    } on api.RpcFailure catch (error) {
+      final failure = sourceAdapterFailure(SourceOperation.readSettings, error);
+      expect(failure.issue, SourceIssue.settingsRead);
+      expect(failure.operation, SourceOperation.readSettings);
+      expect(failure.cause, same(error));
+      expect(failure.toString(), isNot(contains('private-')));
+    }
     await expectLater(
-      bridge.solveChallenge(
-        const WebViewChallengeRequest(url: 'https://freewebnovel.com/'),
+      LockFailure.guard(
+        LockOperation.verify,
+        () => api.verifyLockSecret(secret: 'synthetic', verifier: 'fixture'),
       ),
       throwsA(
-        isA<SourceFailure>().having(
-          (error) => error.toString(),
-          'message',
-          allOf(contains('freewebnovel.com'), contains('native app')),
-        ),
+        isA<LockFailure>()
+            .having((e) => e.issue, 'issue', LockIssue.verify)
+            .having((e) => e.operation, 'operation', LockOperation.verify)
+            .having((e) => e.cause, 'cause', isA<api.RpcFailure>())
+            .having(
+              (e) => e.toString(),
+              'summary',
+              isNot(contains('private-')),
+            ),
       ),
     );
+    expect(calls.map((call) => call.method), [
+      'wasm_source_get_settings',
+      'verify_lock_secret',
+    ]);
   });
 
   test('server platform RPCs round-trip vault and storage', () async {

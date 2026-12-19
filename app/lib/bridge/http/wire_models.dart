@@ -5487,6 +5487,27 @@ class WasmSettingEntry {
   Map<String, dynamic> toJson() => {'key': key, 'value': value};
 }
 
+class WasmSourceCatalog {
+  final WasmBookDetails info;
+  final List<LinkedChapter> chapters;
+
+  const WasmSourceCatalog({required this.info, required this.chapters});
+
+  factory WasmSourceCatalog.fromJson(Map<String, dynamic> json) =>
+      WasmSourceCatalog(
+        info: WasmBookDetails.fromJson(json['info'] as Map<String, dynamic>),
+        chapters: [
+          for (final e in json['chapters'] as List)
+            LinkedChapter.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'info': info.toJson(),
+    'chapters': [for (final e in chapters) e.toJson()],
+  };
+}
+
 class WasmSourceInspect {
   final String id;
   final String name;

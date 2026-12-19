@@ -7,6 +7,7 @@ import '../domain/speech_server.dart';
 import '../domain/voices.dart';
 import 'speech_backend_interface.dart';
 import 'web_server_playback.dart';
+import 'web_speech_voices.dart';
 
 /// Low-level browser speech synthesis adapter. Separated from
 /// [WebSpeechController] so paragraph progression, pause/resume, seek, sleep
@@ -14,13 +15,13 @@ import 'web_server_playback.dart';
 abstract interface class WebSpeechDriver {
   bool get isSupported;
 
-  Future<List<DeviceVoice>> listVoices();
+  Future<WebSpeechVoices> listVoices();
 
   void speak({
     required String text,
     required double rate,
     required double pitch,
-    String? voiceId,
+    required DeviceVoice voice,
     required void Function() onStart,
     required void Function() onEnd,
     required void Function(String error) onError,
@@ -49,7 +50,7 @@ final class WebSpeechController implements SpeechBackend {
   late final SpeechFeed feed = SpeechFeed(
     Stream.multi((sink) {
       sink.add(_snapshot());
-      if (!_voicesLoaded && _driver.isSupported) {
+      if (_available == null && _driver.isSupported) {
         unawaited(_loadVoicesAndEmit());
       }
       final sub = _raw.stream.listen(sink.add, onDone: sink.close);
@@ -72,15 +73,17 @@ final class WebSpeechController implements SpeechBackend {
   SpeechPhase _phase = SpeechPhase.idle;
   double _rate = 1;
   double _pitch = 1;
-  String _voiceId = '';
-  bool _online = false;
+  DeviceVoice? _chosen;
+  List<DeviceVoice> _offered = const [];
+  WebSpeechVoices? _available;
+  Future<WebSpeechVoices>? _loading;
+  int _choice = 0;
   Map<String, String> _voices = const {};
   int _minutes = 0;
   DateTime? _sleepDeadline;
   Timer? _sleepTimer;
   String? _error;
   int _generation = 0;
-  bool _voicesLoaded = false;
   final _resumeOffsets = <String, int>{};
 
   String _resumeKey(Narration chapter) => chapter.bookId != null
@@ -110,9 +113,9 @@ final class WebSpeechController implements SpeechBackend {
       progress: progress,
       offset: range?.start,
       sleepDeadline: _sleepDeadline,
-      voice: _voiceId,
+      voice: _chosen?.id ?? '',
       engine: _engineId,
-      online: _online,
+      online: _chosen?.online ?? false,
       voices: _voices,
       rate: _rate,
       pitch: _pitch,
@@ -130,14 +133,30 @@ final class WebSpeechController implements SpeechBackend {
     if (!_raw.isClosed) _raw.add(_snapshot());
   }
 
-  Future<void> _ensureVoicesLoaded() async {
-    if (_voicesLoaded || !_driver.isSupported) return;
-    _voicesLoaded = true;
+  // A listener and the first play may both need the browser's delayed list.
+  Future<WebSpeechVoices> _refreshVoices() =>
+      _loading ??= _readVoices().whenComplete(() {
+        _loading = null;
+      });
+
+  Future<WebSpeechVoices> _readVoices() async {
     try {
-      final listed = await _driver.listVoices();
-      _voices = {for (final v in listed) v.id: v.label};
+      final result = await _driver.listVoices();
+      _available = result;
+      _voices = {for (final v in result.voices) v.id: v.label};
+      return result;
     } catch (_) {
-      // Keep default empty map if voice enumeration is not yet ready.
+      _available = null;
+      throw const FormatException(webVoiceUnavailable);
+    }
+  }
+
+  Future<void> _ensureVoicesLoaded() async {
+    if (_available != null || !_driver.isSupported) return;
+    try {
+      await _refreshVoices();
+    } on FormatException {
+      // Playback handles an unresolved selection without invoking the driver.
     }
   }
 
@@ -218,6 +237,17 @@ final class WebSpeechController implements SpeechBackend {
     }
   }
 
+  void _browserFailure(int generation, String code) {
+    if (generation != _generation) return;
+    _interrupt();
+    _phase = SpeechPhase.failed;
+    _error = code == webVoiceUnavailable ? code : 'speech.unavailable';
+    _available = null;
+    _queued = null;
+    _cancelSleepTimer();
+    _emit();
+  }
+
   void _speakCurrent() {
     final chapter = _chapter;
     final passages = _passages;
@@ -237,16 +267,21 @@ final class WebSpeechController implements SpeechBackend {
       return;
     }
     final generation = ++_generation;
+    _rememberCurrent();
+    final selected = _chosen ?? _available?.localDefault;
+    if (selected == null || _available?.indexOf(selected) == null) {
+      _browserFailure(generation, webVoiceUnavailable);
+      return;
+    }
     _error = null;
     _phase = SpeechPhase.speaking;
-    _rememberCurrent();
     _emit();
 
     _driver.speak(
       text: text,
       rate: _rate,
       pitch: _pitch,
-      voiceId: _voiceId.isEmpty ? null : _voiceId,
+      voice: selected,
       onStart: () {
         if (generation != _generation) return;
         if (_phase != SpeechPhase.speaking) {
@@ -255,12 +290,7 @@ final class WebSpeechController implements SpeechBackend {
         }
       },
       onEnd: () => _advanceAfterCurrent(generation),
-      onError: (message) {
-        if (generation != _generation) return;
-        _phase = SpeechPhase.failed;
-        _error = message.isEmpty ? 'Speech synthesis failed.' : message;
-        _emit();
-      },
+      onError: (code) => _browserFailure(generation, code),
     );
   }
 
@@ -319,7 +349,7 @@ final class WebSpeechController implements SpeechBackend {
       if (_usingServer) {
         _serverIssue = SpeechIssue.unavailable;
       } else {
-        _error = 'Browser speech synthesis is unavailable in this browser.';
+        _error = 'speech.unavailable';
       }
       _emit();
       return;
@@ -469,6 +499,19 @@ final class WebSpeechController implements SpeechBackend {
     int? minutes,
   }) async {
     var restartVoice = false;
+    // A generic preference is never consent for an online device voice.
+    if (voice != null && !_usingServer) {
+      final choice = ++_choice;
+      final selected = voice.isEmpty
+          ? null
+          : (await _refreshVoices()).local(voice);
+      if (choice != _choice || _usingServer) return;
+      if (voice.isNotEmpty && selected == null) {
+        throw const FormatException(webVoiceUnavailable);
+      }
+      restartVoice = _chosen?.id != selected?.id;
+      _chosen = selected;
+    }
     if (rate != null) {
       final next = rate.clamp(0.5, 2.0).toDouble();
       if (next != _rate) {
@@ -483,10 +526,6 @@ final class WebSpeechController implements SpeechBackend {
         restartVoice = true;
       }
     }
-    if (voice != null && voice != _voiceId && !_usingServer) {
-      _voiceId = voice;
-      restartVoice = true;
-    }
     if (minutes != null) {
       _armSleepTimer(minutes);
     }
@@ -500,25 +539,37 @@ final class WebSpeechController implements SpeechBackend {
 
   @override
   Future<VoiceCatalog> voiceCatalog(String engine) async {
+    final choice = ++_choice;
     final voices = _driver.isSupported
-        ? await _driver.listVoices()
+        ? (await _refreshVoices()).voices
         : const <DeviceVoice>[];
-    _voicesLoaded = true;
-    _voices = {for (final v in voices) v.id: v.label};
+    if (choice != _choice) throw const FormatException(webVoiceUnavailable);
+    _offered = List<DeviceVoice>.unmodifiable(voices);
     return VoiceCatalog(
       engines: const {_engineId: _engineName},
       engine: _engineId,
-      voices: voices,
+      voices: _offered,
       canInstall: false,
     );
   }
 
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) async {
-    _voiceId = voice.id;
-    _online = voice.online;
-    _voices = {..._voices, voice.id: voice.label};
-    if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
+    if (engine != _engineId ||
+        !voice.installed ||
+        !_driver.isSupported ||
+        !_offered.any((item) => identical(item, voice))) {
+      throw const FormatException(webVoiceUnavailable);
+    }
+    final choice = ++_choice;
+    final current = await _refreshVoices();
+    if (choice != _choice || current.indexOf(voice) == null) {
+      throw const FormatException(webVoiceUnavailable);
+    }
+    // Only the picker calls chooseVoice after its online confirmation.
+    _chosen = voice;
+    if (!_usingServer &&
+        (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing)) {
       _speakCurrent();
     } else {
       _emit();
@@ -531,6 +582,7 @@ final class WebSpeechController implements SpeechBackend {
   }
 
   Future<void> dispose() async {
+    _choice++;
     _interrupt(release: true);
     _cancelSleepTimer();
     await _server?.dispose();

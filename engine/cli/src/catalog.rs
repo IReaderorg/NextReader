@@ -3,6 +3,7 @@ mod book;
 mod category;
 mod records;
 mod shelf;
+mod update;
 
 use crate::{CliError, CliResult, Context};
 use clap::{
@@ -20,6 +21,12 @@ use shelf::LibraryCommand;
 
 #[derive(Subcommand)]
 pub(crate) enum CatalogCommand {
+    /// Refresh linked books after reviewing the plan with --dry-run. Requires --consent.
+    Update {
+        /// Select the entire linked library.
+        #[arg(long)]
+        all: bool,
+    },
     /// Search, organize, update or export the library.
     #[command(subcommand)]
     Library(LibraryCommand),
@@ -48,11 +55,13 @@ pub(crate) enum CatalogCommand {
 pub(crate) fn run(ctx: &Context, command: CatalogCommand) -> CliResult<Value> {
     use CatalogCommand::*;
     match &command {
+        Update { all: false } => return Err(invalid()),
         Library(LibraryCommand::Stats) => (),
         _ if ctx.dry_run => ctx.read_only()?,
         _ => ctx.library()?,
     }
     match command {
+        Update { .. } => update::run(ctx),
         Library(cmd) => shelf::run(ctx, cmd),
         Book(cmd) => book::run(ctx, cmd),
         Category(cmd) => category::run(ctx, cmd),

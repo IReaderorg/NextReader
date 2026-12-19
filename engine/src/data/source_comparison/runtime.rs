@@ -9,29 +9,30 @@ use crate::domain::{
     source_comparison::ChapterSummary,
 };
 use nextreader_source_host::{
-    repository::SourceInstaller,
+    repository::{CatalogSession, SourceInstaller},
     runtime::{SourceContext, WasmSourceHost},
 };
 use nextreader_source_sdk::protocol::{BookItem, SourceRequest, SourceResponse};
-use std::collections::BTreeMap;
 
 const MAX_RESULTS: usize = 4096;
 const MAX_PAGES: u32 = 100;
 const MAX_VERIFICATIONS: u8 = 3;
 
 pub(super) fn compare(job: &Job, source: &ComparisonSource) -> Result<Option<ComparisonEntry>, ()> {
-    let (installer, wasm, context) = {
+    let (session, wasm, context) = {
         let _guard = wasm_sources::source_guard();
-        wasm_sources::load_source_runtime(&job.dir, &source.id).map_err(|_| ())?
+        SourceInstaller::new(&job.dir)
+            .catalog_session(&source.id, Some(&source.sha256), job.adult(&source.id))
+            .map_err(|_| ())?
     };
-    run(job, source, wasm_sources::host(), installer, wasm, context)
+    run(job, source, wasm_sources::host(), session, wasm, context)
 }
 
 pub(super) fn run(
     job: &Job,
     source: &ComparisonSource,
     host: &WasmSourceHost,
-    installer: SourceInstaller,
+    session: CatalogSession,
     wasm: Vec<u8>,
     mut context: SourceContext,
 ) -> Result<Option<ComparisonEntry>, ()> {
@@ -44,8 +45,8 @@ pub(super) fn run(
     let mut runtime = Runtime {
         job,
         source,
-        installer,
-        saved_settings: context.settings.clone(),
+        installer: SourceInstaller::new(&job.dir),
+        session,
         context,
         attempts: 0,
         execute: &|request, ctx| host.execute_module(&module, request, ctx),
@@ -62,7 +63,7 @@ struct Runtime<'a> {
     job: &'a Job,
     source: &'a ComparisonSource,
     installer: SourceInstaller,
-    saved_settings: BTreeMap<String, String>,
+    session: CatalogSession,
     context: SourceContext,
     attempts: u8,
     execute: &'a Execute<'a>,
@@ -71,36 +72,30 @@ struct Runtime<'a> {
 impl Runtime<'_> {
     // Called with source_guard. A replacement must never receive the old
     // job's query, cookies, settings or response cache.
+    fn current(&self) -> bool {
+        self.job.active()
+            && self.job.approved(
+                &self.source.id,
+                self.session.origins(),
+                &self.context.policy.cover_origins,
+            )
+    }
+
     fn authorize(&self) -> Result<(), ()> {
-        if self.job.active()
-            && self.installer.load_settings(&self.source.id) == self.saved_settings
-            && self
-                .installer
-                .list_sources()
-                .map_err(|_| ())?
-                .iter()
-                .any(|row| {
-                    row.enabled
-                        && row.id == self.source.id
-                        && row.sha256 == self.source.sha256
-                        && row.approved_origins == self.context.policy.approved_origins
-                        && row.cover_origins == self.context.policy.cover_origins
-                })
-        {
-            Ok(())
-        } else {
-            Err(())
+        if !self.current() {
+            return Err(());
         }
+        self.session.verify(&self.installer, false).map_err(|_| ())
     }
 
     fn persist(&mut self) -> Result<(), ()> {
-        // Check the settings snapshot and publish together. Foreground
-        // configuration changes made during a request always take precedence.
         let _guard = wasm_sources::source_write_guard();
-        self.authorize()?;
-        wasm_sources::persist_context(&self.installer, &self.source.id, &self.context);
-        self.saved_settings.clone_from(&self.context.settings);
-        Ok(())
+        if !self.current() {
+            return Err(());
+        }
+        self.session
+            .finish(&self.installer, &self.context)
+            .map_err(|_| ())
     }
 
     fn request(&mut self, request: SourceRequest) -> Result<SourceResponse, ()> {
@@ -132,9 +127,12 @@ impl Runtime<'_> {
             }
             // Retry just the interrupted operation with the verified page.
             let _guard = wasm_sources::source_guard();
-            self.authorize()?;
-            self.context.cookies = self.installer.load_cookies(&self.source.id);
-            self.context.http_cache = self.installer.load_http_cache(&self.source.id);
+            if !self.job.active() {
+                return Err(());
+            }
+            self.session
+                .after_verification(&self.installer, &mut self.context)
+                .map_err(|_| ())?;
         }
     }
 

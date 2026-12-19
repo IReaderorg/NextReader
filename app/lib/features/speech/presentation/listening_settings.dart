@@ -70,7 +70,11 @@ class ListeningSettings extends StatelessWidget {
         state.phase == SpeechPhase.idle || state.phase == SpeechPhase.failed;
     final selection = server == null
         ? (state.engine.isEmpty ? labels.systemDefault : state.engine)
-        : '${server!.kind.label(labels)} · \u2066${Uri.parse(server!.address).origin}\u2069';
+        : labels.readerOptionValue(
+            server!.kind.label(labels),
+            '\u2066${Uri.parse(server!.address).origin}\u2069',
+          );
+    final selectedVoice = state.voices[state.voice] ?? state.voice;
 
     Widget sectionHeading(String title) => Padding(
       padding: const EdgeInsets.only(top: Space.md, bottom: Space.xs),
@@ -272,7 +276,9 @@ class ListeningSettings extends StatelessWidget {
                           child: Text(
                             state.voice.isEmpty
                                 ? labels.systemDefault
-                                : '${state.voices[state.voice] ?? state.voice} · ${state.online ? labels.online : labels.offline}',
+                                : state.online
+                                ? labels.voiceOnline(selectedVoice)
+                                : labels.voiceOffline(selectedVoice),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -516,7 +522,7 @@ class _VoiceSliderState extends State<_VoiceSlider> {
                     vertical: 3,
                   ),
                   child: Text(
-                    '${value.toStringAsFixed(1)}×',
+                    context.l10n.voiceMultiplier(value),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: colors.onPrimaryContainer,
                       fontWeight: FontWeight.w600,

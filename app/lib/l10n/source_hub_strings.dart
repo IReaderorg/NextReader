@@ -66,4 +66,17 @@ extension SourceHubStrings on AppStrings {
       _text('sourceHub.noMatch', 'No sources match “{0}”.', [query]);
   String get sourceHubLastUsed => _text('sourceHub.lastUsed', 'Last Used');
   String get sourceHubPinned => _text('sourceHub.pinned', 'Pinned');
+
+  String get sourceCatalogLimit => _text(
+    'sourceCatalog.limit',
+    'The chapter list is too large to load completely. No chapters were saved.',
+  );
+  String get sourceCatalogInvalid => _text(
+    'sourceCatalog.invalid',
+    'The source returned an invalid book or chapter list.',
+  );
+  String get sourceCatalogVerification => _text(
+    'sourceCatalog.verification',
+    'Browser verification did not finish. Open this source in the desktop or mobile app and try again.',
+  );
 }

@@ -39,6 +39,10 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
 
   Widget _margin(bool horizontal) {
     final settings = widget.settings;
+    final labels = context.l10n;
+    final margin = horizontal
+        ? labels.readerHorizontalMargin
+        : labels.readerVerticalMargin;
     final value = horizontal
         ? _horizontal ?? settings.sideMargin
         : _vertical ?? settings.verticalMargin;
@@ -51,7 +55,11 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
             min: 0,
             max: 64,
             divisions: 64,
-            label: context.l10n.formatNumber(value.round()),
+            label: labels.formatNumber(value.round()),
+            semanticFormatterCallback: (n) => labels.readerOptionSemantics(
+              margin,
+              labels.formatNumber(n.round()),
+            ),
             onChanged: (n) => setState(() {
               if (horizontal) {
                 _horizontal = n;
@@ -99,9 +107,8 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
                   ReadingMode.paged => Text(strings.pageMode),
                   ReadingMode.continuous => Text(strings.scrollMode),
                   ReadingMode.infinite => Text(
-                    'Infinite',
-                    semanticsLabel:
-                        '${strings.scrollMode} · ${strings.allChapters}',
+                    strings.readerInfinite,
+                    semanticsLabel: strings.readerInfiniteLabel,
                   ),
                 },
                 tooltip: mode == ReadingMode.infinite

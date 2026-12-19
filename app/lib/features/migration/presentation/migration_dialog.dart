@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../library/domain/library.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/domain/use_cases.dart';
+import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import '../domain/migration.dart';
 
 part 'review_chapters.dart';
@@ -53,7 +55,7 @@ class _MigrateState extends State<_Migrate> {
   Results? results;
   MigrationReview? review;
   int page = 1;
-  String? problem;
+  SourceIssue? problem;
   bool busy = false;
   bool writing = false;
 
@@ -78,10 +80,10 @@ class _MigrateState extends State<_Migrate> {
       if (mounted && apply) Navigator.of(context).pop(true);
     } catch (error) {
       problem = error is SourceFailure
-          ? error.message
+          ? error.issue
           : apply
-          ? 'The source or your book changed. Review your matches again.'
-          : 'Unable to load these matches. Check your source and try again.';
+          ? SourceIssue.migrationApply
+          : SourceIssue.migrationLoad;
     } finally {
       if (mounted) {
         setState(() {
@@ -99,7 +101,7 @@ class _MigrateState extends State<_Migrate> {
       next,
       cancelled: () => !mounted,
     );
-    if (data.errors.isNotEmpty) throw SourceFailure(data.errors.first);
+    if (data.errors.isNotEmpty) throw SourceFailure(data.errors.first.issue);
     results = data;
     page = next;
   });
@@ -235,7 +237,7 @@ class _MigrateState extends State<_Migrate> {
                     vertical: Space.xs,
                   ),
                   child: Text(
-                    problem!,
+                    problem!.label(context.l10n),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: type.bodySmall?.copyWith(

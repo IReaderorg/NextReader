@@ -1,7 +1,7 @@
 //! Installed-source authorization and response conversion.
 use super::worker::Task;
 use crate::data::wasm_sources::{self, WasmChapterPageContent};
-use crate::domain::{downloads::DownloadFailure as Failure, linked::parse_url};
+use crate::domain::downloads::DownloadFailure as Failure;
 use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
 
 pub(super) struct Issue {
@@ -24,16 +24,10 @@ fn authorize(dir: &str, task: &Task) -> Result<Identity, Failure> {
     let source = wasm_sources::list_sources(dir)
         .map_err(|_| Failure::Storage)?
         .into_iter()
-        .find(|s| s.enabled && s.id == task.source_id)
+        .find(|s| s.enabled && s.id == task.source_id && (!task.terminal || !s.nsfw))
         .ok_or(Failure::Unavailable)?;
-    let authorized = source
-        .approved_origins
-        .first()
-        .and_then(|o| parse_url(o).ok())
-        .ok_or(Failure::Changed)?;
-    if parse_url(&task.url).map_err(|_| Failure::Changed)?.origin() != authorized.origin() {
-        return Err(Failure::Changed);
-    }
+    wasm_sources::check_linked_origin(&task.url, &source.approved_origins)
+        .map_err(|_| Failure::Changed)?;
     Ok((source.sha256, source.version, source.approved_origins))
 }
 
@@ -54,8 +48,11 @@ pub(super) fn fetch(dir: &str, task: &Task, current: &dyn Fn() -> bool) -> Resul
 }
 
 fn classify(message: &str, url: &str) -> Issue {
-    if message == "downloads.stale" {
-        return Failure::Changed.into();
+    match message {
+        "downloads.stale" | "catalog.stale" => return Failure::Changed.into(),
+        "catalog.storage" => return Failure::Storage.into(),
+        "catalog.limit" => return Failure::Content.into(),
+        _ => {}
     }
     if !message.contains(WEBVIEW_REQUIRED_MARKER) {
         return Failure::Network.into();
@@ -139,6 +136,12 @@ mod tests {
             chapter,
         );
         assert!(oversized.request.is_none());
+        assert_eq!(classify("catalog.stale", chapter).failure, Failure::Changed);
+        assert_eq!(
+            classify("catalog.storage", chapter).failure,
+            Failure::Storage
+        );
+        assert_eq!(classify("catalog.limit", chapter).failure, Failure::Content);
         let normal = classify("private source failure", chapter);
         assert_eq!(normal.failure, Failure::Network);
         assert!(normal.request.is_none());

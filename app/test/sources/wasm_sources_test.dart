@@ -17,6 +17,7 @@ final class _FakeWasmBackend implements WasmSourceBackend {
   final List<InstalledSource> installed = [];
   final Map<String, Map<String, String>> settings = {};
   SourceFailure? installFailure;
+  SourceFailure? settingsFailure;
   WasmRepoIndex? nextIndex;
   LocalWasmPreview? nextLocal;
 
@@ -143,6 +144,7 @@ final class _FakeWasmBackend implements WasmSourceBackend {
 
   @override
   Future<List<SourceSetting>> getSettings(String sourceId) async {
+    if (settingsFailure case final issue?) throw issue;
     final map = settings[sourceId] ?? const <String, String>{};
     final keys = map.keys.toList()..sort();
     return [for (final k in keys) (key: k, value: map[k]!)];
@@ -297,7 +299,7 @@ void main() {
     'source identity and unknown installation errors are localized without raw details',
     (tester) async {
       final backend = _FakeWasmBackend()
-        ..installFailure = const SourceFailure('source.id_mismatch');
+        ..installFailure = const SourceFailure(SourceIssue.idMismatch);
       final registry = SourceRegistry(backend, actions: backend);
       await registry.load();
       final index = WasmRepoIndex(
@@ -357,11 +359,14 @@ void main() {
       await approve();
       expect(find.textContaining('El paquete no coincide'), findsOneWidget);
       expect(find.textContaining('source.id_mismatch'), findsNothing);
-      backend.installFailure = const SourceFailure('source.metadata_mismatch');
+      backend.installFailure = const SourceFailure(
+        SourceIssue.metadataMismatch,
+      );
       await approve();
       expect(find.textContaining('El paquete no coincide'), findsOneWidget);
       backend.installFailure = const SourceFailure(
-        'private-path?token=private',
+        SourceIssue.unavailable,
+        cause: 'private-path?token=private',
       );
       await approve();
       expect(find.textContaining('No se pudo instalar'), findsOneWidget);
@@ -396,7 +401,10 @@ void main() {
             backend: backend,
             pickFile: () async {
               if (++attempts == 1) return Uint8List.fromList([0, 97, 115, 109]);
-              throw const SourceFailure('private-path?token=private');
+              throw const SourceFailure(
+                SourceIssue.unavailable,
+                cause: 'private-path?token=private',
+              );
             },
           ),
         ),
@@ -443,6 +451,64 @@ void main() {
     expect(find.text('IReader'), findsNothing);
     expect(find.text('LNReader'), findsNothing);
   });
+
+  testWidgets(
+    'Spanish source settings hide failure data and keep retry usable',
+    (tester) async {
+      final backend = _FakeWasmBackend()
+        ..settingsFailure = const SourceFailure(
+          SourceIssue.settingsRead,
+          operation: SourceOperation.readSettings,
+          cause: 'private-path?key=private-value',
+        );
+      final source = Source(
+        id: 'test.settings',
+        name: 'Fixture',
+        base: Uri.https('fixture.example.test'),
+        language: 'en',
+        version: 1,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: SourceSettingsPage(source: source, backend: backend),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final labels = tester.element(find.byType(SourceSettingsPage)).l10n;
+      expect(find.text('Ajustes de Fixture'), findsOneWidget);
+      expect(
+        find.textContaining('No se pudieron leer los ajustes'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private-'), findsNothing);
+      backend.settingsFailure = null;
+      await tester.tap(find.text(labels.tryAgain));
+      await tester.pumpAndSettle();
+      expect(find.text('No hay ajustes guardados'), findsOneWidget);
+      await tester.tap(find.byTooltip('Añadir ajuste'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.save));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Introduce una clave'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'theme');
+      await tester.enterText(find.byType(TextField).last, 'dark');
+      await tester.tap(find.text(labels.save));
+      await tester.pumpAndSettle();
+      expect(backend.settings[source.id]!['theme'], 'dark');
+      expect(find.text('theme'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.textContaining('theme'),
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('SourceSettingsPage lists, adds, validates, and edits settings', (
     tester,

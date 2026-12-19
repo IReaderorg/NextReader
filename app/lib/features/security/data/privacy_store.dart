@@ -9,19 +9,27 @@ final class PrivacyStore implements PrivacyRepository {
   static const _key = 'nextreader.privacy.v1';
   @override
   Future<PrivacyProfile> load() async {
-    final raw = await _vault.read(_key);
+    final raw = await LockFailure.guard(
+      LockOperation.readVault,
+      () => _vault.read(_key),
+    );
     if (raw == null) return const PrivacyProfile();
     const invalid = FormatException('Cannot read local lock settings.');
     if (raw.length > 2048) throw invalid;
-    final value = jsonDecode(raw);
+    final Object? value;
+    try {
+      value = jsonDecode(raw);
+    } on FormatException {
+      // A decoder exception may embed a fragment of the private record.
+      throw invalid;
+    }
     if (value is! Map<String, dynamic> || value['version'] != 1) throw invalid;
     final device = value['device'];
     final covers = value['covers'];
     final adult = value.containsKey('adultLock') ? value['adultLock'] : false;
     final secure = value['secure'];
-    final timeout = LockDelay.values
-        .where((d) => d.name == value['timeout'])
-        .firstOrNull;
+    final delay = value['timeout'];
+    final timeout = LockDelay.values.where((d) => d.name == delay).firstOrNull;
     if (device is! bool ||
         covers is! bool ||
         adult is! bool ||
@@ -55,17 +63,20 @@ final class PrivacyStore implements PrivacyRepository {
   }
 
   @override
-  Future<void> save(PrivacyProfile profile) => _vault.replace(
-    _key,
-    jsonEncode({
-      'version': 1,
-      'kind': profile.credential?.kind.name ?? 'off',
-      'verifier': profile.credential?.verifier,
-      'timeout': profile.delay.name,
-      'device': profile.deviceUnlock,
-      'adultLock': profile.adultLock,
-      'covers': profile.hideCovers,
-      'secure': profile.secureScreen,
-    }),
+  Future<void> save(PrivacyProfile profile) => LockFailure.guard(
+    LockOperation.writeVault,
+    () => _vault.replace(
+      _key,
+      jsonEncode({
+        'version': 1,
+        'kind': profile.credential?.kind.name ?? 'off',
+        'verifier': profile.credential?.verifier,
+        'timeout': profile.delay.name,
+        'device': profile.deviceUnlock,
+        'adultLock': profile.adultLock,
+        'covers': profile.hideCovers,
+        'secure': profile.secureScreen,
+      }),
+    ),
   );
 }

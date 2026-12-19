@@ -6,7 +6,7 @@ use super::{
     registry::Lease,
     session,
     source::{self, Issue},
-    write,
+    terminal_session, write,
 };
 use crate::data::{
     linked,
@@ -24,6 +24,7 @@ use std::time::Duration;
 const BACKOFF: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
 
 pub(super) struct Task {
+    pub terminal: bool,
     pub book_id: u32,
     pub generation: String,
     pub revision: u32,
@@ -37,16 +38,17 @@ fn next(db: &str) -> Result<Option<Task>, String> {
     SqliteLibrary::open(db)?
         .connection()
         .prepare_cached(
-            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url
+            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url,j.owner=?2
          FROM download_jobs j JOIN linked_books l USING(book_id)
          JOIN download_pending p ON p.position=(
             SELECT position FROM download_pending WHERE book_id=j.book_id ORDER BY position LIMIT 1)
          JOIN linked_chapters c ON c.book_id=p.book_id AND c.ordinal=p.ordinal
-         WHERE j.state='queued' AND j.owner=?1 ORDER BY j.position LIMIT 1",
+         WHERE j.state='queued' AND j.owner IN (?1,?2) ORDER BY j.position LIMIT 1",
         )
         .map_err(db_error)?
-        .query_row([session()?], |row| {
+        .query_row([session()?,terminal_session()?], |row| {
             Ok(Task {
+                terminal: row.get(6)?,
                 book_id: row.get(0)?,
                 generation: row.get(1)?,
                 revision: row.get(2)?,
@@ -61,6 +63,14 @@ fn next(db: &str) -> Result<Option<Task>, String> {
 }
 
 impl Task {
+    fn owner(&self) -> Result<&'static str, String> {
+        if self.terminal {
+            terminal_session()
+        } else {
+            session()
+        }
+    }
+
     fn current(&self, conn: &Connection) -> Result<bool, String> {
         conn.prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM download_jobs j JOIN download_pending p USING(book_id)
@@ -74,7 +84,7 @@ impl Task {
             params![
                 self.book_id,
                 self.generation,
-                session()?,
+                self.owner()?,
                 self.revision,
                 self.source_id,
                 self.ordinal,
@@ -134,7 +144,7 @@ impl Task {
                     "UPDATE download_jobs SET state='failed',owner=NULL,failure='changed'
                      WHERE book_id=?1 AND generation=?2 AND owner=?3 AND state='queued'
                      AND link_revision=?4 AND link_revision<>(SELECT link_revision FROM books WHERE id=?1)",
-                    params![self.book_id, self.generation, session()?, self.revision],
+                    params![self.book_id, self.generation, self.owner()?, self.revision],
                 )
                 .map_err(db_error)?;
                 return Ok(());
@@ -260,8 +270,8 @@ pub(super) fn start(db: &str, dir: &str) -> Result<(), String> {
                 let _stop = write(&db, |conn| {
                     conn.execute(
                         "UPDATE download_jobs SET state='failed',failure='storage',owner=NULL
-                    WHERE state='queued' AND owner=?1",
-                        [session()?],
+                    WHERE state='queued' AND owner IN (?1,?2)",
+                        [session()?, terminal_session()?],
                     )
                     .map_err(db_error)?;
                     Ok(())

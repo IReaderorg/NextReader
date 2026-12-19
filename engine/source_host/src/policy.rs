@@ -51,7 +51,17 @@ impl NetworkPolicy {
         Ok(origin)
     }
 
-    pub fn validate_request_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
+    // Persisted pages can outlive their installation's original permissions.
+    // Validate both URLs against the current policy without contacting DNS.
+    pub fn validate_cached_response(&self, requested: &str, final_url: &str) -> Result<(), String> {
+        self.validate_cached_url(requested, false)?;
+        if !final_url.is_empty() && requested != final_url {
+            self.validate_cached_url(final_url, false)?;
+        }
+        Ok(())
+    }
+
+    fn validate_cached_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
         if raw.is_empty() || raw.len() > 4096 {
             return Err("invalid URL length".into());
         }
@@ -67,20 +77,8 @@ impl NetworkPolicy {
             return Err(format!("unsupported scheme '{scheme}'"));
         }
 
-        let host = url
-            .host_str()
-            .ok_or_else(|| "missing hostname".to_string())?
-            .to_ascii_lowercase();
-
         if !self.allow_loopback {
-            if is_forbidden_hostname(&host) {
-                return Err(format!("blocked private/local host '{host}'"));
-            }
-            if let Ok(ip) = host.parse::<IpAddr>()
-                && !is_public_ip(ip)
-            {
-                return Err(format!("blocked non-public IP '{ip}'"));
-            }
+            validate_public_host(&url)?;
         }
 
         let origin = Self::canonical_origin(&url)?;
@@ -97,8 +95,17 @@ impl NetworkPolicy {
             return Err(format!("origin not approved: {origin}"));
         }
 
+        Ok(url)
+    }
+
+    pub fn validate_request_url(&self, raw: &str, is_cover: bool) -> Result<Url, String> {
+        let url = self.validate_cached_url(raw, is_cover)?;
         // Resolve DNS and verify every returned IP address is public (SSRF defense).
         if !self.allow_loopback {
+            let host = url
+                .host_str()
+                .ok_or("missing hostname")?
+                .to_ascii_lowercase();
             let port = url.port_or_known_default().unwrap_or(443);
             let addrs = (host.as_str(), port)
                 .to_socket_addrs()
@@ -133,19 +140,25 @@ pub fn validate_public_https_url(raw: &str) -> Result<Url, String> {
     if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
         return Err("URL must not contain credentials or fragments".into());
     }
-    let host = url
-        .host_str()
-        .ok_or_else(|| "missing hostname".to_string())?
-        .to_ascii_lowercase();
-    if is_forbidden_hostname(&host) {
+    validate_public_host(&url)?;
+    Ok(url)
+}
+
+fn validate_public_host(url: &Url) -> Result<(), String> {
+    let host = url.host_str().ok_or("missing hostname")?;
+    if is_forbidden_hostname(host) {
         return Err(format!("blocked private/local host '{host}'"));
     }
-    if let Ok(ip) = host.parse::<IpAddr>()
-        && !is_public_ip(ip)
-    {
+    // host_str includes brackets on IPv6 literals. Use the already parsed IP.
+    let ip = match url.host() {
+        Some(url::Host::Ipv4(ip)) => IpAddr::V4(ip),
+        Some(url::Host::Ipv6(ip)) => IpAddr::V6(ip),
+        _ => return Ok(()),
+    };
+    if !is_public_ip(ip) {
         return Err(format!("blocked non-public IP '{ip}'"));
     }
-    Ok(url)
+    Ok(())
 }
 
 fn is_forbidden_hostname(host: &str) -> bool {
@@ -216,6 +229,28 @@ mod tests {
         assert!(!is_public_ip(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
         assert!(is_public_ip(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
         assert!(!is_public_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
+    }
+
+    #[test]
+    fn cached_pages_must_still_match_both_approved_origins_without_dns() {
+        let origin = "https://fixture.example.test";
+        let policy = NetworkPolicy::strict(vec![origin.into(), "https://[::1]".into()]);
+        let page = format!("{origin}/cached");
+        policy
+            .validate_cached_response(&page, "")
+            .expect("direct hit");
+        policy
+            .validate_cached_response(&page, origin)
+            .expect("same origin");
+        for denied in [
+            "https://removed.example.test/old",
+            "https://user@fixture.example.test/",
+            "https://[::1]/private",
+            "http://fixture.example.test/",
+        ] {
+            assert!(policy.validate_cached_response(&page, denied).is_err());
+            assert!(policy.validate_cached_response(denied, &page).is_err());
+        }
     }
 
     #[test]

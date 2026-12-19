@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../l10n/app_strings.dart';
 import '../../../library/domain/notebook.dart';
 
 /// A target has meaning only in the exact source chapter and is rechecked
@@ -63,14 +64,26 @@ bool validRange(String text, int start, int end) {
       full.stringAfterLength == text.length - end;
 }
 
-const highlightColors = [
-  (name: 'Yellow', color: Color(0xFFFFC107)),
-  (name: 'Green', color: Color(0xFF4CAF50)),
-  (name: 'Blue', color: Color(0xFF2196F3)),
-  (name: 'Pink', color: Color(0xFFEC407A)),
-  (name: 'Purple', color: Color(0xFFAB47BC)),
-  (name: 'Orange', color: Color(0xFFFF7043)),
-];
+/// The persisted palette uses these indices. Append new colors at the end.
+enum HighlightColor {
+  yellow(Color(0xFFFFC107)),
+  green(Color(0xFF4CAF50)),
+  blue(Color(0xFF2196F3)),
+  pink(Color(0xFFEC407A)),
+  purple(Color(0xFFAB47BC)),
+  orange(Color(0xFFFF7043));
+
+  const HighlightColor(this.color);
+  final Color color;
+  String label(AppStrings labels) => switch (this) {
+    HighlightColor.yellow => labels.noteYellow,
+    HighlightColor.green => labels.noteGreen,
+    HighlightColor.blue => labels.noteBlue,
+    HighlightColor.pink => labels.notePink,
+    HighlightColor.purple => labels.notePurple,
+    HighlightColor.orange => labels.noteOrange,
+  };
+}
 
 List<Note> validHighlights(
   String text,
@@ -80,7 +93,7 @@ List<Note> validHighlights(
 }) => [
   for (final note in notes)
     if (note.color >= 0 &&
-        note.color < highlightColors.length &&
+        note.color < HighlightColor.values.length &&
         NotebookTarget.note(note).resolve(text, bookId: bookId, index: index) !=
             null)
       note,
@@ -125,7 +138,7 @@ List<TextSpan> highlightedSpans(
           backgroundColor: colors.primary,
         );
       } else if (active.isNotEmpty) {
-        final color = highlightColors[active.last.color].color;
+        final color = HighlightColor.values[active.last.color].color;
         style = TextStyle(
           backgroundColor: color.withValues(
             alpha: colors.brightness == Brightness.dark ? .35 : .4,

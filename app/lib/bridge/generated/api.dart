@@ -603,6 +603,18 @@ Future<WasmBookPage> wasmSourceSearch({
   page: page,
 );
 
+Future<WasmSourceCatalog> wasmSourceCatalog({
+  required String dir,
+  required String sourceId,
+  required String expectedSha256,
+  required String bookKey,
+}) => RustLib.instance.api.crateApiWasmSourceCatalog(
+  dir: dir,
+  sourceId: sourceId,
+  expectedSha256: expectedSha256,
+  bookKey: bookKey,
+);
+
 Future<WasmBookDetails> wasmSourceBookDetails({
   required String dir,
   required String sourceId,

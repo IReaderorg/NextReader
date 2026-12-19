@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../domain/linked.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -396,6 +397,24 @@ class WasmSettingEntry {
           runtimeType == other.runtimeType &&
           key == other.key &&
           value == other.value;
+}
+
+class WasmSourceCatalog {
+  final WasmBookDetails info;
+  final List<LinkedChapter> chapters;
+
+  const WasmSourceCatalog({required this.info, required this.chapters});
+
+  @override
+  int get hashCode => info.hashCode ^ chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSourceCatalog &&
+          runtimeType == other.runtimeType &&
+          info == other.info &&
+          chapters == other.chapters;
 }
 
 class WasmSourceInspect {

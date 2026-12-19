@@ -1,6 +1,6 @@
 //! SQLite owns order, checkpoints and job identity. A mutation that changes a
 //! selection rotates its generation so a previous fetch cannot complete it.
-use super::{INVALID, LIMIT, STORAGE, UNAVAILABLE, db_error, session};
+use super::{INVALID, LIMIT, STORAGE, UNAVAILABLE, db_error, session, terminal_session};
 use crate::data::feature_preferences::{self, LegacyRows};
 use crate::domain::{
     downloads::{
@@ -21,13 +21,17 @@ pub(super) fn snapshot(
 ) -> Result<DownloadQueue, String> {
     let mut statement = conn
         .prepare_cached(
-            "SELECT j.book_id,b.title,j.completed,j.state,j.failure,j.owner=?1,j.generation,
+            "SELECT j.book_id,b.title,j.completed,j.state,j.failure,j.owner IN (?1,?3),j.generation,
             (SELECT count(*) FROM download_pending p WHERE p.book_id=j.book_id)
          FROM download_jobs j JOIN books b ON b.id=j.book_id ORDER BY j.position LIMIT ?2",
         )
         .map_err(db_error)?;
     let mut rows = statement
-        .query(params![session()?, (MAX_JOBS + 1) as u32])
+        .query(params![
+            session()?,
+            (MAX_JOBS + 1) as u32,
+            terminal_session()?
+        ])
         .map_err(db_error)?;
     let mut jobs = Vec::new();
     let mut verifying = Vec::new();
@@ -132,6 +136,7 @@ pub(super) fn control(
     conn: &Connection,
     action: DownloadAction,
     id: Option<u32>,
+    owner: &str,
 ) -> Result<(), String> {
     if id == Some(0) || (id.is_some() && action == DownloadAction::RetryFailed) {
         return Err(INVALID.into());
@@ -153,8 +158,14 @@ pub(super) fn control(
             conn.execute(
                 "UPDATE download_jobs SET state='queued',owner=?1,failure=NULL,
                 generation=lower(hex(randomblob(16))) WHERE (?2 IS NULL OR book_id=?2)
-                AND (state<>'queued' OR owner<>?1) AND (?3=0 OR state='failed')",
-                params![session()?, id, action == DownloadAction::RetryFailed],
+                AND (state<>'queued' OR owner NOT IN (?4,?5)) AND (?3=0 OR state='failed')",
+                params![
+                    owner,
+                    id,
+                    action == DownloadAction::RetryFailed,
+                    session()?,
+                    terminal_session()?
+                ],
             )
             .map_err(db_error)?;
         }
@@ -188,7 +199,7 @@ pub(super) fn exclude(conn: &Connection, id: u32, chapters: &[u32]) -> Result<()
 }
 
 enum Origin {
-    User,
+    User(&'static str),
     Restore,
     Legacy {
         title: String,
@@ -201,20 +212,29 @@ pub(super) fn add(conn: &Connection, id: u32, chapters: Vec<u32>) -> Result<(), 
     if chapters.is_empty() {
         return Err(INVALID.into());
     }
-    append(conn, id, &chapters, Origin::User)
+    append(conn, id, &chapters, Origin::User(session()?))
 }
 
 /// One job owns every pending chapter for a book. A partial selection may
-/// extend work that is already running here, but cannot implicitly resume a
-/// paused, failed or other process's selection outside the user's request.
-fn can_resume(conn: &Connection, id: u32, selected_pending: u32) -> Result<bool, String> {
+/// extend an active job only for the same caller. Never convert a UI request
+/// into a terminal job, or discard terminal restrictions on a UI extension.
+/// An inactive job can resume only when its pending selection is included.
+fn can_resume(
+    conn: &Connection,
+    id: u32,
+    selected_pending: u32,
+    owner: &str,
+) -> Result<bool, String> {
     conn.prepare_cached(
-        "SELECT CASE WHEN state='queued' AND owner=?2 THEN 1 ELSE
+        "SELECT CASE WHEN state='queued' AND owner IN (?2,?4) THEN owner=?5 ELSE
             (SELECT count(*) FROM download_pending WHERE book_id=?1)=?3 END
          FROM download_jobs WHERE book_id=?1",
     )
     .map_err(db_error)?
-    .query_row(params![id, session()?, selected_pending], |row| row.get(0))
+    .query_row(
+        params![id, session()?, selected_pending, terminal_session()?, owner],
+        |row| row.get(0),
+    )
     .map_err(db_error)
 }
 
@@ -235,6 +255,7 @@ pub(super) fn add_books(
     conn: &Connection,
     ids: &[u32],
     unread_only: bool,
+    owner: &'static str,
 ) -> Result<(u32, u32), String> {
     let mut capacity = Capacity::remaining(conn)?;
     let mut inspect = conn
@@ -281,16 +302,16 @@ pub(super) fn add_books(
         };
         if !valid
             || existing.is_some_and(|prior| prior != revision)
-            || (existing.is_some() && !can_resume(conn, id, total - new)?)
+            || (existing.is_some() && !can_resume(conn, id, total - new, owner)?)
             || !capacity.reserve(usize::from(existing.is_none()), new as usize)
         {
             failed += 1;
             continue;
         }
         if new == 0 {
-            control(conn, DownloadAction::Resume, Some(id))?;
+            control(conn, DownloadAction::Resume, Some(id), owner)?;
         } else {
-            merge_job(conn, id, current, Origin::User, 0)?;
+            merge_job(conn, id, current, Origin::User(owner), 0)?;
             if append.execute(args).map_err(db_error)? != new as usize {
                 return Err(STORAGE.into());
             }
@@ -366,7 +387,7 @@ fn append(conn: &Connection, id: u32, chapters: &[u32], origin: Origin) -> Resul
             Some((true, _)) => offline += 1,
             Some((false, true)) => pending += 1,
             Some((false, false)) => new.push(index),
-            None if matches!(origin, Origin::User) => {}
+            None if matches!(origin, Origin::User(_)) => {}
             None => return Err(INVALID.into()),
         }
     }
@@ -374,15 +395,17 @@ fn append(conn: &Connection, id: u32, chapters: &[u32], origin: Origin) -> Resul
         return Err("downloads.stale".into());
     }
     if existing.is_some()
-        && matches!(origin, Origin::User)
+        && let Origin::User(owner) = origin
         && (pending > 0 || !new.is_empty())
-        && !can_resume(conn, id, pending)?
+        && !can_resume(conn, id, pending, owner)?
     {
         return Err("downloads.paused".into());
     }
     if new.is_empty() {
-        if pending > 0 && matches!(origin, Origin::User) {
-            control(conn, DownloadAction::Resume, Some(id))?;
+        if pending > 0
+            && let Origin::User(owner) = origin
+        {
+            control(conn, DownloadAction::Resume, Some(id), owner)?;
         }
         return Ok(());
     }
@@ -405,7 +428,7 @@ fn merge_job(
     offline: u32,
 ) -> Result<(), String> {
     let (state, owner, completed, failure) = match origin {
-        Origin::User => ("queued", Some(session()?), 0, None),
+        Origin::User(owner) => ("queued", Some(owner), 0, None),
         // Never authorize a new request by merging it into an active job.
         Origin::Restore => ("paused", None, 0, None),
         Origin::Legacy {

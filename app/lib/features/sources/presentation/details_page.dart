@@ -51,7 +51,7 @@ class _DetailsPageState extends State<DetailsPage> {
             : 'Saved to your library. Manage downloads in More.',
       );
     } catch (error) {
-      if (mounted) notify(context, message(error));
+      if (mounted) notify(context, sourceMessage(context.l10n, error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -74,7 +74,7 @@ class _DetailsPageState extends State<DetailsPage> {
             return ListView(
               children: [
                 SourceMessage(
-                  message(snapshot.error),
+                  sourceMessage(context.l10n, snapshot.error),
                   retry: () => setState(() {
                     _detail = _fetch();
                   }),
@@ -333,7 +333,7 @@ class _LiveChapterState extends State<_LiveChapter> {
             children: [
               if (snapshot.hasError)
                 SourceMessage(
-                  message(snapshot.error),
+                  sourceMessage(context.l10n, snapshot.error),
                   retry: () => _jump(_index),
                 )
               else

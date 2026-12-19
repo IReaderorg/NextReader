@@ -37,7 +37,12 @@ final class _FakeBackend implements WasmSourceBackend {
 
   @override
   Future<List<InstalledSource>> load() async {
-    if (failLoad) throw const SourceFailure('private-path?token=private');
+    if (failLoad) {
+      throw const SourceFailure(
+        SourceIssue.unavailable,
+        cause: 'private-path?token=private',
+      );
+    }
     return List.of(installed);
   }
 

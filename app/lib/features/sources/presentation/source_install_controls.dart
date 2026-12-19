@@ -15,9 +15,8 @@ enum SourceInstallIssue {
   locked;
 
   static SourceInstallIssue from(Object error, {bool localFile = false}) {
-    final code = error is SourceFailure ? error.message : error;
-    return switch (code) {
-      'source.id_mismatch' || 'source.metadata_mismatch' => mismatch,
+    return switch (SourceFailure.reason(error)) {
+      SourceIssue.idMismatch || SourceIssue.metadataMismatch => mismatch,
       _ => localFile ? local : package,
     };
   }

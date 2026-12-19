@@ -39,7 +39,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   late int? _index = widget.index;
   int _generation = 0;
   bool _loading = false;
-  String? _error;
+  _NoteIssue? _error;
   int _offset = 0;
   bool _moreNotes = false;
   List<Note> _notes = const [];
@@ -121,7 +121,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       if (!mounted || request != _generation) return;
       setState(() {
         _loading = false;
-        _error = 'Could not load notes. Try again.';
+        _error = _NoteIssue.load;
       });
     }
   }
@@ -129,7 +129,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   Future<void> _find({SearchCursor? cursor, bool back = false}) async {
     final query = _query.text.trim();
     if (query.isEmpty || !_within(query, 256)) {
-      setState(() => _error = 'Enter a word or phrase of up to 256 bytes.');
+      setState(() => _error = _NoteIssue.query);
       return;
     }
     final request = ++_generation;
@@ -181,7 +181,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       if (!mounted || request != _generation) return;
       setState(() {
         _loading = false;
-        _error = 'The text may have changed. Search again from the beginning.';
+        _error = _NoteIssue.search;
       });
     }
   }
@@ -204,7 +204,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete this highlight?'),
+        title: Text(context.l10n.noteDelete),
         scrollable: true,
         content: Text(note.quote, maxLines: 5, overflow: TextOverflow.ellipsis),
         actions: [
@@ -227,29 +227,30 @@ class _NotebookPageState extends State<_NotebookPage> {
       _changed(note.bookId, note.index);
     } catch (_) {
       if (mounted && request == _generation) {
-        notify(
-          context,
-          'This note could not be deleted. Review the latest version and try again.',
-        );
+        notify(context, context.l10n.noteDeleteFailed);
       }
     }
     if (mounted && request == _generation) await _loadNotes(_offset);
   }
 
   Widget _note(Note note) {
-    final color =
-        highlightColors[note.color.clamp(0, highlightColors.length - 1)].color;
+    final color = HighlightColor
+        .values[note.color.clamp(0, HighlightColor.values.length - 1)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             const SizedBox(width: Space.lg),
-            Icon(Icons.circle, size: Space.lg, color: color),
+            Semantics(
+              container: true,
+              label: color.label(context.l10n),
+              child: Icon(Icons.circle, size: Space.lg, color: color.color),
+            ),
             const SizedBox(width: Space.sm),
             Expanded(
               child: Text(
-                '${context.l10n.chapter} ${note.index + 1}',
+                context.l10n.savedTranslationChapter(note.index + 1),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ),
@@ -275,10 +276,7 @@ class _NotebookPageState extends State<_NotebookPage> {
             children: [
               if (note.note.isNotEmpty)
                 Text(note.note, maxLines: 4, overflow: TextOverflow.ellipsis),
-              if (note.status != null)
-                const Text(
-                  'The original passage changed. This highlight is no longer attached.',
-                ),
+              if (note.status != null) Text(context.l10n.noteDetached),
             ],
           ),
         ),
@@ -297,14 +295,17 @@ class _NotebookPageState extends State<_NotebookPage> {
 
   Widget _resultsList() {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error case final message?) {
+    if (_error case final issue?) {
       return Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(Space.page),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(message),
+              Semantics(
+                liveRegion: true,
+                child: Text(issue.message(context.l10n)),
+              ),
               TextButton(
                 onPressed: () => _search ? _find() : _loadNotes(_offset),
                 child: Text(context.l10n.retry),
@@ -317,11 +318,11 @@ class _NotebookPageState extends State<_NotebookPage> {
     final count = _search ? (_results?.hits.length ?? 0) : _notes.length;
     if (count == 0) {
       final message = !_search
-          ? 'Select a passage in the original text and choose Add note to highlight it.'
+          ? context.l10n.noteEmpty
           : _results == null
-          ? 'Search the original text of downloaded chapters.'
+          ? context.l10n.noteSearchHint
           : _results!.next != null
-          ? 'No matches in this section. Continue to search the remaining chapters.'
+          ? context.l10n.noteMoreSearch
           : context.l10n.noMatchesFound;
       return Center(
         child: SingleChildScrollView(
@@ -346,10 +347,10 @@ class _NotebookPageState extends State<_NotebookPage> {
     final next = _search ? _results?.next != null : _moreNotes;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_search ? context.l10n.search : 'Notes'),
+        title: Text(_search ? context.l10n.search : context.l10n.bookNotes),
         actions: [
           IconButton(
-            tooltip: _search ? 'Notes' : context.l10n.search,
+            tooltip: _search ? context.l10n.bookNotes : context.l10n.search,
             onPressed: _changeMode,
             icon: Icon(
               _search ? Icons.sticky_note_2_outlined : Icons.search_rounded,
@@ -369,7 +370,9 @@ class _NotebookPageState extends State<_NotebookPage> {
                     padding: Space.gutter,
                     child: FilterChip(
                       label: Text(
-                        _index == null ? 'Whole book' : 'This chapter',
+                        _index == null
+                            ? context.l10n.noteWholeBook
+                            : context.l10n.noteThisChapter,
                       ),
                       selected: _index != null,
                       onSelected: _changeScope,
@@ -407,7 +410,7 @@ class _NotebookPageState extends State<_NotebookPage> {
                           onPressed: () => _search
                               ? _find(cursor: _history.last, back: true)
                               : _loadNotes(_offset - _limit),
-                          child: const Text('Previous'),
+                          child: Text(context.l10n.optionsPrevious),
                         ),
                       if (next)
                         TextButton(

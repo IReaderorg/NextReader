@@ -48,7 +48,7 @@ class _NoteEditor extends StatefulWidget {
 class _NoteEditorState extends State<_NoteEditor> {
   late final _note = TextEditingController(text: widget.prior?.note);
   late int _color = widget.prior?.color ?? 0;
-  String? _error;
+  _NoteIssue? _error;
   bool _busy = false;
 
   @override
@@ -60,15 +60,15 @@ class _NoteEditorState extends State<_NoteEditor> {
   Future<void> _copy() => copyText(
     context,
     widget.quote,
-    success: 'Passage copied.',
-    onFailure: () => setState(() => _error = 'Unable to copy this passage.'),
+    success: context.l10n.noteCopied,
+    onFailure: () => setState(() => _error = _NoteIssue.copy),
   );
 
   Future<void> _save() async {
     if (_busy) return;
     final note = _note.text;
     if (!_within(note, 16384)) {
-      setState(() => _error = 'Keep your note within 16 KiB.');
+      setState(() => _error = _NoteIssue.length);
       return;
     }
     setState(() {
@@ -96,9 +96,7 @@ class _NoteEditorState extends State<_NoteEditor> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = widget.prior == null
-            ? 'Unable to save this highlight. Reopen the original chapter and select the passage again.'
-            : 'Unable to save. The note may have changed. Copy your draft and reopen the latest note.';
+        _error = widget.prior == null ? _NoteIssue.insert : _NoteIssue.edit;
       });
     }
   }
@@ -106,6 +104,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final labels = context.l10n;
     return ListView(
       shrinkWrap: true,
       padding: Space.sheet,
@@ -114,12 +113,12 @@ class _NoteEditorState extends State<_NoteEditor> {
           children: [
             Expanded(
               child: Text(
-                widget.prior == null ? 'Add note' : 'Edit note',
+                widget.prior == null ? labels.noteAdd : labels.noteEdit,
                 style: theme.textTheme.titleLarge,
               ),
             ),
             IconButton(
-              tooltip: 'Copy passage',
+              tooltip: labels.noteCopy,
               onPressed: _copy,
               icon: const Icon(Icons.copy_rounded),
             ),
@@ -137,9 +136,9 @@ class _NoteEditorState extends State<_NoteEditor> {
           spacing: Space.sm,
           runSpacing: Space.xs,
           children: [
-            for (final (index, item) in highlightColors.indexed)
+            for (final (index, item) in HighlightColor.values.indexed)
               ChoiceChip(
-                label: Text(item.name),
+                label: Text(item.label(labels)),
                 showCheckmark: false,
                 avatar: Icon(
                   index == _color ? Icons.check_circle : Icons.circle,
@@ -159,8 +158,9 @@ class _NoteEditorState extends State<_NoteEditor> {
           minLines: 2,
           maxLines: 6,
           decoration: InputDecoration(
-            labelText: context.l10n.notesOptional,
-            hintText: 'Leave blank to highlight only',
+            labelText: labels.notesOptional,
+            hintText: labels.noteHint,
+            hintMaxLines: 3,
           ),
         ),
         if (_error case final error?)
@@ -169,16 +169,13 @@ class _NoteEditorState extends State<_NoteEditor> {
             child: Semantics(
               liveRegion: true,
               child: Text(
-                error,
+                error.message(labels),
                 style: TextStyle(color: theme.colorScheme.error),
               ),
             ),
           ),
         const SizedBox(height: Space.lg),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: Text(context.l10n.save),
-        ),
+        FilledButton(onPressed: _busy ? null : _save, child: Text(labels.save)),
       ],
     );
   }

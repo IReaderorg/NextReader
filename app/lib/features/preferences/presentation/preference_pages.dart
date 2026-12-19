@@ -220,9 +220,7 @@ Future<void> showPrivacyPreferences(
           ),
           SwitchListTile.adaptive(
             title: Text(strings.readingStatistics),
-            subtitle: const Text(
-              'Record reading and listening time on this device. Turning this off keeps your existing statistics.',
-            ),
+            subtitle: Text(strings.readerStatisticsHint),
             value: settings.trackReading,
             onChanged: (v) =>
                 savePreference(context, () => settings.update(trackReading: v)),

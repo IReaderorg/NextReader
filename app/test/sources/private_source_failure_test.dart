@@ -1,0 +1,142 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/bridge/http/http_api.dart' show RpcFailure;
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/sources/data/source_errors.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/domain/use_cases.dart';
+import 'package:nextreader/features/sources/presentation/details_page.dart';
+import 'package:nextreader/features/sources/presentation/source_install_controls.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+
+import '../downloads/queue_probe.dart';
+import '../downloads/source_library_test.dart' show Store, TestCatalog;
+import 'fixtures.dart';
+
+const _private =
+    'source.id_mismatch https://fixture.example.test/private-path?token=private-key';
+
+class _Catalog extends TestCatalog {
+  int detailsRequests = 0;
+
+  @override
+  Future<BookDetails> details(Source source, RemoteBook book) async {
+    if (++detailsRequests == 1) {
+      throw sourceAdapterFailure(
+        SourceOperation.catalog,
+        const RpcFailure(_private),
+      );
+    }
+    return current;
+  }
+
+  @override
+  Future<List<RemoteBook>> browse(
+    Source source,
+    String query,
+    int page,
+  ) async => throw sourceAdapterFailure(SourceOperation.browse, _private);
+}
+
+void main() {
+  test('diagnostics only recognize the exact public source ID error', () {
+    for (final cause in <Object>[
+      'diagnostics.invalidSource',
+      const RpcFailure('diagnostics.invalidSource'),
+    ]) {
+      final result = sourceAdapterFailure(SourceOperation.diagnostics, cause);
+      expect(result.issue, SourceIssue.invalidSource);
+      expect(result.operation, SourceOperation.diagnostics);
+      expect(result.cause, same(cause));
+      expect(
+        sourceAdapterFailure(SourceOperation.read, cause).issue,
+        SourceIssue.unavailable,
+      );
+    }
+    final other = sourceAdapterFailure(
+      SourceOperation.diagnostics,
+      'diagnostics.invalidSource $_private',
+    );
+    expect(other.issue, SourceIssue.unavailable);
+    expect(other.toString(), isNot(contains('private')));
+  });
+
+  test(
+    'FFI and RPC failures retain operation and cause without echoing them',
+    () {
+      for (final cause in <Object>[
+        _private,
+        const RpcFailure(_private),
+        StateError(_private),
+      ]) {
+        final failure = sourceAdapterFailure(SourceOperation.read, cause);
+        expect(failure.operation, SourceOperation.read);
+        expect(failure.cause, same(cause));
+        expect(failure.issue, SourceIssue.unavailable);
+        expect(failure.toString(), isNot(contains('private-')));
+        expect(SourceInstallIssue.from(failure), SourceInstallIssue.package);
+      }
+      for (final cause in <Object>[
+        'source.id_mismatch',
+        const RpcFailure('source.metadata_mismatch'),
+      ]) {
+        final failure = sourceAdapterFailure(SourceOperation.install, cause);
+        expect(SourceInstallIssue.from(failure), SourceInstallIssue.mismatch);
+        expect(failure.operation, SourceOperation.install);
+        expect(
+          sourceAdapterFailure(SourceOperation.read, failure),
+          same(failure),
+        );
+      }
+    },
+  );
+
+  test('search keeps a safe typed reason without the adapter cause', () async {
+    final results = await FindBooks(_Catalog())([testSource], 'book', 1);
+    expect(results.errors.single.issue, SourceIssue.unavailable);
+    expect(results.errors.single.name, testSource.name);
+    expect(results.errors.toString(), isNot(contains('private-')));
+  });
+
+  testWidgets('Spanish details recover after a private RPC failure', (
+    tester,
+  ) async {
+    final catalog = _Catalog();
+    final registry = SourceRegistry(Store());
+    await registry.install([testSource], null);
+    final service = SourceLibrary(
+      PreviewLibrary(empty: true),
+      registry,
+      catalog,
+      QueueProbe(),
+    );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      DownloadScope(
+        downloads: service,
+        child: MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: DetailsPage(
+            match: (source: testSource, book: catalog.book),
+            onSave: (_, _, _) async => fail('unexpected save'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final labels = tester.element(find.byType(DetailsPage)).l10n;
+    expect(find.textContaining('private-'), findsNothing);
+    expect(find.textContaining('source.id_mismatch'), findsNothing);
+    expect(find.textContaining('Comprueba la fuente'), findsOneWidget);
+    await tester.tap(find.text(labels.tryAgain));
+    await tester.pumpAndSettle();
+    expect(catalog.detailsRequests, 2);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

@@ -4,6 +4,7 @@ use super::{ServerState, Value, dispatch, lock};
 use nextreader_engine::data::{library_access, ownership};
 use std::io::ErrorKind;
 pub mod transfer;
+mod update;
 
 /// Reject links, unexpected files and interrupted libraries. An orphaned
 /// journal is a recovery case, never authorization to start a new library.
@@ -29,13 +30,27 @@ fn database_present(state: &ServerState) -> Result<bool, String> {
 }
 
 pub fn terminal(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
+    terminal_with_cancel(state, method, params, &|| false)
+}
+
+pub fn terminal_with_cancel(
+    state: &ServerState,
+    method: &str,
+    params: &Value,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Value, String> {
     use nextreader_engine::data::{telemetry::Layer, trace_scope};
     trace_scope::measure(&state.db_path(), Layer::Engine, method, || {
-        dispatch_checked(state, method, params)
+        dispatch_checked(state, method, params, cancelled)
     })
 }
 
-fn dispatch_checked(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
+fn dispatch_checked(
+    state: &ServerState,
+    method: &str,
+    params: &Value,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Value, String> {
     if matches!(method, "library_diagnostics" | "runtime_diagnostics") {
         return dispatch(state, method, params);
     }
@@ -49,7 +64,24 @@ fn dispatch_checked(state: &ServerState, method: &str, params: &Value) -> Result
         "terminal_import_book" | "terminal_backup_restore" => {
             transfer::dispatch(state, method, params)
         }
+        "wasm_list_sources"
+        | "wasm_install_from_bytes"
+        | "wasm_set_source_enabled"
+        | "source_diagnostics"
+        | "wasm_source_book_list"
+        | "wasm_source_search"
+        | "wasm_source_book_details"
+        | "wasm_source_chapters"
+        | "wasm_compare_start"
+        | "wasm_compare_poll"
+        | "wasm_compare_cancel" => super::sources::terminal(state, method, params),
         _ if !existing => Err("profile.missing".into()),
+        "downloads_load" | "downloads_poll" | "downloads_add_books" | "downloads_control" => {
+            super::downloads::terminal(state, method, params)
+        }
+        "terminal_update_plan" | "terminal_update_book" => {
+            update::dispatch(state, method, params, cancelled)
+        }
         "terminal_export_book" | "terminal_backup_create" => {
             transfer::dispatch(state, method, params)
         }

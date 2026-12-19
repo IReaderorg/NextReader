@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/speech/data/web_speech_controller.dart';
+import 'package:nextreader/features/speech/data/web_speech_voices.dart';
 import 'package:nextreader/features/speech/domain/narration_sequence.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/domain/voices.dart';
+import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 typedef _SpokenCall = ({
   String text,
   double rate,
   double pitch,
-  String? voiceId,
+  DeviceVoice voice,
   void Function() onStart,
   void Function() onEnd,
   void Function(String error) onError,
@@ -20,28 +26,39 @@ final class _FakeDriver implements WebSpeechDriver {
   @override
   final bool isSupported;
 
-  final List<DeviceVoice> voices;
+  List<WebVoiceInfo> voices;
   final calls = <_SpokenCall>[];
   int cancelCount = 0;
+  int loads = 0;
+  Future<void>? ready;
 
   @override
-  Future<List<DeviceVoice>> listVoices() async => voices;
+  Future<WebSpeechVoices> listVoices() async {
+    loads++;
+    final pending = ready;
+    if (pending != null) await pending;
+    return WebSpeechVoices(voices);
+  }
 
   @override
   void speak({
     required String text,
     required double rate,
     required double pitch,
-    String? voiceId,
+    required DeviceVoice voice,
     required void Function() onStart,
     required void Function() onEnd,
     required void Function(String error) onError,
   }) {
+    if (WebSpeechVoices(voices).indexOf(voice) == null) {
+      onError(webVoiceUnavailable);
+      return;
+    }
     calls.add((
       text: text,
       rate: rate,
       pitch: pitch,
-      voiceId: voiceId,
+      voice: voice,
       onStart: onStart,
       onEnd: onEnd,
       onError: onError,
@@ -55,24 +72,19 @@ final class _FakeDriver implements WebSpeechDriver {
 }
 
 void main() {
-  const sampleVoices = [
-    DeviceVoice(
-      id: 'en-local',
-      name: 'Alex Local',
-      language: 'en-US',
-      tag: 'en-US',
-      online: false,
-      installed: true,
-    ),
-    DeviceVoice(
-      id: 'en-cloud',
-      name: 'Aria Online',
-      language: 'en-US',
-      tag: 'en-US',
-      online: true,
-      installed: true,
-    ),
-  ];
+  const local = WebVoiceInfo(
+    uri: 'en-local',
+    name: 'Alex Local',
+    tag: 'en-US',
+    localService: true,
+  );
+  const online = WebVoiceInfo(
+    uri: 'en-cloud',
+    name: 'Aria Online',
+    tag: 'en-US',
+    localService: false,
+  );
+  const sampleVoices = [local, online];
 
   const chapter1 = Narration(
     bookId: 1,
@@ -207,14 +219,15 @@ void main() {
       expect(catalog.voices, hasLength(2));
       expect(catalog.canInstall, isFalse);
 
-      await controller.chooseVoice('browser', sampleVoices[1]);
+      final selected = catalog.voices.singleWhere((voice) => voice.online);
+      await controller.chooseVoice('browser', selected);
       await pumpEventQueue();
-      expect(states.last.voice, 'en-cloud');
+      expect(states.last.voice, selected.id);
       expect(states.last.online, isTrue);
 
       await controller.play(chapter1);
       await pumpEventQueue();
-      expect(driver.calls.last.voiceId, 'en-cloud');
+      expect(driver.calls.last.voice.id, selected.id);
       expect(driver.calls.last.rate, 1.0);
       expect(driver.calls.last.pitch, 1.0);
 
@@ -300,5 +313,218 @@ void main() {
     expect(states.last.phase, SpeechPhase.failed);
     expect(states.last.error, contains('unavailable'));
     expect(driver.calls, isEmpty);
+  });
+
+  test(
+    'no local voice never speaks until the exact online choice is approved',
+    () async {
+      final driver = _FakeDriver(voices: [online]);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final states = <SpeechState>[];
+      final sub = controller.changes.listen(states.add);
+      addTearDown(sub.cancel);
+      final voice = (await controller.voiceCatalog('')).voices.single;
+      await controller.play(chapter1);
+      await pumpEventQueue();
+      expect(states.last.phase, SpeechPhase.failed);
+      expect(states.last.error, webVoiceUnavailable);
+      expect(driver.calls, isEmpty);
+      await expectLater(
+        controller.configure(voice: voice.id),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        controller.chooseVoice('other', voice),
+        throwsA(isA<Exception>()),
+      );
+      expect(driver.calls, isEmpty);
+      await controller.chooseVoice('browser', voice);
+      await controller.play(chapter1);
+      expect(driver.calls.single.voice.online, isTrue);
+      await controller.configure(voice: '');
+      await pumpEventQueue();
+      expect(driver.calls, hasLength(1));
+      expect(states.last.online, isFalse);
+      expect(states.last.phase, SpeechPhase.failed);
+    },
+  );
+
+  test(
+    'a changed voice during confirmation cannot accept a stale choice',
+    () async {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final catalog = await controller.voiceCatalog('');
+      final voice = catalog.voices.singleWhere((v) => v.online);
+      driver.voices = [local];
+      await expectLater(
+        controller.chooseVoice(catalog.engine, voice),
+        throwsA(isA<Exception>()),
+      );
+      await controller.play(chapter1);
+      expect(driver.calls.single.voice.online, isFalse);
+    },
+  );
+
+  test(
+    'a voice becoming remote between paragraphs stops without a fallback',
+    () async {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final states = <SpeechState>[];
+      final sub = controller.changes.listen(states.add);
+      addTearDown(sub.cancel);
+      await controller.play(chapter1);
+      final first = driver.calls.single;
+      expect(first.voice.online, isFalse);
+      driver.voices = const [
+        WebVoiceInfo(
+          uri: 'en-local',
+          name: 'Alex Local',
+          tag: 'en-US',
+          localService: false,
+        ),
+        online,
+      ];
+      first.onEnd();
+      first.onEnd();
+      await pumpEventQueue();
+      expect(driver.calls, hasLength(1));
+      expect(states.last.phase, SpeechPhase.failed);
+      expect(states.last.error, webVoiceUnavailable);
+      driver.voices = sampleVoices;
+      await controller.play(chapter1);
+      expect(driver.calls.last.text, 'Second paragraph.');
+      expect(driver.calls.last.voice.online, isFalse);
+    },
+  );
+
+  test(
+    'resume and rate changes never reuse approval for a different voice',
+    () async {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final catalog = await controller.voiceCatalog('');
+      final voice = catalog.voices.singleWhere((v) => v.online);
+      await controller.chooseVoice(catalog.engine, voice);
+      await controller.play(chapter1);
+      await controller.command(SpeechAction.pause);
+      driver.voices = [local];
+      await controller.command(SpeechAction.resume);
+      expect(driver.calls, hasLength(1));
+      driver.voices = sampleVoices;
+      await controller.play(chapter1);
+      expect(driver.calls, hasLength(2));
+      driver.voices = [online, online, local];
+      await controller.configure(rate: 1.2);
+      expect(driver.calls, hasLength(2));
+    },
+  );
+
+  test(
+    'a generic local voice override clears the previous online grant',
+    () async {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final catalog = await controller.voiceCatalog('');
+      final offline = catalog.voices.singleWhere((v) => !v.online);
+      final cloud = catalog.voices.singleWhere((v) => v.online);
+      await controller.chooseVoice(catalog.engine, cloud);
+      await controller.configure(voice: offline.id);
+      await controller.play(chapter1);
+      expect(driver.calls.single.voice.id, offline.id);
+      await expectLater(
+        controller.configure(voice: cloud.id),
+        throwsA(isA<Exception>()),
+      );
+      expect(driver.calls, hasLength(1));
+    },
+  );
+
+  test(
+    'a stop during delayed enumeration invalidates the first play',
+    () async {
+      final ready = Completer<void>();
+      final driver = _FakeDriver(voices: sampleVoices)..ready = ready.future;
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final sub = controller.changes.listen((_) {});
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      final pending = controller.play(chapter1);
+      await pumpEventQueue();
+      expect(driver.calls, isEmpty);
+      expect(driver.loads, 1);
+      await controller.command(SpeechAction.stop);
+      ready.complete();
+      await pending;
+      expect(driver.calls, isEmpty);
+      await controller.play(chapter1);
+      expect(driver.calls.single.voice.online, isFalse);
+    },
+  );
+
+  test(
+    'driver errors stay private and a late end cannot advance playback',
+    () async {
+      final driver = _FakeDriver(voices: sampleVoices);
+      final controller = WebSpeechController(driver);
+      addTearDown(controller.dispose);
+      final states = <SpeechState>[];
+      final sub = controller.changes.listen(states.add);
+      addTearDown(sub.cancel);
+      await controller.play(chapter1);
+      final current = driver.calls.single;
+      current.onError('private provider details');
+      current.onEnd();
+      await pumpEventQueue();
+      expect(states.last.phase, SpeechPhase.failed);
+      expect(states.last.error, 'speech.unavailable');
+      expect(driver.calls, hasLength(1));
+    },
+  );
+
+  testWidgets('a blocked default offers the localized voice recovery', (
+    tester,
+  ) async {
+    final driver = _FakeDriver(voices: [online]);
+    final controller = WebSpeechController(driver);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: AppStrings.localeFor('es'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: AppStrings.delegates,
+        localeListResolutionCallback: AppStrings.resolve,
+        home: SpeechSheet(chapter: chapter1, repository: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await controller.play(chapter1);
+    await tester.pumpAndSettle();
+    final labels = tester.element(find.byType(SpeechSheet)).l10n;
+    expect(find.text(labels.voiceChooseFailed), findsOneWidget);
+    expect(find.text(webVoiceUnavailable), findsNothing);
+    expect(driver.calls, isEmpty);
+  });
+
+  test('a refreshed picker retires the previous voice authorization', () async {
+    final driver = _FakeDriver(voices: sampleVoices);
+    final controller = WebSpeechController(driver);
+    addTearDown(controller.dispose);
+    final before = await controller.voiceCatalog('');
+    final voice = before.voices.singleWhere((v) => v.online);
+    await controller.voiceCatalog('');
+    await expectLater(
+      controller.chooseVoice(before.engine, voice),
+      throwsA(isA<Exception>()),
+    );
+    await controller.play(chapter1);
+    expect(driver.calls.single.voice.online, isFalse);
   });
 }

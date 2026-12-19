@@ -18,11 +18,11 @@ final class RepositoryPin {
         this.name.length > 80 ||
         RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]')
             .hasMatch(this.name)) {
-      throw const SourceFailure('Enter a name of up to 80 characters.');
+      throw const SourceFailure(SourceIssue.repoName);
     }
     if ((checkedAt == null) != (count == null) ||
         count != null && (count! < 0 || count! > 500)) {
-      throw const SourceFailure('Couldn’t read the last repository check.');
+      throw const SourceFailure(SourceIssue.repoRead);
     }
   }
 
@@ -33,9 +33,7 @@ final class RepositoryPin {
   final int? count;
 
   static Uri _index(String input) {
-    const problem = SourceFailure(
-      'Enter a public HTTPS index URL without credentials or a fragment.',
-    );
+    const problem = SourceFailure(SourceIssue.invalidLink);
     if (RegExp(r'[\s#\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]')
         .hasMatch(input)) {
       throw problem;
@@ -92,24 +90,24 @@ final class RepositoryDirectory {
 
   static void _validate(List<RepositoryPin> pins) {
     if (pins.length > maxPins) {
-      throw const SourceFailure('Remove a repository before adding more.');
+      throw const SourceFailure(SourceIssue.repoLimit);
     }
     if (pins.map((p) => p.url).toSet().length != pins.length) {
-      throw const SourceFailure('This repository is already saved.');
+      throw const SourceFailure(SourceIssue.repoDuplicate);
     }
   }
 
   int _index(RepositoryPin pin) {
     final index = _pins.indexOf(pin);
     if (index < 0) {
-      throw const SourceFailure('The repository changed. Open it again.');
+      throw const SourceFailure(SourceIssue.repoChanged);
     }
     return index;
   }
 
   Future<void> _commit(List<RepositoryPin> next) async {
     if (_writing) {
-      throw const SourceFailure('Another repository change is in progress.');
+      throw const SourceFailure(SourceIssue.repoBusy);
     }
     _validate(next);
     final snapshot = List<RepositoryPin>.unmodifiable(next);
@@ -146,7 +144,7 @@ final class RepositoryDirectory {
   Future<void> move(RepositoryPin pin, int index) async {
     final next = List.of(_pins)..removeAt(_index(pin));
     if (index < 0 || index > next.length) {
-      throw const SourceFailure('Invalid position.');
+      throw const SourceFailure(SourceIssue.repoChanged);
     }
     await _commit(next..insert(index, pin));
   }
@@ -162,14 +160,12 @@ final class RepositoryDirectory {
 
   Future<RepositoryReport> refresh(RepositoryPin pin) async {
     if (!active(pin) || _writing || !_pending.add(pin)) {
-      throw const SourceFailure(
-        'This repository is unavailable or already refreshing.',
-      );
+      throw const SourceFailure(SourceIssue.repoUnavailable);
     }
     try {
       final index = await fetchIndex(pin.url);
       if (!active(pin)) {
-        throw const SourceFailure('The repository changed. Open it again.');
+        throw const SourceFailure(SourceIssue.repoChanged);
       }
       final updated = pin._change(count: index.sources.length);
       await _replace(pin, updated);

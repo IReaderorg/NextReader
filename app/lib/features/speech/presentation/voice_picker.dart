@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/voices.dart';
@@ -38,6 +39,7 @@ class _VoicePickerState extends State<_VoicePicker> {
   bool _loading = false;
   bool _failed = false;
   bool _choosing = false;
+  bool _confirming = false;
   bool _installing = false;
   late final AppLifecycleListener _lifecycle;
   late String _engine = widget.engine;
@@ -91,51 +93,55 @@ class _VoicePickerState extends State<_VoicePicker> {
     } on Exception {
       _installing = false;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Open your device speech settings to install voices.'),
-        ),
-      );
+      notify(context, context.l10n.voiceInstallFailed);
     }
   }
 
   Future<void> _choose(DeviceVoice voice) async {
-    if (_choosing || _loading || !voice.installed) return;
+    final catalog = _catalog;
+    if (_choosing ||
+        _confirming ||
+        _loading ||
+        _failed ||
+        !voice.installed ||
+        catalog == null) {
+      return;
+    }
+    final engine = catalog.engine;
     if (voice.online) {
       final labels = context.l10n;
-      final agreed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Use an online voice?'),
-          content: Text(
-            '${_catalog!.engines[_engine] ?? _engine} may send chapter text to its speech service, including later chapters. This choice applies until you switch voices.',
+      final name = catalog.engines[engine] ?? engine;
+      _confirming = true;
+      try {
+        final agreed = await confirmReaderAction(
+          context,
+          labels.voiceConsent,
+          labels.voiceConsentDetail(
+            name.trim().isEmpty ? labels.systemDefault : name,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(labels.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(labels.continueAction),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || agreed != true) return;
+          action: labels.continueAction,
+        );
+        // A device installer can refresh the catalog while this dialog is open.
+        if (!mounted ||
+            !agreed ||
+            _loading ||
+            _failed ||
+            !identical(catalog, _catalog) ||
+            _engine != engine) {
+          return;
+        }
+      } finally {
+        _confirming = false;
+      }
     }
     setState(() => _choosing = true);
     try {
-      await widget.repository.chooseVoice(_engine, voice);
+      await widget.repository.chooseVoice(engine, voice);
       if (mounted) Navigator.of(context).pop();
     } on Exception {
       if (!mounted) return;
       setState(() => _choosing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not select this voice. Refresh and try again.'),
-        ),
-      );
+      notify(context, context.l10n.voiceChooseFailed);
     }
   }
 
@@ -281,11 +287,11 @@ class _VoicePickerState extends State<_VoicePicker> {
                         ),
                         title: Text(v.label),
                         subtitle: Text(
-                          '${v.language} · ${!v.installed
-                              ? 'Not installed'
+                          !v.installed
+                              ? labels.voiceNotInstalled(v.language)
                               : v.online
-                              ? labels.online
-                              : labels.offline}',
+                              ? labels.voiceOnline(v.language)
+                              : labels.voiceOffline(v.language),
                         ),
                         trailing: selected ? const Icon(Icons.check) : null,
                         onTap: () => _choose(v),

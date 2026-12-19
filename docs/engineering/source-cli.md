@@ -1,0 +1,71 @@
+# Sources and downloads in the terminal
+
+Use the unified `nextreader` binary for installed modules and library jobs. Choose the intended profile or data directory explicitly. Use an isolated development profile for examples and testing. Add `--json` for one versioned report and `--verbose` for progress on stderr.
+
+## Review a module
+
+These shell examples use variables for a local file, the selected public origin and the digest from inspection. Supply values you reviewed.
+
+```sh
+nextreader source inspect "$MODULE"
+nextreader source install "$MODULE" --approve-origin "$ORIGIN" --expect-sha256 "$DIGEST" --dry-run
+nextreader source install "$MODULE" --approve-origin "$ORIGIN" --expect-sha256 "$DIGEST" --yes --consent
+nextreader source list
+nextreader source diagnose "$ID"
+nextreader source disable "$ID" --yes
+nextreader source enable "$ID" --yes --consent
+```
+
+Inspection runs the manifest in the existing network-disabled sandbox. The file limit is 8 MiB. Installation requires at least one explicitly named HTTPS origin from the manifest. Repeat `--approve-origin` for additional approvals. The terminal does not grant cover hosts. The optional digest check protects the interval between inspection and installation. A dry run reads and validates the module without installing it or creating a library.
+
+An approved installation may initialize a missing library. A damaged or locked library requires recovery or unlocking first. Disabling a module preserves linked books and downloaded chapters. Version 1 omits adult sources. It has no visibility override. Use the app for interactive account setup, source sessions and verification challenges.
+
+## Browse approved sources
+
+```sh
+nextreader source search "$ID" "$TITLE" --consent
+nextreader source popular "$ID" --page 1 --page-size 20 --consent
+nextreader source details "$ID" "$BOOK_KEY" --consent
+nextreader source chapters "$ID" "$BOOK_KEY" --page 1 --consent
+nextreader source compare "$TITLE" --source "$ID" --source "$OTHER_ID" --consent
+```
+
+Choose `--consent` only when willing to send the requested query or key to the approved service. Comparison uses the engine's existing ranked search and chapter counts. Omitting `--source` selects all enabled visible sources with grants, up to 128. A comparison reports unavailable sources by count and stops on a required verification. Complete the challenge in the app before retrying.
+
+Module pages start at 1. Within each provider page, pass the returned `nextOffset` as `--offset` before advancing to `nextPage`. Each command requests its provider page again, so results can change. List and comparison results also accept `--offset`. Public keys that cannot be safely printed, including signed query URLs and unapproved origins, appear as null. Use the app for those books. The unified command omits cookies, settings, challenge tokens, raw errors, chapter text and long descriptions. Treat your shell history and returned titles as private.
+
+## Run and recover queue jobs
+
+```sh
+nextreader download add --book 42 --unread --enqueue-only
+nextreader download list
+nextreader download resume --book 42 --consent --wait
+nextreader download status
+nextreader download pause --book 42
+nextreader download retry --consent
+nextreader download cancel --book 42 --yes
+```
+
+Omit `--unread` to select all missing linked chapters. The selection count includes matching chapters already pending. With `--enqueue-only` the selection is saved paused and no request starts. A normal add, resume or retry requires `--consent`. Pause and resume accept an optional book ID. Retry targets failed jobs. Cancel requires `--yes` and removes pending work, leaving completed chapters intact. Without `--book`, cancel affects the whole queue. A restricted source can block a bulk action. Restore permissions or target a visible book explicitly.
+
+| Execution | Lifetime |
+| --- | --- |
+| Local | A normal add, resume or retry waits for the Rust worker. Ctrl+C or timeout pauses attempts owned by that terminal session. A later process sees unfinished work as paused and needs an explicit resume. |
+| Connected server | The active server owns the worker. Commands return after delegation unless `--wait` is requested. Interrupting a wait stops monitoring. Use pause or cancel to change the server job. |
+| List and status | Return a snapshot without starting a worker. Queue results contain IDs, counts and failure categories. |
+
+Use `--mode server` to require an existing registered server. Auto mode can delegate to it. Local commands require exclusive profile ownership. A separate nonblocking worker lease prevents another native or server process from taking over an active queue. Status polling does not take this worker lease. One worker handles each active library and the process budget remains two workers. Retried requests use the same bounded backoff and transactionally saved chapter checkpoints as the app.
+
+`delegated` and `waited` distinguish acceptance from a completed wait. A wait follows the selected active jobs, and a visible failure produces a nonzero exit. The terminal monitors queue state. Another client can also remove a pending job, so disappearance alone cannot prove that a chapter was saved. Inspect the library for an independent availability check. A verification failure exits 4, a conflicting owner exits 5, a deadline exits 124 and interruption exits 130.
+
+## Compatibility and fixtures
+
+The separate `nextreader-source` developer utility retains its raw `inspect`, `popular`, `search`, `details`, `chapters` and `chapter` commands. It continues to operate directly on an explicit file and origin, independently of the installed registry. Its HTTP test exception is restricted to the exact loopback hosts used by controlled fixtures. Raw output may include module payloads. Keep it out of diagnostics.
+
+The CLI process tests use the repository's existing compiled fixture and synthetic cached pages in temporary libraries. The raw utility exercises a loopback server. Build the fixture first using the Rust verification plan in [smart tests](smart-tests.md). Run the focused tests from `engine/`.
+
+```sh
+cargo test --locked -p nextreader_source_cli --test wasm
+cargo test --locked -p nextreader_engine --lib data::downloads
+cargo test --locked -p nextreader_cli --test sources --test downloads
+```

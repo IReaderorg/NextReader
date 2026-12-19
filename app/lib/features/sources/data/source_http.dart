@@ -7,5 +7,5 @@ Future<Uint8List> readBounded(Stream<List<int>> stream, int limit) =>
     readBoundedBytes(
       stream,
       maxBytes: limit,
-      overflow: const SourceFailure('File exceeds the size limit.'),
+      overflow: const SourceFailure(SourceIssue.fileLimit),
     );

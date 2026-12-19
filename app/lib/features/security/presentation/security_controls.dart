@@ -8,6 +8,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/app_lock.dart';
 import '../security_controller.dart';
+import 'lock_issues.dart';
 import 'secret_entry.dart';
 
 class SecurityControls extends StatelessWidget {
@@ -67,14 +68,16 @@ class SecurityControls extends StatelessWidget {
     final l = context.l10n;
     if (value == LockDelay.never) return l.lockNever;
     if (value == LockDelay.immediate) return l.lockAlways;
-    return '${value.time!.inMinutes} min';
+    return l.communityMinutes(value.time!.inMinutes);
   }
 
   Future<void> _save(BuildContext context, Future<void> operation) async {
     try {
       await operation;
     } catch (error) {
-      if (context.mounted) notify(context, securityMessage(error));
+      if (context.mounted) {
+        notify(context, lockIssue(error).label(context.l10n));
+      }
     }
   }
 
@@ -124,10 +127,12 @@ class SecurityControls extends StatelessWidget {
                     available.data == true || profile.deviceUnlock
                     ? SwitchListTile.adaptive(
                         secondary: const Icon(Icons.fingerprint),
-                        title: Text(windows ? 'Windows Hello' : l.useBiometric),
+                        title: Text(
+                          windows ? l.safeWindowsHello : l.useBiometric,
+                        ),
                         subtitle: Text(
                           windows
-                              ? 'Use your Windows sign-in method'
+                              ? l.safeWindowsSignIn
                               : l.unlockWithFingerprintOrFace,
                         ),
                         value: profile.deviceUnlock,
@@ -174,7 +179,7 @@ class SecurityControls extends StatelessWidget {
               ),
               ActionTile(
                 icon: Icons.lock_clock_outlined,
-                title: 'Lock now',
+                title: l.safeLockNow,
                 onTap: saving ? null : controller.lockNow,
               ),
             ],
@@ -246,7 +251,7 @@ class AdultAccessButton extends StatelessWidget {
     final l = context.l10n;
     return OutlinedButton.icon(
       icon: Icon(locked ? Icons.lock_open_outlined : Icons.lock_outline),
-      label: Text(locked ? '${l.unlockApp} · 18+' : l.adultContentLock),
+      label: Text(locked ? l.safeUnlockAdult : l.adultContentLock),
       onPressed: owner.busy
           ? null
           : locked
@@ -276,12 +281,15 @@ class _CredentialDialog extends StatefulWidget {
   State<_CredentialDialog> createState() => _CredentialDialogState();
 }
 
+enum _Validation { invalid, mismatch }
+
 class _CredentialDialogState extends State<_CredentialDialog> {
   final current = TextEditingController();
   final next = TextEditingController();
   final confirm = TextEditingController();
   bool saving = false;
-  String? error;
+  LockIssue? error;
+  _Validation? validation;
   int? generation;
   bool get disable =>
       widget.kind == null && widget.device == null && widget.adult == null;
@@ -291,6 +299,8 @@ class _CredentialDialogState extends State<_CredentialDialog> {
     super.didChangeDependencies();
     final controller = SecurityScope.maybeOf(context) ?? widget.owner;
     if (generation != null && generation != controller.coverSession) {
+      error = null;
+      validation = null;
       current.clear();
       next.clear();
       confirm.clear();
@@ -313,25 +323,22 @@ class _CredentialDialogState extends State<_CredentialDialog> {
     final kind = widget.kind;
     final l = context.l10n;
     if (kind != null) {
-      if (!kind.accepts(next.text)) {
-        setState(
-          () => error = kind == SecretKind.pin
-              ? l.enterPinToSecureApp
-              : l.enterAPasswordToSecure,
-        );
-        return;
-      }
-      if (next.text != confirm.text) {
-        setState(
-          () => error = kind == SecretKind.pin
-              ? l.pinsDoNotMatch
-              : l.passwordsDoNotMatch,
-        );
+      final issue = !kind.accepts(next.text)
+          ? _Validation.invalid
+          : next.text != confirm.text
+          ? _Validation.mismatch
+          : null;
+      if (issue != null) {
+        setState(() {
+          error = null;
+          validation = issue;
+        });
         return;
       }
     }
     setState(() {
       saving = true;
+      validation = null;
       error = null;
     });
     try {
@@ -361,7 +368,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
       if (mounted) {
         setState(() {
           saving = false;
-          error = securityMessage(e);
+          error = lockIssue(e);
           current.clear();
         });
       }
@@ -417,11 +424,19 @@ class _CredentialDialogState extends State<_CredentialDialog> {
                 onSubmit: _submit,
               ),
             ],
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+            if (validation case final issue?)
+              Text(switch (issue) {
+                _Validation.invalid =>
+                  kind == SecretKind.pin
+                      ? l.enterPinToSecureApp
+                      : l.enterAPasswordToSecure,
+                _Validation.mismatch =>
+                  kind == SecretKind.pin
+                      ? l.pinsDoNotMatch
+                      : l.passwordsDoNotMatch,
+              }, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (error case final issue?)
+              LockIssueText(issue, widget.owner.session),
             if (saving) const LinearProgressIndicator(),
           ],
         ),

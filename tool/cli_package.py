@@ -16,7 +16,7 @@ from terminal import build, ENGINE
 ROOT = ENGINE.parent
 GUIDES = [
     "cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md",
-    "services.md", "library-cli.md", "transfer-cli.md",
+    "services.md", "library-cli.md", "transfer-cli.md", "source-cli.md", "update-cli.md",
     "diagnostics.md", "scenarios.md", "reproductions.md", "fixture-snapshots.md",
     "dev-metrics.md",
 ]

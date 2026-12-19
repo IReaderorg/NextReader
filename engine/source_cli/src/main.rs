@@ -1,7 +1,8 @@
 use nextreader_source_host::policy::NetworkPolicy;
+use nextreader_source_host::repository::read_module;
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
 use std::env;
-use std::fs;
+use std::path::Path;
 use std::process::ExitCode;
 
 fn usage() {
@@ -16,6 +17,21 @@ fn usage() {
     );
 }
 
+fn is_loopback(origin: &str) -> bool {
+    let Some(address) = origin.strip_prefix("http://") else {
+        return false;
+    };
+    let host = if let Some((host, port)) = address.split_once(':') {
+        if !port.parse::<u16>().is_ok_and(|value| value > 0) {
+            return false;
+        }
+        host
+    } else {
+        address
+    };
+    matches!(host, "127.0.0.1" | "localhost")
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.len() < 2 {
@@ -24,8 +40,7 @@ fn run() -> Result<(), String> {
     }
     let cmd = args[0].as_str();
     let wasm_path = &args[1];
-    let wasm_bytes =
-        fs::read(wasm_path).map_err(|e| format!("failed reading '{wasm_path}': {e}"))?;
+    let wasm_bytes = read_module(Path::new(wasm_path))?;
     let host = WasmSourceHost::default();
 
     if cmd == "inspect" {
@@ -48,9 +63,7 @@ fn run() -> Result<(), String> {
         return Err("missing approved origin".into());
     }
     let origin = args[2].clone();
-    let allow_loopback =
-        origin.starts_with("http://127.0.0.1") || origin.starts_with("http://localhost");
-    let policy = if allow_loopback {
+    let policy = if is_loopback(&origin) {
         NetworkPolicy::for_local_test(vec![origin.clone()])
     } else {
         NetworkPolicy::strict(vec![origin.clone()])
@@ -109,8 +122,41 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("error: {err}");
+            let reason = match err.as_str() {
+                "registry.limit" => "module exceeds the size limit",
+                "registry.unavailable" => "cannot read the local module",
+                _ if err.contains(nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER) => {
+                    "verification required"
+                }
+                _ => "source command failed",
+            };
+            eprintln!("error: {reason}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn loopback_permissions_are_never_granted_to_origin_prefix_matches() {
+        for origin in [
+            "http://localhost:80",
+            "http://127.0.0.1:8080",
+            "http://localhost",
+        ] {
+            assert!(is_loopback(origin));
+        }
+        for origin in [
+            "http://localhost.other.invalid",
+            "http://127.0.0.10",
+            "http://localhost:80@other.invalid",
+            "http://127.0.0.1:80/path",
+            "http://localhost?private",
+            "http://localhost:0",
+        ] {
+            assert!(!is_loopback(origin));
         }
     }
 }

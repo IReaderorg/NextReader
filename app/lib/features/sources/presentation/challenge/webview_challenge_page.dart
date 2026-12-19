@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/theme.dart';
+import '../../../../l10n/app_strings.dart';
 import '../../domain/webview_handoff.dart';
+import '../shared.dart' show SourceMessage;
 import 'challenge_webview.dart';
 
 /// Interactive verification screen for pages a WASM source requested through its
@@ -35,16 +37,17 @@ class WebViewChallengePage extends StatefulWidget {
   State<WebViewChallengePage> createState() => _WebViewChallengePageState();
 }
 
+enum _BrowserIssue { unsupported, open, reload, capture }
+
 class _WebViewChallengePageState extends State<WebViewChallengePage> {
   ChallengeWebView? _webView;
-  Object? _openError;
-  ChallengePageStatus? _status;
+  _BrowserIssue? _problem;
+  ({bool ready, String reason})? _status;
   Timer? _poll;
   bool _checking = false;
   bool _finishing = false;
   bool _timedOut = false;
-  bool _unsupported = false;
-  late final DateTime _startedAt = DateTime.now();
+  DateTime _startedAt = DateTime.now();
 
   Duration get _timeout =>
       Duration(milliseconds: widget.request.timeoutMs ?? 180000);
@@ -53,6 +56,15 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
   void initState() {
     super.initState();
     _open();
+  }
+
+  void _retryOpen() {
+    if (_problem != _BrowserIssue.open) return;
+    setState(() {
+      _problem = null;
+      _startedAt = DateTime.now();
+    });
+    unawaited(_open());
   }
 
   Future<void> _open() async {
@@ -76,8 +88,9 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _openError = error;
-        _unsupported = error is UnsupportedError;
+        _problem = error is UnsupportedError
+            ? _BrowserIssue.unsupported
+            : _BrowserIssue.open;
       });
     }
   }
@@ -97,12 +110,12 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
       );
       if (!mounted) return;
       setState(() {
-        _status = status;
+        _status = (ready: status.ready, reason: status.reason);
         if (!status.ready && DateTime.now().difference(_startedAt) > _timeout) {
           _timedOut = true;
         }
       });
-      if (status.ready && !_timedOut) {
+      if (status.ready && !_timedOut && _problem == null) {
         await _finish();
       }
     } catch (_) {
@@ -116,18 +129,23 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
     setState(() {
       _timedOut = false;
       _status = null;
+      _problem = null;
+      _startedAt = DateTime.now();
     });
     try {
       await _webView?.reload();
-    } catch (error) {
-      if (mounted) setState(() => _openError = error);
+    } catch (_) {
+      if (mounted) setState(() => _problem = _BrowserIssue.reload);
     }
   }
 
   Future<void> _finish() async {
     final web = _webView;
     if (web == null || _finishing || !mounted) return;
-    setState(() => _finishing = true);
+    setState(() {
+      _finishing = true;
+      _problem = null;
+    });
     try {
       final html = await web.documentHtml();
       if (html.trim().isEmpty) {
@@ -143,29 +161,28 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
           cookies: cookies,
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _finishing = false;
-        _openError = error;
+        _problem = _BrowserIssue.capture;
       });
     }
   }
 
   void _cancel() => Navigator.of(context).pop();
 
-  String get _statusText {
-    if (_timedOut) {
-      return 'Still verifying? Reload the page or tap Continue once the site is visible.';
-    }
+  String _statusText(AppStrings s) {
+    if (_problem == _BrowserIssue.reload) return s.safeVerifyReloadFailed;
+    if (_problem == _BrowserIssue.capture) return s.safeVerifyCaptureFailed;
+    if (_timedOut) return s.safeVerifyTimeout;
     return switch (_status?.reason) {
-      'challenge' =>
-        'Checking your browser — complete any verification shown below.',
-      'waiting' => 'Waiting for the page content to appear…',
-      'loading' => 'Loading the page…',
-      'ready' => 'Verified. Continuing…',
-      'error' => 'Waiting for the page to respond…',
-      _ => 'Opening ${widget.request.host}…',
+      'challenge' => s.safeVerifyChallenge,
+      'waiting' => s.safeVerifyWaiting,
+      'loading' => s.safeVerifyLoading,
+      'ready' => s.safeVerifyReady,
+      'error' => s.safeVerifyResponse,
+      _ => s.safeVerifyOpening,
     };
   }
 
@@ -180,12 +197,13 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final web = _webView;
-    final openError = _openError;
-    final busy = _finishing || _status?.ready == true;
+    final s = context.l10n;
+    final unsupported = _problem == _BrowserIssue.unsupported;
+    final busy = _finishing || (_problem == null && _status?.ready == true);
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Cancel verification',
+          tooltip: s.safeVerifyCancel,
           icon: const Icon(Icons.close_rounded),
           onPressed: _cancel,
         ),
@@ -194,169 +212,128 @@ class _WebViewChallengePageState extends State<WebViewChallengePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Verify you are human',
+              s.safeVerifyTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
-            Text(
-              widget.request.host,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            if (widget.request.host.isNotEmpty)
+              Text(
+                widget.request.host,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Reload page',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: web == null ? null : _reload,
-          ),
+          if (web != null)
+            IconButton(
+              tooltip: s.safeVerifyReload,
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: _finishing ? null : _reload,
+            ),
         ],
       ),
       body: Column(
         children: [
-          Material(
-            color: busy
-                ? theme.colorScheme.primaryContainer
-                : theme.colorScheme.surfaceContainerHighest,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.lg,
-                vertical: Space.sm,
-              ),
-              child: Row(
-                children: [
-                  if (busy)
-                    const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    Icon(
-                      Icons.verified_user_outlined,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
+          if (web != null)
+            Material(
+              color: busy
+                  ? theme.colorScheme.primaryContainer
+                  : theme.colorScheme.surfaceContainerHighest,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.lg,
+                  vertical: Space.sm,
+                ),
+                child: Row(
+                  children: [
+                    if (busy)
+                      const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(
+                        Icons.verified_user_outlined,
+                        size: 18,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: Text(
+                        _statusText(s),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: busy
+                              ? theme.colorScheme.onPrimaryContainer
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: Text(
-                      _statusText,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: busy
-                            ? theme.colorScheme.onPrimaryContainer
-                            : theme.colorScheme.onSurfaceVariant,
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: web != null
+                ? web.build(context)
+                : _problem == null
+                ? const Center(child: CircularProgressIndicator())
+                : Center(
+                    child: SingleChildScrollView(
+                      child: SourceMessage(
+                        unsupported
+                            ? s.safeVerifyNeedsBrowser
+                            : s.safeVerifyOpenFailed,
+                        icon: unsupported
+                            ? Icons.open_in_browser_rounded
+                            : Icons.error_outline,
+                        retry: unsupported ? null : _retryOpen,
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: switch ((web, openError)) {
-              (final ChallengeWebView view, _) => view.build(context),
-              (null, final Object error) => _Problem(
-                unsupported: _unsupported,
-                message: error.toString(),
-                url: widget.request.url,
-              ),
-              _ => const Center(child: CircularProgressIndicator()),
-            },
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            Space.lg,
-            Space.sm,
-            Space.lg,
-            Space.md,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _unsupported
-                      ? 'Verification is available in the Windows and Android apps.'
-                      : 'Complete the check above. NextReader continues automatically when the site loads.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+      bottomNavigationBar: web == null && !unsupported
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.lg,
+                  Space.sm,
+                  Space.lg,
+                  Space.md,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        unsupported
+                            ? s.safeVerifyNative
+                            : s.safeVerifyInstructions,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.md),
+                    if (!unsupported)
+                      FilledButton.icon(
+                        onPressed: web == null || _finishing ? null : _finish,
+                        icon: const Icon(Icons.arrow_forward_rounded),
+                        label: Text(s.continueAction),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(width: Space.md),
-              if (!_unsupported)
-                FilledButton.icon(
-                  onPressed: web == null || _finishing ? null : _finish,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Continue'),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Problem extends StatelessWidget {
-  const _Problem({
-    required this.unsupported,
-    required this.message,
-    required this.url,
-  });
-
-  final bool unsupported;
-  final String message;
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(Space.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              unsupported ? Icons.open_in_browser_rounded : Icons.error_outline,
-              size: 40,
-              color: theme.colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: Space.md),
-            Text(
-              unsupported
-                  ? 'Verification needs a native browser.'
-                  : 'Could not open the verification browser.',
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: Space.sm),
-            SelectableText(
-              url,
-              style: theme.textTheme.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            if (!unsupported) ...[
-              const SizedBox(height: Space.sm),
-              Text(
-                message,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

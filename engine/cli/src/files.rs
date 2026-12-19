@@ -1,5 +1,6 @@
 //! CLI file handoff. The engine is responsible for decoding the contents.
 use crate::{CliError, CliResult};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use nextreader_engine::data::ownership;
 use std::{
     fs::{File, OpenOptions},
@@ -7,6 +8,10 @@ use std::{
     path::Path,
 };
 use tempfile::NamedTempFile;
+
+pub(crate) fn encode(data: &[u8]) -> String {
+    STANDARD.encode(data)
+}
 
 pub(crate) fn read(path: &Path, limit: u64) -> CliResult<Vec<u8>> {
     let file = ownership::open_guarded(path, OpenOptions::new().read(true))?;

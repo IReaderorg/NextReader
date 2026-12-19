@@ -23,6 +23,8 @@ final class _FakeChallengeWebView implements ChallengeWebView {
     ),
   ];
   int reloadCount = 0;
+  bool failCapture = false;
+  int captures = 0;
   bool disposed = false;
 
   @override
@@ -42,7 +44,11 @@ final class _FakeChallengeWebView implements ChallengeWebView {
       currentStatus;
 
   @override
-  Future<String> documentHtml() async => html;
+  Future<String> documentHtml() async {
+    captures++;
+    if (failCapture) throw StateError('private-cookie?token=private-value');
+    return html;
+  }
 
   @override
   Future<List<HarvestedCookie>> cookies() async => harvested;
@@ -146,6 +152,58 @@ void main() {
       expect(result!.html, contains('Verified Novel Page'));
       expect(result!.cookies.single.name, 'cf_clearance');
       expect(fake.disposed, isTrue);
+    },
+  );
+
+  testWidgets(
+    'a failed handoff waits for a manual retry without exposing the cause',
+    (tester) async {
+      late _FakeChallengeWebView fake;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WebViewChallengePage(
+            request: const WebViewChallengeRequest(
+              url: 'https://fixture.example.test/private-path',
+            ),
+            userAgent: 'NextReader-Test/1.0',
+            openWebView:
+                ({
+                  required url,
+                  required userAgent,
+                  required onPageChanged,
+                }) async {
+                  fake = _FakeChallengeWebView(
+                    url: url,
+                    onPageChanged: onPageChanged,
+                    currentStatus: ChallengePageStatus(
+                      url: url,
+                      title: 'private-page',
+                      ready: true,
+                      reason: 'ready',
+                    ),
+                  )..failCapture = true;
+                  return fake;
+                },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(fake.captures, 1);
+      expect(
+        find.textContaining('Could not finish verification'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private-'), findsNothing);
+      fake.onPageChanged();
+      await tester.pump(const Duration(seconds: 2));
+      expect(fake.captures, 1);
+      await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
+      await tester.pumpAndSettle();
+      expect(fake.captures, 2);
+      expect(find.textContaining('private-'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(fake.disposed, isTrue);
+      expect(tester.takeException(), isNull);
     },
   );
 

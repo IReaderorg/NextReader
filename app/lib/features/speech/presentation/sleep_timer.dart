@@ -63,11 +63,13 @@ class _SleepTimerTileState extends State<SleepTimerTile> {
   String get _remaining {
     final deadline = widget.deadline;
     if (deadline == null) {
-      return widget.minutes == 0 ? context.l10n.off : '${widget.minutes} min';
+      return widget.minutes == 0
+          ? context.l10n.off
+          : context.l10n.communityMinutes(widget.minutes);
     }
     final milliseconds = deadline.difference(widget.now()).inMilliseconds;
     final seconds = (milliseconds.clamp(0, 7200000) + 999) ~/ 1000;
-    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    return context.l10n.timerCountdown(seconds);
   }
 
   Future<void> _choose() async {
@@ -83,7 +85,7 @@ class _SleepTimerTileState extends State<SleepTimerTile> {
       ? IconButton(
           tooltip: widget.minutes == 0
               ? context.l10n.sleepTimer
-              : '${context.l10n.sleepTimer} · $_remaining',
+              : context.l10n.timerStatus(_remaining),
           icon: Badge(
             isLabelVisible: widget.minutes != 0,
             label: Text(_remaining, textScaler: TextScaler.noScaling),
@@ -108,12 +110,28 @@ class _DurationChoices extends StatefulWidget {
 }
 
 class _DurationChoicesState extends State<_DurationChoices> {
+  static const _minimum = 1;
+  static const _maximum = 120;
   int? _custom;
+
+  // Mobile keyboards may enter Arabic or Persian digits even in an English UI.
+  static final _digits = RegExp('[0-9٠-٩۰-۹]');
+  static final _localDigits = RegExp('[٠-٩۰-۹]');
+
+  void _edit(String text) {
+    final digits = text.replaceAllMapped(_localDigits, (match) {
+      final code = match[0]!.codeUnitAt(0);
+      final zero = code >= 0x06f0 ? 0x06f0 : 0x0660;
+      return (code - zero).toString();
+    });
+    setState(() => _custom = int.tryParse(digits));
+  }
 
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
-    final valid = _custom != null && _custom! >= 1 && _custom! <= 120;
+    final valid =
+        _custom != null && _custom! >= _minimum && _custom! <= _maximum;
     return SingleChildScrollView(
       padding: Space.sheet,
       child: Column(
@@ -132,7 +150,9 @@ class _DurationChoicesState extends State<_DurationChoices> {
               for (final value in const [0, 5, 10, 15, 30, 45, 60, 90, 120])
                 ChoiceChip(
                   selected: value == widget.current,
-                  label: Text(value == 0 ? labels.off : '$value min'),
+                  label: Text(
+                    value == 0 ? labels.off : labels.communityMinutes(value),
+                  ),
                   onSelected: (_) => Navigator.pop(context, value),
                 ),
             ],
@@ -141,16 +161,16 @@ class _DurationChoicesState extends State<_DurationChoices> {
           TextField(
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
+              FilteringTextInputFormatter.allow(_digits),
               LengthLimitingTextInputFormatter(3),
             ],
             decoration: InputDecoration(
-              labelText: '${labels.customMinutes} · 1–120',
+              labelText: labels.timerRange(_minimum, _maximum),
               errorText: _custom != null && !valid
-                  ? 'Choose 1–120 minutes.'
+                  ? labels.timerInvalid(_minimum, _maximum)
                   : null,
             ),
-            onChanged: (v) => setState(() => _custom = int.tryParse(v)),
+            onChanged: _edit,
             onSubmitted: (_) {
               if (valid) Navigator.pop(context, _custom);
             },

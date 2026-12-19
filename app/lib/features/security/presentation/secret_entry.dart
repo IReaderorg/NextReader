@@ -35,7 +35,7 @@ class _SecretEntryState extends State<SecretEntry> {
     final label = widget.confirm
         ? (pin ? l.confirmPin : l.confirmPassword)
         : widget.current
-        ? 'Current $title'
+        ? (pin ? l.safeCurrentPin : l.safeCurrentPassword)
         : title;
     return TextField(
       controller: widget.controller,
@@ -60,7 +60,9 @@ class _SecretEntryState extends State<SecretEntry> {
         labelText: label,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(
-          tooltip: _hidden ? 'Show $title' : 'Hide $title',
+          tooltip: pin
+              ? (_hidden ? l.safeShowPin : l.safeHidePin)
+              : (_hidden ? l.safeShowPassword : l.safeHidePassword),
           onPressed: () => setState(() => _hidden = !_hidden),
           icon: Icon(
             _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,

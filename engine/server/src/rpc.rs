@@ -4,10 +4,11 @@ mod cloud;
 mod community;
 mod comparison;
 mod downloads;
+mod sources;
 mod speech;
 mod sync_config;
 mod terminal;
-pub use terminal::{terminal, transfer};
+pub use terminal::{terminal, terminal_with_cancel, transfer};
 mod tracking;
 mod translation;
 
@@ -911,56 +912,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "sourceId")?,
             )?)
         }
-        "wasm_source_listings" => {
-            let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_listings(
-                dir(),
-                string(params, "sourceId")?,
-            )?)
-        }
-        "wasm_source_book_list" => {
-            let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_book_list(
-                dir(),
-                string(params, "sourceId")?,
-                string(params, "listingId")?,
-                u32_of(params, "page")?,
-            )?)
-        }
-        "wasm_source_search" => {
-            let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_search(
-                dir(),
-                string(params, "sourceId")?,
-                string(params, "query")?,
-                u32_of(params, "page")?,
-            )?)
-        }
-        "wasm_source_book_details" => {
-            let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_book_details(
-                dir(),
-                string(params, "sourceId")?,
-                string(params, "bookKey")?,
-            )?)
-        }
-        "wasm_source_chapters" => {
-            let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_chapters(
-                dir(),
-                string(params, "sourceId")?,
-                string(params, "bookKey")?,
-                opt_u32(params, "page")?,
-            )?)
-        }
-        "wasm_source_chapter_content" => {
-            let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_chapter_content(
-                dir(),
-                string(params, "sourceId")?,
-                string(params, "chapterKey")?,
-            )?)
-        }
+        "wasm_source_listings"
+        | "wasm_source_book_list"
+        | "wasm_source_search"
+        | "wasm_source_book_details"
+        | "wasm_source_catalog"
+        | "wasm_source_chapters"
+        | "wasm_source_chapter_content" => sources::dispatch(state, method, params, None),
         "wasm_source_fetch_cover" => {
             let _guard = lock(&state.source_lock);
             encode(b64(api::wasm_source_fetch_cover(
@@ -1259,17 +1217,22 @@ pub fn envelope(state: &ServerState, method: &str, params: &Value) -> Value {
 }
 
 fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
-    let Some(solver) = state.challenge_solver.as_deref() else {
-        return dispatch(state, method, params);
-    };
-    let Some(source_id) = params.get("sourceId").and_then(Value::as_str) else {
-        return dispatch(state, method, params);
-    };
-    retry_with_challenge(
-        solver,
-        || dispatch(state, method, params),
-        |request, solved| store_verified_page(state, source_id, request, solved),
-    )
+    if let Some(solver) = state.challenge_solver.as_deref()
+        && let Some(map) = params.as_object()
+        && matches!(
+            method,
+            "wasm_source_listings"
+                | "wasm_source_book_list"
+                | "wasm_source_search"
+                | "wasm_source_book_details"
+                | "wasm_source_catalog"
+                | "wasm_source_chapters"
+                | "wasm_source_chapter_content"
+        )
+    {
+        return sources::dispatch(state, method, map, Some(solver));
+    }
+    dispatch(state, method, params)
 }
 
 /// No source or collection mutex may be held while the user is in the
@@ -1283,6 +1246,10 @@ fn verify_challenge(
     let Some(request) = parse_challenge(marker) else {
         return Ok(false);
     };
+    let selected = {
+        let _guard = lock(&state.source_lock);
+        sources::active(&state.sources_dir(), source_id)?
+    };
     let Some(solved) = state
         .challenge_solver
         .as_deref()
@@ -1291,16 +1258,19 @@ fn verify_challenge(
         return Ok(false);
     };
     still_current()?;
-    Ok(store_verified_page(state, source_id, &request, solved).is_ok())
+    Ok(store_verified_page(state, &selected, &request, solved).is_ok())
 }
 
 fn store_verified_page(
     state: &ServerState,
-    source_id: &str,
+    selected: &nextreader_engine::data::wasm_sources::WasmInstalledSource,
     request: &ChallengeRequest,
     solved: SolvedChallenge,
 ) -> Result<(), String> {
     let _guard = lock(&state.source_lock);
+    if sources::active(&state.sources_dir(), &selected.id)? != *selected {
+        return Err("source.conflict".into());
+    }
     let cookies = solved
         .cookies
         .into_iter()
@@ -1314,7 +1284,7 @@ fn store_verified_page(
         .collect();
     api::wasm_source_cache_webview(
         state.sources_dir(),
-        source_id.to_string(),
+        selected.id.clone(),
         request.url.clone(),
         solved.final_url,
         solved.html,

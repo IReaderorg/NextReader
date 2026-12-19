@@ -63,6 +63,19 @@ impl CliError {
             | "A category was removed. Refresh your library." => "conflict",
             "No such book." => "not_found",
             "diagnostics.limit" => "limit",
+            "source.invalid" | "downloads.invalid" | "comparison.invalid" | "update.invalid" => {
+                "invalid_input"
+            }
+            "source.permission" | "source.disabled" | "downloads.permission" => "permission",
+            "downloads.busy" | "comparison.busy" | "update.busy" => "busy",
+            "downloads.storage"
+            | "source.storage"
+            | "refresh.storage"
+            | "catalog.storage"
+            | "registry.unavailable" => "storage",
+            "registry.invalid" => "damaged",
+            "source.unavailable" | "comparison.failed" | "downloads.unavailable" => "unavailable",
+            "catalog.verification" => "verification_required",
             "diagnostics.unavailable" | "platform.unavailable" => "unavailable",
             _ if cause.contains("verification_required") => "verification_required",
             _ if cause.ends_with(".cancelled") => "interrupted",

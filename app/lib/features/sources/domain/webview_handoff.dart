@@ -69,8 +69,11 @@ class WebViewChallengeRequest {
   Uri get uri => Uri.parse(url);
 
   String get host {
-    final parsed = uri;
-    return parsed.host.isEmpty ? url : parsed.host;
+    final parsed = Uri.tryParse(url);
+    return parsed != null &&
+            (parsed.isScheme('https') || parsed.isScheme('http'))
+        ? parsed.host
+        : '';
   }
 }
 
@@ -105,6 +108,7 @@ class UnsupportedWebViewChallengeBridge implements WebViewChallengeBridge {
   Future<WebViewChallengeSolution?> solveChallenge(
     WebViewChallengeRequest request,
   ) async => throw const SourceFailure(
-    'Open this site in a native WebView to complete verification.',
+    SourceIssue.nativeVerification,
+    operation: SourceOperation.verify,
   );
 }

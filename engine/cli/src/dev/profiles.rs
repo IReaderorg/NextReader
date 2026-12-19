@@ -188,6 +188,7 @@ fn disposable(root: &Path, path: &Path, is_dir: bool) -> CliResult<()> {
                 | "library.sqlite3-wal"
                 | "library.sqlite3-shm"
                 | "library.sqlite3-journal"
+                | "library.sqlite3.downloads.lock"
                 | ".nextreader.lock"
                 | ".nextreader-cli.lock"
                 | nextreader_engine::data::telemetry::FILE_NAME

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/speech/data/web_server_playback.dart';
 import 'package:nextreader/features/speech/data/web_speech_controller.dart';
+import 'package:nextreader/features/speech/data/web_speech_voices.dart';
 import 'package:nextreader/features/speech/domain/server_session.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/domain/speech_server.dart';
@@ -13,7 +14,9 @@ class _Driver implements WebSpeechDriver {
   @override
   bool get isSupported => true;
   @override
-  Future<List<DeviceVoice>> listVoices() async => [];
+  Future<WebSpeechVoices> listVoices() async => WebSpeechVoices(const [
+    WebVoiceInfo(uri: 'local', name: 'Sample', tag: 'en', localService: true),
+  ]);
   @override
   void cancel() {}
   final calls = <String>[];
@@ -22,7 +25,7 @@ class _Driver implements WebSpeechDriver {
     required String text,
     required double rate,
     required double pitch,
-    String? voiceId,
+    required DeviceVoice voice,
     required void Function() onStart,
     required void Function() onEnd,
     required void Function(String) onError,

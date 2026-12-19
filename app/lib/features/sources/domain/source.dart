@@ -1,9 +1,96 @@
-class SourceFailure implements Exception {
-  const SourceFailure(this.message);
-  final String message;
+/// A presentation-safe reason. Never retain provider text in the UI.
+enum SourceIssue {
+  unavailable,
+  invalidSource,
+  network,
+  idMismatch,
+  metadataMismatch,
+  changed,
+  disabled,
+  locked,
+  content,
+  noMatch,
+  busy,
+  rating,
+  origin,
+  downgrade,
+  invalidLink,
+  listUnavailable,
+  noSelection,
+  copyLimit,
+  fileLimit,
+  verification,
+  nativeVerification,
+  cancelled,
+  preview,
+  visibility,
+  noLink,
+  chapterMissing,
+  removeUnavailable,
+  backupMissing,
+  migrationTarget,
+  migrationSearch,
+  migrationMatch,
+  migrationApply,
+  migrationLoad,
+  readChapter,
+  repoName,
+  repoRead,
+  repoSave,
+  repoLimit,
+  repoDuplicate,
+  repoChanged,
+  repoBusy,
+  repoUnavailable,
+  settingsRead,
+  settingsSave,
+  repoFetch,
+  originReplacement,
+  catalogLimit,
+  catalogInvalid,
+  catalogVerification,
+}
+
+enum SourceOperation {
+  validation,
+  load,
+  enable,
+  uninstall,
+  repository,
+  inspect,
+  install,
+  installLocal,
+  browse,
+  catalog,
+  read,
+  cover,
+  readSettings,
+  writeSettings,
+  verify,
+  cookies,
+  diagnostics,
+  repositoryRead,
+  repositorySave,
+  visibility,
+}
+
+final class SourceFailure implements Exception {
+  const SourceFailure(
+    this.issue, {
+    this.operation = SourceOperation.validation,
+    this.cause,
+  });
+
+  final SourceIssue issue;
+  final SourceOperation operation;
+  // For the adapter boundary only. Can contain request data or credentials.
+  final Object? cause;
+
+  static SourceIssue reason(Object? error) =>
+      error is SourceFailure ? error.issue : SourceIssue.unavailable;
 
   @override
-  String toString() => message;
+  String toString() => 'source.${operation.name}.${issue.name}';
 }
 
 const int supportedWasmAbi = 1;

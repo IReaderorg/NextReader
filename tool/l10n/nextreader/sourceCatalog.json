@@ -1,0 +1,20 @@
+{
+  "sourceCatalog.limit": {
+    "en": "The chapter list is too large to load completely. No chapters were saved.",
+    "es": "La lista de capítulos es demasiado larga para cargarla completa. No se guardó ningún capítulo.",
+    "fa": "فهرست فصل‌ها برای بارگیری کامل بیش از حد طولانی است. هیچ فصلی ذخیره نشد.",
+    "ar": "قائمة الفصول طويلة جدًا ولا يمكن تحميلها بالكامل. لم يُحفظ أي فصل."
+  },
+  "sourceCatalog.invalid": {
+    "en": "The source returned an invalid book or chapter list.",
+    "es": "La fuente devolvió un libro o una lista de capítulos no válidos.",
+    "fa": "منبع، کتاب یا فهرست فصل‌های نامعتبری برگرداند.",
+    "ar": "أعاد المصدر كتابًا أو قائمة فصول غير صالحة."
+  },
+  "sourceCatalog.verification": {
+    "en": "Browser verification did not finish. Open this source in the desktop or mobile app and try again.",
+    "es": "No se completó la verificación del navegador. Abre esta fuente en la aplicación de escritorio o móvil e inténtalo de nuevo.",
+    "fa": "تأیید در مرورگر کامل نشد. این منبع را در برنامهٔ رایانه یا تلفن همراه باز کنید و دوباره امتحان کنید.",
+    "ar": "لم يكتمل التحقّق في المتصفح. افتح هذا المصدر في تطبيق الكمبيوتر أو الهاتف وحاول مجددًا."
+  }
+}

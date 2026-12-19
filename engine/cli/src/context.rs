@@ -42,6 +42,7 @@ pub(crate) struct Context {
     pub(crate) profile: Option<String>,
     pub(crate) dry_run: bool,
     pub(crate) yes: bool,
+    pub(crate) consent: bool,
     pub(crate) quiet: bool,
     pub(crate) verbose: bool,
     pub(crate) spanish: bool,
@@ -103,6 +104,7 @@ impl Context {
             profile: args.profile,
             dry_run: args.dry_run,
             yes: args.yes,
+            consent: args.consent,
             quiet: args.quiet,
             verbose: args.verbose,
             spanish: args.locale.as_deref().unwrap_or(&config.locale) == "es",
@@ -143,6 +145,19 @@ impl Context {
         } else {
             Err(CliError::new("confirmation_required"))
         }
+    }
+
+    pub(crate) fn require_consent(&self) -> CliResult<()> {
+        self.consent
+            .then_some(())
+            .ok_or_else(|| CliError::new("consent_required"))
+    }
+
+    pub(crate) fn sources_dir(&self) -> String {
+        self.root
+            .join("wasm_sources")
+            .to_string_lossy()
+            .into_owned()
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -214,7 +229,28 @@ impl Context {
     }
 
     pub(crate) fn rpc(&self, method: &str, params: Value) -> CliResult<Value> {
-        self.check()?;
+        self.call(method, params, self.deadline, || self.check())
+    }
+
+    /// Retire the submitted request even when its caller has already
+    /// timed out. No ordinary command is retried or restarted here.
+    pub(crate) fn cleanup(&self, method: &str, params: Value) -> CliResult<Value> {
+        let end = Instant::now() + Duration::from_secs(3);
+        self.call(method, params, end, || {
+            (Instant::now() < end)
+                .then_some(())
+                .ok_or_else(|| CliError::new("timeout"))
+        })
+    }
+
+    fn call(
+        &self,
+        method: &str,
+        params: Value,
+        deadline: Instant,
+        check: impl Fn() -> CliResult<()>,
+    ) -> CliResult<Value> {
+        check()?;
         if let Some(endpoint) = &self.endpoint {
             transport::request(
                 &self.root,
@@ -222,12 +258,17 @@ impl Context {
                 method,
                 params,
                 self.operation_id.as_deref(),
-                self.deadline,
-                || self.check(),
+                deadline,
+                check,
             )
         } else {
-            nextreader_server::rpc::terminal(self.local_state()?, method, &params)
-                .map_err(CliError::engine)
+            nextreader_server::rpc::terminal_with_cancel(
+                self.local_state()?,
+                method,
+                &params,
+                &|| check().is_err(),
+            )
+            .map_err(CliError::engine)
         }
     }
 
@@ -244,19 +285,26 @@ impl Context {
     }
 
     pub(crate) fn library(&self) -> CliResult<()> {
-        self.check()?;
-        if !self.is_server() && !self.root.try_exists()? {
-            return Err(CliError::new("not_found"));
-        }
-        self.rpc("terminal_access", json!({}))?;
-        diagnostics::valid(&self.diagnostics(false)?)
+        self.profile_access(false, true)
     }
 
-    /// Imports may create a library after the engine validates the complete
-    /// input. An unreadable database or orphaned journal must survive intact.
+    /// The installed-source registry can precede the first imported book.
+    pub(crate) fn sources(&self) -> CliResult<()> {
+        self.profile_access(false, false)
+    }
+
+    /// Create a directory only after validating the complete input. No
+    /// command may silently repair a damaged library or orphaned journal.
     pub(crate) fn initialize(&self) -> CliResult<()> {
+        self.profile_access(true, false)
+    }
+
+    fn profile_access(&self, create: bool, require_db: bool) -> CliResult<()> {
         self.check()?;
         if !self.is_server() && !self.root.try_exists()? {
+            if !create {
+                return Err(CliError::new("not_found"));
+            }
             if self.dry_run {
                 return Ok(());
             }
@@ -264,6 +312,7 @@ impl Context {
         }
         let exists = self.rpc("terminal_access", json!({}))?;
         match exists.as_bool() {
+            Some(false) if require_db => Err(CliError::new("not_found")),
             Some(false) => Ok(()),
             Some(true) => diagnostics::valid(&self.diagnostics(false)?),
             None => Err(CliError::new("contract")),

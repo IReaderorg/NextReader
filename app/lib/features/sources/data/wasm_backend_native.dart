@@ -10,6 +10,7 @@ import '../domain/source_diagnostics.dart';
 import '../domain/wasm_backend.dart';
 import '../domain/webview_handoff.dart';
 import 'challenge_bridge.dart';
+import 'source_errors.dart';
 
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
@@ -32,22 +33,26 @@ final class NativeWasmBackend
 
   @override
   Future<SourceDiagnostics> sourceDiagnostics(String sourceId) async {
-    final report = await api.sourceDiagnostics(
-      dir: await _dir(),
-      sourceId: sourceId,
-    );
-    return SourceDiagnostics(
-      id: report.id,
-      version: report.version,
-      language: report.language,
-      enabled: report.enabled,
-      sha256: report.sha256,
-      baseOrigin: report.baseOrigin,
-      repositoryOrigin: report.repositoryOrigin,
-      localInstall: report.localInstall,
-      approvedOrigins: List.unmodifiable(report.approvedOrigins),
-      coverOrigins: List.unmodifiable(report.coverOrigins),
-    );
+    try {
+      final report = await api.sourceDiagnostics(
+        dir: await _dir(),
+        sourceId: sourceId,
+      );
+      return SourceDiagnostics(
+        id: report.id,
+        version: report.version,
+        language: report.language,
+        enabled: report.enabled,
+        sha256: report.sha256,
+        baseOrigin: report.baseOrigin,
+        repositoryOrigin: report.repositoryOrigin,
+        localInstall: report.localInstall,
+        approvedOrigins: List.unmodifiable(report.approvedOrigins),
+        coverOrigins: List.unmodifiable(report.coverOrigins),
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.diagnostics, error, stack);
+    }
   }
 
   /// Resume an explicit handoff from a background operation without
@@ -66,32 +71,20 @@ final class NativeWasmBackend
   /// Runs a source operation; when the WASM source asks the host for a page that
   /// needs a native WebView (Cloudflare/WAF or JS-rendered), opens the
   /// verification screen, submits the solved page to Rust, and retries.
-  Future<T> _withChallenge<T>(String sourceId, Future<T> Function() run) async {
-    try {
-      return await run();
-    } catch (error) {
-      final request = WebViewChallengeRequest.tryParse(error);
-      if (request == null) _fail(error);
-      return _retryWithChallenge(sourceId, request, run, 0);
-    }
-  }
-
-  Future<T> _retryWithChallenge<T>(
+  Future<T> _withChallenge<T>(
+    SourceOperation operation,
     String sourceId,
-    WebViewChallengeRequest request,
     Future<T> Function() run,
-    int attempt,
   ) async {
-    if (attempt >= 3) {
-      throw SourceFailure('Verification for ${request.host} did not complete.');
-    }
-    await _solveAndCache(sourceId, request);
-    try {
-      return await run();
-    } catch (next) {
-      final retry = WebViewChallengeRequest.tryParse(next);
-      if (retry == null) _fail(next);
-      return _retryWithChallenge(sourceId, retry, run, attempt + 1);
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await run();
+      } catch (error, stack) {
+        final request = WebViewChallengeRequest.tryParse(error);
+        if (request == null) _fail(operation, error, stack);
+        if (attempt >= 3) _fail(SourceOperation.verify, error, stack);
+        await _solveAndCache(sourceId, request);
+      }
     }
   }
 
@@ -100,14 +93,17 @@ final class NativeWasmBackend
     WebViewChallengeRequest request, {
     bool Function()? cancelled,
   }) async {
-    final solution = await challengeBridge.solveChallenge(request);
-    // A replacement search or installation can make this handoff obsolete
-    // while the native verification screen is open.
-    if (cancelled?.call() == true) return;
-    if (solution == null) {
-      throw const SourceFailure('Verification was cancelled.');
-    }
     try {
+      final solution = await challengeBridge.solveChallenge(request);
+      // A replacement search or installation can make this handoff obsolete
+      // while the native verification screen is open.
+      if (cancelled?.call() == true) return;
+      if (solution == null) {
+        throw const SourceFailure(
+          SourceIssue.cancelled,
+          operation: SourceOperation.verify,
+        );
+      }
       final dir = await _dir();
       if (cancelled?.call() == true) return;
       await api.wasmSourceCacheWebview(
@@ -128,8 +124,8 @@ final class NativeWasmBackend
         ],
       );
       if (solution.cookies.isNotEmpty) onSessionChanged?.call(sourceId);
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.verify, error, stack);
     }
   }
 
@@ -171,18 +167,16 @@ final class NativeWasmBackend
         row.enabled,
       );
 
-  Never _fail(Object error) {
-    if (error is SourceFailure) throw error;
-    throw SourceFailure(error.toString());
-  }
+  Never _fail(SourceOperation operation, Object error, StackTrace stack) =>
+      Error.throwWithStackTrace(sourceAdapterFailure(operation, error), stack);
 
   @override
   Future<List<InstalledSource>> load() async {
     try {
       final rows = await api.wasmListSources(dir: await _dir());
       return [for (final row in rows) _mapInstalled(row)];
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.load, error, stack);
     }
   }
 
@@ -199,8 +193,8 @@ final class NativeWasmBackend
         sourceId: id,
         enabled: enabled,
       );
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.enable, error, stack);
     }
   }
 
@@ -208,8 +202,8 @@ final class NativeWasmBackend
   Future<void> uninstall(String id) async {
     try {
       await api.wasmUninstallSource(dir: await _dir(), sourceId: id);
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.uninstall, error, stack);
     }
   }
 
@@ -239,8 +233,8 @@ final class NativeWasmBackend
             ),
         ],
       );
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.repository, error, stack);
     }
   }
 
@@ -260,8 +254,8 @@ final class NativeWasmBackend
         sha256: info.sha256,
         bytes: bytes,
       );
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.inspect, error, stack);
     }
   }
 
@@ -292,8 +286,8 @@ final class NativeWasmBackend
         repositoryUrl: repository?.toString(),
       );
       return _mapSource(installed);
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.install, error, stack);
     }
   }
 
@@ -311,8 +305,8 @@ final class NativeWasmBackend
         coverOrigins: coverOrigins,
       );
       return _mapSource(installed);
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.installLocal, error, stack);
     }
   }
 
@@ -344,7 +338,7 @@ final class NativeWasmBackend
 
   @override
   Future<List<RemoteBook>> browse(Source source, String query, int page) =>
-      _withChallenge(source.id, () async {
+      _withChallenge(SourceOperation.browse, source.id, () async {
         final result = query.trim().isEmpty
             ? await api.wasmSourceBookList(
                 dir: await _dir(),
@@ -366,7 +360,7 @@ final class NativeWasmBackend
     Source source,
     SourceOrder order,
     int page,
-  ) => _withChallenge(source.id, () async {
+  ) => _withChallenge(SourceOperation.browse, source.id, () async {
     final listingId = switch (order) {
       SourceOrder.popular => 'popular',
       SourceOrder.latest => 'latest',
@@ -381,50 +375,41 @@ final class NativeWasmBackend
   });
 
   @override
-  Future<BookDetails> details(Source source, RemoteBook book) =>
-      _withChallenge(source.id, () async {
-        final dir = await _dir();
-        final info = await api.wasmSourceBookDetails(
-          dir: dir,
-          sourceId: source.id,
-          bookKey: book.url.toString(),
-        );
-        if (info.coverUrl case final cover?) {
-          final coverUri = Uri.tryParse(cover);
-          if (coverUri != null) onCover?.call(source, book.url, coverUri);
-        }
-
-        final chapters = <RemoteChapter>[];
-        final seen = <String>{};
-        for (var page = 1; page <= 100; page++) {
-          final batch = await api.wasmSourceChapters(
-            dir: dir,
-            sourceId: source.id,
-            bookKey: info.key,
-            page: page,
-          );
-          for (final ch in batch.chapters) {
-            if (!seen.add(ch.key)) continue;
-            final uri = Uri.tryParse(ch.key) ?? source.base.resolve(ch.key);
-            chapters.add((title: ch.title, url: uri));
-          }
-          if (!batch.hasNextPage || batch.chapters.isEmpty) break;
-        }
-
-        return (
-          book: (
-            title: info.title.isEmpty ? book.title : info.title,
-            author: info.author ?? book.author,
-            url: book.url,
+  Future<BookDetails> details(
+    Source source,
+    RemoteBook book,
+  ) => _withChallenge(SourceOperation.catalog, source.id, () async {
+    final result = await api.wasmSourceCatalog(
+      dir: await _dir(),
+      sourceId: source.id,
+      expectedSha256: source.sha256,
+      bookKey: book.url.toString(),
+    );
+    final info = result.info;
+    if (info.coverUrl case final cover?) {
+      final image = Uri.tryParse(cover);
+      if (image != null) onCover?.call(source, book.url, image);
+    }
+    return (
+      book: (
+        title: info.title.isEmpty ? book.title : info.title,
+        author: info.author ?? book.author,
+        url: book.url,
+      ),
+      summary: info.description ?? '',
+      chapters: <RemoteChapter>[
+        for (final chapter in result.chapters)
+          (
+            title: chapter.title,
+            url: Uri.tryParse(chapter.url) ?? source.base.resolve(chapter.url),
           ),
-          summary: info.description ?? '',
-          chapters: chapters,
-        );
-      });
+      ],
+    );
+  });
 
   @override
   Future<String> read(Source source, RemoteChapter chapter) =>
-      _withChallenge(source.id, () async {
+      _withChallenge(SourceOperation.read, source.id, () async {
         final pages = await api.wasmSourceChapterContent(
           dir: await _dir(),
           sourceId: source.id,
@@ -442,7 +427,10 @@ final class NativeWasmBackend
         }
         final text = buffer.toString();
         if (text.isEmpty) {
-          throw const SourceFailure('Chapter contained no readable text.');
+          throw const SourceFailure(
+            SourceIssue.content,
+            operation: SourceOperation.read,
+          );
         }
         return text;
       });
@@ -455,8 +443,8 @@ final class NativeWasmBackend
         sourceId: source.id,
         url: image.toString(),
       );
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.cover, error, stack);
     }
   }
 
@@ -468,8 +456,8 @@ final class NativeWasmBackend
         sourceId: sourceId,
       );
       return [for (final row in rows) (key: row.key, value: row.value)];
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.readSettings, error, stack);
     }
   }
 
@@ -483,8 +471,8 @@ final class NativeWasmBackend
         value: value,
       );
       onSessionChanged?.call(sourceId);
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.writeSettings, error, stack);
     }
   }
 
@@ -509,8 +497,8 @@ final class NativeWasmBackend
         ],
       );
       if (cookies.isNotEmpty) onSessionChanged?.call(sourceId);
-    } catch (error) {
-      _fail(error);
+    } catch (error, stack) {
+      _fail(SourceOperation.cookies, error, stack);
     }
   }
 }

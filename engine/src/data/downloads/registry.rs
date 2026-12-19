@@ -1,10 +1,12 @@
 //! Only active workers and short-lived native challenges live in memory.
 //! Do not hold the registry across disk, SQLite, network or WASM operations.
 use super::{STORAGE, worker::Task};
+use crate::data::ownership;
 use crate::domain::downloads::DownloadChallenge;
 use std::collections::{HashMap, VecDeque};
+use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, atomic::Ordering};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock, Weak, atomic::Ordering};
 use std::time::{Duration, Instant};
 
 const MAX_WORKERS: usize = 2;
@@ -47,13 +49,49 @@ fn path(value: &str) -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from(value))
 }
 
+// Distinct databases may share an app root. Keep a nonblocking, per-DB
+// descriptor for the whole worker lifetime and let its own controls borrow it.
+// No registry or SQLite lock is held during acquisition. Status never takes it.
+pub(super) fn database(db: &str) -> Result<Arc<File>, String> {
+    static CLAIMS: LazyLock<Mutex<HashMap<PathBuf, Weak<File>>>> = LazyLock::new(Mutex::default);
+    let mut key = path(db).into_os_string();
+    key.push(".downloads.lock");
+    let key = PathBuf::from(key);
+    let mut claims = CLAIMS.lock().map_err(|_| STORAGE)?;
+    if let Some(current) = claims.get(&key).and_then(Weak::upgrade) {
+        return Ok(current);
+    }
+    claims.retain(|_, file| file.strong_count() > 0);
+    let file = ownership::open_single(&key, OpenOptions::new().read(true).write(true).create(true))
+        .map_err(|_| STORAGE)?;
+    file.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => "downloads.busy",
+        std::fs::TryLockError::Error(_) => STORAGE,
+    })?;
+    let guard = Arc::new(file);
+    claims.insert(key, Arc::downgrade(&guard));
+    Ok(guard)
+}
+
+pub(super) fn idle_after(db: &str, delay: Duration) -> bool {
+    let key = path(db);
+    let (state, _) = CHANGED
+        .wait_timeout_while(registry(), delay, |state| state.workers.contains_key(&key))
+        .unwrap_or_else(|e| e.into_inner());
+    !state.workers.contains_key(&key)
+}
+
 pub(super) struct Lease {
     key: PathBuf,
     id: u64,
+    _claim: Arc<File>,
+    _profile: Option<Arc<File>>,
 }
 
 impl Lease {
     pub fn acquire(db: &str, dir: &str) -> Result<Option<Self>, String> {
+        let profile = ownership::database(db).map_err(super::public_error)?;
+        let claim = database(db)?;
         let key = path(db);
         let dir = path(dir);
         let mut state = registry();
@@ -79,7 +117,12 @@ impl Lease {
                 task: None,
             },
         );
-        Ok(Some(Self { key, id }))
+        Ok(Some(Self {
+            key,
+            id,
+            _claim: claim,
+            _profile: profile,
+        }))
     }
 
     pub fn version(&self) -> u64 {
@@ -94,6 +137,7 @@ impl Lease {
             return false;
         }
         state.workers.remove(&self.key);
+        CHANGED.notify_all();
         true
     }
 
@@ -143,6 +187,7 @@ impl Drop for Lease {
             .is_some_and(|w| w.id == self.id)
         {
             state.workers.remove(&self.key);
+            CHANGED.notify_all();
         }
     }
 }

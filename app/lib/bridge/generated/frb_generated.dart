@@ -98,7 +98,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1538476331;
+  int get rustContentHash => 1367607902;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1372,6 +1372,13 @@ abstract class RustLibApi extends BaseApi {
     required String finalUrl,
     required String body,
     required List<WasmCookie> cookies,
+  });
+
+  Future<WasmSourceCatalog> crateApiWasmSourceCatalog({
+    required String dir,
+    required String sourceId,
+    required String expectedSha256,
+    required String bookKey,
   });
 
   Future<List<WasmChapterPageContent>> crateApiWasmSourceChapterContent({
@@ -9885,6 +9892,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<WasmSourceCatalog> crateApiWasmSourceCatalog({
+    required String dir,
+    required String sourceId,
+    required String expectedSha256,
+    required String bookKey,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(expectedSha256, serializer);
+          sse_encode_String(bookKey, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 244,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_source_catalog,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmSourceCatalogConstMeta,
+        argValues: [dir, sourceId, expectedSha256, bookKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmSourceCatalogConstMeta => const TaskConstMeta(
+    debugName: "wasm_source_catalog",
+    argNames: ["dir", "sourceId", "expectedSha256", "bookKey"],
+  );
+
+  @override
   Future<List<WasmChapterPageContent>> crateApiWasmSourceChapterContent({
     required String dir,
     required String sourceId,
@@ -9900,7 +9945,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 244,
+            funcId: 245,
             port: port_,
           );
         },
@@ -9939,7 +9984,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 245,
+            funcId: 246,
             port: port_,
           );
         },
@@ -9979,7 +10024,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 246,
+            funcId: 247,
             port: port_,
           );
         },
@@ -10016,7 +10061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 247,
+            funcId: 248,
             port: port_,
           );
         },
@@ -10051,7 +10096,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 248,
+            funcId: 249,
             port: port_,
           );
         },
@@ -10086,7 +10131,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 249,
+            funcId: 250,
             port: port_,
           );
         },
@@ -10122,7 +10167,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 250,
+            funcId: 251,
             port: port_,
           );
         },
@@ -10161,7 +10206,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 251,
+            funcId: 252,
             port: port_,
           );
         },
@@ -10199,7 +10244,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 252,
+            funcId: 253,
             port: port_,
           );
         },
@@ -10229,7 +10274,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 253,
+            funcId: 254,
             port: port_,
           );
         },
@@ -10261,7 +10306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 254,
+            funcId: 255,
             port: port_,
           );
         },
@@ -13880,6 +13925,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return WasmSettingEntry(
       key: dco_decode_String(arr[0]),
       value: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  WasmSourceCatalog dco_decode_wasm_source_catalog(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WasmSourceCatalog(
+      info: dco_decode_wasm_book_details(arr[0]),
+      chapters: dco_decode_list_linked_chapter(arr[1]),
     );
   }
 
@@ -18753,6 +18810,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WasmSourceCatalog sse_decode_wasm_source_catalog(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_info = sse_decode_wasm_book_details(deserializer);
+    var var_chapters = sse_decode_list_linked_chapter(deserializer);
+    return WasmSourceCatalog(info: var_info, chapters: var_chapters);
+  }
+
+  @protected
   WasmSourceInspect sse_decode_wasm_source_inspect(
     SseDeserializer deserializer,
   ) {
@@ -22654,6 +22721,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.key, serializer);
     sse_encode_String(self.value, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_source_catalog(
+    WasmSourceCatalog self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_wasm_book_details(self.info, serializer);
+    sse_encode_list_linked_chapter(self.chapters, serializer);
   }
 
   @protected

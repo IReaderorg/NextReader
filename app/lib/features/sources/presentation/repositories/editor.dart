@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/theme.dart';
 
+import '../../../../l10n/app_strings.dart';
 import '../../domain/repositories/directory.dart';
+import '../../domain/source.dart';
 import '../shared.dart';
 
 Future<bool?> editRepository(
@@ -25,7 +27,7 @@ class _EditorState extends State<_Editor> {
   late final _url = TextEditingController(
     text: widget.previous?.url.toString(),
   );
-  String? _error;
+  SourceIssue? _error;
   bool _saving = false;
 
   @override
@@ -52,7 +54,7 @@ class _EditorState extends State<_Editor> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = message(error);
+          _error = SourceFailure.reason(error);
         });
       }
     }
@@ -106,7 +108,10 @@ class _EditorState extends State<_Editor> {
           ),
           if (_error != null) ...[
             const SizedBox(height: Space.sm),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            Text(
+              _error!.label(context.l10n),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           ],
           const SizedBox(height: Space.lg),
           FilledButton(

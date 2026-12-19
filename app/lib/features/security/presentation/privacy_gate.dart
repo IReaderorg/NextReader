@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../domain/app_lock.dart';
 import '../security_controller.dart';
+import 'lock_issues.dart';
 import 'secret_entry.dart';
 
 /// Keep the navigator behind the lock on resume. A cold launch does not
@@ -100,7 +102,7 @@ class _LockScreen extends StatefulWidget {
 
 class _LockScreenState extends State<_LockScreen> {
   final input = TextEditingController();
-  String? error;
+  LockIssue? error;
   @override
   void dispose() {
     input.dispose();
@@ -124,19 +126,10 @@ class _LockScreenState extends State<_LockScreen> {
             : auth.unlock(value),
       );
       if (!mounted || success) return;
-      final retry = auth.retryIn;
-      setState(
-        () => error = retry > Duration.zero
-            ? 'Try again in ${retry.inSeconds + 1} seconds.'
-            : device
-            ? 'Authentication was cancelled.'
-            : 'Check your PIN or password.',
-      );
-    } catch (_) {
+      setState(() => error = device ? LockIssue.device : LockIssue.wrongCode);
+    } catch (failure) {
       if (mounted) {
-        setState(
-          () => error = 'Could not verify your credentials. Please try again.',
-        );
+        setState(() => error = lockIssue(failure, fallback: LockIssue.verify));
       }
     }
   }
@@ -167,7 +160,7 @@ class _LockScreenState extends State<_LockScreen> {
                     ),
                     const SizedBox(height: Space.lg),
                     Text(
-                      'NextReader',
+                      strings.appHomeTitle,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -176,8 +169,8 @@ class _LockScreenState extends State<_LockScreen> {
                         !controller.ready && controller.screenUnavailable) ...[
                       Text(
                         controller.failed
-                            ? 'Cannot read device security settings. Unlock your device and retry.'
-                            : 'Screen capture protection is unavailable on this display.',
+                            ? strings.safeLockRead
+                            : strings.safeLockCapture,
                       ),
                       const SizedBox(height: Space.md),
                       FilledButton(
@@ -188,9 +181,7 @@ class _LockScreenState extends State<_LockScreen> {
                         TextButton(
                           onPressed: () =>
                               controller.load(acceptMissingProtection: true),
-                          child: const Text(
-                            'Continue without capture protection',
-                          ),
+                          child: Text(strings.safeLockSkipCapture),
                         ),
                     ] else if (controller.obscured || !controller.ready) ...[
                       if (!controller.obscured) const LinearProgressIndicator(),
@@ -204,10 +195,7 @@ class _LockScreenState extends State<_LockScreen> {
                       if (error != null)
                         Padding(
                           padding: const EdgeInsets.only(top: Space.sm),
-                          child: Text(
-                            error!,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
+                          child: LockIssueText(error!, controller.session),
                         ),
                       const SizedBox(height: Space.lg),
                       FilledButton(

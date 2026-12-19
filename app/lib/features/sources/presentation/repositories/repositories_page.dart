@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart' hide notify;
 import 'package:nextreader/design/theme.dart';
 
+import '../../../../l10n/app_strings.dart';
 import '../../domain/registry.dart';
 import '../../domain/repositories/directory.dart';
 import '../../domain/repositories/updates.dart';
@@ -37,7 +38,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
   late Future<void> _ready = _load();
   RepositoryPin? _checking;
   RepositoryReport? _report;
-  ({RepositoryPin pin, String message})? _failure;
+  ({RepositoryPin pin, SourceIssue issue})? _failure;
 
   Future<void> _load() async {
     await directory.load();
@@ -66,7 +67,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       if (mounted && directory.active(report.pin)) _report = report;
     } catch (error) {
       if (mounted && directory.active(pin)) {
-        _failure = (pin: pin, message: message(error));
+        _failure = (pin: pin, issue: SourceFailure.reason(error));
       }
     } finally {
       if (mounted) setState(() => _checking = null);
@@ -103,7 +104,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       }
       if (mounted) setState(_forgetRemoved);
     } catch (error) {
-      if (mounted) notify(context, message(error));
+      if (mounted) notify(context, sourceMessage(context.l10n, error));
     }
   }
 
@@ -128,7 +129,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
         body: SourceBody(
           child: snapshot.hasError
               ? SourceMessage(
-                  message(snapshot.error),
+                  sourceMessage(context.l10n, snapshot.error),
                   retry: () => setState(() => _ready = _load()),
                 )
               : !ready
@@ -194,7 +195,7 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
           if (_checking == pin) const LinearProgressIndicator(),
           if (_failure?.pin == pin)
             Text(
-              _failure!.message,
+              _failure!.issue.label(context.l10n),
               style: TextStyle(color: theme.colorScheme.error),
             ),
           if (report != null && report.pin == pin) ..._results(report),

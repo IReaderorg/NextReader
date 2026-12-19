@@ -11,6 +11,8 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'safe_error_strings.dart';
+part 'voice_label_strings.dart';
 part 'playground_strings.dart';
 part 'options_strings.dart';
 part 'storage_hub_strings.dart';

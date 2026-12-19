@@ -337,9 +337,11 @@ class _SpeechSheetState extends State<SpeechSheet> {
     final issue =
         _failure?.call(labels) ??
         state.serverIssue?.message(labels) ??
-        (event.hasError ||
-                state.error != null ||
-                state.phase == SpeechPhase.failed
+        (state.error == 'speech.voice'
+            ? labels.voiceChooseFailed
+            : event.hasError ||
+                  state.error != null ||
+                  state.phase == SpeechPhase.failed
             ? _server == null
                   ? labels.speechUnsupported
                   : labels.speechUnavailable

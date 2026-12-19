@@ -7,19 +7,23 @@ import '../../reader/domain/reader_fonts.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../reader/presentation/reader_font_choice.dart';
 
+// Registered font family names double as search and preview data.
+const serifReaderFamily = 'Lora';
+const sansReaderFamily = 'Roboto';
+
 String paletteLabel(BuildContext context, Palette choice) => switch (choice) {
   Palette.system => context.l10n.system,
-  Palette.paper => 'Paper',
+  Palette.paper => context.l10n.quotePaper,
   Palette.night => context.l10n.dark,
-  Palette.oled => 'OLED',
-  Palette.ink => 'E-Ink',
-  Palette.gold => 'Warm Gold',
-  Palette.goldDark => 'Gold Dark',
-  Palette.sepia => 'Sepia',
-  Palette.midnight => 'Midnight Dusk',
-  Palette.greenApple => 'Green Apple',
-  Palette.strawberry => 'Strawberry',
-  Palette.tako => 'Tako',
+  Palette.oled => context.l10n.readerOled,
+  Palette.ink => context.l10n.readerInk,
+  Palette.gold => context.l10n.readerGold,
+  Palette.goldDark => context.l10n.readerGoldDark,
+  Palette.sepia => context.l10n.quoteSepia,
+  Palette.midnight => context.l10n.readerMidnight,
+  Palette.greenApple => context.l10n.readerGreenApple,
+  Palette.strawberry => context.l10n.readerStrawberry,
+  Palette.tako => context.l10n.readerTako,
 };
 
 Future<void> savePreference(
@@ -30,7 +34,7 @@ Future<void> savePreference(
     await write();
   } catch (_) {
     if (context.mounted) {
-      notify(context, 'Could not save this preference. Try again.');
+      notify(context, context.l10n.readerOptionFailed);
     }
   }
 }
@@ -137,15 +141,19 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('$name · ${labels.formatNumber(value.round())}'),
+        Text(
+          labels.readerOptionValue(name, labels.formatNumber(value.round())),
+        ),
         Slider(
           key: Key(weight ? 'reader-font-weight' : 'reader-paragraph-space'),
           min: weight ? 1 : 0,
           max: weight ? 900 : 24,
           divisions: weight ? 899 : 24,
           value: value,
-          semanticFormatterCallback: (n) =>
-              '$name ${labels.formatNumber(n.round())}',
+          semanticFormatterCallback: (n) => labels.readerOptionSemantics(
+            name,
+            labels.formatNumber(n.round()),
+          ),
           onChanged: preview,
           onChangeEnd: (n) {
             preview(null);
@@ -177,35 +185,49 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
         if (widget.fonts?.active == null)
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Serif typeface'),
-            subtitle: Text(widget.serif ? 'Lora' : 'Roboto'),
+            title: Text(label.readerSerif),
+            subtitle: Text(widget.serif ? serifReaderFamily : sansReaderFamily),
             value: widget.serif,
             onChanged: (v) =>
                 savePreference(context, () => widget.onChanged(serif: v)),
           ),
         if (widget.fonts case final fonts?) ReaderFontChoice(fonts: fonts),
-        Text('${label.fontSize} · ${label.formatNumber(size.round())}'),
+        Text(
+          label.readerOptionValue(
+            label.fontSize,
+            label.formatNumber(size.round()),
+          ),
+        ),
         Slider(
           min: 14,
           max: 36,
           divisions: 22,
           value: size,
-          semanticFormatterCallback: (n) =>
-              '${label.fontSize} ${label.formatNumber(n.round())}',
+          semanticFormatterCallback: (n) => label.readerOptionSemantics(
+            label.fontSize,
+            label.formatNumber(n.round()),
+          ),
           onChanged: (n) => setState(() => _size = n),
           onChangeEnd: (n) {
             setState(() => _size = null);
             savePreference(context, () => widget.onChanged(size: n));
           },
         ),
-        Text('${label.lineHeight} · ${height.toStringAsFixed(2)}'),
+        Text(
+          label.readerOptionValue(
+            label.lineHeight,
+            label.readerLineHeight(height),
+          ),
+        ),
         Slider(
           min: 1.2,
           max: 2.2,
           divisions: 20,
           value: height,
-          semanticFormatterCallback: (n) =>
-              '${label.lineHeight} ${n.toStringAsFixed(2)}',
+          semanticFormatterCallback: (n) => label.readerOptionSemantics(
+            label.lineHeight,
+            label.readerLineHeight(n),
+          ),
           onChanged: (n) => setState(() => _height = n),
           onChangeEnd: (n) {
             setState(() => _height = null);
@@ -231,7 +253,7 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
         ],
         const Divider(),
         Text(
-          'The first light of the morning fell across the open page.',
+          label.readerPageExample,
           style: _size == null && _height == null && _weight == null
               ? widget.prose
               : widget.prose.copyWith(

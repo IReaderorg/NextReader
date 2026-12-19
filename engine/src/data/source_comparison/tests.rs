@@ -150,22 +150,26 @@ fn compare_http(responses: &'static [(&'static str, &'static str)]) -> (String, 
         id: installed.id,
         sha256: installed.sha256,
     };
-    let job = Job::new(
+    let mut job = Job::new(
         &dir,
         "  A Tale ",
         vec![source.clone()],
         Some(source.id.clone()),
     )
     .expect("comparison");
+    job.bind(wasm_sources::list_sources(&dir).expect("source selection"));
     // Only the test host accepts loopback HTTP. Real installations always
-    // enter through load_source_runtime with the strict origin policy.
+    // enter through the catalog session with the strict origin policy.
     let mut context = SourceContext::new(NetworkPolicy::for_local_test(vec![origin.clone()]));
     context.settings.insert("base_url".into(), origin.clone());
     installer
         .save_settings(&source.id, &context.settings)
         .expect("fixture settings");
+    let (session, _, _) = installer
+        .catalog_session(&source.id, Some(&source.sha256), true)
+        .expect("approved selection");
     let server = thread::spawn(move || serve(socket, responses));
-    let result = runtime::run(&job, &source, &host, installer, wasm, context);
+    let result = runtime::run(&job, &source, &host, session, wasm, context);
     server.join().expect("local server");
     assert_eq!(host.cached_module_count(), 1);
     (origin, result.expect("search").expect("best book"))

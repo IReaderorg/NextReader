@@ -8,12 +8,62 @@ import '../domain/source.dart';
 
 export 'package:nextreader/design/controls.dart' show notify;
 
-String message(Object? error) => switch (error) {
-  SourceFailure failure => failure.message,
-  FormatException() =>
-    'Use a valid public HTTPS repository URL or a compiled .wasm source file.',
-  _ => 'Couldn’t finish this action. Try again or check the source.',
-};
+extension SourceIssueLabel on SourceIssue {
+  String label(AppStrings s) => switch (this) {
+    SourceIssue.unavailable => s.safeSourceFailed,
+    SourceIssue.invalidSource => s.safeInvalidSource,
+    SourceIssue.network => s.downloadNetwork,
+    SourceIssue.idMismatch => s.sourceInstallMismatch,
+    SourceIssue.metadataMismatch => s.sourceInstallMismatch,
+    SourceIssue.changed => s.downloadChanged,
+    SourceIssue.disabled => s.downloadUnavailable,
+    SourceIssue.locked => s.sourceInstallLocked,
+    SourceIssue.content => s.downloadContent,
+    SourceIssue.noMatch => s.noChaptersAvailable,
+    SourceIssue.busy => s.safeSourceBusy,
+    SourceIssue.rating => s.safeSourceRating,
+    SourceIssue.origin => s.safeSourceOrigin,
+    SourceIssue.downgrade => s.safeSourceDowngrade,
+    SourceIssue.invalidLink => s.safeSourceLink,
+    SourceIssue.listUnavailable => s.safeSourceList,
+    SourceIssue.noSelection => s.downloadInvalid,
+    SourceIssue.copyLimit => s.safeSourceCopyLimit,
+    SourceIssue.fileLimit => s.safeSourceFileLimit,
+    SourceIssue.verification => s.safeVerifyFailed,
+    SourceIssue.nativeVerification => s.safeVerifyNative,
+    SourceIssue.cancelled => s.safeVerifyCancelled,
+    SourceIssue.preview => s.safeSourcePreview,
+    SourceIssue.visibility => s.sourceHubChangeFailed,
+    SourceIssue.noLink => s.safeSourceNoLink,
+    SourceIssue.chapterMissing => s.safeSourceMissing,
+    SourceIssue.removeUnavailable => s.safeSourceRemove,
+    SourceIssue.backupMissing => s.safeSourceBackupMissing,
+    SourceIssue.migrationTarget => s.safeMigrationTarget,
+    SourceIssue.migrationSearch => s.safeMigrationSearch,
+    SourceIssue.migrationMatch => s.safeMigrationMatch,
+    SourceIssue.migrationApply => s.safeMigrationApply,
+    SourceIssue.migrationLoad => s.safeMigrationLoad,
+    SourceIssue.readChapter => s.safeSourceReadRetry,
+    SourceIssue.repoName => s.safeRepoName,
+    SourceIssue.repoRead => s.safeRepoRead,
+    SourceIssue.repoSave => s.safeRepoSave,
+    SourceIssue.repoLimit => s.safeRepoLimit,
+    SourceIssue.repoDuplicate => s.safeRepoDuplicate,
+    SourceIssue.repoChanged => s.safeRepoChanged,
+    SourceIssue.repoBusy => s.safeRepoBusy,
+    SourceIssue.repoUnavailable => s.safeRepoUnavailable,
+    SourceIssue.settingsRead => s.safeSourceSettingsRead,
+    SourceIssue.settingsSave => s.safeSourceSettingsSave,
+    SourceIssue.repoFetch => s.sourceInstallRepositoryFailed,
+    SourceIssue.originReplacement => s.safeSourceOriginReplacement,
+    SourceIssue.catalogLimit => s.sourceCatalogLimit,
+    SourceIssue.catalogInvalid => s.sourceCatalogInvalid,
+    SourceIssue.catalogVerification => s.sourceCatalogVerification,
+  };
+}
+
+String sourceMessage(AppStrings labels, Object? error) =>
+    SourceFailure.reason(error).label(labels);
 
 String sourceSubtitle(Source source) => [
   source.base.host,
@@ -78,7 +128,7 @@ class SourceMessage extends StatelessWidget {
         const SizedBox(height: Space.md),
         Text(text, textAlign: TextAlign.center),
         if (retry != null)
-          TextButton(onPressed: retry, child: const Text('Try again')),
+          TextButton(onPressed: retry, child: Text(context.l10n.tryAgain)),
       ],
     ),
   );

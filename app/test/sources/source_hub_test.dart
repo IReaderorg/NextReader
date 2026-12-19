@@ -17,13 +17,23 @@ final class _Installed implements SourceRepository {
 
   @override
   Future<List<InstalledSource>> load() async {
-    if (failRead) throw const SourceFailure('private-path?token=hidden');
+    if (failRead) {
+      throw const SourceFailure(
+        SourceIssue.unavailable,
+        cause: 'private-path?token=hidden',
+      );
+    }
     return List.of(entries);
   }
 
   @override
   Future<void> save(List<InstalledSource> next) async {
-    if (failWrite) throw const SourceFailure('private-path?token=hidden');
+    if (failWrite) {
+      throw const SourceFailure(
+        SourceIssue.unavailable,
+        cause: 'private-path?token=hidden',
+      );
+    }
     entries = List.of(next);
   }
 }

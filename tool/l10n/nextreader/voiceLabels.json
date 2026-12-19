@@ -1,0 +1,584 @@
+{
+  "voiceLabels.voiceConsent": {
+    "en": "Use an online voice?",
+    "es": "¿Usar una voz en línea?",
+    "fa": "از صدای آنلاین استفاده شود؟",
+    "ar": "هل تريد استخدام صوت عبر الإنترنت؟"
+  },
+  "voiceLabels.voiceConsentDetail": {
+    "en": "{0} may send chapter text to its speech service, including later chapters. This choice applies until you switch voices.",
+    "es": "{0} puede enviar el texto de este capítulo y de los capítulos siguientes a su servicio de voz. Esta elección se mantendrá hasta que cambies de voz.",
+    "fa": "ممکن است {0} متن این فصل و فصل‌های بعدی را به سرویس گفتار خود بفرستد. این انتخاب تا زمانی که صدا را عوض کنید معتبر است.",
+    "ar": "قد يرسل {0} نص هذا الفصل والفصول التالية إلى خدمة النطق التابعة له. يسري هذا الاختيار حتى تغيّر الصوت."
+  },
+  "voiceLabels.voiceInstallFailed": {
+    "en": "Open your device speech settings to install voices.",
+    "es": "Abre los ajustes de voz del dispositivo para instalar voces.",
+    "fa": "برای نصب صداها، تنظیمات گفتار دستگاه را باز کنید.",
+    "ar": "افتح إعدادات النطق على جهازك لتثبيت الأصوات."
+  },
+  "voiceLabels.voiceChooseFailed": {
+    "en": "Could not select this voice. Refresh and try again.",
+    "es": "No se pudo seleccionar esta voz. Actualiza la lista e inténtalo de nuevo.",
+    "fa": "انتخاب این صدا ممکن نشد. فهرست را تازه‌سازی و دوباره تلاش کنید.",
+    "ar": "تعذّر اختيار هذا الصوت. حدّث القائمة وحاول مجددًا."
+  },
+  "voiceLabels.voiceNotInstalled": {
+    "en": "{0} · Not installed",
+    "es": "{0} · Sin instalar",
+    "fa": "{0} · نصب نشده",
+    "ar": "{0} · غير مثبّت"
+  },
+  "voiceLabels.voiceOnline": {
+    "en": "{0} · Online",
+    "es": "{0} · En línea",
+    "fa": "{0} · آنلاین",
+    "ar": "{0} · عبر الإنترنت"
+  },
+  "voiceLabels.voiceOffline": {
+    "en": "{0} · Offline",
+    "es": "{0} · Sin conexión",
+    "fa": "{0} · آفلاین",
+    "ar": "{0} · دون اتصال"
+  },
+  "voiceLabels.voiceCustomColors": {
+    "en": "Custom colors",
+    "es": "Colores personalizados",
+    "fa": "رنگ‌های سفارشی",
+    "ar": "ألوان مخصّصة"
+  },
+  "voiceLabels.voiceAppTheme": {
+    "en": "App theme",
+    "es": "Tema de la aplicación",
+    "fa": "پوستهٔ برنامه",
+    "ar": "مظهر التطبيق"
+  },
+  "voiceLabels.timerStatus": {
+    "en": "Sleep Timer · {0}",
+    "es": "Temporizador de apagado · {0}",
+    "fa": "زمان‌سنج خواب · {0}",
+    "ar": "مؤقّت النوم · {0}"
+  },
+  "voiceLabels.timerRange": {
+    "en": "Custom minutes · {0}–{1}",
+    "es": "Minutos personalizados · {0}–{1}",
+    "fa": "زمان دلخواه به دقیقه · {0} تا {1}",
+    "ar": "تحديد الدقائق · من {0} إلى {1}"
+  },
+  "voiceLabels.timerInvalid": {
+    "en": "Choose {0}–{1} minutes.",
+    "es": "Elige entre {0} y {1} minutos.",
+    "fa": "زمانی بین {0} تا {1} دقیقه انتخاب کنید.",
+    "ar": "اختر مدة بين {0} و{1} دقيقة."
+  },
+  "voiceLabels.timerCountdown": {
+    "en": "{0}:{1}",
+    "es": "{0}:{1}",
+    "fa": "{0}:{1}",
+    "ar": "{0}:{1}"
+  },
+  "voiceLabels.commandActions": {
+    "en": "Actions",
+    "es": "Acciones",
+    "fa": "کنش‌ها",
+    "ar": "إجراءات"
+  },
+  "voiceLabels.commandHint": {
+    "en": "Jump to book, screen, or theme…",
+    "es": "Ir a un libro, pantalla o tema…",
+    "fa": "رفتن به کتاب، صفحه یا پوسته…",
+    "ar": "انتقل إلى كتاب أو شاشة أو مظهر…"
+  },
+  "voiceLabels.commandEmpty": {
+    "en": "No commands match “{0}”.",
+    "es": "Ningún comando coincide con «{0}».",
+    "fa": "فرمانی با «{0}» مطابقت ندارد.",
+    "ar": "لا توجد أوامر تطابق «{0}»."
+  },
+  "voiceLabels.shortcutPalette": {
+    "en": "Open Quick Command Palette",
+    "es": "Abrir la paleta de comandos",
+    "fa": "باز کردن فهرست فرمان‌ها",
+    "ar": "فتح لوحة الأوامر"
+  },
+  "voiceLabels.shortcutKeyboard": {
+    "en": "Show Keyboard Shortcuts",
+    "es": "Ver atajos de teclado",
+    "fa": "نمایش میانبرهای صفحه‌کلید",
+    "ar": "عرض اختصارات لوحة المفاتيح"
+  },
+  "voiceLabels.shortcutTabs": {
+    "en": "Switch tabs (Library to More)",
+    "es": "Cambiar de pestaña (de Biblioteca a Más)",
+    "fa": "تغییر زبانه از کتابخانه تا بیشتر",
+    "ar": "التنقل بين علامات التبويب من المكتبة إلى المزيد"
+  },
+  "voiceLabels.shortcutForward": {
+    "en": "Scroll or turn page forward",
+    "es": "Avanzar en el texto o pasar a la página siguiente",
+    "fa": "پیمایش به جلو یا ورق زدن به صفحهٔ بعد",
+    "ar": "التمرير للأمام أو الانتقال إلى الصفحة التالية"
+  },
+  "voiceLabels.shortcutBackward": {
+    "en": "Scroll or turn page backward",
+    "es": "Retroceder en el texto o volver a la página anterior",
+    "fa": "پیمایش به عقب یا ورق زدن به صفحهٔ قبل",
+    "ar": "التمرير للخلف أو الانتقال إلى الصفحة السابقة"
+  },
+  "voiceLabels.shortcutPage": {
+    "en": "Previous / Next chapter or page",
+    "es": "Capítulo o página anterior o siguiente",
+    "fa": "فصل یا صفحهٔ قبل یا بعد",
+    "ar": "الفصل أو الصفحة السابقة أو التالية"
+  },
+  "voiceLabels.shortcutChapter": {
+    "en": "Previous / Next chapter",
+    "es": "Capítulo anterior o siguiente",
+    "fa": "فصل قبل یا بعد",
+    "ar": "الفصل السابق أو التالي"
+  },
+  "voiceLabels.shortcutJump": {
+    "en": "Jump to start / end of chapter",
+    "es": "Ir al inicio o al final del capítulo",
+    "fa": "رفتن به ابتدا یا انتهای فصل",
+    "ar": "الانتقال إلى بداية الفصل أو نهايته"
+  },
+  "voiceLabels.shortcutForwardKeys": {
+    "en": "Space / PgDn / ↓",
+    "es": "Espacio / Av Pág / ↓",
+    "fa": "Space / PgDn / ↓",
+    "ar": "Space / PgDn / ↓"
+  },
+  "voiceLabels.shortcutBackKeys": {
+    "en": "PgUp / ↑",
+    "es": "Re Pág / ↑",
+    "fa": "PgUp / ↑",
+    "ar": "PgUp / ↑"
+  },
+  "voiceLabels.shortcutChapterKeys": {
+    "en": "← / →",
+    "es": "← / →",
+    "fa": "← / →",
+    "ar": "← / →"
+  },
+  "voiceLabels.shortcutJumpKeys": {
+    "en": "Home / End",
+    "es": "Inicio / Fin",
+    "fa": "Home / End",
+    "ar": "Home / End"
+  },
+  "voiceLabels.readerColors": {
+    "en": "Colors",
+    "es": "Colores",
+    "fa": "رنگ‌ها",
+    "ar": "الألوان"
+  },
+  "voiceLabels.readerFonts": {
+    "en": "Fonts",
+    "es": "Fuentes",
+    "fa": "قلم‌ها",
+    "ar": "الخطوط"
+  },
+  "voiceLabels.readerPopularFonts": {
+    "en": "Popular Fonts",
+    "es": "Fuentes populares",
+    "fa": "قلم‌های پرکاربرد",
+    "ar": "الخطوط الشائعة"
+  },
+  "voiceLabels.readerFontHint": {
+    "en": "Search fonts…",
+    "es": "Buscar fuentes…",
+    "fa": "جست‌وجوی قلم‌ها…",
+    "ar": "البحث عن الخطوط…"
+  },
+  "voiceLabels.readerFontExample": {
+    "en": "The quick brown fox jumps over the lazy dog",
+    "es": "El veloz zorro marrón salta sobre el perro perezoso.",
+    "fa": "روباه چابک قهوه‌ای از روی سگ تنبل می‌پرد.",
+    "ar": "يقفز الثعلب البني السريع فوق الكلب الكسول."
+  },
+  "voiceLabels.readerPageExample": {
+    "en": "The first light of the morning fell across the open page.",
+    "es": "La primera luz de la mañana iluminó la página abierta.",
+    "fa": "نخستین نور صبح بر صفحهٔ باز کتاب افتاد.",
+    "ar": "سقط ضوء الصباح الأول على الصفحة المفتوحة."
+  },
+  "voiceLabels.readerTypeExample": {
+    "en": "Aa",
+    "es": "Aa",
+    "fa": "آب",
+    "ar": "أب"
+  },
+  "voiceLabels.readerSerif": {
+    "en": "Serif typeface",
+    "es": "Fuente con serifa",
+    "fa": "قلم سریف",
+    "ar": "خط مُذيّل"
+  },
+  "voiceLabels.readerOptionFailed": {
+    "en": "Could not save this preference. Try again.",
+    "es": "No se pudo guardar esta preferencia. Inténtalo de nuevo.",
+    "fa": "ذخیرهٔ این تنظیم ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ هذا التفضيل. حاول مجددًا."
+  },
+  "voiceLabels.readerOptionValue": {
+    "en": "{0} · {1}",
+    "es": "{0} · {1}",
+    "fa": "{0} · {1}",
+    "ar": "{0} · {1}"
+  },
+  "voiceLabels.readerOptionSemantics": {
+    "en": "{0} {1}",
+    "es": "{0} {1}",
+    "fa": "{0}، {1}",
+    "ar": "{0}، {1}"
+  },
+  "voiceLabels.readerPresets": {
+    "en": "Reading Presets",
+    "es": "Ajustes de lectura",
+    "fa": "تنظیمات آمادهٔ مطالعه",
+    "ar": "إعدادات القراءة"
+  },
+  "voiceLabels.readerPresetDefault": {
+    "en": "Default",
+    "es": "Predeterminado",
+    "fa": "پیش‌فرض",
+    "ar": "افتراضي"
+  },
+  "voiceLabels.readerDefaultDetail": {
+    "en": "Balanced settings for everyday reading",
+    "es": "Ajustes equilibrados para leer a diario",
+    "fa": "تنظیمات متعادل برای مطالعهٔ روزانه",
+    "ar": "إعدادات متوازنة للقراءة اليومية"
+  },
+  "voiceLabels.readerPresetComfort": {
+    "en": "Comfortable",
+    "es": "Cómodo",
+    "fa": "راحت",
+    "ar": "مريح"
+  },
+  "voiceLabels.readerComfortDetail": {
+    "en": "Larger text with more spacing for relaxed reading",
+    "es": "Texto más grande y espaciado para leer con comodidad",
+    "fa": "متن درشت‌تر با فاصلهٔ بیشتر برای مطالعهٔ راحت",
+    "ar": "نص أكبر وتباعد أوسع لقراءة مريحة"
+  },
+  "voiceLabels.readerPresetCompact": {
+    "en": "Compact",
+    "es": "Compacto",
+    "fa": "فشرده",
+    "ar": "مضغوط"
+  },
+  "voiceLabels.readerCompactDetail": {
+    "en": "Tighter layout showing more text per screen",
+    "es": "Diseño compacto para ver más texto en pantalla",
+    "fa": "چیدمان فشرده برای نمایش متن بیشتر در صفحه",
+    "ar": "تنسيق مضغوط لعرض مزيد من النص على الشاشة"
+  },
+  "voiceLabels.readerInkDetail": {
+    "en": "High-contrast monochrome paper with reduced motion",
+    "es": "Papel monocromo de alto contraste con menos animación",
+    "fa": "کاغذ تک‌رنگ با کنتراست بالا و حرکت کمتر",
+    "ar": "صفحة أحادية اللون بتباين عالٍ وحركة أقل"
+  },
+  "voiceLabels.readerPresetNight": {
+    "en": "Night Focus",
+    "es": "Lectura nocturna",
+    "fa": "مطالعهٔ شبانه",
+    "ar": "قراءة ليلية"
+  },
+  "voiceLabels.readerNightDetail": {
+    "en": "Black background for reading in low light",
+    "es": "Fondo negro para leer con poca luz",
+    "fa": "پس‌زمینهٔ سیاه برای مطالعه در نور کم",
+    "ar": "خلفية سوداء للقراءة في إضاءة خافتة"
+  },
+  "voiceLabels.readerOled": {
+    "en": "OLED",
+    "es": "OLED",
+    "fa": "OLED",
+    "ar": "OLED"
+  },
+  "voiceLabels.readerInk": {
+    "en": "E-Ink",
+    "es": "Tinta electrónica",
+    "fa": "جوهر الکترونیکی",
+    "ar": "حبر إلكتروني"
+  },
+  "voiceLabels.readerGold": {
+    "en": "Warm Gold",
+    "es": "Dorado cálido",
+    "fa": "طلایی گرم",
+    "ar": "ذهبي دافئ"
+  },
+  "voiceLabels.readerGoldDark": {
+    "en": "Gold Dark",
+    "es": "Dorado oscuro",
+    "fa": "طلایی تیره",
+    "ar": "ذهبي داكن"
+  },
+  "voiceLabels.readerMidnight": {
+    "en": "Midnight Dusk",
+    "es": "Anochecer",
+    "fa": "نیمه‌شب",
+    "ar": "غسق الليل"
+  },
+  "voiceLabels.readerGreenApple": {
+    "en": "Green Apple",
+    "es": "Manzana verde",
+    "fa": "سیب سبز",
+    "ar": "تفاح أخضر"
+  },
+  "voiceLabels.readerStrawberry": {
+    "en": "Strawberry",
+    "es": "Fresa",
+    "fa": "توت‌فرنگی",
+    "ar": "فراولة"
+  },
+  "voiceLabels.readerTako": {
+    "en": "Tako",
+    "es": "Tako",
+    "fa": "تاکو",
+    "ar": "تاكو"
+  },
+  "voiceLabels.readerPaperPair": {
+    "en": "Background {0}, text {1}",
+    "es": "Fondo {0}, texto {1}",
+    "fa": "پس‌زمینه {0}، متن {1}",
+    "ar": "الخلفية {0}، النص {1}"
+  },
+  "voiceLabels.readerColorCode": {
+    "en": "Color code (#RRGGBB)",
+    "es": "Código de color (#RRGGBB)",
+    "fa": "کد رنگ (#RRGGBB)",
+    "ar": "رمز اللون (#RRGGBB)"
+  },
+  "voiceLabels.readerTransparent": {
+    "en": "Transparent",
+    "es": "Transparente",
+    "fa": "شفاف",
+    "ar": "شفاف"
+  },
+  "voiceLabels.noteYellow": {
+    "en": "Yellow",
+    "es": "Amarillo",
+    "fa": "زرد",
+    "ar": "أصفر"
+  },
+  "voiceLabels.noteGreen": {
+    "en": "Green",
+    "es": "Verde",
+    "fa": "سبز",
+    "ar": "أخضر"
+  },
+  "voiceLabels.noteBlue": {
+    "en": "Blue",
+    "es": "Azul",
+    "fa": "آبی",
+    "ar": "أزرق"
+  },
+  "voiceLabels.notePink": {
+    "en": "Pink",
+    "es": "Rosa",
+    "fa": "صورتی",
+    "ar": "وردي"
+  },
+  "voiceLabels.notePurple": {
+    "en": "Purple",
+    "es": "Morado",
+    "fa": "بنفش",
+    "ar": "بنفسجي"
+  },
+  "voiceLabels.noteOrange": {
+    "en": "Orange",
+    "es": "Naranja",
+    "fa": "نارنجی",
+    "ar": "برتقالي"
+  },
+  "voiceLabels.noteAdd": {
+    "en": "Add note",
+    "es": "Añadir nota",
+    "fa": "افزودن یادداشت",
+    "ar": "إضافة ملاحظة"
+  },
+  "voiceLabels.noteEdit": {
+    "en": "Edit note",
+    "es": "Editar nota",
+    "fa": "ویرایش یادداشت",
+    "ar": "تعديل الملاحظة"
+  },
+  "voiceLabels.noteCopy": {
+    "en": "Copy passage",
+    "es": "Copiar pasaje",
+    "fa": "کپی کردن بخش انتخابی",
+    "ar": "نسخ المقطع"
+  },
+  "voiceLabels.noteCopied": {
+    "en": "Passage copied.",
+    "es": "Pasaje copiado.",
+    "fa": "بخش انتخابی کپی شد.",
+    "ar": "تم نسخ المقطع."
+  },
+  "voiceLabels.noteCopyFailed": {
+    "en": "Unable to copy this passage.",
+    "es": "No se pudo copiar este pasaje.",
+    "fa": "کپی کردن این بخش ممکن نشد.",
+    "ar": "تعذّر نسخ هذا المقطع."
+  },
+  "voiceLabels.noteTooLong": {
+    "en": "Keep your note within 16 KiB.",
+    "es": "La nota no puede superar los 16 KiB.",
+    "fa": "حجم یادداشت نباید بیشتر از ۱۶ کیبی‌بایت باشد.",
+    "ar": "يجب ألا يتجاوز حجم الملاحظة ١٦ كيبيبايت."
+  },
+  "voiceLabels.noteSaveFailed": {
+    "en": "Unable to save this highlight. Reopen the original chapter and select the passage again.",
+    "es": "No se pudo guardar el resaltado. Vuelve a abrir el capítulo original y selecciona de nuevo el pasaje.",
+    "fa": "ذخیرهٔ این برجسته‌سازی ممکن نشد. فصل اصلی را باز و این بخش را دوباره انتخاب کنید.",
+    "ar": "تعذّر حفظ التظليل. افتح الفصل الأصلي وحدّد المقطع مجددًا."
+  },
+  "voiceLabels.noteEditFailed": {
+    "en": "Unable to save. The note may have changed. Copy your draft and reopen the latest note.",
+    "es": "No se pudo guardar. Es posible que la nota haya cambiado. Copia el borrador y vuelve a abrir la versión más reciente.",
+    "fa": "ذخیره ممکن نشد. شاید یادداشت تغییر کرده باشد. پیش‌نویس خود را کپی کنید و آخرین نسخهٔ یادداشت را باز کنید.",
+    "ar": "تعذّر الحفظ. ربما تغيّرت الملاحظة. انسخ مسودّتك وأعد فتح أحدث نسخة من الملاحظة."
+  },
+  "voiceLabels.noteHint": {
+    "en": "Leave blank to highlight only",
+    "es": "Deja el campo en blanco si solo quieres resaltar el texto",
+    "fa": "برای برجسته‌سازی بدون یادداشت، اینجا را خالی بگذارید",
+    "ar": "اترك الحقل فارغًا للتظليل فقط"
+  },
+  "voiceLabels.noteDelete": {
+    "en": "Delete this highlight?",
+    "es": "¿Eliminar este resaltado?",
+    "fa": "این برجسته‌سازی حذف شود؟",
+    "ar": "هل تريد حذف هذا التظليل؟"
+  },
+  "voiceLabels.noteDeleteFailed": {
+    "en": "This note could not be deleted. Review the latest version and try again.",
+    "es": "No se pudo eliminar esta nota. Revisa la versión más reciente e inténtalo de nuevo.",
+    "fa": "حذف این یادداشت ممکن نشد. آخرین نسخه را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر حذف هذه الملاحظة. راجع أحدث نسخة وحاول مجددًا."
+  },
+  "voiceLabels.noteDetached": {
+    "en": "The original passage changed. This highlight is no longer attached.",
+    "es": "El pasaje original ha cambiado y el resaltado ya no está vinculado al texto.",
+    "fa": "متن اصلی تغییر کرده و این برجسته‌سازی دیگر به آن متصل نیست.",
+    "ar": "تغيّر المقطع الأصلي ولم يعد التظليل مرتبطًا به."
+  },
+  "voiceLabels.noteLoadFailed": {
+    "en": "Could not load notes. Try again.",
+    "es": "No se pudieron cargar las notas. Inténtalo de nuevo.",
+    "fa": "بارگذاری یادداشت‌ها ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر تحميل الملاحظات. حاول مجددًا."
+  },
+  "voiceLabels.noteQueryLength": {
+    "en": "Enter a word or phrase of up to 256 bytes.",
+    "es": "Escribe una palabra o frase de hasta 256 bytes.",
+    "fa": "واژه یا عبارتی تا ۲۵۶ بایت وارد کنید.",
+    "ar": "أدخل كلمة أو عبارة لا تتجاوز ٢٥٦ بايت."
+  },
+  "voiceLabels.noteSearchFailed": {
+    "en": "The text may have changed. Search again from the beginning.",
+    "es": "Es posible que el texto haya cambiado. Vuelve a buscar desde el principio.",
+    "fa": "شاید متن تغییر کرده باشد. جست‌وجو را دوباره از ابتدا انجام دهید.",
+    "ar": "ربما تغيّر النص. أعد البحث من البداية."
+  },
+  "voiceLabels.noteEmpty": {
+    "en": "Select a passage in the original text and choose {0} to highlight it.",
+    "es": "Selecciona un pasaje del texto original y elige «{0}» para resaltarlo.",
+    "fa": "بخشی از متن اصلی را انتخاب کنید و برای برجسته کردن آن روی «{0}» بزنید.",
+    "ar": "حدّد مقطعًا من النص الأصلي واختر «{0}» لتظليله."
+  },
+  "voiceLabels.noteSearchHint": {
+    "en": "Search the original text of downloaded chapters.",
+    "es": "Busca en el texto original de los capítulos descargados.",
+    "fa": "در متن اصلی فصل‌های بارگیری‌شده جست‌وجو کنید.",
+    "ar": "ابحث في النص الأصلي للفصول التي نزّلتها."
+  },
+  "voiceLabels.noteMoreSearch": {
+    "en": "No matches in this section. Continue to search the remaining chapters.",
+    "es": "No hay coincidencias en esta sección. Continúa la búsqueda en los capítulos restantes.",
+    "fa": "در این بخش نتیجه‌ای پیدا نشد. جست‌وجو را در فصل‌های باقی‌مانده ادامه دهید.",
+    "ar": "لا توجد نتائج في هذا القسم. تابع البحث في بقية الفصول."
+  },
+  "voiceLabels.noteWholeBook": {
+    "en": "Whole book",
+    "es": "Todo el libro",
+    "fa": "کل کتاب",
+    "ar": "الكتاب كله"
+  },
+  "voiceLabels.noteThisChapter": {
+    "en": "This chapter",
+    "es": "Este capítulo",
+    "fa": "این فصل",
+    "ar": "هذا الفصل"
+  },
+  "voiceLabels.noteChanged": {
+    "en": "This passage changed. Search again in the original chapter.",
+    "es": "Este pasaje ha cambiado. Vuelve a buscar en el capítulo original.",
+    "fa": "این بخش تغییر کرده است. دوباره در فصل اصلی جست‌وجو کنید.",
+    "ar": "تغيّر هذا المقطع. أعد البحث في الفصل الأصلي."
+  },
+  "voiceLabels.noteOriginal": {
+    "en": "Choose “{0}” from the reader menu to highlight this chapter.",
+    "es": "Elige «{0}» en el menú de lectura para resaltar texto en este capítulo.",
+    "fa": "برای برجسته‌سازی متن این فصل، «{0}» را از منوی مطالعه انتخاب کنید.",
+    "ar": "اختر «{0}» من قائمة القارئ لتظليل نص في هذا الفصل."
+  },
+  "voiceLabels.noteShorter": {
+    "en": "Select a shorter passage to highlight.",
+    "es": "Selecciona un pasaje más breve para resaltarlo.",
+    "fa": "برای برجسته‌سازی، بخش کوتاه‌تری انتخاب کنید.",
+    "ar": "حدّد مقطعًا أقصر لتظليله."
+  },
+  "voiceLabels.notePassageLimit": {
+    "en": "Select a passage of up to 8 KiB.",
+    "es": "Selecciona un pasaje de hasta 8 KiB.",
+    "fa": "بخشی با حداکثر حجم ۸ کیبی‌بایت انتخاب کنید.",
+    "ar": "حدّد مقطعًا لا يتجاوز حجمه ٨ كيبيبايت."
+  },
+  "voiceLabels.noteRetry": {
+    "en": "Retry loading highlights",
+    "es": "Volver a cargar los resaltados",
+    "fa": "تلاش دوباره برای بارگیری برجسته‌سازی‌ها",
+    "ar": "إعادة محاولة تحميل التظليلات"
+  },
+  "voiceLabels.readerInfinite": {
+    "en": "Infinite",
+    "es": "Infinito",
+    "fa": "پیوسته",
+    "ar": "بلا نهاية"
+  },
+  "voiceLabels.readerInfiniteLabel": {
+    "en": "Scroll continuously through all chapters",
+    "es": "Desplazamiento continuo por todos los capítulos",
+    "fa": "پیمایش پیوسته در همهٔ فصل‌ها",
+    "ar": "تمرير متواصل عبر كل الفصول"
+  },
+  "voiceLabels.readerStatisticsHint": {
+    "en": "Record reading and listening time on this device. Turning this off keeps your existing statistics.",
+    "es": "Registra el tiempo de lectura y escucha en este dispositivo. Si desactivas esta opción, se conservarán las estadísticas anteriores.",
+    "fa": "زمان مطالعه و گوش دادن را در این دستگاه ثبت کنید. اگر این گزینه را خاموش کنید، آمار قبلی شما حفظ می‌شود.",
+    "ar": "سجّل وقت القراءة والاستماع على هذا الجهاز. إذا أوقفت هذا الخيار، ستبقى الإحصاءات السابقة محفوظة."
+  },
+  "voiceLabels.readerHorizontalMargin": {
+    "en": "Horizontal margin",
+    "es": "Margen horizontal",
+    "fa": "حاشیهٔ افقی",
+    "ar": "الهامش الأفقي"
+  },
+  "voiceLabels.readerVerticalMargin": {
+    "en": "Vertical margin",
+    "es": "Margen vertical",
+    "fa": "حاشیهٔ عمودی",
+    "ar": "الهامش الرأسي"
+  },
+  "voiceLabels.voiceMultiplier": {
+    "en": "{0}×",
+    "es": "{0}×",
+    "fa": "{0}×",
+    "ar": "{0}×"
+  }
+}

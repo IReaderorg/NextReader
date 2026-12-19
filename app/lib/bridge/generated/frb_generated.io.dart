@@ -1127,6 +1127,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmSettingEntry dco_decode_wasm_setting_entry(dynamic raw);
 
   @protected
+  WasmSourceCatalog dco_decode_wasm_source_catalog(dynamic raw);
+
+  @protected
   WasmSourceInspect dco_decode_wasm_source_inspect(dynamic raw);
 
   @protected
@@ -2476,6 +2479,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmSettingEntry sse_decode_wasm_setting_entry(SseDeserializer deserializer);
+
+  @protected
+  WasmSourceCatalog sse_decode_wasm_source_catalog(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WasmSourceInspect sse_decode_wasm_source_inspect(
@@ -4210,6 +4218,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_wasm_setting_entry(
     WasmSettingEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_source_catalog(
+    WasmSourceCatalog self,
     SseSerializer serializer,
   );
 

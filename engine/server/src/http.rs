@@ -1,5 +1,6 @@
 //! Minimal HTTP/1.1 server: static web build + JSON RPC endpoint.
 
+mod update;
 mod web_gzip;
 
 use crate::{
@@ -155,7 +156,7 @@ pub(super) fn exchange(
     } else if request.method == "GET" || request.method == "HEAD" {
         route_get(state, &request, &headers)
     } else if request.method == "POST" {
-        route_post(state, &request)
+        route_post(state, &request, socket)
     } else {
         Response::text(405, "Method Not Allowed", "method not allowed")
     };
@@ -267,7 +268,7 @@ fn route_get(state: &ServerState, request: &Request, headers: &Headers) -> Respo
     }
 }
 
-fn route_post(state: &ServerState, request: &Request) -> Response {
+fn route_post(state: &ServerState, request: &Request, socket: &TcpStream) -> Response {
     if request.path != "/rpc" {
         return Response::text(404, "Not Found", "unknown endpoint");
     }
@@ -313,7 +314,8 @@ fn route_post(state: &ServerState, request: &Request) -> Response {
     };
     let mut response = trace_scope::during(trace.as_ref(), || {
         if terminal {
-            match rpc::terminal(state, &method, &params) {
+            let cancelled = || method == "terminal_update_book" && update::disconnected(socket);
+            match rpc::terminal_with_cancel(state, &method, &params, &cancelled) {
                 Ok(value) => json!({"ok":true,"result":value}),
                 Err(error) => json!({"ok":false,"error":error}),
             }

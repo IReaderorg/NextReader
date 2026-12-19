@@ -13,8 +13,8 @@ final class RepositoryPreferences implements RepositoryStore {
 
   @override
   Future<List<RepositoryPin>> load() async {
-    final preferences = await SharedPreferences.getInstance();
     try {
+      final preferences = await SharedPreferences.getInstance();
       final raw = preferences.getString(key);
       if (raw == null) return [];
       if (raw.length > 512 * 1024) throw const FormatException();
@@ -37,27 +37,47 @@ final class RepositoryPreferences implements RepositoryStore {
             );
           })
           .toList(growable: false);
-    } catch (_) {
-      throw const SourceFailure('Couldn’t read the saved repositories.');
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        SourceFailure(
+          SourceIssue.repoRead,
+          operation: SourceOperation.repositoryRead,
+          cause: error,
+        ),
+        stack,
+      );
     }
   }
 
   @override
   Future<void> save(List<RepositoryPin> next) async {
-    final preferences = await SharedPreferences.getInstance();
-    final raw = jsonEncode([
-      for (final pin in next)
-        {
-          'name': pin.name,
-          'url': pin.url.toString(),
-          'enabled': pin.enabled,
-          if (pin.checkedAt != null)
-            'checked': pin.checkedAt!.millisecondsSinceEpoch,
-          if (pin.count != null) 'count': pin.count,
-        },
-    ]);
-    if (!await preferences.setString(key, raw)) {
-      throw const SourceFailure('Couldn’t save the repository list.');
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final raw = jsonEncode([
+        for (final pin in next)
+          {
+            'name': pin.name,
+            'url': pin.url.toString(),
+            'enabled': pin.enabled,
+            if (pin.checkedAt != null)
+              'checked': pin.checkedAt!.millisecondsSinceEpoch,
+            if (pin.count != null) 'count': pin.count,
+          },
+      ]);
+      if (await preferences.setString(key, raw)) return;
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        SourceFailure(
+          SourceIssue.repoSave,
+          operation: SourceOperation.repositorySave,
+          cause: error,
+        ),
+        stack,
+      );
     }
+    throw const SourceFailure(
+      SourceIssue.repoSave,
+      operation: SourceOperation.repositorySave,
+    );
   }
 }

@@ -6,12 +6,14 @@ mod config;
 mod context;
 mod dev;
 mod diagnostics;
+mod download;
 mod error;
 mod files;
 mod fixture;
 mod messages;
 mod output;
 mod resources;
+mod source;
 mod transfer;
 mod transport;
 
@@ -34,6 +36,8 @@ use std::{
 fn run(ctx: &Context, command: Action) -> CliResult<Value> {
     ctx.check()?;
     match command {
+        Action::Source(cmd) => source::run(ctx, cmd),
+        Action::Download(cmd) => download::run(ctx, cmd),
         Action::Doctor => diagnostics::doctor(ctx, false),
         Action::Diagnostics { command } => diagnostics::run(ctx, command),
         Action::Trace(cmd) => diagnostics::trace(ctx, cmd),

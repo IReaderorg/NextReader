@@ -71,6 +71,136 @@ impl Library {
 }
 
 #[test]
+fn an_external_worker_lock_allows_status_but_prevents_takeover() {
+    let lib = Library::new();
+    let id = lib.enqueue("held", &[1]);
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(format!("{}.downloads.lock", lib.db))
+        .expect("sidecar");
+    lock.try_lock().expect("other process");
+    assert_eq!(downloads::load(&lib.db).expect("status").jobs.len(), 1);
+    assert_eq!(
+        downloads::control(&lib.db, Action::Cancel, Some(id)).expect_err("owner"),
+        "downloads.busy"
+    );
+    assert!(matches!(Lease::acquire(&lib.db,&lib.dir),Err(ref code) if code=="downloads.busy"));
+    drop(lock);
+    let lease = Lease::acquire(&lib.db, &lib.dir)
+        .expect("claim")
+        .expect("worker");
+    assert!(Lease::acquire(&lib.db, &lib.dir).expect("nudge").is_none());
+    assert!(
+        downloads::control(&lib.db, Action::Cancel, Some(id))
+            .expect("same process")
+            .jobs
+            .is_empty()
+    );
+    drop(lease);
+}
+
+#[test]
+fn a_worker_claim_cannot_alias_an_unrelated_file() {
+    let lib = Library::new();
+    let id = lib.enqueue("claimed", &[0]);
+    std::fs::hard_link(
+        format!("{}.downloads.lock", lib.db),
+        lib._tmp.path().join("unrelated"),
+    )
+    .expect("aliased lock");
+    assert_eq!(
+        downloads::control(&lib.db, Action::Cancel, Some(id)).expect_err("unsafe lock"),
+        "downloads.storage"
+    );
+    assert_eq!(downloads::load(&lib.db).expect("status").jobs.len(), 1);
+}
+
+#[test]
+fn extending_a_selection_cannot_transfer_an_active_job_between_ui_and_terminal() {
+    let lib = Library::new();
+    let id = lib.enqueue("mixed", &[0]);
+    let ui = next(&lib.db).expect("query").expect("UI job");
+    let terminal_add = || {
+        write(&lib.db, |tx| {
+            downloads::queue::add_books(tx, &[id], false, terminal_session()?)
+        })
+        .expect("selection")
+    };
+    assert_eq!(terminal_add(), (0, 1));
+    assert!(ui.pending(&lib.db).expect("UI job retained"));
+    downloads::add(&lib.db, id, vec![1]).expect("same UI extension");
+    downloads::control(&lib.db, Action::Pause, Some(id)).expect("pause UI");
+    write(&lib.db, |tx| {
+        downloads::queue::control(tx, Action::Resume, Some(id), terminal_session()?)
+    })
+    .expect("explicit terminal resume");
+    let terminal = next(&lib.db).expect("query").expect("terminal job");
+    assert!(terminal.terminal);
+    assert_eq!(
+        downloads::add(&lib.db, id, vec![2]).expect_err("would change the owner"),
+        "downloads.paused"
+    );
+    assert!(terminal.pending(&lib.db).expect("terminal job retained"));
+    assert_eq!(terminal_add(), (3, 0));
+    downloads::terminal::interrupt(&lib.db).expect("interrupt");
+    let state = downloads::load(&lib.db).expect("queue");
+    assert_eq!(state.jobs[0].state, State::Paused);
+    assert_eq!(state.jobs[0].total, 3);
+}
+
+#[test]
+fn terminal_interruption_preserves_completed_bodies_and_does_not_pause_other_sessions() {
+    let lib = Library::new();
+    let id = lib.enqueue("owned", &[0, 1]);
+    let previous = lib.enqueue("previous", &[0]);
+    write(&lib.db,|conn| {
+        conn.execute("UPDATE download_jobs SET owner=CASE WHEN book_id=?1 THEN ?2 ELSE 'earlier-session' END",
+            params![id,downloads::terminal_session()?]).map_err(db_error)?;
+        Ok(())
+    }).expect("mark selection");
+    let lease = Lease::acquire(&lib.db, &lib.dir)
+        .expect("claim")
+        .expect("worker");
+    let task = Arc::new(next(&lib.db).expect("query").expect("reserved"));
+    process(&lib.db, &lease, &task, &|_, _| {
+        Ok("first checkpoint".to_owned())
+    })
+    .expect("checkpoint");
+    let (begin, started) = mpsc::channel();
+    let db = lib.db.clone();
+    let worker = thread::spawn(move || {
+        drain(&db, &lease, &|_, active| {
+            begin.send(()).expect("start");
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while active() && std::time::Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Ok("late body".to_owned())
+        })
+        .expect("stop");
+    });
+    started.recv_timeout(Duration::from_secs(5)).expect("start");
+    let result = downloads::terminal::wait(&lib.db, &lib.dir, &|| true, &mut |_| {});
+    assert!(matches!(result,Err(ref message) if message=="downloads.cancelled"));
+    worker.join().expect("worker");
+    let queue = downloads::load(&lib.db).expect("queue");
+    assert_eq!(queue.jobs[0].completed, 1);
+    assert_eq!(queue.jobs[0].state, State::Paused);
+    assert_eq!(lib.body(id, 0), "first checkpoint");
+    assert_eq!(lib.body(id, 1), "");
+    let owner: String = Connection::open(&lib.db)
+        .expect("open")
+        .query_row(
+            "SELECT owner FROM download_jobs WHERE book_id=?1",
+            [previous],
+            |row| row.get(0),
+        )
+        .expect("other session");
+    assert_eq!(owner, "earlier-session");
+}
+
+#[test]
 fn pause_resume_or_cancel_while_in_flight_rejects_stale_body_and_stops_host_requests() {
     for resume in [false, true] {
         let lib = Library::new();
@@ -291,6 +421,14 @@ fn challenges_are_scoped_in_memory_bound_to_one_job_generation_and_released_at_i
         .expect("status")
         .challenge
         .expect("challenge");
+    let redacted = downloads::terminal::poll(&lib.db, &lib.dir, -1)
+        .expect("terminal status")
+        .expect("snapshot");
+    assert_eq!(redacted.jobs[0].failure, Some(Failure::Verification));
+    assert!(redacted.jobs[0].title.is_empty());
+    assert!(redacted.challenge.is_none());
+    let wire = serde_json::to_string(&redacted).expect("terminal response");
+    assert!(!wire.contains(&first.request) && !wire.contains(&first.token));
     let other = lib.enqueue("other", &[0]);
     downloads::control(&lib.db, Action::Cancel, Some(other)).expect("unrelated update");
     let state = downloads::resume_after_challenge(&lib.db, &first).expect("CAS");

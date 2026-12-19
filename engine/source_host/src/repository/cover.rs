@@ -1,16 +1,14 @@
 //! Read-only authorization for remote covers. A cover never runs a module,
 //! writes a session, or imports a source's page cache.
 use super::{
-    CookieJar, NetworkPolicy, SourceContext, SourceInstaller, is_valid_sha256, is_valid_source_id,
-    read_limited, sha256_hex,
+    CookieJar, NetworkPolicy, REGISTRY_LIMIT, SourceContext, SourceInstaller, WASM_LIMIT,
+    is_valid_sha256, is_valid_source_id, read_limited, read_module, sha256_hex,
 };
 use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
 
-const REGISTRY_LIMIT: u64 = 8 * 1024 * 1024;
 const STATE_LIMIT: u64 = 1024 * 1024;
-const WASM_LIMIT: u64 = 8 * 1024 * 1024;
 const UNAVAILABLE: &str = "cover.unavailable";
 
 fn state(path: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -51,17 +49,14 @@ impl SourceInstaller {
                     && expected_sha256.is_none_or(|value| value == s.sha256)
             })
             .ok_or(UNAVAILABLE)?;
-        if source.wasm_filename != format!("{}-{}.wasm", source_id, &source.sha256[..12]) {
-            return Err(UNAVAILABLE.into());
-        }
+        let path = self.binary_path(&source).map_err(|_| UNAVAILABLE)?;
         let policy = NetworkPolicy::strict(source.approved_origins.clone())
             .with_cover_origins(source.cover_origins.clone());
         // Only parse the URL here. HttpBroker enforces approved origins and
         // resolves DNS after the caller has released its installation guard.
         let approved = crate::policy::validate_public_https_url(image).map_err(|_| UNAVAILABLE)?;
-        let path = self.wasm_dir().join(&source.wasm_filename);
         let module = revision(&path, WASM_LIMIT)?;
-        if verify_binary && sha256_hex(&read_limited(&path, WASM_LIMIT)?) != source.sha256 {
+        if verify_binary && sha256_hex(&read_module(&path)?) != source.sha256 {
             return Err(UNAVAILABLE.into());
         }
         let mut cookies: CookieJar = state(&self.cookie_path(source_id))?

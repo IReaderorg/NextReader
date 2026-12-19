@@ -1,0 +1,340 @@
+//! Fetch metadata and every chapter page with one checked installation. The
+//! GUI can display the result without saving. The CLI commits the same result
+//! under the final installation guard using the normal revision-checked write.
+use super::{
+    WasmBookDetails, WasmInstalledSource, WasmSourceCatalog, host, source_guard,
+    source_write_guard, verified_marker,
+};
+use crate::data::{telemetry::Layer, trace_scope};
+use crate::domain::{
+    linked::{LinkedChapter, LinkedDetails, MAX_CHAPTERS, parse_url},
+    migration::{self, MigrationRepository, RefreshResult, RefreshTarget},
+};
+use nextreader_source_host::repository::SourceInstaller;
+use nextreader_source_sdk::protocol::{BookDetails, ChapterPage, SourceRequest, SourceResponse};
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+#[cfg(test)]
+mod tests;
+
+const LIMIT: &str = "catalog.limit";
+const INVALID: &str = "catalog.invalid";
+const STALE: &str = "catalog.stale";
+const UNAVAILABLE: &str = "catalog.unavailable";
+const VERIFICATION: &str = "catalog.verification";
+const MAX_PAGES: u32 = 100;
+const MAX_TEXT: usize = 16 * 1024 * 1024;
+const MAX_DURATION: Duration = Duration::from_secs(120);
+
+impl From<BookDetails> for WasmBookDetails {
+    fn from(details: BookDetails) -> Self {
+        Self {
+            key: details.key,
+            title: details.title,
+            author: details.author,
+            description: details.description,
+            cover_url: details.cover_url,
+            status: details.status,
+            genres: details.genres,
+        }
+    }
+}
+
+fn check_key(key: &str) -> Result<(), String> {
+    if key.len() > 4096 {
+        return Err(LIMIT.into());
+    }
+    if key.trim().is_empty() || key.chars().any(char::is_control) {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+fn collect_pages(
+    mut load: impl FnMut(u32) -> Result<ChapterPage, String>,
+) -> Result<Vec<LinkedChapter>, String> {
+    let mut chapters = Vec::new();
+    let mut seen = HashSet::new();
+    let mut remaining = MAX_TEXT;
+    for page in 1..=MAX_PAGES {
+        let batch = load(page)?;
+        for row in batch.chapters {
+            check_key(&row.key)?;
+            if !seen.insert(row.key.clone()) {
+                continue;
+            }
+            if chapters.len() >= MAX_CHAPTERS || row.title.len() > 2048 {
+                return Err(LIMIT.into());
+            }
+            if row.title.contains('\0') {
+                return Err(INVALID.into());
+            }
+            remaining = remaining
+                .checked_sub(row.key.len() + row.title.len())
+                .ok_or(LIMIT)?;
+            chapters.push(LinkedChapter {
+                title: row.title,
+                url: row.key,
+            });
+        }
+        if !batch.has_next_page {
+            return Ok(chapters);
+        }
+    }
+    // A nonterminal last page is never a successful partial refresh.
+    Err(LIMIT.into())
+}
+
+fn execution_error(error: &str, origins: &[String], gui: bool) -> String {
+    match verified_marker(error, origins.iter().map(String::as_str)) {
+        Some(marker) if gui => marker,
+        Some(_) => VERIFICATION.into(),
+        None => UNAVAILABLE.into(),
+    }
+}
+
+fn fetch(
+    book_key: &str,
+    mut execute: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
+) -> Result<WasmSourceCatalog, String> {
+    let SourceResponse::BookDetails { details } = execute(SourceRequest::BookDetails {
+        book_key: book_key.to_owned(),
+    })?
+    else {
+        return Err(INVALID.into());
+    };
+    check_key(&details.key)?;
+    if details.title.len() > 4096
+        || details.author.as_ref().is_some_and(|s| s.len() > 4096)
+        || details
+            .description
+            .as_ref()
+            .is_some_and(|s| s.len() > 64 * 1024)
+        || details.cover_url.as_ref().is_some_and(|s| s.len() > 4096)
+        || details.status.as_ref().is_some_and(|s| s.len() > 4096)
+        || details.genres.len() > 256
+        || details.genres.iter().any(|s| s.len() > 512)
+    {
+        return Err(LIMIT.into());
+    }
+    let chapters = collect_pages(|page| {
+        match execute(SourceRequest::Chapters {
+            book_key: details.key.clone(),
+            page: Some(page),
+        })? {
+            SourceResponse::ChapterPage { page } => Ok(page),
+            _ => Err(INVALID.into()),
+        }
+    })?;
+    Ok(WasmSourceCatalog {
+        info: details.into(),
+        chapters,
+    })
+}
+
+pub(in crate::data) fn check_linked_origin(
+    book_key: &str,
+    origins: &[String],
+) -> Result<(), String> {
+    let book = parse_url(book_key).map_err(|_| STALE)?;
+    let base = origins.first().ok_or(STALE)?;
+    if parse_url(base).map_err(|_| STALE)?.origin() != book.origin() {
+        return Err(STALE.into());
+    }
+    Ok(())
+}
+
+enum Access<'a> {
+    Interactive(Option<&'a WasmInstalledSource>),
+    Linked(Option<&'a [String]>),
+}
+
+fn with_catalog<R>(
+    dir: &str,
+    source_id: &str,
+    expected_sha256: &str,
+    book_key: &str,
+    access: Access<'_>,
+    cancelled: &dyn Fn() -> bool,
+    publish: impl FnOnce(WasmSourceCatalog) -> Result<R, String>,
+) -> Result<R, String> {
+    let started = Instant::now();
+    let checkpoint = || -> Result<Duration, String> {
+        if cancelled() {
+            return Err("catalog.cancelled".into());
+        }
+        MAX_DURATION
+            .checked_sub(started.elapsed())
+            .ok_or_else(|| "catalog.timeout".into())
+    };
+    checkpoint()?;
+    check_key(book_key)?;
+    let allow_adult = matches!(access, Access::Interactive(_));
+    let installer = SourceInstaller::new(dir);
+    let (mut session, bytes, mut context) = {
+        let _guard = source_guard();
+        if let Access::Interactive(Some(expected)) = access
+            && !super::list_sources(dir)
+                .map_err(|_| STALE)?
+                .contains(expected)
+        {
+            return Err(STALE.into());
+        }
+        installer.catalog_session(source_id, Some(expected_sha256), allow_adult)?
+    };
+    // A linked book is bound to the installation's primary origin. Interactive
+    // browsing also supports opaque guest keys and uses the host's HTTP policy.
+    if let Access::Linked(expected) = access {
+        // Reinstalling the same module may change its network permissions.
+        // Match the exact set and order reviewed by terminal plan + apply.
+        if expected.is_some_and(|origins| origins != session.origins()) {
+            return Err(STALE.into());
+        }
+        check_linked_origin(book_key, session.origins())?;
+    }
+    let (digest, module) = host().compile_cached(&bytes).map_err(|_| INVALID)?;
+    drop(bytes);
+    if digest != expected_sha256 {
+        return Err(STALE.into());
+    }
+    let per_call = context.limits.deadline;
+    let result = trace_scope::measure(dir, Layer::Source, "source_catalog", || {
+        fetch(book_key, |request| {
+            let remaining = checkpoint()?;
+            {
+                let _guard = source_guard();
+                session.verify(&installer, false)?;
+            }
+            context.limits.deadline = per_call.min(remaining);
+            host()
+                .execute_module(&module, &request, &mut context)
+                .map_err(|error| execution_error(&error, session.origins(), allow_adult))
+        })
+    });
+    checkpoint()?;
+    // No installation lock is held during guest execution or callbacks. Once
+    // revalidated, keep edits, uninstalls and source replacement out of commit.
+    let _guard = source_write_guard();
+    match result {
+        Ok(catalog) => {
+            session.finish(&installer, &context)?;
+            publish(catalog)
+        }
+        Err(error) => {
+            if error.starts_with(nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER) {
+                session.finish(&installer, &context)?;
+            }
+            Err(error)
+        }
+    }
+}
+
+pub fn source_catalog_checked(
+    dir: &str,
+    source_id: &str,
+    expected_sha256: &str,
+    book_key: &str,
+    allow_adult: bool,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<WasmSourceCatalog, String> {
+    with_catalog(
+        dir,
+        source_id,
+        expected_sha256,
+        book_key,
+        if allow_adult {
+            Access::Interactive(None)
+        } else {
+            Access::Linked(None)
+        },
+        cancelled,
+        Ok,
+    )
+}
+
+/// Server WebView retries must reopen the exact installation observed before
+/// the first request. The check and guest snapshot share one short read guard.
+pub fn source_catalog_reviewed(
+    dir: &str,
+    selected: &WasmInstalledSource,
+    book_key: &str,
+) -> Result<WasmSourceCatalog, String> {
+    with_catalog(
+        dir,
+        &selected.id,
+        &selected.sha256,
+        book_key,
+        Access::Interactive(Some(selected)),
+        &|| false,
+        Ok,
+    )
+}
+
+fn current(
+    repo: &mut impl MigrationRepository,
+    target: &RefreshTarget,
+) -> Result<RefreshTarget, String> {
+    migration::refresh_targets(repo, &[target.book_id])
+        .map_err(|_| "refresh.storage")?
+        .into_iter()
+        .find(|row| {
+            row.book_id == target.book_id
+                && row.revision == target.revision
+                && row.source_id == target.source_id
+                && row.book_url == target.book_url
+        })
+        .ok_or_else(|| "refresh.stale".into())
+}
+
+pub fn refresh_target(
+    db: &str,
+    dir: &str,
+    target: RefreshTarget,
+    expected_sha256: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<RefreshResult, String> {
+    refresh_target_checked(db, dir, target, expected_sha256, None, cancelled)
+}
+
+pub(in crate::data) fn refresh_target_checked(
+    db: &str,
+    dir: &str,
+    target: RefreshTarget,
+    expected_sha256: &str,
+    expected_origins: Option<&[String]>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<RefreshResult, String> {
+    let mut repo = crate::data::migration::open(db).map_err(|_| "refresh.storage")?;
+    current(&mut repo, &target)?;
+    with_catalog(
+        dir,
+        &target.source_id,
+        expected_sha256,
+        &target.book_url,
+        Access::Linked(expected_origins),
+        cancelled,
+        |catalog| {
+            let stored = current(&mut repo, &target)?;
+            let info = catalog.info;
+            let details = LinkedDetails {
+                source_id: stored.source_id,
+                book_url: stored.book_url,
+                title: if info.title.is_empty() {
+                    stored.title
+                } else {
+                    info.title
+                },
+                author: info.author.unwrap_or(stored.author),
+                synopsis: info.description.unwrap_or_default(),
+                chapters: catalog.chapters,
+            };
+            migration::refresh_linked_book_counted(
+                &mut repo,
+                stored.book_id,
+                stored.revision,
+                details,
+            )
+        },
+    )
+}

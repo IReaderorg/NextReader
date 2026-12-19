@@ -62,6 +62,8 @@ Use [Security & Privacy](docs/privacy.md) to set a PIN, a password, optional dev
 
 ## Sources, downloads and reading
 
+For terminal use see [installed sources and download jobs](docs/engineering/source-cli.md) and [linked library updates](docs/engineering/update-cli.md). Choose an isolated profile for experiments. The CLI asks for explicit network consent and leaves interactive source challenges to the graphical app.
+
 1. In **Sources**, open a book from an enabled extension. **Add to library** saves the table of contents. Choose **Download all** or select individual chapters to keep offline. Reading a missing linked chapter fetches it from the enabled source and stores it on this device.
 2. Open **More → Downloads** to pause, resume, retry or cancel work. The Rust worker can finish while you read or leave the screen, as long as the app or server process remains active. After a restart or a backup restore, resume pending downloads explicitly. Removing an offline copy preserves the bookmark and reading progress.
 3. Use **Update** on a book or **Refresh** in Library or Updates to check linked books. The app matches chapters by URL and appends new chapters. Previously saved chapters never move when a source changes its ordering.

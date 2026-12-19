@@ -61,7 +61,7 @@ pub(crate) struct Globals {
     /// Confirm the requested destructive operation.
     #[arg(long, global = true)]
     pub(crate) yes: bool,
-    /// Approve sending the requested data to the configured provider.
+    /// Approve the requested installation or data transfer to the selected source or provider.
     #[arg(long, global = true)]
     pub(crate) consent: bool,
     /// Language for human-readable messages.
@@ -74,6 +74,12 @@ pub(crate) struct Globals {
 
 #[derive(Subcommand)]
 pub(crate) enum Action {
+    /// Manage installed WebAssembly sources and query approved providers.
+    #[command(subcommand)]
+    Source(crate::source::SourceCommand),
+    /// Manage persistent chapter downloads. Local work runs in the foreground.
+    #[command(subcommand)]
+    Download(crate::download::DownloadCommand),
     /// Import an EPUB, PDF, TXT or Markdown book.
     Import(crate::transfer::ImportArgs),
     /// Export a fully downloaded book as EPUB.

@@ -435,7 +435,7 @@ use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmChapterPage, WasmChapterPageContent, WasmCookie,
     WasmInstalledSource, WasmListing, WasmRepoEntry, WasmRepoIndex, WasmSettingEntry,
-    WasmSourceInspect,
+    WasmSourceCatalog, WasmSourceInspect,
 };
 
 pub fn wasm_list_repositories(dir: String) -> Result<Vec<String>, String> {
@@ -530,6 +530,22 @@ pub fn wasm_source_search(
     page: u32,
 ) -> Result<WasmBookPage, String> {
     wasm_sources::source_search(&dir, &source_id, &query, page)
+}
+
+pub fn wasm_source_catalog(
+    dir: String,
+    source_id: String,
+    expected_sha256: String,
+    book_key: String,
+) -> Result<WasmSourceCatalog, String> {
+    wasm_sources::source_catalog_checked(
+        &dir,
+        &source_id,
+        &expected_sha256,
+        &book_key,
+        true,
+        &|| false,
+    )
 }
 
 pub fn wasm_source_book_details(

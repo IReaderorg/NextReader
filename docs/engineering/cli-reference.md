@@ -1,6 +1,6 @@
 # NextReader terminal guide
 
-[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Files and recovery](transfer-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
+[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Sources and downloads](source-cli.md) · [Library update](update-cli.md) · [Files and recovery](transfer-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
 
 The terminal program runs the Rust engine directly or uses the local NextReader server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
 
@@ -88,7 +88,7 @@ See [local diagnostics and operation traces](diagnostics.md) to inspect worker s
 | `--quiet`, `-q` | Suppress progress and normal human output. Errors and JSON remain. Incompatible with verbose. |
 | `--dry-run` | Validate or preview supported changes. A preview is not an authorization to write later. |
 | `--yes` | Explicit confirmation for an operation which requires it. |
-| `--consent` | Separate permission for a requested operation which transmits private content. |
+| `--consent` | Explicit permission for one requested provider operation. Installation still requires reviewed origins. Approval to modify data uses `--yes` separately. |
 | `--timeout 30s` | Cooperative deadline from 1 ms to 24 h. Bare numbers represent seconds. Accepts `ms`, `s` and `m`. |
 | `--page-size 32` | Override the current profile's bounded result page size where supported. |
 | `--locale es` | Select English or Spanish for localized human labels and failures. Command syntax, help text and technical identifiers remain stable. |
@@ -96,6 +96,18 @@ See [local diagnostics and operation traces](diagnostics.md) to inspect worker s
 | `--help`, `--version` | Inspect usage or binary version without opening a library. |
 
 Use Ctrl+C for cooperative interruption. A parser, database commit or OS call already in progress may need to finish. Recheck state before retrying a mutation, especially after losing a connection. A profile generation is published only after validation. The service simulator is a separate, time-limited worker. Run `dev services stop` before replacing a running executable on Windows.
+
+## Work offline or delegate a download
+
+```sh
+nextreader source list --json
+nextreader download add --book 42 --unread --enqueue-only
+nextreader download status --json
+nextreader --mode server download resume --book 42 --consent --wait
+nextreader library update --dry-run --json
+```
+
+Choose the target profile before running these examples. An enqueue-only selection is paused. Local work runs in the foreground. An authenticated server can keep a job running after the CLI returns. [Queue ownership](source-cli.md#run-and-recover-queue-jobs) describes what happens to each mode on exit. [Linked library refresh](update-cli.md) updates chapter lists without fetching chapter bodies.
 
 ## Reproduce a workflow
 

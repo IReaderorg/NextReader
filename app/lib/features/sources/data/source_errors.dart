@@ -1,0 +1,35 @@
+import 'dart:async';
+
+import '../domain/source.dart';
+
+/// Native errors are strings and the HTTP envelope renders its code through
+/// toString. Match only complete, known codes for the corresponding operation.
+SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
+  if (error is SourceFailure) return error;
+  final issue = switch (operation) {
+    SourceOperation.install || SourceOperation.installLocal => switch (error
+        .toString()) {
+      'source.id_mismatch' => SourceIssue.idMismatch,
+      'source.metadata_mismatch' => SourceIssue.metadataMismatch,
+      _ => SourceIssue.unavailable,
+    },
+    SourceOperation.catalog => switch (error.toString()) {
+      'catalog.limit' => SourceIssue.catalogLimit,
+      'catalog.stale' => SourceIssue.changed,
+      'catalog.invalid' => SourceIssue.catalogInvalid,
+      'catalog.verification' => SourceIssue.catalogVerification,
+      'catalog.timeout' => SourceIssue.network,
+      _ => SourceIssue.unavailable,
+    },
+    SourceOperation.diagnostics
+        when error.toString() == 'diagnostics.invalidSource' =>
+      SourceIssue.invalidSource,
+    SourceOperation.verify => SourceIssue.verification,
+    SourceOperation.repository => SourceIssue.repoFetch,
+    SourceOperation.readSettings => SourceIssue.settingsRead,
+    SourceOperation.writeSettings => SourceIssue.settingsSave,
+    _ =>
+      error is TimeoutException ? SourceIssue.network : SourceIssue.unavailable,
+  };
+  return SourceFailure(issue, operation: operation, cause: error);
+}

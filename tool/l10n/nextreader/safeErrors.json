@@ -1,0 +1,580 @@
+{
+  "safeErrors.invalidSource": {
+    "en": "The source ID is invalid. Select an installed source.",
+    "es": "El identificador de la fuente no es válido. Selecciona una fuente instalada.",
+    "fa": "شناسهٔ منبع نامعتبر است. یکی از منابع نصب‌شده را انتخاب کنید.",
+    "ar": "معرّف المصدر غير صالح. اختر مصدرًا مثبّتًا."
+  },
+  "safeErrors.sourceFailed": {
+    "en": "Could not finish this action. Check the source and try again.",
+    "es": "No se pudo completar la acción. Comprueba la fuente e inténtalo de nuevo.",
+    "fa": "انجام این کار ممکن نشد. منبع را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر إكمال الإجراء. تحقّق من المصدر وأعد المحاولة."
+  },
+  "safeErrors.sourceProblem": {
+    "en": "{0} · {1}",
+    "es": "{0} · {1}",
+    "fa": "{0} · {1}",
+    "ar": "{0} · {1}"
+  },
+  "safeErrors.sourceBusy": {
+    "en": "Another source update is in progress. Try again when it finishes.",
+    "es": "Ya hay una actualización de fuentes en curso. Vuelve a intentarlo cuando termine.",
+    "fa": "به‌روزرسانی دیگری برای منابع در حال انجام است. پس از پایان آن دوباره تلاش کنید.",
+    "ar": "يجري تحديث آخر للمصادر. أعد المحاولة بعد انتهائه."
+  },
+  "safeErrors.sourceRating": {
+    "en": "Remove the previous edition before changing the content rating.",
+    "es": "Elimina la edición anterior antes de cambiar la clasificación del contenido.",
+    "fa": "پیش از تغییر رده‌بندی محتوا، نسخهٔ قبلی را حذف کنید.",
+    "ar": "أزِل الإصدار السابق قبل تغيير تصنيف المحتوى."
+  },
+  "safeErrors.sourceOriginReplacement": {
+    "en": "Remove the previous edition before changing the source website.",
+    "es": "Elimina la edición anterior antes de cambiar el sitio web de la fuente.",
+    "fa": "پیش از تغییر وب‌سایت منبع، نسخهٔ قبلی را حذف کنید.",
+    "ar": "أزِل الإصدار السابق قبل تغيير موقع المصدر."
+  },
+  "safeErrors.sourceOrigin": {
+    "en": "This book belongs to a different source website.",
+    "es": "Este libro pertenece a otro sitio web de origen.",
+    "fa": "این کتاب به وب‌سایت منبع دیگری تعلق دارد.",
+    "ar": "هذا الكتاب مرتبط بموقع مصدر آخر."
+  },
+  "safeErrors.sourceDowngrade": {
+    "en": "A newer version of this source is already installed.",
+    "es": "Ya hay una versión más reciente de esta fuente instalada.",
+    "fa": "نسخهٔ جدیدتری از این منبع نصب شده است.",
+    "ar": "هناك إصدار أحدث من هذا المصدر مثبّت بالفعل."
+  },
+  "safeErrors.sourceLink": {
+    "en": "Enter a public HTTPS index URL without credentials or a fragment.",
+    "es": "Introduce la URL HTTPS pública del índice sin credenciales ni fragmentos.",
+    "fa": "نشانی عمومی HTTPS فهرست را بدون اطلاعات ورود یا بخش پس از # وارد کنید.",
+    "ar": "أدخل عنوان HTTPS عامًا للفهرس من دون بيانات اعتماد أو جزء بعد علامة #."
+  },
+  "safeErrors.sourceList": {
+    "en": "This listing is unavailable. Try another list or search by title.",
+    "es": "Esta lista no está disponible. Prueba otra o busca por título.",
+    "fa": "این فهرست در دسترس نیست. فهرست دیگری را امتحان کنید یا بر اساس عنوان جست‌وجو کنید.",
+    "ar": "هذه القائمة غير متاحة. جرّب قائمة أخرى أو ابحث بالعنوان."
+  },
+  "safeErrors.sourceCopyLimit": {
+    "en": "Select fewer chapters. Each saved copy can be up to 12 MB.",
+    "es": "Selecciona menos capítulos. Cada copia guardada puede ocupar hasta 12 MB.",
+    "fa": "فصل‌های کمتری انتخاب کنید. حجم هر نسخهٔ ذخیره‌شده می‌تواند حداکثر ۱۲ مگابایت باشد.",
+    "ar": "حدّد فصولًا أقل. يمكن أن يصل حجم كل نسخة محفوظة إلى 12 ميغابايت."
+  },
+  "safeErrors.sourceFileLimit": {
+    "en": "File exceeds the size limit.",
+    "es": "El archivo supera el límite de tamaño.",
+    "fa": "حجم فایل از حد مجاز بیشتر است.",
+    "ar": "يتجاوز حجم الملف الحد المسموح به."
+  },
+  "safeErrors.sourcePreview": {
+    "en": "External sources are unavailable in this preview. Open the full app to use them.",
+    "es": "Las fuentes externas no están disponibles en esta vista previa. Abre la aplicación completa para usarlas.",
+    "fa": "منابع خارجی در این پیش‌نمایش در دسترس نیستند. برای استفاده از آن‌ها برنامهٔ کامل را باز کنید.",
+    "ar": "المصادر الخارجية غير متاحة في هذه المعاينة. افتح التطبيق الكامل لاستخدامها."
+  },
+  "safeErrors.sourceNoLink": {
+    "en": "This book no longer has a source.",
+    "es": "Este libro ya no tiene una fuente vinculada.",
+    "fa": "این کتاب دیگر منبعی ندارد.",
+    "ar": "لم يعد لهذا الكتاب مصدر."
+  },
+  "safeErrors.sourceMissing": {
+    "en": "This chapter is missing from the selected source.",
+    "es": "Este capítulo no está en la fuente seleccionada.",
+    "fa": "این فصل در منبع انتخابی وجود ندارد.",
+    "ar": "هذا الفصل غير موجود في المصدر المحدد."
+  },
+  "safeErrors.sourceRemove": {
+    "en": "Only chapters still available from the active source can be removed.",
+    "es": "Solo puedes eliminar capítulos que sigan disponibles en la fuente activa.",
+    "fa": "فقط فصل‌هایی را می‌توان حذف کرد که هنوز در منبع فعال موجودند.",
+    "ar": "يمكن إزالة الفصول التي ما زالت متاحة من المصدر النشط فقط."
+  },
+  "safeErrors.sourceBackupMissing": {
+    "en": "Chapter text is missing from the backup.",
+    "es": "La copia de seguridad no contiene el texto del capítulo.",
+    "fa": "متن فصل در نسخهٔ پشتیبان نیست.",
+    "ar": "النسخة الاحتياطية لا تحتوي على نص الفصل."
+  },
+  "safeErrors.sourceReadTitle": {
+    "en": "Couldn’t open chapter",
+    "es": "No se pudo abrir el capítulo",
+    "fa": "فصل باز نشد",
+    "ar": "تعذّر فتح الفصل"
+  },
+  "safeErrors.sourceReadRetry": {
+    "en": "Try opening this chapter again.",
+    "es": "Intenta abrir este capítulo de nuevo.",
+    "fa": "دوباره این فصل را باز کنید.",
+    "ar": "حاول فتح هذا الفصل مجددًا."
+  },
+  "safeErrors.sourceSettingsRead": {
+    "en": "Could not read the settings for this source. Try again.",
+    "es": "No se pudieron leer los ajustes de esta fuente. Inténtalo de nuevo.",
+    "fa": "خواندن تنظیمات این منبع ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت قراءة إعدادات هذا المصدر. أعد المحاولة."
+  },
+  "safeErrors.sourceSettingsSave": {
+    "en": "Could not save this setting. Check the source and try again.",
+    "es": "No se pudo guardar este ajuste. Comprueba la fuente e inténtalo de nuevo.",
+    "fa": "ذخیرهٔ این تنظیم ممکن نشد. منبع را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ هذا الإعداد. تحقّق من المصدر وأعد المحاولة."
+  },
+  "safeErrors.repoName": {
+    "en": "Enter a name of up to 80 characters.",
+    "es": "Introduce un nombre de hasta 80 caracteres.",
+    "fa": "نامی با حداکثر ۸۰ نویسه وارد کنید.",
+    "ar": "أدخل اسمًا لا يتجاوز 80 حرفًا."
+  },
+  "safeErrors.repoRead": {
+    "en": "Could not read the saved repositories. Try loading them again.",
+    "es": "No se pudieron leer los repositorios guardados. Vuelve a cargarlos.",
+    "fa": "خواندن مخزن‌های ذخیره‌شده ممکن نشد. آن‌ها را دوباره بارگیری کنید.",
+    "ar": "تعذّرت قراءة المستودعات المحفوظة. أعد تحميلها."
+  },
+  "safeErrors.repoSave": {
+    "en": "Could not save the repository list. Check available storage and try again.",
+    "es": "No se pudo guardar la lista de repositorios. Comprueba el espacio disponible e inténtalo de nuevo.",
+    "fa": "ذخیرهٔ فهرست مخزن‌ها ممکن نشد. فضای ذخیره‌سازی را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ قائمة المستودعات. تحقّق من مساحة التخزين المتاحة وأعد المحاولة."
+  },
+  "safeErrors.repoLimit": {
+    "en": "Remove a repository before adding more.",
+    "es": "Elimina un repositorio antes de añadir otro.",
+    "fa": "پیش از افزودن مخزن جدید، یکی از مخزن‌ها را حذف کنید.",
+    "ar": "أزِل مستودعًا قبل إضافة المزيد."
+  },
+  "safeErrors.repoDuplicate": {
+    "en": "This repository is already saved.",
+    "es": "Este repositorio ya está guardado.",
+    "fa": "این مخزن از قبل ذخیره شده است.",
+    "ar": "هذا المستودع محفوظ بالفعل."
+  },
+  "safeErrors.repoChanged": {
+    "en": "The repository changed. Open it again.",
+    "es": "El repositorio ha cambiado. Vuelve a abrirlo.",
+    "fa": "مخزن تغییر کرده است. آن را دوباره باز کنید.",
+    "ar": "تغيّر المستودع. افتحه مجددًا."
+  },
+  "safeErrors.repoBusy": {
+    "en": "Another repository change is in progress. Try again when it finishes.",
+    "es": "Ya hay un cambio en curso. Vuelve a intentarlo cuando termine.",
+    "fa": "تغییر دیگری در مخزن‌ها در حال انجام است. پس از پایان آن دوباره تلاش کنید.",
+    "ar": "يجري تغيير آخر في المستودعات. أعد المحاولة عند انتهائه."
+  },
+  "safeErrors.repoUnavailable": {
+    "en": "This repository is unavailable or already refreshing.",
+    "es": "Este repositorio no está disponible o ya se está actualizando.",
+    "fa": "این مخزن در دسترس نیست یا در حال به‌روزرسانی است.",
+    "ar": "هذا المستودع غير متاح أو يجري تحديثه."
+  },
+  "safeErrors.migrationTarget": {
+    "en": "Open this book in the Android or Windows app.",
+    "es": "Abre este libro en la aplicación de Android o Windows.",
+    "fa": "این کتاب را در برنامهٔ Android یا Windows باز کنید.",
+    "ar": "افتح هذا الكتاب في تطبيق Android أو Windows."
+  },
+  "safeErrors.migrationSearch": {
+    "en": "Enter a book title and choose a source that supports search.",
+    "es": "Introduce el título del libro y elige una fuente que permita buscar.",
+    "fa": "عنوان کتاب را وارد کنید و منبعی با قابلیت جست‌وجو انتخاب کنید.",
+    "ar": "أدخل عنوان الكتاب واختر مصدرًا يدعم البحث."
+  },
+  "safeErrors.migrationMatch": {
+    "en": "Match at least one chapter before switching sources.",
+    "es": "Empareja al menos un capítulo antes de cambiar de fuente.",
+    "fa": "پیش از تغییر منبع، دست‌کم یک فصل را تطبیق دهید.",
+    "ar": "طابِق فصلًا واحدًا على الأقل قبل تبديل المصادر."
+  },
+  "safeErrors.migrationApply": {
+    "en": "The source or your book changed. Review your matches again.",
+    "es": "La fuente o el libro han cambiado. Revisa las coincidencias de nuevo.",
+    "fa": "منبع یا کتاب تغییر کرده است. تطبیق‌ها را دوباره بررسی کنید.",
+    "ar": "تغيّر المصدر أو الكتاب. راجع المطابقات مجددًا."
+  },
+  "safeErrors.migrationLoad": {
+    "en": "Unable to load these matches. Check your source and try again.",
+    "es": "No se pudieron cargar las coincidencias. Comprueba la fuente e inténtalo de nuevo.",
+    "fa": "بارگیری این تطبیق‌ها ممکن نشد. منبع را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر تحميل المطابقات. تحقّق من المصدر وأعد المحاولة."
+  },
+  "safeErrors.verifyFailed": {
+    "en": "Browser verification did not finish. Open the source and try again.",
+    "es": "La verificación del navegador no terminó. Abre la fuente e inténtalo de nuevo.",
+    "fa": "تأیید در مرورگر کامل نشد. منبع را باز کنید و دوباره تلاش کنید.",
+    "ar": "لم يكتمل التحقق في المتصفح. افتح المصدر وأعد المحاولة."
+  },
+  "safeErrors.verifyNative": {
+    "en": "Open this source in a Windows or Android app with an embedded browser to complete verification.",
+    "es": "Para completar la verificación, abre la fuente en una aplicación de Windows o Android con navegador integrado.",
+    "fa": "برای تکمیل تأیید، منبع را در برنامهٔ Windows یا Android دارای مرورگر داخلی باز کنید.",
+    "ar": "لإكمال التحقق، افتح المصدر في تطبيق Windows أو Android مزوّد بمتصفح مدمج."
+  },
+  "safeErrors.verifyCancelled": {
+    "en": "Verification was cancelled. Open the source again to retry.",
+    "es": "Se canceló la verificación. Vuelve a abrir la fuente para intentarlo de nuevo.",
+    "fa": "تأیید لغو شد. برای تلاش دوباره، منبع را باز کنید.",
+    "ar": "أُلغي التحقق. افتح المصدر مجددًا لإعادة المحاولة."
+  },
+  "safeErrors.verifyTimeout": {
+    "en": "Still verifying? Reload the page or tap Continue once the site is visible.",
+    "es": "¿Sigue en curso la verificación? Recarga la página o pulsa Continuar cuando veas el sitio.",
+    "fa": "تأیید هنوز تمام نشده است؟ صفحه را دوباره بارگیری کنید یا وقتی سایت را دیدید روی ادامه بزنید.",
+    "ar": "هل ما زال التحقق جاريًا؟ أعِد تحميل الصفحة أو اضغط على متابعة عند ظهور الموقع."
+  },
+  "safeErrors.verifyChallenge": {
+    "en": "Checking your browser. Complete any verification shown below.",
+    "es": "Comprobando el navegador. Completa la verificación que aparece abajo.",
+    "fa": "مرورگر در حال بررسی است. اگر در پایین درخواست تأیید دیدید، آن را انجام دهید.",
+    "ar": "جارٍ فحص المتصفح. أكمل أي تحقق يظهر أدناه."
+  },
+  "safeErrors.verifyWaiting": {
+    "en": "Waiting for the page content to appear…",
+    "es": "Esperando a que aparezca el contenido de la página…",
+    "fa": "در انتظار نمایش محتوای صفحه…",
+    "ar": "في انتظار ظهور محتوى الصفحة…"
+  },
+  "safeErrors.verifyLoading": {
+    "en": "Loading the page…",
+    "es": "Cargando la página…",
+    "fa": "در حال بارگیری صفحه…",
+    "ar": "جارٍ تحميل الصفحة…"
+  },
+  "safeErrors.verifyReady": {
+    "en": "Verified. Continuing…",
+    "es": "Verificación completada. Continuando…",
+    "fa": "تأیید شد. در حال ادامه…",
+    "ar": "تم التحقق. جارٍ المتابعة…"
+  },
+  "safeErrors.verifyResponse": {
+    "en": "Waiting for the page to respond…",
+    "es": "Esperando una respuesta de la página…",
+    "fa": "در انتظار پاسخ صفحه…",
+    "ar": "في انتظار استجابة الصفحة…"
+  },
+  "safeErrors.verifyOpening": {
+    "en": "Opening the verification page…",
+    "es": "Abriendo la página de verificación…",
+    "fa": "در حال باز کردن صفحهٔ تأیید…",
+    "ar": "جارٍ فتح صفحة التحقق…"
+  },
+  "safeErrors.verifyCancel": {
+    "en": "Cancel verification",
+    "es": "Cancelar verificación",
+    "fa": "لغو تأیید",
+    "ar": "إلغاء التحقق"
+  },
+  "safeErrors.verifyTitle": {
+    "en": "Verify you are human",
+    "es": "Verifica que eres una persona",
+    "fa": "تأیید کنید که انسان هستید",
+    "ar": "أكّد أنك إنسان"
+  },
+  "safeErrors.verifyReload": {
+    "en": "Reload page",
+    "es": "Recargar página",
+    "fa": "بارگیری دوبارهٔ صفحه",
+    "ar": "إعادة تحميل الصفحة"
+  },
+  "safeErrors.verifyReloadFailed": {
+    "en": "Could not reload the page. Check your connection and try again.",
+    "es": "No se pudo recargar la página. Comprueba la conexión e inténtalo de nuevo.",
+    "fa": "بارگیری دوبارهٔ صفحه ممکن نشد. اتصال را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّرت إعادة تحميل الصفحة. تحقّق من الاتصال وأعد المحاولة."
+  },
+  "safeErrors.verifyCaptureFailed": {
+    "en": "Could not finish verification. Wait for the page to load, then tap Continue.",
+    "es": "No se pudo terminar la verificación. Espera a que se cargue la página y pulsa Continuar.",
+    "fa": "تأیید کامل نشد. صبر کنید تا صفحه بارگیری شود، سپس روی ادامه بزنید.",
+    "ar": "تعذّر إكمال التحقق. انتظر تحميل الصفحة ثم اضغط على متابعة."
+  },
+  "safeErrors.verifyInstructions": {
+    "en": "Complete the check above. NextReader continues automatically when the site loads.",
+    "es": "Completa la verificación de arriba. NextReader continuará cuando se cargue el sitio.",
+    "fa": "تأیید بالا را انجام دهید. پس از بارگیری سایت، NextReader خودکار ادامه می‌دهد.",
+    "ar": "أكمل التحقق أعلاه. يتابع NextReader تلقائيًا عند تحميل الموقع."
+  },
+  "safeErrors.verifyNeedsBrowser": {
+    "en": "Verification needs a native browser.",
+    "es": "La verificación requiere un navegador integrado.",
+    "fa": "تأیید به مرورگر داخلی نیاز دارد.",
+    "ar": "يتطلّب التحقق متصفحًا مدمجًا."
+  },
+  "safeErrors.verifyOpenFailed": {
+    "en": "Could not open the verification browser.",
+    "es": "No se pudo abrir el navegador de verificación.",
+    "fa": "باز کردن مرورگر تأیید ممکن نشد.",
+    "ar": "تعذّر فتح متصفح التحقق."
+  },
+  "safeErrors.settingsTitle": {
+    "en": "{0} settings",
+    "es": "Ajustes de {0}",
+    "fa": "تنظیمات {0}",
+    "ar": "إعدادات {0}"
+  },
+  "safeErrors.settingsAdd": {
+    "en": "Add setting",
+    "es": "Añadir ajuste",
+    "fa": "افزودن تنظیم",
+    "ar": "إضافة إعداد"
+  },
+  "safeErrors.settingsEdit": {
+    "en": "Edit setting",
+    "es": "Editar ajuste",
+    "fa": "ویرایش تنظیم",
+    "ar": "تعديل الإعداد"
+  },
+  "safeErrors.settingsPreferences": {
+    "en": "Preferences",
+    "es": "Preferencias",
+    "fa": "ترجیحات",
+    "ar": "التفضيلات"
+  },
+  "safeErrors.settingsEmpty": {
+    "en": "No saved settings",
+    "es": "No hay ajustes guardados",
+    "fa": "تنظیمی ذخیره نشده است",
+    "ar": "لا توجد إعدادات محفوظة"
+  },
+  "safeErrors.settingsHint": {
+    "en": "Add a key and value for this WASM source.",
+    "es": "Añade una clave y un valor para esta fuente WASM.",
+    "fa": "برای این منبع WASM کلید و مقدار اضافه کنید.",
+    "ar": "أضف مفتاحًا وقيمة لمصدر WASM هذا."
+  },
+  "safeErrors.settingsBlank": {
+    "en": "(empty)",
+    "es": "(vacío)",
+    "fa": "(خالی)",
+    "ar": "(فارغ)"
+  },
+  "safeErrors.settingsDetails": {
+    "en": "Source details",
+    "es": "Detalles de la fuente",
+    "fa": "جزئیات منبع",
+    "ar": "تفاصيل المصدر"
+  },
+  "safeErrors.settingsOrigins": {
+    "en": "Approved origins",
+    "es": "Orígenes autorizados",
+    "fa": "مبدأهای تأییدشده",
+    "ar": "المواقع المعتمدة"
+  },
+  "safeErrors.settingsCovers": {
+    "en": "Cover origins",
+    "es": "Orígenes de las portadas",
+    "fa": "مبدأهای تصویر جلد",
+    "ar": "مصادر الأغلفة"
+  },
+  "safeErrors.settingsDigest": {
+    "en": "SHA-256",
+    "es": "SHA-256",
+    "fa": "SHA-256",
+    "ar": "SHA-256"
+  },
+  "safeErrors.settingsKey": {
+    "en": "Key",
+    "es": "Clave",
+    "fa": "کلید",
+    "ar": "المفتاح"
+  },
+  "safeErrors.settingsKeyHint": {
+    "en": "e.g. mirror_url",
+    "es": "Por ejemplo, mirror_url",
+    "fa": "مثلاً mirror_url",
+    "ar": "مثال: mirror_url"
+  },
+  "safeErrors.settingsValue": {
+    "en": "Value",
+    "es": "Valor",
+    "fa": "مقدار",
+    "ar": "القيمة"
+  },
+  "safeErrors.settingsValueHint": {
+    "en": "Setting value (leave blank to clear)",
+    "es": "Valor del ajuste (déjalo en blanco para borrarlo)",
+    "fa": "مقدار تنظیم (برای پاک کردن، خالی بگذارید)",
+    "ar": "قيمة الإعداد (اتركها فارغة لمسحها)"
+  },
+  "safeErrors.settingsKeyProblem": {
+    "en": "Enter a key between 1 and 128 characters.",
+    "es": "Introduce una clave de entre 1 y 128 caracteres.",
+    "fa": "کلیدی با ۱ تا ۱۲۸ نویسه وارد کنید.",
+    "ar": "أدخل مفتاحًا يتراوح طوله بين حرف واحد و128 حرفًا."
+  },
+  "safeErrors.settingsValueProblem": {
+    "en": "Keep the value within 4096 characters.",
+    "es": "El valor no puede superar los 4096 caracteres.",
+    "fa": "مقدار نباید بیش از ۴۰۹۶ نویسه باشد.",
+    "ar": "يجب ألّا تتجاوز القيمة 4096 حرفًا."
+  },
+  "safeErrors.lockBusy": {
+    "en": "Please wait for the current request to finish.",
+    "es": "Espera a que termine la solicitud en curso.",
+    "fa": "لطفاً صبر کنید تا درخواست فعلی تمام شود.",
+    "ar": "انتظر حتى يكتمل الطلب الحالي."
+  },
+  "safeErrors.lockNeedsCode": {
+    "en": "Set a PIN or password first.",
+    "es": "Primero configura un PIN o una contraseña.",
+    "fa": "ابتدا پین یا گذرواژه تعیین کنید.",
+    "ar": "عيّن أولًا رمز PIN أو كلمة مرور."
+  },
+  "safeErrors.lockDevice": {
+    "en": "Device authentication did not finish.",
+    "es": "La autenticación del dispositivo no terminó.",
+    "fa": "احراز هویت با دستگاه کامل نشد.",
+    "ar": "لم تكتمل مصادقة الجهاز."
+  },
+  "safeErrors.lockChanged": {
+    "en": "The lock settings changed. Please try again.",
+    "es": "Han cambiado los ajustes de bloqueo. Inténtalo de nuevo.",
+    "fa": "تنظیمات قفل تغییر کرده است. دوباره تلاش کنید.",
+    "ar": "تغيّرت إعدادات القفل. أعد المحاولة."
+  },
+  "safeErrors.lockFirst": {
+    "en": "Unlock the app first.",
+    "es": "Primero desbloquea la aplicación.",
+    "fa": "ابتدا قفل برنامه را باز کنید.",
+    "ar": "افتح قفل التطبيق أولًا."
+  },
+  "safeErrors.lockCurrent": {
+    "en": "Check your current PIN or password.",
+    "es": "Comprueba tu PIN o contraseña actual.",
+    "fa": "پین یا گذرواژهٔ فعلی را بررسی کنید.",
+    "ar": "تحقّق من رمز PIN أو كلمة المرور الحالية."
+  },
+  "safeErrors.lockLength": {
+    "en": "Check the length of your PIN or password.",
+    "es": "Comprueba la longitud del PIN o la contraseña.",
+    "fa": "طول پین یا گذرواژه را بررسی کنید.",
+    "ar": "تحقّق من طول رمز PIN أو كلمة المرور."
+  },
+  "safeErrors.lockCapture": {
+    "en": "Screen capture protection is unavailable on this display.",
+    "es": "La protección contra capturas no está disponible en esta pantalla.",
+    "fa": "جلوگیری از ثبت تصویر در این نمایشگر در دسترس نیست.",
+    "ar": "الحماية من التقاط الشاشة غير متاحة على هذه الشاشة."
+  },
+  "safeErrors.lockRead": {
+    "en": "Cannot read device security settings. Unlock your device and retry.",
+    "es": "No se pueden leer los ajustes de seguridad. Desbloquea el dispositivo y vuelve a intentarlo.",
+    "fa": "خواندن تنظیمات امنیتی دستگاه ممکن نشد. قفل دستگاه را باز کنید و دوباره تلاش کنید.",
+    "ar": "تعذّرت قراءة إعدادات أمان الجهاز. افتح قفل الجهاز وأعد المحاولة."
+  },
+  "safeErrors.lockSave": {
+    "en": "Cannot save the change. Check device storage and try again.",
+    "es": "No se puede guardar el cambio. Comprueba el almacenamiento del dispositivo e inténtalo de nuevo.",
+    "fa": "ذخیرهٔ تغییر ممکن نشد. فضای ذخیره‌سازی دستگاه را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ التغيير. تحقّق من مساحة تخزين الجهاز وأعد المحاولة."
+  },
+  "safeErrors.lockVerify": {
+    "en": "Could not verify your credentials. Please try again.",
+    "es": "No se pudieron verificar tus credenciales. Inténtalo de nuevo.",
+    "fa": "تأیید اطلاعات ورود ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر التحقق من بياناتك. أعد المحاولة."
+  },
+  "safeErrors.lockCreate": {
+    "en": "Could not set the new PIN or password. Try again.",
+    "es": "No se pudo configurar el nuevo PIN o contraseña. Inténtalo de nuevo.",
+    "fa": "تعیین پین یا گذرواژهٔ جدید ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر تعيين رمز PIN أو كلمة مرور جديدة. أعد المحاولة."
+  },
+  "safeErrors.lockWrong": {
+    "en": "Check your PIN or password.",
+    "es": "Comprueba tu PIN o contraseña.",
+    "fa": "پین یا گذرواژه را بررسی کنید.",
+    "ar": "تحقّق من رمز PIN أو كلمة المرور."
+  },
+  "safeErrors.lockSkipCapture": {
+    "en": "Continue without capture protection",
+    "es": "Continuar sin protección contra capturas",
+    "fa": "ادامه بدون جلوگیری از ثبت تصویر",
+    "ar": "المتابعة دون الحماية من التقاط الشاشة"
+  },
+  "safeErrors.lockNow": {
+    "en": "Lock now",
+    "es": "Bloquear ahora",
+    "fa": "اکنون قفل شود",
+    "ar": "القفل الآن"
+  },
+  "safeErrors.windowsHello": {
+    "en": "Windows Hello",
+    "es": "Windows Hello",
+    "fa": "Windows Hello",
+    "ar": "Windows Hello"
+  },
+  "safeErrors.windowsSignIn": {
+    "en": "Use your Windows sign-in method",
+    "es": "Usar el método de inicio de sesión de Windows",
+    "fa": "استفاده از روش ورود به Windows",
+    "ar": "استخدام طريقة تسجيل الدخول إلى Windows"
+  },
+  "safeErrors.unlockAdult": {
+    "en": "Unlock · 18+",
+    "es": "Desbloquear · 18+",
+    "fa": "باز کردن قفل · ‎۱۸+",
+    "ar": "فتح القفل · ‎18+"
+  },
+  "safeErrors.currentPin": {
+    "en": "Current PIN",
+    "es": "PIN actual",
+    "fa": "پین فعلی",
+    "ar": "رمز PIN الحالي"
+  },
+  "safeErrors.currentPassword": {
+    "en": "Current password",
+    "es": "Contraseña actual",
+    "fa": "گذرواژهٔ فعلی",
+    "ar": "كلمة المرور الحالية"
+  },
+  "safeErrors.showPin": {
+    "en": "Show PIN",
+    "es": "Mostrar PIN",
+    "fa": "نمایش پین",
+    "ar": "إظهار رمز PIN"
+  },
+  "safeErrors.hidePin": {
+    "en": "Hide PIN",
+    "es": "Ocultar PIN",
+    "fa": "پنهان کردن پین",
+    "ar": "إخفاء رمز PIN"
+  },
+  "safeErrors.showPassword": {
+    "en": "Show password",
+    "es": "Mostrar contraseña",
+    "fa": "نمایش گذرواژه",
+    "ar": "إظهار كلمة المرور"
+  },
+  "safeErrors.hidePassword": {
+    "en": "Hide password",
+    "es": "Ocultar contraseña",
+    "fa": "پنهان کردن گذرواژه",
+    "ar": "إخفاء كلمة المرور"
+  },
+  "safeErrors.lockRetry": {
+    "en": {
+      "one": "Try again in {0} second.",
+      "other": "Try again in {0} seconds."
+    },
+    "es": {
+      "one": "Vuelve a intentarlo en {0} segundo.",
+      "other": "Vuelve a intentarlo en {0} segundos."
+    },
+    "fa": {
+      "other": "{0} ثانیهٔ دیگر دوباره تلاش کنید."
+    },
+    "ar": {
+      "one": "أعد المحاولة بعد ثانية واحدة.",
+      "two": "أعد المحاولة بعد ثانيتين.",
+      "few": "أعد المحاولة بعد {0} ثوانٍ.",
+      "many": "أعد المحاولة بعد {0} ثانية.",
+      "other": "أعد المحاولة بعد {0} ثانية."
+    }
+  }
+}

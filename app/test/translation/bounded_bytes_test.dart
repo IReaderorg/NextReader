@@ -16,9 +16,9 @@ void main() {
         readBounded(chunks(), 3),
         throwsA(
           isA<SourceFailure>().having(
-            (e) => e.message,
-            'error',
-            'File exceeds the size limit.',
+            (e) => e.issue,
+            'issue',
+            SourceIssue.fileLimit,
           ),
         ),
       );

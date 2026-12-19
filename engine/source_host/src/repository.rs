@@ -9,12 +9,17 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+mod catalog;
 mod cover;
+
+pub use catalog::CatalogSession;
 
 pub const REPO_SCHEMA_VERSION: u32 = 1;
 pub const SOURCE_ID_MISMATCH: &str = "source.id_mismatch";
 const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SOURCES_PER_REPO: usize = 500;
+const REGISTRY_LIMIT: u64 = 8 * 1024 * 1024;
+pub const WASM_LIMIT: u64 = 8 * 1024 * 1024;
 
 /// External repository `index.json` schema. Zero repositories are hardcoded in the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +97,46 @@ fn read_limited(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
         return Err("registry.limit".into());
     }
     Ok(bytes)
+}
+
+/// Shared bounded loader for the developer tool, installed source execution
+/// and cover authorization. Do not copy paths into errors.
+pub fn read_module(path: &Path) -> Result<Vec<u8>, String> {
+    read_limited(path, WASM_LIMIT)
+}
+
+/// Return only the reviewable public origins, never a path, query or login.
+pub fn manifest_origins(urls: &[String]) -> Result<Vec<String>, String> {
+    if urls.len() > 32 {
+        return Err("source.permission".into());
+    }
+    let mut result = Vec::new();
+    for raw in urls {
+        if raw.contains('\\') || raw.chars().any(char::is_control) {
+            return Err("source.permission".into());
+        }
+        let url = validate_public_https_url(raw).map_err(|_| "source.permission")?;
+        let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| "source.permission")?;
+        if !result.contains(&origin) {
+            result.push(origin);
+        }
+    }
+    Ok(result)
+}
+
+/// A terminal install has no repository approval or implied CDN grants.
+pub fn approve_manifest_origins(base_urls: &[String], requested: &[String]) -> Result<(), String> {
+    let allowed = manifest_origins(base_urls)?;
+    if requested.is_empty()
+        || requested.len() > allowed.len()
+        || requested
+            .iter()
+            .enumerate()
+            .any(|(index, origin)| !allowed.contains(origin) || requested[..index].contains(origin))
+    {
+        return Err("source.permission".into());
+    }
+    Ok(())
 }
 
 pub fn parse_repository_index(raw: &[u8], allow_loopback: bool) -> Result<RepositoryIndex, String> {
@@ -233,21 +278,35 @@ impl SourceInstaller {
 
     fn load_registry(&self) -> Result<RegistryFile, String> {
         let path = self.registry_path();
-        if !path.exists() {
+        if matches!(path.symlink_metadata(),Err(ref e) if e.kind()==std::io::ErrorKind::NotFound) {
             return Ok(RegistryFile {
                 version: REPO_SCHEMA_VERSION,
                 repositories: Vec::new(),
                 sources: Vec::new(),
             });
         }
-        let bytes = fs::read(&path).map_err(|e| format!("failed reading registry: {e}"))?;
-        serde_json::from_slice(&bytes).map_err(|e| format!("corrupt source registry: {e}"))
+        let bytes = read_limited(&path, REGISTRY_LIMIT)?;
+        let registry: RegistryFile =
+            serde_json::from_slice(&bytes).map_err(|_| "registry.invalid")?;
+        let mut ids = std::collections::HashSet::new();
+        if registry.version != REPO_SCHEMA_VERSION
+            || registry
+                .sources
+                .iter()
+                .any(|source| !ids.insert(&source.id) || self.binary_path(source).is_err())
+        {
+            return Err("registry.invalid".into());
+        }
+        Ok(registry)
     }
 
     fn save_registry(&self, reg: &RegistryFile) -> Result<(), String> {
         fs::create_dir_all(&self.root).map_err(|e| format!("create source dir: {e}"))?;
         let tmp = self.root.join("registry.json.tmp");
         let bytes = serde_json::to_vec_pretty(reg).map_err(|e| format!("encode registry: {e}"))?;
+        if bytes.len() as u64 > REGISTRY_LIMIT {
+            return Err("registry.limit".into());
+        }
         fs::write(&tmp, bytes).map_err(|e| format!("write staging registry: {e}"))?;
         fs::rename(&tmp, self.registry_path()).map_err(|e| format!("commit registry: {e}"))
     }
@@ -316,15 +375,21 @@ impl SourceInstaller {
         Ok(installed)
     }
 
+    fn binary_path(&self, entry: &InstalledWasmSource) -> Result<PathBuf, String> {
+        if !is_valid_source_id(&entry.id)
+            || !is_valid_sha256(&entry.sha256)
+            || entry.wasm_filename != format!("{}-{}.wasm", entry.id, &entry.sha256[..12])
+        {
+            return Err("registry.invalid".into());
+        }
+        Ok(self.wasm_dir().join(&entry.wasm_filename))
+    }
+
     pub fn read_wasm(&self, source_id: &str) -> Result<Vec<u8>, String> {
-        let reg = self.load_registry()?;
-        let entry = reg
-            .sources
-            .iter()
-            .find(|s| s.id == source_id)
-            .ok_or_else(|| format!("source '{source_id}' is not installed"))?;
-        let path = self.wasm_dir().join(&entry.wasm_filename);
-        let bytes = fs::read(&path).map_err(|e| format!("failed reading WASM binary: {e}"))?;
+        let entry = self
+            .installed_source_bounded(source_id, REGISTRY_LIMIT)?
+            .ok_or("source.not_found")?;
+        let bytes = read_module(&self.binary_path(&entry)?)?;
         if sha256_hex(&bytes) != entry.sha256 {
             return Err(format!("WASM digest mismatch for '{source_id}'"));
         }
@@ -569,4 +634,37 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, bytes).map_err(|e| format!("write temp file: {e}"))?;
     fs::rename(&tmp, path).map_err(|e| format!("rename temp file: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn terminal_approval_is_an_explicit_subset_of_reviewed_public_origins() {
+        let bases = [
+            "https://fixture.example.test/path?q=hidden".to_owned(),
+            "https://cdn.example.test".to_owned(),
+        ];
+        let selected = ["https://fixture.example.test".to_owned()];
+        approve_manifest_origins(&bases, &selected).expect("subset");
+        for denied in [
+            vec![],
+            vec!["https://other.invalid".to_owned()],
+            vec![selected[0].clone(); 2],
+        ] {
+            assert_eq!(
+                approve_manifest_origins(&bases, &denied),
+                Err("source.permission".to_owned())
+            );
+        }
+        for raw in [
+            "https://[::1]",
+            "http://fixture.example.test",
+            "https://user:private@example.test",
+            "https://localhost",
+        ] {
+            assert!(manifest_origins(&[raw.to_owned()]).is_err());
+        }
+        assert_eq!(manifest_origins(&bases).expect("origins")[0], selected[0]);
+    }
 }

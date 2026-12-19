@@ -4,8 +4,8 @@ use nextreader_source_host::cookies::StoredCookie;
 use nextreader_source_host::http::{BrowserTransport, HttpTransport};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
 use nextreader_source_host::repository::{
-    InstalledWasmSource, RepoSourceEntry, SOURCE_ID_MISMATCH, SourceInstaller, WasmVerification,
-    is_valid_source_id, parse_repository_index,
+    CatalogSession, InstalledWasmSource, RepoSourceEntry, SOURCE_ID_MISMATCH, SourceInstaller,
+    WasmVerification, is_valid_source_id, parse_repository_index,
 };
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
 use nextreader_source_host::webview::{
@@ -16,7 +16,11 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
+mod catalog;
 mod cover_preview;
+
+pub(super) use catalog::{check_linked_origin, refresh_target_checked};
+pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -75,7 +79,7 @@ pub struct WasmRepoIndex {
     pub sources: Vec<WasmRepoEntry>,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WasmInstalledSource {
     pub id: String,
@@ -139,6 +143,13 @@ pub struct WasmBookDetails {
     pub cover_url: Option<String>,
     pub status: Option<String>,
     pub genres: Vec<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmSourceCatalog {
+    pub info: WasmBookDetails,
+    pub chapters: Vec<crate::domain::linked::LinkedChapter>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -256,30 +267,33 @@ fn download_public_https(url_str: &str, max_bytes: usize) -> Result<Vec<u8>, Str
 pub(super) fn load_source_runtime(
     dir: &str,
     source_id: &str,
-) -> Result<(SourceInstaller, Vec<u8>, SourceContext), String> {
-    let installer = SourceInstaller::new(dir);
-    let installed = installer
-        .list_sources()?
-        .into_iter()
-        .find(|s| s.id == source_id)
-        .ok_or_else(|| format!("source '{source_id}' is not installed"))?;
-    if !installed.enabled {
-        return Err(format!("source '{}' is disabled", installed.name));
-    }
-    let wasm = installer.read_wasm(source_id)?;
-    let policy = NetworkPolicy::strict(installed.approved_origins)
-        .with_cover_origins(installed.cover_origins);
-    let mut ctx = SourceContext::new(policy);
-    ctx.cookies = installer.load_cookies(source_id);
-    ctx.http_cache = installer.load_http_cache(source_id);
-    ctx.settings = installer.load_settings(source_id);
-    Ok((installer, wasm, ctx))
+) -> Result<(CatalogSession, Vec<u8>, SourceContext), String> {
+    SourceInstaller::new(dir).catalog_session(source_id, None, true)
 }
 
-pub(super) fn persist_context(installer: &SourceInstaller, source_id: &str, ctx: &SourceContext) {
-    let _ = installer.save_cookies(source_id, &ctx.cookies);
-    let _ = installer.save_http_cache(source_id, &ctx.http_cache);
-    let _ = installer.save_settings(source_id, &ctx.settings);
+// A guest owns a private snapshot. Concurrent edits, authentication changes
+// or a revoked installation invalidate both its data and the late result.
+fn with_source<T>(
+    dir: &str,
+    source_id: &str,
+    operation: &str,
+    valid: impl Fn() -> bool,
+    run: impl FnOnce(&[u8], &mut SourceContext) -> Result<T, String>,
+) -> Result<T, String> {
+    let (mut session, wasm, mut ctx) = {
+        let _guard = source_guard();
+        if !valid() {
+            return Err("downloads.stale".into());
+        }
+        load_source_runtime(dir, source_id)?
+    };
+    let result = trace_scope::measure(dir, Layer::Source, operation, || run(&wasm, &mut ctx));
+    let _guard = source_write_guard();
+    if !valid() {
+        return Err("downloads.stale".into());
+    }
+    session.finish(&SourceInstaller::new(dir), &ctx)?;
+    result
 }
 
 /// Re-encode only the bounded, approved host request. A surrounding source
@@ -458,12 +472,14 @@ pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
 }
 
 pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, String> {
-    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let listings = trace_scope::measure(dir, Layer::Source, "source_listings", || {
-        host().listings(&wasm, &mut ctx)
-    });
-    persist_context(&installer, source_id, &ctx);
-    Ok(listings?
+    let listings = with_source(
+        dir,
+        source_id,
+        "source_listings",
+        || true,
+        |wasm, ctx| host().listings(wasm, ctx),
+    )?;
+    Ok(listings
         .into_iter()
         .map(|l| WasmListing {
             id: l.id,
@@ -478,12 +494,14 @@ pub fn source_book_list(
     listing_id: &str,
     page: u32,
 ) -> Result<WasmBookPage, String> {
-    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = trace_scope::measure(dir, Layer::Source, "source_book_list", || {
-        host().book_list(&wasm, listing_id, page, Vec::new(), &mut ctx)
-    });
-    persist_context(&installer, source_id, &ctx);
-    Ok(map_book_page(result?))
+    with_source(
+        dir,
+        source_id,
+        "source_book_list",
+        || true,
+        |wasm, ctx| host().book_list(wasm, listing_id, page, Vec::new(), ctx),
+    )
+    .map(map_book_page)
 }
 
 pub fn source_search(
@@ -492,12 +510,14 @@ pub fn source_search(
     query: &str,
     page: u32,
 ) -> Result<WasmBookPage, String> {
-    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = trace_scope::measure(dir, Layer::Source, "source_search", || {
-        host().search(&wasm, query, page, Vec::new(), &mut ctx)
-    });
-    persist_context(&installer, source_id, &ctx);
-    Ok(map_book_page(result?))
+    with_source(
+        dir,
+        source_id,
+        "source_search",
+        || true,
+        |wasm, ctx| host().search(wasm, query, page, Vec::new(), ctx),
+    )
+    .map(map_book_page)
 }
 
 pub fn source_book_details(
@@ -505,21 +525,14 @@ pub fn source_book_details(
     source_id: &str,
     book_key: &str,
 ) -> Result<WasmBookDetails, String> {
-    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let details = trace_scope::measure(dir, Layer::Source, "source_book_details", || {
-        host().book_details(&wasm, book_key, &mut ctx)
-    });
-    persist_context(&installer, source_id, &ctx);
-    let details = details?;
-    Ok(WasmBookDetails {
-        key: details.key,
-        title: details.title,
-        author: details.author,
-        description: details.description,
-        cover_url: details.cover_url,
-        status: details.status,
-        genres: details.genres,
-    })
+    with_source(
+        dir,
+        source_id,
+        "source_book_details",
+        || true,
+        |wasm, ctx| host().book_details(wasm, book_key, ctx),
+    )
+    .map(Into::into)
 }
 
 pub fn source_chapters(
@@ -528,12 +541,13 @@ pub fn source_chapters(
     book_key: &str,
     page: Option<u32>,
 ) -> Result<WasmChapterPage, String> {
-    let (installer, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
-    let result = trace_scope::measure(dir, Layer::Source, "source_chapters", || {
-        host().chapters(&wasm, book_key, page, &mut ctx)
-    });
-    persist_context(&installer, source_id, &ctx);
-    let result = result?;
+    let result = with_source(
+        dir,
+        source_id,
+        "source_chapters",
+        || true,
+        |wasm, ctx| host().chapters(wasm, book_key, page, ctx),
+    )?;
     Ok(WasmChapterPage {
         chapters: result
             .chapters
@@ -564,27 +578,19 @@ pub(super) fn source_chapter_content_checked(
     cancellation: Option<Arc<std::sync::atomic::AtomicBool>>,
     valid: impl Fn() -> bool,
 ) -> Result<Vec<WasmChapterPageContent>, String> {
-    let (installer, wasm, mut ctx) = {
-        let _guard = source_guard();
-        if !valid() {
-            return Err("downloads.stale".into());
-        }
-        load_source_runtime(dir, source_id)?
-    };
-    if let Some(token) = cancellation {
-        ctx.cancelled = token;
-    }
-    let pages = trace_scope::measure(dir, Layer::Source, "source_chapter_content", || {
-        host().chapter_content(&wasm, chapter_key, &mut ctx)
-    });
-    {
-        let _guard = source_guard();
-        if !valid() {
-            return Err("downloads.stale".into());
-        }
-        persist_context(&installer, source_id, &ctx);
-    }
-    Ok(chapter_pages(pages?))
+    with_source(
+        dir,
+        source_id,
+        "source_chapter_content",
+        valid,
+        |wasm, ctx| {
+            if let Some(token) = cancellation {
+                ctx.cancelled = token;
+            }
+            host().chapter_content(wasm, chapter_key, ctx)
+        },
+    )
+    .map(chapter_pages)
 }
 
 pub(super) fn chapter_pages(pages: Vec<ChapterPageContent>) -> Vec<WasmChapterPageContent> {
@@ -690,14 +696,16 @@ pub fn source_cache_webview(
     if url.trim().is_empty() {
         return Err("webview page URL is empty".into());
     }
+    let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
     let installed = installer
         .list_sources()?
         .into_iter()
-        .any(|s| s.id == source_id);
-    if !installed {
-        return Err(format!("source '{source_id}' is not installed"));
-    }
+        .find(|s| s.enabled && s.id == source_id)
+        .ok_or("source.permission")?;
+    NetworkPolicy::strict(installed.approved_origins)
+        .validate_cached_response(url, final_url.trim())
+        .map_err(|_| "source.permission")?;
     let stored: Vec<StoredCookie> = cookies
         .into_iter()
         .filter(|c| !c.name.is_empty() && !c.domain.is_empty())
@@ -715,7 +723,6 @@ pub fn source_cache_webview(
         })
         .collect();
     if !stored.is_empty() {
-        let _guard = source_write_guard();
         let mut jar = installer.load_cookies(source_id);
         for cookie in &stored {
             jar.insert(cookie.clone());
@@ -752,6 +759,41 @@ pub fn source_cache_webview(
     };
     webview_cache().store(url, result);
     Ok(())
+}
+
+#[test]
+fn a_setting_changed_during_guest_execution_survives_the_late_result() {
+    let root = tempfile::tempdir().expect("profile");
+    let dir = root.path().to_str().expect("fixture path");
+    let module = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "source_examples/fixture_novel/target/wasm32-unknown-unknown/release/fixture_novel.wasm",
+    ))
+    .expect("compiled fixture");
+    let installed = install_from_bytes(
+        dir,
+        &module,
+        vec!["https://fixture.example.test".into()],
+        vec![],
+    )
+    .expect("install fixture");
+    let id = &installed.id;
+    let result = with_source(
+        dir,
+        id,
+        "source_listings",
+        || true,
+        |wasm, ctx| {
+            let listings = host().listings(wasm, ctx)?;
+            ctx.settings.insert("language".into(), "stale".into());
+            source_set_setting(dir, id, "language".into(), "current".into())?;
+            Ok(listings.len())
+        },
+    );
+    assert_eq!(result.expect_err("settings changed"), "catalog.stale");
+    assert_eq!(
+        SourceInstaller::new(dir).load_settings(id)["language"],
+        "current"
+    );
 }
 
 #[test]

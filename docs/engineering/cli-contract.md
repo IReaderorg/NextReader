@@ -28,6 +28,9 @@ The integer `version` identifies the envelope. `command` contains canonical subc
 | 130 | `interrupted` | Preserve any checkpoint and inspect current state before resuming. |
 
 ## Selected payloads
+- [Module inspection](source-cli.md) reports `id`, `name`, `language`, `version`, `sha256` and declared `origins`. Source browsing uses one-based provider pages and offset cursors within the page. A null book key means the key was withheld. Interactive challenges return `verification_required` without solver state.
+- `download status` returns job counts `total`, `queued`, `paused` and `failed`. `pending` counts remaining chapters. Use `download list` for `bookId`, per-job counts, state and a bounded failure category. Treat work delegated to the server as active until a new snapshot confirms otherwise.
+- [Update](update-cli.md#results-and-recovery) reports confirmed saves as `refreshed` and new chapters as `added`. On partial failure read the aggregate in `error.details`. Inspect any `unconfirmedBookId` before retrying. Do not retry an entire batch blindly.
 
 - A recorded operation can include an optional top-level `operationId` on success or error. Treat it as opaque. A missing ID is valid. `trace show <id>` accepts 32 lowercase hexadecimal digits and returns `operationId` and an `events` array in completion order. Each retained event includes `version`, `id`, `atMs`, `layer`, `operation`, `elapsedUs` and `success`. Failure codes and detailed metrics are conditional.
 - `diagnostics configure` returns the previous and requested levels, preview flag, clearing decision and retained event count before the change. `diagnostics performance` returns `level`, `eventCount` and `items`. Units are encoded in field names. `diagnostics export` reports `saved`, `dryRun` and `bytes`. Its file has a separate `version` and `diagnostics` object. See [retention, privacy and limitations](diagnostics.md).

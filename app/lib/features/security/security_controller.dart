@@ -82,7 +82,7 @@ class SecurityController extends ChangeNotifier {
   }
 
   Future<T> run<T>(Future<T> Function() work) async {
-    if (busy) throw const LockFailure('A change is already in progress.');
+    if (busy) throw const LockFailure(LockIssue.busy);
     busy = true;
     _emit();
     try {
@@ -95,16 +95,20 @@ class SecurityController extends ChangeNotifier {
 
   Future<void> setScreen(bool enabled) => run(() async {
     final before = profile.secureScreen;
-    if (!await protect(enabled)) {
+    if (!await LockFailure.guard(
+      LockOperation.capture,
+      () => protect(enabled),
+    )) {
       throw const LockFailure(
-        'Screen protection is unavailable on this device.',
+        LockIssue.capture,
+        operation: LockOperation.capture,
       );
     }
     try {
       await session.changePrivacy(secureScreen: enabled);
       screenUnavailable = false;
     } catch (_) {
-      await protect(before);
+      await LockFailure.guard(LockOperation.capture, () => protect(before));
       rethrow;
     }
   });
@@ -124,7 +128,3 @@ class SecurityScope extends InheritedNotifier<SecurityController> {
   static SecurityController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SecurityScope>()?.notifier;
 }
-
-String securityMessage(Object error) => error is LockFailure
-    ? error.message
-    : 'Cannot save the change. Check device storage and try again.';

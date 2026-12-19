@@ -83,7 +83,7 @@ class ReaderColorChoice extends StatelessWidget {
                     enableSuggestions: false,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: '#RRGGBB',
+                      labelText: strings.readerColorCode,
                       suffixIcon: code == null
                           ? null
                           : Icon(Icons.circle, color: Color(0xff000000 | code)),
@@ -95,7 +95,7 @@ class ReaderColorChoice extends StatelessWidget {
                       if (transparent)
                         IconButton(
                           key: const Key('reader-color-transparent'),
-                          tooltip: '0%',
+                          tooltip: strings.readerTransparent,
                           onPressed: () => choose(Colors.transparent),
                           icon: const Icon(Icons.block_rounded),
                         ),
@@ -139,8 +139,8 @@ class ReaderColorChoice extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       title: Text(label),
       subtitle: Text(
-        selected.a == 0 ? '0%' : _hex(selected),
-        textDirection: TextDirection.ltr,
+        selected.a == 0 ? context.l10n.readerTransparent : _hex(selected),
+        textDirection: selected.a == 0 ? null : TextDirection.ltr,
       ),
       trailing: _dot(selected),
       onTap: () => _edit(context),
@@ -183,34 +183,43 @@ class ReaderAppearanceControls extends StatelessWidget {
           runSpacing: Space.sm,
           children: [
             for (final (index, pair) in _presets.indexed)
-              Tooltip(
-                message: _hex(Color(pair.$1)),
-                child: Material(
-                  color: Color(pair.$1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: Space.control,
-                    side: BorderSide(color: theme.colorScheme.outline),
+              Semantics(
+                selected: options.paper == pair.$1 && options.ink == pair.$2,
+                button: true,
+                child: Tooltip(
+                  message: strings.readerPaperPair(
+                    _hex(Color(pair.$1)),
+                    _hex(Color(pair.$2)),
                   ),
-                  child: InkWell(
-                    key: Key('reader-paper-$index'),
-                    borderRadius: Space.control,
-                    onTap: () =>
-                        save(options.copyWith(paper: pair.$1, ink: pair.$2)),
-                    child: SizedBox.square(
-                      dimension: Space.target,
-                      child: Center(
-                        child:
-                            options.paper == pair.$1 && options.ink == pair.$2
-                            ? Icon(Icons.check_rounded, color: Color(pair.$2))
-                            : FittedBox(
-                                child: Text(
-                                  'Aa',
-                                  style: settings.prose.copyWith(
-                                    color: Color(pair.$2),
-                                    fontSize: 18,
+                  child: Material(
+                    color: Color(pair.$1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: Space.control,
+                      side: BorderSide(color: theme.colorScheme.outline),
+                    ),
+                    child: InkWell(
+                      key: Key('reader-paper-$index'),
+                      borderRadius: Space.control,
+                      onTap: () =>
+                          save(options.copyWith(paper: pair.$1, ink: pair.$2)),
+                      child: SizedBox.square(
+                        dimension: Space.target,
+                        child: Center(
+                          child:
+                              options.paper == pair.$1 && options.ink == pair.$2
+                              ? Icon(Icons.check_rounded, color: Color(pair.$2))
+                              : ExcludeSemantics(
+                                  child: FittedBox(
+                                    child: Text(
+                                      strings.readerTypeExample,
+                                      style: settings.prose.copyWith(
+                                        color: Color(pair.$2),
+                                        fontSize: 18,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                        ),
                       ),
                     ),
                   ),

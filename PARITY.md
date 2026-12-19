@@ -59,6 +59,8 @@ The following workflows have implementation and test evidence. Rows below remain
 Split each row into platform-specific acceptance tests before implementation. Compare behavior against the reference build and record evidence even for unavailable features.
 
 ## Sources and discovery
+
+The [unified CLI](docs/engineering/source-cli.md) uses the engine's installed-source registry and persistent worker. The original source tool remains available for explicitly approved module development. [Update](docs/engineering/update-cli.md) and the graphical reader use the same Rust catalog loader. An unfinished catalog cannot be published as a successful refresh. Test fixtures cover explicit grants and changed approvals. Existing external repositories and real sign-in challenges need separate live verification.
 - [x] Add, edit and remove repositories, refresh indexes, install external files, manage installed and remote versions, update all, and inspect/recover broken installations via Source Report.
 - [x] Browse popular and latest titles, paginate, filter, search globally, inspect details, related titles, source comparison and source reports.
 - [x] Preserve WebView login, cookies, verification flows, network preferences, source settings and migration of unavailable sources with progress intact (Windows WebView2 + Android WebView + desktop `nextreader-server` challenge window; physical Android device run remaining).

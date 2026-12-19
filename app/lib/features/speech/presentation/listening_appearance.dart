@@ -52,7 +52,9 @@ class ListeningAppearance extends StatelessWidget {
         SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
           title: Text(labels.useCustomColors),
-          subtitle: Text(style.custom ? 'Custom colors' : 'App theme'),
+          subtitle: Text(
+            style.custom ? labels.voiceCustomColors : labels.voiceAppTheme,
+          ),
           value: style.custom,
           onChanged: (v) => save(style.copyWith(custom: v)),
         ),

@@ -37,26 +37,22 @@ class SourceLibrary {
   int? _cachedId;
   LinkedBook? _cached;
   bool _disposed = false;
-  static const _missingSource = SourceFailure(
-    'The book no longer has a source.',
-  );
+  static const _missingSource = SourceFailure(SourceIssue.noLink);
 
   InstalledSource _authorized(String id, Uri url) {
     final entry = registry.find(id);
     if (_disposed || entry == null || !entry.enabled) {
-      throw const SourceFailure('Install or enable this source in Extensions.');
+      throw const SourceFailure(SourceIssue.disabled);
     }
     if (url.origin != entry.source.base.origin) {
-      throw const SourceFailure(
-        'This book belongs to a different source website.',
-      );
+      throw const SourceFailure(SourceIssue.origin);
     }
     return entry;
   }
 
   void _recheck(InstalledSource entry, Uri url) {
     if (!identical(entry, _authorized(entry.source.id, url))) {
-      throw const SourceFailure('Source changed. Try again.');
+      throw const SourceFailure(SourceIssue.changed);
     }
   }
 
@@ -166,9 +162,7 @@ class SourceLibrary {
     final link = await _linked(id);
     final chapter = link.byIndex[index];
     if (chapter == null) {
-      throw const SourceFailure(
-        'This chapter is missing from the selected source.',
-      );
+      throw const SourceFailure(SourceIssue.chapterMissing);
     }
     if (!active()) return;
     final entry = _authorized(link.sourceId, chapter.url);
@@ -187,9 +181,7 @@ class SourceLibrary {
         if (link.byIndex[index] case final chapter?) chapter.url,
     ];
     if (urls.length != indices.length) {
-      throw const SourceFailure(
-        'Only chapters available at the active source can be removed.',
-      );
+      throw const SourceFailure(SourceIssue.removeUnavailable);
     }
     await queue.exclude(id, indices);
     await library.evictLinked(id, link.revision, urls);
@@ -246,7 +238,7 @@ class SourceLibrary {
     if (stopped()) return 0;
     _recheck(entry, book.url);
     if (book.url != latest.book.url) {
-      throw const SourceFailure('The source returned a different book.');
+      throw const SourceFailure(SourceIssue.changed);
     }
     final saved = await library.refreshLinked(
       target.bookId,

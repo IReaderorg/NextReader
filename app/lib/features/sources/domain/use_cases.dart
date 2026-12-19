@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'source.dart';
 
 typedef BookMatch = ({Source source, RemoteBook book});
+typedef SourceProblem = ({String? name, SourceIssue issue});
 typedef Results = ({
   List<BookMatch> matches,
-  List<String> errors,
+  List<SourceProblem> errors,
   bool hasNext,
 });
 
@@ -22,7 +23,7 @@ class FindBooks {
     bool Function(Source)? authorized,
   }) async {
     final matches = <BookMatch>[];
-    final errors = <String>[];
+    final errors = <SourceProblem>[];
     var next = false;
     final queue = sources.iterator;
     Future<void> worker() async {
@@ -33,7 +34,7 @@ class FindBooks {
         try {
           void check() {
             if (authorized?.call(source) == false) {
-              throw const SourceFailure('The source changed. Open it again.');
+              throw const SourceFailure(SourceIssue.changed);
             }
           }
 
@@ -42,7 +43,7 @@ class FindBooks {
           final List<RemoteBook> books;
           if (order != null && query.isEmpty && sources.length == 1) {
             if (!source.orders.contains(order) || adapter is! OrderedCatalog) {
-              throw const SourceFailure('This listing is unavailable.');
+              throw const SourceFailure(SourceIssue.listUnavailable);
             }
             books = await adapter.browseOrdered(source, order, page);
           } else {
@@ -53,10 +54,12 @@ class FindBooks {
           next = next || books.isNotEmpty;
           matches.addAll(books.map((book) => (source: source, book: book)));
         } catch (error) {
-          final reason = error is SourceFailure
-              ? error.message
-              : 'Couldn’t load books from this source.';
-          errors.add('${source.name} · $reason');
+          if (cancelled?.call() == true) return;
+          errors.add(
+            authorized?.call(source) == false
+                ? (name: null, issue: SourceIssue.changed)
+                : (name: source.name, issue: SourceFailure.reason(error)),
+          );
         }
       }
     }
@@ -77,7 +80,7 @@ class SaveOffline {
     required void Function(int) progress,
     required bool Function() cancelled,
   }) async {
-    if (chapters.isEmpty) throw const SourceFailure('Select a chapter first.');
+    if (chapters.isEmpty) throw const SourceFailure(SourceIssue.noSelection);
     final copy = <SavedChapter>[];
     var bytes = 0;
     for (final chapter in chapters) {
@@ -86,9 +89,7 @@ class SaveOffline {
       if (cancelled()) return;
       bytes += utf8.encode(text).length;
       if (bytes > 12 * 1024 * 1024) {
-        throw const SourceFailure(
-          'Select fewer chapters. Each saved copy can be up to 12 MB.',
-        );
+        throw const SourceFailure(SourceIssue.copyLimit);
       }
       copy.add((title: chapter.title, text: text));
       progress(copy.length);

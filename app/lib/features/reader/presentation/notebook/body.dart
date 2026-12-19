@@ -75,10 +75,7 @@ class _NotebookBodyState extends State<NotebookBody> {
       final current = _generation;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && current == _generation) {
-          notify(
-            context,
-            'This passage changed. Search again in the original chapter.',
-          );
+          notify(context, context.l10n.noteChanged);
         }
       });
     }
@@ -127,20 +124,17 @@ class _NotebookBodyState extends State<NotebookBody> {
 
   Future<void> _annotate(TextRange range) async {
     if (widget.text != widget.original) {
-      notify(
-        context,
-        'Choose “${context.l10n.showOriginal}” from the reader menu to highlight this chapter.',
-      );
+      notify(context, context.l10n.noteOriginal);
       return;
     }
     if (!validRange(widget.text, range.start, range.end) ||
         range.end - range.start > 8192) {
-      notify(context, 'Select a shorter passage to highlight.');
+      notify(context, context.l10n.noteShorter);
       return;
     }
     final quote = widget.text.substring(range.start, range.end);
     if (quote.trim().isEmpty || !_within(quote, 8192)) {
-      notify(context, 'Select a passage of up to 8 KiB.');
+      notify(context, context.l10n.notePassageLimit);
       return;
     }
     await _edit(
@@ -194,7 +188,7 @@ class _NotebookBodyState extends State<NotebookBody> {
         TextButton.icon(
           icon: const Icon(Icons.refresh_rounded),
           onPressed: () => _load(++_generation),
-          label: const Text('Retry loading highlights'),
+          label: Text(context.l10n.noteRetry),
         ),
         if (widget.compose == null) body else Expanded(child: body),
       ],

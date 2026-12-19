@@ -3,6 +3,7 @@ import 'package:nextreader/design/controls.dart' hide notify;
 import 'package:nextreader/design/navigation.dart';
 import 'package:nextreader/design/theme.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../domain/source.dart';
 import '../domain/wasm_backend.dart';
 import '../source_services.dart';
@@ -43,10 +44,10 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
     try {
       await _backend.setSetting(widget.source.id, result.key, result.value);
       if (!mounted) return;
-      notify(context, 'Saved setting "${result.key}"');
+      notify(context, context.l10n.cloudSettingsSaved);
       _reload();
     } catch (err) {
-      if (mounted) notify(context, message(err));
+      if (mounted) notify(context, sourceMessage(context.l10n, err));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -54,16 +55,17 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.l10n;
     final source = widget.source;
     final digest = source.sha256.length >= 16
         ? '${source.sha256.substring(0, 16)}…'
         : source.sha256;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${source.name} settings'),
+        title: Text(s.safeSettingsTitle(source.name)),
         actions: [
           IconButton(
-            tooltip: 'Add setting',
+            tooltip: s.safeSettingsAdd,
             onPressed: _saving ? null : () => _edit(),
             icon: const Icon(Icons.add_rounded),
           ),
@@ -74,12 +76,15 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
           padding: const EdgeInsets.all(Space.lg),
           children: [
             if (_saving) const LinearProgressIndicator(),
-            const SectionHeader('Preferences'),
+            SectionHeader(s.safeSettingsPreferences),
             FutureBuilder<List<SourceSetting>>(
               future: _entries,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return SourceMessage(message(snapshot.error), retry: _reload);
+                  return SourceMessage(
+                    sourceMessage(s, snapshot.error),
+                    retry: _reload,
+                  );
                 }
                 if (snapshot.connectionState != ConnectionState.done) {
                   return const Padding(
@@ -93,14 +98,12 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                     children: [
                       ListTile(
                         leading: const Icon(Icons.tune_rounded),
-                        title: const Text('No saved settings'),
-                        subtitle: const Text(
-                          'Add a key/value preference for this WASM source.',
-                        ),
+                        title: Text(s.safeSettingsEmpty),
+                        subtitle: Text(s.safeSettingsHint),
                         trailing: FilledButton.tonalIcon(
                           onPressed: _saving ? null : () => _edit(),
                           icon: const Icon(Icons.add_rounded),
-                          label: const Text('Add'),
+                          label: Text(s.add),
                         ),
                       ),
                     ],
@@ -112,7 +115,9 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                       ActionTile(
                         icon: Icons.tune_rounded,
                         title: entry.key,
-                        subtitle: entry.value.isEmpty ? '(empty)' : entry.value,
+                        subtitle: entry.value.isEmpty
+                            ? s.safeSettingsBlank
+                            : entry.value,
                         onTap: _saving ? null : () => _edit(existing: entry),
                       ),
                   ],
@@ -120,31 +125,35 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
               },
             ),
             const SizedBox(height: Space.lg),
-            const SectionHeader('Source details'),
+            SectionHeader(s.safeSettingsDetails),
             SettingsGroup(
               children: [
                 ListTile(
                   leading: const Icon(Icons.extension_outlined),
                   title: Text(source.name),
                   subtitle: Text(
-                    '${source.id} · ${source.language} · v${source.versionLabel}',
+                    s.sourceInstallSummary(
+                      source.id,
+                      source.language,
+                      source.version,
+                    ),
                   ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.verified_user_outlined),
-                  title: const Text('Approved origins'),
+                  title: Text(s.safeSettingsOrigins),
                   subtitle: Text(source.effectiveOrigins.join('\n')),
                 ),
                 if (source.coverOrigins.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.image_outlined),
-                    title: const Text('Cover origins'),
+                    title: Text(s.safeSettingsCovers),
                     subtitle: Text(source.coverOrigins.join('\n')),
                   ),
                 if (digest.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.fingerprint_rounded),
-                    title: const Text('SHA-256'),
+                    title: Text(s.safeSettingsDigest),
                     subtitle: Text(digest),
                   ),
               ],
@@ -165,10 +174,12 @@ class _SettingDialog extends StatefulWidget {
   State<_SettingDialog> createState() => _SettingDialogState();
 }
 
+enum _SettingIssue { key, value }
+
 class _SettingDialogState extends State<_SettingDialog> {
   late final _key = TextEditingController(text: widget.existing?.key ?? '');
   late final _value = TextEditingController(text: widget.existing?.value ?? '');
-  String? _error;
+  _SettingIssue? _error;
 
   @override
   void dispose() {
@@ -181,57 +192,64 @@ class _SettingDialogState extends State<_SettingDialog> {
     final key = _key.text.trim();
     final value = _value.text;
     if (key.isEmpty || key.length > 128 || key.contains('\x00')) {
-      setState(() => _error = 'Enter a key between 1 and 128 characters.');
+      setState(() => _error = _SettingIssue.key);
       return;
     }
     if (value.length > 4096 || value.contains('\x00')) {
-      setState(() => _error = 'Keep the value within 4096 characters.');
+      setState(() => _error = _SettingIssue.value);
       return;
     }
     Navigator.pop(context, (key: key, value: value));
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.existing == null ? 'Add setting' : 'Edit setting'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _key,
-          readOnly: widget.existing != null,
-          decoration: const InputDecoration(
-            labelText: 'Key',
-            hintText: 'e.g. mirror_url',
-          ),
-        ),
-        const SizedBox(height: Space.md),
-        TextField(
-          controller: _value,
-          maxLines: 3,
-          minLines: 1,
-          decoration: const InputDecoration(
-            labelText: 'Value',
-            hintText: 'Setting value (leave blank to clear)',
-          ),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: Space.sm),
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ],
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(
+        widget.existing == null ? s.safeSettingsAdd : s.safeSettingsEdit,
       ),
-      FilledButton(onPressed: _save, child: const Text('Save')),
-    ],
-  );
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _key,
+            readOnly: widget.existing != null,
+            decoration: InputDecoration(
+              labelText: s.safeSettingsKey,
+              hintText: s.safeSettingsKeyHint,
+            ),
+          ),
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _value,
+            maxLines: 3,
+            minLines: 1,
+            decoration: InputDecoration(
+              labelText: s.safeSettingsValue,
+              hintText: s.safeSettingsValueHint,
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: Space.sm),
+            Text(
+              _error == _SettingIssue.key
+                  ? s.safeSettingsKeyProblem
+                  : s.safeSettingsValueProblem,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
+        FilledButton(onPressed: _save, child: Text(s.save)),
+      ],
+    );
+  }
 }

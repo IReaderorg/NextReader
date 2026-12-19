@@ -1,0 +1,111 @@
+use super::*;
+use nextreader_source_sdk::protocol::{ChapterItem, ChapterPage};
+
+fn row(key: &str, title: &str) -> ChapterItem {
+    ChapterItem {
+        key: key.into(),
+        title: title.into(),
+        number: None,
+        date_upload: None,
+    }
+}
+
+#[test]
+fn first_occurrence_wins_across_pages_even_with_an_empty_middle_page() {
+    let chapters = collect_pages(|page| {
+        let chapters = match page {
+            1 => vec![row("a", "One"), row("a", "Ignore")],
+            2 => vec![],
+            3 => vec![row("a", "Changed"), row("b", "Two")],
+            _ => panic!("read past terminal page"),
+        };
+        Ok(ChapterPage {
+            chapters,
+            has_next_page: page < 3,
+        })
+    })
+    .expect("complete catalog");
+    assert_eq!(chapters.len(), 2);
+    assert_eq!(
+        (chapters[0].url.as_str(), chapters[0].title.as_str()),
+        ("a", "One")
+    );
+    assert_eq!(chapters[1].url, "b");
+}
+
+#[test]
+fn page_one_hundred_must_be_terminal() {
+    for continues in [true, false] {
+        let mut pages = 0;
+        let result = collect_pages(|number| {
+            assert_eq!(number, pages + 1);
+            pages += 1;
+            Ok(ChapterPage {
+                chapters: vec![row(&number.to_string(), "Title")],
+                has_next_page: number < 100 || continues,
+            })
+        });
+        assert_eq!(pages, 100);
+        if continues {
+            assert_eq!(result.expect_err("never truncate"), LIMIT);
+        } else {
+            assert_eq!(result.expect("all pages").len(), 100);
+        }
+    }
+}
+
+#[test]
+fn chapter_count_individual_fields_and_aggregate_text_are_bounded() {
+    let run = |entries| {
+        let mut once = Some(entries);
+        collect_pages(|_| {
+            Ok(ChapterPage {
+                chapters: once.take().expect("single page"),
+                has_next_page: false,
+            })
+        })
+    };
+    assert_eq!(
+        run((0..=MAX_CHAPTERS)
+            .map(|id| row(&id.to_string(), "Title"))
+            .collect())
+        .expect_err("count"),
+        LIMIT
+    );
+    assert_eq!(
+        run(vec![row("k", &"t".repeat(2049))]).expect_err("heading"),
+        LIMIT
+    );
+    assert_eq!(
+        run(vec![row(&"x".repeat(4097), "Title")]).expect_err("key"),
+        LIMIT
+    );
+    assert_eq!(run(vec![row("", "Title")]).expect_err("empty key"), INVALID);
+    let title = "t".repeat(2048);
+    assert_eq!(
+        run((0..MAX_CHAPTERS)
+            .map(|id| row(&id.to_string(), &title))
+            .collect())
+        .expect_err("total input"),
+        LIMIT
+    );
+}
+
+#[test]
+fn only_an_approved_gui_challenge_can_contain_an_origin() {
+    use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+    let origins = vec!["https://fixture.example.test".to_owned()];
+    let marker = format!(
+        r#"{WEBVIEW_REQUIRED_MARKER}{{"url":"https://fixture.example.test/check","timeout_ms":5000}}"#
+    );
+    let error = format!("sensitive-example {marker}");
+    let visible = execution_error(&error, &origins, true);
+    assert!(visible.starts_with(WEBVIEW_REQUIRED_MARKER));
+    assert!(!visible.contains("sensitive-example"));
+    assert_eq!(execution_error(&error, &origins, false), VERIFICATION);
+    assert_eq!(execution_error(&error, &[], true), UNAVAILABLE);
+    assert_eq!(
+        execution_error("sensitive-example", &origins, true),
+        UNAVAILABLE
+    );
+}

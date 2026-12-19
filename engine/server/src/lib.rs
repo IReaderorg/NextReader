@@ -59,6 +59,7 @@ pub struct ServerState {
     lan_tls: Option<lan::LanTls>,
     pub upload_counter: AtomicU64,
     pub db_lock: Mutex<()>,
+    pub(crate) terminal_update: Mutex<()>,
     pub source_lock: Mutex<()>,
     pub platform_lock: Mutex<()>,
     // Only accessed while holding platform_lock. A restart rechecks the stores.
@@ -93,6 +94,7 @@ impl ServerState {
             lan_tls,
             upload_counter: AtomicU64::new(0),
             db_lock: Mutex::new(()),
+            terminal_update: Mutex::new(()),
             source_lock: Mutex::new(()),
             platform_lock: Mutex::new(()),
             cloud_credentials_migrated: AtomicBool::new(false),

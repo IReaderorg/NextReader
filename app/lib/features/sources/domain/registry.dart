@@ -78,7 +78,7 @@ class SourceRegistry {
   Future<void> setShowAdult(bool value) async {
     await load();
     if (_writing) {
-      throw const SourceFailure('Another source update is still in progress.');
+      throw const SourceFailure(SourceIssue.busy);
     }
     if (value == showAdult) return;
     _writing = true;
@@ -123,26 +123,18 @@ class SourceRegistry {
     for (final source in sources) {
       final old = merged[source.id];
       if (!allows(source.adult) || (old != null && !allows(old.source.adult))) {
-        throw const SourceFailure(
-          'This source is hidden in Security & privacy.',
-        );
+        throw const SourceFailure(SourceIssue.locked);
       }
       if (old != null && old.source.adult != source.adult) {
-        throw const SourceFailure(
-          'Remove the previous edition before changing the content rating.',
-        );
+        throw const SourceFailure(SourceIssue.rating);
       }
       if (old != null) {
         if (old.source.base.origin != source.base.origin ||
             old.repository != origin) {
-          throw SourceFailure(
-            'Remove ${old.source.name} before switching its origin.',
-          );
+          throw const SourceFailure(SourceIssue.originReplacement);
         }
         if (old.source.version > source.version) {
-          throw SourceFailure(
-            'A newer version of ${source.name} is already installed.',
-          );
+          throw const SourceFailure(SourceIssue.downgrade);
         }
       }
       merged[source.id] = InstalledSource(source, origin, old?.enabled ?? true);
@@ -154,9 +146,7 @@ class SourceRegistry {
     await load();
     if (actions case final native?) {
       if (_writing) {
-        throw const SourceFailure(
-          'Another source update is still in progress.',
-        );
+        throw const SourceFailure(SourceIssue.busy);
       }
       _writing = true;
       try {
@@ -181,9 +171,7 @@ class SourceRegistry {
     await load();
     if (actions case final native?) {
       if (_writing) {
-        throw const SourceFailure(
-          'Another source update is still in progress.',
-        );
+        throw const SourceFailure(SourceIssue.busy);
       }
       _writing = true;
       try {
@@ -202,7 +190,7 @@ class SourceRegistry {
 
   Future<void> _write(List<InstalledSource> next) async {
     if (_writing) {
-      throw const SourceFailure('Another source update is still in progress.');
+      throw const SourceFailure(SourceIssue.busy);
     }
     _writing = true;
     try {

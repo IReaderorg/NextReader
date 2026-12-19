@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/reader/domain/reader_options.dart';
 import '../features/reader/presentation/word_emphasis.dart';
+import '../l10n/app_strings.dart';
 import '../settings.dart';
 
 class ReaderPaper extends StatelessWidget {
@@ -385,7 +386,7 @@ class _ChapterBodyState extends State<ChapterBody> {
       buttonItems: [
         ...state.contextMenuButtonItems,
         ContextMenuButtonItem(
-          label: 'Add note',
+          label: context.l10n.noteAdd,
           onPressed: () {
             state.hideToolbar();
             annotate(TextRange(start: selection.start, end: selection.end));

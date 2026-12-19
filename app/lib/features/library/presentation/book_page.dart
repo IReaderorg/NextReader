@@ -21,6 +21,7 @@ import '../../downloads/domain/linked_library.dart';
 import '../../downloads/presentation/downloads_page.dart';
 import '../../platform/platform_services.dart';
 import '../../sources/domain/source.dart';
+import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import '../../sources/presentation/source_comparison_page.dart';
 import 'book_header.dart';
 import 'book_cover.dart';
@@ -292,7 +293,9 @@ class _BookPageState extends State<BookPage> {
       if (mounted) {
         notify(
           context,
-          error is SourceFailure ? error.message : context.l10n.error,
+          error is SourceFailure
+              ? error.issue.label(context.l10n)
+              : context.l10n.error,
         );
       }
     } finally {

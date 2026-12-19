@@ -27,7 +27,8 @@ class NativeWebViewChallengeBridge implements WebViewChallengeBridge {
     final navigator = challengeNavigatorKey.currentState;
     if (navigator == null) {
       throw const SourceFailure(
-        'Open NextReader on a device to verify this site.',
+        SourceIssue.nativeVerification,
+        operation: SourceOperation.verify,
       );
     }
     String userAgent;
@@ -38,7 +39,10 @@ class NativeWebViewChallengeBridge implements WebViewChallengeBridge {
     }
     if (userAgent.trim().isEmpty) userAgent = _fallbackUserAgent;
     if (!navigator.mounted) {
-      throw const SourceFailure('The app is not ready to verify this site.');
+      throw const SourceFailure(
+        SourceIssue.verification,
+        operation: SourceOperation.verify,
+      );
     }
     return navigator.push<WebViewChallengeSolution?>(
       MaterialPageRoute(

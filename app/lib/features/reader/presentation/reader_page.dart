@@ -13,6 +13,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import '../../../design/theme.dart';
 import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
+import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import 'notebook/notebook.dart';
 import 'reader_chapter.dart';
 import 'reader_navigation.dart';
@@ -341,7 +342,7 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
-  Object? error;
+  SourceIssue? error;
   int generation = 0;
   bool chrome = true;
   bool closing = false;
@@ -437,9 +438,7 @@ class _ReaderPageState extends State<ReaderPage> {
         if (!mounted || revision != generation) return;
         if (!latest[target].available) {
           if (await downloads.library.linkedBook(widget.book.id) == null) {
-            throw const SourceFailure(
-              'Chapter text is missing from the backup.',
-            );
+            throw const SourceFailure(SourceIssue.backupMissing);
           }
           await downloads.readNow(
             widget.book.id,
@@ -489,7 +488,11 @@ class _ReaderPageState extends State<ReaderPage> {
         }
       });
     } catch (e) {
-      if (mounted && revision == generation) setState(() => error = e);
+      if (mounted && revision == generation) {
+        setState(
+          () => error = e is SourceFailure ? e.issue : SourceIssue.readChapter,
+        );
+      }
     }
   }
 
@@ -726,10 +729,8 @@ class _ReaderPageState extends State<ReaderPage> {
                         ? error == null
                               ? const Center(child: CircularProgressIndicator())
                               : EmptyPanel(
-                                  title: 'Couldn’t open chapter',
-                                  message: error is SourceFailure
-                                      ? (error! as SourceFailure).message
-                                      : 'Try opening this chapter again.',
+                                  title: context.l10n.safeSourceReadTitle,
+                                  message: error!.label(context.l10n),
                                   action: FilledButton(
                                     onPressed: () => _open(index),
                                     child: Text(context.l10n.retry),

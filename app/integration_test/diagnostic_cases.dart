@@ -32,11 +32,9 @@ void diagnosticTests() {
           coverOrigins: entry.coverOrigins,
         ),
         throwsA(
-          isA<SourceFailure>().having(
-            (e) => e.message,
-            'code',
-            'source.id_mismatch',
-          ),
+          isA<SourceFailure>()
+              .having((e) => e.issue, 'issue', SourceIssue.idMismatch)
+              .having((e) => e.operation, 'operation', SourceOperation.install),
         ),
       );
       expect(await folder.list().isEmpty, isTrue);
@@ -68,7 +66,25 @@ void diagnosticTests() {
       final backend = NativeWasmBackend(directory: folder.path);
       await expectLater(
         backend.sourceDiagnostics('../private'),
-        throwsA(predicate((e) => e.toString() == 'diagnostics.invalidSource')),
+        throwsA(
+          isA<SourceFailure>()
+              .having(
+                (e) => e.operation,
+                'operation',
+                SourceOperation.diagnostics,
+              )
+              .having((e) => e.issue, 'issue', SourceIssue.invalidSource)
+              .having(
+                (e) => e.cause.toString(),
+                'public cause',
+                'diagnostics.invalidSource',
+              )
+              .having(
+                (e) => e.toString(),
+                'safe label',
+                isNot(contains('private')),
+              ),
+        ),
       );
     },
   );

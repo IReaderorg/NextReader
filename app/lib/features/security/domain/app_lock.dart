@@ -25,11 +25,71 @@ enum LockDelay {
   final Duration? time;
 }
 
-class LockFailure implements Exception {
-  const LockFailure(this.message);
-  final String message;
+enum LockOperation {
+  validation,
+  readVault,
+  writeVault,
+  createVerifier,
+  verify,
+  device,
+  capture,
+}
+
+enum LockIssue {
+  busy,
+  credentialRequired,
+  device,
+  changed,
+  locked,
+  current,
+  invalid,
+  capture,
+  load,
+  save,
+  verify,
+  create,
+  wrongCode,
+}
+
+final class LockFailure implements Exception {
+  const LockFailure(
+    this.issue, {
+    this.operation = LockOperation.validation,
+    this.cause,
+  });
+
+  final LockIssue issue;
+  final LockOperation operation;
+  // Do not display or interpolate the platform failure.
+  final Object? cause;
+
+  static Future<T> guard<T>(
+    LockOperation operation,
+    Future<T> Function() request,
+  ) async {
+    try {
+      return await request();
+    } on LockFailure {
+      rethrow;
+    } catch (error, stack) {
+      final issue = switch (operation) {
+        LockOperation.readVault => LockIssue.load,
+        LockOperation.writeVault => LockIssue.save,
+        LockOperation.createVerifier => LockIssue.create,
+        LockOperation.verify => LockIssue.verify,
+        LockOperation.device => LockIssue.device,
+        LockOperation.capture => LockIssue.capture,
+        LockOperation.validation => LockIssue.changed,
+      };
+      Error.throwWithStackTrace(
+        LockFailure(issue, operation: operation, cause: error),
+        stack,
+      );
+    }
+  }
+
   @override
-  String toString() => message;
+  String toString() => 'lock.${operation.name}.${issue.name}';
 }
 
 typedef LocalCredential = ({SecretKind kind, String verifier});
@@ -118,7 +178,7 @@ final class AppLock {
 
   Future<T> _exclusive<T>(Future<T> Function() action) async {
     if (_busy) {
-      throw const LockFailure('Please wait for the current request to finish.');
+      throw const LockFailure(LockIssue.busy);
     }
     _busy = true;
     try {
@@ -172,7 +232,10 @@ final class AppLock {
     final revision = _revision;
     final ok =
         credential.kind.accepts(secret) &&
-        await _verifier.check(secret, credential.verifier);
+        await LockFailure.guard(
+          LockOperation.verify,
+          () => _verifier.check(secret, credential.verifier),
+        );
     if (_revision != revision || _left != null) return false;
     if (ok) {
       _attempts = 0;
@@ -201,7 +264,9 @@ final class AppLock {
           return false;
         }
         final revision = _revision;
-        if (!await prompt() || _revision != revision || _left != null) {
+        if (!await LockFailure.guard(LockOperation.device, prompt) ||
+            _revision != revision ||
+            _left != null) {
           return false;
         }
         _locked = false;
@@ -218,10 +283,10 @@ final class AppLock {
     final revision = _revision;
     await _confirm(current);
     if (!profile.protected) {
-      throw const LockFailure('Set a PIN or password first.');
+      throw const LockFailure(LockIssue.credentialRequired);
     }
-    if (enabled && !await prompt()) {
-      throw const LockFailure('Device authentication did not finish.');
+    if (enabled && !await LockFailure.guard(LockOperation.device, prompt)) {
+      throw const LockFailure(LockIssue.device);
     }
     await _commit(profile._changed(deviceUnlock: enabled), revision);
   });
@@ -231,7 +296,7 @@ final class AppLock {
         final revision = _revision;
         await _confirm(current);
         if (!profile.protected) {
-          throw const LockFailure('Set a PIN or password first.');
+          throw const LockFailure(LockIssue.credentialRequired);
         }
         await _commit(profile._changed(adultLock: enabled), revision);
       });
@@ -241,7 +306,7 @@ final class AppLock {
     await _confirm(current);
     _requireOpen();
     if (_revision != revision || !profile.adultLock) {
-      throw const LockFailure('Please try again.');
+      throw const LockFailure(LockIssue.changed);
     }
     _adultOpen = true;
   });
@@ -250,20 +315,20 @@ final class AppLock {
 
   void _requireOpen() {
     if (!ready || locked || _left != null) {
-      throw const LockFailure('Unlock the app first.');
+      throw const LockFailure(LockIssue.locked);
     }
   }
 
   Future<void> _confirm(String? current) async {
     _requireOpen();
     if (profile.protected && !await _matches(current)) {
-      throw const LockFailure('Check your current PIN or password.');
+      throw const LockFailure(LockIssue.current);
     }
   }
 
   Future<void> _commit(PrivacyProfile next, int revision) async {
     _requireOpen();
-    if (_revision != revision) throw const LockFailure('Please try again.');
+    if (_revision != revision) throw const LockFailure(LockIssue.changed);
     await _repository.save(next);
     if (next.credential != profile.credential ||
         next.adultLock != profile.adultLock) {
@@ -278,10 +343,13 @@ final class AppLock {
       _exclusive(() async {
         final revision = _revision;
         if (!kind.accepts(secret)) {
-          throw const LockFailure('Check the length of your PIN or password.');
+          throw const LockFailure(LockIssue.invalid);
         }
         await _confirm(current);
-        final verifier = await _verifier.create(secret);
+        final verifier = await LockFailure.guard(
+          LockOperation.createVerifier,
+          () => _verifier.create(secret),
+        );
         await _commit(
           profile.withCredential((kind: kind, verifier: verifier)),
           revision,

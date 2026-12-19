@@ -44,9 +44,7 @@ final class _WebPreviewWasmBackend implements WasmSourceBackend {
     _entries = _entries.where((e) => e.source.id != id).toList();
   }
 
-  Never _unsupported() => throw const SourceFailure(
-    'External Rust WASM sources run in the native app (Android, Windows, iOS, macOS, Linux).',
-  );
+  Never _unsupported() => throw const SourceFailure(SourceIssue.preview);
 
   @override
   Future<WasmRepoIndex> fetchRepositoryIndex(Uri url) async => _unsupported();

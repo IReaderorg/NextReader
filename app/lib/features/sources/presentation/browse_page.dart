@@ -137,13 +137,13 @@ class _BrowsePageState extends State<BrowsePage> {
       );
       if (!mounted || !_allowed(match.source) || _expired) return;
       if (details.book.url != match.book.url || details.chapters.isEmpty) {
-        throw const SourceFailure('No matching chapters found.');
+        throw const SourceFailure(SourceIssue.noMatch);
       }
       await widget.onSave(match.source, details, const []);
       _saved.add(key);
       if (mounted) notify(context, context.l10n.addedToLibrary);
     } catch (e) {
-      if (mounted) notify(context, message(e));
+      if (mounted) notify(context, sourceMessage(context.l10n, e));
     } finally {
       if (mounted) setState(() => _saving.remove(key));
     }
@@ -330,7 +330,16 @@ class _BrowsePageState extends State<BrowsePage> {
     final Widget? footer;
     if (_feed.errors.isNotEmpty) {
       footer = SourceMessage(
-        _feed.errors.take(3).join('\n'),
+        _feed.errors
+            .take(3)
+            .map((problem) {
+              final reason = problem.issue.label(context.l10n);
+              final name = problem.name;
+              return name == null
+                  ? reason
+                  : context.l10n.safeSourceProblem(name, reason);
+            })
+            .join('\n'),
         retry: () => _load(query: _feed.query),
       );
     } else if (entries.isEmpty) {

@@ -9,6 +9,8 @@ use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub(crate) enum LibraryCommand {
+    /// Refresh every linked book. Preview with --dry-run or authorize with --consent.
+    Update,
     /// Page through the shelf. Filter by category or smart category ID.
     List {
         /// Use 0 for all books or -1 through -6 for smart categories.
@@ -130,6 +132,7 @@ fn change(ctx: &Context, selected: Selection, read: Option<bool>) -> CliResult<V
 pub(super) fn run(ctx: &Context, command: LibraryCommand) -> CliResult<Value> {
     use LibraryCommand::*;
     match command {
+        Update => super::update::run(ctx),
         List { category, view } => list(ctx, view, category, None),
         Search { query, view } => list(ctx, view, 0, Some(query)),
         Export { output } => {

@@ -17,7 +17,7 @@ class SourceVisibilityTile extends StatelessWidget {
         title: Text(context.l10n.showNsfwContent),
         subtitle: Text(
           snapshot.hasError
-              ? message(snapshot.error)
+              ? sourceMessage(context.l10n, snapshot.error)
               : context.l10n.displayAdultContentInSearchResults,
         ),
         value: registry.showAdult,
@@ -29,7 +29,9 @@ class SourceVisibilityTile extends StatelessWidget {
                 try {
                   await registry.setShowAdult(show);
                 } catch (error) {
-                  if (context.mounted) notify(context, message(error));
+                  if (context.mounted) {
+                    notify(context, sourceMessage(context.l10n, error));
+                  }
                 }
               },
       ),

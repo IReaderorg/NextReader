@@ -2,6 +2,7 @@
 mod queue;
 mod registry;
 mod source;
+pub mod terminal;
 mod worker;
 
 use super::{
@@ -34,6 +35,15 @@ fn session() -> Result<&'static str, String> {
         })
         .as_deref()
         .map_err(Clone::clone)
+}
+
+// Keep terminal approval attached to each generation, including when a server
+// is already processing UI jobs. A restarted process still sees either kind
+// of earlier ownership as paused.
+fn terminal_session() -> Result<&'static str, String> {
+    static OWNER: OnceLock<String> = OnceLock::new();
+    let process = session()?;
+    Ok(OWNER.get_or_init(|| format!("terminal:{process}")))
 }
 
 fn public_error(error: String) -> String {
@@ -71,6 +81,7 @@ fn edit_with_result<T>(
     db: &str,
     change: impl FnOnce(&Connection) -> Result<T, String>,
 ) -> Result<(DownloadQueue, T), String> {
+    let _claim = registry::database(db)?;
     let result = write(db, |tx| {
         let value = change(tx)?;
         feature_preferences::mark_active(tx, FEATURE_KEY)?;
@@ -88,13 +99,24 @@ pub fn load(db: &str) -> Result<DownloadQueue, String> {
 }
 
 pub fn poll(db: &str, revision: i64) -> Result<Option<DownloadQueue>, String> {
+    poll_with(db, revision, |_, queue| Ok(queue))
+}
+
+fn poll_with(
+    db: &str,
+    revision: i64,
+    project: impl FnOnce(&Connection, DownloadQueue) -> Result<DownloadQueue, String>,
+) -> Result<Option<DownloadQueue>, String> {
     let mut library = SqliteLibrary::open(db).map_err(public_error)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
     let current = queue_revision(&tx)?;
     let result = if current == revision {
         None
     } else {
-        Some(queue::snapshot(&tx, db, current).map_err(public_error)?)
+        Some(project(
+            &tx,
+            queue::snapshot(&tx, db, current).map_err(public_error)?,
+        )?)
     };
     tx.commit().map_err(|_| STORAGE)?;
     Ok(result)
@@ -134,8 +156,9 @@ pub fn add_books(
     if book_ids.len() > MAX_PAGE || shelf::validate(&book_ids).is_err() {
         return Err(INVALID.into());
     }
-    let (queue, (selected, failed)) =
-        edit_with_result(db, |tx| queue::add_books(tx, &book_ids, unread_only))?;
+    let (queue, (selected, failed)) = edit_with_result(db, |tx| {
+        queue::add_books(tx, &book_ids, unread_only, session()?)
+    })?;
     Ok(DownloadSelection {
         queue,
         selected,
@@ -152,7 +175,7 @@ pub fn control(
     operation: DownloadAction,
     book_id: Option<u32>,
 ) -> Result<DownloadQueue, String> {
-    edit(db, |tx| queue::control(tx, operation, book_id))
+    edit(db, |tx| queue::control(tx, operation, book_id, session()?))
 }
 
 /// Schedule once after enqueue or resume. The Rust worker owns retrieval,

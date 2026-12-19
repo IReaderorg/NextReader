@@ -10,13 +10,13 @@ const URL: &str = "https://fixture.example.test/book?page=2";
 
 fn runtime<'a>(job: &'a Job, execute: &'a Execute<'a>) -> Runtime<'a> {
     let source = &job.sources[0];
-    let (installer, _, context) =
+    let (session, _, context) =
         wasm_sources::load_source_runtime(&job.dir, &source.id).expect("installed");
     Runtime {
         job,
         source,
-        installer,
-        saved_settings: context.settings.clone(),
+        installer: SourceInstaller::new(&job.dir),
+        session,
         context,
         attempts: 0,
         execute,
@@ -31,7 +31,9 @@ fn installed(tmp: &tempfile::TempDir) -> Job {
         id: row.id,
         sha256: row.sha256,
     };
-    Job::new(&dir, "Title", vec![source], None).expect("job")
+    let mut job = Job::new(&dir, "Title", vec![source], None).expect("job");
+    job.bind(wasm_sources::list_sources(&dir).expect("source selection"));
+    job
 }
 
 fn challenge() -> String {
@@ -87,6 +89,58 @@ fn a_foreground_setting_change_wins_over_the_pending_comparison() {
     assert!(source.request(request()).is_err());
 }
 
+fn verified_cookie() -> wasm_sources::WasmCookie {
+    wasm_sources::WasmCookie {
+        name: "session".into(),
+        value: "fixture".into(),
+        domain: "fixture.example.test".into(),
+        path: "/".into(),
+        secure: true,
+    }
+}
+
+#[test]
+fn rejected_browser_redirect_cannot_replace_the_session_or_cache() {
+    let tmp = tempfile::tempdir().expect("sources");
+    let job = installed(&tmp);
+    let id = &job.sources[0].id;
+    let error = wasm_sources::source_cache_webview(
+        &job.dir,
+        id,
+        URL,
+        "https://removed.example.test/return",
+        "old".into(),
+        vec![verified_cookie()],
+    )
+    .expect_err("origin revoked");
+    assert_eq!(error, "source.permission");
+    let installer = SourceInstaller::new(&job.dir);
+    assert!(installer.load_cookies(id).is_empty());
+    assert!(installer.load_http_cache(id).is_empty());
+}
+
+#[test]
+fn a_cookie_change_outside_verification_blocks_the_stale_comparison() {
+    let tmp = tempfile::tempdir().expect("sources");
+    let job = installed(&tmp);
+    let id = &job.sources[0].id;
+    let execute = |_: &SourceRequest, _: &mut SourceContext| {
+        wasm_sources::source_merge_cookies(&job.dir, id, vec![verified_cookie()])
+            .expect("foreground change");
+        Ok(SourceResponse::ChapterPage {
+            page: ChapterPage {
+                chapters: vec![],
+                has_next_page: false,
+            },
+        })
+    };
+    let mut source = runtime(&job, &execute);
+    source.request(request()).expect("in-flight request");
+    assert!(source.persist().is_err());
+    assert!(!source.installer.load_cookies(id).is_empty());
+    assert!(source.request(request()).is_err());
+}
+
 #[test]
 fn verification_replays_the_interrupted_page_with_fresh_host_context() {
     let tmp = tempfile::tempdir().expect("sources");
@@ -100,6 +154,7 @@ fn verification_replays_the_interrupted_page_with_fresh_host_context() {
         }
         let cached = context.http_cache.get_url(URL).expect("rendered page");
         assert_eq!(cached.body, "verified");
+        assert!(!context.cookies.is_empty());
         Ok(SourceResponse::ChapterPage {
             page: ChapterPage {
                 chapters: vec![ChapterItem {
@@ -121,7 +176,7 @@ fn verification_replays_the_interrupted_page_with_fresh_host_context() {
                 URL,
                 URL,
                 "verified".into(),
-                vec![],
+                vec![verified_cookie()],
             )
             .expect("cache WebView reply");
             approve(&job);
@@ -164,5 +219,36 @@ fn repeated_verification_is_bounded_and_stale_sources_cannot_resume() {
             if disable { 1 } else { MAX_VERIFICATIONS + 1 }
         );
         assert!(job.progress().pending.is_empty());
+    }
+}
+
+#[test]
+fn comparisons_do_not_send_a_query_after_same_digest_approval_changes() {
+    let tmp = tempfile::tempdir().expect("sources");
+    let original = installed(&tmp);
+    let dir = &original.dir;
+    let rows = wasm_sources::list_sources(dir).expect("selection");
+    let job = Job::terminal(dir, "Sensitive", rows).expect("approved selection");
+    for (origins, covers) in [
+        (
+            vec![ORIGIN.into(), "https://new.example.test".into()],
+            vec![],
+        ),
+        (
+            vec![ORIGIN.into()],
+            vec!["https://images.example.test".into()],
+        ),
+    ] {
+        let changed = wasm_sources::install_from_bytes(dir, &fixture(), origins, covers)
+            .expect("same guest, new approval");
+        assert_eq!(job.sources[0].sha256, changed.sha256);
+        let execute =
+            |_: &SourceRequest, _: &mut SourceContext| -> Result<SourceResponse, String> {
+                panic!("the query must not reach a changed installation")
+            };
+        for selection in [&original, &job] {
+            let mut source = runtime(selection, &execute);
+            assert!(source.request(request()).is_err());
+        }
     }
 }

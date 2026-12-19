@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_strings.dart';
 import 'theme.dart';
 
 final class CommandAction {
@@ -9,7 +10,7 @@ final class CommandAction {
     this.subtitle = '',
     required this.icon,
     this.shortcut,
-    this.category = 'Actions',
+    this.category = '',
     required this.onSelected,
   });
 
@@ -19,6 +20,9 @@ final class CommandAction {
   final String? shortcut;
   final String category;
   final VoidCallback onSelected;
+
+  String _group(AppStrings labels) =>
+      category.isEmpty ? labels.commandActions : category;
 }
 
 Future<void> showCommandPalette(
@@ -37,32 +41,41 @@ Future<void> showCommandPalette(
 Future<void> showKeyboardShortcutsDialog(BuildContext context) =>
     showDialog<void>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Keyboard shortcuts'),
-        content: const SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _ShortcutRow('Ctrl + K', 'Open Quick Command Palette'),
-              _ShortcutRow('Ctrl + /', 'Show Keyboard Shortcuts'),
-              _ShortcutRow('Ctrl + 1..5', 'Switch tabs (Library → More)'),
-              Divider(height: 20),
-              _ShortcutRow('Space / PgDn / ↓', 'Scroll or turn page forward'),
-              _ShortcutRow('PgUp / ↑', 'Scroll or turn page backward'),
-              _ShortcutRow('← / →', 'Previous / Next chapter or page'),
-              _ShortcutRow('Ctrl + ← / →', 'Previous / Next chapter'),
-              _ShortcutRow('Home / End', 'Jump to start / end of chapter'),
-            ],
+      builder: (dialog) {
+        final labels = dialog.l10n;
+        return AlertDialog(
+          title: Text(labels.appHomeShortcuts),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ShortcutRow(labels.appHomeCtrl('K'), labels.shortcutPalette),
+                _ShortcutRow(labels.appHomeCtrl('/'), labels.shortcutKeyboard),
+                _ShortcutRow(labels.appHomeCtrl('1..5'), labels.shortcutTabs),
+                const Divider(height: 20),
+                _ShortcutRow(
+                  labels.shortcutForwardKeys,
+                  labels.shortcutForward,
+                ),
+                _ShortcutRow(labels.shortcutBackKeys, labels.shortcutBackward),
+                _ShortcutRow(labels.shortcutChapterKeys, labels.shortcutPage),
+                _ShortcutRow(
+                  labels.appHomeCtrl(labels.shortcutChapterKeys),
+                  labels.shortcutChapter,
+                ),
+                _ShortcutRow(labels.shortcutJumpKeys, labels.shortcutJump),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(labels.close),
+            ),
+          ],
+        );
+      },
     );
 
 class _ShortcutRow extends StatelessWidget {
@@ -76,7 +89,10 @@ class _ShortcutRow extends StatelessWidget {
     final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.md,
+        runSpacing: Space.xs,
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
@@ -87,14 +103,14 @@ class _ShortcutRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Text(
                 keys,
+                textDirection: TextDirection.ltr,
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(description, style: theme.textTheme.bodyMedium)),
+          Text(description, style: theme.textTheme.bodyMedium),
         ],
       ),
     );
@@ -127,13 +143,18 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final term = _query.text.trim().toLowerCase();
+    final labels = context.l10n;
+    final stacked =
+        MediaQuery.sizeOf(context).width < 400 ||
+        MediaQuery.textScalerOf(context).scale(12) > 18;
+    final query = _query.text.trim();
+    final term = query.toLowerCase();
     final filtered = [
       for (final action in widget.actions)
         if (term.isEmpty ||
             action.title.toLowerCase().contains(term) ||
             action.subtitle.toLowerCase().contains(term) ||
-            action.category.toLowerCase().contains(term))
+            action._group(labels).toLowerCase().contains(term))
           action,
     ];
     return CallbackShortcuts(
@@ -159,11 +180,11 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                   textInputAction: TextInputAction.go,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: 'Jump to book, screen, or theme…',
+                    hintText: labels.commandHint,
                     suffixIcon: term.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Clear',
+                            tooltip: labels.clear,
                             icon: const Icon(Icons.close_rounded),
                             onPressed: () {
                               _query.clear();
@@ -180,10 +201,10 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                 Flexible(
                   child: filtered.isEmpty
                       ? Center(
-                          child: Padding(
+                          child: SingleChildScrollView(
                             padding: const EdgeInsets.all(24),
                             child: Text(
-                              'No commands match “$term”.',
+                              labels.commandEmpty(query),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -195,6 +216,32 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                           itemCount: filtered.length,
                           itemBuilder: (context, index) {
                             final item = filtered[index];
+                            final trailing = item.shortcut != null
+                                ? DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      child: Text(
+                                        item.shortcut!,
+                                        textDirection: TextDirection.ltr,
+                                        style: theme.textTheme.labelSmall,
+                                      ),
+                                    ),
+                                  )
+                                : Text(
+                                    item._group(labels),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  );
                             return ListTile(
                               dense: true,
                               shape: RoundedRectangleBorder(
@@ -206,36 +253,28 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              subtitle: item.subtitle.isEmpty
+                              subtitle: item.subtitle.isEmpty && !stacked
                                   ? null
-                                  : Text(
-                                      item.subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                              trailing: item.shortcut != null
-                                  ? DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: colors.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        child: Text(
-                                          item.shortcut!,
-                                          style: theme.textTheme.labelSmall,
-                                        ),
-                                      ),
-                                    )
-                                  : Text(
-                                      item.category,
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (item.subtitle.isNotEmpty)
+                                          Text(
+                                            item.subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
+                                        if (stacked) trailing,
+                                      ],
+                                    ),
+                              trailing: stacked
+                                  ? null
+                                  : ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 132,
+                                      ),
+                                      child: trailing,
                                     ),
                               onTap: () => _pick(item),
                             );

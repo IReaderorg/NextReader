@@ -16,6 +16,26 @@ part 'body.dart';
 part 'editor.dart';
 part 'page.dart';
 
+enum _NoteIssue {
+  load,
+  query,
+  search,
+  copy,
+  length,
+  insert,
+  edit;
+
+  String message(AppStrings labels) => switch (this) {
+    _NoteIssue.load => labels.noteLoadFailed,
+    _NoteIssue.query => labels.noteQueryLength,
+    _NoteIssue.search => labels.noteSearchFailed,
+    _NoteIssue.copy => labels.noteCopyFailed,
+    _NoteIssue.length => labels.noteTooLong,
+    _NoteIssue.insert => labels.noteSaveFailed,
+    _NoteIssue.edit => labels.noteEditFailed,
+  };
+}
+
 final _changes = ValueNotifier<({int bookId, int index, int revision})>((
   bookId: -1,
   index: -1,

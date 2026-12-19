@@ -14,7 +14,7 @@ use crate::domain::{
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use nextreader_source_host::repository::is_valid_source_id;
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
@@ -41,7 +41,17 @@ fn token() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+struct ApprovedOrigins {
+    adult: bool,
+    network: Vec<String>,
+    covers: Vec<String>,
+}
+
 struct Job {
+    // Keep approval stable from selection through guest dispatch, verification
+    // and publication, even if another installation has the same digest.
+    approvals: HashMap<String, ApprovedOrigins>,
+    terminal: bool,
     id: String,
     dir: String,
     query: String,
@@ -85,6 +95,8 @@ impl Job {
             return Err(INVALID.into());
         }
         Ok(Self {
+            approvals: HashMap::new(),
+            terminal: false,
             id: token()?,
             dir: dir.into(),
             query: query.trim().into(),
@@ -100,6 +112,62 @@ impl Job {
                 unavailable: Vec::new(),
                 pending: VecDeque::new(),
             }),
+        })
+    }
+
+    fn terminal(
+        dir: &str,
+        query: &str,
+        selected: Vec<wasm_sources::WasmInstalledSource>,
+    ) -> Result<Self, String> {
+        if selected.is_empty() || selected.len() > MAX_SOURCES {
+            return Err(INVALID.into());
+        }
+        let mut sources = Vec::with_capacity(selected.len());
+        for row in &selected {
+            if !row.enabled || row.nsfw || row.approved_origins.is_empty() {
+                return Err("source.permission".into());
+            }
+            sources.push(ComparisonSource {
+                id: row.id.clone(),
+                sha256: row.sha256.clone(),
+            });
+        }
+        let mut job = Self::new(dir, query, sources, None)?;
+        job.terminal = true;
+        job.bind(selected);
+        Ok(job)
+    }
+
+    fn bind(&mut self, installed: Vec<wasm_sources::WasmInstalledSource>) {
+        let selected = self
+            .sources
+            .iter()
+            .map(|s| (s.id.as_str(), s.sha256.as_str()))
+            .collect::<HashSet<_>>();
+        let mut approvals = HashMap::new();
+        for row in installed {
+            if row.enabled && selected.contains(&(row.id.as_str(), row.sha256.as_str())) {
+                approvals.insert(
+                    row.id,
+                    ApprovedOrigins {
+                        adult: row.nsfw,
+                        network: row.approved_origins,
+                        covers: row.cover_origins,
+                    },
+                );
+            }
+        }
+        self.approvals = approvals;
+    }
+
+    fn adult(&self, id: &str) -> bool {
+        self.approvals.get(id).is_some_and(|grant| grant.adult)
+    }
+
+    fn approved(&self, id: &str, origins: &[String], covers: &[String]) -> bool {
+        self.approvals.get(id).is_some_and(|grant| {
+            grant.network.as_slice() == origins && grant.covers.as_slice() == covers
         })
     }
 
@@ -229,7 +297,24 @@ pub fn start(
     sources: Vec<ComparisonSource>,
     current_source_id: Option<String>,
 ) -> Result<String, String> {
-    let job = Arc::new(Job::new(dir, query, sources, current_source_id)?);
+    let mut job = Job::new(dir, query, sources, current_source_id)?;
+    {
+        let _guard = wasm_sources::source_guard();
+        job.bind(wasm_sources::list_sources(dir).map_err(|_| FAILED)?);
+    }
+    launch(job)
+}
+
+pub fn start_terminal(
+    dir: &str,
+    query: &str,
+    selected: Vec<wasm_sources::WasmInstalledSource>,
+) -> Result<String, String> {
+    launch(Job::terminal(dir, query, selected)?)
+}
+
+fn launch(job: Job) -> Result<String, String> {
+    let job = Arc::new(job);
     {
         let mut jobs = jobs();
         if jobs.len() >= MAX_JOBS {
@@ -260,23 +345,43 @@ pub fn poll(
     if challenge_id.is_some() != verified.is_some() {
         return Err(INVALID.into());
     }
-    let job = jobs()
+    let job = lookup(dir, token, false).ok_or(STALE)?;
+    snapshot(&job, challenge_id.zip(verified))
+}
+
+pub fn poll_terminal(dir: &str, token: &str) -> Result<SourceComparison, String> {
+    let job = lookup(dir, token, true).ok_or(STALE)?;
+    let state = snapshot(&job, None)?;
+    if state.challenge.is_some() {
+        return Err("catalog.verification".into());
+    }
+    Ok(state)
+}
+
+fn lookup(dir: &str, token: &str, terminal: bool) -> Option<Arc<Job>> {
+    jobs()
         .iter()
-        .find(|job| job.dir == dir && job.id == token)
+        .find(|job| job.dir == dir && job.id == token && job.terminal == terminal)
         .cloned()
-        .ok_or(STALE)?;
-    let mut state = job.snapshot(challenge_id.zip(verified))?;
+}
+
+fn snapshot(job: &Job, reply: Option<(String, bool)>) -> Result<SourceComparison, String> {
+    let mut state = job.snapshot(reply)?;
     // A fast source can be removed or replaced while other sources finish.
     // Reauthorize before revealing matches or asking for verification.
     if !state.entries.is_empty() || state.challenge.is_some() {
         let _guard = wasm_sources::source_guard();
-        let installed = wasm_sources::list_sources(dir).map_err(|_| FAILED)?;
+        let installed = wasm_sources::list_sources(&job.dir).map_err(|_| FAILED)?;
         let valid = |id: &str| {
             job.sources.iter().any(|source| {
                 source.id == id
-                    && installed
-                        .iter()
-                        .any(|row| row.enabled && row.id == id && row.sha256 == source.sha256)
+                    && installed.iter().any(|row| {
+                        row.enabled
+                            && row.id == id
+                            && row.sha256 == source.sha256
+                            && job.adult(id) == row.nsfw
+                            && job.approved(id, &row.approved_origins, &row.cover_origins)
+                    })
             })
         };
         state.entries.retain(|entry| {
@@ -298,8 +403,14 @@ pub fn poll(
 }
 
 pub fn cancel(dir: &str, token: &str) -> Result<(), String> {
-    if let Some(job) = jobs().iter().find(|job| job.dir == dir && job.id == token) {
+    if let Some(job) = lookup(dir, token, false) {
         job.stop();
     }
     Ok(())
+}
+
+pub fn cancel_terminal(dir: &str, token: &str) {
+    if let Some(job) = lookup(dir, token, true) {
+        job.stop();
+    }
 }

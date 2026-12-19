@@ -17,10 +17,10 @@ final class BrowseFeed {
   String _query = '';
   int _generation = 0, _next = 1;
   bool _closed = false, _loading = false, _more = true;
-  List<String> _errors = const [];
+  List<SourceProblem> _errors = const [];
 
   List<BookMatch> get matches => _matches;
-  List<String> get errors => _errors;
+  List<SourceProblem> get errors => _errors;
   bool get more => _more && !_closed;
   bool get loading => _loading;
   String get query => _query;

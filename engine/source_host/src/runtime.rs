@@ -565,6 +565,10 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let state = caller.data_mut();
                         // Serve fresh persistent HTTP cache hits before touching the network.
                         if let Some(cached) = state.ctx.http_cache.get(&req) {
+                            state
+                                .ctx
+                                .policy
+                                .validate_cached_response(&req.url, &cached.final_url)?;
                             return Ok(cached);
                         }
                         if state.requests_made >= state.ctx.limits.max_requests {
@@ -614,15 +618,23 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let req: HostWebViewRequest = serde_json::from_slice(&req_bytes)
                             .map_err(|e| format!("invalid webview request: {e}"))?;
                         let state = caller.data_mut();
-                        let _ = state.ctx.policy.validate_request_url(&req.url, false)?;
                         if let Some(cached) = state.ctx.http_cache.get_url(&req.url) {
+                            state
+                                .ctx
+                                .policy
+                                .validate_cached_response(&req.url, &cached.final_url)?;
                             return Ok(cached);
                         }
+                        let _ = state.ctx.policy.validate_request_url(&req.url, false)?;
                         if state.requests_made >= state.ctx.limits.max_requests {
                             return Err("request limit exceeded".into());
                         }
                         state.requests_made += 1;
                         let fetched = state.webview.fetch(&req)?;
+                        state
+                            .ctx
+                            .policy
+                            .validate_cached_response(&req.url, &fetched.response.final_url)?;
                         for cookie in fetched.cookies {
                             state.ctx.cookies.insert(cookie);
                         }

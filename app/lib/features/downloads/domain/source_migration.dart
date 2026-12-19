@@ -22,9 +22,7 @@ extension SourceMigration on SourceLibrary {
   MigrationRepository get _moves {
     final target = library;
     if (target is! MigrationRepository) {
-      throw const SourceFailure(
-        'Open this book in the Android or Windows app.',
-      );
+      throw const SourceFailure(SourceIssue.migrationTarget);
     }
     return target as MigrationRepository;
   }
@@ -45,9 +43,7 @@ extension SourceMigration on SourceLibrary {
   InstalledSource _installation(Source source, Uri url) {
     final entry = _authorized(source.id, url);
     if (!identical(entry.source, source)) {
-      throw const SourceFailure(
-        'The installed source changed. Select it again.',
-      );
+      throw const SourceFailure(SourceIssue.changed);
     }
     return entry;
   }
@@ -61,9 +57,7 @@ extension SourceMigration on SourceLibrary {
     await registry.load();
     final entry = _installation(source, source.base);
     if (term.trim().isEmpty || !source.canSearch) {
-      throw const SourceFailure(
-        'Enter a book title and choose a searchable source.',
-      );
+      throw const SourceFailure(SourceIssue.migrationSearch);
     }
     final result = await FindBooks(catalog)(
       [source],
@@ -82,9 +76,7 @@ extension SourceMigration on SourceLibrary {
     _recheck(entry, match.book.url);
     if (details.book.url != match.book.url ||
         details.chapters.any((c) => c.url.origin != match.source.base.origin)) {
-      throw const SourceFailure(
-        'The source returned a different book or website.',
-      );
+      throw const SourceFailure(SourceIssue.changed);
     }
     return _review(id, entry, (
       book: details.book,
@@ -122,7 +114,7 @@ extension SourceMigration on SourceLibrary {
 
   Future<Book> migrate(MigrationReview review) async {
     if (review.plan.matched == 0) {
-      throw const SourceFailure('Match at least one chapter before migrating.');
+      throw const SourceFailure(SourceIssue.migrationMatch);
     }
     final id = review.bookId;
     final url = review.details.book.url;

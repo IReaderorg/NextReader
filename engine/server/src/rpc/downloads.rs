@@ -87,3 +87,79 @@ pub(super) fn dispatch(
         _ => Err("downloads.invalid".into()),
     }
 }
+
+/// Called only after terminal authentication, app lock and database checks.
+/// The engine owns scheduling, per-job source checks and snapshot redaction.
+pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
+    use nextreader_engine::{
+        data::downloads::terminal as queue, domain::downloads::DownloadAction,
+    };
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Add {
+        book_ids: [u32; 1],
+        unread_only: bool,
+        enqueue_only: bool,
+        #[serde(default)]
+        consent: bool,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Control {
+        operation: DownloadAction,
+        book_id: Option<u32>,
+        #[serde(default)]
+        consent: bool,
+    }
+
+    const INVALID: &str = "downloads.invalid";
+    let args = params.as_object().ok_or(INVALID)?;
+    let db = state.db_path();
+    let dir = state.sources_dir();
+    let _guard = collection_lock(state)?;
+    match method {
+        "downloads_load" if args.is_empty() => {
+            encode(queue::poll(&db, &dir, -1)?.ok_or("downloads.storage")?)
+        }
+        "downloads_poll" if args.len() == 1 => {
+            let revision = args
+                .get("revision")
+                .and_then(Value::as_i64)
+                .ok_or(INVALID)?;
+            encode(queue::poll(&db, &dir, revision)?)
+        }
+        "downloads_add_books" => {
+            let request = Add::deserialize(params).map_err(|_| INVALID)?;
+            if !request.enqueue_only && !request.consent {
+                return Err("downloads.consent".into());
+            }
+            encode(queue::add(
+                &db,
+                &dir,
+                request.book_ids[0],
+                request.unread_only,
+                request.enqueue_only,
+            )?)
+        }
+        "downloads_control" => {
+            let request = Control::deserialize(params).map_err(|_| INVALID)?;
+            if matches!(
+                request.operation,
+                DownloadAction::Resume | DownloadAction::RetryFailed
+            ) && !request.consent
+            {
+                return Err("downloads.consent".into());
+            }
+            encode(queue::control(
+                &db,
+                &dir,
+                request.operation,
+                request.book_id,
+            )?)
+        }
+        _ => Err(INVALID.into()),
+    }
+}
