@@ -69,37 +69,6 @@ Future<String> _prepare(ReadingRules rules, int bookId, String text) async {
       : transform();
 }
 
-/// Loads a previously saved translation if its stored original-text fingerprint
-/// still matches [originalText]. Returns `null` on miss or error.
-Future<String?> loadSavedTranslation({
-  required int bookId,
-  required int chapterIndex,
-  required String originalText,
-}) async {
-  try {
-    final saved = await savedTranslations.load(bookId, chapterIndex);
-    if (saved == null) return null;
-    if (saved.sourceHash.isNotEmpty &&
-        saved.sourceHash != chapterTextHash(originalText)) {
-      return null;
-    }
-    return saved.text;
-  } catch (_) {
-    return null;
-  }
-}
-
-Future<void> deleteSavedTranslation({
-  required int bookId,
-  required int chapterIndex,
-}) async {
-  try {
-    await savedTranslations.delete(bookId, chapterIndex: chapterIndex);
-  } catch (_) {
-    // Deleting a cached translation must never disrupt reading.
-  }
-}
-
 Future<void> showSavedTranslations(BuildContext context, {int? bookId}) =>
     Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -179,13 +148,15 @@ Future<String?> showChapterTranslation(
           title: title,
           sourceLang: server?.source ?? 'auto',
           targetLang: server?.target ?? '',
-          sourceHash: chapterTextHash(text),
           text: result,
           updatedAtMs: DateTime.now().millisecondsSinceEpoch,
         ),
+        original: text,
       );
     } catch (_) {
-      // Keep the freshly translated text visible even if saving fails.
+      if (context.mounted) {
+        notify(context, 'Could not save this translation.');
+      }
     }
   }
   return result;

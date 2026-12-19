@@ -108,10 +108,6 @@ impl ServerState {
         self.config.data_dir.join("preferences.json")
     }
 
-    pub fn translations_dir(&self) -> PathBuf {
-        self.config.data_dir.join("translations")
-    }
-
     pub fn next_upload_id(&self) -> u64 {
         self.upload_counter.fetch_add(1, Ordering::Relaxed)
     }

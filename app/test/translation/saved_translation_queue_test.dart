@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/translation/data/saved_translations_io.dart';
+import 'package:nextreader/features/translation/data/saved_translations_store.dart';
 import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/features/translation/domain/saved_translation.dart';
 import 'package:nextreader/features/translation/domain/translation_job.dart';
@@ -8,6 +8,54 @@ import 'package:nextreader/features/translation/domain/translation_queue.dart';
 import 'package:nextreader/features/translation/domain/translation_settings.dart';
 import 'package:nextreader/features/translation/presentation/saved_translations_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+
+final class _RecordingRepository extends MemorySavedTranslationRepository {
+  String? lastOriginal;
+
+  @override
+  Future<void> save(SavedTranslation translation, {required String original}) {
+    lastOriginal = original;
+    return super.save(translation, original: original);
+  }
+}
+
+final class _LargeRepository extends MemorySavedTranslationRepository {
+  int loads = 0;
+
+  @override
+  Future<List<SavedTranslationSummary>> list({int? bookId}) async {
+    loads++;
+    return List.generate(
+      10000,
+      (index) => SavedTranslationSummary(
+        bookId: bookId ?? 2,
+        chapterIndex: index,
+        title: 'Voyage $index',
+        sourceLang: 'ja',
+        targetLang: 'en',
+        updatedAtMs: 1700000000123,
+        charCount: index + 1,
+      ),
+    );
+  }
+}
+
+final class _InterruptedRepository extends MemorySavedTranslationRepository {
+  bool failList = true;
+  bool failDelete = true;
+
+  @override
+  Future<List<SavedTranslationSummary>> list({int? bookId}) async {
+    if (failList) throw StateError('Read interrupted');
+    return super.list(bookId: bookId);
+  }
+
+  @override
+  Future<void> delete(int bookId, {int? chapterIndex}) async {
+    if (failDelete) throw StateError('Delete interrupted');
+    await super.delete(bookId, chapterIndex: chapterIndex);
+  }
+}
 
 final class _FakeSettingsRepo implements TranslationRepository {
   _FakeSettingsRepo(this._settings);
@@ -62,8 +110,52 @@ TranslationSettings _configuredSettings() => TranslationSettings(
 );
 
 void main() {
+  testWidgets('large libraries only mount visible saved chapters', (
+    tester,
+  ) async {
+    final saved = _LargeRepository();
+    final queue = TranslationQueue(
+      settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+      savedRepository: saved,
+      provider: _FakeProvider((texts) async => texts),
+      prepare: PrepareTranslation((task) => Future.sync(task)),
+    );
+    addTearDown(queue.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SavedTranslationsPage(
+          savedRepository: saved,
+          queue: queue,
+          bookId: 2,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Voyage 0'), findsOneWidget);
+    final tiles = find.byType(ListTile, skipOffstage: false);
+    expect(tiles.evaluate().length, lessThan(40));
+    await tester.scrollUntilVisible(find.text('Voyage 36'), 380);
+    await tester.pumpAndSettle();
+    expect(find.text('Voyage 36'), findsOneWidget);
+    expect(tiles.evaluate().length, lessThan(40));
+    queue.enqueue(bookId: 3, chapterIndex: 0, title: 'Elsewhere', text: '海');
+    await tester.pumpAndSettle();
+    expect(saved.loads, 1);
+  });
+
   test('TranslationQueue deduplicates, persists, fails, and retries', () async {
-    final saved = MemorySavedTranslationRepository();
+    final saved = _RecordingRepository();
+    final settings = _FakeSettingsRepo(_configuredSettings());
+    await settings.editRules(
+      (_) => ReadingRules(const [
+        TextRule(
+          id: 'greeting',
+          source: 'Konnichiwa',
+          target: 'Hello',
+          kind: RuleKind.replacement,
+        ),
+      ]),
+    );
     var failFirst = true;
     final provider = _FakeProvider((texts) async {
       if (failFirst) {
@@ -73,7 +165,7 @@ void main() {
       return [for (final t in texts) 'EN:$t'];
     });
     final queue = TranslationQueue(
-      settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+      settingsRepository: settings,
       savedRepository: saved,
       provider: provider,
       prepare: PrepareTranslation((task) => Future.sync(task)),
@@ -95,64 +187,110 @@ void main() {
     );
     expect(dup, id1);
 
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await queue.changes.firstWhere((_) => !queue.tasks.single.isActive);
     expect(queue.tasks.single.status, TranslationTaskStatus.failed);
     expect(queue.tasks.single.issue, TranslationIssue.busy);
     expect(await saved.load(4, 0), isNull);
 
     queue.retry(id1);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await queue.changes.firstWhere((_) => !queue.tasks.single.isActive);
     expect(queue.tasks.single.status, TranslationTaskStatus.completed);
     final persisted = await saved.load(4, 0);
     expect(persisted, isNotNull);
-    expect(persisted!.text, 'EN:Konnichiwa');
-    expect(persisted.sourceHash, chapterTextHash('Konnichiwa'));
+    expect(persisted!.text, 'EN:Hello');
+    expect(saved.lastOriginal, 'Konnichiwa');
+    expect(persisted.sourceHash, isEmpty);
     expect(persisted.targetLang, 'en');
 
     queue.clearFinished();
     expect(queue.tasks, isEmpty);
   });
 
-  testWidgets('SavedTranslationsPage lists saved chapters and deletes one', (
-    tester,
-  ) async {
-    final saved = MemorySavedTranslationRepository();
-    await saved.save(
-      SavedTranslation(
-        bookId: 2,
-        chapterIndex: 1,
-        title: 'Chapter 2: Harbor',
-        sourceLang: 'zh',
-        targetLang: 'en',
-        sourceHash: chapterTextHash('raw'),
-        text: 'Translated harbor text.',
-        updatedAtMs: 1700000000,
-      ),
-    );
-    final queue = TranslationQueue(
-      settingsRepository: _FakeSettingsRepo(_configuredSettings()),
-      savedRepository: saved,
-      provider: _FakeProvider((texts) async => texts),
-      prepare: PrepareTranslation((task) => Future.sync(task)),
-    );
-    addTearDown(queue.dispose);
+  testWidgets(
+    'saved chapters retry loading and preserve rows on failed deletion',
+    (tester) async {
+      final saved = _InterruptedRepository();
+      await saved.save(
+        const SavedTranslation(
+          bookId: 2,
+          chapterIndex: 1,
+          title: 'Chapter 2: Harbor',
+          sourceLang: 'zh',
+          targetLang: 'en',
+          text: 'Translated harbor text.',
+          updatedAtMs: 1700000000,
+        ),
+        original: 'raw',
+      );
+      final queue = TranslationQueue(
+        settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+        savedRepository: saved,
+        provider: _FakeProvider((texts) async => texts),
+        prepare: PrepareTranslation((task) => Future.sync(task)),
+      );
+      addTearDown(queue.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        supportedLocales: AppStrings.supportedLocales,
-        localizationsDelegates: AppStrings.delegates,
-        home: SavedTranslationsPage(savedRepository: saved, queue: queue),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SavedTranslationsPage(savedRepository: saved, queue: queue),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Could not load saved translations'), findsOneWidget);
+      saved.failList = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Chapter 2: Harbor'), findsOneWidget);
-    expect(find.textContaining('zh → en'), findsOneWidget);
+      expect(find.text('Chapter 2: Harbor'), findsOneWidget);
+      expect(find.textContaining('zh → en'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Delete saved translation'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete saved translation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not remove saved translation.'), findsOneWidget);
+      expect(find.text('Chapter 2: Harbor'), findsOneWidget);
+      expect(await saved.load(2, 1), isNotNull);
+      saved.failDelete = false;
+      await tester.tap(find.byTooltip('Delete saved translation'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('No saved translations'), findsOneWidget);
-    expect(await saved.load(2, 1), isNull);
-  });
+      expect(find.text('No saved translations'), findsOneWidget);
+      expect(await saved.load(2, 1), isNull);
+    },
+  );
+
+  testWidgets(
+    'a queued save refreshes summary counts without a manual reload',
+    (tester) async {
+      final saved = MemorySavedTranslationRepository();
+      final queue = TranslationQueue(
+        settingsRepository: _FakeSettingsRepo(_configuredSettings()),
+        savedRepository: saved,
+        provider: _FakeProvider((texts) async => ['🌊 Sea']),
+        prepare: PrepareTranslation((task) => Future.sync(task)),
+      );
+      addTearDown(queue.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SavedTranslationsPage(
+            savedRepository: saved,
+            queue: queue,
+            bookId: 2,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No saved translations'), findsOneWidget);
+      queue.enqueue(bookId: 2, chapterIndex: 1, title: 'Sea', text: '海');
+      await tester.pumpAndSettle();
+      expect(queue.tasks.single.status, TranslationTaskStatus.completed);
+      expect(find.textContaining('ja → en · 6 chars'), findsOneWidget);
+      expect(find.text('No saved translations'), findsNothing);
+    },
+  );
 }

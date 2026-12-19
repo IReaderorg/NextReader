@@ -19,6 +19,7 @@ import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/statistics.dart';
+import 'domain/translations.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
@@ -75,6 +76,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingSession dco_decode_box_autoadd_reading_session(dynamic raw);
+
+  @protected
+  TranslationRecord dco_decode_box_autoadd_translation_record(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -172,6 +176,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
 
   @protected
+  List<TranslationSummary> dco_decode_list_translation_summary(dynamic raw);
+
+  @protected
   List<WasmBookItem> dco_decode_list_wasm_book_item(dynamic raw);
 
   @protected
@@ -234,6 +241,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
 
   @protected
+  TranslationRecord? dco_decode_opt_box_autoadd_translation_record(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -265,6 +275,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SearchPage dco_decode_search_page(dynamic raw);
+
+  @protected
+  TranslationRecord dco_decode_translation_record(dynamic raw);
+
+  @protected
+  TranslationSummary dco_decode_translation_summary(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -368,6 +384,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingSession sse_decode_box_autoadd_reading_session(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationRecord sse_decode_box_autoadd_translation_record(
     SseDeserializer deserializer,
   );
 
@@ -479,6 +500,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
+  List<TranslationSummary> sse_decode_list_translation_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmBookItem> sse_decode_list_wasm_book_item(
     SseDeserializer deserializer,
   );
@@ -557,6 +583,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TranslationRecord? sse_decode_opt_box_autoadd_translation_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -588,6 +619,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SearchPage sse_decode_search_page(SseDeserializer deserializer);
+
+  @protected
+  TranslationRecord sse_decode_translation_record(SseDeserializer deserializer);
+
+  @protected
+  TranslationSummary sse_decode_translation_summary(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -715,6 +754,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_reading_session(
     ReadingSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_translation_record(
+    TranslationRecord self,
     SseSerializer serializer,
   );
 
@@ -854,6 +899,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_translation_summary(
+    List<TranslationSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_book_item(
     List<WasmBookItem> self,
     SseSerializer serializer,
@@ -959,6 +1010,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_translation_record(
+    TranslationRecord? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1002,6 +1059,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_search_page(SearchPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_translation_record(
+    TranslationRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_translation_summary(
+    TranslationSummary self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

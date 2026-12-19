@@ -5,6 +5,7 @@ Keep a private copy of your `.nrb` file. A backup includes the book text, readin
 ## What travels with the library
 
 - Book titles, authors, cover bytes, chapter order and offline text
+- Saved chapter translations, language pairs, original-text fingerprints and update times
 - Chapter availability, read flags, bookmarks, addition and visit timestamps, favorites and reading positions
 - Highlight colors, quotes, notes, original text positions, passage context, edit revisions and timestamps
 - [Timed reading and listening sessions](statistics.md) and the daily, weekly and monthly goals you saved
@@ -42,6 +43,10 @@ Text selections use the original chapter's UTF-16 offsets. The start is inclusiv
 
 Restoring assigns fresh local book and annotation IDs. Edit revisions prevent an older editor from overwriting or deleting a newer note. Reviewing a backup reports the number of annotations that would be added.
 
+## Saved translations
+
+The export includes saved translations even if you have not opened **Saved translations** since upgrading. Restore assigns each translation to the corresponding chapter in the destination library. When a book is already present, matching chapters keep the newer translation. A changed original can prevent a translation from being reused. API keys stay out of the archive.
+
 ## Reading sessions and goals
 
 Preview reports the number of new or longer sessions that would merge, even when no books need to be added. Repeated sessions keep the greatest recorded duration. A conflicting identity stops the merge. Existing goal settings win, including a deliberate choice to disable every goal. An unset library takes the saved goals from the file.
@@ -50,7 +55,18 @@ Removing a book leaves its dated statistics in the log. A backup may therefore c
 
 ## Format and limits
 
-Files start with the ASCII bytes `NextReader`, byte `0x1a` and a version byte. Libraries with sessions or saved reading goals use `0x05`. Without these, a library with a source migration uses `0x04` to preserve both identities and chapters without active links. Otherwise, annotations use `0x03`, linked books use `0x02` and other libraries use `0x01`. NextReader accepts all five versions. Older versions can reject files containing features they cannot preserve. A single gzip stream follows. It contains a count header, collections, pending source records and then each book immediately followed by its chapters and annotation records. Version 5 adds optional goals and the session count to the header, with one record per session after the books. Each record holds a four-byte little-endian length and a protobuf message. The wire definitions are in `engine/src/data/backup.rs`, `engine/src/data/backup/annotations.rs` and `engine/src/data/backup/statistics.rs`.
+The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte. The exporter selects the lowest version that preserves the library. Older readers can reject unsupported versions before importing anything.
+
+| Version | Adds |
+| --- | --- |
+| 1 | Local books, categories, memberships and legacy metadata |
+| 2 | Linked books and chapters |
+| 3 | Annotations |
+| 4 | Migrated book identities and chapters without active links |
+| 5 | Reading goals and sessions |
+| 6 | Saved chapter translations |
+
+A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations and saved translations in chapter order. Goals are in the header. Session records follow the books. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 
 The decoder checks record sizes before decoding, verifies the gzip trailer, recomputes book identities and rejects trailing data. The integrity checks detect corruption. They do not authenticate who created the file. The importer never opens a backup as SQLite or runs SQL supplied by a file.
 
@@ -60,6 +76,7 @@ The decoder checks record sizes before decoding, verifies the gzip trailer, reco
 | Expanded record stream | 160 MiB |
 | Books including pending metadata | 10,000 |
 | Chapters across all books | 100,000 |
+| Saved translations | One per chapter, up to 2 MiB of UTF-8 text each |
 | Annotations | 1,000 per chapter, 100,000 per archive |
 | Quote and note | 8 KiB and 16 KiB of UTF-8 text |
 | Encoded annotation record | 25 KiB |

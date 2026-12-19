@@ -791,6 +791,92 @@ class ReadingStatistics {
   };
 }
 
+class TranslationRecord {
+  final int bookId;
+  final int chapterIndex;
+  final String title;
+  final String sourceLang;
+  final String targetLang;
+  final String sourceHash;
+  final String text;
+  final int updatedAtMs;
+
+  const TranslationRecord({
+    required this.bookId,
+    required this.chapterIndex,
+    required this.title,
+    required this.sourceLang,
+    required this.targetLang,
+    required this.sourceHash,
+    required this.text,
+    required this.updatedAtMs,
+  });
+
+  factory TranslationRecord.fromJson(Map<String, dynamic> json) =>
+      TranslationRecord(
+        bookId: (json['bookId'] as num).toInt(),
+        chapterIndex: (json['chapterIndex'] as num).toInt(),
+        title: json['title'] as String,
+        sourceLang: json['sourceLang'] as String,
+        targetLang: json['targetLang'] as String,
+        sourceHash: json['sourceHash'] as String,
+        text: json['text'] as String,
+        updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+    'title': title,
+    'sourceLang': sourceLang,
+    'targetLang': targetLang,
+    'sourceHash': sourceHash,
+    'text': text,
+    'updatedAtMs': updatedAtMs,
+  };
+}
+
+class TranslationSummary {
+  final int bookId;
+  final int chapterIndex;
+  final String title;
+  final String sourceLang;
+  final String targetLang;
+  final int updatedAtMs;
+  final int charCount;
+
+  const TranslationSummary({
+    required this.bookId,
+    required this.chapterIndex,
+    required this.title,
+    required this.sourceLang,
+    required this.targetLang,
+    required this.updatedAtMs,
+    required this.charCount,
+  });
+
+  factory TranslationSummary.fromJson(Map<String, dynamic> json) =>
+      TranslationSummary(
+        bookId: (json['bookId'] as num).toInt(),
+        chapterIndex: (json['chapterIndex'] as num).toInt(),
+        title: json['title'] as String,
+        sourceLang: json['sourceLang'] as String,
+        targetLang: json['targetLang'] as String,
+        updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+        charCount: (json['charCount'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+    'title': title,
+    'sourceLang': sourceLang,
+    'targetLang': targetLang,
+    'updatedAtMs': updatedAtMs,
+    'charCount': charCount,
+  };
+}
+
 class RestoreReport {
   final int added;
   final int duplicates;

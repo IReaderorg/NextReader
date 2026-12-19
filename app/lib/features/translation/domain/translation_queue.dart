@@ -56,6 +56,7 @@ final class TranslationQueue {
   final _tasks = <TranslationTask>[];
   final _keys = <int, String>{};
   final _changes = StreamController<void>.broadcast();
+  final _savedBooks = StreamController<int>.broadcast();
   int _nextId = 1;
   bool _paused = false;
   bool _running = false;
@@ -63,6 +64,9 @@ final class TranslationQueue {
   int? _activeTaskId;
 
   Stream<void> get changes => _changes.stream;
+
+  /// Only successful writes invalidate saved chapter summaries.
+  Stream<int> get savedBooks => _savedBooks.stream;
   List<TranslationTask> get tasks => List.unmodifiable(_tasks);
   bool get paused => _paused;
   int get pendingCount => _tasks.where((t) => t.isActive).length;
@@ -225,12 +229,13 @@ final class TranslationQueue {
           title: task.title,
           sourceLang: server.source,
           targetLang: server.target,
-          sourceHash: chapterTextHash(task.text),
           text: translated,
           updatedAtMs: _now().millisecondsSinceEpoch,
         ),
+        original: task.text,
       );
       task.status = TranslationTaskStatus.completed;
+      if (!_savedBooks.isClosed) _savedBooks.add(task.bookId);
       _keys.remove(task.id);
     } on TranslationFailure catch (error) {
       if (error.issue == TranslationIssue.cancelled && _paused) {
@@ -261,6 +266,7 @@ final class TranslationQueue {
     _paused = true;
     _activeJob?.cancel();
     _keys.clear();
+    await _savedBooks.close();
     await _changes.close();
   }
 }

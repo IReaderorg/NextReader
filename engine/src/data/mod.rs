@@ -17,4 +17,5 @@ pub mod restore;
 pub mod shelf;
 pub mod sqlite;
 pub mod statistics;
+pub mod translations;
 pub mod wasm_sources;

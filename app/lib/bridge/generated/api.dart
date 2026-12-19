@@ -13,6 +13,7 @@ import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
 import 'domain/statistics.dart';
+import 'domain/translations.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -696,4 +697,41 @@ Future<void> kvClear({
   db: db,
   prefix: prefix,
   allowList: allowList,
+);
+
+Future<void> translationSave({
+  required String db,
+  required TranslationRecord entry,
+  String? original,
+}) => RustLib.instance.api.crateApiTranslationSave(
+  db: db,
+  entry: entry,
+  original: original,
+);
+
+Future<TranslationRecord?> translationGet({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+  required bool matching,
+}) => RustLib.instance.api.crateApiTranslationGet(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+  matching: matching,
+);
+
+Future<List<TranslationSummary>> translationList({
+  required String db,
+  int? bookId,
+}) => RustLib.instance.api.crateApiTranslationList(db: db, bookId: bookId);
+
+Future<void> translationDelete({
+  required String db,
+  required int bookId,
+  int? chapterIndex,
+}) => RustLib.instance.api.crateApiTranslationDelete(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
 );

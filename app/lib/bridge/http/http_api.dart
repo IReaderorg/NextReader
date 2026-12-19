@@ -962,27 +962,44 @@ Future<void> prefsClear({
   });
 }
 
-Future<void> translationSave(Map<String, dynamic> entry) async {
-  await httpApiClient.call('translation_save', {'entry': entry});
+Future<void> translationSave({
+  required String db,
+  required TranslationRecord entry,
+  String? original,
+}) async {
+  await httpApiClient.call('translation_save', {
+    'entry': entry.toJson(),
+    'original': original,
+  });
 }
 
-Future<Map<String, dynamic>?> translationGet({
+Future<TranslationRecord?> translationGet({
+  required String db,
   required int bookId,
   required int chapterIndex,
+  required bool matching,
 }) async {
-  final raw = await httpApiClient.call('translation_get', {
+  final result = await httpApiClient.call('translation_get', {
     'bookId': bookId,
     'chapterIndex': chapterIndex,
+    'matching': matching,
   });
-  return raw as Map<String, dynamic>?;
+  return result == null ? null : _one(result, TranslationRecord.fromJson);
 }
 
-Future<List<Map<String, dynamic>>> translationList({int? bookId}) async {
-  final raw = await httpApiClient.call('translation_list', {'bookId': bookId});
-  return [for (final item in raw as List) item as Map<String, dynamic>];
-}
+Future<List<TranslationSummary>> translationList({
+  required String db,
+  int? bookId,
+}) async => _many(
+  await httpApiClient.call('translation_list', {'bookId': bookId}),
+  TranslationSummary.fromJson,
+);
 
-Future<void> translationDelete({required int bookId, int? chapterIndex}) async {
+Future<void> translationDelete({
+  required String db,
+  required int bookId,
+  int? chapterIndex,
+}) async {
   await httpApiClient.call('translation_delete', {
     'bookId': bookId,
     'chapterIndex': chapterIndex,

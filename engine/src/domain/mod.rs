@@ -5,6 +5,7 @@ pub mod linked;
 pub mod migration;
 pub mod shelf;
 pub mod statistics;
+pub mod translations;
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Chapter {

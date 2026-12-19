@@ -26,6 +26,7 @@ SOURCES = [
     GENERATED / "domain" / "linked.dart",
     GENERATED / "domain" / "migration.dart",
     GENERATED / "domain" / "statistics.dart",
+    GENERATED / "domain" / "translations.dart",
     GENERATED / "data" / "restore.dart",
     GENERATED / "data" / "wasm_sources.dart",
 ]
@@ -60,6 +61,8 @@ def parse_fields(name: str, body: str):
 
 
 def dart_type(type_name: str) -> str:
+    if type_name == "PlatformInt64":
+        return "int"
     if type_name == "PlatformInt64?":
         return "int?"
     return type_name

@@ -1,7 +1,7 @@
 use nextreader_engine::{
     api,
     data::backup::{export, restore},
-    domain::Chapter,
+    domain::{Chapter, translations::TranslationRecord},
 };
 use rusqlite::Connection;
 
@@ -273,6 +273,322 @@ fn frames(bytes: &[u8]) -> Vec<u8> {
         .read_to_end(&mut raw)
         .expect("decode test archive");
     raw
+}
+
+fn translate(db: &str, id: u32, index: u32, text: &str, updated_at_ms: i64) {
+    let chapter = api::read_chapter(db.into(), id, index).expect("original");
+    api::translation_save(
+        db.into(),
+        TranslationRecord {
+            book_id: id,
+            chapter_index: index,
+            title: chapter.title,
+            source_lang: "en".into(),
+            target_lang: "fr".into(),
+            source_hash: String::new(),
+            text: text.into(),
+            updated_at_ms,
+        },
+        Some(chapter.text),
+    )
+    .expect("save translation");
+}
+
+fn translated_text(db: &str, id: u32, index: u32) -> Option<String> {
+    api::translation_get(db.into(), id, index, false)
+        .expect("translation query")
+        .map(|saved| saved.text)
+}
+
+fn stage_translation(home: &std::path::Path) -> (String, u32) {
+    std::fs::create_dir(home).expect("device directory");
+    let db = home.join("library.sqlite3").display().to_string();
+    let id = seed(&db, "The tide returns.");
+    stage_legacy_file(home, id);
+    (db, id)
+}
+
+fn stage_legacy_file(home: &std::path::Path, id: u32) {
+    let dir = home.join("translations").join(id.to_string());
+    std::fs::create_dir_all(&dir).expect("legacy translations");
+    let record = serde_json::json!({
+        "bookId":id, "chapterIndex":1, "title":"Sunset",
+        "sourceLang":"en", "targetLang":"fr", "sourceHash":"",
+        "text":"La marée revient. 🌊", "updatedAtMs":1234
+    });
+    std::fs::write(dir.join("1.json"), record.to_string()).expect("legacy file");
+}
+
+#[test]
+fn translation_backup_includes_legacy_files_before_first_list_and_remaps_book_ids() {
+    let (tmp, _, path, target) = fixture();
+    let (db, id) = stage_translation(&tmp.path().join("old-device"));
+    api::kv_set(
+        db.clone(),
+        "flutter.test".into(),
+        "String".into(),
+        r#""private-settings-marker""#.into(),
+    )
+    .expect("setting");
+    let bytes = export(&db).expect("include saved translations");
+    assert_eq!(bytes[MAGIC.len() - 1], 6);
+    assert!(
+        !frames(&bytes)
+            .windows(b"private-settings-marker".len())
+            .any(|part| part == b"private-settings-marker")
+    );
+    std::fs::write(&path, bytes).expect("archive");
+    let preview = restore(&target, &path, false).expect("preview");
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|line| line.contains("translation"))
+    );
+    assert!(!std::path::Path::new(&target).exists());
+    let local = seed(&target, "An unrelated story.");
+    assert_eq!(local, id);
+    let restored = restore(&target, &path, true).expect("restore");
+    assert_eq!(restored.added, 1);
+    let summaries = api::translation_list(target.clone(), None).expect("summaries");
+    assert_eq!(summaries.len(), 1);
+    let row = &summaries[0];
+    assert_ne!(row.book_id, local);
+    let body = "La marée revient. 🌊";
+    assert_eq!(
+        (
+            row.chapter_index,
+            row.updated_at_ms,
+            row.char_count as usize
+        ),
+        (1, 1234, body.encode_utf16().count())
+    );
+    assert_eq!(
+        translated_text(&target, row.book_id, 1).as_deref(),
+        Some(body)
+    );
+    assert_eq!(
+        api::read_chapter(target, row.book_id, 1)
+            .expect("source")
+            .text,
+        "The tide returns."
+    );
+    api::translation_delete(db.clone(), id, None).expect("delete translation");
+    assert_eq!(
+        export(&db).expect("legacy-compatible archive")[MAGIC.len() - 1],
+        1
+    );
+}
+
+#[test]
+fn translation_backup_does_not_attach_orphans_to_ids_created_by_older_archives() {
+    let (tmp, db, path, target) = fixture();
+    let id = seed(&db, "A different story with the same chapter title.");
+    let bytes = export(&db).expect("archive without translations");
+    assert_eq!(bytes[MAGIC.len() - 1], 1);
+    std::fs::write(&path, bytes).expect("archive");
+    stage_legacy_file(tmp.path(), id);
+    restore(&target, &path, true).expect("restore");
+    assert!(
+        api::translation_list(target, None)
+            .expect("translations")
+            .is_empty()
+    );
+    assert!(
+        tmp.path()
+            .join("translations")
+            .join(id.to_string())
+            .join("1.json")
+            .exists()
+    );
+}
+
+#[test]
+fn translation_backup_only_migrates_the_destination_after_approval_and_validation() {
+    let (tmp, db, path, _) = fixture();
+    let id = seed(&db, "The tide returns.");
+    translate(&db, id, 1, "Older translation", 4);
+    let bytes = export(&db).expect("archive");
+    let (target, local) = stage_translation(&tmp.path().join("destination"));
+    let conn = Connection::open(&target).expect("destination");
+    let current = || {
+        conn.query_row(
+            "SELECT text FROM saved_translations WHERE book_id=? AND ordinal=1",
+            [local],
+            |row| row.get::<_, String>(0),
+        )
+    };
+    std::fs::write(&path, &bytes[..bytes.len() - 1]).expect("truncated archive");
+    assert!(restore(&target, &path, true).is_err());
+    assert!(matches!(
+        current(),
+        Err(rusqlite::Error::QueryReturnedNoRows)
+    ));
+    std::fs::write(&path, bytes).expect("archive");
+    assert_eq!(
+        restore(&target, &path, false).expect("preview").duplicates,
+        1
+    );
+    assert!(matches!(
+        current(),
+        Err(rusqlite::Error::QueryReturnedNoRows)
+    ));
+    assert_eq!(restore(&target, &path, true).expect("merge").duplicates, 1);
+    assert_eq!(current().expect("newer local copy"), "La marée revient. 🌊");
+}
+
+#[test]
+fn translation_backup_merges_only_newer_records_and_rolls_back_failed_writes() {
+    let (_tmp, db, path, target) = fixture();
+    let source = seed(&db, "High tide.");
+    let local = seed(&target, "High tide.");
+    translate(&db, source, 0, "Matin", 200);
+    translate(&db, source, 1, "Soir", 200);
+    translate(&target, local, 0, "Ancien", 100);
+    translate(&target, local, 1, "Récent", 300);
+    let other = seed(&db, "Low tide.");
+    translate(&db, other, 0, "Aube", 50);
+    std::fs::write(&path, export(&db).expect("export")).expect("archive");
+    let report = restore(&target, &path, false).expect("preview");
+    assert_eq!((report.added, report.duplicates), (1, 1));
+    assert_eq!(
+        translated_text(&target, local, 0).as_deref(),
+        Some("Ancien")
+    );
+    let conn = Connection::open(&target).expect("target");
+    conn.execute_batch(
+        "CREATE TRIGGER interrupt_translation BEFORE INSERT ON saved_translations
+         WHEN NEW.text='Aube' BEGIN SELECT RAISE(ABORT,'interrupted'); END;",
+    )
+    .expect("interrupt later translation");
+    assert!(restore(&target, &path, true).is_err());
+    assert_eq!(api::list_books(target.clone()).expect("shelf").len(), 1);
+    assert_eq!(
+        translated_text(&target, local, 0).as_deref(),
+        Some("Ancien")
+    );
+    conn.execute_batch("DROP TRIGGER interrupt_translation")
+        .expect("repair");
+    for added in [1, 0] {
+        let result = restore(&target, &path, true).expect("restore");
+        assert_eq!((result.added, result.duplicates), (added, 2 - added));
+        assert_eq!(translated_text(&target, local, 0).as_deref(), Some("Matin"));
+        assert_eq!(
+            translated_text(&target, local, 1).as_deref(),
+            Some("Récent")
+        );
+        assert_eq!(
+            api::translation_list(target.clone(), None)
+                .expect("summaries")
+                .len(),
+            3
+        );
+    }
+    translate(&target, local, 0, "Local", 200);
+    restore(&target, &path, true).expect("equal timestamps");
+    assert_eq!(translated_text(&target, local, 0).as_deref(), Some("Local"));
+}
+
+#[test]
+fn translation_backup_matches_linked_chapters_by_url_and_original_text() {
+    use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
+    let (tmp, db, path, target) = fixture();
+    let mut book = LinkedDetails {
+        title: "Seasons".into(),
+        author: "Iris".into(),
+        synopsis: String::new(),
+        source_id: "source-test".into(),
+        book_url: "https://fiction.example/river".into(),
+        chapters: ["Sunrise", "Sunset"]
+            .map(|title| LinkedChapter {
+                title: title.into(),
+                url: format!("https://fiction.example/river/{title}"),
+            })
+            .to_vec(),
+    };
+    let id = api::link_source_book(db.clone(), book.clone())
+        .expect("source")
+        .id;
+    let url = book.chapters[1].url.clone();
+    api::store_download(db.clone(), id, url.clone(), "Low tide".into()).expect("download");
+    translate(&db, id, 1, "Marée basse", 200);
+    api::evict_download(db.clone(), id, url.clone()).expect("evict original");
+    std::fs::write(&path, export(&db).expect("export")).expect("archive");
+    let other = tmp.path().join("empty.db").display().to_string();
+    let initial = restore(&other, &path, true).expect("restore unavailable translation");
+    assert_eq!(initial.unavailable, 2);
+    let restored = api::linked_ids(other.clone()).expect("linked book")[0];
+    assert_eq!(
+        translated_text(&other, restored, 1).as_deref(),
+        Some("Marée basse")
+    );
+
+    book.chapters.reverse();
+    let local = api::link_source_book(target.clone(), book)
+        .expect("destination")
+        .id;
+    api::store_download(target.clone(), local, url.clone(), "Edited tide".into())
+        .expect("changed text");
+    restore(&target, &path, true).expect("skip changed chapter");
+    assert!(
+        api::translation_list(target.clone(), None)
+            .expect("no stale translation")
+            .is_empty()
+    );
+    api::store_download(target.clone(), local, url, "Low tide".into()).expect("matching text");
+    restore(&target, &path, true).expect("matching chapter");
+    assert_eq!(
+        translated_text(&target, local, 0).as_deref(),
+        Some("Marée basse")
+    );
+    assert!(translated_text(&target, local, 1).is_none());
+}
+
+#[test]
+fn translation_backup_rejects_invalid_frames_before_opening_destination() {
+    let (_tmp, db, path, target) = fixture();
+    let id = seed(&db, "High tide.");
+    translate(&db, id, 0, "Matin", 10);
+    translate(&db, id, 1, "Soir", 20);
+    let valid = export(&db).expect("export");
+    let raw = frames(&valid);
+    let mut last = 0;
+    // Header, book, two chapter frames and the first translation precede it.
+    for _ in 0..5 {
+        let length = u32::from_le_bytes(raw[last..last + 4].try_into().expect("frame length"));
+        last += 4 + length as usize;
+    }
+    assert_eq!(&raw[last + 4..last + 6], &[8, 1]);
+    let mut duplicate = raw.clone();
+    duplicate[last + 5] = 0;
+    let mut invalid_ordinal = raw.clone();
+    invalid_ordinal[last + 5] = 2;
+    let mut oversized = raw.clone();
+    oversized[last..last + 4].copy_from_slice(&(2 * 1024 * 1024 + 16 * 1024 + 1u32).to_le_bytes());
+    let mut blank = raw.clone();
+    let marker = blank
+        .windows(4)
+        .position(|row| row == b"Soir")
+        .expect("translated text");
+    blank[marker..marker + 4].fill(b' ');
+    for (reason, version, forged) in [
+        ("wrong version", 1, raw),
+        ("duplicate translation", 6, duplicate),
+        ("absent chapter", 6, invalid_ordinal),
+        ("oversized frame", 6, oversized),
+        ("blank translation", 6, blank),
+    ] {
+        let mut bytes = encode_frames(&forged);
+        bytes[MAGIC.len() - 1] = version;
+        std::fs::write(&path, bytes).expect("archive");
+        for apply in [false, true] {
+            let error = restore(&target, &path, apply).expect_err(reason);
+            if reason == "oversized frame" {
+                assert!(error.contains("limits"));
+            }
+            assert!(!std::path::Path::new(&target).exists());
+        }
+    }
 }
 
 #[test]

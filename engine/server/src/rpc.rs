@@ -780,24 +780,35 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             };
             encode(platform::prefs_clear(state, &prefix, allow.as_deref())?)
         }
-        "translation_save" => encode(platform::translation_save(
-            state,
-            typed::<platform::SavedTranslation>(params, "entry")?,
-        )?),
-        "translation_get" => encode(platform::translation_get(
-            state,
-            u32_of(params, "bookId")?,
-            u32_of(params, "chapterIndex")?,
-        )?),
-        "translation_list" => encode(platform::translation_list(
-            state,
-            opt_u32(params, "bookId")?,
-        )?),
-        "translation_delete" => encode(platform::translation_delete(
-            state,
-            u32_of(params, "bookId")?,
-            opt_u32(params, "chapterIndex")?,
-        )?),
+        "translation_save" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_save(
+                db(),
+                typed(params, "entry")?,
+                opt_string(params, "original")?,
+            )?)
+        }
+        "translation_get" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_get(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "chapterIndex")?,
+                opt_bool(params, "matching")?.unwrap_or(false),
+            )?)
+        }
+        "translation_list" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_list(db(), opt_u32(params, "bookId")?)?)
+        }
+        "translation_delete" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::translation_delete(
+                db(),
+                u32_of(params, "bookId")?,
+                opt_u32(params, "chapterIndex")?,
+            )?)
+        }
         other => Err(format!("unknown RPC method '{other}'")),
     }
 }

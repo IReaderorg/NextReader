@@ -16,10 +16,12 @@ import '../test/support/shelf_case.dart';
 import 'health_cases.dart';
 import 'preference_cases.dart';
 import 'statistics_cases.dart';
+import 'translation_cases.dart';
 import 'vault_cases.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  translationTests();
   healthTests();
   preferenceTests();
   vaultTests();

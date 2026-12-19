@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -26,6 +28,38 @@ class SavedTranslationsPage extends StatefulWidget {
 
 class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   late Future<List<SavedTranslationSummary>> _saved = _load();
+  late StreamSubscription<int> _saves;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchSaves();
+  }
+
+  @override
+  void didUpdateWidget(SavedTranslationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.queue != widget.queue) {
+      unawaited(_saves.cancel());
+      _watchSaves();
+    }
+    if (oldWidget.savedRepository != widget.savedRepository ||
+        oldWidget.bookId != widget.bookId) {
+      _saved = _load();
+    }
+  }
+
+  void _watchSaves() {
+    _saves = widget.queue.savedBooks.listen((id) {
+      if (widget.bookId == null || widget.bookId == id) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_saves.cancel());
+    super.dispose();
+  }
 
   Future<List<SavedTranslationSummary>> _load() =>
       widget.savedRepository.list(bookId: widget.bookId);
@@ -65,114 +99,141 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       ],
     ),
     body: SafeArea(
-      child: StreamBuilder<void>(
-        stream: widget.queue.changes,
-        builder: (context, _) {
-          final tasks = widget.queue.tasks
-              .where((t) => widget.bookId == null || t.bookId == widget.bookId)
-              .toList();
-          final hasFinished = tasks.any((t) => !t.isActive);
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: ListView(
-                padding: const EdgeInsets.all(Space.page),
-                children: [
-                  if (tasks.isNotEmpty) ...[
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: SectionHeader('Background queue'),
-                        ),
-                        TextButton(
-                          onPressed: widget.queue.paused
-                              ? widget.queue.resume
-                              : widget.queue.pause,
-                          child: Text(widget.queue.paused ? 'Resume' : 'Pause'),
-                        ),
-                        if (hasFinished)
-                          TextButton(
-                            onPressed: () {
-                              widget.queue.clearFinished();
-                              _reload();
-                            },
-                            child: const Text('Clear'),
-                          ),
-                      ],
-                    ),
-                    SettingsGroup(
-                      children: [for (final task in tasks) _taskTile(task)],
-                    ),
-                    const SizedBox(height: Space.section),
-                  ],
-                  const SectionHeader('Saved chapters'),
-                  FutureBuilder<List<SavedTranslationSummary>>(
-                    future: _saved,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return EmptyPanel(
-                          title: 'Could not load saved translations',
-                          message: 'Check your storage connection and retry.',
-                          action: TextButton(
-                            onPressed: _reload,
-                            child: const Text('Retry'),
-                          ),
-                        );
-                      }
-                      final items = snapshot.data;
-                      if (items == null) {
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: Space.lg),
-                          child: LinearProgressIndicator(),
-                        );
-                      }
-                      if (items.isEmpty) {
-                        return const SettingsGroup(
-                          children: [
-                            ListTile(
-                              leading: Icon(Icons.translate_rounded),
-                              title: Text('No saved translations'),
-                              subtitle: Text(
-                                'Translated chapters are saved automatically so you do not have to translate them twice.',
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-                      return SettingsGroup(
-                        children: [
-                          for (final item in items)
-                            ListTile(
-                              leading: const Icon(Icons.translate_rounded),
-                              title: Text(
-                                item.title.isEmpty
-                                    ? 'Chapter ${item.chapterIndex + 1}'
-                                    : item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${item.sourceLang} → ${item.targetLang} · ${item.charCount} chars',
-                              ),
-                              trailing: IconButton(
-                                tooltip: 'Delete saved translation',
-                                icon: const Icon(Icons.delete_outline_rounded),
-                                onPressed: () => _delete(item),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Padding(
+            padding: Space.gutter,
+            child: CustomScrollView(
+              slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: Space.page)),
+                StreamBuilder<void>(
+                  stream: widget.queue.changes,
+                  builder: (context, _) => _queueSection(),
+                ),
+                const SliverToBoxAdapter(
+                  child: SectionHeader('Saved chapters'),
+                ),
+                FutureBuilder<List<SavedTranslationSummary>>(
+                  future: _saved,
+                  builder: (context, snapshot) => _savedSection(snapshot),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: Space.page)),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     ),
   );
+
+  Widget _queueSection() {
+    final tasks = widget.queue.tasks
+        .where((t) => widget.bookId == null || t.bookId == widget.bookId)
+        .toList();
+    if (tasks.isEmpty) return const SliverToBoxAdapter();
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Row(
+            children: [
+              const Expanded(child: SectionHeader('Background queue')),
+              TextButton(
+                onPressed: widget.queue.paused
+                    ? widget.queue.resume
+                    : widget.queue.pause,
+                child: Text(widget.queue.paused ? 'Resume' : 'Pause'),
+              ),
+              if (tasks.any((task) => !task.isActive))
+                TextButton(
+                  onPressed: widget.queue.clearFinished,
+                  child: const Text('Clear'),
+                ),
+            ],
+          ),
+        ),
+        _groupedRows(tasks.length, (i) => _taskTile(tasks[i])),
+        const SliverToBoxAdapter(child: SizedBox(height: Space.section)),
+      ],
+    );
+  }
+
+  Widget _savedSection(AsyncSnapshot<List<SavedTranslationSummary>> snapshot) {
+    if (snapshot.hasError) {
+      return SliverToBoxAdapter(
+        child: EmptyPanel(
+          title: 'Could not load saved translations',
+          message: 'Check your storage connection and retry.',
+          action: TextButton(onPressed: _reload, child: const Text('Retry')),
+        ),
+      );
+    }
+    final items = snapshot.data;
+    if (items == null) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: Space.lg),
+          child: LinearProgressIndicator(),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      return const SliverToBoxAdapter(
+        child: SettingsGroup(
+          children: [
+            ListTile(
+              leading: Icon(Icons.translate_rounded),
+              title: Text('No saved translations'),
+              subtitle: Text(
+                'Translated chapters are saved automatically so you do not have to translate them twice.',
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return _groupedRows(items.length, (index) {
+      final item = items[index];
+      return ListTile(
+        leading: const Icon(Icons.translate_rounded),
+        title: Text(
+          item.title.isEmpty ? 'Chapter ${item.chapterIndex + 1}' : item.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          '${item.sourceLang} → ${item.targetLang} · ${item.charCount} chars',
+        ),
+        trailing: IconButton(
+          tooltip: 'Delete saved translation',
+          icon: const Icon(Icons.delete_outline_rounded),
+          onPressed: () => _delete(item),
+        ),
+      );
+    });
+  }
+
+  /// Match SettingsGroup while keeping off-screen rows unmounted.
+  Widget _groupedRows(int count, Widget Function(int) row) =>
+      SliverList.builder(
+        itemCount: count,
+        itemBuilder: (context, i) => Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.vertical(
+            top: i == 0 ? Space.card.topLeft : Radius.zero,
+            bottom: i == count - 1 ? Space.card.bottomLeft : Radius.zero,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (i > 0)
+                const Divider(height: 1, indent: 56, endIndent: Space.lg),
+              row(i),
+            ],
+          ),
+        ),
+      );
 
   Widget _taskTile(TranslationTask task) {
     final subtitle = switch (task.status) {

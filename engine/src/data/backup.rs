@@ -1,6 +1,7 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
 mod statistics;
+mod translations;
 use annotations::BackupAnnotation;
 
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
@@ -11,6 +12,7 @@ use super::restore::{
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::book_digest;
 use crate::domain::linked::{chapter_key, validate_book, validate_text};
+use crate::domain::translations::TranslationRecord;
 use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
 use prost::Message;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -23,6 +25,7 @@ const LINKED_MAGIC: &[u8] = b"NextReader\x1a\x02";
 const ANNOTATED_MAGIC: &[u8] = b"NextReader\x1a\x03";
 const MIGRATED_MAGIC: &[u8] = b"NextReader\x1a\x04";
 const READING_MAGIC: &[u8] = b"NextReader\x1a\x05";
+const TRANSLATED_MAGIC: &[u8] = b"NextReader\x1a\x06";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -96,6 +99,8 @@ struct BackupBook {
     annotation_count: u32,
     #[prost(bool, tag = "14")]
     migrated: bool,
+    #[prost(uint32, tag = "15")]
+    translation_count: u32,
 }
 
 #[derive(Message)]
@@ -238,6 +243,7 @@ impl BackupBook {
             || self.migrated && self.link.is_none() && self.source.is_none()
             || self.title.trim().is_empty()
             || self.count as usize != chapters.len()
+            || self.translation_count > self.count
             || self.chapter >= self.count
             || !(0.0..=1.0).contains(&self.progress)
             || !self.last_read.is_finite()
@@ -375,10 +381,19 @@ struct Entry {
     book: BackupBook,
     chapters: Vec<BackupChapter>,
     marks: Vec<BackupAnnotation>,
+    translations: Vec<TranslationRecord>,
 }
 
-fn version(linked: bool, annotated: bool, migrated: bool, reading: bool) -> &'static [u8] {
-    if reading {
+fn version(
+    linked: bool,
+    annotated: bool,
+    migrated: bool,
+    reading: bool,
+    translated: bool,
+) -> &'static [u8] {
+    if translated {
+        TRANSLATED_MAGIC
+    } else if reading {
         READING_MAGIC
     } else if migrated {
         MIGRATED_MAGIC
@@ -398,15 +413,17 @@ struct Snapshot {
 
 /// The read transaction spans the entire snapshot, including every chapter body.
 pub fn export(db: &str) -> Result<Vec<u8>, String> {
+    super::translations::migrate(db)?;
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
     // Old readers must reject features they cannot preserve.
     let magic = txn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations), EXISTS(SELECT 1 FROM books WHERE link_revision>0),
-             EXISTS(SELECT 1 FROM reading_sessions) OR EXISTS(SELECT 1 FROM reading_goals)",
+             EXISTS(SELECT 1 FROM reading_sessions) OR EXISTS(SELECT 1 FROM reading_goals),
+             EXISTS(SELECT 1 FROM saved_translations)",
             [],
-            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)),
         )
         .map_err(db_error)?;
     let mut out = Frames {
@@ -512,7 +529,8 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
     let mut books = conn
         .prepare(
             "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover,
-                    source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id),link_revision>0 FROM books
+                    source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id),link_revision>0,
+                    (SELECT count(*) FROM saved_translations WHERE book_id=books.id) FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -547,6 +565,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                     source: None,
                     annotation_count: r.get(13)?,
                     migrated: r.get(14)?,
+                    translation_count: r.get(15)?,
                     link: match r.get(10)? {
                         Some(source_id) => Some(BackupLink {
                             source_id,
@@ -635,6 +654,9 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
             }
             annotations::validate(&marks, &chapters, book.migrated)?;
         }
+        if book.translation_count != 0 {
+            translations::write(conn, out, id, &book)?;
+        }
     }
     Ok(())
 }
@@ -652,6 +674,7 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
         && magic != ANNOTATED_MAGIC
         && magic != MIGRATED_MAGIC
         && magic != READING_MAGIC
+        && magic != TRANSLATED_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -686,7 +709,7 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
     let mut books = Vec::new();
     let mut remaining = MAX_CHAPTERS;
     let mut remaining_marks = MAX_MARKS;
-    for _ in 0..header.books {
+    for position in 0..header.books {
         let book: BackupBook = frames.get()?;
         links = links.checked_sub(book.collections.len()).ok_or(LIMIT)?;
         if book.collections.windows(2).any(|w| w[0] >= w[1])
@@ -711,10 +734,12 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
             marks.push(frames.get()?);
         }
         annotations::validate(&marks, &chapters, book.migrated)?;
+        let translations = translations::read(&mut frames, position + 1, &book)?;
         books.push(Entry {
             book,
             chapters,
             marks,
+            translations,
         });
     }
     if magic
@@ -723,6 +748,7 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
             remaining_marks != MAX_MARKS,
             books.iter().any(|e| e.book.migrated),
             header.sessions > 0 || header.goals.is_some(),
+            books.iter().any(|e| !e.translations.is_empty()),
         )
     {
         return Err(INVALID.into());
@@ -756,7 +782,7 @@ fn insert(
     chapters: &[BackupChapter],
     marks: &[BackupAnnotation],
     collections: &HashMap<u32, String>,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<u32> {
     conn.prepare_cached(
         "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,
                           last_read,favorite,cover,link_revision) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -831,10 +857,14 @@ fn insert(
     for mark in marks {
         mark.insert(conn, id)?;
     }
-    Ok(())
+    u32::try_from(id).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, id))
 }
 
-fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<RestoreReport> {
+fn merge(
+    conn: &Connection,
+    backup: Snapshot,
+    apply: bool,
+) -> rusqlite::Result<(RestoreReport, Vec<TranslationRecord>)> {
     let mut report = RestoreReport {
         added: 0,
         duplicates: 0,
@@ -842,12 +872,13 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
         warnings: Vec::new(),
     };
     let has_books = table_exists(conn, "books")?;
-    let has_sources = table_exists(conn, "legacy_books")?;
+    let mut has_sources = table_exists(conn, "legacy_books")?;
     if apply
         && !has_sources
         && (!backup.pending.is_empty() || backup.books.iter().any(|e| e.book.source.is_some()))
     {
         conn.execute_batch(LEGACY_SCHEMA)?;
+        has_sources = true;
     }
     if !backup.collections.is_empty() {
         let count = backup.collections.len();
@@ -868,31 +899,47 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
     }
     let mut seen = HashSet::new();
     let mut annotations = 0;
+    let mut translated = 0;
+    let mut attached = Vec::new();
     for Entry {
         book,
         chapters,
         marks,
+        translations,
     } in backup.books
     {
+        translated += translations.len();
         let origin = book
             .source
             .as_ref()
             .map(|s| legacy_digest(s.id, &s.key).to_vec());
-        let existing_origin = if let Some(source) = &book.source {
-            has_sources && conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM legacy_books WHERE source_id=? AND book_key=? AND book_id IS NOT NULL)")?
-                .query_row(params![source.id,source.key],|r|r.get::<_,bool>(0))?
+        let mut existing = if let Some(source) = &book.source
+            && has_sources
+        {
+            conn.prepare_cached("SELECT book_id FROM legacy_books WHERE source_id=? AND book_key=? AND book_id IS NOT NULL")?
+                .query_row(params![source.id,source.key],|r|r.get::<_,u32>(0)).optional()?
         } else {
-            false
+            None
         };
-        if existing_origin
+        if existing.is_none() && has_books {
+            existing = conn
+                .prepare_cached("SELECT id FROM books WHERE digest=?")?
+                .query_row([&book.digest], |r| r.get(0))
+                .optional()?;
+        }
+        if existing.is_some()
             || seen.contains(&book.digest)
             || origin.as_ref().is_some_and(|key| seen.contains(key))
-            || has_books
-                && conn
-                    .prepare_cached("SELECT EXISTS(SELECT 1 FROM books WHERE digest=?)")?
-                    .query_row([&book.digest], |r| r.get::<_, bool>(0))?
         {
             report.duplicates += 1;
+            if apply && let Some(id) = existing {
+                for mut translation in translations {
+                    let chapter = &chapters[translation.chapter_index as usize];
+                    if translations::remap(conn, id, &book, chapter, &mut translation)? {
+                        attached.push(translation);
+                    }
+                }
+            }
             continue;
         }
         seen.insert(book.digest.clone());
@@ -901,8 +948,18 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
         annotations += marks.len();
         report.unavailable += chapters.iter().filter(|c| !c.available).count() as u32;
         if apply {
-            insert(conn, &book, &chapters, &marks, &backup.collections)?;
+            let id = insert(conn, &book, &chapters, &marks, &backup.collections)?;
+            for mut translation in translations {
+                translation.book_id = id;
+                attached.push(translation);
+            }
         }
+    }
+    if translated > 0 {
+        let suffix = if translated == 1 { "" } else { "s" };
+        report.warnings.push(format!(
+            "The backup includes {translated} saved translation{suffix}. Matching chapters keep the newer translation."
+        ));
     }
     if annotations > 0 {
         let label = if annotations == 1 {
@@ -930,26 +987,34 @@ fn merge(conn: &Connection, backup: Snapshot, apply: bool) -> rusqlite::Result<R
         let label = if pending == 1 { "record" } else { "records" };
         report.warnings.push(format!("The backup includes {pending} IReader {label} with metadata only. These entries stay off the shelf."));
     }
-    Ok(report)
+    Ok((report, attached))
 }
 
 /// Always verify the complete archive before opening the destination library.
 pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
     let (snapshot, log) = read_snapshot(path)?;
     if apply {
+        // Resolve legacy files against the original library before any archive
+        // can reuse a missing book's numeric ID, including pre-v6 backups.
+        if !snapshot.books.is_empty() {
+            super::translations::migrate(db)?;
+        }
         let mut library = SqliteLibrary::open(db)?;
         let txn = library
             .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        let mut report = merge(&txn, snapshot, true).map_err(db_error)?;
+        let (mut report, translations) = merge(&txn, snapshot, true).map_err(db_error)?;
+        for translation in translations {
+            super::translations::upsert_if_newer(&txn, &translation)?;
+        }
         statistics::merge(&txn, log, true, &mut report)?;
         txn.commit().map_err(db_error)?;
         return Ok(report);
     }
     let mut reader = preview_library(db)?;
     let txn = reader.transaction().map_err(db_error)?;
-    let mut report = merge(&txn, snapshot, false).map_err(db_error)?;
+    let (mut report, _) = merge(&txn, snapshot, false).map_err(db_error)?;
     statistics::merge(&txn, log, false, &mut report)?;
     txn.rollback().map_err(db_error)?;
     Ok(report)

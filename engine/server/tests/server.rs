@@ -1355,13 +1355,22 @@ fn vault_storage_and_fonts_work_across_rpc() {
     assert!(after_clear.get("flutter.theme").is_none());
     assert!(after_clear.get("flutter.incognito").is_some());
 
-    // 5. Persistent saved chapter translations
+    // 5. The old web request shape remains valid for a real chapter.
+    let saved = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title": "Translations", "author":"A. River",
+            "chapters":[{"title":"One", "text":"First"}, {"title":"Two", "text":"Second"},{"title":"Chapter 3", "text":"Last"}]
+        }),
+    );
+    let id = &saved["id"];
     rpc_ok(
         addr,
         "translation_save",
         json!({
             "entry": {
-                "bookId": 7,
+                "bookId": id,
                 "chapterIndex": 2,
                 "title": "Chapter 3",
                 "sourceLang": "auto",
@@ -1375,12 +1384,12 @@ fn vault_storage_and_fonts_work_across_rpc() {
     let loaded = rpc_ok(
         addr,
         "translation_get",
-        json!({ "bookId": 7, "chapterIndex": 2 }),
+        json!({ "bookId": id, "chapterIndex": 2 }),
     );
     assert_eq!(loaded["text"], "Translated chapter text.");
     assert_eq!(loaded["targetLang"], "en");
 
-    let list = rpc_ok(addr, "translation_list", json!({ "bookId": 7 }));
+    let list = rpc_ok(addr, "translation_list", json!({ "bookId": id }));
     assert_eq!(list.as_array().expect("list").len(), 1);
     assert_eq!(list[0]["title"], "Chapter 3");
     assert_eq!(list[0]["charCount"], 24);
@@ -1388,14 +1397,113 @@ fn vault_storage_and_fonts_work_across_rpc() {
     rpc_ok(
         addr,
         "translation_delete",
-        json!({ "bookId": 7, "chapterIndex": 2 }),
+        json!({ "bookId": id, "chapterIndex": 2 }),
     );
     assert!(
         rpc_ok(
             addr,
             "translation_get",
-            json!({ "bookId": 7, "chapterIndex": 2 }),
+            json!({ "bookId": id, "chapterIndex": 2 }),
         )
         .is_null()
     );
+}
+
+fn translation_book(addr: SocketAddr) -> u32 {
+    let book = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title": "Lighthouse", "author":"A. River",
+            "chapters":[{"title":"Pier", "text":"The last ferry."}]
+        }),
+    );
+    book["id"].as_u64().expect("id") as u32
+}
+
+#[test]
+fn translation_rpc_checks_the_original_and_cascades_on_removal() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = translation_book(addr);
+    let key = json!({"bookId":id,"chapterIndex":0,"matching":true});
+    let entry = json!({"bookId":id,"chapterIndex":0, "title":"Pier", "sourceLang":"en", "targetLang":"fr",
+        "text":"Le ferry 🛥", "sourceHash":"", "updatedAtMs":1700000001234i64});
+    let save = |original: &str| json!({"entry":entry,"original":original});
+    rpc_ok(addr, "translation_save", save("The last ferry."));
+    let summaries = rpc_ok(addr, "translation_list", json!({}));
+    assert_eq!(summaries[0]["charCount"], 11);
+    assert!(summaries[0].get("text").is_none());
+    assert!(summaries[0].get("sourceHash").is_none());
+    assert!(
+        !server
+            .data_dir()
+            .join(format!("translations/{id}/0.json"))
+            .exists()
+    );
+    assert!(!rpc_err(addr, "translation_save", save("A different chapter.")).is_empty());
+    let stored = rpc_ok(addr, "translation_get", key.clone());
+    assert_eq!(stored["text"], entry["text"]);
+    assert!(
+        !stored["sourceHash"]
+            .as_str()
+            .expect("Rust fingerprint")
+            .is_empty()
+    );
+    assert_eq!(stored["updatedAtMs"], 1700000001234i64);
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .display()
+        .to_string();
+    let mut native = nextreader_engine::api::translation_get(db.clone(), id, 0, true)
+        .expect("read web translation from the native engine")
+        .expect("shared entry");
+    assert_eq!(native.text, "Le ferry 🛥");
+    native.text = "Le dernier ferry.".into();
+    native.updated_at_ms += 1;
+    nextreader_engine::api::translation_save(db, native, Some("The last ferry.".into()))
+        .expect("save on native");
+    assert!(!rpc_err(addr, "translation_save", save("The last ferry.")).is_empty());
+    assert_eq!(
+        rpc_ok(addr, "translation_get", key.clone())["text"],
+        "Le dernier ferry."
+    );
+    rpc_ok(addr, "remove_book", json!({"id":id}));
+    assert_eq!(rpc_ok(addr, "translation_list", json!({})), json!([]));
+    assert!(rpc_ok(addr, "translation_get", key).is_null());
+    assert!(!rpc_err(addr, "translation_save", save("The last ferry.")).is_empty());
+}
+
+#[test]
+fn translation_rpc_upgrades_files_and_survives_an_archive_round_trip() {
+    let source = TestServer::start();
+    let id = translation_book(source.addr());
+    let folder = source.data_dir().join("translations").join(id.to_string());
+    std::fs::create_dir_all(&folder).expect("legacy folder");
+    let entry = json!({"bookId":id,"chapterIndex":0,"title":"Pier","sourceLang":"en","targetLang":"es",
+        "text":"El último barco.","sourceHash":"","updatedAtMs":1700000001234i64});
+    std::fs::write(folder.join("0.json"), entry.to_string()).expect("legacy file");
+    // Exporting before opening the saved translations screen must also migrate.
+    let backup = rpc_ok(source.addr(), "backup_library", json!({}));
+    let target = TestServer::start();
+    let addr = target.addr();
+    rpc_ok(
+        addr,
+        "save_book",
+        json!({"title":"Other","author":"Vale",
+        "chapters":[{"title":"Unrelated","text":"Other book."}]}),
+    );
+    let request = |apply: bool| json!({"name":"Copy.nrb","data":backup,"apply":apply});
+    rpc_ok(addr, "restore_backup_upload", request(false));
+    assert_eq!(rpc_ok(addr, "translation_list", json!({})), json!([]));
+    rpc_ok(addr, "restore_backup_upload", request(true));
+    let list = rpc_ok(addr, "translation_list", json!({}));
+    assert_eq!(list.as_array().expect("summary").len(), 1);
+    let new_id = &list[0]["bookId"];
+    assert_ne!(new_id, &json!(id));
+    let get = json!({"bookId":new_id,"chapterIndex":0,"matching":true});
+    assert_eq!(rpc_ok(addr, "translation_get", get)["text"], entry["text"]);
+    rpc_ok(addr, "translation_delete", json!({"bookId":new_id}));
+    assert_eq!(rpc_ok(addr, "translation_list", json!({})), json!([]));
 }

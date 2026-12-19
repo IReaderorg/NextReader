@@ -27,7 +27,15 @@ Text, translated results and keys stay out of the translation preferences. The f
 - Each request times out after 40 seconds. The client enforces a 256 KiB response limit while streaming. Total output is bounded at 2,000,000 UTF-16 code units.
 - Requests run one at a time. **Retry** resumes at the failed batch. Changing the glossary choice or server starts a new request. Partial results are never applied to the book.
 
-This implementation covers literal replacements and a user-selected LibreTranslate server. Legacy regex filters, rule import/export, cloud dictionaries, other providers, automatic translation queues, persistent translated chapters and web translation are outside this implementation.
+### Saved translations
+
+The reader and translation queue save completed translations in the library database. Reopening a chapter checks its original text against the saved fingerprint before showing a translation. Editing a reading rule leaves the original chapter unchanged. The native app and Windows-backed web app can read fingerprints saved by either older client.
+
+**Saved translations** lists the chapter, language pair and text length. You can delete a translation there. Removing a book also removes its saved translations. A [library backup](backup.md) includes translations and their language settings. Keep backups private because the text is unencrypted.
+
+During an upgrade, the engine checks legacy files in `translations/<book-id>/<chapter-index>.json`. It imports matching entries in a transaction and checks the original files again before removing the imported copies. It leaves malformed, stale or unrelated files alone. A brand-new library ignores preexisting translation folders to avoid reusing another library's IDs.
+
+The importer accepts up to 100,000 directory entries and 512 MiB of data, with up to 2 MiB of text plus 16 KiB of JSON per file. Exceeding the aggregate limit or losing read access interrupts the import and preserves the files for a retry. A successful import records completion so leftover files cannot bring back a deleted translation.
 
 ## Integration and tests
 

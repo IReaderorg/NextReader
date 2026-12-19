@@ -86,7 +86,7 @@ Server-backed platform methods (`vault_read`, `vault_replace`,
 `translation_save`, `translation_get`, `translation_list`, `translation_delete`)
 persist app preferences in the library's `app_kv` table (onboarding,
 theme, language, shelf view, repositories, download queue, translation rules),
-saved chapter translations (`<data-dir>/translations/<book-id>/<chapter>.json`),
+saved chapter translations (the library's `saved_translations` table),
 Security & Privacy (Argon2id app lock and adult lock in DPAPI-encrypted `vault.json` on Windows), Tracking
 credentials, Backup & Restore, EPUB export, backup folder writes, and custom
 TTF/OTF reader fonts on the Windows server so state is shared identically across
@@ -105,6 +105,14 @@ zero, then use the returned `nextIndex` until it is null. The server inspects
 up to 64 downloaded chapters per page. `totalChapters` and `missingOffline`
 describe the whole book, while `scannedChapters` and `issues` cover this
 page. Closing the sheet stops further requests. Chapter bodies stay in Rust.
+
+Native and web use the same translation store. `translation_save` accepts the
+original text with the entry so Rust can reject a result for an outdated
+chapter. `translation_get` with `matching: true` checks the fingerprint against
+the offline chapter. The management list reads indexed metadata and UTF-16
+lengths. Older clients can still send a precomputed fingerprint.
+The engine checks the old `translations/<book-id>/<index>.json` files on
+upgrade, including when the first action is a backup.
 
 Drive tokens and Supabase sessions use DPAPI-encrypted rows in the Windows
 library. The server and native app share these rows. A refresh can only replace

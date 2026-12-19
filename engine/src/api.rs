@@ -598,3 +598,38 @@ pub fn kv_remove(db: String, key: String) -> Result<(), String> {
 pub fn kv_clear(db: String, prefix: String, allow_list: Option<Vec<String>>) -> Result<(), String> {
     kv::clear(&db, prefix, allow_list)
 }
+
+use crate::data::translations;
+use crate::domain::translations::{TranslationRecord, TranslationSummary};
+
+pub fn translation_save(
+    db: String,
+    entry: TranslationRecord,
+    original: Option<String>,
+) -> Result<(), String> {
+    translations::save(&db, entry, original)
+}
+
+pub fn translation_get(
+    db: String,
+    book_id: u32,
+    chapter_index: u32,
+    matching: bool,
+) -> Result<Option<TranslationRecord>, String> {
+    translations::get(&db, book_id, chapter_index, matching)
+}
+
+pub fn translation_list(
+    db: String,
+    book_id: Option<u32>,
+) -> Result<Vec<TranslationSummary>, String> {
+    translations::list(&db, book_id)
+}
+
+pub fn translation_delete(
+    db: String,
+    book_id: u32,
+    chapter_index: Option<u32>,
+) -> Result<(), String> {
+    translations::delete(&db, book_id, chapter_index)
+}

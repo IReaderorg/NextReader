@@ -263,11 +263,16 @@ class _ReaderPageState extends State<ReaderPage> {
           });
         }
       case 'clear_translation':
-        await deleteSavedTranslation(
-          bookId: widget.book.id,
-          chapterIndex: index,
-        );
-        if (mounted && original == raw) {
+        final request = generation;
+        try {
+          await savedTranslations.delete(widget.book.id, chapterIndex: index);
+        } catch (_) {
+          if (mounted && request == generation && original == raw) {
+            notify(context, 'Could not remove saved translation.');
+          }
+          return;
+        }
+        if (mounted && request == generation && original == raw) {
           setState(() {
             translated = null;
             showOriginal = false;
@@ -404,11 +409,19 @@ class _ReaderPageState extends State<ReaderPage> {
       }
       final section = await _readSection(target);
       if (!mounted || revision != generation) return;
-      final cached = await loadSavedTranslation(
-        bookId: widget.book.id,
-        chapterIndex: target,
-        originalText: section.original.text,
-      );
+      String? cached;
+      try {
+        final saved = await savedTranslations.load(
+          widget.book.id,
+          target,
+          matching: true,
+        );
+        cached = saved?.text;
+      } catch (_) {
+        if (mounted && revision == generation) {
+          notify(context, 'Could not load the saved translation.');
+        }
+      }
       if (!mounted || revision != generation) return;
       fraction = initial && target == widget.book.chapter
           ? widget.book.progress
