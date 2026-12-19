@@ -45,6 +45,8 @@ On the isolated Android API 34 x86_64 emulator the debug reader with three synth
 
 ## What to improve first
 
+Use the [Rust build guide](rust-builds.md) to repeat the compilation, dependency and artifact measurements with isolated targets.
+
 - The development script resolved packages even for commands that only inspect the engine. A focused Rust check should not start Flutter. The old web skip switch accepted stale assets. Reuse an artifact only after validating its configuration, sources and outputs.
 - Workspace and package-level tests can compile different feature combinations. Keep the Cargo cache shared when compatible, preserve incremental compilation and use separate target directories where a worker owns the executable. The SDK linker comparison did not show a gain. Keep the default linker.
 - Existing CI repeats workspace tests after the combined check. Preserve the dedicated compiled WASM and local mutual TLS checks while eliminating duplicate work. CI should exercise the same resolver as local verification.
