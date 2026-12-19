@@ -20,7 +20,9 @@ class _RuleStore extends TestSettingsStore {
 
   @override
   Future<void> setServer(TranslationServer? server) async {
-    if (nextIssue == RuleIssue.stale) throw const RuleFailure(RuleIssue.stale);
+    final issue = nextIssue;
+    nextIssue = null;
+    if (issue != null) throw RuleFailure(issue);
     await super.setServer(server);
   }
 
@@ -268,7 +270,7 @@ void main() {
         find.byKey(const ValueKey('server-url')),
         'https://draft.test',
       );
-      await store.setServer(TranslationServer.parse('https://other.test'));
+      await store.setServer(const TranslationServer('https://other.test'));
       store.nextIssue = RuleIssue.stale;
       await tap(tester, find.text('Save'));
       expect(find.text('https://draft.test'), findsOneWidget);
@@ -282,7 +284,7 @@ void main() {
   testWidgets(
     'saving translation configuration does not need an API key or content',
     (tester) async {
-      final store = TestSettingsStore();
+      final store = _RuleStore()..nextIssue = RuleIssue.invalid;
       await tester.pumpWidget(
         MaterialApp(home: TranslationSettingsPage(repository: store)),
       );
@@ -295,7 +297,7 @@ void main() {
       expect(find.textContaining('Check the server URL'), findsOneWidget);
       await tester.enterText(address, 'https://server.test');
       await tap(tester, find.text('Save'));
-      expect((await store.load()).server!.endpoint.host, 'server.test');
+      expect((await store.load()).server!.endpoint, 'https://server.test');
       expect(tester.takeException(), isNull);
     },
   );

@@ -1052,3 +1052,59 @@ pub fn device_vault_create(db: String) -> Result<String, String> {
 pub fn device_vault_unlock(db: String, encoded: String) -> Result<(), String> {
     crate::data::credentials::device::unlock(&db, encoded)
 }
+
+use crate::data::source_comparison;
+use crate::domain::source_comparison::{ComparisonSource, SourceComparison};
+
+pub fn wasm_compare_start(
+    dir: String,
+    query: String,
+    sources: Vec<ComparisonSource>,
+    current_source_id: Option<String>,
+) -> Result<String, String> {
+    source_comparison::start(&dir, &query, sources, current_source_id)
+}
+
+pub fn wasm_compare_poll(
+    dir: String,
+    token: String,
+    challenge_id: Option<String>,
+    verified: Option<bool>,
+) -> Result<SourceComparison, String> {
+    source_comparison::poll(&dir, &token, challenge_id, verified)
+}
+
+pub fn wasm_compare_cancel(dir: String, token: String) -> Result<(), String> {
+    source_comparison::cancel(&dir, &token)
+}
+
+use crate::data::translation_service;
+use crate::domain::translation_service::{TranslationAction, TranslationRequest, TranslationState};
+
+pub fn translation_start(
+    db: String,
+    request: TranslationRequest,
+) -> Result<TranslationState, String> {
+    translation_service::start(&db, request)
+}
+
+pub fn translation_state(db: String) -> Result<TranslationState, String> {
+    translation_service::state(&db)
+}
+
+pub fn translation_control(
+    db: String,
+    action: TranslationAction,
+    id: Option<String>,
+    api_key: Option<String>,
+) -> Result<TranslationState, String> {
+    translation_service::control(&db, action, id, api_key)
+}
+
+pub fn translation_result(db: String, id: String) -> Result<String, String> {
+    translation_service::result(&db, &id)
+}
+
+pub fn translation_bilingual(original: String, translated: String) -> Result<String, String> {
+    crate::domain::translation_service::bilingual(original, translated)
+}

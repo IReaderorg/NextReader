@@ -20,7 +20,6 @@ import 'auto_scroll.dart';
 import 'reader_navigation_controls.dart';
 import 'paged_chapter.dart';
 import 'infinite_reader.dart';
-import '../domain/bilingual.dart';
 import '../domain/chapter_stream.dart';
 import 'volume_keys.dart';
 import '../domain/reader_options.dart';
@@ -151,6 +150,11 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _settingsChanged() {
+    if (_bilingualMode != widget.settings.bilingualMode) {
+      _bilingualMode = widget.settings.bilingualMode;
+      _translationVersion++;
+      if (_bilingualMode && _paired == null) unawaited(_pairTranslation());
+    }
     _syncDisplay();
     setState(() {});
     if (!_paged && !_auto.running) {
@@ -186,7 +190,40 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _writing = Future.value();
   Chapter? chapter;
   Chapter? original;
-  String? translated;
+  String? _savedText;
+  bool _showSaved = true;
+  String? get translated => _showSaved ? _savedText : null;
+  String? _paired;
+  int _translationVersion = 0;
+  late bool _bilingualMode;
+
+  void _setTranslation(String? text, {bool show = true}) {
+    _translationVersion++;
+    _savedText = text;
+    _showSaved = show;
+    _paired = null;
+    if (translated != null && _bilingualMode) unawaited(_pairTranslation());
+  }
+
+  /// Pair once per chapter or mode change. Keep the translation readable if
+  /// preparation fails, and never apply a response to a different chapter.
+  Future<void> _pairTranslation() async {
+    final source = chapter?.text;
+    final target = translated;
+    if (source == null || target == null) return;
+    final request = _translationVersion;
+    try {
+      final paired = await translationService.bilingual(source, target);
+      if (!mounted || closing || request != _translationVersion) return;
+      _paired = paired;
+      _settingsChanged();
+    } catch (_) {
+      if (mounted && !closing && request == _translationVersion) {
+        notify(context, context.l10n.translationPairFailed);
+      }
+    }
+  }
+
   bool showOriginal = false;
   NotebookTarget? _focus;
   int _rulesVersion = 0;
@@ -194,9 +231,7 @@ class _ReaderPageState extends State<ReaderPage> {
     final raw = original;
     if (raw == null || showOriginal) return raw;
     if (translated != null) {
-      final text = widget.settings.bilingualMode
-          ? interleaveBilingualText(chapter?.text ?? raw.text, translated!)
-          : translated!;
+      final text = _bilingualMode ? _paired ?? translated! : translated!;
       return (title: raw.title, text: text);
     }
     return chapter;
@@ -215,7 +250,7 @@ class _ReaderPageState extends State<ReaderPage> {
     setState(() {
       _stream = GlobalKey<InfiniteReaderState>();
       chapter = (title: raw.title, text: next);
-      translated = null;
+      _setTranslation(null);
       showOriginal = false;
     });
   }
@@ -238,6 +273,11 @@ class _ReaderPageState extends State<ReaderPage> {
         }
       case 'original':
         setState(() => showOriginal = !showOriginal);
+      case 'show_translation':
+        setState(() {
+          _setTranslation(_savedText);
+          showOriginal = false;
+        });
       case 'rules':
         await showTranslationSettings(
           context,
@@ -258,7 +298,7 @@ class _ReaderPageState extends State<ReaderPage> {
             result != null &&
             original == raw) {
           setState(() {
-            translated = result;
+            _setTranslation(result);
             showOriginal = false;
           });
         }
@@ -274,7 +314,7 @@ class _ReaderPageState extends State<ReaderPage> {
         }
         if (mounted && request == generation && original == raw) {
           setState(() {
-            translated = null;
+            _setTranslation(null);
             showOriginal = false;
           });
         }
@@ -353,6 +393,7 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void initState() {
     super.initState();
+    _bilingualMode = widget.settings.bilingualMode;
     readingRulesChanged.addListener(_rulesChanged);
     widget.settings.addListener(_settingsChanged);
     lifecycle = AppLifecycleListener(
@@ -374,6 +415,7 @@ class _ReaderPageState extends State<ReaderPage> {
       activity?.clock.progress(fraction);
       unawaited(_save());
     }
+    final nextChapter = !initial && target == index + 1;
     final revision = ++generation;
     _debounce?.cancel();
     setState(() {
@@ -382,7 +424,7 @@ class _ReaderPageState extends State<ReaderPage> {
       _spoken = null;
       chapter = null;
       original = null;
-      translated = null;
+      _setTranslation(null);
       _focus = focus;
       showOriginal = focus != null;
       error = null;
@@ -431,7 +473,10 @@ class _ReaderPageState extends State<ReaderPage> {
         _position.value = fraction;
         original = section.original;
         chapter = section.prepared;
-        translated = cached;
+        _setTranslation(
+          cached,
+          show: !nextChapter || widget.settings.autoTranslateNext,
+        );
       });
       _syncActivity();
       if (focus == null) {
@@ -473,6 +518,7 @@ class _ReaderPageState extends State<ReaderPage> {
       unawaited(_save());
       setState(() {
         index = section.index;
+        _setTranslation(null);
         original = section.original;
         chapter = section.prepared;
         _focus = null;
@@ -803,22 +849,27 @@ class _ReaderPageState extends State<ReaderPage> {
                       !showOriginal
                           ? context.l10n.showOriginal
                           : translated == null
-                          ? 'Apply replacements'
+                          ? context.l10n.translationApplyReplacements
                           : context.l10n.showTranslation,
                     ),
+                  ),
+                if (_savedText != null && !_showSaved)
+                  PopupMenuItem(
+                    value: 'show_translation',
+                    child: Text(context.l10n.showTranslation),
                   ),
                 PopupMenuItem(
                   value: 'translate',
                   child: Text(context.l10n.translate),
                 ),
-                if (translated != null)
+                if (_savedText != null)
                   PopupMenuItem(
                     value: 'clear_translation',
                     child: Text(context.l10n.savedTranslationClear),
                   ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'rules',
-                  child: Text('Text & translation'),
+                  child: Text(context.l10n.readingRuleTitle),
                 ),
                 PopupMenuItem(
                   value: 'review',

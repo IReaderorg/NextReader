@@ -19,7 +19,7 @@ pub fn migrate(db: &str) -> Result<(), String> {
     library(db).map(|_| ())
 }
 
-fn store(
+pub(crate) fn store(
     conn: &Connection,
     entry: &TranslationRecord,
     replace_equal: bool,

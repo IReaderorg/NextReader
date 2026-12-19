@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:nextreader/bridge/engine.dart';
 import 'package:nextreader/features/translation/data/settings_store.dart';
+import 'package:nextreader/features/translation/data/translation_service.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'translation/test_settings_store.dart';
+import 'translation/translation_fixture.dart';
 
 /// Widget tests have no platform storage channel. Keep preferences isolated
 /// from installed copies of the application. Device tests use real storage.
@@ -22,6 +24,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     );
   };
   testReadingSettings = TestSettingsStore();
+  testTranslationService = TranslationFixture();
   SharedPreferences.setMockInitialValues({});
   await testMain();
 }

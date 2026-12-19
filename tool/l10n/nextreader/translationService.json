@@ -1,0 +1,179 @@
+{
+  "translationService.checkProgress": {
+    "en": "Could not check the translation. Retry to check the same request without sending the chapter again.",
+    "es": "No se pudo consultar la traducción. Vuelve a intentarlo para comprobar la misma solicitud sin reenviar el capítulo.",
+    "fa": "بررسی ترجمه ممکن نشد. برای بررسی همان درخواست بدون ارسال دوبارهٔ فصل، مجدداً تلاش کنید.",
+    "ar": "تعذّر التحقق من الترجمة. أعد المحاولة للتحقق من الطلب نفسه دون إرسال الفصل مرة أخرى."
+  },
+  "translationService.queueTitle": {
+    "en": "Queue translation",
+    "es": "Poner traducción en cola",
+    "fa": "افزودن ترجمه به صف",
+    "ar": "إضافة ترجمة إلى قائمة الانتظار"
+  },
+  "translationService.queue": {
+    "en": "Queue",
+    "es": "Añadir a la cola",
+    "fa": "افزودن به صف",
+    "ar": "إضافة إلى القائمة"
+  },
+  "translationService.queueChapters": {
+    "en": {
+      "one": "Queue {0} chapter",
+      "other": "Queue {0} chapters"
+    },
+    "es": {
+      "one": "Añadir {0} capítulo a la cola",
+      "other": "Añadir {0} capítulos a la cola"
+    },
+    "fa": {
+      "one": "افزودن {0} فصل به صف",
+      "other": "افزودن {0} فصل به صف"
+    },
+    "ar": {
+      "one": "إضافة فصل واحد ({0}) إلى القائمة",
+      "two": "إضافة فصلين ({0}) إلى القائمة",
+      "few": "إضافة {0} فصول إلى القائمة",
+      "many": "إضافة {0} فصلًا إلى القائمة",
+      "other": "إضافة {0} فصل إلى القائمة"
+    }
+  },
+  "translationService.approval": {
+    "en": "Translating sends this chapter to {0} with your reading rules applied. The server may keep the text. Continue only if you trust it.",
+    "es": "Al traducir se enviará este capítulo a {0} con tus reglas de lectura aplicadas. El servidor podría conservar el texto. Continúa solo si confías en él.",
+    "fa": "با انتخاب ترجمه، این فصل پس از اعمال قواعد خواندن به {0} فرستاده می‌شود. ممکن است سرور متن را نگه دارد. فقط در صورت اعتماد به آن ادامه دهید.",
+    "ar": "تُرسَل نصوص هذا الفصل إلى {0} بعد تطبيق قواعد القراءة. قد يحتفظ الخادم بالنص. تابع فقط إذا كنت تثق به."
+  },
+  "translationService.batchApproval": {
+    "en": "The background queue sends the selected chapters to {0} with your reading rules applied. The server may keep the text. Continue only if you trust it.",
+    "es": "La cola en segundo plano enviará los capítulos seleccionados a {0} con tus reglas de lectura aplicadas. El servidor podría conservar el texto. Continúa solo si confías en él.",
+    "fa": "صف پس‌زمینه فصل‌های انتخابی را پس از اعمال قواعد خواندن به {0} می‌فرستد. ممکن است سرور متن را نگه دارد. فقط در صورت اعتماد به آن ادامه دهید.",
+    "ar": "تُرسَل الفصول المحددة في الخلفية إلى {0} بعد تطبيق قواعد القراءة. قد يحتفظ الخادم بالنص. تابع فقط إذا كنت تثق به."
+  },
+  "translationService.apiKey": {
+    "en": "API key (optional)",
+    "es": "Clave de API (opcional)",
+    "fa": "کلید API (اختیاری)",
+    "ar": "مفتاح API (اختياري)"
+  },
+  "translationService.keyHint": {
+    "en": "Used only for this chapter and never saved.",
+    "es": "Solo se usará para este capítulo y no se guardará.",
+    "fa": "فقط برای همین فصل استفاده می‌شود و ذخیره نخواهد شد.",
+    "ar": "يُستخدم لهذا الفصل فقط ولا يُحفظ."
+  },
+  "translationService.batchKeyHint": {
+    "en": "Used only for this selection and never saved.",
+    "es": "Solo se usará para esta selección y no se guardará.",
+    "fa": "فقط برای این انتخاب استفاده می‌شود و ذخیره نخواهد شد.",
+    "ar": "يُستخدم للفصول المحددة فقط ولا يُحفظ."
+  },
+  "translationService.useGlossary": {
+    "en": "Use glossary",
+    "es": "Usar glosario",
+    "fa": "استفاده از واژه‌نامه",
+    "ar": "استخدام المسرد"
+  },
+  "translationService.stale": {
+    "en": "The chapter or translation settings changed. Review them before trying again.",
+    "es": "El capítulo o los ajustes de traducción cambiaron. Revísalos antes de volver a intentarlo.",
+    "fa": "فصل یا تنظیمات ترجمه تغییر کرده است. پیش از تلاش دوباره آن‌ها را بررسی کنید.",
+    "ar": "تغيّر الفصل أو تغيّرت إعدادات الترجمة. راجعها قبل إعادة المحاولة."
+  },
+  "translationService.interrupted": {
+    "en": "This task started in another session. Check whether it is still running before you retry.",
+    "es": "Esta tarea se inició en otra sesión. Comprueba si sigue en curso antes de volver a intentarlo.",
+    "fa": "این کار در نشست دیگری آغاز شده است. پیش از تلاش دوباره بررسی کنید که هنوز در حال اجرا نباشد.",
+    "ar": "بدأت هذه المهمة في جلسة أخرى. تحقّق مما إذا كانت لا تزال قيد التشغيل قبل إعادة المحاولة."
+  },
+  "translationService.removeTask": {
+    "en": "Remove interrupted task?",
+    "es": "¿Eliminar la tarea interrumpida?",
+    "fa": "کار متوقف‌شده حذف شود؟",
+    "ar": "هل تريد إزالة المهمة المنقطعة؟"
+  },
+  "translationService.removeTaskHint": {
+    "en": "This discards any unfinished translation and prevents the other session from saving it. Saved translations stay on this device.",
+    "es": "Se descartará la traducción incompleta y se impedirá que la otra sesión la guarde. Las traducciones guardadas se conservarán en este dispositivo.",
+    "fa": "ترجمهٔ ناتمام حذف می‌شود و نشست دیگر نمی‌تواند آن را ذخیره کند. ترجمه‌های ذخیره‌شده در این دستگاه باقی می‌مانند.",
+    "ar": "سيؤدي هذا إلى حذف الترجمة غير المكتملة ومنع الجلسة الأخرى من حفظها. تبقى الترجمات المحفوظة على هذا الجهاز."
+  },
+  "translationService.clearTasks": {
+    "en": "Clear inactive tasks for all books?",
+    "es": "¿Borrar las tareas inactivas de todos los libros?",
+    "fa": "کارهای غیرفعال همهٔ کتاب‌ها پاک شوند؟",
+    "ar": "هل تريد مسح المهام غير النشطة لجميع الكتب؟"
+  },
+  "translationService.clearTasksHint": {
+    "en": "Failed and cancelled tasks lose their partial translations. Saved translations and tasks from other sessions are kept.",
+    "es": "Las tareas fallidas y canceladas perderán las traducciones parciales. Se conservarán las traducciones guardadas y las tareas de otras sesiones.",
+    "fa": "ترجمه‌های ناتمام کارهای ناموفق و لغوشده پاک می‌شوند. ترجمه‌های ذخیره‌شده و کارهای نشست‌های دیگر باقی می‌مانند.",
+    "ar": "ستُحذف الترجمات الجزئية للمهام الفاشلة والملغاة. تبقى الترجمات المحفوظة ومهام الجلسات الأخرى."
+  },
+  "translationService.queueUnavailable": {
+    "en": "Could not update the translation queue",
+    "es": "No se pudo actualizar la cola de traducción",
+    "fa": "به‌روزرسانی صف ترجمه ممکن نشد",
+    "ar": "تعذّر تحديث قائمة انتظار الترجمة"
+  },
+  "translationService.downloadFirst": {
+    "en": "Download chapters before translating them.",
+    "es": "Descarga los capítulos antes de traducirlos.",
+    "fa": "قبل از ترجمه، فصل‌ها را بارگیری کنید.",
+    "ar": "نزّل الفصول قبل ترجمتها."
+  },
+  "translationService.viewQueue": {
+    "en": "View queue",
+    "es": "Ver cola",
+    "fa": "مشاهدهٔ صف",
+    "ar": "عرض القائمة"
+  },
+  "translationService.settingsTitle": {
+    "en": "Translation Settings",
+    "es": "Ajustes de traducción",
+    "fa": "تنظیمات ترجمه",
+    "ar": "إعدادات الترجمة"
+  },
+  "translationService.bilingualHint": {
+    "en": "Show original and translated text together",
+    "es": "Mostrar el texto original y la traducción juntos",
+    "fa": "نمایش متن اصلی و ترجمه در کنار هم",
+    "ar": "عرض النص الأصلي والترجمة معًا"
+  },
+  "translationService.autoNext": {
+    "en": "Show saved translations when advancing",
+    "es": "Mostrar traducciones guardadas al avanzar",
+    "fa": "نمایش ترجمهٔ ذخیره‌شده هنگام رفتن به فصل بعد",
+    "ar": "عرض الترجمة المحفوظة عند الانتقال إلى الفصل التالي"
+  },
+  "translationService.autoNextHint": {
+    "en": "Open the next chapter with its saved translation. No text is sent to a server.",
+    "es": "Abre el capítulo siguiente con su traducción guardada. No se envía texto a ningún servidor.",
+    "fa": "فصل بعد را با ترجمهٔ ذخیره‌شدهٔ آن باز کنید. متنی به سرور فرستاده نمی‌شود.",
+    "ar": "افتح الفصل التالي بترجمته المحفوظة. لا يُرسَل أي نص إلى الخادم."
+  },
+  "translationService.manage": {
+    "en": "Manage translation providers & glossary",
+    "es": "Gestionar proveedores de traducción y glosario",
+    "fa": "مدیریت سرویس‌های ترجمه و واژه‌نامه",
+    "ar": "إدارة خدمات الترجمة والمسرد"
+  },
+  "translationService.applyReplacements": {
+    "en": "Apply replacements",
+    "es": "Aplicar sustituciones",
+    "fa": "اعمال جایگزینی‌ها",
+    "ar": "تطبيق الاستبدالات"
+  },
+  "translationService.pairFailed": {
+    "en": "Could not pair paragraphs. Showing the translation only.",
+    "es": "No se pudieron emparejar los párrafos. Solo se muestra la traducción.",
+    "fa": "هم‌تراز کردن بندها ممکن نشد. فقط ترجمه نمایش داده می‌شود.",
+    "ar": "تعذّرت مطابقة الفقرات. تُعرَض الترجمة فقط."
+  },
+  "translationService.queueLimit": {
+    "en": "Try fewer or shorter chapters, or clear finished tasks from the queue.",
+    "es": "Elige menos capítulos o capítulos más cortos, o elimina de la cola las tareas terminadas.",
+    "fa": "فصل‌های کمتر یا کوتاه‌تری انتخاب کنید یا کارهای پایان‌یافته را از صف پاک کنید.",
+    "ar": "اختر عددًا أقل من الفصول أو فصولًا أقصر، أو أزل المهام المكتملة من القائمة."
+  }
+}

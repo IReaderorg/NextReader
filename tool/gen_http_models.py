@@ -36,6 +36,8 @@ SOURCES = [
     GENERATED / "domain" / "reader_font.dart",
     GENERATED / "domain" / "statistics.dart",
     GENERATED / "domain" / "translations.dart",
+    GENERATED / "domain" / "translation_service.dart",
+    GENERATED / "domain" / "source_comparison.dart",
     GENERATED / "domain" / "reviews.dart",
     GENERATED / "domain" / "shelf_query.dart",
     GENERATED / "data" / "restore.dart",

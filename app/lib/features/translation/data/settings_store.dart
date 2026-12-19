@@ -58,7 +58,7 @@ final class SettingsStore implements TranslationRepository {
       ReadingRules(data.rules.map(_rule), revision: data.revision),
       server == null
           ? null
-          : TranslationServer.parse(
+          : TranslationServer(
               server.endpoint,
               source: server.source,
               target: server.target,
@@ -139,7 +139,7 @@ final class SettingsStore implements TranslationRepository {
       server: server == null
           ? null
           : wire.ReadingServer(
-              endpoint: server.endpoint.toString(),
+              endpoint: server.endpoint,
               source: server.source,
               target: server.target,
               provider: server.provider.name,

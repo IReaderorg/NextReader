@@ -1,0 +1,361 @@
+//! One drain per lane. All task transitions share the session lock with
+//! start/control. Preparation and HTTP run outside that lock and outside SQL
+//! transactions. Each attempt holds its own cancellation token.
+use super::{
+    Issue, Permit, Session, Shared, Status, provider,
+    queue::{self, Job},
+};
+use crate::{
+    data::{reading_rules, sqlite::SqliteLibrary, translations},
+    domain::{
+        reading_preferences::ReadingServer,
+        reading_rules::apply,
+        translation_service::Plan,
+        translations::{MAX_TEXT_BYTES, TranslationRecord, source_hash},
+    },
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::sync::{Arc, MutexGuard, atomic::Ordering};
+
+pub(super) fn launch(
+    db: &str,
+    shared: &Shared,
+    local: &mut Session,
+    foreground: bool,
+) -> Result<(), Issue> {
+    let active = &mut local.active[usize::from(foreground)];
+    if *active {
+        return Ok(());
+    }
+    let db = db.to_owned();
+    let shared = shared.clone();
+    std::thread::Builder::new()
+        .name("translation".into())
+        .spawn(move || drain(&db, &shared, foreground))
+        .map_err(|_| Issue::Unavailable)?;
+    *active = true;
+    Ok(())
+}
+
+fn claim(
+    conn: &mut Connection,
+    local: &Session,
+    foreground: bool,
+) -> Result<Option<(String, Arc<Permit>)>, Issue> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !foreground && queue::paused(&tx)? {
+        return Ok(None);
+    }
+    loop {
+        let id: Option<String> = tx
+            .query_row(
+                "SELECT id FROM translation_jobs WHERE foreground=?1 AND owner=?2 AND status='queued'
+             ORDER BY sequence LIMIT 1",
+                params![foreground, local.owner],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(id) = id else {
+            tx.commit()?;
+            return Ok(None);
+        };
+        let Some(permit) = local.permits.get(&id) else {
+            tx.execute(
+                "UPDATE translation_jobs SET status='failed',issue='interrupted' WHERE id=?1",
+                [&id],
+            )?;
+            continue;
+        };
+        tx.execute(
+            "UPDATE translation_jobs SET status='running',touched_at=unixepoch() WHERE id=?1",
+            [&id],
+        )?;
+        tx.commit()?;
+        return Ok(Some((id, permit.clone())));
+    }
+}
+
+fn drain(db: &str, shared: &Shared, foreground: bool) {
+    let lane = usize::from(foreground);
+    let Ok(mut library) = SqliteLibrary::open(db) else {
+        if let Ok(mut local) = shared.lock() {
+            local.active[lane] = false;
+            local.failed[lane] = true;
+        }
+        return;
+    };
+    let conn = library.connection();
+    loop {
+        let (id, permit) = {
+            let Ok(mut local) = shared.lock() else { return };
+            let next = claim(conn, &local, foreground);
+            let Ok(Some(task)) = next else {
+                local.active[lane] = false;
+                local.failed[lane] = next.is_err();
+                return;
+            };
+            task
+        };
+        let outcome = execute(conn, shared, &id, &permit);
+        let Ok(mut local) = shared.lock() else { return };
+        // A cancelled attempt cannot alter a subsequent retry of the same ID.
+        if permit.cancelled.load(Ordering::Acquire) {
+            continue;
+        }
+        match outcome {
+            Ok(Outcome::Paused) => continue,
+            Ok(Outcome::Completed) => {}
+            Err(issue) => {
+                if conn.execute(
+                    "UPDATE translation_jobs SET status='failed',issue=?1 WHERE id=?2 AND owner=?3 AND status='running'",
+                    params![issue.key(), id, local.owner],
+                ).is_err() {
+                    local.active[lane] = false;
+                    local.failed[lane] = true;
+                    return;
+                }
+            }
+        }
+        if let Some(view) = local.views.get_mut(&id) {
+            view.settled = Some(std::time::Instant::now());
+        }
+        local.permits.remove(&id);
+    }
+}
+
+enum Outcome {
+    Completed,
+    Paused,
+}
+
+fn live<'a>(shared: &'a Shared, permit: &Permit) -> Result<MutexGuard<'a, Session>, Issue> {
+    let local = shared.lock().map_err(|_| Issue::Storage)?;
+    if permit.cancelled.load(Ordering::Acquire) {
+        return Err(Issue::Cancelled);
+    }
+    Ok(local)
+}
+
+fn execute(
+    conn: &mut Connection,
+    shared: &Shared,
+    id: &str,
+    permit: &Permit,
+) -> Result<Outcome, Issue> {
+    let (job, server, original, rules) = {
+        let local = live(shared, permit)?;
+        let tx = conn.transaction()?;
+        let job = queue::job(&tx, id)?;
+        if job.task.status != Status::Running || job.owner != local.owner {
+            return Err(Issue::Cancelled);
+        }
+        let speech = local.views.get(id).and_then(|view| view.speech.as_deref());
+        let (server, original) = job.load(&tx, speech)?;
+        let rules =
+            reading_rules::rules_in(&tx, Some(job.task.book_id)).map_err(|_| Issue::Storage)?;
+        tx.commit()?;
+        (job, server, original, rules)
+    };
+    let prepared = apply(&rules, job.task.book_id, &original, job.task.use_glossary).map_err(
+        |code| match code.as_str() {
+            "rules.tooLong" | "rules.expansion" | "rules.complexity" | "rules.limit" => {
+                Issue::TooLarge
+            }
+            _ => Issue::Unavailable,
+        },
+    )?;
+    let hash = source_hash(&prepared);
+    let mut plan = Plan::new(prepared)?;
+    {
+        let local = live(shared, permit)?;
+        resume(conn, &local, &job, &mut plan, &hash)?;
+    }
+    while let Some(texts) = plan.next() {
+        {
+            let _guard = live(shared, permit)?;
+            let tx = conn.transaction()?;
+            if !job.task.foreground && queue::paused(&tx)? {
+                tx.execute(
+                    "UPDATE translation_jobs SET status='queued' WHERE id=?1 AND owner=?2 AND status='running'",
+                    params![id,job.owner],
+                )?;
+                tx.commit()?;
+                return Ok(Outcome::Paused);
+            }
+            job.current(&tx, &original)?;
+            tx.commit()?;
+        }
+        let response = provider::translate(&server, &texts, permit.key.trim(), &permit.cancelled)?;
+        let index = plan.done();
+        let fragment = plan.accept(response)?;
+        let mut local = live(shared, permit)?;
+        checkpoint(conn, &mut local, &job, index, fragment)?;
+    }
+    let output = plan.finish()?;
+    let mut local = live(shared, permit)?;
+    publish(conn, &mut local, job, server, &original, output)?;
+    Ok(Outcome::Completed)
+}
+
+fn resume(
+    conn: &mut Connection,
+    local: &Session,
+    job: &Job,
+    plan: &mut Plan,
+    hash: &str,
+) -> Result<(), Issue> {
+    let task = &job.task;
+    if job
+        .plan_hash
+        .as_deref()
+        .is_some_and(|prior| prior != hash || task.total != plan.total())
+    {
+        return Err(Issue::Stale);
+    }
+    if task.done > 0 && job.plan_hash.is_none() {
+        return Err(Issue::Storage);
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if task.foreground {
+        for fragment in &local
+            .views
+            .get(&task.id)
+            .ok_or(Issue::Interrupted)?
+            .fragments
+        {
+            plan.resume(fragment)?;
+        }
+    } else {
+        let mut stmt = tx.prepare(
+            "SELECT part,body FROM translation_fragments WHERE job_id=?1 ORDER BY part LIMIT 257",
+        )?;
+        let mut rows = stmt.query([&task.id])?;
+        while let Some(row) = rows.next()? {
+            if row.get::<_, u32>(0)? != plan.done() {
+                return Err(Issue::Storage);
+            }
+            plan.resume(row.get_ref(1)?.as_str().map_err(|_| Issue::Storage)?)?;
+        }
+    }
+    if plan.done() != task.done {
+        return Err(Issue::Storage);
+    }
+    if tx.execute(
+        "UPDATE translation_jobs SET total=?1,plan_hash=?2 WHERE id=?3 AND owner=?4 AND status='running'",
+        params![plan.total(), hash, task.id,job.owner],
+    )? != 1
+    {
+        return Err(Issue::Cancelled);
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn checkpoint(
+    conn: &mut Connection,
+    local: &mut Session,
+    job: &Job,
+    index: u32,
+    fragment: &str,
+) -> Result<(), Issue> {
+    let id = &job.task.id;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if tx.execute(
+        "UPDATE translation_jobs SET done=done+1,touched_at=unixepoch()
+         WHERE id=?1 AND owner=?3 AND status='running' AND done=?2",
+        params![id, index, job.owner],
+    )? != 1
+    {
+        return Err(Issue::Cancelled);
+    }
+    if !job.task.foreground {
+        tx.execute(
+            "INSERT INTO translation_fragments(job_id,part,body) VALUES(?1,?2,?3)",
+            params![id, index, fragment],
+        )?;
+    }
+    tx.commit()?;
+    if job.task.foreground {
+        local
+            .views
+            .get_mut(id)
+            .ok_or(Issue::Interrupted)?
+            .fragments
+            .push(fragment.to_owned());
+    }
+    Ok(())
+}
+
+fn publish(
+    conn: &mut Connection,
+    local: &mut Session,
+    job: Job,
+    server: ReadingServer,
+    original: &str,
+    output: String,
+) -> Result<(), Issue> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    job.current(&tx, original)?;
+    let task = job.task;
+    let mut saved = false;
+    let mut issue = None;
+    let output = if let Some(chapter_index) = task.chapter_index {
+        let entry = TranslationRecord {
+            book_id: task.book_id,
+            chapter_index,
+            title: task.title,
+            source_lang: server.source,
+            target_lang: server.target,
+            source_hash: job.source_hash,
+            text: output,
+            updated_at_ms: tx.query_row(
+                "SELECT CAST(unixepoch('subsec')*1000 AS INTEGER)",
+                [],
+                |r| r.get(0),
+            )?,
+        };
+        match save(&tx, &entry) {
+            Ok(()) => saved = true,
+            Err(error @ (Issue::Storage | Issue::TooLarge))
+                if task.foreground && !tx.is_autocommit() =>
+            {
+                issue = Some(error.key());
+            }
+            Err(error) => return Err(error),
+        }
+        entry.text
+    } else {
+        output
+    };
+    if tx.execute(
+        "UPDATE translation_jobs SET status='completed',saved=?1,issue=?2
+         WHERE id=?3 AND status='running' AND done=total",
+        params![saved, issue, task.id],
+    )? != 1
+    {
+        return Err(Issue::Cancelled);
+    }
+    tx.execute(
+        "DELETE FROM translation_fragments WHERE job_id=?1",
+        [&task.id],
+    )?;
+    tx.commit()?;
+    if task.foreground {
+        let view = local.views.get_mut(&task.id).ok_or(Issue::Interrupted)?;
+        view.speech = None;
+        view.fragments.clear();
+        view.result = Some(output);
+    }
+    Ok(())
+}
+
+fn save(conn: &Connection, entry: &TranslationRecord) -> Result<(), Issue> {
+    if entry.text.len() > MAX_TEXT_BYTES {
+        return Err(Issue::TooLarge);
+    }
+    entry.validate().map_err(|_| Issue::Storage)?;
+    if !translations::store(conn, entry, true).map_err(|_| Issue::Storage)? {
+        return Err(Issue::Stale);
+    }
+    Ok(())
+}

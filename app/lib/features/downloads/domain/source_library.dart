@@ -5,6 +5,7 @@ import '../../migration/domain/migration.dart';
 import '../../sources/domain/registry.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/domain/source.dart';
+import '../../sources/domain/source_comparison.dart';
 import 'downloads.dart';
 import 'linked_library.dart';
 import 'source_covers.dart';
@@ -20,11 +21,13 @@ class SourceLibrary {
     this.catalog,
     DownloadStore store, {
     this.covers,
+    this.comparison,
   }) : queue = DownloadQueue(store);
   final LinkedLibrary library;
   final SourceRegistry registry;
   final Catalog catalog;
   final SourceCovers? covers;
+  final SourceComparator? comparison;
   final DownloadQueue queue;
 
   // Interactive reads and source management can reuse a single linked table

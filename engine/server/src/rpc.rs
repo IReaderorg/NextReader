@@ -1,7 +1,9 @@
 //! JSON RPC dispatch onto `nextreader_engine::api`.
 
 mod cloud;
+mod comparison;
 mod downloads;
+mod translation;
 
 use crate::ServerState;
 use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse_challenge};
@@ -730,6 +732,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.source_lock);
             encode(api::wasm_fetch_repository_index(string(params, "url")?)?)
         }
+        "wasm_compare_start" | "wasm_compare_poll" | "wasm_compare_cancel" => {
+            comparison::dispatch(state, method, params)
+        }
         "wasm_list_sources" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_list_sources(dir())?)
@@ -954,6 +959,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             };
             encode(platform::prefs_clear(state, &prefix, allow.as_deref())?)
         }
+        "translation_start"
+        | "translation_state"
+        | "translation_control"
+        | "translation_result"
+        | "translation_bilingual" => translation::dispatch(state, method, params),
         "translation_save" => {
             let _guard = lock(&state.db_lock);
             encode(api::translation_save(
@@ -1071,6 +1081,28 @@ fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Resu
         || dispatch(state, method, params),
         |request, solved| store_verified_page(state, source_id, request, solved),
     )
+}
+
+/// No source or collection mutex may be held while the user is in the
+/// WebView. A cancelled job must not persist a late page or cookie.
+fn verify_challenge(
+    state: &ServerState,
+    source_id: &str,
+    marker: &str,
+    still_current: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    let Some(request) = parse_challenge(marker) else {
+        return Ok(false);
+    };
+    let Some(solved) = state
+        .challenge_solver
+        .as_deref()
+        .and_then(|solver| solver.solve(&request).ok().flatten())
+    else {
+        return Ok(false);
+    };
+    still_current()?;
+    Ok(store_verified_page(state, source_id, &request, solved).is_ok())
 }
 
 fn store_verified_page(

@@ -6,7 +6,7 @@ use nextreader_source_host::policy::{is_public_ip, validate_public_https_url};
 use reqwest::{
     blocking::{Body, Client},
     dns::{Addrs, Name, Resolve, Resolving},
-    header::{HeaderName, HeaderValue, LOCATION},
+    header::{HeaderMap, HeaderName, HeaderValue, LOCATION},
 };
 use std::io::{self, Cursor, Read};
 use std::sync::{Arc, OnceLock};
@@ -41,22 +41,33 @@ impl Resolve for PublicResolver {
     }
 }
 
+// Both blocking file transfers and abortable provider calls use the same
+// network policy. reqwest exposes separate types for the two builders.
+macro_rules! service_client {
+    ($builder:expr) => {
+        $builder
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .dns_resolver(Arc::new(PublicResolver))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(45))
+            .pool_max_idle_per_host(3)
+            .pool_idle_timeout(Duration::from_secs(30))
+            .build()
+            .map_err(|_| NETWORK)
+    };
+}
+
+mod provider;
+pub(crate) use provider::post_provider_json;
+
 fn client() -> Result<&'static Client, String> {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     if let Some(client) = CLIENT.get() {
         return Ok(client);
     }
-    let client = Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .dns_resolver(Arc::new(PublicResolver))
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(45))
-        .pool_max_idle_per_host(3)
-        .pool_idle_timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|_| NETWORK)?;
+    let client = service_client!(Client::builder())?;
     Ok(CLIENT.get_or_init(|| client))
 }
 
@@ -82,16 +93,8 @@ fn destination(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-pub(crate) fn send(
-    method: &str,
-    url: &str,
-    headers: &[(&str, &str)],
-    body: Option<(Stream, u64)>,
-    max_bytes: usize,
-) -> Result<Response, String> {
-    let url = destination(url)?;
-    let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| INVALID)?;
-    let mut request = client()?.request(method, url);
+fn request_headers(headers: &[(&str, &str)]) -> Result<HeaderMap, String> {
+    let mut result = HeaderMap::new();
     for &(key, value) in headers {
         let key = HeaderName::from_bytes(key.as_bytes()).map_err(|_| INVALID)?;
         if matches!(
@@ -102,8 +105,23 @@ pub(crate) fn send(
         }
         let mut value = HeaderValue::from_str(value).map_err(|_| INVALID)?;
         value.set_sensitive(true);
-        request = request.header(key, value);
+        result.append(key, value);
     }
+    Ok(result)
+}
+
+pub(crate) fn send(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<(Stream, u64)>,
+    max_bytes: usize,
+) -> Result<Response, String> {
+    let url = destination(url)?;
+    let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| INVALID)?;
+    let mut request = client()?
+        .request(method, url)
+        .headers(request_headers(headers)?);
     if max_bytes > 32 * 1024 * 1024 || body.as_ref().is_some_and(|(_, n)| *n > 1024 * 1024) {
         request = request.timeout(Duration::from_secs(300));
     }

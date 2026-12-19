@@ -75,7 +75,7 @@ extension ReadingRuleStrings on AppStrings {
   );
   String readingRuleLanguagePair(String source, String target) => _text(
     'readingRule.languagePair',
-    '{0} → {1}',
+    '{0} to {1}',
     [source == 'auto' ? auto : source, target],
   );
   String get readingRuleAddTerm => _text('readingRule.addTerm', 'Add term');

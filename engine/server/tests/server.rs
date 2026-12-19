@@ -11,6 +11,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[path = "cases/engine_jobs.rs"]
+mod engine_jobs;
+
 struct RecordingSolver {
     page: Option<SolvedChallenge>,
     requests: Mutex<Vec<ChallengeRequest>>,

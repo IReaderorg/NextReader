@@ -6,10 +6,12 @@ use nextreader_source_host::repository::{
     InstalledWasmSource, RepoSourceEntry, SourceInstaller, parse_repository_index,
 };
 use nextreader_source_host::runtime::{SourceContext, WasmSourceHost, sha256_hex};
-use nextreader_source_host::webview::{WebViewChallengeCache, WebViewResult};
+use nextreader_source_host::webview::{
+    WebViewChallengeCache, WebViewResult, parse_webview_required, webview_required_error,
+};
 use nextreader_source_sdk::protocol::{ChapterPageContent, HostHttpResponse};
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard};
+use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
@@ -26,11 +28,15 @@ pub(super) fn source_guard() -> RwLockReadGuard<'static, ()> {
     INSTALLATIONS.read().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(super) fn source_write_guard() -> RwLockWriteGuard<'static, ()> {
+    INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner())
+}
+
 fn webview_cache() -> &'static Arc<WebViewChallengeCache> {
     WEBVIEW_CACHE.get_or_init(|| Arc::new(WebViewChallengeCache::default()))
 }
 
-fn host() -> &'static WasmSourceHost {
+pub(super) fn host() -> &'static WasmSourceHost {
     HOST.get_or_init(|| {
         WasmSourceHost::new(Arc::new(BrowserTransport::new()), webview_cache().clone())
     })
@@ -243,7 +249,7 @@ fn download_public_https(url_str: &str, max_bytes: usize) -> Result<Vec<u8>, Str
     Ok(resp.body)
 }
 
-fn load_source_runtime(
+pub(super) fn load_source_runtime(
     dir: &str,
     source_id: &str,
 ) -> Result<(SourceInstaller, Vec<u8>, SourceContext), String> {
@@ -266,10 +272,36 @@ fn load_source_runtime(
     Ok((installer, wasm, ctx))
 }
 
-fn persist_context(installer: &SourceInstaller, source_id: &str, ctx: &SourceContext) {
+pub(super) fn persist_context(installer: &SourceInstaller, source_id: &str, ctx: &SourceContext) {
     let _ = installer.save_cookies(source_id, &ctx.cookies);
     let _ = installer.save_http_cache(source_id, &ctx.http_cache);
     let _ = installer.save_settings(source_id, &ctx.settings);
+}
+
+/// Re-encode only the bounded, approved host request. A surrounding source
+/// exception may include private URLs, credentials or other diagnostics.
+pub(super) fn verified_marker<'a>(
+    message: &str,
+    origins: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    use crate::domain::linked::parse_url;
+    if message.len() > 16 * 1024 {
+        return None;
+    }
+    let mut request = parse_webview_required(message)?;
+    let target = parse_url(&request.url).ok()?;
+    if !origins
+        .into_iter()
+        .any(|raw| parse_url(raw).is_ok_and(|allowed| target.origin() == allowed.origin()))
+        || request
+            .wait_selector
+            .as_deref()
+            .is_some_and(|s| s.len() > 512 || s.chars().any(char::is_control))
+    {
+        return None;
+    }
+    request.timeout_ms = request.timeout_ms.map(|n| n.clamp(1000, 90_000));
+    Some(webview_required_error(&request))
 }
 
 pub fn list_repositories(dir: &str) -> Result<Vec<String>, String> {
@@ -327,7 +359,7 @@ pub fn install_from_url(
     repository_url: Option<String>,
 ) -> Result<WasmInstalledSource, String> {
     let bytes = download_public_https(wasm_url, MAX_WASM_DOWNLOAD_BYTES)?;
-    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
+    let _guard = source_write_guard();
     let installed = SourceInstaller::new(dir).install_wasm(
         host(),
         &bytes,
@@ -346,7 +378,7 @@ pub fn install_from_bytes(
     approved_origins: Vec<String>,
     cover_origins: Vec<String>,
 ) -> Result<WasmInstalledSource, String> {
-    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
+    let _guard = source_write_guard();
     let installed = SourceInstaller::new(dir).install_wasm(
         host(),
         wasm_bytes,
@@ -360,14 +392,14 @@ pub fn install_from_bytes(
 }
 
 pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(), String> {
-    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
+    let _guard = source_write_guard();
     SourceInstaller::new(dir).set_enabled(source_id, enabled)?;
     super::downloads::source_changed(dir, source_id);
     Ok(())
 }
 
 pub fn uninstall_source(dir: &str, source_id: &str) -> Result<(), String> {
-    let _guard = INSTALLATIONS.write().unwrap_or_else(|e| e.into_inner());
+    let _guard = source_write_guard();
     SourceInstaller::new(dir).uninstall(source_id)?;
     super::downloads::source_changed(dir, source_id);
     Ok(())
@@ -541,6 +573,7 @@ pub fn source_set_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
+    let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
     let mut map = installer.load_settings(source_id);
     map.insert(key, value);

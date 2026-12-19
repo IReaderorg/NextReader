@@ -96,7 +96,7 @@ extension SavedTranslationStrings on AppStrings {
       'one': '{0} char',
       'other': '{0} chars',
     });
-    return _text('savedTranslation.summary', '{0} → {1} · {2}', [
+    return _text('savedTranslation.summary', '{0} to {1} · {2}', [
       source == 'auto' ? auto : source,
       target,
       characters,

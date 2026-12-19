@@ -1,0 +1,140 @@
+{
+  "sourceComparison.tryLater": {
+    "en": "Check your connection and try again.",
+    "es": "Comprueba la conexión e inténtalo de nuevo.",
+    "fa": "اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقّق من الاتصال وأعد المحاولة."
+  },
+  "sourceComparison.title": {
+    "en": "Compare sources",
+    "es": "Comparar fuentes",
+    "fa": "مقایسهٔ منابع",
+    "ar": "مقارنة المصادر"
+  },
+  "sourceComparison.action": {
+    "en": "Compare",
+    "es": "Comparar",
+    "fa": "مقایسه",
+    "ar": "مقارنة"
+  },
+  "sourceComparison.query": {
+    "en": "Search by title",
+    "es": "Buscar por título",
+    "fa": "جست‌وجو با عنوان",
+    "ar": "البحث بالعنوان"
+  },
+  "sourceComparison.current": {
+    "en": "Current copy · {0}",
+    "es": "Copia actual · {0}",
+    "fa": "نسخهٔ فعلی · {0}",
+    "ar": "النسخة الحالية · {0}"
+  },
+  "sourceComparison.searching": {
+    "en": "Searching enabled sources…",
+    "es": "Buscando en las fuentes activas…",
+    "fa": "در حال جست‌وجو در منابع فعال…",
+    "ar": "جارٍ البحث في المصادر المفعّلة…"
+  },
+  "sourceComparison.progress": {
+    "en": "Checked {0} of {1} sources…",
+    "es": "Se han revisado {0} de {1} fuentes…",
+    "fa": "{0} از {1} منبع بررسی شد…",
+    "ar": "تم فحص {0} من أصل {1} من المصادر…"
+  },
+  "sourceComparison.empty": {
+    "en": "No sources installed",
+    "es": "No hay fuentes instaladas",
+    "fa": "منبعی نصب نشده است",
+    "ar": "لا توجد مصادر مثبّتة"
+  },
+  "sourceComparison.install": {
+    "en": "Install or enable a searchable source in Sources to compare chapter counts.",
+    "es": "Instala o activa una fuente que permita búsquedas en Fuentes para comparar la cantidad de capítulos.",
+    "fa": "برای مقایسهٔ تعداد فصل‌ها، در بخش منابع یک منبع قابل جست‌وجو نصب یا فعال کنید.",
+    "ar": "لمقارنة عدد الفصول، ثبّت أو فعّل مصدرًا يدعم البحث في قسم المصادر."
+  },
+  "sourceComparison.noMatches": {
+    "en": "No matching titles found",
+    "es": "No se encontraron títulos que coincidan",
+    "fa": "عنوان مشابهی پیدا نشد",
+    "ar": "لم يُعثر على عناوين مطابقة"
+  },
+  "sourceComparison.edit": {
+    "en": "Try a shorter title or a different spelling.",
+    "es": "Prueba con un título más corto u otra forma de escribirlo.",
+    "fa": "عنوان کوتاه‌تری را امتحان کنید یا املای آن را تغییر دهید.",
+    "ar": "جرّب عنوانًا أقصر أو كتابة مختلفة."
+  },
+  "sourceComparison.unavailable": {
+    "en": "Unavailable sources",
+    "es": "Fuentes no disponibles",
+    "fa": "منابع در دسترس نیستند",
+    "ar": "مصادر غير متاحة"
+  },
+  "sourceComparison.retry": {
+    "en": "Search again",
+    "es": "Buscar de nuevo",
+    "fa": "جست‌وجوی مجدد",
+    "ar": "البحث مجددًا"
+  },
+  "sourceComparison.same": {
+    "en": "Same count",
+    "es": "Misma cantidad",
+    "fa": "تعداد یکسان",
+    "ar": "العدد نفسه"
+  },
+  "sourceComparison.more": {
+    "en": "+{0}",
+    "es": "+{0}",
+    "fa": "‎+{0}",
+    "ar": "‎+{0}"
+  },
+  "sourceComparison.fewer": {
+    "en": "−{0}",
+    "es": "−{0}",
+    "fa": "‎−{0}",
+    "ar": "‎−{0}"
+  },
+  "sourceComparison.currentSource": {
+    "en": "Current source",
+    "es": "Fuente actual",
+    "fa": "منبع فعلی",
+    "ar": "المصدر الحالي"
+  },
+  "sourceComparison.latest": {
+    "en": "{0} · Latest chapter “{1}”",
+    "es": "{0} · Último capítulo «{1}»",
+    "fa": "{0} · آخرین فصل «{1}»",
+    "ar": "{0} · آخر فصل «{1}»"
+  },
+  "sourceComparison.countFailed": {
+    "en": "Could not load the chapter list.",
+    "es": "No se pudo cargar la lista de capítulos.",
+    "fa": "فهرست فصل‌ها بارگیری نشد.",
+    "ar": "تعذّر تحميل قائمة الفصول."
+  },
+  "sourceComparison.failed": {
+    "en": "Could not compare sources.",
+    "es": "No se pudieron comparar las fuentes.",
+    "fa": "مقایسهٔ منابع ممکن نشد.",
+    "ar": "تعذّرت مقارنة المصادر."
+  },
+  "sourceComparison.invalid": {
+    "en": "Check the title and selected sources, then try again.",
+    "es": "Revisa el título y las fuentes seleccionadas e inténtalo de nuevo.",
+    "fa": "عنوان و منابع انتخاب‌شده را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقّق من العنوان والمصادر المحدّدة ثم أعد المحاولة."
+  },
+  "sourceComparison.busy": {
+    "en": "Another comparison is still running. Try again shortly.",
+    "es": "Hay otra comparación en curso. Vuelve a intentarlo en unos instantes.",
+    "fa": "مقایسهٔ دیگری در حال اجراست. کمی بعد دوباره تلاش کنید.",
+    "ar": "ثمة مقارنة أخرى قيد التنفيذ. أعد المحاولة بعد قليل."
+  },
+  "sourceComparison.changed": {
+    "en": "The comparison has expired or your sources changed. Search again to refresh the results.",
+    "es": "La comparación ha caducado o han cambiado tus fuentes. Busca de nuevo para actualizar los resultados.",
+    "fa": "زمان مقایسه به پایان رسیده یا منابع تغییر کرده‌اند. برای تازه‌سازی نتایج دوباره جست‌وجو کنید.",
+    "ar": "انتهت صلاحية المقارنة أو تغيّرت المصادر. ابحث مجددًا لتحديث النتائج."
+  }
+}

@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../downloads/download_services.dart';
-
 import '../../library/presentation/book_header.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
@@ -143,21 +143,15 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                         const SizedBox(width: Space.sm),
                         IconButton.filledTonal(
-                          tooltip: 'Compare across sources',
+                          tooltip: context.l10n.comparisonTitle,
                           icon: const Icon(Icons.compare_arrows_rounded),
                           onPressed: () {
-                            final downloads = DownloadScope.of(context);
-                            final enabled = [
-                              for (final item in downloads.registry.entries)
-                                if (item.enabled) item.source,
-                            ];
                             Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (_) => SourceComparisonPage(
                                   bookTitle: book.title,
                                   currentChapters: chapters.length,
-                                  sources: enabled,
-                                  catalog: downloads.catalog,
+                                  adult: widget.match.source.adult,
                                   currentSourceId: widget.match.source.id,
                                   onSave: widget.onSave,
                                 ),

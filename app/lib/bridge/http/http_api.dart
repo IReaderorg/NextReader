@@ -1527,3 +1527,76 @@ Future<DriveProgress?> driveProgress({
   });
   return result == null ? null : _one(result, DriveProgress.fromJson);
 }
+
+Future<String> wasmCompareStart({
+  required String dir,
+  required String query,
+  required List<ComparisonSource> sources,
+  String? currentSourceId,
+}) async => await httpApiClient.call('wasm_compare_start', {
+  'query': query,
+  'sources': [for (final source in sources) source.toJson()],
+  'currentSourceId': currentSourceId,
+}) as String;
+
+Future<SourceComparison> wasmComparePoll({
+  required String dir,
+  required String token,
+  String? challengeId,
+  bool? verified,
+}) async => _one(
+  await httpApiClient.call('wasm_compare_poll', {
+    'token': token,
+    'challengeId': challengeId,
+    'verified': verified,
+  }),
+  SourceComparison.fromJson,
+);
+
+Future<void> wasmCompareCancel({
+  required String dir,
+  required String token,
+}) async {
+  await httpApiClient.call('wasm_compare_cancel', {'token': token});
+}
+
+Future<TranslationState> translationStart({
+  required String db,
+  required TranslationRequest request,
+}) async => _one(
+  await httpApiClient.call('translation_start', {'request': request.toJson()}),
+  TranslationState.fromJson,
+);
+
+Future<TranslationState> translationState({required String db}) async => _one(
+  await httpApiClient.call('translation_state'),
+  TranslationState.fromJson,
+);
+
+Future<TranslationState> translationControl({
+  required String db,
+  required TranslationAction action,
+  String? id,
+  String? apiKey,
+}) async => _one(
+  await httpApiClient.call('translation_control', {
+    'action': action.name,
+    'id': id,
+    'apiKey': apiKey,
+  }),
+  TranslationState.fromJson,
+);
+
+Future<String> translationResult({
+  required String db,
+  required String id,
+}) async =>
+    await httpApiClient.call('translation_result', {'id': id}) as String;
+
+Future<String> translationBilingual({
+  required String original,
+  required String translated,
+}) async => await httpApiClient.call('translation_bilingual', {
+  'original': original,
+  'translated': translated,
+}) as String;

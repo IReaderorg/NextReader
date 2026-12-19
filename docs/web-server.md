@@ -149,6 +149,27 @@ Credentials belong to the configured project. A session saved without a project 
 
 The [Drive workflow](drive.md) uses the engine for authorization and file transfers. `drive_preview` returns the restore report and a short-lived approval token. Use it exactly once with `drive_apply` or release it with `drive_discard`. Transfer IDs support cancellation and progress. Drive access and refresh tokens cannot be read through generic vault RPCs. Changing the account invalidates pending transfers and approvals.
 
+### Translation jobs and source comparisons
+
+Schema 20 stores background [translation work](translation-engine.md) on the
+device. `translation_start` accepts a request with the approved settings
+revision, book ID, chapter indices, glossary choice and an optional transient
+API key. Background jobs read local chapters in Rust. Only foreground requests
+include text. Poll `translation_state` for progress, use `translation_control`
+for queue actions and retrieve a foreground response with `translation_result`.
+`translation_bilingual` pairs paragraphs. Job state excludes API keys and
+provider responses. The configured URL is contacted by the machine running the
+engine, so a loopback URL on a WiFi client points to the host computer.
+
+For a [source comparison](source-comparison.md), `wasm_compare_start` takes
+a query, an optional current source ID and the selected installation IDs
+with their SHA-256 digests. Pass the resulting token to `wasm_compare_poll`.
+The server keeps WebView markers, pages and cookies private. An affirmative
+reply for the current challenge requests native verification. The server
+decides whether the page was verified. Unavailable sources do not abort the
+rest of a search. Release the token with `wasm_compare_cancel` on completion,
+replacement or navigation away.
+
 ### Download queue
 
 Schema 18 migrates `downloads.v1` into ordered SQLite jobs and pending chapter selections. Opening the library never starts a transfer. A legacy record must match the linked book ID, title and chapter bounds. The engine keeps unrecognized rows in local recovery storage. A changed title may require selecting the chapters again.

@@ -6,7 +6,7 @@ import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
 import '../domain/reading_rules.dart';
 import '../domain/saved_translation.dart';
-import '../domain/translation_queue.dart';
+import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
 import 'saved_translations_page.dart';
@@ -16,13 +16,13 @@ class TranslationSettingsPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.savedRepository,
-    this.queue,
+    this.service,
     this.bookId,
     this.bookTitle,
   });
   final TranslationRepository repository;
   final SavedTranslationRepository? savedRepository;
-  final TranslationQueue? queue;
+  final TranslationService? service;
   final int? bookId;
   final String? bookTitle;
 
@@ -32,6 +32,7 @@ class TranslationSettingsPage extends StatefulWidget {
 
 class _SettingsState extends State<TranslationSettingsPage> {
   late Future<TranslationSettings> _settings = widget.repository.load();
+  Future<TranslationSnapshot>? _queue;
   bool _syncing = false;
   bool _resetting = false;
 
@@ -205,7 +206,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                               : [
                                   server.provider.localizedLabel(s),
                                   if (server.model.isNotEmpty) server.model,
-                                  server.endpoint.host,
+                                  server.origin,
                                   s.readingRuleLanguagePair(
                                     server.source,
                                     server.target,
@@ -232,24 +233,41 @@ class _SettingsState extends State<TranslationSettingsPage> {
                         ),
                         if (_syncing) const LinearProgressIndicator(),
                         if (widget.savedRepository != null &&
-                            widget.queue != null)
-                          ActionTile(
-                            icon: Icons.bookmarks_outlined,
-                            title: s.readingRuleSavedQueue,
-                            subtitle: widget.queue!.pendingCount == 0
-                                ? s.readingRuleSavedQueueHint
-                                : s.readingRuleQueued(
-                                    widget.queue!.pendingCount,
-                                  ),
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => SavedTranslationsPage(
-                                  savedRepository: widget.savedRepository!,
-                                  queue: widget.queue!,
-                                  bookId: widget.bookId,
-                                ),
-                              ),
-                            ),
+                            widget.service != null)
+                          FutureBuilder<TranslationSnapshot>(
+                            future: _queue ??= widget.service!.state(),
+                            builder: (context, state) {
+                              final count =
+                                  state.data
+                                      ?.background(bookId: widget.bookId)
+                                      .where((task) => task.isActive)
+                                      .length ??
+                                  0;
+                              return ActionTile(
+                                icon: Icons.bookmarks_outlined,
+                                title: s.readingRuleSavedQueue,
+                                subtitle: count == 0
+                                    ? s.readingRuleSavedQueueHint
+                                    : s.readingRuleQueued(count),
+                                onTap: () async {
+                                  await Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (_) => SavedTranslationsPage(
+                                        savedRepository:
+                                            widget.savedRepository!,
+                                        service: widget.service!,
+                                        repository: widget.repository,
+                                        bookId: widget.bookId,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) {
+                                    _queue = null;
+                                    _refresh();
+                                  }
+                                },
+                              );
+                            },
                           ),
                       ],
                     ),

@@ -60,7 +60,7 @@ pub(crate) fn rules_in(conn: &Connection, book_id: Option<u32>) -> Result<Vec<Te
     Ok(rows)
 }
 
-fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
+pub(crate) fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
     conn.query_row(
         "SELECT endpoint,source,target,provider,model,prompt FROM reading_server",
         [],
@@ -76,7 +76,9 @@ fn server_in(conn: &Connection) -> Result<Option<ReadingServer>, String> {
         },
     )
     .optional()
-    .map_err(db_error)
+    .map_err(db_error)?
+    .map(validate_server)
+    .transpose()
 }
 
 fn update_server(conn: &Connection, server: &ReadingServer) -> Result<(), String> {
@@ -139,7 +141,7 @@ fn bump(conn: &Connection, expected: Option<i64>) -> Result<(), String> {
     Ok(())
 }
 
-fn revision_in(conn: &Connection) -> Result<i64, String> {
+pub(crate) fn revision_in(conn: &Connection) -> Result<i64, String> {
     conn.query_row("SELECT revision FROM reading_preferences", [], |r| r.get(0))
         .map_err(|_| STORAGE.into())
 }

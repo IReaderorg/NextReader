@@ -2,9 +2,7 @@
 use super::worker::Task;
 use crate::data::wasm_sources::{self, WasmChapterPageContent};
 use crate::domain::{downloads::DownloadFailure as Failure, linked::parse_url};
-use nextreader_source_host::webview::{
-    WEBVIEW_REQUIRED_MARKER, parse_webview_required, webview_required_error,
-};
+use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
 
 pub(super) struct Issue {
     pub failure: Failure,
@@ -62,29 +60,12 @@ fn classify(message: &str, url: &str) -> Issue {
     if !message.contains(WEBVIEW_REQUIRED_MARKER) {
         return Failure::Network.into();
     }
-    if message.len() > 16 * 1024 {
-        return Failure::Content.into();
-    }
-    let Some(mut request) = parse_webview_required(message) else {
+    let Some(request) = wasm_sources::verified_marker(message, [url]) else {
         return Failure::Content.into();
     };
-    let (Ok(target), Ok(expected)) = (parse_url(&request.url), parse_url(url)) else {
-        return Failure::Content.into();
-    };
-    if target.origin() != expected.origin()
-        || request
-            .wait_selector
-            .as_deref()
-            .is_some_and(|s| s.len() > 512 || s.chars().any(char::is_control))
-    {
-        return Failure::Content.into();
-    }
-    request.timeout_ms = request.timeout_ms.map(|n| n.clamp(1000, 90_000));
-    // Re-encode only the host protocol. The surrounding exception may contain
-    // credentials or source-specific diagnostics and must never cross the API.
     Issue {
         failure: Failure::Verification,
-        request: Some(webview_required_error(&request)),
+        request: Some(request),
     }
 }
 
@@ -115,6 +96,7 @@ pub(super) fn text(pages: Vec<WasmChapterPageContent>) -> Result<String, Failure
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nextreader_source_host::webview::parse_webview_required;
 
     #[test]
     fn only_bounded_same_origin_verification_data_reaches_the_renderer() {

@@ -15,6 +15,8 @@ export 'generated/domain/reading_preferences.dart';
 export 'generated/domain/reading_rules.dart';
 export 'generated/domain/statistics.dart';
 export 'generated/domain/translations.dart';
+export 'generated/domain/translation_service.dart';
+export 'generated/domain/source_comparison.dart';
 export 'generated/domain/reviews.dart';
 export 'generated/domain/shelf_query.dart';
 export 'generated/data/restore.dart';

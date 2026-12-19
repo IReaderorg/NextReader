@@ -7,8 +7,11 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/saved_translation.dart';
-import '../domain/translation_queue.dart';
+import '../domain/translation_service.dart';
+import '../domain/translation_settings.dart';
+import 'editors.dart';
 import 'translation_messages.dart';
+import 'translation_sheet.dart';
 
 /// Displays active/queued background translation jobs and saved chapter
 /// translations with pause/resume/cancel/retry and delete controls.
@@ -16,12 +19,14 @@ class SavedTranslationsPage extends StatefulWidget {
   const SavedTranslationsPage({
     super.key,
     required this.savedRepository,
-    required this.queue,
+    required this.service,
+    required this.repository,
     this.bookId,
   });
 
   final SavedTranslationRepository savedRepository;
-  final TranslationQueue queue;
+  final TranslationService service;
+  final TranslationRepository repository;
   final int? bookId;
 
   @override
@@ -29,42 +34,142 @@ class SavedTranslationsPage extends StatefulWidget {
 }
 
 class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
-  late Future<List<SavedTranslationSummary>> _saved = _load();
-  late StreamSubscription<int> _saves;
+  Future<List<SavedTranslationSummary>?>? _saved;
+  Timer? _timer;
+  TranslationSnapshot? _queue;
+  TranslationIssue? _issue;
+  int _revision = 0;
+  bool _editing = false;
 
   @override
   void initState() {
     super.initState();
-    _watchSaves();
+    unawaited(_syncQueue());
   }
 
   @override
   void didUpdateWidget(SavedTranslationsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.queue != widget.queue) {
-      unawaited(_saves.cancel());
-      _watchSaves();
-    }
-    if (oldWidget.savedRepository != widget.savedRepository ||
+    if (oldWidget.service != widget.service ||
         oldWidget.bookId != widget.bookId) {
+      _editing = false;
+      _queue = null;
+      _saved = null;
+      unawaited(_syncQueue());
+    } else if (oldWidget.savedRepository != widget.savedRepository) {
       _saved = _load();
     }
   }
 
-  void _watchSaves() {
-    _saves = widget.queue.savedBooks.listen((id) {
-      if (widget.bookId == null || widget.bookId == id) _reload();
-    });
-  }
-
   @override
   void dispose() {
-    unawaited(_saves.cancel());
+    _timer?.cancel();
     super.dispose();
   }
 
-  Future<List<SavedTranslationSummary>> _load() =>
-      widget.savedRepository.list(bookId: widget.bookId);
+  Future<void> _syncQueue([TranslationAction? action, String? id]) async {
+    if (_editing) return;
+    _timer?.cancel();
+    final request = ++_revision;
+    if (action != null) setState(() => _editing = true);
+    try {
+      final state = action == null
+          ? await widget.service.state()
+          : await widget.service.control(action, id: id);
+      if (!mounted || request != _revision) return;
+      final visible = state.background(bookId: widget.bookId);
+      final previous = _queue
+          ?.background(bookId: widget.bookId)
+          .where((task) => task.saved)
+          .map((task) => task.id)
+          .toSet();
+      final changed =
+          previous != null &&
+          visible.any((task) => task.saved && !previous.contains(task.id));
+      setState(() {
+        _issue = null;
+        _editing = false;
+        _queue = state;
+        if (changed || _saved == null) _saved = _load();
+      });
+      if (!state.paused && visible.any((task) => task.isActive)) {
+        _timer = Timer(const Duration(milliseconds: 600), _syncQueue);
+      }
+    } on TranslationFailure catch (failure) {
+      if (!mounted || request != _revision) return;
+      setState(() {
+        _editing = false;
+        _issue = failure.issue;
+        _saved ??= _load();
+      });
+    }
+  }
+
+  Future<void> _retry(TranslationTask task) async {
+    final chapter = task.chapterIndex;
+    if (chapter == null || _editing) return;
+    final receipt = await sheet<TranslationReceipt>(
+      context,
+      TranslationSheet(
+        service: widget.service,
+        repository: widget.repository,
+        bookId: task.bookId,
+        chapterIndices: [chapter],
+        title: task.title.isEmpty
+            ? context.l10n.savedTranslationChapter(chapter + 1)
+            : task.title,
+        retry: task,
+      ),
+    );
+    if (mounted && receipt != null) await _syncQueue();
+  }
+
+  Future<void> _dismiss(TranslationTask task) async {
+    final s = context.l10n;
+    if (await confirmRemoval(
+          context,
+          s.translationRemoveTask,
+          s.translationRemoveTaskHint,
+        ) &&
+        mounted) {
+      await _syncQueue(TranslationAction.dismiss, task.id);
+    }
+  }
+
+  bool _canClear(TranslationTask task) =>
+      !task.isActive && task.issue != TranslationIssue.interrupted;
+
+  Future<void> _clear() async {
+    final s = context.l10n;
+    final affectsOthers = _queue!
+        .background()
+        .where(_canClear)
+        .any(
+          (task) =>
+              widget.bookId != null && widget.bookId != task.bookId ||
+              task.done > 0 && !task.saved,
+        );
+    if (affectsOthers &&
+        !await confirmRemoval(
+          context,
+          s.translationClearTasks,
+          s.translationClearTasksHint,
+          action: s.clear,
+        )) {
+      return;
+    }
+    if (mounted) await _syncQueue(TranslationAction.clear);
+  }
+
+  Future<List<SavedTranslationSummary>?> _load() async {
+    try {
+      return await widget.savedRepository.list(bookId: widget.bookId);
+    } catch (_) {
+      // The repository can fail before the next frame attaches FutureBuilder.
+      // Keep that outcome distinct from a successfully loaded empty library.
+      return null;
+    }
+  }
 
   void _reload() {
     if (!mounted) return;
@@ -95,7 +200,12 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       actions: [
         IconButton(
           tooltip: context.l10n.refresh,
-          onPressed: _reload,
+          onPressed: _editing
+              ? null
+              : () {
+                  _reload();
+                  unawaited(_syncQueue());
+                },
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
@@ -110,14 +220,28 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
             child: CustomScrollView(
               slivers: [
                 const SliverToBoxAdapter(child: SizedBox(height: Space.page)),
-                StreamBuilder<void>(
-                  stream: widget.queue.changes,
-                  builder: (context, _) => _queueSection(),
-                ),
+                if (_issue case final issue?)
+                  SliverToBoxAdapter(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: ListTile(
+                        title: Text(context.l10n.translationQueueUnavailable),
+                        subtitle: Text(
+                          translationIssueMessage(context.l10n, issue),
+                        ),
+                        trailing: IconButton(
+                          tooltip: context.l10n.retry,
+                          onPressed: _editing ? null : _syncQueue,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ),
+                    ),
+                  ),
+                _queueSection(),
                 SliverToBoxAdapter(
                   child: SectionHeader(context.l10n.savedTranslationChapters),
                 ),
-                FutureBuilder<List<SavedTranslationSummary>>(
+                FutureBuilder<List<SavedTranslationSummary>?>(
                   future: _saved,
                   builder: (context, snapshot) => _savedSection(snapshot),
                 ),
@@ -131,22 +255,26 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   );
 
   Widget _queueSection() {
-    final tasks = widget.queue.tasks
-        .where((t) => widget.bookId == null || t.bookId == widget.bookId)
-        .toList();
-    if (tasks.isEmpty) return const SliverToBoxAdapter();
+    final queue = _queue;
+    if (queue == null) return const SliverToBoxAdapter();
+    final tasks = queue.background(bookId: widget.bookId).toList();
+    if (tasks.isEmpty && !queue.paused) return const SliverToBoxAdapter();
     final strings = context.l10n;
     final title = SectionHeader(strings.savedTranslationQueue);
     final actions = [
       TextButton(
-        onPressed: widget.queue.paused
-            ? widget.queue.resume
-            : widget.queue.pause,
-        child: Text(widget.queue.paused ? strings.resume : strings.pause),
+        onPressed: _editing
+            ? null
+            : () => _syncQueue(
+                queue.paused
+                    ? TranslationAction.resume
+                    : TranslationAction.pause,
+              ),
+        child: Text(queue.paused ? strings.resume : strings.pause),
       ),
-      if (tasks.any((task) => !task.isActive))
+      if (tasks.any(_canClear))
         TextButton(
-          onPressed: widget.queue.clearFinished,
+          onPressed: _editing ? null : _clear,
           child: Text(strings.clear),
         ),
     ];
@@ -183,8 +311,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
     );
   }
 
-  Widget _savedSection(AsyncSnapshot<List<SavedTranslationSummary>> snapshot) {
-    if (snapshot.hasError) {
+  Widget _savedSection(AsyncSnapshot<List<SavedTranslationSummary>?> snapshot) {
+    if (snapshot.connectionState == ConnectionState.done && !snapshot.hasData) {
       return SliverToBoxAdapter(
         child: EmptyPanel(
           title: context.l10n.savedTranslationListFailed,
@@ -252,7 +380,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
     final strings = context.l10n;
     final subtitle = switch (task.status) {
       TranslationTaskStatus.queued =>
-        widget.queue.paused
+        _queue!.paused
             ? strings.savedTranslationPaused
             : strings.savedTranslationQueued,
       TranslationTaskStatus.running =>
@@ -275,7 +403,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       }),
       title: Text(
         task.title.isEmpty
-            ? strings.savedTranslationChapter(task.chapterIndex + 1)
+            ? strings.savedTranslationChapter(task.chapterIndex! + 1)
             : task.title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -284,6 +412,11 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(subtitle),
+          if (task.issue == TranslationIssue.interrupted)
+            TextButton(
+              onPressed: _editing ? null : () => _dismiss(task),
+              child: Text(strings.remove),
+            ),
           if (task.status == TranslationTaskStatus.running)
             Padding(
               padding: const EdgeInsets.only(top: Space.xs),
@@ -297,14 +430,16 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
           ? IconButton(
               tooltip: context.l10n.cancel,
               icon: const Icon(Icons.close_rounded),
-              onPressed: () => widget.queue.cancel(task.id),
+              onPressed: _editing
+                  ? null
+                  : () => _syncQueue(TranslationAction.cancel, task.id),
             )
           : task.status == TranslationTaskStatus.failed ||
                 task.status == TranslationTaskStatus.cancelled
           ? IconButton(
               tooltip: context.l10n.retry,
               icon: const Icon(Icons.refresh_rounded),
-              onPressed: () => widget.queue.retry(task.id),
+              onPressed: _editing ? null : () => _retry(task),
             )
           : null,
     );

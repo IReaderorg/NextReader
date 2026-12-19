@@ -6,7 +6,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nextreader/features/speech/domain/speech_server.dart';
 import 'package:nextreader/features/speech/data/server_synthesis.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
 
 void _check(bool result, String label) {
   if (!result) throw StateError(label);
@@ -34,7 +33,6 @@ void serverAddresses() {
     'https://example.org/%2e%2e/',
   ]) {
     _reject(() => SpeechServer.coqui(host));
-    _reject(() => TranslationServer.parse(host));
   }
   for (final host in [
     'http://127.0.0.1:5200',
@@ -44,12 +42,7 @@ void serverAddresses() {
   ]) {
     final coqui = SpeechServer.coqui(host);
     _check(coqui.service.path == '/api/tts', 'Coqui endpoint');
-    _check(
-      coqui.service.origin == TranslationServer.parse(host).endpoint.origin,
-      'Common origin policy',
-    );
   }
-  _reject(() => TranslationServer.parse('https://example.org/api/tts'));
   _reject(() => SpeechServer.coqui('https://example.org/translate'));
   _reject(() => SpeechServer.gradio('https://example.org', name: '../bad'));
   for (final params in [

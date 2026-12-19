@@ -51,6 +51,25 @@ enum CloudOperation { queue, library_, keptLocal, keptRemote }
 
 enum CloudStrategy { keepLocal, keepRemote, mergeLatest }
 
+enum TranslationAction { pause, resume, cancel, retry, clear, dismiss }
+
+enum TranslationIssue {
+  cancelled,
+  timeout,
+  rejected,
+  credentials,
+  busy,
+  unavailable,
+  tooLarge,
+  badResponse,
+  empty,
+  stale,
+  interrupted,
+  storage,
+}
+
+enum TranslationTaskStatus { queued, running, completed, failed, cancelled }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -1784,6 +1803,273 @@ class TranslationSummary {
     'targetLang': targetLang,
     'updatedAtMs': updatedAtMs,
     'charCount': charCount,
+  };
+}
+
+class TranslationRequest {
+  final int bookId;
+  final Uint32List chapterIndices;
+  final String? text;
+  final bool useGlossary;
+  final int revision;
+  final bool approved;
+  final String apiKey;
+
+  const TranslationRequest({
+    required this.bookId,
+    required this.chapterIndices,
+    this.text,
+    required this.useGlossary,
+    required this.revision,
+    required this.approved,
+    required this.apiKey,
+  });
+
+  factory TranslationRequest.fromJson(Map<String, dynamic> json) =>
+      TranslationRequest(
+        bookId: (json['bookId'] as num).toInt(),
+        chapterIndices: Uint32List.fromList([
+          for (final e in json['chapterIndices'] as List) (e as num).toInt(),
+        ]),
+        text: json['text'] as String?,
+        useGlossary: json['useGlossary'] as bool,
+        revision: (json['revision'] as num).toInt(),
+        approved: json['approved'] as bool,
+        apiKey: json['apiKey'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'chapterIndices': List<int>.from(chapterIndices),
+    'text': text,
+    'useGlossary': useGlossary,
+    'revision': revision,
+    'approved': approved,
+    'apiKey': apiKey,
+  };
+}
+
+class TranslationState {
+  final bool paused;
+  final List<TranslationTaskRecord> tasks;
+  final List<String> submitted;
+
+  const TranslationState({
+    required this.paused,
+    required this.tasks,
+    required this.submitted,
+  });
+
+  factory TranslationState.fromJson(Map<String, dynamic> json) =>
+      TranslationState(
+        paused: json['paused'] as bool,
+        tasks: [
+          for (final e in json['tasks'] as List)
+            TranslationTaskRecord.fromJson(e as Map<String, dynamic>),
+        ],
+        submitted: List<String>.from(json['submitted'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'paused': paused,
+    'tasks': [for (final e in tasks) e.toJson()],
+    'submitted': List<String>.from(submitted),
+  };
+}
+
+class TranslationTaskRecord {
+  final String id;
+  final int bookId;
+  final int? chapterIndex;
+  final String title;
+  final TranslationTaskStatus status;
+  final int done;
+  final int total;
+  final TranslationIssue? issue;
+  final bool foreground;
+  final bool saved;
+  final bool useGlossary;
+  final int revision;
+
+  const TranslationTaskRecord({
+    required this.id,
+    required this.bookId,
+    this.chapterIndex,
+    required this.title,
+    required this.status,
+    required this.done,
+    required this.total,
+    this.issue,
+    required this.foreground,
+    required this.saved,
+    required this.useGlossary,
+    required this.revision,
+  });
+
+  factory TranslationTaskRecord.fromJson(Map<String, dynamic> json) =>
+      TranslationTaskRecord(
+        id: json['id'] as String,
+        bookId: (json['bookId'] as num).toInt(),
+        chapterIndex: (json['chapterIndex'] as num?)?.toInt(),
+        title: json['title'] as String,
+        status: TranslationTaskStatus.values.byName(json['status'] as String),
+        done: (json['done'] as num).toInt(),
+        total: (json['total'] as num).toInt(),
+        issue: json['issue'] == null
+            ? null
+            : TranslationIssue.values.byName(json['issue'] as String),
+        foreground: json['foreground'] as bool,
+        saved: json['saved'] as bool,
+        useGlossary: json['useGlossary'] as bool,
+        revision: (json['revision'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+    'title': title,
+    'status': status.name,
+    'done': done,
+    'total': total,
+    'issue': issue?.name,
+    'foreground': foreground,
+    'saved': saved,
+    'useGlossary': useGlossary,
+    'revision': revision,
+  };
+}
+
+class ComparisonChallenge {
+  final String id;
+  final String sourceId;
+  final String marker;
+
+  const ComparisonChallenge({
+    required this.id,
+    required this.sourceId,
+    required this.marker,
+  });
+
+  factory ComparisonChallenge.fromJson(Map<String, dynamic> json) =>
+      ComparisonChallenge(
+        id: json['id'] as String,
+        sourceId: json['sourceId'] as String,
+        marker: json['marker'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'sourceId': sourceId,
+    'marker': marker,
+  };
+}
+
+class ComparisonEntry {
+  final String sourceId;
+  final String bookKey;
+  final String title;
+  final String? author;
+  final String? coverUrl;
+  final double titleScore;
+  final bool isCurrentSource;
+  final int? chapterCount;
+  final String? latestChapter;
+
+  const ComparisonEntry({
+    required this.sourceId,
+    required this.bookKey,
+    required this.title,
+    this.author,
+    this.coverUrl,
+    required this.titleScore,
+    required this.isCurrentSource,
+    this.chapterCount,
+    this.latestChapter,
+  });
+
+  factory ComparisonEntry.fromJson(Map<String, dynamic> json) =>
+      ComparisonEntry(
+        sourceId: json['sourceId'] as String,
+        bookKey: json['bookKey'] as String,
+        title: json['title'] as String,
+        author: json['author'] as String?,
+        coverUrl: json['coverUrl'] as String?,
+        titleScore: (json['titleScore'] as num).toDouble(),
+        isCurrentSource: json['isCurrentSource'] as bool,
+        chapterCount: (json['chapterCount'] as num?)?.toInt(),
+        latestChapter: json['latestChapter'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sourceId': sourceId,
+    'bookKey': bookKey,
+    'title': title,
+    'author': author,
+    'coverUrl': coverUrl,
+    'titleScore': titleScore,
+    'isCurrentSource': isCurrentSource,
+    'chapterCount': chapterCount,
+    'latestChapter': latestChapter,
+  };
+}
+
+class ComparisonSource {
+  final String id;
+  final String sha256;
+
+  const ComparisonSource({required this.id, required this.sha256});
+
+  factory ComparisonSource.fromJson(Map<String, dynamic> json) =>
+      ComparisonSource(
+        id: json['id'] as String,
+        sha256: json['sha256'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'id': id, 'sha256': sha256};
+}
+
+class SourceComparison {
+  final int done;
+  final int total;
+  final bool finished;
+  final List<ComparisonEntry> entries;
+  final List<String> unavailable;
+  final ComparisonChallenge? challenge;
+
+  const SourceComparison({
+    required this.done,
+    required this.total,
+    required this.finished,
+    required this.entries,
+    required this.unavailable,
+    this.challenge,
+  });
+
+  factory SourceComparison.fromJson(Map<String, dynamic> json) =>
+      SourceComparison(
+        done: (json['done'] as num).toInt(),
+        total: (json['total'] as num).toInt(),
+        finished: json['finished'] as bool,
+        entries: [
+          for (final e in json['entries'] as List)
+            ComparisonEntry.fromJson(e as Map<String, dynamic>),
+        ],
+        unavailable: List<String>.from(json['unavailable'] as List),
+        challenge: json['challenge'] == null
+            ? null
+            : ComparisonChallenge.fromJson(
+                json['challenge'] as Map<String, dynamic>,
+              ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'done': done,
+    'total': total,
+    'finished': finished,
+    'entries': [for (final e in entries) e.toJson()],
+    'unavailable': List<String>.from(unavailable),
+    'challenge': challenge?.toJson(),
   };
 }
 

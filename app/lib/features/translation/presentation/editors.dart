@@ -115,7 +115,7 @@ class _ServerEditorState extends State<_ServerEditor> {
   late TranslationProviderKind provider =
       widget.server?.provider ?? TranslationProviderKind.libreTranslate;
   late final address = TextEditingController(
-    text: widget.server?.endpoint.toString() ?? '',
+    text: widget.server?.endpoint ?? '',
   );
   late final model = TextEditingController(text: widget.server?.model ?? '');
   late final prompt = TextEditingController(text: widget.server?.prompt ?? '');
@@ -159,7 +159,7 @@ class _ServerEditorState extends State<_ServerEditor> {
       isServer: true,
       onConflict: widget.onConflict,
       save: () => widget.repository.setServer(
-        TranslationServer.parse(
+        TranslationServer(
           address.text,
           source: source.text,
           target: target.text,

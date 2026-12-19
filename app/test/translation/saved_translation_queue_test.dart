@@ -1,25 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/translation/data/saved_translations_store.dart';
-import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/features/translation/domain/saved_translation.dart';
-import 'package:nextreader/features/translation/domain/translation_job.dart';
-import 'package:nextreader/features/translation/domain/translation_queue.dart';
-import 'package:nextreader/features/translation/domain/translation_settings.dart';
+import 'package:nextreader/features/translation/domain/translation_service.dart';
 import 'package:nextreader/features/translation/presentation/saved_translations_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
-import 'test_settings_store.dart';
-
-final class _RecordingRepository extends MemorySavedTranslationRepository {
-  String? lastOriginal;
-
-  @override
-  Future<void> save(SavedTranslation translation, {required String original}) {
-    lastOriginal = original;
-    return super.save(translation, original: original);
-  }
-}
+import 'translation_fixture.dart';
 
 final class _LargeRepository extends MemorySavedTranslationRepository {
   int loads = 0;
@@ -59,35 +46,6 @@ final class _InterruptedRepository extends MemorySavedTranslationRepository {
   }
 }
 
-final class _FakeProvider implements TranslationProvider {
-  _FakeProvider(this._handler);
-  final Future<List<String>> Function(List<String> texts) _handler;
-  int calls = 0;
-
-  @override
-  Future<List<String>> translate({
-    required TranslationServer server,
-    required List<String> texts,
-    required String apiKey,
-    required Cancellation cancellation,
-  }) async {
-    calls++;
-    cancellation.check();
-    final out = await _handler(texts);
-    cancellation.check();
-    return out;
-  }
-}
-
-TranslationSettings _configuredSettings() => TranslationSettings(
-  ReadingRules(const []),
-  TranslationServer.parse(
-    'https://translate.example.org/translate',
-    source: 'ja',
-    target: 'en',
-  ),
-);
-
 void main() {
   for (final language in ['ar', 'fa']) {
     testWidgets(
@@ -108,17 +66,24 @@ void main() {
           ),
           original: '原文',
         );
-        final queue = TranslationQueue(
-          settingsRepository: TestSettingsStore(_configuredSettings()),
-          savedRepository: saved,
-          provider: _FakeProvider((items) async => items),
-          prepare: PrepareTranslation(
-            (task) => Future.sync(task),
-            prepareText: TestSettingsStore().prepareText,
-          ),
-        )..pause();
-        addTearDown(queue.dispose);
-        queue.enqueue(bookId: 2, chapterIndex: 1, title: '', text: '空');
+        final service = TranslationFixture()
+          ..current = snapshot(
+            bookId: 2,
+            chapterIndex: 1,
+            foreground: false,
+            paused: true,
+            status: TranslationTaskStatus.queued,
+          )
+          ..onControl = (action) async {
+            expect(action, TranslationAction.cancel);
+            return snapshot(
+              bookId: 2,
+              chapterIndex: 1,
+              foreground: false,
+              paused: true,
+              status: TranslationTaskStatus.cancelled,
+            );
+          };
         await tester.pumpWidget(
           MaterialApp(
             locale: Locale(language),
@@ -130,7 +95,8 @@ void main() {
                     .copyWith(textScaler: const TextScaler.linear(1.4)),
                 child: SavedTranslationsPage(
                   savedRepository: saved,
-                  queue: queue,
+                  service: service,
+                  repository: configuredSettings(),
                 ),
               ),
             ),
@@ -170,29 +136,26 @@ void main() {
     'Spanish queue errors expose the recovery action, never provider codes',
     (tester) async {
       final saved = MemorySavedTranslationRepository();
-      final queue = TranslationQueue(
-        settingsRepository: TestSettingsStore(_configuredSettings()),
-        savedRepository: saved,
-        provider: _FakeProvider(
-          (_) async =>
-              throw const TranslationFailure(TranslationIssue.credentials),
-        ),
-        prepare: PrepareTranslation(
-          (task) => Future.sync(task),
-          prepareText: TestSettingsStore().prepareText,
-        ),
-      );
-      addTearDown(queue.dispose);
+      final service = TranslationFixture()
+        ..current = snapshot(
+          bookId: 2,
+          chapterIndex: 3,
+          foreground: false,
+          status: TranslationTaskStatus.failed,
+          issue: TranslationIssue.credentials,
+        );
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('es'),
           supportedLocales: AppStrings.supportedLocales,
           localizationsDelegates: AppStrings.delegates,
-          home: SavedTranslationsPage(savedRepository: saved, queue: queue),
+          home: SavedTranslationsPage(
+            savedRepository: saved,
+            service: service,
+            repository: configuredSettings(),
+          ),
         ),
       );
-      await tester.pumpAndSettle();
-      queue.enqueue(bookId: 2, chapterIndex: 3, title: '', text: '海');
       await tester.pumpAndSettle();
       final strings = tester.element(find.byType(SavedTranslationsPage)).l10n;
       expect(strings.locale.languageCode, 'es');
@@ -208,25 +171,128 @@ void main() {
     },
   );
 
+  testWidgets('retry confirms the current server and uses a fresh key', (
+    tester,
+  ) async {
+    final service = TranslationFixture()
+      ..current = snapshot(
+        foreground: false,
+        status: TranslationTaskStatus.failed,
+        issue: TranslationIssue.interrupted,
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SavedTranslationsPage(
+          savedRepository: MemorySavedTranslationRepository(),
+          service: service,
+          repository: configuredSettings(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Retry'));
+    await tester.pumpAndSettle();
+    expect(service.actions, isEmpty);
+    expect(find.textContaining('https://translator.test'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-key')),
+      'new-key',
+    );
+    final approval = find.text('Queue 1 chapter');
+    await tester.ensureVisible(approval);
+    await tester.tap(approval);
+    await tester.pumpAndSettle();
+    expect(service.actions.single, (
+      action: TranslationAction.retry,
+      id: 'task-1',
+      apiKey: 'new-key',
+    ));
+    expect(service.submissions, isEmpty);
+  });
+
+  testWidgets(
+    'interrupted jobs require explicit removal, independently of clear',
+    (tester) async {
+      final service = TranslationFixture()
+        ..current = snapshot(
+          foreground: false,
+          status: TranslationTaskStatus.failed,
+          issue: TranslationIssue.interrupted,
+        )
+        ..onControl = (_) async => const TranslationSnapshot();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SavedTranslationsPage(
+            savedRepository: MemorySavedTranslationRepository(),
+            service: service,
+            repository: configuredSettings(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(SavedTranslationsPage)).l10n;
+      expect(find.text(s.clear), findsNothing);
+      await tester.tap(find.text(s.remove));
+      await tester.pumpAndSettle();
+      expect(find.text(s.translationRemoveTask), findsOneWidget);
+      expect(service.actions, isEmpty);
+      await tester.tap(find.widgetWithText(FilledButton, s.remove));
+      await tester.pumpAndSettle();
+      expect(service.actions.single.action, TranslationAction.dismiss);
+      expect(service.actions.single.id, 'task-1');
+      expect(find.text(s.translationInterrupted), findsNothing);
+    },
+  );
+
+  testWidgets('paused jobs remain available after a failed command', (
+    tester,
+  ) async {
+    final service = TranslationFixture()
+      ..current = snapshot(
+        foreground: false,
+        paused: true,
+        status: TranslationTaskStatus.queued,
+      )
+      ..onControl = (_) async =>
+          throw const TranslationFailure(TranslationIssue.storage);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SavedTranslationsPage(
+          savedRepository: MemorySavedTranslationRepository(),
+          service: service,
+          repository: configuredSettings(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(service.actions.single.action, TranslationAction.resume);
+    expect(find.text('Resume'), findsOneWidget);
+    expect(find.text('Paused'), findsOneWidget);
+    expect(find.textContaining('storage'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('large libraries only mount visible saved chapters', (
     tester,
   ) async {
     final saved = _LargeRepository();
-    final queue = TranslationQueue(
-      settingsRepository: TestSettingsStore(_configuredSettings()),
-      savedRepository: saved,
-      provider: _FakeProvider((texts) async => texts),
-      prepare: PrepareTranslation(
-        (task) => Future.sync(task),
-        prepareText: TestSettingsStore().prepareText,
-      ),
-    );
-    addTearDown(queue.dispose);
+    final service = TranslationFixture()
+      ..current = snapshot(
+        bookId: 3,
+        foreground: false,
+        status: TranslationTaskStatus.running,
+      );
+    service.onState = () async => service.reads == 1
+        ? service.current
+        : snapshot(bookId: 3, foreground: false);
     await tester.pumpWidget(
       MaterialApp(
         home: SavedTranslationsPage(
           savedRepository: saved,
-          queue: queue,
+          service: service,
+          repository: configuredSettings(),
           bookId: 2,
         ),
       ),
@@ -239,70 +305,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Voyage 36'), findsOneWidget);
     expect(tiles.evaluate().length, lessThan(40));
-    queue.enqueue(bookId: 3, chapterIndex: 0, title: 'Elsewhere', text: '海');
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     expect(saved.loads, 1);
-  });
-
-  test('TranslationQueue deduplicates, persists, fails, and retries', () async {
-    final saved = _RecordingRepository();
-    final settings = TestSettingsStore(_configuredSettings());
-    settings.prepare = (id, text, {required glossary}) async {
-      expect(id, 4);
-      expect(text, 'Konnichiwa');
-      return 'Hello';
-    };
-    var failFirst = true;
-    final provider = _FakeProvider((texts) async {
-      if (failFirst) {
-        failFirst = false;
-        throw const TranslationFailure(TranslationIssue.busy);
-      }
-      return [for (final t in texts) 'EN:$t'];
-    });
-    final queue = TranslationQueue(
-      settingsRepository: settings,
-      savedRepository: saved,
-      provider: provider,
-      prepare: PrepareTranslation(
-        (task) => Future.sync(task),
-        prepareText: settings.prepareText,
-      ),
-      now: () => DateTime.fromMillisecondsSinceEpoch(1700000000),
-    );
-    addTearDown(queue.dispose);
-
-    final id1 = queue.enqueue(
-      bookId: 4,
-      chapterIndex: 0,
-      title: 'Chapter 1',
-      text: 'Konnichiwa',
-    );
-    final dup = queue.enqueue(
-      bookId: 4,
-      chapterIndex: 0,
-      title: 'Chapter 1',
-      text: 'Konnichiwa',
-    );
-    expect(dup, id1);
-
-    await queue.changes.firstWhere((_) => !queue.tasks.single.isActive);
-    expect(queue.tasks.single.status, TranslationTaskStatus.failed);
-    expect(queue.tasks.single.issue, TranslationIssue.busy);
-    expect(await saved.load(4, 0), isNull);
-
-    queue.retry(id1);
-    await queue.changes.firstWhere((_) => !queue.tasks.single.isActive);
-    expect(queue.tasks.single.status, TranslationTaskStatus.completed);
-    final persisted = await saved.load(4, 0);
-    expect(persisted, isNotNull);
-    expect(persisted!.text, 'EN:Hello');
-    expect(saved.lastOriginal, 'Konnichiwa');
-    expect(persisted.sourceHash, isEmpty);
-    expect(persisted.targetLang, 'en');
-
-    queue.clearFinished();
-    expect(queue.tasks, isEmpty);
   });
 
   testWidgets(
@@ -321,16 +326,7 @@ void main() {
         ),
         original: 'raw',
       );
-      final queue = TranslationQueue(
-        settingsRepository: TestSettingsStore(_configuredSettings()),
-        savedRepository: saved,
-        provider: _FakeProvider((texts) async => texts),
-        prepare: PrepareTranslation(
-          (task) => Future.sync(task),
-          prepareText: TestSettingsStore().prepareText,
-        ),
-      );
-      addTearDown(queue.dispose);
+      final service = TranslationFixture();
 
       await tester.pumpWidget(
         MaterialApp(
@@ -339,7 +335,11 @@ void main() {
           localizationsDelegates: AppStrings.delegates,
           home: Directionality(
             textDirection: TextDirection.rtl,
-            child: SavedTranslationsPage(savedRepository: saved, queue: queue),
+            child: SavedTranslationsPage(
+              savedRepository: saved,
+              service: service,
+              repository: configuredSettings(),
+            ),
           ),
         ),
       );
@@ -350,7 +350,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Chapter 2: Harbor'), findsOneWidget);
-      expect(find.textContaining('zh → en'), findsOneWidget);
+      expect(find.textContaining('zh to en'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Delete saved translation'));
       await tester.pumpAndSettle();
@@ -370,31 +370,44 @@ void main() {
     'a queued save refreshes summary counts without a manual reload',
     (tester) async {
       final saved = MemorySavedTranslationRepository();
-      final queue = TranslationQueue(
-        settingsRepository: TestSettingsStore(_configuredSettings()),
-        savedRepository: saved,
-        provider: _FakeProvider((texts) async => ['🌊 Sea']),
-        prepare: PrepareTranslation(
-          (task) => Future.sync(task),
-          prepareText: TestSettingsStore().prepareText,
-        ),
-      );
-      addTearDown(queue.dispose);
+      final service = TranslationFixture()
+        ..current = snapshot(
+          bookId: 2,
+          chapterIndex: 1,
+          foreground: false,
+          status: TranslationTaskStatus.running,
+          done: 1,
+          total: 3,
+        );
       await tester.pumpWidget(
         MaterialApp(
           home: SavedTranslationsPage(
             savedRepository: saved,
-            queue: queue,
+            service: service,
+            repository: configuredSettings(),
             bookId: 2,
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('No saved translations'), findsOneWidget);
-      queue.enqueue(bookId: 2, chapterIndex: 1, title: 'Sea', text: '海');
       await tester.pumpAndSettle();
-      expect(queue.tasks.single.status, TranslationTaskStatus.completed);
-      expect(find.textContaining('ja → en · 6 chars'), findsOneWidget);
+      await saved.save(
+        const SavedTranslation(
+          bookId: 2,
+          chapterIndex: 1,
+          title: 'Sea',
+          sourceLang: 'ja',
+          targetLang: 'en',
+          text: '🌊 Sea',
+          updatedAtMs: 1200,
+        ),
+        original: '海',
+      );
+      service.current = snapshot(bookId: 2, chapterIndex: 1, foreground: false);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ja to en · 6 chars'), findsOneWidget);
       expect(find.text('No saved translations'), findsNothing);
     },
   );

@@ -2,6 +2,9 @@
 
 ## Rust engine migrations
 
+- [Comparisons](docs/source-comparison.md) run in Rust with bounded workers, installation checks, ranked matches and a native verification handoff. Flutter shows progress and the final rows. An HTTP request already in flight can finish after cancellation.
+- [Translation](docs/translation-engine.md) uses Rust provider adapters and a SQLite queue on Windows, Android and the web server. Background work reads selected chapters after approval, saves validated batches and can retry interrupted tasks. A retry can require renewed approval or a fresh API key. Live tests use local protocol fixtures. Third-party accounts remain unverified.
+
 - WiFi access uses a separately started HTTPS server with client certificates. The in-app switch enables the launch command. Stop the process to end sharing. See [WiFi setup](docs/web-server.md#wifi-access-on-a-trusted-network) for device requirements. Local protocol tests use temporary certificates. Physical network verification remains outstanding.
 
 - The Windows native app and web server share DPAPI-encrypted cloud credentials in the library database. Android uses the system-backed vault. An older OS preference cannot restore an account signed out of SQLite. The offline reader remains available when the vault is locked. The server requires Windows for encrypted cloud sessions. Real account consent and Android keystore checks remain device-dependent.

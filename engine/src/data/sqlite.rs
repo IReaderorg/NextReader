@@ -111,7 +111,7 @@ pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapt
     .map_err(db_error)
 }
 
-pub const SCHEMA_VERSION: u32 = 19;
+pub const SCHEMA_VERSION: u32 = 20;
 
 // Two first-time openers can both hold a read lock when switching to WAL.
 // SQLite can report a failed lock upgrade before its normal busy timeout.
@@ -276,6 +276,12 @@ impl SqliteLibrary {
                     .map_err(db_error)?;
                 super::feature_preferences::upgrade(&txn, super::cloud_sync::FEATURE_KEY)?;
                 txn.pragma_update(None, "user_version", 19)
+                    .map_err(db_error)?;
+            }
+            if current < 20 {
+                txn.execute_batch(include_str!("translation_service/schema.sql"))
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 20)
                     .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;

@@ -1,12 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/sources/data/source_http.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/translation/domain/translation_job.dart';
 import 'package:nextreader/shared/data/bounded_bytes.dart';
 
 void main() {
   test(
-    'both consumers honor exact byte limits across streamed chunks',
+    'source downloads honor exact byte limits across streamed chunks',
     () async {
       Stream<List<int>> chunks() => Stream.fromIterable([
         [1, 2],
@@ -23,7 +22,7 @@ void main() {
           ),
         ),
       );
-      const overflow = TranslationFailure(TranslationIssue.tooLarge);
+      const overflow = FormatException('Too large');
       await expectLater(
         readBoundedBytes(chunks(), maxBytes: 3, overflow: overflow),
         throwsA(same(overflow)),

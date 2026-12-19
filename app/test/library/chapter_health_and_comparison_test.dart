@@ -6,9 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/domain/chapter_health.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/chapter_health_sheet.dart';
-import 'package:nextreader/features/sources/domain/source.dart';
-import 'package:nextreader/features/sources/domain/source_comparison.dart';
-import 'package:nextreader/features/sources/presentation/source_comparison_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../chapters/fixtures.dart';
@@ -54,38 +51,6 @@ final class _HealthLibrary extends ChapterLibrary {
     return pending?.future ?? _health;
   }
 }
-
-final class _FakeCatalog implements Catalog {
-  _FakeCatalog(this._books, this._details);
-  final Map<String, List<RemoteBook>> _books;
-  final Map<String, BookDetails> _details;
-
-  @override
-  Future<List<RemoteBook>> browse(Source source, String query, int page) async {
-    return _books[source.id] ?? const [];
-  }
-
-  @override
-  Future<BookDetails> details(Source source, RemoteBook book) async {
-    final found = _details['${source.id}:${book.url}'];
-    if (found == null) throw const SourceFailure('Details unavailable.');
-    return found;
-  }
-
-  @override
-  Future<String> read(Source source, RemoteChapter chapter) async => '';
-}
-
-Source _source(String id, String name) => Source(
-  id: id,
-  name: name,
-  language: 'en',
-  base: Uri.parse('https://$id.example'),
-  version: 1,
-  canBrowse: true,
-  canSearch: true,
-  adult: false,
-);
 
 Widget _sheet(
   _HealthLibrary library, {
@@ -442,120 +407,4 @@ void main() {
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Issues: 1'), findsOneWidget);
   });
-
-  test('compareBookAcrossSources ranks sources by chapter count and title similarity', () async {
-    final s1 = _source('alpha', 'Alpha Novels');
-    final s2 = _source('beta', 'Beta Reads');
-    final RemoteBook b1 = (
-      title: 'Lanterns of the Harbor',
-      author: 'M. Vale',
-      url: Uri.parse('https://alpha.example/book/1'),
-    );
-    final RemoteBook b2 = (
-      title: 'Lanterns of the Harbor',
-      author: 'M. Vale',
-      url: Uri.parse('https://beta.example/book/9'),
-    );
-    final catalog = _FakeCatalog(
-      {
-        'alpha': [b1],
-        'beta': [b2],
-      },
-      {
-        'alpha:${b1.url}': (
-          book: b1,
-          summary: '',
-          chapters: [
-            for (var i = 1; i <= 5; i++)
-              (
-                title: 'Chapter $i',
-                url: Uri.parse('https://alpha.example/c/$i'),
-              ),
-          ],
-        ),
-        'beta:${b2.url}': (
-          book: b2,
-          summary: '',
-          chapters: [
-            for (var i = 1; i <= 12; i++)
-              (
-                title: 'Chapter $i',
-                url: Uri.parse('https://beta.example/c/$i'),
-              ),
-          ],
-        ),
-      },
-    );
-
-    final result = await compareBookAcrossSources(
-      title: 'Lanterns of the Harbor',
-      sources: [s1, s2],
-      catalog: catalog,
-      currentSourceId: 'alpha',
-    );
-
-    expect(result.entries, hasLength(2));
-    expect(result.entries.first.source.id, 'beta');
-    expect(result.entries.first.chapterCount, 12);
-    expect(result.entries.first.latestChapter, 'Chapter 12');
-    expect(result.entries.last.isCurrentSource, isTrue);
-  });
-
-  testWidgets(
-    'SourceComparisonPage shows empty state with zero sources and delta badges when matched',
-    (tester) async {
-      final catalog = _FakeCatalog(const {}, const {});
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SourceComparisonPage(
-            key: const ValueKey('empty'),
-            bookTitle: 'Lanterns',
-            currentChapters: 5,
-            sources: const [],
-            catalog: catalog,
-            onSave: (_, _, _) async => throw UnimplementedError(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('No sources installed'), findsOneWidget);
-
-      final s1 = _source('beta', 'Beta Reads');
-      final RemoteBook b1 = (
-        title: 'Lanterns',
-        author: 'M. Vale',
-        url: Uri.parse('https://beta.example/book/1'),
-      );
-      final populated = _FakeCatalog(
-        {
-          'beta': [b1],
-        },
-        {
-          'beta:${b1.url}': (
-            book: b1,
-            summary: '',
-            chapters: [
-              for (var i = 1; i <= 9; i++)
-                (title: 'Ch $i', url: Uri.parse('https://beta.example/c/$i')),
-            ],
-          ),
-        },
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SourceComparisonPage(
-            key: const ValueKey('populated'),
-            bookTitle: 'Lanterns',
-            currentChapters: 5,
-            sources: [s1],
-            catalog: populated,
-            onSave: (_, _, _) async => throw UnimplementedError(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Beta Reads'), findsOneWidget);
-      expect(find.text('+4 chapters'), findsOneWidget);
-    },
-  );
 }

@@ -14,7 +14,9 @@ pub mod reading_rules;
 pub mod reviews;
 pub mod shelf;
 pub mod shelf_query;
+pub mod source_comparison;
 pub mod statistics;
+pub mod translation_service;
 pub mod translations;
 pub mod waveform;
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

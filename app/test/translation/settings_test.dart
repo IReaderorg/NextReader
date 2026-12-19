@@ -7,13 +7,22 @@ import 'package:nextreader/features/translation/domain/translation_settings.dart
 import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'test_settings_store.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('server accepts only HTTPS origins or explicit loopback, without credentials', () {
+  test('server accepts only HTTPS origins or explicit loopback, without credentials', () async {
+    final store = await openRuleStore();
+    final invalid = throwsA(
+      isA<RuleFailure>().having((e) => e.issue, 'issue', RuleIssue.invalid),
+    );
     for (final endpoint in [
       'http://example.org',
+      'https://ex ample.org',
+      'https://example.org/%2e%2e/',
+      'https://example.org/api/tts',
       'file:///tmp',
       'https://key:pass@example.org',
       'https://service.test?api_key=hidden',
@@ -26,25 +35,37 @@ void main() {
       'http://[::2]',
       '',
     ]) {
-      expect(
-        () => TranslationServer.parse(endpoint),
-        throwsFormatException,
+      await expectLater(
+        store.setServer(TranslationServer(endpoint)),
+        invalid,
         reason: endpoint,
       );
     }
-    expect(
-      TranslationServer.parse('https://example.org/').endpoint.toString(),
-      'https://example.org/translate',
+    await expectLater(
+      store.setServer(
+        const TranslationServer('https://server.test', target: 'auto'),
+      ),
+      invalid,
     );
-    expect(
-      TranslationServer.parse('http://127.0.0.1:5000/translate').endpoint.port,
-      5000,
+    await expectLater(
+      store.setServer(
+        const TranslationServer(
+          'https://server.test',
+          provider: TranslationProviderKind.openAiCompatible,
+        ),
+      ),
+      invalid,
     );
-    expect(TranslationServer.parse('http://[::1]:5000').local, isTrue);
-    expect(
-      () => TranslationServer.parse('https://server.test', target: 'auto'),
-      throwsFormatException,
-    );
+    expect((await store.load()).server, isNull);
+    for (final entry in {
+      'https://example.org/': 'https://example.org/translate',
+      'http://127.0.0.1:5000/translate': 'http://127.0.0.1:5000/translate',
+      'http://localhost:5000': 'http://127.0.0.1:5000/translate',
+      'http://[::1]:5000': 'http://[::1]:5000/translate',
+    }.entries) {
+      await store.setServer(TranslationServer(entry.key));
+      expect((await store.load()).server?.endpoint, entry.value);
+    }
   });
 
   test(
@@ -84,7 +105,7 @@ void main() {
         ),
       );
       await store.setServer(
-        TranslationServer.parse('https://translate.test', target: 'fr'),
+        const TranslationServer('https://translate.test', target: 'fr'),
       );
       await library.releaseIdleConnections();
       final restored = await second.load();

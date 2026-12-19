@@ -1,33 +1,39 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/reading_rules.dart';
-import '../domain/translation_job.dart';
+import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
 import 'translation_messages.dart';
 
+typedef TranslationReceipt = ({String? text, int queued});
+
+/// One approval surface for the reader, playback, and background chapters.
+/// Returning a receipt keeps the one-request key inside its input field.
 class TranslationSheet extends StatefulWidget {
   const TranslationSheet({
     super.key,
     required this.repository,
-    required this.provider,
-    required this.prepare,
+    required this.service,
     required this.bookId,
-    required this.title,
-    required this.text,
-    this.onQueue,
+    required this.chapterIndices,
+    this.title,
+    this.text,
+    this.retry,
   });
+
   final TranslationRepository repository;
-  final TranslationProvider provider;
-  final PrepareTranslation prepare;
+  final TranslationService service;
   final int bookId;
-  final String title;
-  final String text;
-  final void Function({required bool useGlossary, required String apiKey})?
-  onQueue;
+  final List<int> chapterIndices;
+  final String? title;
+  final String? text;
+  final TranslationTask? retry;
 
   @override
   State<TranslationSheet> createState() => _TranslationSheetState();
@@ -36,17 +42,38 @@ class TranslationSheet extends StatefulWidget {
 class _TranslationSheetState extends State<TranslationSheet> {
   final _key = TextEditingController();
   late Future<TranslationSettings> _settings = widget.repository.load();
-  TranslationJob? _job;
+  late bool _useGlossary = widget.retry?.useGlossary ?? true;
   bool _busy = false;
+  bool _queueing = false;
+  bool _replaceRetry = false;
   bool _closed = false;
-  bool _useGlossary = true;
-  int _done = 0;
-  int _total = 0;
+  String? _job;
+  TranslationTask? _progress;
+  Timer? _timer;
   TranslationIssue? _issue;
 
+  bool get _batch => widget.text == null;
+
+  Future<void> _dismiss(TranslationService service, String id) async {
+    try {
+      await service.control(TranslationAction.dismiss, id: id);
+    } on TranslationFailure {
+      // The sheet may already be gone. A failed cleanup must never resubmit.
+    }
+  }
+
+  void _forgetJob() {
+    _timer?.cancel();
+    final id = _job;
+    _job = null;
+    _progress = null;
+    if (id != null) unawaited(_dismiss(widget.service, id));
+  }
+
   void _abort() {
+    if (_closed) return;
     _closed = true;
-    _job?.cancel();
+    _forgetJob();
   }
 
   @override
@@ -56,157 +83,211 @@ class _TranslationSheetState extends State<TranslationSheet> {
     super.dispose();
   }
 
-  Future<void> _configure(TranslationServer? server) async {
-    final changed = await configureServer(context, widget.repository, server);
-    if (mounted && changed == true) {
-      // Never reuse a key, partial result or approval with a different host.
-      _key.clear();
-      setState(() {
-        _job = null;
-        _issue = null;
-        _settings = widget.repository.load();
-      });
-    }
+  void _reload() {
+    // An approval and any retries apply only to the server the reader saw.
+    _forgetJob();
+    _key.clear();
+    _settings = widget.repository.load();
   }
 
-  Future<void> _translate(TranslationSettings settings) async {
+  Future<void> _configure(TranslationServer? server) async {
+    final changed = await configureServer(context, widget.repository, server);
+    if (!mounted || _closed || changed != true) return;
+    setState(() {
+      _issue = null;
+      _reload();
+    });
+  }
+
+  void _fail(TranslationIssue issue) {
+    if (_closed || !mounted) return;
+    setState(() {
+      if (_queueing && issue == TranslationIssue.stale) _replaceRetry = true;
+      _busy = _queueing = false;
+      _issue = issue;
+      if (issue == TranslationIssue.stale) _reload();
+    });
+  }
+
+  Future<void> _submit(
+    TranslationSettings settings, {
+    required bool queue,
+  }) async {
     if (_busy || _closed) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
+      _queueing = queue;
       _issue = null;
-      _done = _total = 0;
     });
+    final service = widget.service;
     try {
-      final job = _job ??= await widget.prepare(
-        settings,
-        widget.bookId,
-        widget.text,
+      final revision = settings.rules.revision;
+      final previous = widget.retry;
+      final id = _job;
+      if (!queue && id != null) {
+        // A transport failure during a poll or result fetch leaves the
+        // engine job intact. Only retry work the engine marked as failed.
+        final state = _progress?.status == TranslationTaskStatus.failed
+            ? await service.control(
+                TranslationAction.retry,
+                id: id,
+                apiKey: _key.text,
+              )
+            : await service.state();
+        await _observe(state);
+        return;
+      }
+
+      if (queue &&
+          previous != null &&
+          !_replaceRetry &&
+          previous.revision == revision &&
+          previous.useGlossary == _useGlossary &&
+          previous.issue != TranslationIssue.stale) {
+        await service.control(
+          TranslationAction.retry,
+          id: previous.id,
+          apiKey: _key.text,
+        );
+        if (mounted && !_closed) {
+          Navigator.pop(context, (text: null, queued: 1));
+        }
+        return;
+      }
+
+      final state = await service.submit(
+        bookId: widget.bookId,
+        chapterIndices: widget.chapterIndices,
+        revision: revision,
+        text: queue ? null : widget.text,
         useGlossary: _useGlossary,
+        apiKey: _key.text,
       );
-      if (_closed || !mounted) return;
-      final result = await job.run(
-        widget.provider,
-        apiKey: _key.text.trim(),
-        onProgress: (done, total) {
-          if (mounted && !_closed) {
-            setState(() {
-              _done = done;
-              _total = total;
-            });
-          }
-        },
-      );
-      if (!_closed && mounted) Navigator.pop(context, result);
-    } on TranslationFailure catch (error) {
-      _issue = error.issue;
-    } on FormatException {
-      _issue = TranslationIssue.tooLarge;
-    } catch (_) {
-      _issue = TranslationIssue.unavailable;
-    } finally {
-      if (mounted && !_closed) setState(() => _busy = false);
+      if (state.submitted.isEmpty || !queue && state.submitted.length != 1) {
+        _fail(TranslationIssue.unavailable);
+        return;
+      }
+      if (queue) {
+        if (previous != null && !state.submitted.contains(previous.id)) {
+          unawaited(_dismiss(service, previous.id));
+        }
+        if (mounted && !_closed) {
+          Navigator.pop(context, (text: null, queued: state.submitted.length));
+        }
+        return;
+      }
+      final submitted = state.submitted.single;
+      if (_closed || !mounted) {
+        await _dismiss(service, submitted);
+        return;
+      }
+      _job = submitted;
+      await _observe(state);
+    } on TranslationFailure catch (failure) {
+      _fail(failure.issue);
+    }
+  }
+
+  Future<void> _poll() async {
+    if (_closed || !mounted) return;
+    try {
+      await _observe(await widget.service.state());
+    } on TranslationFailure catch (failure) {
+      _fail(failure.issue);
+    }
+  }
+
+  Future<void> _observe(TranslationSnapshot state) async {
+    if (_closed || !mounted) return;
+    final task = state.tasks
+        .where((entry) => entry.foreground && entry.id == _job)
+        .firstOrNull;
+    if (task == null) {
+      _fail(TranslationIssue.stale);
+      return;
+    }
+    _progress = task;
+    switch (task.status) {
+      case TranslationTaskStatus.queued:
+      case TranslationTaskStatus.running:
+        setState(() {});
+        _timer = Timer(const Duration(milliseconds: 350), _poll);
+      case TranslationTaskStatus.failed:
+        _fail(task.issue ?? TranslationIssue.unavailable);
+      case TranslationTaskStatus.cancelled:
+        _forgetJob();
+        _fail(TranslationIssue.cancelled);
+      case TranslationTaskStatus.completed:
+        final text = await widget.service.result(task.id);
+        if (_closed || !mounted) return;
+        if (!task.saved && widget.chapterIndices.isNotEmpty) {
+          notify(context, context.l10n.savedTranslationSaveFailed);
+        }
+        Navigator.pop(context, (text: text, queued: 0));
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope<String>(
+  Widget build(BuildContext context) => PopScope<TranslationReceipt>(
+    canPop: !_queueing,
     onPopInvokedWithResult: (popped, _) {
       if (popped) _abort();
     },
     child: FutureBuilder<TranslationSettings>(
       future: _settings,
       builder: (context, result) {
+        final s = context.l10n;
         final data = result.data;
-        final server = data?.server;
         final theme = Theme.of(context);
         final ready =
-            result.connectionState == ConnectionState.done && server != null;
+            result.connectionState == ConnectionState.done &&
+            data?.server != null;
+        final count = widget.chapterIndices.length;
+        final done = _progress?.done ?? 0;
+        final total = _progress?.total ?? 0;
+        final checkOnly =
+            _job != null && _progress?.status != TranslationTaskStatus.failed;
         return SingleChildScrollView(
           padding: Space.sheet,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Translate chapter', style: theme.textTheme.titleLarge),
-              const SizedBox(height: Space.sm),
-              Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(
+                _batch ? s.translationQueueTitle : s.translateChapter,
+                style: theme.textTheme.titleLarge,
+              ),
+              if (widget.title case final title?) ...[
+                const SizedBox(height: Space.sm),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ],
               const SizedBox(height: Space.lg),
               if (result.hasError)
-                const Text(
-                  'Open Text & translation in settings to restore your configuration.',
-                )
+                Text(s.readingRuleLoadFailed)
               else if (result.connectionState != ConnectionState.done)
                 const LinearProgressIndicator()
               else if (_busy) ...[
                 LinearProgressIndicator(
-                  value: _total == 0 ? null : _done / _total,
+                  value: total == 0 ? null : done / total,
                 ),
                 const SizedBox(height: Space.sm),
                 Text(
-                  _total == 0
-                      ? 'Preparing chapter…'
-                      : 'Translated $_done of $_total parts',
+                  total == 0
+                      ? s.savedTranslationPreparing
+                      : s.savedTranslationProgress(done, total),
                 ),
-              ] else ...[
-                ActionTile(
-                  icon: Icons.translate_rounded,
-                  title: server == null
-                      ? 'Set up translation'
-                      : '${server.provider.label} · ${server.source} → ${server.target}',
-                  subtitle: server == null
-                      ? 'Choose a translation engine'
-                      : [
-                          if (server.model.isNotEmpty) server.model,
-                          server.endpoint.origin,
-                        ].join(' · '),
-                  onTap: () => _configure(server),
-                ),
-                if (server != null) ...[
-                  const SizedBox(height: Space.md),
-                  Text(
-                    'Translate sends this chapter, with your replacements, to ${server.endpoint.origin}. '
-                    'The server may retain it. Only continue if you trust it.',
-                  ),
-                  if (data!.rules.entries.any(
-                    (entry) =>
-                        entry.enabled &&
-                        entry.kind == RuleKind.glossary &&
-                        (entry.bookId == null || entry.bookId == widget.bookId),
-                  ))
-                    SwitchListTile(
-                      title: const Text('Use glossary'),
-                      contentPadding: EdgeInsets.zero,
-                      value: _useGlossary,
-                      onChanged: (value) => setState(() {
-                        _job = null;
-                        _issue = null;
-                        _useGlossary = value;
-                      }),
-                    ),
-                  const SizedBox(height: Space.md),
-                  TextField(
-                    key: const ValueKey('translation-key'),
-                    controller: _key,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    autofillHints: null,
-                    maxLength: 512,
-                    decoration: const InputDecoration(
-                      labelText: 'API key (optional)',
-                      helperText: 'Used for this chapter only',
-                      helperMaxLines: 2,
-                      counterText: '',
-                    ),
-                  ),
-                ],
-              ],
+              ] else if (data != null && !checkOnly)
+                ..._approval(context, data),
               if (_issue case final issue?) ...[
                 const SizedBox(height: Space.md),
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    translationIssueMessage(context.l10n, issue),
+                    checkOnly
+                        ? s.translationCheckProgress
+                        : _batch && issue == TranslationIssue.tooLarge
+                        ? s.translationQueueLimit
+                        : translationIssueMessage(s, issue),
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
@@ -215,33 +296,36 @@ class _TranslationSheetState extends State<TranslationSheet> {
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: Space.sm,
+                runSpacing: Space.xs,
                 children: [
                   TextButton(
-                    onPressed: () {
-                      _abort();
-                      Navigator.pop(context);
-                    },
-                    child: const Text('Cancel'),
+                    onPressed: _queueing
+                        ? null
+                        : () {
+                            _abort();
+                            Navigator.pop(context);
+                          },
+                    child: Text(s.cancel),
                   ),
-                  if (!_busy && ready && widget.onQueue != null)
+                  if (result.hasError)
+                    FilledButton(
+                      onPressed: () => setState(_reload),
+                      child: Text(s.retry),
+                    ),
+                  if (!_busy && ready && !_batch && !checkOnly && count > 0)
                     FilledButton.tonal(
-                      onPressed: () {
-                        widget.onQueue!(
-                          useGlossary: _useGlossary,
-                          apiKey: _key.text.trim(),
-                        );
-                        notify(context, 'Queued chapter for translation');
-                        Navigator.pop(context);
-                      },
-                      child: const Text('Queue'),
+                      onPressed: () => _submit(data!, queue: true),
+                      child: Text(s.translationQueue),
                     ),
                   if (!_busy && ready)
                     FilledButton(
-                      onPressed: () => _translate(data!),
+                      onPressed: () => _submit(data!, queue: _batch),
                       child: Text(
-                        _issue == null
-                            ? context.l10n.translate
-                            : context.l10n.retry,
+                        _batch
+                            ? s.translationQueueChapters(count)
+                            : _issue == null
+                            ? s.translate
+                            : s.retry,
                       ),
                     ),
                 ],
@@ -252,139 +336,64 @@ class _TranslationSheetState extends State<TranslationSheet> {
       },
     ),
   );
-}
 
-class BatchTranslationSheet extends StatefulWidget {
-  const BatchTranslationSheet({
-    super.key,
-    required this.repository,
-    required this.bookId,
-    required this.chapterCount,
-  });
-
-  final TranslationRepository repository;
-  final int bookId;
-  final int chapterCount;
-
-  @override
-  State<BatchTranslationSheet> createState() => _BatchTranslationSheetState();
-}
-
-class _BatchTranslationSheetState extends State<BatchTranslationSheet> {
-  final _key = TextEditingController();
-  late Future<TranslationSettings> _settings = widget.repository.load();
-  bool _useGlossary = true;
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  Future<void> _configure(TranslationServer? server) async {
-    final changed = await configureServer(context, widget.repository, server);
-    if (mounted && changed == true) {
-      _key.clear();
-      setState(() => _settings = widget.repository.load());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<TranslationSettings>(
-    future: _settings,
-    builder: (context, result) {
-      final data = result.data;
-      final server = data?.server;
-      final theme = Theme.of(context);
-      final ready =
-          result.connectionState == ConnectionState.done && server != null;
-      final label = widget.chapterCount == 1
-          ? '1 chapter'
-          : '${widget.chapterCount} chapters';
-      return SingleChildScrollView(
-        padding: Space.sheet,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Queue translation', style: theme.textTheme.titleLarge),
-            const SizedBox(height: Space.sm),
-            Text('Translate $label in the background queue.'),
-            const SizedBox(height: Space.lg),
-            if (result.hasError)
-              const Text(
-                'Open Text & translation in settings to restore your configuration.',
-              )
-            else if (result.connectionState != ConnectionState.done)
-              const LinearProgressIndicator()
-            else ...[
-              ActionTile(
-                icon: Icons.translate_rounded,
-                title: server == null
-                    ? 'Set up translation'
-                    : '${server.provider.label} · ${server.source} → ${server.target}',
-                subtitle: server == null
-                    ? 'Choose a translation engine'
-                    : [
-                        if (server.model.isNotEmpty) server.model,
-                        server.endpoint.origin,
-                      ].join(' · '),
-                onTap: () => _configure(server),
-              ),
-              if (server != null) ...[
-                const SizedBox(height: Space.md),
-                Text(
-                  'Queueing sends these $label, with your rules applied, to '
-                  '${server.endpoint.origin}. Only continue if you trust it.',
-                ),
-                if (data!.rules.entries.any(
-                  (entry) =>
-                      entry.enabled &&
-                      entry.kind == RuleKind.glossary &&
-                      (entry.bookId == null || entry.bookId == widget.bookId),
-                ))
-                  SwitchListTile(
-                    title: const Text('Use glossary'),
-                    contentPadding: EdgeInsets.zero,
-                    value: _useGlossary,
-                    onChanged: (value) => setState(() => _useGlossary = value),
-                  ),
-                const SizedBox(height: Space.sm),
-                TextField(
-                  controller: _key,
-                  obscureText: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  maxLength: 256,
-                  decoration: const InputDecoration(
-                    labelText: 'API key (optional)',
-                    helperText: 'Used for this batch only and never saved.',
-                    counterText: '',
-                  ),
-                ),
-              ],
-            ],
-            const SizedBox(height: Space.lg),
-            OverflowBar(
-              alignment: MainAxisAlignment.end,
-              spacing: Space.sm,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                if (ready)
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, (
-                      useGlossary: _useGlossary,
-                      apiKey: _key.text.trim(),
-                    )),
-                    child: Text('Queue $label'),
-                  ),
-              ],
-            ),
-          ],
+  List<Widget> _approval(BuildContext context, TranslationSettings data) {
+    final s = context.l10n;
+    final server = data.server;
+    return [
+      ActionTile(
+        icon: Icons.translate_rounded,
+        title: server?.provider.localizedLabel(s) ?? s.readingRuleServer,
+        subtitle: server == null
+            ? s.readingRuleNotConfigured
+            : [
+                if (server.model.isNotEmpty) server.model,
+                s.readingRuleLanguagePair(server.source, server.target),
+              ].join(' · '),
+        onTap: () => _configure(server),
+      ),
+      if (server != null) ...[
+        const SizedBox(height: Space.md),
+        Text(
+          _batch
+              ? s.translationBatchApproval(server.origin)
+              : s.translationApproval(server.origin),
         ),
-      );
-    },
-  );
+        if (data.rules.entries.any(
+          (entry) =>
+              entry.enabled &&
+              entry.kind == RuleKind.glossary &&
+              (entry.bookId == null || entry.bookId == widget.bookId),
+        ))
+          SwitchListTile(
+            title: Text(s.translationUseGlossary),
+            contentPadding: EdgeInsets.zero,
+            value: _useGlossary,
+            onChanged: (value) => setState(() {
+              _forgetJob();
+              _issue = null;
+              _useGlossary = value;
+            }),
+          ),
+        const SizedBox(height: Space.md),
+        TextField(
+          key: const ValueKey('translation-key'),
+          controller: _key,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          autofillHints: null,
+          maxLength: 512,
+          decoration: InputDecoration(
+            labelText: s.translationApiKey,
+            helperText: _batch
+                ? s.translationBatchKeyHint
+                : s.translationKeyHint,
+            helperMaxLines: 4,
+            counterText: '',
+          ),
+        ),
+      ],
+    ];
+  }
 }

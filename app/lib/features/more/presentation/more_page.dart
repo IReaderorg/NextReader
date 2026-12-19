@@ -165,7 +165,7 @@ class MorePage extends StatelessWidget {
                           ),
                         ActionTile(
                           icon: Icons.translate_rounded,
-                          title: 'Text & translation',
+                          title: strings.readingRuleTitle,
                           subtitle:
                               '${strings.textReplacement} · ${strings.glossary}',
                           onTap: () => showTranslationSettings(context),

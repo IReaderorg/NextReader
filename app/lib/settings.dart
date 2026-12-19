@@ -442,7 +442,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final colors = theme.colorScheme;
     return [
       Text(
-        'Translation Settings',
+        strings.translationSettingsTitle,
         style: theme.textTheme.titleSmall?.copyWith(
           color: colors.primary,
           fontWeight: FontWeight.w600,
@@ -451,17 +451,15 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       const SizedBox(height: Space.sm),
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Bilingual Mode'),
-        subtitle: const Text('Show original and translated text together'),
+        title: Text(strings.bilingualMode),
+        subtitle: Text(strings.translationBilingualHint),
         value: settings.bilingualMode,
         onChanged: (v) => settings.update(bilingualMode: v),
       ),
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Auto-translate next chapter'),
-        subtitle: const Text(
-          'Automatically load saved translations as you move forward',
-        ),
+        title: Text(strings.translationAutoNext),
+        subtitle: Text(strings.translationAutoNextHint),
         value: settings.autoTranslateNext,
         onChanged: (v) => settings.update(autoTranslateNext: v),
       ),
@@ -470,7 +468,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         child: OutlinedButton.icon(
           onPressed: () => showTranslationSettings(context),
           icon: const Icon(Icons.translate_rounded, size: 18),
-          label: const Text('Manage translation providers & glossary'),
+          label: Text(strings.translationManage),
         ),
       ),
       const Divider(height: 28),

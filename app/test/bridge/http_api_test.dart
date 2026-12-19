@@ -1224,6 +1224,172 @@ void main() {
     await api.driveCancel(db: local, transfer: transfer);
     await api.driveDiscard(db: local, token: plan.token);
   });
+
+  test(
+    'source comparison sends hashes and keeps the challenge in the server',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('dir'), isFalse);
+          final verified = call.params['verified'] == true;
+          return switch (call.method) {
+            'wasm_compare_start' => 'session',
+            'wasm_compare_cancel' => null,
+            'wasm_compare_poll' => {
+              'done': verified ? 2 : 0,
+              'total': 2,
+              'finished': verified,
+              'entries': [
+                if (verified)
+                  {
+                    'sourceId': 'provider',
+                    'bookKey': 'abc',
+                    'title': 'Waves',
+                    'author': null,
+                    'coverUrl': null,
+                    'titleScore': 1,
+                    'isCurrentSource': true,
+                    'chapterCount': 23,
+                    'latestChapter': 'Epílogo',
+                  },
+              ],
+              'unavailable': [if (verified) 'missing'],
+              'challenge': verified
+                  ? null
+                  : {'id': 'ticket', 'sourceId': 'provider', 'marker': ''},
+            },
+            _ => throw StateError(call.method),
+          };
+        }, log: calls),
+      );
+      const local = 'private/source/path';
+      final selection = wire.ComparisonSource(id: 'provider', sha256: 'f' * 64);
+      final token = await api.wasmCompareStart(
+        dir: local,
+        query: 'Waves',
+        sources: [selection],
+        currentSourceId: 'provider',
+      );
+      expect(calls.single.params, {
+        'query': 'Waves',
+        'sources': [selection.toJson()],
+        'currentSourceId': 'provider',
+      });
+      final pending = await api.wasmComparePoll(dir: local, token: token);
+      expect(pending.challenge?.marker, isEmpty);
+      final complete = await api.wasmComparePoll(
+        dir: local,
+        token: token,
+        challengeId: pending.challenge!.id,
+        verified: true,
+      );
+      expect(calls.last.params, {
+        'token': 'session',
+        'challengeId': 'ticket',
+        'verified': true,
+      });
+      expect(complete.entries.single.titleScore, 1.0);
+      expect(complete.entries.single.latestChapter, 'Epílogo');
+      expect(complete.unavailable, ['missing']);
+      await api.wasmCompareCancel(dir: local, token: token);
+      expect(calls.last.params, {'token': 'session'});
+    },
+  );
+
+  test('translation jobs serialize consent, typed issues and separate foreground results', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('db'), isFalse);
+        final submitted = call.method == 'translation_start';
+        return switch (call.method) {
+          'translation_bilingual' => 'Ferry\n\nBac',
+          'translation_result' =>
+            call.params['id'] == 'gone'
+                ? const _Failure('translation.stale')
+                : 'Bac',
+          'translation_start' ||
+          'translation_state' ||
+          'translation_control' => {
+            'submitted': [if (submitted) 't'],
+            'paused': false,
+            'tasks': [
+              {
+                'id': 't',
+                'bookId': 9,
+                'chapterIndex': 3,
+                'title': 'Pier',
+                'status': submitted ? 'queued' : 'failed',
+                'done': 0,
+                'total': 1,
+                'issue': submitted ? null : 'badResponse',
+                'foreground': false,
+                'saved': false,
+                'useGlossary': true,
+                'revision': 15,
+              },
+            ],
+          },
+          _ => throw StateError(call.method),
+        };
+      }, log: calls),
+    );
+    const db = 'private.db';
+    final state = await api.translationStart(
+      db: db,
+      request: wire.TranslationRequest(
+        bookId: 9,
+        chapterIndices: Uint32List.fromList([3]),
+        useGlossary: true,
+        revision: 15,
+        approved: true,
+        apiKey: 'transient',
+      ),
+    );
+    expect(state.submitted, ['t']);
+    expect(state.tasks.single.status, wire.TranslationTaskStatus.queued);
+    expect(calls.single.params['request'], {
+      'bookId': 9,
+      'chapterIndices': [3],
+      'text': null,
+      'useGlossary': true,
+      'revision': 15,
+      'approved': true,
+      'apiKey': 'transient',
+    });
+    expect(
+      (await api.translationState(db: db)).tasks.single.issue,
+      wire.TranslationIssue.badResponse,
+    );
+    expect(calls.last.params, isEmpty);
+    await api.translationControl(
+      db: db,
+      action: wire.TranslationAction.retry,
+      id: 't',
+      apiKey: 'retry',
+    );
+    expect(calls.last.params, {
+      'action': 'retry',
+      'id': 't',
+      'apiKey': 'retry',
+    });
+    expect(await api.translationResult(db: db, id: 't'), 'Bac');
+    await expectLater(
+      api.translationResult(db: db, id: 'gone'),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => e.message,
+          'code',
+          'translation.stale',
+        ),
+      ),
+    );
+    expect(
+      await api.translationBilingual(original: 'Ferry', translated: 'Bac'),
+      'Ferry\n\nBac',
+    );
+  });
 }
 
 final class SocketFailure implements Exception {

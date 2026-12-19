@@ -23,7 +23,9 @@ import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf_query.dart';
+import 'domain/source_comparison.dart';
 import 'domain/statistics.dart';
+import 'domain/translation_service.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
 
@@ -1224,3 +1226,61 @@ Future<String> deviceVaultCreate({required String db}) =>
 
 Future<void> deviceVaultUnlock({required String db, required String encoded}) =>
     RustLib.instance.api.crateApiDeviceVaultUnlock(db: db, encoded: encoded);
+
+Future<String> wasmCompareStart({
+  required String dir,
+  required String query,
+  required List<ComparisonSource> sources,
+  String? currentSourceId,
+}) => RustLib.instance.api.crateApiWasmCompareStart(
+  dir: dir,
+  query: query,
+  sources: sources,
+  currentSourceId: currentSourceId,
+);
+
+Future<SourceComparison> wasmComparePoll({
+  required String dir,
+  required String token,
+  String? challengeId,
+  bool? verified,
+}) => RustLib.instance.api.crateApiWasmComparePoll(
+  dir: dir,
+  token: token,
+  challengeId: challengeId,
+  verified: verified,
+);
+
+Future<void> wasmCompareCancel({required String dir, required String token}) =>
+    RustLib.instance.api.crateApiWasmCompareCancel(dir: dir, token: token);
+
+Future<TranslationState> translationStart({
+  required String db,
+  required TranslationRequest request,
+}) => RustLib.instance.api.crateApiTranslationStart(db: db, request: request);
+
+Future<TranslationState> translationState({required String db}) =>
+    RustLib.instance.api.crateApiTranslationState(db: db);
+
+Future<TranslationState> translationControl({
+  required String db,
+  required TranslationAction action,
+  String? id,
+  String? apiKey,
+}) => RustLib.instance.api.crateApiTranslationControl(
+  db: db,
+  action: action,
+  id: id,
+  apiKey: apiKey,
+);
+
+Future<String> translationResult({required String db, required String id}) =>
+    RustLib.instance.api.crateApiTranslationResult(db: db, id: id);
+
+Future<String> translationBilingual({
+  required String original,
+  required String translated,
+}) => RustLib.instance.api.crateApiTranslationBilingual(
+  original: original,
+  translated: translated,
+);

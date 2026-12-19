@@ -1,8 +1,8 @@
 //! Server-owned library and source paths. Verification must be requested by
 //! the user. Never return a challenge URL or page to the browser client.
 use super::{
-    ServerState, api, collection_lock, encode, invalid, lock, opt_u32, parse_challenge,
-    store_verified_page, typed, u32_list, u32_of,
+    ServerState, api, collection_lock, encode, invalid, lock, opt_u32, typed, u32_list, u32_of,
+    verify_challenge,
 };
 use nextreader_engine::domain::downloads::{DownloadChallenge, DownloadQueue};
 use serde_json::{Map, Value};
@@ -60,22 +60,14 @@ pub(super) fn dispatch(
                 return Err("downloads.stale".into());
             }
             drop(guard);
-            let unavailable = "downloads.verification";
-            let request = parse_challenge(&actual.request).ok_or(unavailable)?;
-            let solved = state
-                .challenge_solver
-                .as_deref()
-                .ok_or(unavailable)?
-                .solve(&request)
-                .map_err(|_| unavailable)?
-                .ok_or(unavailable)?;
-            // No database or source mutex is held while a user is in the
-            // WebView. Cancellation or a source update invalidates this job.
-            if api::downloads_load(db.clone())?.challenge.as_ref() != Some(&actual) {
-                return Err("downloads.stale".into());
+            if !verify_challenge(state, &actual.source_id, &actual.request, || {
+                if api::downloads_load(db.clone())?.challenge.as_ref() != Some(&actual) {
+                    return Err("downloads.stale".into());
+                }
+                Ok(())
+            })? {
+                return Err("downloads.verification".into());
             }
-            store_verified_page(state, &actual.source_id, &request, solved)
-                .map_err(|_| unavailable)?;
             let _guard = lock(&state.db_lock);
             snapshot(api::downloads_verify(db, actual)?)
         }

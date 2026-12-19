@@ -5,24 +5,12 @@ import 'package:nextreader/app.dart';
 import 'package:nextreader/design/command_palette.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/library/presentation/book_page.dart';
-import 'package:nextreader/features/reader/domain/bilingual.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('interleaveBilingualText pairs original and translated paragraphs', () {
-    final combined = interleaveBilingualText(
-      'First paragraph.\n\nSecond paragraph.',
-      'Primer párrafo.\n\nSegundo párrafo.',
-    );
-    expect(
-      combined,
-      'First paragraph.\n\nPrimer párrafo.\n\nSecond paragraph.\n\nSegundo párrafo.',
-    );
-  });
-
   testWidgets(
     'PreferencesSheet renders 4 IReader tabs, applies E-Ink preset, toggles Bilingual Mode, and searches Fonts',
     (tester) async {

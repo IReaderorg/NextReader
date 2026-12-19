@@ -29,7 +29,9 @@ import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf_query.dart';
+import 'domain/source_comparison.dart';
 import 'domain/statistics.dart';
+import 'domain/translation_service.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
 
@@ -75,6 +77,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudReport dco_decode_box_autoadd_cloud_report(dynamic raw);
+
+  @protected
+  ComparisonChallenge dco_decode_box_autoadd_comparison_challenge(dynamic raw);
 
   @protected
   DownloadChallenge dco_decode_box_autoadd_download_challenge(dynamic raw);
@@ -131,7 +136,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TextRule dco_decode_box_autoadd_text_rule(dynamic raw);
 
   @protected
+  TranslationIssue dco_decode_box_autoadd_translation_issue(dynamic raw);
+
+  @protected
   TranslationRecord dco_decode_box_autoadd_translation_record(dynamic raw);
+
+  @protected
+  TranslationRequest dco_decode_box_autoadd_translation_request(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -198,6 +209,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudSyncState dco_decode_cloud_sync_state(dynamic raw);
+
+  @protected
+  ComparisonChallenge dco_decode_comparison_challenge(dynamic raw);
+
+  @protected
+  ComparisonEntry dco_decode_comparison_entry(dynamic raw);
+
+  @protected
+  ComparisonSource dco_decode_comparison_source(dynamic raw);
 
   @protected
   DownloadAction dco_decode_download_action(dynamic raw);
@@ -292,6 +312,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CloudMutation> dco_decode_list_cloud_mutation(dynamic raw);
 
   @protected
+  List<ComparisonEntry> dco_decode_list_comparison_entry(dynamic raw);
+
+  @protected
+  List<ComparisonSource> dco_decode_list_comparison_source(dynamic raw);
+
+  @protected
   List<DownloadJob> dco_decode_list_download_job(dynamic raw);
 
   @protected
@@ -352,6 +378,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TranslationSummary> dco_decode_list_translation_summary(dynamic raw);
 
   @protected
+  List<TranslationTaskRecord> dco_decode_list_translation_task_record(
+    dynamic raw,
+  );
+
+  @protected
   List<WasmBookItem> dco_decode_list_wasm_book_item(dynamic raw);
 
   @protected
@@ -408,6 +439,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudReport? dco_decode_opt_box_autoadd_cloud_report(dynamic raw);
 
   @protected
+  ComparisonChallenge? dco_decode_opt_box_autoadd_comparison_challenge(
+    dynamic raw,
+  );
+
+  @protected
   DownloadChallenge? dco_decode_opt_box_autoadd_download_challenge(dynamic raw);
 
   @protected
@@ -442,6 +478,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRecord? dco_decode_opt_box_autoadd_review_record(dynamic raw);
+
+  @protected
+  TranslationIssue? dco_decode_opt_box_autoadd_translation_issue(dynamic raw);
 
   @protected
   TranslationRecord? dco_decode_opt_box_autoadd_translation_record(dynamic raw);
@@ -537,16 +576,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SmartCounts dco_decode_smart_counts(dynamic raw);
 
   @protected
+  SourceComparison dco_decode_source_comparison(dynamic raw);
+
+  @protected
   TermType dco_decode_term_type(dynamic raw);
 
   @protected
   TextRule dco_decode_text_rule(dynamic raw);
 
   @protected
+  TranslationAction dco_decode_translation_action(dynamic raw);
+
+  @protected
+  TranslationIssue dco_decode_translation_issue(dynamic raw);
+
+  @protected
   TranslationRecord dco_decode_translation_record(dynamic raw);
 
   @protected
+  TranslationRequest dco_decode_translation_request(dynamic raw);
+
+  @protected
+  TranslationState dco_decode_translation_state(dynamic raw);
+
+  @protected
   TranslationSummary dco_decode_translation_summary(dynamic raw);
+
+  @protected
+  TranslationTaskRecord dco_decode_translation_task_record(dynamic raw);
+
+  @protected
+  TranslationTaskStatus dco_decode_translation_task_status(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -636,6 +696,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudReport sse_decode_box_autoadd_cloud_report(SseDeserializer deserializer);
 
   @protected
+  ComparisonChallenge sse_decode_box_autoadd_comparison_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DownloadChallenge sse_decode_box_autoadd_download_challenge(
     SseDeserializer deserializer,
   );
@@ -712,7 +777,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TextRule sse_decode_box_autoadd_text_rule(SseDeserializer deserializer);
 
   @protected
+  TranslationIssue sse_decode_box_autoadd_translation_issue(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TranslationRecord sse_decode_box_autoadd_translation_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationRequest sse_decode_box_autoadd_translation_request(
     SseDeserializer deserializer,
   );
 
@@ -789,6 +864,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudSyncState sse_decode_cloud_sync_state(SseDeserializer deserializer);
+
+  @protected
+  ComparisonChallenge sse_decode_comparison_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ComparisonEntry sse_decode_comparison_entry(SseDeserializer deserializer);
+
+  @protected
+  ComparisonSource sse_decode_comparison_source(SseDeserializer deserializer);
 
   @protected
   DownloadAction sse_decode_download_action(SseDeserializer deserializer);
@@ -893,6 +979,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ComparisonEntry> sse_decode_list_comparison_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ComparisonSource> sse_decode_list_comparison_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DownloadJob> sse_decode_list_download_job(SseDeserializer deserializer);
 
   @protected
@@ -969,6 +1065,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TranslationTaskRecord> sse_decode_list_translation_task_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmBookItem> sse_decode_list_wasm_book_item(
     SseDeserializer deserializer,
   );
@@ -1041,6 +1142,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ComparisonChallenge? sse_decode_opt_box_autoadd_comparison_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DownloadChallenge? sse_decode_opt_box_autoadd_download_challenge(
     SseDeserializer deserializer,
   );
@@ -1091,6 +1197,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRecord? sse_decode_opt_box_autoadd_review_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationIssue? sse_decode_opt_box_autoadd_translation_issue(
     SseDeserializer deserializer,
   );
 
@@ -1194,16 +1305,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SmartCounts sse_decode_smart_counts(SseDeserializer deserializer);
 
   @protected
+  SourceComparison sse_decode_source_comparison(SseDeserializer deserializer);
+
+  @protected
   TermType sse_decode_term_type(SseDeserializer deserializer);
 
   @protected
   TextRule sse_decode_text_rule(SseDeserializer deserializer);
 
   @protected
+  TranslationAction sse_decode_translation_action(SseDeserializer deserializer);
+
+  @protected
+  TranslationIssue sse_decode_translation_issue(SseDeserializer deserializer);
+
+  @protected
   TranslationRecord sse_decode_translation_record(SseDeserializer deserializer);
 
   @protected
+  TranslationRequest sse_decode_translation_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationState sse_decode_translation_state(SseDeserializer deserializer);
+
+  @protected
   TranslationSummary sse_decode_translation_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationTaskRecord sse_decode_translation_task_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationTaskStatus sse_decode_translation_task_status(
     SseDeserializer deserializer,
   );
 
@@ -1313,6 +1451,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_comparison_challenge(
+    ComparisonChallenge self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_download_challenge(
     DownloadChallenge self,
     SseSerializer serializer,
@@ -1415,8 +1559,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_translation_issue(
+    TranslationIssue self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_translation_record(
     TranslationRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_translation_request(
+    TranslationRequest self,
     SseSerializer serializer,
   );
 
@@ -1507,6 +1663,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_cloud_sync_state(
     CloudSyncState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_comparison_challenge(
+    ComparisonChallenge self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_comparison_entry(
+    ComparisonEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_comparison_source(
+    ComparisonSource self,
     SseSerializer serializer,
   );
 
@@ -1637,6 +1811,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_comparison_entry(
+    List<ComparisonEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_comparison_source(
+    List<ComparisonSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_download_job(
     List<DownloadJob> self,
     SseSerializer serializer,
@@ -1745,6 +1931,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_translation_task_record(
+    List<TranslationTaskRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_book_item(
     List<WasmBookItem> self,
     SseSerializer serializer,
@@ -1841,6 +2033,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_comparison_challenge(
+    ComparisonChallenge? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_download_challenge(
     DownloadChallenge? self,
     SseSerializer serializer,
@@ -1903,6 +2101,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_review_record(
     ReviewRecord? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_translation_issue(
+    TranslationIssue? self,
     SseSerializer serializer,
   );
 
@@ -2033,10 +2237,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_smart_counts(SmartCounts self, SseSerializer serializer);
 
   @protected
+  void sse_encode_source_comparison(
+    SourceComparison self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_term_type(TermType self, SseSerializer serializer);
 
   @protected
   void sse_encode_text_rule(TextRule self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_translation_action(
+    TranslationAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_translation_issue(
+    TranslationIssue self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_translation_record(
@@ -2045,8 +2267,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_translation_request(
+    TranslationRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_translation_state(
+    TranslationState self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_translation_summary(
     TranslationSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_translation_task_record(
+    TranslationTaskRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_translation_task_status(
+    TranslationTaskStatus self,
     SseSerializer serializer,
   );
 

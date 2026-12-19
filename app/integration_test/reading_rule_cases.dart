@@ -46,7 +46,7 @@ void readingRuleTests() {
     testWidgets(
       'reloads the provider and filters and rolls back invalid edits',
       (_) async {
-        final server = TranslationServer.parse(
+        const server = TranslationServer(
           'http://127.0.0.1:54321',
           provider: TranslationProviderKind.openAiCompatible,
           model: 'local-model',
@@ -59,7 +59,10 @@ void readingRuleTests() {
         await library.releaseIdleConnections();
         final second = reopen();
         final loaded = await second.load();
-        expect(loaded.server?.endpoint, server.endpoint);
+        expect(
+          loaded.server?.endpoint,
+          'http://127.0.0.1:54321/v1/chat/completions',
+        );
         expect(loaded.server?.provider, server.provider);
         expect(loaded.server?.model, server.model);
         expect(loaded.server?.prompt, server.prompt);

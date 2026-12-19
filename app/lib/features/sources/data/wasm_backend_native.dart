@@ -28,10 +28,15 @@ final class NativeWasmBackend implements WasmSourceBackend {
 
   /// Resume an explicit handoff from a background operation without
   /// transferring cookies or rendered pages to the caller.
-  Future<void> verifyChallenge(String sourceId, String marker) async {
+  Future<void> verifyChallenge(
+    String sourceId,
+    String marker, {
+    bool Function()? cancelled,
+  }) async {
+    if (cancelled?.call() == true) return;
     final request = WebViewChallengeRequest.tryParse(marker);
     if (request == null) throw const FormatException();
-    await _solveAndCache(sourceId, request);
+    await _solveAndCache(sourceId, request, cancelled: cancelled);
   }
 
   /// Runs a source operation; when the WASM source asks the host for a page that
@@ -68,15 +73,21 @@ final class NativeWasmBackend implements WasmSourceBackend {
 
   Future<void> _solveAndCache(
     String sourceId,
-    WebViewChallengeRequest request,
-  ) async {
+    WebViewChallengeRequest request, {
+    bool Function()? cancelled,
+  }) async {
     final solution = await challengeBridge.solveChallenge(request);
+    // A replacement search or installation can make this handoff obsolete
+    // while the native verification screen is open.
+    if (cancelled?.call() == true) return;
     if (solution == null) {
       throw const SourceFailure('Verification was cancelled.');
     }
     try {
+      final dir = await _dir();
+      if (cancelled?.call() == true) return;
       await api.wasmSourceCacheWebview(
-        dir: await _dir(),
+        dir: dir,
         sourceId: sourceId,
         url: request.url,
         finalUrl: solution.finalUrl,
@@ -270,18 +281,31 @@ final class NativeWasmBackend implements WasmSourceBackend {
     }
   }
 
-  List<RemoteBook> _mapBooks(Source source, wire.WasmBookPage page) {
-    final out = <RemoteBook>[];
-    for (final b in page.books) {
-      final bookUri = Uri.tryParse(b.key) ?? source.base.resolve(b.key);
-      if (b.coverUrl case final cover?) {
-        final coverUri = Uri.tryParse(cover);
-        if (coverUri != null) onCover?.call(source, bookUri, coverUri);
-      }
-      out.add((title: b.title, author: b.author ?? '', url: bookUri));
+  RemoteBook mapBook(
+    Source source, {
+    required String key,
+    required String title,
+    required String? author,
+    required String? coverUrl,
+  }) {
+    final bookUri = Uri.tryParse(key) ?? source.base.resolve(key);
+    if (coverUrl != null) {
+      final cover = Uri.tryParse(coverUrl);
+      if (cover != null) onCover?.call(source, bookUri, cover);
     }
-    return out;
+    return (title: title, author: author ?? '', url: bookUri);
   }
+
+  List<RemoteBook> _mapBooks(Source source, wire.WasmBookPage page) => [
+    for (final book in page.books)
+      mapBook(
+        source,
+        key: book.key,
+        title: book.title,
+        author: book.author,
+        coverUrl: book.coverUrl,
+      ),
+  ];
 
   @override
   Future<List<RemoteBook>> browse(Source source, String query, int page) =>

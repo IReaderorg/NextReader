@@ -218,33 +218,21 @@ class _BookPageState extends State<BookPage> {
                 .toList()
               ..sort();
         if (indices.isEmpty) {
-          notify(context, 'Download chapters before translating them.');
+          notify(context, context.l10n.translationDownloadFirst);
           return;
         }
-        final chapters = <({int index, String title, String text})>[];
-        for (final i in indices) {
-          final loaded = await widget.library.read(book.id, i);
-          if (loaded.text.trim().isNotEmpty) {
-            chapters.add((index: i, title: loaded.title, text: loaded.text));
-          }
-        }
-        if (!mounted || chapters.isEmpty) return;
         final queued = await showBatchChapterTranslation(
           context,
           bookId: book.id,
-          chapters: chapters,
+          chapterIndices: indices,
         );
-        if (!mounted || !queued) return;
+        if (!mounted || queued == 0) return;
         _selection.indices.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              chapters.length == 1
-                  ? 'Queued 1 chapter for translation'
-                  : 'Queued ${chapters.length} chapters for translation',
-            ),
+            content: Text(context.l10n.readingRuleQueued(queued)),
             action: SnackBarAction(
-              label: 'View queue',
+              label: context.l10n.translationViewQueue,
               onPressed: () {
                 if (mounted) {
                   unawaited(showSavedTranslations(context, bookId: book.id));
@@ -400,20 +388,13 @@ class _BookPageState extends State<BookPage> {
           }
         case 'compare':
           final current = await data;
-          await service.registry.load();
           if (!mounted) return;
-          final enabledSources = [
-            for (final entry in service.registry.entries)
-              if (entry.enabled) entry.source,
-          ];
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => SourceComparisonPage(
                 bookTitle: book.title,
                 currentChapters: current.rows.length,
                 currentSourceId: current.link?.sourceId,
-                sources: enabledSources,
-                catalog: service.catalog,
                 onSave: service.save,
               ),
             ),
@@ -647,9 +628,9 @@ class _BookPageState extends State<BookPage> {
                                   value: 'health',
                                   child: Text(context.l10n.healthCheck),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'compare',
-                                  child: Text('Compare sources'),
+                                  child: Text(context.l10n.comparisonTitle),
                                 ),
                                 const PopupMenuItem(
                                   value: 'export',

@@ -25,11 +25,13 @@ import 'preference_cases.dart';
 import 'quote_cases.dart';
 import 'review_cases.dart';
 import 'shelf_query_cases.dart';
+import 'source_comparison_cases.dart';
 import 'reading_rule_cases.dart';
 import 'reader_media_cases.dart';
 import 'download_queue_cases.dart';
 import 'statistics_cases.dart';
 import 'translation_cases.dart';
+import 'translation_service_cases.dart';
 import 'vault_cases.dart';
 
 void main() {
@@ -46,6 +48,7 @@ void main() {
     );
   });
   shelfQueryTests();
+  sourceComparisonTests();
   readingRuleTests();
   readerMediaTests();
   downloadQueueTests();
@@ -54,6 +57,7 @@ void main() {
   quoteTests();
   reviewTests();
   translationTests();
+  translationServiceTests();
   healthTests();
   preferenceTests();
   vaultTests();

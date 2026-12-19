@@ -1,36 +1,21 @@
-import 'dart:isolate';
-
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
 import '../../l10n/app_strings.dart';
 import 'data/saved_translations_store.dart';
 import 'data/settings_store.dart';
-import 'data/translation_providers.dart';
+import 'data/translation_service.dart';
 import 'domain/saved_translation.dart';
-import 'domain/translation_job.dart';
-import 'domain/translation_queue.dart';
 import 'presentation/saved_translations_page.dart';
 import 'presentation/settings_page.dart';
 import 'presentation/translation_sheet.dart';
+
+export 'data/translation_service.dart' show translationService;
 
 final _revision = ValueNotifier<int>(0);
 final _settings = createReadingSettings(() => _revision.value++);
 final SavedTranslationRepository savedTranslations =
     createSavedTranslationRepository();
-
-PrepareTranslation _prepareRunner() => PrepareTranslation(
-  kIsWeb ? (task) => Future.sync(task) : (task) => Isolate.run(task),
-  prepareText: _settings.prepareText,
-);
-
-final TranslationQueue translationQueue = TranslationQueue(
-  settingsRepository: _settings,
-  savedRepository: savedTranslations,
-  provider: MultiTranslationProvider(),
-  prepare: _prepareRunner(),
-);
 
 Listenable get readingRulesChanged => _revision;
 
@@ -43,7 +28,7 @@ Future<void> showTranslationSettings(
     builder: (_) => TranslationSettingsPage(
       repository: _settings,
       savedRepository: savedTranslations,
-      queue: translationQueue,
+      service: translationService,
       bookId: bookId,
       bookTitle: bookTitle,
     ),
@@ -66,39 +51,30 @@ Future<void> showSavedTranslations(BuildContext context, {int? bookId}) =>
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => SavedTranslationsPage(
+          repository: _settings,
           savedRepository: savedTranslations,
-          queue: translationQueue,
+          service: translationService,
           bookId: bookId,
         ),
       ),
     );
 
-Future<bool> showBatchChapterTranslation(
+Future<int> showBatchChapterTranslation(
   BuildContext context, {
   required int bookId,
-  required List<({int index, String title, String text})> chapters,
+  required List<int> chapterIndices,
 }) async {
-  if (chapters.isEmpty) return false;
-  final approval = await sheet<({bool useGlossary, String apiKey})>(
+  if (chapterIndices.isEmpty) return 0;
+  final receipt = await sheet<TranslationReceipt>(
     context,
-    BatchTranslationSheet(
+    TranslationSheet(
       repository: _settings,
+      service: translationService,
       bookId: bookId,
-      chapterCount: chapters.length,
+      chapterIndices: chapterIndices,
     ),
   );
-  if (approval == null) return false;
-  for (final chapter in chapters) {
-    translationQueue.enqueue(
-      bookId: bookId,
-      chapterIndex: chapter.index,
-      title: chapter.title,
-      text: chapter.text,
-      useGlossary: approval.useGlossary,
-      apiKey: approval.apiKey,
-    );
-  }
-  return true;
+  return receipt?.queued ?? 0;
 }
 
 Future<String?> showChapterTranslation(
@@ -108,49 +84,19 @@ Future<String?> showChapterTranslation(
   required String text,
   int? chapterIndex,
 }) async {
-  final result = await sheet<String>(
+  final receipt = await sheet<TranslationReceipt>(
     context,
     TranslationSheet(
       repository: _settings,
-      provider: MultiTranslationProvider(),
-      prepare: _prepareRunner(),
+      service: translationService,
       bookId: bookId,
+      chapterIndices: [?chapterIndex],
       title: title,
       text: text,
-      onQueue: chapterIndex == null
-          ? null
-          : ({required bool useGlossary, required String apiKey}) {
-              translationQueue.enqueue(
-                bookId: bookId,
-                chapterIndex: chapterIndex,
-                title: title,
-                text: text,
-                useGlossary: useGlossary,
-                apiKey: apiKey,
-              );
-            },
     ),
   );
-  if (result != null && chapterIndex != null) {
-    try {
-      final server = (await _settings.load()).server;
-      await savedTranslations.save(
-        SavedTranslation(
-          bookId: bookId,
-          chapterIndex: chapterIndex,
-          title: title,
-          sourceLang: server?.source ?? 'auto',
-          targetLang: server?.target ?? '',
-          text: result,
-          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-        ),
-        original: text,
-      );
-    } catch (_) {
-      if (context.mounted) {
-        notify(context, context.l10n.savedTranslationSaveFailed);
-      }
-    }
+  if (receipt != null && receipt.queued > 0 && context.mounted) {
+    notify(context, context.l10n.readingRuleQueued(receipt.queued));
   }
-  return result;
+  return receipt?.text;
 }

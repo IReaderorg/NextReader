@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../bridge/native_library.dart';
+import '../sources/data/engine_source_comparison.dart';
 import '../sources/data/wasm_backend_native.dart';
 import '../sources/source_services.dart';
 import 'data/engine_downloads.dart';
@@ -21,6 +22,9 @@ SourceLibrary createDownloads(LinkedLibrary library) {
           )
         : const PreviewDownloads(),
     covers: sourceCovers,
+    comparison: sources is NativeWasmBackend
+        ? EngineSourceComparison(sources)
+        : null,
   );
 }
 

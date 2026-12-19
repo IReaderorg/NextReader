@@ -1,4 +1,4 @@
-/// Pure-domain reading presets and bilingual paragraph interleaving.
+/// Reading presets.
 enum ReaderPresetId { standard, comfortable, compact, eInk, nightFocus }
 
 final class ReaderPreset {
@@ -73,30 +73,4 @@ final class ReaderPreset {
       oled: true,
     ),
   ];
-}
-
-/// Interleaves original and translated paragraphs so readers can compare both
-/// texts paragraph-by-paragraph in Bilingual Mode.
-String interleaveBilingualText(String original, String translated) {
-  final origParts = original
-      .split(RegExp(r'\r?\n\s*\r?\n'))
-      .map((p) => p.trim())
-      .where((p) => p.isNotEmpty)
-      .toList();
-  final transParts = translated
-      .split(RegExp(r'\r?\n\s*\r?\n'))
-      .map((p) => p.trim())
-      .where((p) => p.isNotEmpty)
-      .toList();
-  if (origParts.isEmpty) return translated;
-  if (transParts.isEmpty) return original;
-  final count = origParts.length > transParts.length
-      ? origParts.length
-      : transParts.length;
-  final out = <String>[];
-  for (var i = 0; i < count; i++) {
-    if (i < origParts.length) out.add(origParts[i]);
-    if (i < transParts.length) out.add(transParts[i]);
-  }
-  return out.join('\n\n');
 }

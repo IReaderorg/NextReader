@@ -125,7 +125,7 @@ class ChapterActionBar extends StatelessWidget {
                 action(
                   ChapterAction.translate,
                   Icons.translate_rounded,
-                  'Translate',
+                  strings.translate,
                 ),
               if (selected.any((i) => mapped.contains(i) && rows[i].available))
                 action(
