@@ -4,6 +4,33 @@
 
 This is the execution order for developer infrastructure. Existing engine migrations, native adapters, HTTP compatibility and IReader UI parity carry forward. Prioritize phases 1–5. Start independent tasks together and integrate them when their prerequisites pass. Update the progress log at each milestone with the actual commands, measurements, commit, next step and remaining risks.
 
+## Priority update for the current work
+
+Run this sequence alongside the numbered roadmap. The selection runner, web build manifest, profile tools, reservations, engine benchmarks and loopback simulators are available. Extend them. Finish in-flight checks and preserve their evidence. Spend the next implementation effort on reducing the time to the next reliable result. Record measurements and remaining work in [progress](progress.md).
+
+| Order | Work | Acceptance check |
+| --- | --- | --- |
+| A1 | Continuous verification | Capture a lightweight serial baseline. Run independent Rust, Flutter, HTTP and architecture or localization checks concurrently when CPU, memory, disk, target locks and outputs permit. Encode prerequisites and resource locks. Serialize SDK and device jobs that conflict. Compare elapsed time, coverage, failures and resource pressure with the equivalent serial plan. |
+| A2 | Ready work and stable ownership | Keep a ready queue with one coordinator for shared contracts, schemas and generation, and separate Rust, Flutter/localization and tooling/verification owners. Reserve files or worktrees, profiles, ports and target directories. Hand off prerequisites, tests, limitations and the next task. Run focused tests independently within the resource budget. |
+| A3 | Overlap development and checks | Pin the exact revision and working inputs being verified. Develop independent work in disjoint scopes or separate worktrees. Detect mid-run edits, reject stale evidence and retest the integrated result. |
+| A4 | Warm tools and services | Reuse compatible build caches, server, browser, emulator, Gradle and synthetic services after checking identity, health, profile isolation and input freshness. Restart only owned stale resources. Protect private profiles and avoid racing installers or generated output. |
+| A5 | Integrate compatible batches | Associate tasks with base revisions and dependencies. Assemble independent scopes, flag overlaps and conflicts, isolate failures, preserve successful work and test the combined revision before each coherent local commit. |
+| A6 | Exact evidence and safe reuse | Key focused evidence and artifacts by relevant source, dependencies, tools, flags, fixtures, target and environment. Record every check against the precise integrated tree. Treat missing or uncertain inputs as a miss. Always run complete milestone tests afresh. |
+| A7 | Private reproduction | Provide `nextreader dev reproduce <id>` for isolated failures. Record revision, fixture version and seed, safe configuration, operation ID, redacted trace, assertions and only approved synthetic screenshots. Test deterministic replay, malformed artifacts, refusal of private inputs and bounded retention. |
+
+Use four feedback levels. Aim for 1–5 seconds for immediate editing checks, 5–30 seconds for focused behavior, 1–3 minutes for integrated checks and 4–10 minutes for the complete milestone. These ranges guide measurement. A slow check still needs to finish and pass.
+
+### Follow-on improvements
+
+1. Automate compatible integration sets, conflict and dependency checks, combined tests, failure attribution and per-revision evidence. Keep user changes and failed candidate branches intact.
+2. Reuse verified, immutable synthetic fixture snapshots with independent writable copies. Cover empty, 100-book, 10,000-book, 100,000-chapter, interrupted, historical, damaged, offline, RTL and large-text profiles. Verify isolation, tamper detection and recovery.
+3. Build feature and component generation on reviewed contracts for Rust, persistence, FFI, HTTP, CLI, Flutter, localization, tests and docs. Keep migrations, permissions and business choices explicit. Exercise the generated example across both transports.
+4. Expand replay and add `dev metrics builds`, `tests`, `bottlenecks` and `compare`. Measure build and test latency, lock contention, cache hits, duplicate work, failures, retries, flaky outcomes, verification lead time and idle waits. Compare equivalent inputs and publish limitations alongside measured gains.
+5. Refresh project knowledge from source, tests and the queue. Cover ownership, shared adapters and controls, contracts, schemas, capability and test coverage, decisions, common failures, limitations and active tasks.
+6. Build the optional local developer dashboard and advanced analytics after their underlying tools are stable. Keep production independent and restrict actions to explicit safe operations.
+
+Retain the complete Rust, Flutter, HTTP, architecture, localization, Windows-backed web, WebView2, native Windows, isolated Android probe, controlled compiled WASM and platform-specific checks. Measure UI and headless workflows separately. Do not equate synthetic service results with live integrations or CI configuration with a platform pass. Never substitute a cached result for a mandatory full run.
+
 ## Execution plan
 
 | Batch | Phase | Work and acceptance evidence |
