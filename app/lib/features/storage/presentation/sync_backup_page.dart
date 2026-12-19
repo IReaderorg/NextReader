@@ -566,7 +566,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     if (_driveBusy || archive == null) return;
     if (archive is! BackupArchive && archive is! RestorableBackupArchive) {
       setState(
-        () => _error = 'Current library backend does not support .nrb byte export.',
+        () => _error =
+            'Current library backend does not support .nrb byte export.',
       );
       return;
     }
@@ -596,7 +597,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       if (mounted) setState(() => _error = err.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not upload .nrb backup to Google Drive.');
+        setState(
+          () => _error = 'Could not upload .nrb backup to Google Drive.',
+        );
       }
     } finally {
       if (mounted) setState(() => _driveBusy = false);
@@ -678,7 +681,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       if (mounted) setState(() => _error = err.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not restore ${file.name} from Google Drive.');
+        setState(
+          () => _error = 'Could not restore ${file.name} from Google Drive.',
+        );
       }
     } finally {
       if (mounted) setState(() => _driveBusy = false);
@@ -702,7 +707,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       if (mounted) setState(() => _error = err.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not delete ${file.name} from Google Drive.');
+        setState(
+          () => _error = 'Could not delete ${file.name} from Google Drive.',
+        );
       }
     } finally {
       if (mounted) setState(() => _driveBusy = false);
@@ -1156,7 +1163,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                     child: const Text('Verify callback'),
                                   ),
                                   OutlinedButton.icon(
-                                    key: const ValueKey('google-connect-token-btn'),
+                                    key: const ValueKey(
+                                      'google-connect-token-btn',
+                                    ),
                                     onPressed: _driveBusy
                                         ? null
                                         : _exchangeGoogleCodeDialog,
@@ -1216,7 +1225,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                   children: [
                                     if (widget.library != null)
                                       FilledButton.tonalIcon(
-                                        key: const ValueKey('drive-upload-nrb-btn'),
+                                        key: const ValueKey(
+                                          'drive-upload-nrb-btn',
+                                        ),
                                         onPressed: _driveBusy
                                             ? null
                                             : _uploadDriveBackup,
@@ -1248,9 +1259,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                   ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     dense: true,
-                                    leading: const Icon(
-                                      Icons.archive_outlined,
-                                    ),
+                                    leading: const Icon(Icons.archive_outlined),
                                     title: Text(file.name),
                                     subtitle: Text('ID: ${file.id}'),
                                     trailing: Wrap(

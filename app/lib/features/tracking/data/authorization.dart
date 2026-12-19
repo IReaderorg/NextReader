@@ -106,10 +106,7 @@ final class TrackerAuthorization implements SignIn {
     String? clientId,
   }) async {
     if (tracker == Tracker.kitsu) {
-      final tokens = await KitsuGrant.refresh(
-        http,
-        refreshToken: refreshToken,
-      );
+      final tokens = await KitsuGrant.refresh(http, refreshToken: refreshToken);
       return tokens.accessToken;
     }
     if (tracker == Tracker.myAnimeList) {

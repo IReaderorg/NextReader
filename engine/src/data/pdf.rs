@@ -97,10 +97,16 @@ fn page_image_streams(doc: &Document, page_id: ObjectId) -> Vec<(bool, Vec<u8>)>
     let Ok(page_dict) = doc.get_dictionary(page_id) else {
         return Vec::new();
     };
-    let Ok(resources) = page_dict.get_deref(b"Resources", doc).and_then(Object::as_dict) else {
+    let Ok(resources) = page_dict
+        .get_deref(b"Resources", doc)
+        .and_then(Object::as_dict)
+    else {
         return Vec::new();
     };
-    let Ok(xobjects) = resources.get_deref(b"XObject", doc).and_then(Object::as_dict) else {
+    let Ok(xobjects) = resources
+        .get_deref(b"XObject", doc)
+        .and_then(Object::as_dict)
+    else {
         return Vec::new();
     };
     let mut images = Vec::new();
@@ -141,9 +147,7 @@ fn page_image_streams(doc: &Document, page_id: ObjectId) -> Vec<(bool, Vec<u8>)>
 fn extract_cover_image(doc: &Document) -> Option<Vec<u8>> {
     let first_page_id = doc.page_iter().next()?;
     for (is_jpeg, raw) in page_image_streams(doc, first_page_id) {
-        if is_jpeg
-            && let Ok(normalized) = cover::thumbnail(&raw)
-        {
+        if is_jpeg && let Ok(normalized) = cover::thumbnail(&raw) {
             return Some(normalized);
         }
     }

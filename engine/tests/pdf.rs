@@ -288,7 +288,9 @@ fn inspects_scanned_pages_and_extracts_embedded_jpeg_cover() {
     use std::io::Cursor;
 
     let mut jpeg = Vec::new();
-    let img = RgbImage::from_fn(8, 8, |x, y| image::Rgb([(x * 30) as u8, (y * 30) as u8, 200]));
+    let img = RgbImage::from_fn(8, 8, |x, y| {
+        image::Rgb([(x * 30) as u8, (y * 30) as u8, 200])
+    });
     img.write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
         .expect("encode jpeg");
 

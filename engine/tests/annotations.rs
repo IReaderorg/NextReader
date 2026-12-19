@@ -588,10 +588,9 @@ fn cross_device_annotation_anchors_survive_crlf_reflow_and_neighbor_edits() {
     assert!(reflowed.status.is_none());
     let body = api::read_chapter(db.clone(), id, 0).expect("chapter").text;
     let utf16: Vec<u16> = body.encode_utf16().collect();
-    let sliced = String::from_utf16(
-        &utf16[reflowed.start_utf16 as usize..reflowed.end_utf16 as usize],
-    )
-    .expect("utf16");
+    let sliced =
+        String::from_utf16(&utf16[reflowed.start_utf16 as usize..reflowed.end_utf16 as usize])
+            .expect("utf16");
     assert_eq!(sliced, "the quiet  lantern   glowed");
 
     // Neighboring paragraph after the highlight is edited; prefix anchor still uniquely relocates.

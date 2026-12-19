@@ -271,9 +271,7 @@ class _ConnectState extends _TrackerSheet<_Connect> {
                 enabled: !busy,
                 autocorrect: false,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(
-                  labelText: 'MAL client ID',
-                ),
+                decoration: const InputDecoration(labelText: 'MAL client ID'),
               ),
               const SizedBox(height: Space.sm),
             ],
