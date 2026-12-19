@@ -2,34 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../statistics/domain/statistics.dart';
-import '../../statistics/reading_activity.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../../storage/storage_scope.dart';
 import '../community_services.dart';
+import 'community_controls.dart';
 
 Future<void> showCloudProfilePage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        CloudProfilePage(repository: repository ?? communityRepository),
-  ),
-);
+}) => openCommunityPage(context, repository, CloudProfilePage.new);
 
 Future<void> showCommunityLeaderboardPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        CommunityLeaderboardPage(repository: repository ?? communityRepository),
-  ),
-);
+}) => openCommunityPage(context, repository, CommunityLeaderboardPage.new);
 
 class CloudProfilePage extends StatefulWidget {
   const CloudProfilePage({super.key, required this.repository});
@@ -51,7 +42,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   bool _loading = true;
   bool _busy = false;
   bool _createAccountMode = false;
-  String? _error;
+  CommunityIssue? _error;
+  CommunityIssue? _achievementsIssue;
 
   @override
   void initState() {
@@ -71,21 +63,29 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     setState(() {
       _loading = true;
       _error = null;
+      _achievementsIssue = null;
     });
     try {
       final services = context
           .getInheritedWidgetOfExactType<AppServicesScope>()
           ?.services;
       final sync = await (services?.syncConfig ?? syncConfigStore).load();
+      if (!mounted) return;
       CloudProfile? profile;
       List<RemoteAchievementItem> achievements = const [];
       if (sync.configured) {
         profile = await widget.repository.getCurrentProfile(
           forceRefresh: forceRefresh,
         );
-        try {
-          achievements = await widget.repository.fetchAchievements();
-        } catch (_) {}
+        if (!mounted) return;
+        if (profile != null) {
+          try {
+            achievements = await widget.repository.fetchAchievements();
+          } catch (error) {
+            if (!mounted) return;
+            _achievementsIssue = communityIssue(error);
+          }
+        }
       }
       if (!mounted) return;
       setState(() {
@@ -97,13 +97,17 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     } on CommunityBackendException catch (err) {
       if (!mounted) return;
       setState(() {
-        _error = err.message;
+        _error = err.issue;
+        _profile = null;
+        _achievements = const [];
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'syncConfig.community';
+        _error = CommunityIssue.storage;
+        _profile = null;
+        _achievements = const [];
         _loading = false;
       });
     }
@@ -123,17 +127,15 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           username: _usernameCtrl.text,
         );
         if (!mounted) return;
+        _passwordCtrl.clear();
         if (created == null) {
-          notify(
-            context,
-            'Account created. Check your email for the Supabase confirmation link, then sign in.',
-          );
+          notify(context, context.l10n.communityAccountCreated);
           setState(() => _createAccountMode = false);
         } else {
           setState(() => _profile = created);
           notify(
             context,
-            'Signed up and signed in as ${created.effectiveName}.',
+            context.l10n.communitySignedUp(context.l10n.accountName(created)),
           );
         }
       } else {
@@ -142,11 +144,16 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           password: _passwordCtrl.text,
         );
         if (!mounted) return;
+        _passwordCtrl.clear();
         setState(() => _profile = signed);
-        notify(context, 'Signed in as ${signed.effectiveName}.');
+        notify(
+          context,
+          context.l10n.communitySignedIn(context.l10n.accountName(signed)),
+        );
       }
+      if (_profile != null) await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) setState(() => _error = err.message);
+      if (mounted) setState(() => _error = err.issue);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -161,10 +168,10 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     try {
       await widget.repository.sendPasswordReset(_emailCtrl.text);
       if (mounted) {
-        notify(context, 'Password reset email requested via Supabase Auth.');
+        notify(context, context.l10n.communityResetSent);
       }
     } on CommunityBackendException catch (err) {
-      if (mounted) setState(() => _error = err.message);
+      if (mounted) setState(() => _error = err.issue);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -179,13 +186,13 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       notify(
         context,
         unlocked.isEmpty
-            ? 'Achievements evaluated on Supabase (no new unlocks yet).'
-            : 'Unlocked ${unlocked.length} achievement(s)!',
+            ? context.l10n.communityNoUnlocks
+            : context.l10n.communityUnlocked(unlocked.length),
       );
       await _load(forceRefresh: true);
     } on CommunityBackendException catch (err) {
       if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
+        notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -198,89 +205,67 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     try {
       await widget.repository.signOut();
       if (!mounted) return;
-      setState(() => _profile = null);
-      notify(context, 'Signed out of Supabase.');
+      _passwordCtrl.clear();
+      setState(() {
+        _profile = null;
+        _achievements = const [];
+        _achievementsIssue = null;
+        _error = null;
+      });
+      notify(context, context.l10n.communitySignedOut);
+    } on CommunityBackendException catch (err) {
+      if (mounted) {
+        notify(context, context.l10n.communityFailure(err.issue));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _editProfile(CloudProfile profile) async {
-    final usernameCtrl = TextEditingController(text: profile.username);
-    final displayCtrl = TextEditingController(text: profile.displayName);
-    final bioCtrl = TextEditingController(text: profile.bio);
-    final walletCtrl = TextEditingController(text: profile.ethWalletAddress);
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Edit Supabase Profile'),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                key: const ValueKey('profile-username'),
-                controller: usernameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Username (min 3 chars)',
-                ),
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                key: const ValueKey('profile-display-name'),
-                controller: displayCtrl,
-                decoration: const InputDecoration(labelText: 'Display name'),
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                key: const ValueKey('profile-bio'),
-                controller: bioCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Bio'),
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                key: const ValueKey('profile-eth-wallet'),
-                controller: walletCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Ethereum wallet (0x... optional)',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Save'),
-            ),
-          ],
+    final s = context.l10n;
+    late CloudProfile updated;
+    final result = await showInputPrompt(
+      context,
+      title: s.communityEditProfile,
+      hint: s.communityProfileAudience,
+      action: s.save,
+      fields: [
+        PromptField(
+          'profile-username',
+          s.communityUsername,
+          initial: profile.username,
         ),
-      );
-      if (confirmed != true || !mounted) return;
-      final updated = await widget.repository.updateProfile(
-        username: usernameCtrl.text,
-        displayName: displayCtrl.text,
-        bio: bioCtrl.text,
-        ethWalletAddress: walletCtrl.text,
-      );
-      if (!mounted) return;
-      setState(() => _profile = updated);
-      notify(context, 'Supabase profile updated.');
-    } on CommunityBackendException catch (err) {
-      if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
-      }
-    } finally {
-      usernameCtrl.dispose();
-      displayCtrl.dispose();
-      bioCtrl.dispose();
-      walletCtrl.dispose();
-    }
+        PromptField(
+          'profile-display-name',
+          s.communityDisplayName,
+          initial: profile.displayName,
+        ),
+        PromptField(
+          'profile-bio',
+          s.communityBio,
+          initial: profile.bio,
+          lines: 2,
+        ),
+        PromptField(
+          'profile-eth-wallet',
+          s.communityEthWallet,
+          initial: profile.ethWalletAddress,
+        ),
+      ],
+      submit: (values) async {
+        updated = await widget.repository.updateProfile(
+          username: values[0],
+          displayName: values[1],
+          bio: values[2],
+          ethWalletAddress: values[3],
+        );
+      },
+      errorText: communityErrorText,
+    );
+    if (!mounted || result == null) return;
+    setState(() => _profile = updated);
+    notify(context, context.l10n.communityProfileSaved);
   }
 
   @override
@@ -298,7 +283,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
             IconButton(
               tooltip: l10n.refresh,
               icon: const Icon(Icons.refresh_rounded),
-              onPressed: _loading ? null : () => _load(forceRefresh: true),
+              onPressed: _loading || _busy
+                  ? null
+                  : () => _load(forceRefresh: true),
             ),
         ],
       ),
@@ -309,16 +296,24 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: !_syncConfig.configured
-                      ? Padding(
+                  child: !_syncConfig.configured && _error != null
+                      ? SingleChildScrollView(
+                          child: CommunityErrorPanel(
+                            title: l10n.profile,
+                            issue: _error!,
+                            retry: _load,
+                          ),
+                        )
+                      : !_syncConfig.configured
+                      ? SingleChildScrollView(
                           padding: const EdgeInsets.all(Space.page),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const EmptyPanel(
+                              EmptyPanel(
                                 icon: Icons.cloud_off_rounded,
-                                title: 'Supabase not configured',
-                                message: 'Configure your Supabase project URL and anon key in Sync & Cloud Backup to sign in.',
+                                title: l10n.communityBackendMissing,
+                                message: l10n.communityProfileHint,
                               ),
                               const SizedBox(height: Space.md),
                               FilledButton.icon(
@@ -327,7 +322,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                   if (mounted) await _load();
                                 },
                                 icon: const Icon(Icons.tune_rounded),
-                                label: const Text('Configure Supabase'),
+                                label: Text(l10n.communityConfigure),
                               ),
                             ],
                           ),
@@ -349,8 +344,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                     children: [
                                       Text(
                                         _createAccountMode
-                                            ? 'Create Supabase Account'
-                                            : 'Sign In to Supabase',
+                                            ? l10n.communityNewAccount
+                                            : l10n.communitySignIn,
                                         style: theme.textTheme.titleLarge
                                             ?.copyWith(
                                               fontWeight: FontWeight.w700,
@@ -368,10 +363,12 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                       TextField(
                                         key: const ValueKey('auth-email'),
                                         controller: _emailCtrl,
+                                        readOnly: _busy,
+                                        autocorrect: false,
                                         keyboardType:
                                             TextInputType.emailAddress,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Email',
+                                        decoration: InputDecoration(
+                                          labelText: l10n.communityEmail,
                                         ),
                                       ),
                                       const SizedBox(height: Space.sm),
@@ -379,8 +376,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         key: const ValueKey('auth-password'),
                                         controller: _passwordCtrl,
                                         obscureText: true,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Password',
+                                        autocorrect: false,
+                                        enableSuggestions: false,
+                                        readOnly: _busy,
+                                        decoration: InputDecoration(
+                                          labelText: l10n.password,
                                         ),
                                       ),
                                       if (_createAccountMode) ...[
@@ -388,19 +388,23 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         TextField(
                                           key: const ValueKey('auth-username'),
                                           controller: _usernameCtrl,
-                                          decoration: const InputDecoration(
-                                            labelText: 'Username (optional)',
+                                          readOnly: _busy,
+                                          decoration: InputDecoration(
+                                            labelText:
+                                                l10n.communityOptionalUsername,
                                           ),
                                         ),
                                       ],
                                       if (_error != null) ...[
                                         const SizedBox(height: Space.sm),
-                                        Text(
-                                          context.l10n.syncCommunityFailure(
-                                            _error!,
+                                        Semantics(
+                                          liveRegion: true,
+                                          child: Text(
+                                            l10n.communityFailure(_error!),
+
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(color: colors.error),
                                           ),
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(color: colors.error),
                                         ),
                                       ],
                                       const SizedBox(height: Space.md),
@@ -409,8 +413,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         onPressed: _busy ? null : _submitAuth,
                                         child: Text(
                                           _createAccountMode
-                                              ? 'Create account'
-                                              : 'Sign in',
+                                              ? l10n.communityCreate
+                                              : l10n.signIn,
                                         ),
                                       ),
                                       const SizedBox(height: Space.xs),
@@ -427,8 +431,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                                   }),
                                             child: Text(
                                               _createAccountMode
-                                                  ? 'Already have an account? Sign in'
-                                                  : 'Need an account? Sign up',
+                                                  ? l10n.communityExistingAccount
+                                                  : l10n.communityNeedAccount,
                                             ),
                                           ),
                                           if (!_createAccountMode)
@@ -436,8 +440,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                               onPressed: _busy
                                                   ? null
                                                   : _sendReset,
-                                              child: const Text(
-                                                'Reset password',
+                                              child: Text(
+                                                l10n.communityResetPassword,
                                               ),
                                             ),
                                         ],
@@ -472,8 +476,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                             backgroundColor: colors.primary,
                                             foregroundColor: colors.onPrimary,
                                             child: Text(
-                                              profile
-                                                  .effectiveName
+                                              l10n
+                                                  .accountName(profile)
                                                   .characters
                                                   .first
                                                   .toUpperCase(),
@@ -492,7 +496,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                                   CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                  profile.effectiveName,
+                                                  l10n.accountName(profile),
                                                   style: theme
                                                       .textTheme
                                                       .titleLarge
@@ -502,7 +506,10 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                                       ),
                                                 ),
                                                 Text(
-                                                  '${profile.email} · Lv.${profile.level} ${profile.levelTitle}',
+                                                  l10n.communityPair(
+                                                    profile.email,
+                                                    l10n.accountLevel(profile),
+                                                  ),
                                                   style: theme
                                                       .textTheme
                                                       .bodyMedium
@@ -515,7 +522,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                             ),
                                           ),
                                           IconButton.filledTonal(
-                                            tooltip: 'Edit profile',
+                                            tooltip: l10n.communityEditProfile,
                                             icon: const Icon(
                                               Icons.edit_outlined,
                                             ),
@@ -543,7 +550,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                               size: 16,
                                             ),
                                             label: Text(
-                                              '${profile.spiritStones} Spirit Stones',
+                                              l10n.communityStones(
+                                                profile.spiritStones,
+                                              ),
                                             ),
                                           ),
                                           Chip(
@@ -551,24 +560,28 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                               Icons.bolt_outlined,
                                               size: 16,
                                             ),
-                                            label: Text('${profile.xp} XP'),
+                                            label: Text(
+                                              l10n.communityXp(profile.xp),
+                                            ),
                                           ),
                                           if (profile.isSupporter)
-                                            const Chip(
-                                              avatar: Icon(
+                                            Chip(
+                                              avatar: const Icon(
                                                 Icons
                                                     .volunteer_activism_outlined,
                                                 size: 16,
                                               ),
-                                              label: Text('Supporter'),
+                                              label: Text(
+                                                l10n.communitySupporter,
+                                              ),
                                             ),
                                           if (profile.isAdmin)
-                                            const Chip(
-                                              avatar: Icon(
+                                            Chip(
+                                              avatar: const Icon(
                                                 Icons.verified_user_outlined,
                                                 size: 16,
                                               ),
-                                              label: Text('Admin'),
+                                              label: Text(l10n.communityAdmin),
                                             ),
                                         ],
                                       ),
@@ -585,10 +598,10 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                               SettingsGroup(
                                 children: [
                                   if (profile.badges.isEmpty)
-                                    const ListTile(
-                                      title: Text('No badges earned yet'),
+                                    ListTile(
+                                      title: Text(l10n.communityNoBadges),
                                       subtitle: Text(
-                                        'Badges awarded on Supabase appear here automatically.',
+                                        l10n.communityNoBadgesHint,
                                       ),
                                     )
                                   else
@@ -599,10 +612,17 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         ),
                                         title: Text(badge.name),
                                         subtitle: Text(
-                                          '${badge.rarity} · ${badge.description}',
+                                          l10n.communityPair(
+                                            badge.rarity,
+                                            badge.description,
+                                          ),
                                         ),
                                         trailing: badge.isPrimary
-                                            ? const Chip(label: Text('Primary'))
+                                            ? Chip(
+                                                label: Text(
+                                                  l10n.communityPrimary,
+                                                ),
+                                              )
                                             : null,
                                       ),
                                 ],
@@ -615,11 +635,24 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                               ),
                               SettingsGroup(
                                 children: [
-                                  if (_achievements.isEmpty)
-                                    const ListTile(
-                                      title: Text('No achievements defined'),
+                                  if (_achievementsIssue != null)
+                                    ListTile(
+                                      title: Text(
+                                        l10n.communityFailure(
+                                          _achievementsIssue!,
+                                        ),
+                                      ),
+                                      trailing: IconButton(
+                                        tooltip: l10n.retry,
+                                        icon: const Icon(Icons.refresh_rounded),
+                                        onPressed: _busy ? null : _load,
+                                      ),
+                                    )
+                                  else if (_achievements.isEmpty)
+                                    ListTile(
+                                      title: Text(l10n.communityNoAchievements),
                                       subtitle: Text(
-                                        'Active rows in achievement_definitions appear here.',
+                                        l10n.communityNoAchievementsHint,
                                       ),
                                     )
                                   else
@@ -635,20 +668,23 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         ),
                                         title: Text(item.name),
                                         subtitle: Text(
-                                          '${item.progress}/${item.threshold} · ${item.tier} · +${item.rewardXp} XP',
+                                          l10n.communityProgress(
+                                            item.progress,
+                                            item.threshold,
+                                            item.tier,
+                                            item.rewardXp,
+                                          ),
                                         ),
                                       ),
                                   ListTile(
                                     leading: const Icon(Icons.sync_rounded),
-                                    title: const Text('Evaluate achievements'),
-                                    subtitle: const Text(
-                                      'Run evaluate_achievements RPC on Supabase',
+                                    title: Text(
+                                      l10n.communityEvaluateAchievements,
                                     ),
-                                    trailing: FilledButton.tonal(
-                                      onPressed: _busy
-                                          ? null
-                                          : _evaluateAchievements,
-                                      child: const Text('Evaluate'),
+                                    subtitle: Text(l10n.communityEvaluateHint),
+                                    onTap: _busy ? null : _evaluateAchievements,
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
                                     ),
                                   ),
                                 ],
@@ -679,6 +715,22 @@ class CommunityLeaderboardPage extends StatefulWidget {
       _CommunityLeaderboardPageState();
 }
 
+String _rankName(AppStrings s, String username, bool current) {
+  final name = username.isEmpty ? s.communityReader : username;
+  return current ? s.communityYou(name) : name;
+}
+
+String _readingSummary(AppStrings s, LeaderboardEntry entry) {
+  final summary = s.communityReadingStats(
+    entry.totalChaptersRead,
+    entry.booksCompleted,
+    entry.readingStreak,
+  );
+  return entry.badgeType.isEmpty
+      ? summary
+      : s.communityPair(summary, entry.badgeType);
+}
+
 class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
   LeaderboardKind _kind = LeaderboardKind.reading;
   List<LeaderboardEntry> _readingEntries = const [];
@@ -686,7 +738,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
   CloudProfile? _profile;
   bool _loading = true;
   bool _syncing = false;
-  String? _error;
+  CommunityIssue? _error;
+  int _request = 0;
 
   @override
   void initState() {
@@ -695,15 +748,23 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
+    final kind = _kind;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final profile = await widget.repository.getCurrentProfile();
-      if (_kind == LeaderboardKind.reading) {
+      CloudProfile? profile;
+      try {
+        profile = await widget.repository.getCurrentProfile();
+      } on CommunityBackendException {
+        // Public rankings remain available when secure storage is locked.
+      }
+      if (!mounted || request != _request) return;
+      if (kind == LeaderboardKind.reading) {
         final entries = await widget.repository.fetchReadingLeaderboard();
-        if (!mounted) return;
+        if (!mounted || request != _request) return;
         setState(() {
           _profile = profile;
           _readingEntries = entries;
@@ -711,23 +772,18 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
         });
       } else {
         final entries = await widget.repository.fetchDonationLeaderboard();
-        if (!mounted) return;
+        if (!mounted || request != _request) return;
         setState(() {
           _profile = profile;
           _donationEntries = entries;
           _loading = false;
         });
       }
-    } on CommunityBackendException catch (err) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || request != _request) return;
       setState(() {
-        _error = err.message;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'syncConfig.community';
+        _profile = null;
+        _error = communityIssue(error);
         _loading = false;
       });
     }
@@ -735,28 +791,27 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
 
   Future<void> _syncMyStats() async {
     if (_syncing) return;
-    final activity = StatisticsScope.of(context);
+    final s = context.l10n;
     setState(() => _syncing = true);
     try {
-      ReadingStatistics? stats;
-      if (activity != null) {
-        stats = await activity.clock.readingStatistics(
-          readingDay(DateTime.now()),
-        );
-      }
-      await widget.repository.syncReadingStats(
-        totalMinutes: (stats?.totalSeconds ?? 0) ~/ 60,
-        totalChapters: stats?.chapters ?? 0,
-        booksCompleted: stats?.books ?? 0,
-        currentStreak: stats?.currentStreak ?? 0,
-        longestStreak: stats?.longestStreak ?? 0,
+      final approved = await confirmReaderAction(
+        context,
+        s.communitySyncStats,
+        s.communityShareStats,
+        action: s.communitySyncStats,
       );
+      if (!mounted || !approved) return;
+      await widget.repository.syncReadingStats(
+        today: readingDay(DateTime.now()),
+        approved: approved,
+      );
+
       if (!mounted) return;
-      notify(context, 'Reading stats synced to Supabase leaderboard.');
+      notify(context, context.l10n.communityStatsSynced);
       await _load();
     } on CommunityBackendException catch (err) {
       if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
+        notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
       if (mounted) setState(() => _syncing = false);
@@ -767,19 +822,19 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-
+    final s = context.l10n;
     return Scaffold(
       appBar: AppBar(
         title: Text(context.l10n.leaderboard),
         actions: [
-          if (_profile != null && _kind == LeaderboardKind.reading)
+          if (!_loading && _profile != null && _kind == LeaderboardKind.reading)
             IconButton(
-              tooltip: 'Sync my stats',
+              tooltip: s.communitySyncStats,
               icon: const Icon(Icons.cloud_upload_outlined),
               onPressed: _syncing ? null : _syncMyStats,
             ),
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: s.refresh,
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _loading ? null : _load,
           ),
@@ -796,7 +851,14 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
                 SegmentedButton<LeaderboardKind>(
                   segments: [
                     for (final k in LeaderboardKind.values)
-                      ButtonSegment(value: k, label: Text(k.label)),
+                      ButtonSegment(
+                        value: k,
+                        label: Text(
+                          k == LeaderboardKind.reading
+                              ? s.reading
+                              : s.communityDonations,
+                        ),
+                      ),
                   ],
                   selected: {_kind},
                   onSelectionChanged: (next) {
@@ -811,38 +873,17 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (_error != null)
-                  Column(
-                    children: [
-                      EmptyPanel(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'Could not load leaderboard',
-                        message: context.l10n.syncCommunityFailure(_error!),
-                      ),
-                      const SizedBox(height: Space.md),
-                      Wrap(
-                        spacing: Space.sm,
-                        children: [
-                          FilledButton.tonal(
-                            onPressed: _load,
-                            child: const Text('Retry'),
-                          ),
-                          OutlinedButton(
-                            onPressed: () async {
-                              await showSyncAndBackupConfig(context);
-                              if (mounted) await _load();
-                            },
-                            child: const Text('Configure Supabase'),
-                          ),
-                        ],
-                      ),
-                    ],
+                  CommunityErrorPanel(
+                    title: s.communityRankingFailed,
+                    issue: _error!,
+                    retry: _load,
                   )
                 else if (_kind == LeaderboardKind.reading)
                   if (_readingEntries.isEmpty)
-                    const EmptyPanel(
+                    EmptyPanel(
                       icon: Icons.leaderboard_outlined,
-                      title: 'No leaderboard entries yet',
-                      message: 'Sign in and sync your reading stats to appear on your Supabase leaderboard.',
+                      title: s.communityNoRanking,
+                      message: s.communityNoRankingHint,
                     )
                   else
                     SettingsGroup(
@@ -863,15 +904,18 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
                                   : entry.isCurrentUser
                                   ? colors.onSecondary
                                   : colors.onSurface,
-                              child: Text('#${entry.rank}'),
+                              child: Text(s.communityRank(entry.rank)),
                             ),
                             title: Row(
                               children: [
                                 Expanded(
                                   child: Text(
-                                    entry.isCurrentUser
-                                        ? '${entry.username} (You)'
-                                        : entry.username,
+                                    _rankName(
+                                      s,
+                                      entry.username,
+                                      entry.isCurrentUser,
+                                    ),
+
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.titleSmall?.copyWith(
@@ -881,27 +925,28 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
                                     ),
                                   ),
                                 ),
-                                Text(
-                                  '${entry.totalReadingTimeMinutes}m',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.w700,
+                                Flexible(
+                                  child: Text(
+                                    s.communityMinutes(
+                                      entry.totalReadingTimeMinutes,
+                                    ),
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: colors.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            subtitle: Text(
-                              '${entry.totalChaptersRead} ch · ${entry.booksCompleted} books · ${entry.readingStreak}d streak'
-                              '${entry.badgeType.isNotEmpty ? ' · ${entry.badgeType}' : ''}',
-                            ),
+                            subtitle: Text(_readingSummary(s, entry)),
                           ),
                       ],
                     )
                 else if (_donationEntries.isEmpty)
-                  const EmptyPanel(
+                  EmptyPanel(
                     icon: Icons.volunteer_activism_outlined,
-                    title: 'No supporters ranked yet',
-                    message: 'Approved supporter badges on Supabase appear on the donation leaderboard.',
+                    title: s.communityNoDonors,
+                    message: s.communityNoDonorsHint,
                   )
                 else
                   SettingsGroup(
@@ -911,18 +956,24 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage> {
                           tileColor: donor.isCurrentUser
                               ? colors.primaryContainer.withValues(alpha: .42)
                               : null,
-                          leading: CircleAvatar(child: Text('#${donor.rank}')),
+                          leading: CircleAvatar(
+                            child: Text(s.communityRank(donor.rank)),
+                          ),
                           title: Text(
-                            donor.isCurrentUser
-                                ? '${donor.username} (You)'
-                                : donor.username,
+                            _rankName(s, donor.username, donor.isCurrentUser),
                           ),
                           subtitle: Text(
-                            '${donor.badgeCount} badges'
-                            '${donor.highestBadgeRarity.isNotEmpty ? ' · ${donor.highestBadgeRarity}' : ''}',
+                            donor.highestBadgeRarity.isEmpty
+                                ? s.communityBadges(donor.badgeCount)
+                                : s.communityPair(
+                                    s.communityBadges(donor.badgeCount),
+                                    donor.highestBadgeRarity,
+                                  ),
                           ),
                           trailing: Text(
-                            '\$${donor.totalDonationAmount.toStringAsFixed(2)}',
+                            s.communityDollars(
+                              donor.totalDonationAmount.toStringAsFixed(2),
+                            ),
                             style: theme.textTheme.titleSmall?.copyWith(
                               color: colors.primary,
                               fontWeight: FontWeight.w700,

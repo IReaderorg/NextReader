@@ -1,5 +1,5 @@
 //! Sync configuration belongs to the server's library. Only an explicit
-//! export or the temporary community adapter returns public project keys.
+//! export returns public project keys.
 use super::{ServerState, api, collection_lock, encode, opt_string, string, typed};
 use serde_json::{Map, Value};
 
@@ -37,14 +37,6 @@ pub(super) fn dispatch(
         "sync_config_import" => encode(api::sync_config_import(db, revision()?, get("text")?)?),
         "sync_config_clear" => encode(api::sync_config_clear(db, revision()?)?),
         "sync_config_export" => encode(api::sync_config_export(db, revision()?)?),
-        "sync_config_connections" => {
-            let revision = if params.contains_key("revision") {
-                typed(params, "revision").map_err(|_| INVALID)?
-            } else {
-                None
-            };
-            encode(api::sync_config_connections(db, revision)?)
-        }
         _ => Err(INVALID.into()),
     }
 }

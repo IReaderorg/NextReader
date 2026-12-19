@@ -3,11 +3,12 @@ abstract interface class SecureVault {
   Future<void> replace(String key, String? value);
 }
 
-/// Commit a refresh only if the original account is still signed in.
+/// Keep competing device key writes and one-time imports atomic.
 abstract interface class ConditionalVault implements SecureVault {
   Future<bool> replaceIfUnchanged(String key, String? expected, String? value);
 }
 
-abstract interface class ImportingVault implements ConditionalVault {
+/// Legacy credentials travel into the engine only once.
+abstract interface class ImportingVault {
   Future<void> importLegacy(String key, String value);
 }

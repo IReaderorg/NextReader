@@ -1,4 +1,40 @@
 {
+  "common.searchSettings": {
+    "en": "Search settings",
+    "es": "Buscar ajustes",
+    "fa": "جست‌وجو در تنظیمات",
+    "ar": "البحث في الإعدادات"
+  },
+  "common.searchSettingsHint": {
+    "en": "Search settings...",
+    "es": "Buscar en los ajustes…",
+    "fa": "جست‌وجو در تنظیمات…",
+    "ar": "ابحث في الإعدادات…"
+  },
+  "common.closeSearch": {
+    "en": "Close search",
+    "es": "Cerrar búsqueda",
+    "fa": "بستن جست‌وجو",
+    "ar": "إغلاق البحث"
+  },
+  "common.noMatchingSettings": {
+    "en": "No matching settings",
+    "es": "No hay ajustes que coincidan",
+    "fa": "تنظیمات منطبق پیدا نشد",
+    "ar": "لا توجد إعدادات مطابقة"
+  },
+  "common.settingsNoMatchHint": {
+    "en": "Try a different keyword such as theme, TTS, sync, or backup.",
+    "es": "Prueba con otro término como tema, voz, sincronización o copia de seguridad.",
+    "fa": "واژهٔ دیگری مانند پوسته، گفتار، همگام‌سازی یا پشتیبان را امتحان کنید.",
+    "ar": "جرّب كلمة أخرى مثل سمة أو نطق أو مزامنة أو نسخ احتياطي."
+  },
+  "common.clearSearch": {
+    "en": "Clear search",
+    "es": "Borrar búsqueda",
+    "fa": "پاک کردن جست‌وجو",
+    "ar": "مسح البحث"
+  },
   "common.copied": {
     "en": "Copied",
     "es": "Copiado",

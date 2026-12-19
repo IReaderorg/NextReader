@@ -1071,16 +1071,6 @@ Future<void> vaultReplace({
   });
 }
 
-Future<bool> cloudReplaceIfUnchanged({
-  required String key,
-  required String? expected,
-  required String? value,
-}) async => await httpApiClient.call('cloud_replace_if_unchanged', {
-  'key': key,
-  'expected': expected,
-  'value': value,
-}) as bool;
-
 Future<({String id, String label})> storageBackupDir() async {
   final raw =
       await httpApiClient.call('storage_backup_dir') as Map<String, dynamic>;
@@ -1741,13 +1731,29 @@ Future<String> syncConfigExport({
     await httpApiClient.call('sync_config_export', {'revision': revision})
         as String;
 
-Future<SyncConnections> syncConfigConnections({
+Future<CloudSyncState> cloudSyncConfiguredQueue({
   required String db,
-  int? revision,
-}) async => _one(
-  await httpApiClient.call('sync_config_connections', {'revision': revision}),
-  SyncConnections.fromJson,
-);
+  required int revision,
+  required int configRevision,
+  required String approvedUrl,
+}) => _cloudState('cloud_sync_configured_queue', {
+  'revision': revision,
+  'configRevision': configRevision,
+  'approvedUrl': approvedUrl,
+});
+
+Future<CloudSyncState> cloudSyncConfiguredLibrary({
+  required String db,
+  required int revision,
+  required int configRevision,
+  required String approvedUrl,
+  required bool includeManifest,
+}) => _cloudState('cloud_sync_configured_library', {
+  'revision': revision,
+  'configRevision': configRevision,
+  'approvedUrl': approvedUrl,
+  'includeManifest': includeManifest,
+});
 
 Future<List<TrackerInfo>> trackingAccounts({
   required String db,
@@ -1830,3 +1836,364 @@ Future<void> trackingRecord({
     'incognito': incognito,
   });
 }
+
+Future<CommunityHubSnapshot> communityHub({required String db}) async => _one(
+  await httpApiClient.call('community_hub'),
+  CommunityHubSnapshot.fromJson,
+);
+
+Future<CloudProfile?> communityProfile({
+  required String db,
+  required bool forceRefresh,
+}) async {
+  final value = await httpApiClient.call('community_profile', {
+    'forceRefresh': forceRefresh,
+  });
+  return value == null ? null : _one(value, CloudProfile.fromJson);
+}
+
+Future<CloudProfile> communitySignIn({
+  required String db,
+  required CommunityLogin input,
+}) async => _one(
+  await httpApiClient.call('community_sign_in', {'input': input.toJson()}),
+  CloudProfile.fromJson,
+);
+
+Future<CloudProfile?> communitySignUp({
+  required String db,
+  required CommunityLogin input,
+}) async {
+  final value = await httpApiClient.call('community_sign_up', {
+    'input': input.toJson(),
+  });
+  return value == null ? null : _one(value, CloudProfile.fromJson);
+}
+
+Future<void> communitySignOut({required String db}) async {
+  await httpApiClient.call('community_sign_out');
+}
+
+Future<void> communityResetPassword({
+  required String db,
+  required String email,
+}) async {
+  await httpApiClient.call('community_reset_password', {'email': email});
+}
+
+Future<CloudProfile> communityUpdateProfile({
+  required String db,
+  required CommunityProfilePatch input,
+}) async => _one(
+  await httpApiClient.call('community_update_profile', {
+    'input': input.toJson(),
+  }),
+  CloudProfile.fromJson,
+);
+
+Future<List<LeaderboardEntry>> communityReadingLeaderboard({
+  required String db,
+  required int limit,
+  required int offset,
+}) async => _many(
+  await httpApiClient.call('community_reading_leaderboard', {
+    'limit': limit,
+    'offset': offset,
+  }),
+  LeaderboardEntry.fromJson,
+);
+
+Future<List<DonationLeaderboardEntry>> communityDonationLeaderboard({
+  required String db,
+  required int limit,
+  required int offset,
+}) async => _many(
+  await httpApiClient.call('community_donation_leaderboard', {
+    'limit': limit,
+    'offset': offset,
+  }),
+  DonationLeaderboardEntry.fromJson,
+);
+
+Future<void> communitySyncReadingStats({
+  required String db,
+  required int today,
+  required bool approved,
+}) async {
+  await httpApiClient.call('community_sync_reading_stats', {
+    'today': today,
+    'approved': approved,
+  });
+}
+
+Future<List<CommunityBookItem>> communityBooks({
+  required String db,
+  String? query,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('community_books', {'query': query, 'limit': limit}),
+  CommunityBookItem.fromJson,
+);
+
+Future<List<CommunityChapterItem>> communityChapters({
+  required String db,
+  required String bookId,
+}) async => _many(
+  await httpApiClient.call('community_chapters', {'bookId': bookId}),
+  CommunityChapterItem.fromJson,
+);
+
+Future<String> communityChapterContent({
+  required String db,
+  required String chapterId,
+}) async => await httpApiClient.call('community_chapter_content', {
+  'chapterId': chapterId,
+}) as String;
+
+Future<CommunityBookItem> communityPublishBook({
+  required String db,
+  required CommunityBookDraft input,
+}) async => _one(
+  await httpApiClient.call('community_publish_book', {'input': input.toJson()}),
+  CommunityBookItem.fromJson,
+);
+
+Future<void> communityRateChapter({
+  required String db,
+  required String chapterId,
+  required int rating,
+}) async {
+  await httpApiClient.call('community_rate_chapter', {
+    'chapterId': chapterId,
+    'rating': rating,
+  });
+}
+
+Future<List<CharacterArtItem>> communityArt({
+  required String db,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('community_art', {'limit': limit}),
+  CharacterArtItem.fromJson,
+);
+
+Future<Uint8List> communityArtwork({
+  required String db,
+  required String artId,
+}) async =>
+    _unb64(await httpApiClient.call('community_artwork', {'artId': artId}));
+
+Future<CharacterArtItem> communitySubmitArt({
+  required String db,
+  required CommunityArtDraft input,
+}) async => _one(
+  await httpApiClient.call('community_submit_art', {'input': input.toJson()}),
+  CharacterArtItem.fromJson,
+);
+
+Future<bool> communityToggleLike({
+  required String db,
+  required String artId,
+}) async =>
+    await httpApiClient.call('community_toggle_like', {'artId': artId}) as bool;
+
+Future<List<FeaturePluginItem>> communityPlugins({required String db}) async =>
+    _many(
+      await httpApiClient.call('community_plugins'),
+      FeaturePluginItem.fromJson,
+    );
+
+Future<List<BadgeCatalogItem>> communityBadges({required String db}) async =>
+    _many(
+      await httpApiClient.call('community_badges'),
+      BadgeCatalogItem.fromJson,
+    );
+
+Future<List<SpiritStoneTransaction>> communityTransactions({
+  required String db,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('community_transactions', {'limit': limit}),
+  SpiritStoneTransaction.fromJson,
+);
+
+Future<DailyCheckinResult> communityCheckIn({required String db}) async => _one(
+  await httpApiClient.call('community_check_in'),
+  DailyCheckinResult.fromJson,
+);
+
+Future<int> communitySpend({
+  required String db,
+  required CommunitySpend input,
+}) async => (await httpApiClient.call('community_spend', {
+  'input': input.toJson(),
+}) as num).toInt();
+
+Future<void> communitySubmitProof({
+  required String db,
+  required CommunityProofDraft input,
+}) async {
+  await httpApiClient.call('community_submit_proof', {'input': input.toJson()});
+}
+
+Future<List<DeveloperPluginItem>> communityDeveloperPlugins({
+  required String db,
+}) async => _many(
+  await httpApiClient.call('community_developer_plugins'),
+  DeveloperPluginItem.fromJson,
+);
+
+Future<DeveloperPluginItem> communityRegisterPlugin({
+  required String db,
+  required CommunityPluginDraft input,
+}) async => _one(
+  await httpApiClient.call('community_register_plugin', {
+    'input': input.toJson(),
+  }),
+  DeveloperPluginItem.fromJson,
+);
+
+Future<List<PaymentProofItem>> communityPendingProofs({
+  required String db,
+}) async => _many(
+  await httpApiClient.call('community_pending_proofs'),
+  PaymentProofItem.fromJson,
+);
+
+Future<void> communityReviewProof({
+  required String db,
+  required CommunityModeration input,
+}) async {
+  await httpApiClient.call('community_review_proof', {'input': input.toJson()});
+}
+
+Future<List<CharacterArtItem>> communityPendingArt({
+  required String db,
+}) async => _many(
+  await httpApiClient.call('community_pending_art'),
+  CharacterArtItem.fromJson,
+);
+
+Future<void> communityReviewArt({
+  required String db,
+  required CommunityModeration input,
+}) async {
+  await httpApiClient.call('community_review_art', {'input': input.toJson()});
+}
+
+Future<List<AdminUserItem>> communityAdminUsers({
+  required String db,
+  String? search,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('community_admin_users', {
+    'search': search,
+    'limit': limit,
+  }),
+  AdminUserItem.fromJson,
+);
+
+Future<void> communityAssignBadge({
+  required String db,
+  required String userId,
+  required String badgeId,
+}) async {
+  await httpApiClient.call('community_assign_badge', {
+    'userId': userId,
+    'badgeId': badgeId,
+  });
+}
+
+Future<void> communityAnnounce({
+  required String db,
+  required CommunityAnnouncementDraft input,
+}) async {
+  await httpApiClient.call('community_announce', {'input': input.toJson()});
+}
+
+Future<List<RemoteBookReviewItem>> communityBookReviews({
+  required String db,
+  required String bookTitle,
+}) async => _many(
+  await httpApiClient.call('community_book_reviews', {'bookTitle': bookTitle}),
+  RemoteBookReviewItem.fromJson,
+);
+
+Future<RemoteBookReviewItem> communitySubmitBookReview({
+  required String db,
+  required CommunityReviewDraft input,
+}) async => _one(
+  await httpApiClient.call('community_submit_book_review', {
+    'input': input.toJson(),
+  }),
+  RemoteBookReviewItem.fromJson,
+);
+
+Future<List<RemoteChapterReviewItem>> communityChapterReviews({
+  required String db,
+  required String bookTitle,
+}) async => _many(
+  await httpApiClient.call('community_chapter_reviews', {
+    'bookTitle': bookTitle,
+  }),
+  RemoteChapterReviewItem.fromJson,
+);
+
+Future<RemoteChapterReviewItem> communitySubmitChapterReview({
+  required String db,
+  required CommunityReviewDraft input,
+}) async => _one(
+  await httpApiClient.call('community_submit_chapter_review', {
+    'input': input.toJson(),
+  }),
+  RemoteChapterReviewItem.fromJson,
+);
+
+Future<List<RemoteGlossaryEntry>> communityPublicGlossary({
+  required String db,
+  String? bookKey,
+}) async => _many(
+  await httpApiClient.call('community_public_glossary', {'bookKey': bookKey}),
+  RemoteGlossaryEntry.fromJson,
+);
+
+Future<List<RemoteGlossaryEntry>> communityMyGlossary({
+  required String db,
+}) async => _many(
+  await httpApiClient.call('community_my_glossary'),
+  RemoteGlossaryEntry.fromJson,
+);
+
+Future<void> communitySyncGlossary({
+  required String db,
+  required CommunityGlossaryDraft input,
+}) async {
+  await httpApiClient.call('community_sync_glossary', {
+    'input': input.toJson(),
+  });
+}
+
+Future<List<RemoteAchievementItem>> communityAchievements({
+  required String db,
+}) async => _many(
+  await httpApiClient.call('community_achievements'),
+  RemoteAchievementItem.fromJson,
+);
+
+Future<List<RemoteAchievementItem>> communityEvaluateAchievements({
+  required String db,
+}) async => _many(
+  await httpApiClient.call('community_evaluate_achievements'),
+  RemoteAchievementItem.fromJson,
+);
+
+Future<int> communitySyncReadingGlossary({
+  required String db,
+  required int revision,
+  required int configRevision,
+  required String approvedUrl,
+}) async => (await httpApiClient.call('community_sync_reading_glossary', {
+  'revision': revision,
+  'configRevision': configRevision,
+  'approvedUrl': approvedUrl,
+}) as num).toInt();

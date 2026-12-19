@@ -3,13 +3,9 @@ import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/sync_config.dart';
 
-/// The wire enum escapes Dart keywords. Domain names keep the project role.
-String syncProjectName(wire.SyncProject role) =>
-    role == wire.SyncProject.library_ ? SyncProject.library.name : role.name;
-
 /// Thin boundary for native and web calls. Only build inputs and explicit
 /// replacement requests carry keys into the engine.
-final class EngineSyncConfigStore implements SyncConfigurationStore {
+final class EngineSyncConfigStore implements SyncConfigStore {
   EngineSyncConfigStore({String? database})
     : _database = EngineDatabase(database);
 
@@ -179,27 +175,4 @@ final class EngineSyncConfigStore implements SyncConfigurationStore {
   @override
   Future<String> exportConfig(int revision) =>
       _run('export', (db) => api.syncConfigExport(db: db, revision: revision));
-
-  @override
-  Future<SyncConnections> connections({int? revision}) => _run('connections', (
-    db,
-  ) async {
-    if (!_bootstrapped && _defaults != null && revision == null) {
-      await load();
-    }
-    final data = await api.syncConfigConnections(db: db, revision: revision);
-    return SyncConnections(
-      revision: data.revision,
-      projects: Map.unmodifiable({
-        for (final row in data.projects)
-          SyncProject.values.byName(syncProjectName(row.project)): SyncEndpoint(
-            url: row.url,
-            anonKey: row.anonKey,
-            acceptsSession: data.sessionProjects.contains(row.project),
-          ),
-      }),
-      pluginRepoUrl: data.pluginRepoUrl,
-      communityProxyUrl: data.communityProxyUrl,
-    );
-  });
 }

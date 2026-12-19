@@ -108,33 +108,85 @@ Widget _app(
 );
 
 void main() {
-  testWidgets('scoped community updates win over a late initial load', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final community = _Community();
-    await tester.pumpWidget(
-      _app(
-        _TestStore(),
-        const BookReviewsSheet(bookId: 7, bookTitle: 'Sea'),
-        community: community,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(community.reads, 1);
-    expect(community.reviews, isEmpty);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Review notes'),
-      'New review',
-    );
-    await tester.tap(find.text('Publish'));
-    await tester.pumpAndSettle();
-    expect(community.reviews.single.reviewText, 'New review');
-    expect(community.reads, 2);
-    community.firstLoad.complete([]);
-    await tester.pumpAndSettle();
-    expect(find.text('Ada'), findsOneWidget);
-  });
+  testWidgets(
+    'public lookup requires a tap and a late reply cannot erase a new review',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final community = _Community();
+      await tester.pumpWidget(
+        _app(
+          _TestStore(),
+          const BookReviewsSheet(bookId: 7, bookTitle: 'Sea'),
+          community: community,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(community.reads, 0);
+      final findReviews = find.text('Find community reviews');
+      await tester.ensureVisible(findReviews);
+      await tester.tap(findReviews);
+      await tester.pumpAndSettle();
+      expect(community.reads, 1);
+      expect(community.reviews, isEmpty);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Review notes'),
+        'New review',
+      );
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(BookReviewsSheet)).l10n;
+      expect(find.text(s.reviewPublishAudience), findsOneWidget);
+      expect(community.reviews, isEmpty);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(s.reviewPublish),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(community.reviews.single.reviewText, 'New review');
+      expect(community.reads, 2);
+      community.firstLoad.complete([]);
+      await tester.pumpAndSettle();
+      expect(find.text('Ada'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a spoiler review requires consent and dismissal keeps the local draft',
+    (tester) async {
+      final community = _Community();
+      await tester.pumpWidget(
+        _app(
+          _TestStore(),
+          const BookReviewsSheet(bookId: 7, bookTitle: 'El puerto'),
+          locale: const Locale('es'),
+          community: community,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(BookReviewsSheet)).l10n;
+      await tester.enterText(
+        find.widgetWithText(TextField, s.reviewNotes),
+        'Mi borrador',
+      );
+      await tester.tap(find.text(s.reviewSpoilers));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.reviewPublish));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Publicar esta reseña?'), findsOneWidget);
+      expect(find.text(s.reviewPublishSpoilers), findsOneWidget);
+      expect(community.reviews, isEmpty);
+      await tester.tap(find.text(s.cancel));
+      await tester.pumpAndSettle();
+      expect(community.reviews, isEmpty);
+      expect(find.text('Mi borrador'), findsOneWidget);
+      expect(community.reads, 0);
+      community.firstLoad.complete([]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('review load recovery uses the active locale', (tester) async {
     final store = _TestStore()..failRead = true;

@@ -26,7 +26,7 @@ void preferenceTests() {
         SqlitePreferencesStore(
           legacy,
           database: EngineDatabase(db),
-          credentials: CloudVault(secrets),
+          credentials: CloudCredentialMigration(secrets),
         );
 
     testWidgets('a temporary engine outage retries before trusting OS data', (
@@ -52,7 +52,7 @@ void preferenceTests() {
       final store = SqlitePreferencesStore(
         legacy,
         database: database,
-        credentials: CloudVault(secrets),
+        credentials: CloudCredentialMigration(secrets),
       );
       expect(await store.getAll(), {'flutter.size': 24, 'flutter.dark': true});
       expect(attempts, 2);

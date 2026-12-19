@@ -10,7 +10,6 @@ import '../../../shared/data/external_browser.dart';
 import '../../library/domain/library.dart';
 import '../domain/cloud_sync.dart';
 import '../domain/sync_config.dart';
-import 'sync_config_store.dart';
 
 enum _Access { local, bestEffort, secure }
 
@@ -18,11 +17,9 @@ enum _Access { local, bestEffort, secure }
 /// the engine. Flutter supplies user input and approval for a specific preview.
 final class EngineCloudSyncStore implements CloudSyncStore {
   EngineCloudSyncStore({String? database})
-    : _database = EngineDatabase(database),
-      _settings = EngineSyncConfigStore(database: database);
+    : _database = EngineDatabase(database);
 
   final EngineDatabase _database;
-  final SyncConnectionStore _settings;
 
   Future<T> _run<T>(
     Future<T> Function(String db) operation, {
@@ -44,13 +41,6 @@ final class EngineCloudSyncStore implements CloudSyncStore {
         }
       }
       return await operation(db);
-    } on SyncConfigFailure catch (failure, stack) {
-      final issue = switch (failure.issue) {
-        SyncConfigIssue.stale => CloudIssue.stale,
-        SyncConfigIssue.storage => CloudIssue.storage,
-        _ => CloudIssue.config,
-      };
-      Error.throwWithStackTrace(CloudException(issue), stack);
     } on CloudException {
       rethrow;
     } catch (error, stack) {
@@ -199,54 +189,30 @@ final class EngineCloudSyncStore implements CloudSyncStore {
         access: _Access.local,
       );
 
-  Future<SyncEndpoint> _endpoint(
-    int revision,
-    SyncProject project,
-    String? approved,
-  ) async {
-    final connections = await _settings.connections(revision: revision);
-    final endpoint = connections.projects[project];
-    if (endpoint == null || endpoint.url != approved) {
-      throw const CloudException(CloudIssue.config);
-    }
-    return endpoint;
-  }
-
   @override
-  Future<CloudSyncState> syncQueue(int revision, SyncConfig config) =>
-      _change((db) async {
-        final endpoint = await _endpoint(
-          config.revision,
-          SyncProject.reading,
-          config.readingUrl,
-        );
-        return api.cloudSyncQueue(
-          db: db,
-          revision: revision,
-          url: endpoint.url,
-          anonKey: endpoint.anonKey,
-        );
-      });
+  Future<CloudSyncState> syncQueue(int revision, SyncConfig config) => _change(
+    (db) => api.cloudSyncConfiguredQueue(
+      db: db,
+      revision: revision,
+      configRevision: config.revision,
+      approvedUrl: config.readingUrl ?? '',
+    ),
+  );
 
   @override
   Future<CloudSyncState> syncLibrary(
     int revision,
     SyncConfig config, {
     required bool includeManifest,
-  }) => _change((db) async {
-    final endpoint = await _endpoint(
-      config.revision,
-      SyncProject.library,
-      config.libraryUrl,
-    );
-    return api.cloudSyncLibrary(
+  }) => _change(
+    (db) => api.cloudSyncConfiguredLibrary(
       db: db,
       revision: revision,
-      url: endpoint.url,
-      anonKey: endpoint.anonKey,
+      configRevision: config.revision,
+      approvedUrl: config.libraryUrl ?? '',
       includeManifest: includeManifest,
-    );
-  });
+    ),
+  );
 
   @override
   Future<CloudSyncState> registerDevice(

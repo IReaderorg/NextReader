@@ -25,7 +25,7 @@ void main() {
       final store = SqlitePreferencesStore(
         legacy,
         database: database,
-        credentials: CloudVault(secrets),
+        credentials: CloudCredentialMigration(secrets),
       );
 
       final reads = await Future.wait([store.getAll(), store.getAll()]);

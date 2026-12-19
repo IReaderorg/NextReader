@@ -80,14 +80,14 @@ class _DriveControlsState extends State<_DriveControls> {
   Future<void> _finish() async {
     final s = context.l10n;
     final revision = _revision;
-    final values = await _prompt(
+    final values = await showInputPrompt(
       context,
       title: s.cloudFinish,
       hint: s.cloudFinishHint,
       action: s.continueAction,
       fields: [
-        _Field('oauth-callback-input', s.cloudCallback, secret: true),
-        _Field('google-client-secret-input', s.cloudSecret, secret: true),
+        PromptField('oauth-callback-input', s.cloudCallback, secret: true),
+        PromptField('google-client-secret-input', s.cloudSecret, secret: true),
       ],
     );
     if (values == null || !mounted) return;
@@ -105,14 +105,22 @@ class _DriveControlsState extends State<_DriveControls> {
   Future<void> _saveToken() async {
     final s = context.l10n;
     final revision = _revision;
-    final values = await _prompt(
+    final values = await showInputPrompt(
       context,
       title: s.cloudUseToken,
       hint: s.cloudTokenHint,
       action: s.connect,
       fields: [
-        _Field('google-access-token-input', s.cloudAccessToken, secret: true),
-        _Field('google-refresh-token-input', s.cloudRefreshInput, secret: true),
+        PromptField(
+          'google-access-token-input',
+          s.cloudAccessToken,
+          secret: true,
+        ),
+        PromptField(
+          'google-refresh-token-input',
+          s.cloudRefreshInput,
+          secret: true,
+        ),
       ],
     );
     if (values == null || !mounted) return;
@@ -130,12 +138,12 @@ class _DriveControlsState extends State<_DriveControls> {
   Future<void> _refresh() async {
     final s = context.l10n;
     final revision = _revision;
-    final values = await _prompt(
+    final values = await showInputPrompt(
       context,
       title: s.cloudRefreshToken,
       action: s.refresh,
       fields: [
-        _Field('google-client-secret-input', s.cloudSecret, secret: true),
+        PromptField('google-client-secret-input', s.cloudSecret, secret: true),
       ],
     );
     if (values == null || !mounted) return;

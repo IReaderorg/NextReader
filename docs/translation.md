@@ -20,7 +20,7 @@ Filters use Rust regular expressions. Common shorthand classes such as `\d` and 
 
 Rules and server settings share a revision. If another window saves first, copy any draft text you need before closing the editor, review the current settings and retry. If settings cannot load, try **Retry** first. Confirming **Reset settings** clears local replacements, filters, glossary entries and server settings. Books and saved translations remain intact.
 
-[Library backups](backup.md#reading-rules) include terms and notes. **Sync glossaries** separately uploads glossary terms, notes and book titles to your community account. Avoid placing secrets in these fields.
+[Library backups](backup.md#reading-rules) include terms and notes. **Sync glossaries** asks for approval to upload all terms, including disabled ones, notes and book titles as [private entries on the selected project](community.md#what-leaves-this-library). A retry updates matching entries and preserves local edits. Avoid placing secrets in these fields.
 
 ## Translate a chapter
 

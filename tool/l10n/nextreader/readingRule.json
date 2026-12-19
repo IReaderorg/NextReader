@@ -113,11 +113,52 @@
     "fa": "همگام‌سازی کامل نشد. حساب و اتصال خود را بررسی کنید.",
     "ar": "تعذر إكمال المزامنة. تحقق من حسابك واتصالك."
   },
-  "readingRule.syncResult": {
-    "en": "Terms uploaded · {0}. Terms in your account · {1}.",
-    "es": "Términos subidos · {0}. Términos en tu cuenta · {1}.",
-    "fa": "واژه‌های بارگذاری‌شده · {0}. واژه‌های حساب شما · {1}.",
-    "ar": "المصطلحات المرفوعة · {0}. المصطلحات في حسابك · {1}."
+  "readingRule.syncConfirm": {
+    "en": "Upload every glossary term to your account at {0}? This includes disabled terms, translations, notes and book titles. Entries stay private.",
+    "es": "¿Quieres subir todos los términos del glosario a tu cuenta en {0}? Se incluyen los términos desactivados, las traducciones, las notas y los títulos de los libros. Las entradas serán privadas.",
+    "fa": "همهٔ واژه‌های واژه‌نامه در حسابتان در {0} بارگذاری شوند؟ واژه‌های غیرفعال، ترجمه‌ها، یادداشت‌ها و عنوان کتاب‌ها نیز ارسال می‌شوند. مدخل‌ها خصوصی می‌مانند.",
+    "ar": "هل تريد رفع كل مصطلحات المسرد إلى حسابك على {0}؟ يشمل ذلك المصطلحات المعطّلة والترجمات والملاحظات وعناوين الكتب. ستبقى المدخلات خاصة."
+  },
+  "readingRule.syncConflict": {
+    "en": "Two glossary entries use the same source term in the same scope. Merge them or change one before uploading.",
+    "es": "Dos entradas del mismo glosario tienen el mismo término original. Combínalas o cambia una antes de subirlas.",
+    "fa": "دو مدخل در یک واژه‌نامه واژهٔ اصلی یکسانی دارند. پیش از بارگذاری آن‌ها را ادغام کنید یا یکی را تغییر دهید.",
+    "ar": "يوجد مدخلان لهما المصطلح الأصلي نفسه في المسرد نفسه. ادمجهما أو عدّل أحدهما قبل الرفع."
+  },
+  "readingRule.syncStale": {
+    "en": "Your glossary or project changed. Review the latest settings before uploading again.",
+    "es": "Cambió tu glosario o tu proyecto. Revisa la configuración actual antes de volver a subirlo.",
+    "fa": "واژه‌نامه یا پروژه تغییر کرده است. پیش از بارگذاری دوباره، تنظیمات جدید را بررسی کنید.",
+    "ar": "تغيّر المسرد أو المشروع. راجع الإعدادات الحالية قبل الرفع مجددًا."
+  },
+  "readingRule.syncPartial": {
+    "en": "Only some terms were uploaded. Your local glossary is unchanged. Check the destination before trying again.",
+    "es": "Solo se subieron algunos términos. Tu glosario local sigue intacto. Comprueba el destino antes de volver a intentarlo.",
+    "fa": "فقط برخی واژه‌ها بارگذاری شدند. واژه‌نامهٔ محلی تغییری نکرده است. پیش از تلاش دوباره، مقصد را بررسی کنید.",
+    "ar": "رُفع بعض المصطلحات فقط. لم يتغير المسرد المحلي. تحقق من الوجهة قبل المحاولة مجددًا."
+  },
+  "readingRule.syncedTerms": {
+    "en": {
+      "zero": "There are no glossary terms to upload.",
+      "one": "Uploaded {0} glossary term.",
+      "other": "Uploaded {0} glossary terms."
+    },
+    "es": {
+      "zero": "No hay términos del glosario para subir.",
+      "one": "Se subió {0} término del glosario.",
+      "other": "Se subieron {0} términos del glosario."
+    },
+    "fa": {
+      "zero": "واژه‌ای برای بارگذاری وجود ندارد.",
+      "other": "{0} واژه بارگذاری شد."
+    },
+    "ar": {
+      "zero": "لا توجد مصطلحات لرفعها.",
+      "one": "رُفع مصطلح واحد من المسرد.",
+      "two": "رُفع مصطلحان من المسرد.",
+      "few": "رُفعت {0} مصطلحات من المسرد.",
+      "other": "رُفع {0} مصطلحًا من المسرد."
+    }
   },
   "readingRule.book": {
     "en": "Book {0}",

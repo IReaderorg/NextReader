@@ -3,7 +3,7 @@ import 'domain/secure_vault.dart';
 import 'vault_operations.dart';
 
 /// Server-backed vault used by the web UI when talking to `nextreader-server`.
-final class PlatformVault implements ConditionalVault {
+final class PlatformVault implements SecureVault {
   PlatformVault(this._namespace);
 
   final String _namespace;
@@ -17,20 +17,4 @@ final class PlatformVault implements ConditionalVault {
   Future<void> replace(String key, String? value) => runVaultOperation(
     () => http_api.vaultReplace(namespace: _namespace, key: key, value: value),
   );
-
-  @override
-  Future<bool> replaceIfUnchanged(
-    String key,
-    String? expected,
-    String? value,
-  ) => runVaultOperation(() {
-    if (_namespace != 'nextreader_cloud') {
-      throw UnsupportedError('Only cloud sessions can be refreshed.');
-    }
-    return http_api.cloudReplaceIfUnchanged(
-      key: key,
-      expected: expected,
-      value: value,
-    );
-  });
 }

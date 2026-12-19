@@ -17,7 +17,11 @@ pub(super) fn dispatch(
         if method.starts_with("drive_")
             || matches!(
                 method,
-                "cloud_sync_queue" | "cloud_sync_library" | "cloud_enqueue_snapshot"
+                "cloud_sync_queue"
+                    | "cloud_sync_library"
+                    | "cloud_enqueue_snapshot"
+                    | "cloud_sync_configured_queue"
+                    | "cloud_sync_configured_library"
             )
         {
             platform::prepare_cloud_service(state)?;
@@ -71,6 +75,19 @@ pub(super) fn dispatch(
             string(params, "anonKey")?,
             bool_of(params, "includeManifest")?,
             typed(params, "revision")?,
+        )?),
+        "cloud_sync_configured_queue" => encode(api::cloud_sync_configured_queue(
+            db,
+            typed(params, "revision")?,
+            typed(params, "configRevision")?,
+            string(params, "approvedUrl")?,
+        )?),
+        "cloud_sync_configured_library" => encode(api::cloud_sync_configured_library(
+            db,
+            typed(params, "revision")?,
+            typed(params, "configRevision")?,
+            string(params, "approvedUrl")?,
+            bool_of(params, "includeManifest")?,
         )?),
         "cloud_reset" => encode(api::cloud_reset(db, typed(params, "revision")?)?),
         "drive_configure" => encode(api::drive_configure(

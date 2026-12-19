@@ -1,0 +1,692 @@
+import 'dart:typed_data';
+
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' as wire;
+import '../../../platform/engine_vault.dart' show prepareCloudAccess;
+import '../../storage/domain/sync_config.dart';
+import '../domain/community_models.dart';
+import '../domain/community_repository.dart';
+
+part 'community_mapping.dart';
+
+enum _Access { public, optional, account }
+
+/// Only typed requests and display values cross the native/web boundary.
+/// Rust owns sessions, project routing, validation and remote operations.
+final class EngineCommunityRepository implements CommunityRepository {
+  EngineCommunityRepository({String? database, required this._settings})
+    : _database = EngineDatabase(database);
+
+  final EngineDatabase _database;
+  final SyncConfigStore _settings;
+  Future<void>? _ready;
+  int _generation = 0;
+
+  @override
+  void invalidateCache() {
+    _generation++;
+  }
+
+  Future<void> _ensureSettings() async {
+    final pending = _ready ??= _settings.load().then<void>((_) {});
+    try {
+      await pending;
+    } catch (_) {
+      if (identical(_ready, pending)) _ready = null;
+      rethrow;
+    }
+  }
+
+  Future<T> _run<T>(
+    String action,
+    Future<T> Function(String db) operation, {
+    _Access access = _Access.account,
+    bool changesAccount = false,
+  }) async {
+    if (changesAccount) invalidateCache();
+    final generation = _generation;
+    void checkCurrent() {
+      if (generation != _generation) {
+        throw CommunityBackendException(
+          CommunityIssue.stale,
+          operation: action,
+        );
+      }
+    }
+
+    try {
+      await _ensureSettings();
+      checkCurrent();
+      final db = await _database.path;
+      if (access != _Access.public) {
+        try {
+          await prepareCloudAccess(db);
+        } catch (_, stack) {
+          if (access == _Access.account) {
+            Error.throwWithStackTrace(
+              CommunityBackendException(
+                CommunityIssue.storage,
+                operation: action,
+              ),
+              stack,
+            );
+          }
+          // A locked vault still permits anonymous catalog and public reads.
+        }
+      }
+      checkCurrent();
+      final result = await operation(db);
+      checkCurrent();
+      return result;
+    } on CommunityBackendException {
+      rethrow;
+    } catch (error, stack) {
+      final issue = error is SyncConfigFailure
+          ? switch (error.issue) {
+              SyncConfigIssue.invalid ||
+              SyncConfigIssue.review => CommunityIssue.review,
+              SyncConfigIssue.unconfigured => CommunityIssue.unconfigured,
+              SyncConfigIssue.stale => CommunityIssue.stale,
+              SyncConfigIssue.storage => CommunityIssue.storage,
+            }
+          : _issue(error.toString());
+      Error.throwWithStackTrace(
+        CommunityBackendException(issue, operation: action),
+        stack,
+      );
+    }
+  }
+
+  @override
+  Future<CommunityHubSnapshot> loadHubOverview() => _run(
+    'hub',
+    (db) async => _communityHubSnapshot(await api.communityHub(db: db)),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<CloudProfile?> getCurrentProfile({bool forceRefresh = false}) =>
+      _run('profile', (db) async {
+        final profile = await api.communityProfile(
+          db: db,
+          forceRefresh: forceRefresh,
+        );
+        return profile == null ? null : _cloudProfile(profile);
+      });
+
+  @override
+  Future<CloudProfile> signIn({
+    required String email,
+    required String password,
+  }) => _run(
+    'sign_in',
+    (db) async => _cloudProfile(
+      await api.communitySignIn(
+        db: db,
+        input: wire.CommunityLogin(
+          email: email,
+          password: password,
+          username: '',
+        ),
+      ),
+    ),
+    changesAccount: true,
+  );
+
+  @override
+  Future<CloudProfile?> signUp({
+    required String email,
+    required String password,
+    String username = '',
+  }) => _run('sign_up', (db) async {
+    final profile = await api.communitySignUp(
+      db: db,
+      input: wire.CommunityLogin(
+        email: email,
+        password: password,
+        username: username,
+      ),
+    );
+    return profile == null ? null : _cloudProfile(profile);
+  }, changesAccount: true);
+
+  @override
+  Future<void> signOut() => _run(
+    'sign_out',
+    (db) => api.communitySignOut(db: db),
+    changesAccount: true,
+  );
+
+  @override
+  Future<void> sendPasswordReset(String email) => _run(
+    'reset_password',
+    (db) => api.communityResetPassword(db: db, email: email),
+    access: _Access.public,
+  );
+
+  @override
+  Future<CloudProfile> updateProfile({
+    String? username,
+    String? displayName,
+    String? bio,
+    String? ethWalletAddress,
+  }) => _run(
+    'update_profile',
+    (db) async => _cloudProfile(
+      await api.communityUpdateProfile(
+        db: db,
+        input: wire.CommunityProfilePatch(
+          username: username,
+          displayName: displayName,
+          bio: bio,
+          ethWalletAddress: ethWalletAddress,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<List<LeaderboardEntry>> fetchReadingLeaderboard({
+    int limit = 50,
+    int offset = 0,
+  }) => _run(
+    'reading_leaderboard',
+    (db) async => List<LeaderboardEntry>.unmodifiable(
+      (await api.communityReadingLeaderboard(
+        db: db,
+        limit: limit,
+        offset: offset,
+      )).map(_leaderboardEntry),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<List<DonationLeaderboardEntry>> fetchDonationLeaderboard({
+    int limit = 50,
+    int offset = 0,
+  }) => _run(
+    'donation_leaderboard',
+    (db) async => List<DonationLeaderboardEntry>.unmodifiable(
+      (await api.communityDonationLeaderboard(
+        db: db,
+        limit: limit,
+        offset: offset,
+      )).map(_donationLeaderboardEntry),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<void> syncReadingStats({required int today, required bool approved}) =>
+      _run(
+        'sync_reading_stats',
+        (db) => api.communitySyncReadingStats(
+          db: db,
+          today: today,
+          approved: approved,
+        ),
+      );
+
+  @override
+  Future<List<CommunityBookItem>> fetchCommunityBooks({
+    String? query,
+    int limit = 50,
+  }) => _run(
+    'books',
+    (db) async => List<CommunityBookItem>.unmodifiable(
+      (await api.communityBooks(
+        db: db,
+        query: query,
+        limit: limit,
+      )).map(_communityBookItem),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<List<CommunityChapterItem>> fetchCommunityChapters(String bookId) =>
+      _run(
+        'chapters',
+        (db) async => List<CommunityChapterItem>.unmodifiable(
+          (await api.communityChapters(
+            db: db,
+            bookId: bookId,
+          )).map(_communityChapterItem),
+        ),
+        access: _Access.optional,
+      );
+
+  @override
+  Future<String> fetchCommunityChapterContent(String chapterId) => _run(
+    'chapter_content',
+    (db) => api.communityChapterContent(db: db, chapterId: chapterId),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<CommunityBookItem> publishCommunityBook({
+    required String title,
+    required String author,
+    required String description,
+    required String genres,
+    required String chapterTitle,
+    required String chapterContent,
+    String language = 'en',
+  }) => _run(
+    'publish_book',
+    (db) async => _communityBookItem(
+      await api.communityPublishBook(
+        db: db,
+        input: wire.CommunityBookDraft(
+          title: title,
+          author: author,
+          description: description,
+          genres: genres,
+          chapterTitle: chapterTitle,
+          chapterContent: chapterContent,
+          language: language,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> rateCommunityChapter({
+    required String chapterId,
+    required int rating,
+  }) => _run(
+    'rate_chapter',
+    (db) =>
+        api.communityRateChapter(db: db, chapterId: chapterId, rating: rating),
+  );
+
+  @override
+  Future<List<CharacterArtItem>> fetchApprovedCharacterArt({int limit = 50}) =>
+      _run(
+        'art',
+        (db) async => List<CharacterArtItem>.unmodifiable(
+          (await api.communityArt(db: db, limit: limit)).map(_characterArtItem),
+        ),
+        access: _Access.optional,
+      );
+
+  @override
+  Future<Uint8List> artwork(String artId) => _run(
+    'artwork',
+    (db) => api.communityArtwork(db: db, artId: artId),
+    access: _Access.public,
+  );
+
+  @override
+  Future<CharacterArtItem> submitCharacterArt({
+    required String characterName,
+    required String bookTitle,
+    required String imageUrl,
+    String bookAuthor = '',
+    String description = '',
+    String aiModel = '',
+    String prompt = '',
+    List<String> tags = const [],
+  }) => _run(
+    'submit_art',
+    (db) async => _characterArtItem(
+      await api.communitySubmitArt(
+        db: db,
+        input: wire.CommunityArtDraft(
+          characterName: characterName,
+          bookTitle: bookTitle,
+          imageUrl: imageUrl,
+          bookAuthor: bookAuthor,
+          description: description,
+          aiModel: aiModel,
+          prompt: prompt,
+          tags: tags,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<bool> toggleCharacterArtLike(String artId) => _run(
+    'toggle_like',
+    (db) => api.communityToggleLike(db: db, artId: artId),
+  );
+
+  @override
+  Future<List<FeaturePluginItem>> fetchOfficialPlugins() => _run(
+    'plugins',
+    (db) async => List<FeaturePluginItem>.unmodifiable(
+      (await api.communityPlugins(db: db)).map(_featurePluginItem),
+    ),
+    access: _Access.public,
+  );
+
+  @override
+  Future<List<BadgeCatalogItem>> fetchAvailableBadges() => _run(
+    'badges',
+    (db) async => List<BadgeCatalogItem>.unmodifiable(
+      (await api.communityBadges(db: db)).map(_badgeCatalogItem),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<List<SpiritStoneTransaction>> fetchSpiritStoneTransactions({
+    int limit = 50,
+  }) => _run(
+    'transactions',
+    (db) async => List<SpiritStoneTransaction>.unmodifiable(
+      (await api.communityTransactions(
+        db: db,
+        limit: limit,
+      )).map(_spiritStoneTransaction),
+    ),
+  );
+
+  @override
+  Future<DailyCheckinResult> claimDailyCheckIn() => _run(
+    'check_in',
+    (db) async => _dailyCheckinResult(await api.communityCheckIn(db: db)),
+  );
+
+  @override
+  Future<int> redeemBadge({required String badgeId, required int cost}) => _run(
+    'spend',
+    (db) => api.communitySpend(
+      db: db,
+      input: wire.CommunitySpend(
+        itemType: 'BADGE',
+        itemId: badgeId,
+        cost: cost,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> submitPaymentProof({
+    required String badgeId,
+    required String transactionId,
+    required String paymentMethod,
+    String proofImageUrl = '',
+  }) => _run(
+    'submit_proof',
+    (db) => api.communitySubmitProof(
+      db: db,
+      input: wire.CommunityProofDraft(
+        badgeId: badgeId,
+        transactionId: transactionId,
+        paymentMethod: paymentMethod,
+        proofImageUrl: proofImageUrl,
+      ),
+    ),
+  );
+
+  @override
+  Future<List<DeveloperPluginItem>> fetchDeveloperPlugins() => _run(
+    'developer_plugins',
+    (db) async => List<DeveloperPluginItem>.unmodifiable(
+      (await api.communityDeveloperPlugins(db: db)).map(_developerPluginItem),
+    ),
+  );
+
+  @override
+  Future<DeveloperPluginItem> registerDeveloperPlugin({
+    required String pluginId,
+    required String pluginName,
+    required String pluginVersion,
+    required String description,
+    String monetizationType = 'FREE',
+  }) => _run(
+    'register_plugin',
+    (db) async => _developerPluginItem(
+      await api.communityRegisterPlugin(
+        db: db,
+        input: wire.CommunityPluginDraft(
+          pluginId: pluginId,
+          pluginName: pluginName,
+          pluginVersion: pluginVersion,
+          description: description,
+          monetizationType: monetizationType,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<List<PaymentProofItem>> fetchPendingPaymentProofs() => _run(
+    'pending_proofs',
+    (db) async => List<PaymentProofItem>.unmodifiable(
+      (await api.communityPendingProofs(db: db)).map(_paymentProofItem),
+    ),
+  );
+
+  @override
+  Future<void> reviewPaymentProof({
+    required String proofId,
+    required ModerationStatus decision,
+  }) => _run(
+    'review_proof',
+    (db) => api.communityReviewProof(
+      db: db,
+      input: wire.CommunityModeration(
+        targetId: proofId,
+        decision: wire.ModerationStatus.values.byName(decision.name),
+        rejectionReason: '',
+      ),
+    ),
+  );
+
+  @override
+  Future<List<CharacterArtItem>> fetchPendingCharacterArt() => _run(
+    'pending_art',
+    (db) async => List<CharacterArtItem>.unmodifiable(
+      (await api.communityPendingArt(db: db)).map(_characterArtItem),
+    ),
+  );
+
+  @override
+  Future<void> reviewCharacterArt({
+    required String artId,
+    required ModerationStatus decision,
+    String rejectionReason = '',
+  }) => _run(
+    'review_art',
+    (db) => api.communityReviewArt(
+      db: db,
+      input: wire.CommunityModeration(
+        targetId: artId,
+        decision: wire.ModerationStatus.values.byName(decision.name),
+        rejectionReason: rejectionReason,
+      ),
+    ),
+  );
+
+  @override
+  Future<List<AdminUserItem>> fetchAdminUsers({
+    String? search,
+    int limit = 50,
+  }) => _run(
+    'admin_users',
+    (db) async => List<AdminUserItem>.unmodifiable(
+      (await api.communityAdminUsers(
+        db: db,
+        search: search,
+        limit: limit,
+      )).map(_adminUserItem),
+    ),
+  );
+
+  @override
+  Future<void> adminAssignBadge({
+    required String userId,
+    required String badgeId,
+  }) => _run(
+    'assign_badge',
+    (db) => api.communityAssignBadge(db: db, userId: userId, badgeId: badgeId),
+  );
+
+  @override
+  Future<void> postAnnouncement({
+    required String title,
+    required String body,
+    String discordUrl = '',
+  }) => _run(
+    'announce',
+    (db) => api.communityAnnounce(
+      db: db,
+      input: wire.CommunityAnnouncementDraft(
+        title: title,
+        body: body,
+        discordUrl: discordUrl,
+      ),
+    ),
+  );
+
+  @override
+  Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle) => _run(
+    'book_reviews',
+    (db) async => List<RemoteBookReviewItem>.unmodifiable(
+      (await api.communityBookReviews(
+        db: db,
+        bookTitle: bookTitle,
+      )).map(_remoteBookReviewItem),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<RemoteBookReviewItem> submitBookReview({
+    required String bookTitle,
+    required int rating,
+    required String reviewText,
+  }) => _run(
+    'submit_book_review',
+    (db) async => _remoteBookReviewItem(
+      await api.communitySubmitBookReview(
+        db: db,
+        input: wire.CommunityReviewDraft(
+          bookTitle: bookTitle,
+          chapterName: null,
+          rating: rating,
+          reviewText: reviewText,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<List<RemoteChapterReviewItem>> fetchChapterReviews(String bookTitle) =>
+      _run(
+        'chapter_reviews',
+        (db) async => List<RemoteChapterReviewItem>.unmodifiable(
+          (await api.communityChapterReviews(
+            db: db,
+            bookTitle: bookTitle,
+          )).map(_remoteChapterReviewItem),
+        ),
+        access: _Access.optional,
+      );
+
+  @override
+  Future<RemoteChapterReviewItem> submitChapterReview({
+    required String bookTitle,
+    required String chapterName,
+    required int rating,
+    required String reviewText,
+  }) => _run(
+    'submit_chapter_review',
+    (db) async => _remoteChapterReviewItem(
+      await api.communitySubmitChapterReview(
+        db: db,
+        input: wire.CommunityReviewDraft(
+          bookTitle: bookTitle,
+          chapterName: chapterName,
+          rating: rating,
+          reviewText: reviewText,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<List<RemoteGlossaryEntry>> fetchCommunityGlossaries({
+    String? bookKey,
+  }) => _run(
+    'public_glossary',
+    (db) async => List<RemoteGlossaryEntry>.unmodifiable(
+      (await api.communityPublicGlossary(
+        db: db,
+        bookKey: bookKey,
+      )).map(_remoteGlossaryEntry),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<List<RemoteGlossaryEntry>> fetchMyGlossaries() => _run(
+    'my_glossary',
+    (db) async => List<RemoteGlossaryEntry>.unmodifiable(
+      (await api.communityMyGlossary(db: db)).map(_remoteGlossaryEntry),
+    ),
+  );
+
+  @override
+  Future<void> syncGlossaryEntry({
+    required String bookKey,
+    required String bookTitle,
+    required String sourceTerm,
+    required String targetTerm,
+    String termType = 'custom',
+    String notes = '',
+    bool isPublic = false,
+  }) => _run(
+    'sync_glossary',
+    (db) => api.communitySyncGlossary(
+      db: db,
+      input: wire.CommunityGlossaryDraft(
+        bookKey: bookKey,
+        bookTitle: bookTitle,
+        sourceTerm: sourceTerm,
+        targetTerm: targetTerm,
+        termType: termType,
+        notes: notes,
+        isPublic: isPublic,
+      ),
+    ),
+  );
+
+  @override
+  Future<int> syncReadingGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+  }) => _run(
+    'sync_reading_glossary',
+    (db) => api.communitySyncReadingGlossary(
+      db: db,
+      revision: revision,
+      configRevision: configRevision,
+      approvedUrl: approvedUrl,
+    ),
+  );
+
+  @override
+  Future<List<RemoteAchievementItem>> fetchAchievements() => _run(
+    'achievements',
+    (db) async => List<RemoteAchievementItem>.unmodifiable(
+      (await api.communityAchievements(db: db)).map(_remoteAchievementItem),
+    ),
+    access: _Access.optional,
+  );
+
+  @override
+  Future<List<RemoteAchievementItem>> evaluateAchievements() => _run(
+    'evaluate_achievements',
+    (db) async => List<RemoteAchievementItem>.unmodifiable(
+      (await api.communityEvaluateAchievements(db: db))
+          .map(_remoteAchievementItem),
+    ),
+  );
+}

@@ -1,6 +1,6 @@
 //! Sync project ownership, account routing and local backup preferences.
-//! Settings views omit public keys. Only explicit export and the temporary
-//! data adapter for community/cloud can read them. Sessions live in the vault.
+//! Settings views omit public keys. Only explicit export and engine-owned
+//! service adapters can read them. Sessions live in the vault.
 mod input;
 mod legacy;
 mod persistence;
@@ -311,7 +311,7 @@ pub fn export(db: &str, revision: i64) -> Result<String, String> {
     )
 }
 
-/// Transitional adapter until both consumers resolve their projects in Rust.
+/// Resolve public client keys and session destinations for engine services.
 pub fn connections(db: &str, revision: Option<i64>) -> Result<SyncConnections, String> {
     transaction(db, TransactionBehavior::Deferred, revision, |_, state| {
         let profile = state.ready()?;

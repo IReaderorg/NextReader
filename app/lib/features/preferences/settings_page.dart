@@ -293,16 +293,16 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _SettingEntry(
               icon: Icons.storefront_outlined,
-              title: 'Feature Store',
-              subtitle: 'Discover themes, audio packs & supporter perks',
-              keywords: 'store plugins spirit stones themes perks entitlements',
+              title: strings.featureStore,
+              subtitle: strings.communityStoreBrowse,
+              keywords: strings.communityStoreKeywords,
               onTap: () => showFeatureStorePage(context),
             ),
             _SettingEntry(
               icon: Icons.groups_outlined,
-              title: 'Community Hub',
-              subtitle: 'Leaderboards, cloud profile, stories, art, dev & admin portals',
-              keywords: 'community leaderboard profile stories art gallery developer admin donations',
+              title: strings.communityHub,
+              subtitle: strings.communityHubSettings,
+              keywords: strings.communityHubKeywords,
               onTap: () => showCommunityHubPage(context),
             ),
           ],
@@ -347,7 +347,7 @@ class _SettingsPageState extends State<SettingsPage> {
       appBar: AppBar(
         leading: _searching
             ? IconButton(
-                tooltip: 'Close search',
+                tooltip: strings.closeSearch,
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: _toggleSearch,
               )
@@ -359,7 +359,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 textInputAction: TextInputAction.search,
                 onChanged: (value) => setState(() => _query = value),
                 decoration: InputDecoration(
-                  hintText: 'Search settings...',
+                  hintText: strings.searchSettingsHint,
                   border: InputBorder.none,
                   isDense: true,
                   suffixIcon: _query.isEmpty
@@ -379,7 +379,7 @@ class _SettingsPageState extends State<SettingsPage> {
         actions: [
           if (!_searching)
             IconButton(
-              tooltip: 'Search settings',
+              tooltip: strings.searchSettings,
               icon: const Icon(Icons.search_rounded),
               onPressed: _toggleSearch,
             ),
@@ -409,11 +409,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (visibleSections.isEmpty) {
                   return EmptyPanel(
                     icon: Icons.search_off_rounded,
-                    title: 'No matching settings',
-                    message: 'Try a different keyword such as theme, TTS, sync, or backup.',
+                    title: strings.noMatchingSettings,
+                    message: strings.settingsNoMatchHint,
                     action: FilledButton.tonal(
                       onPressed: _clearSearch,
-                      child: const Text('Clear search'),
+                      child: Text(strings.clearSearch),
                     ),
                   );
                 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -177,14 +178,16 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
 
   Future<void> _import(SyncConfig config) async {
     final s = context.l10n;
-    final values = await _prompt(
+    final values = await showInputPrompt(
       context,
       title: s.cloudImportConfig,
       hint: config.configured || config.hasOverrides
           ? s.syncConfigImportReplace
           : s.cloudImportHint,
       action: s.importAction,
-      fields: [_Field('supabase-import-input', s.cloudConfigInput, lines: 6)],
+      fields: [
+        PromptField('supabase-import-input', s.cloudConfigInput, lines: 6),
+      ],
     );
     if (values == null || !mounted) return;
     await _save(
@@ -572,70 +575,4 @@ Future<bool> _confirm(
         ),
       ) ??
       false;
-}
-
-class _Field {
-  const _Field(
-    this.key,
-    this.label, {
-    this.secret = false,
-    this.initial = '',
-    this.lines = 1,
-  });
-  final String key;
-  final String label;
-  final bool secret;
-  final String initial;
-  final int lines;
-}
-
-/// Keep pasted credentials in the prompt until a single explicit handoff.
-/// The fields own and dispose their controllers when the dialog is removed.
-Future<List<String>?> _prompt(
-  BuildContext context, {
-  required String title,
-  required String action,
-  required List<_Field> fields,
-  String? hint,
-}) {
-  final values = [for (final field in fields) field.initial];
-  return showDialog<List<String>>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      scrollable: true,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (hint != null) Text(hint),
-          for (final (index, field) in fields.indexed)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.sm),
-              child: TextFormField(
-                key: ValueKey(field.key),
-                initialValue: field.initial,
-                maxLines: field.lines,
-                obscureText: field.secret,
-                autocorrect: false,
-                enableSuggestions: false,
-                textDirection: field.secret ? TextDirection.ltr : null,
-                onChanged: (value) => values[index] = value,
-                decoration: InputDecoration(labelText: field.label),
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(ctx.l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, values),
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
 }

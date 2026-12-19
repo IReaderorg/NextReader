@@ -152,8 +152,8 @@ class MorePage extends StatelessWidget {
                           ),
                         ActionTile(
                           icon: Icons.groups_outlined,
-                          title: 'Community Hub',
-                          subtitle: 'Leaderboards, stories, art gallery, Feature Store & Spirit Stones',
+                          title: strings.communityHub,
+                          subtitle: strings.communityHubBrowse,
                           onTap: () => showCommunityHubPage(context),
                         ),
                         if (trackingSupported)

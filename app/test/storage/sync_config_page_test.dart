@@ -1,8 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/bridge/wire.dart' as wire;
-import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/domain/sync_config.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -45,20 +43,10 @@ Future<AppStrings> _mount(
 }
 
 void main() {
-  test('both bridge spellings resolve the typed project roles', () {
-    expect(
-      wire.SyncProject.values.map(syncProjectName),
-      unorderedEquals([
-        'single',
-        ...SyncProject.values.map((role) => role.name),
-      ]),
-    );
-  });
-
   testWidgets(
     'a saved key stays blank, unchanged unless replaced, and cannot be revealed',
     (tester) async {
-      final store = SyncConfigFixture.connected(key: 'saved-public-key');
+      final store = SyncConfigFixture.connected();
       final labels = await _mount(tester, store);
       expect(
         tester.widget<TextField>(_url).controller!.text,
@@ -66,7 +54,7 @@ void main() {
       );
       expect(tester.widget<TextField>(_key).controller!.text, isEmpty);
       await _press(tester, find.byTooltip(labels.cloudShowKey));
-      expect(find.textContaining('saved-public-key'), findsNothing);
+      expect(tester.widget<TextField>(_key).controller!.text, isEmpty);
       await _press(tester, find.text(labels.cloudSaveProject));
       expect(store.keys, [null]);
       await tester.enterText(_key, 'replacement');

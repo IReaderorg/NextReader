@@ -2,38 +2,24 @@ import 'package:nextreader/features/storage/domain/sync_config.dart';
 
 /// Scripted engine responses. Parsing, defaults, validation and persistence
 /// are exercised against the real Rust database in tests/sync_config.rs.
-final class SyncConfigFixture implements SyncConfigurationStore {
-  SyncConfigFixture({
-    this.state = const SyncConfig(),
-    this.projects = const {},
-  });
+final class SyncConfigFixture implements SyncConfigStore {
+  SyncConfigFixture({this.state = const SyncConfig()});
 
   factory SyncConfigFixture.connected({
     String url = 'https://reader.supabase.co',
-    String key = 'example-key',
-    Map<SyncProject, SyncEndpoint> overrides = const {},
-  }) {
-    final same = SyncEndpoint(url: url, anonKey: key, acceptsSession: true);
-    return SyncConfigFixture(
-      state: SyncConfig(
-        revision: 1,
-        configured: true,
-        singleUrl: url,
-        hasSingleKey: true,
-        hasOverrides: overrides.isNotEmpty,
-        authUrl: url,
-        readingUrl: url,
-        libraryUrl: url,
-      ),
-      projects: {
-        for (final role in SyncProject.values) role: same,
-        ...overrides,
-      },
-    );
-  }
+  }) => SyncConfigFixture(
+    state: SyncConfig(
+      revision: 1,
+      configured: true,
+      singleUrl: url,
+      hasSingleKey: true,
+      authUrl: url,
+      readingUrl: url,
+      libraryUrl: url,
+    ),
+  );
 
   SyncConfig state;
-  final Map<SyncProject, SyncEndpoint> projects;
   final calls = <(String, int)>[];
   final keys = <String?>[];
   final urls = <String>[];
@@ -49,10 +35,6 @@ final class SyncConfigFixture implements SyncConfigurationStore {
 
   @override
   Future<SyncConfig> load() async => state;
-
-  @override
-  Future<SyncConnections> connections({int? revision}) async =>
-      SyncConnections(revision: state.revision, projects: projects);
 
   Future<SyncConfig> _result(String operation, int revision) async {
     calls.add((operation, revision));

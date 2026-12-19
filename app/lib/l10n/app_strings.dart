@@ -11,6 +11,7 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'community_strings.dart';
 part 'tracking_service_strings.dart';
 part 'sync_config_strings.dart';
 part 'speech_service_strings.dart';

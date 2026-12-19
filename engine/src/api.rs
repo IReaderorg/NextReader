@@ -540,33 +540,9 @@ pub fn wasm_source_cache_webview(
     wasm_sources::source_cache_webview(&dir, &source_id, &url, &final_url, body, cookies)
 }
 
-/// Windows native and nextreader-server share the same device-bound store.
-pub fn cloud_credential_read(db: String, key: String) -> Result<Option<String>, String> {
-    crate::data::credentials::validate_client_key(&key)?;
-    crate::data::credentials::read(&db, &key)
-}
-
-pub fn cloud_credential_replace(
-    db: String,
-    key: String,
-    value: Option<String>,
-) -> Result<(), String> {
-    crate::data::credentials::validate_client_key(&key)?;
-    crate::data::credentials::replace(&db, &key, value)
-}
-
+/// Native legacy import is write-only. The server migrates its own vault.
 pub fn import_cloud_credential(db: String, key: String, value: String) -> Result<(), String> {
     crate::data::credentials::import(&db, &key, value)
-}
-
-pub fn cloud_replace_if_unchanged(
-    db: String,
-    key: String,
-    expected: Option<String>,
-    value: Option<String>,
-) -> Result<bool, String> {
-    crate::data::credentials::validate_client_key(&key)?;
-    crate::data::credentials::replace_if_unchanged(&db, &key, expected, value)
 }
 
 pub fn kv_get_all(db: String) -> Result<Vec<KvEntry>, String> {
@@ -1174,9 +1150,7 @@ pub fn speech_cancel(request_id: String) -> Result<(), String> {
 }
 
 use crate::data::sync_config;
-use crate::domain::sync_config::{
-    SyncConfigView, SyncConnections, SyncDefaults, SyncSettingsPatch,
-};
+use crate::domain::sync_config::{SyncConfigView, SyncDefaults, SyncSettingsPatch};
 
 pub fn sync_config_load(
     db: String,
@@ -1212,11 +1186,29 @@ pub fn sync_config_clear(db: String, revision: i64) -> Result<SyncConfigView, St
 pub fn sync_config_export(db: String, revision: i64) -> Result<String, String> {
     sync_config::export(&db, revision)
 }
-pub fn sync_config_connections(
+pub fn cloud_sync_configured_queue(
     db: String,
-    revision: Option<i64>,
-) -> Result<SyncConnections, String> {
-    sync_config::connections(&db, revision)
+    revision: i64,
+    config_revision: i64,
+    approved_url: String,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::sync_configured(&db, revision, config_revision, &approved_url, None)
+}
+
+pub fn cloud_sync_configured_library(
+    db: String,
+    revision: i64,
+    config_revision: i64,
+    approved_url: String,
+    include_manifest: bool,
+) -> Result<CloudSyncState, String> {
+    cloud_sync::sync_configured(
+        &db,
+        revision,
+        config_revision,
+        &approved_url,
+        Some(include_manifest),
+    )
 }
 
 use crate::data::tracking;
@@ -1272,4 +1264,248 @@ pub fn tracking_record(
 /// migration and never accepts credentials through this operation.
 pub fn tracking_import(db: String, tracker: Tracker, legacy: String) -> Result<bool, String> {
     tracking::import(&db, tracker, legacy)
+}
+
+use crate::data::community;
+use crate::domain::community::{
+    AdminUserItem, BadgeCatalogItem, CharacterArtItem, CloudProfile, CommunityAnnouncementDraft,
+    CommunityArtDraft, CommunityBookDraft, CommunityBookItem, CommunityChapterItem,
+    CommunityGlossaryDraft, CommunityHubSnapshot, CommunityLogin, CommunityModeration,
+    CommunityPluginDraft, CommunityProfilePatch, CommunityProofDraft, CommunityReviewDraft,
+    CommunitySpend, DailyCheckinResult, DeveloperPluginItem, DonationLeaderboardEntry,
+    FeaturePluginItem, LeaderboardEntry, PaymentProofItem, RemoteAchievementItem,
+    RemoteBookReviewItem, RemoteChapterReviewItem, RemoteGlossaryEntry, SpiritStoneTransaction,
+};
+
+pub fn community_hub(db: String) -> Result<CommunityHubSnapshot, String> {
+    community::hub(&db)
+}
+
+pub fn community_profile(db: String, force_refresh: bool) -> Result<Option<CloudProfile>, String> {
+    community::profile(&db, force_refresh)
+}
+
+pub fn community_sign_in(db: String, input: CommunityLogin) -> Result<CloudProfile, String> {
+    community::sign_in(&db, input)
+}
+
+pub fn community_sign_up(
+    db: String,
+    input: CommunityLogin,
+) -> Result<Option<CloudProfile>, String> {
+    community::sign_up(&db, input)
+}
+
+pub fn community_sign_out(db: String) -> Result<(), String> {
+    community::sign_out(&db)
+}
+
+pub fn community_reset_password(db: String, email: String) -> Result<(), String> {
+    community::reset_password(&db, email)
+}
+
+pub fn community_update_profile(
+    db: String,
+    input: CommunityProfilePatch,
+) -> Result<CloudProfile, String> {
+    community::update_profile(&db, input)
+}
+
+pub fn community_reading_leaderboard(
+    db: String,
+    limit: i32,
+    offset: i32,
+) -> Result<Vec<LeaderboardEntry>, String> {
+    community::reading_leaderboard(&db, limit, offset)
+}
+
+pub fn community_donation_leaderboard(
+    db: String,
+    limit: i32,
+    offset: i32,
+) -> Result<Vec<DonationLeaderboardEntry>, String> {
+    community::donation_leaderboard(&db, limit, offset)
+}
+
+pub fn community_sync_reading_stats(db: String, today: u32, approved: bool) -> Result<(), String> {
+    community::sync_reading_stats(&db, today, approved)
+}
+
+pub fn community_books(
+    db: String,
+    query: Option<String>,
+    limit: i32,
+) -> Result<Vec<CommunityBookItem>, String> {
+    community::books(&db, query, limit)
+}
+
+pub fn community_chapters(
+    db: String,
+    book_id: String,
+) -> Result<Vec<CommunityChapterItem>, String> {
+    community::chapters(&db, book_id)
+}
+
+pub fn community_chapter_content(db: String, chapter_id: String) -> Result<String, String> {
+    community::chapter_content(&db, chapter_id)
+}
+
+pub fn community_publish_book(
+    db: String,
+    input: CommunityBookDraft,
+) -> Result<CommunityBookItem, String> {
+    community::publish_book(&db, input)
+}
+
+pub fn community_rate_chapter(db: String, chapter_id: String, rating: i32) -> Result<(), String> {
+    community::rate_chapter(&db, chapter_id, rating)
+}
+
+pub fn community_art(db: String, limit: i32) -> Result<Vec<CharacterArtItem>, String> {
+    community::art(&db, limit)
+}
+
+pub fn community_artwork(db: String, art_id: String) -> Result<Vec<u8>, String> {
+    community::artwork(&db, art_id)
+}
+
+pub fn community_submit_art(
+    db: String,
+    input: CommunityArtDraft,
+) -> Result<CharacterArtItem, String> {
+    community::submit_art(&db, input)
+}
+
+pub fn community_toggle_like(db: String, art_id: String) -> Result<bool, String> {
+    community::toggle_like(&db, art_id)
+}
+
+pub fn community_plugins(db: String) -> Result<Vec<FeaturePluginItem>, String> {
+    community::plugins(&db)
+}
+
+pub fn community_badges(db: String) -> Result<Vec<BadgeCatalogItem>, String> {
+    community::badges(&db)
+}
+
+pub fn community_transactions(
+    db: String,
+    limit: i32,
+) -> Result<Vec<SpiritStoneTransaction>, String> {
+    community::transactions(&db, limit)
+}
+
+pub fn community_check_in(db: String) -> Result<DailyCheckinResult, String> {
+    community::check_in(&db)
+}
+
+pub fn community_spend(db: String, input: CommunitySpend) -> Result<i64, String> {
+    community::spend(&db, input)
+}
+
+pub fn community_submit_proof(db: String, input: CommunityProofDraft) -> Result<(), String> {
+    community::submit_proof(&db, input)
+}
+
+pub fn community_developer_plugins(db: String) -> Result<Vec<DeveloperPluginItem>, String> {
+    community::developer_plugins(&db)
+}
+
+pub fn community_register_plugin(
+    db: String,
+    input: CommunityPluginDraft,
+) -> Result<DeveloperPluginItem, String> {
+    community::register_plugin(&db, input)
+}
+
+pub fn community_pending_proofs(db: String) -> Result<Vec<PaymentProofItem>, String> {
+    community::pending_proofs(&db)
+}
+
+pub fn community_review_proof(db: String, input: CommunityModeration) -> Result<(), String> {
+    community::review_proof(&db, input)
+}
+
+pub fn community_pending_art(db: String) -> Result<Vec<CharacterArtItem>, String> {
+    community::pending_art(&db)
+}
+
+pub fn community_review_art(db: String, input: CommunityModeration) -> Result<(), String> {
+    community::review_art(&db, input)
+}
+
+pub fn community_admin_users(
+    db: String,
+    search: Option<String>,
+    limit: i32,
+) -> Result<Vec<AdminUserItem>, String> {
+    community::admin_users(&db, search, limit)
+}
+
+pub fn community_assign_badge(db: String, user_id: String, badge_id: String) -> Result<(), String> {
+    community::assign_badge(&db, user_id, badge_id)
+}
+
+pub fn community_announce(db: String, input: CommunityAnnouncementDraft) -> Result<(), String> {
+    community::announce(&db, input)
+}
+
+pub fn community_book_reviews(
+    db: String,
+    book_title: String,
+) -> Result<Vec<RemoteBookReviewItem>, String> {
+    community::book_reviews(&db, book_title)
+}
+
+pub fn community_submit_book_review(
+    db: String,
+    input: CommunityReviewDraft,
+) -> Result<RemoteBookReviewItem, String> {
+    community::submit_book_review(&db, input)
+}
+
+pub fn community_chapter_reviews(
+    db: String,
+    book_title: String,
+) -> Result<Vec<RemoteChapterReviewItem>, String> {
+    community::chapter_reviews(&db, book_title)
+}
+
+pub fn community_submit_chapter_review(
+    db: String,
+    input: CommunityReviewDraft,
+) -> Result<RemoteChapterReviewItem, String> {
+    community::submit_chapter_review(&db, input)
+}
+
+pub fn community_public_glossary(
+    db: String,
+    book_key: Option<String>,
+) -> Result<Vec<RemoteGlossaryEntry>, String> {
+    community::public_glossary(&db, book_key)
+}
+
+pub fn community_my_glossary(db: String) -> Result<Vec<RemoteGlossaryEntry>, String> {
+    community::my_glossary(&db)
+}
+
+pub fn community_sync_glossary(db: String, input: CommunityGlossaryDraft) -> Result<(), String> {
+    community::sync_glossary(&db, input)
+}
+
+pub fn community_achievements(db: String) -> Result<Vec<RemoteAchievementItem>, String> {
+    community::achievements(&db)
+}
+
+pub fn community_evaluate_achievements(db: String) -> Result<Vec<RemoteAchievementItem>, String> {
+    community::evaluate_achievements(&db)
+}
+
+pub fn community_sync_reading_glossary(
+    db: String,
+    revision: i64,
+    config_revision: i64,
+    approved_url: String,
+) -> Result<i64, String> {
+    community::sync_reading_glossary(&db, revision, config_revision, approved_url)
 }

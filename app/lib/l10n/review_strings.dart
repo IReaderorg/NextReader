@@ -1,6 +1,25 @@
 part of 'app_strings.dart';
 
 extension ReviewStrings on AppStrings {
+  String get reviewLookup => _text('review.lookup', 'Find community reviews');
+  String get reviewLookupHint => _text(
+    'review.lookupHint',
+    'Send this book’s title to your Community server to find public reviews.',
+  );
+  String get reviewLookupLoading =>
+      _text('review.lookupLoading', 'Looking for reviews…');
+  String get reviewLookupEmpty =>
+      _text('review.lookupEmpty', 'No public reviews found.');
+  String get reviewPublishConfirm =>
+      _text('review.publishConfirm', 'Publish this review?');
+  String get reviewPublishAudience => _text(
+    'review.publishAudience',
+    'Other readers in your community may see the book title, rating, headline and review notes with your username.',
+  );
+  String get reviewPublishSpoilers => _text(
+    'review.publishSpoilers',
+    'Other readers in your community may see the book title, rating, headline and review notes with your username. The local spoiler warning will not appear with the published review.',
+  );
   String get reviewLoadFailed =>
       _text('review.loadFailed', 'Could not load reviews.');
   String get reviewEmpty => _text('review.empty', 'No reviews yet');

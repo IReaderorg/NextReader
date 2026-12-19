@@ -13,10 +13,41 @@ use std::time::Duration;
 
 #[path = "cases/accounts.rs"]
 mod accounts;
+#[path = "cases/community.rs"]
+mod community;
 #[path = "cases/engine_jobs.rs"]
 mod engine_jobs;
 #[path = "cases/speech.rs"]
 mod speech;
+
+/// Poll without blocking for the first connection. Windows can pass the
+/// listener's nonblocking mode on to the stream, before any body is ready.
+fn accept_provider(listener: &std::net::TcpListener, until: std::time::Instant) -> TcpStream {
+    loop {
+        assert!(
+            std::time::Instant::now() < until,
+            "missing provider request"
+        );
+        match listener.accept() {
+            Ok((socket, _)) => {
+                socket
+                    .set_nonblocking(false)
+                    .expect("blocking fixture stream");
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(4)))
+                    .expect("read timeout");
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(4)))
+                    .expect("write timeout");
+                return socket;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => panic!("fixture accept failed: {error}"),
+        }
+    }
+}
 
 struct RecordingSolver {
     page: Option<SolvedChallenge>,
@@ -859,20 +890,27 @@ fn legacy_preferences_pending_vault_does_not_resurrect_removed_or_cleared_settin
 }
 
 #[cfg(target_os = "windows")]
+fn library_path(server: &TestServer) -> String {
+    server
+        .data_dir()
+        .join("library.sqlite3")
+        .display()
+        .to_string()
+}
+
+#[cfg(target_os = "windows")]
 #[test]
 fn legacy_preferences_malformed_file_cannot_prevent_sign_out() {
+    use nextreader_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
     let key = "community.supabaseSession.v1";
-    let entry = json!({"namespace":"nextreader_cloud","key":key});
-    rpc_ok(
-        addr,
-        "vault_replace",
-        json!({"namespace":"nextreader_cloud","key":key,"value":"active"}),
-    );
+    let db = library_path(&server);
+    credentials::replace(&db, key, Some("active".into())).expect("active account");
     std::fs::write(&old, "{").expect("truncated settings");
-    rpc_ok(addr, "vault_replace", entry.clone());
+    rpc_ok(addr, "community_sign_out", json!({}));
+    assert!(credentials::read(&db, key).expect("signed out").is_none());
     assert_eq!(std::fs::read_to_string(&old).expect("retained"), "{");
     std::fs::write(
         &old,
@@ -880,8 +918,38 @@ fn legacy_preferences_malformed_file_cannot_prevent_sign_out() {
             .to_string(),
     )
     .expect("repair");
-    assert!(rpc_ok(addr, "vault_read", entry).is_null());
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert!(credentials::read(&db, key).expect("after repair").is_none());
     assert!(!old.exists());
+}
+
+#[test]
+fn cloud_credentials_never_cross_the_client_vault_boundary() {
+    let server = TestServer::start();
+    for key in [
+        "storage.googleDriveTokens.v1",
+        "community.supabaseSession.v1",
+        "future",
+        "",
+    ] {
+        let entry = json!({"namespace":"nextreader_cloud","key":key,"value":"private","expected":"previous"});
+        for method in ["vault_read", "vault_replace"] {
+            assert_eq!(
+                rpc_err(server.addr(), method, entry.clone()),
+                "cloud.rejected"
+            );
+        }
+        for method in [
+            "cloud_credential_read",
+            "cloud_credential_replace",
+            "cloud_replace_if_unchanged",
+        ] {
+            let error = rpc_err(server.addr(), method, entry.clone());
+            assert!(error.contains("unknown RPC method"));
+            assert!(!error.contains("private") && !error.contains("previous"));
+        }
+    }
+    assert!(!server.data_dir().join("vault.json").exists());
 }
 
 #[test]
@@ -908,11 +976,7 @@ fn cloud_credentials_are_rejected_in_preferences() {
 fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
     let server = TestServer::start();
     let addr = server.addr();
-    let db = server
-        .data_dir()
-        .join("library.sqlite3")
-        .to_string_lossy()
-        .into_owned();
+    let db = library_path(&server);
     let old = server.data_dir().join("preferences.json");
     let drive = "storage.googleDriveTokens.v1";
     let session = "community.supabaseSession.v1";
@@ -950,21 +1014,13 @@ fn cloud_credentials_move_from_both_preference_stores_before_rpc_returns() {
             Some(expected.clone())
         );
         let request = json!({"namespace":"nextreader_cloud","key":key});
-        if key == drive {
-            for method in ["vault_read", "vault_replace", "cloud_replace_if_unchanged"] {
-                let mut params = request.clone();
-                params["expected"] = json!(expected);
-                params["value"] = Value::Null;
-                assert!(rpc_err(addr, method, params).contains("unavailable"));
-            }
-            assert!(nextreader_engine::api::cloud_credential_read(db.clone(), key.into()).is_err());
-            assert_eq!(
-                nextreader_engine::data::credentials::read(&db, key).expect("unchanged"),
-                Some(expected)
-            );
-        } else {
-            assert_eq!(rpc_ok(addr, "vault_read", request), json!(expected));
+        for method in ["vault_read", "vault_replace"] {
+            assert_eq!(rpc_err(addr, method, request.clone()), "cloud.rejected");
         }
+        assert_eq!(
+            nextreader_engine::data::credentials::read(&db, key).expect("unchanged"),
+            Some(expected)
+        );
     }
     assert!(
         !server.data_dir().join("vault.json").exists(),
@@ -979,29 +1035,43 @@ fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_prote
     use nextreader_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
-    let db = server
-        .data_dir()
-        .join("library.sqlite3")
-        .display()
-        .to_string();
+    let db = library_path(&server);
     let key = "community.supabaseSession.v1";
-    let request = json!({"namespace":"nextreader_cloud","key":key});
-    credentials::replace(&db, key, Some("native".into())).expect("native sign in");
-    assert_eq!(rpc_ok(addr, "vault_read", request.clone()), json!("native"));
-    let cas = |expected: &str| {
-        rpc_ok(
-            addr,
-            "cloud_replace_if_unchanged",
-            json!({"key":key,"expected":expected,"value":"web"}),
-        )
+    let native = "synthetic-private-native-session";
+    credentials::replace(&db, key, Some(native.into())).expect("native sign in");
+    // Both clients use the same Rust CAS. Two renewals of the same session
+    // may race, but only one can replace the observed value.
+    let replace = |expected: &str, value: &str| {
+        credentials::replace_if_unchanged(&db, key, Some(expected.into()), Some(value.into()))
+            .expect("renewal")
     };
-    assert_eq!(cas("native"), json!(true));
+    let first = "synthetic-private-rotation-a";
+    let second = "synthetic-private-rotation-b";
+    let winner = std::thread::scope(|scope| {
+        let a = scope.spawn(|| replace(native, first));
+        let b = replace(native, second);
+        assert_ne!(a.join().expect("concurrent renewal"), b);
+        if b { second } else { first }
+    });
     assert_eq!(
-        credentials::read(&db, key).expect("web token"),
-        Some("web".into())
+        credentials::read(&db, key).expect("rotated").as_deref(),
+        Some(winner)
     );
+    let mut protected = false;
+    for path in [db.clone(), format!("{db}-wal")] {
+        let bytes = match std::fs::read(path) {
+            Ok(data) => data,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => panic!("read synthetic library: {error}"),
+        };
+        protected |= bytes.windows(8).any(|s| s == b"NRDPAPI1");
+        for secret in [native, first, second] {
+            assert!(!bytes.windows(secret.len()).any(|s| s == secret.as_bytes()));
+        }
+    }
+    assert!(protected, "the SQL store contains DPAPI envelopes");
     credentials::replace(&db, key, None).expect("native sign out");
-    assert_eq!(cas("web"), json!(false));
+    assert!(!replace(winner, "late"));
     let stale = server.data_dir().join("preferences.json");
     std::fs::write(
         &stale,
@@ -1009,16 +1079,12 @@ fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_prote
             .to_string(),
     )
     .expect("stale legacy file");
-    assert!(rpc_ok(addr, "vault_read", request.clone()).is_null());
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert!(credentials::read(&db, key).expect("signed out").is_none());
     assert!(!stale.exists());
-    let mut signed_in = request.clone();
-    signed_in["value"] = json!("web-new");
-    rpc_ok(addr, "vault_replace", signed_in);
-    assert_eq!(
-        credentials::read(&db, key).expect("website sign in"),
-        Some("web-new".into())
-    );
-    rpc_ok(addr, "vault_replace", request);
+    credentials::replace(&db, key, Some(native.into())).expect("new account");
+    rpc_ok(addr, "community_sign_out", json!({}));
+    assert!(!replace(native, "late"));
     credentials::import(&db, key, "legacy native value".into()).expect("old native preferences");
     assert_eq!(credentials::read(&db, key).expect("web sign out"), None);
 }
@@ -1028,11 +1094,7 @@ fn cloud_credentials_are_shared_between_windows_and_web_with_stale_refresh_prote
 fn cloud_credentials_upgrade_preserves_other_vault_namespaces() {
     let server = TestServer::start();
     let addr = server.addr();
-    let db = server
-        .data_dir()
-        .join("library.sqlite3")
-        .display()
-        .to_string();
+    let db = library_path(&server);
     let path = server.data_dir().join("vault.json");
     let previous = json!({"nextreader_cloud":{"storage.googleDriveTokens.v1":"protected"},"nextreader_lock":{"pin":"hash"}});
     let encrypted = nextreader_server::dpapi::protect_vault_bytes(previous.to_string().as_bytes())
@@ -1064,10 +1126,13 @@ fn cloud_credentials_upgrade_preserves_other_vault_namespaces() {
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
-    use nextreader_server::{ServerState, platform};
+    use nextreader_server::{ServerState, platform, rpc};
     let data = tempfile::tempdir().expect("isolated data");
     let state = ServerState::new(ServerConfig::new(data.path())).expect("server state");
     platform::prefs_get_all(&state).expect("initial preference migration");
+    let key = "community.supabaseSession.v1";
+    nextreader_engine::data::credentials::replace(&state.db_path(), key, Some("local".into()))
+        .expect("account");
     let state = &state;
     std::thread::scope(|scope| {
         let db = state
@@ -1076,51 +1141,56 @@ fn cloud_credentials_after_startup_do_not_wait_on_the_library_lock() {
             .expect("simulate an active book import");
         let (tx, rx) = std::sync::mpsc::channel();
         scope.spawn(move || {
-            let result =
-                platform::vault_read(state, "nextreader_cloud", "community.supabaseSession.v1");
+            let result = rpc::dispatch(state, "community_sign_out", &json!({}));
             let _ = tx.send(result);
         });
         let result = rx.recv_timeout(Duration::from_secs(2));
         drop(db);
-        assert_eq!(
-            result.expect("cloud read is independent after migration"),
-            Ok(None)
-        );
+        result
+            .expect("sign-out remains independent after migration")
+            .expect("account sign out");
     });
+    assert!(
+        nextreader_engine::data::credentials::read(&state.db_path(), key)
+            .expect("signed out")
+            .is_none()
+    );
 }
 
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_never_overwrite_newer_vault_or_return_after_logout() {
+    use nextreader_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
-    let entry = json!({"namespace":"nextreader_cloud","key":"community.supabaseSession.v1"});
-    let mut newer = entry.clone();
-    newer["value"] = json!("newer");
-    rpc_ok(addr, "vault_replace", newer);
+    let db = library_path(&server);
+    let key = "community.supabaseSession.v1";
+    credentials::replace(&db, key, Some("newer".into())).expect("active account");
     let stale = json!({"flutter.community.supabaseSession.v1":{"type":"String","value":"older"}});
     std::fs::write(&old, stale.to_string()).expect("simulate interrupted previous upgrade");
-    assert_eq!(rpc_ok(addr, "vault_read", entry.clone()), json!("newer"));
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert_eq!(
+        credentials::read(&db, key).expect("current").as_deref(),
+        Some("newer")
+    );
     assert!(!old.exists());
     std::fs::write(&old, stale.to_string()).expect("simulate interruption before sign-out");
-    rpc_ok(addr, "vault_replace", entry.clone());
+    rpc_ok(addr, "community_sign_out", json!({}));
+    assert!(!old.exists());
     assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
-    assert!(rpc_ok(addr, "vault_read", entry).is_null());
+    assert!(credentials::read(&db, key).expect("signed out").is_none());
 }
 
 #[cfg(target_os = "windows")]
 #[test]
 fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
+    use nextreader_engine::data::credentials;
     let server = TestServer::start();
     let addr = server.addr();
     let old = server.data_dir().join("preferences.json");
     let vault = server.data_dir().join("vault.json");
-    let db = server
-        .data_dir()
-        .join("library.sqlite3")
-        .to_string_lossy()
-        .into_owned();
+    let db = library_path(&server);
     let secret = "syntheticPrivate";
     let key = "community.supabaseSession.v1";
     nextreader_engine::api::kv_set(
@@ -1144,12 +1214,11 @@ fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
         json!({"flutter.theme":{"type":"String","value":"light"}})
     );
     rpc_ok(addr, "prefs_clear", json!({"prefix":""}));
-    let error = rpc_err(
-        addr,
-        "vault_read",
-        json!({"namespace":"nextreader_cloud","key":key}),
-    );
-    assert!(error.contains("vault"));
+    let error = rpc_err(addr, "community_sign_out", json!({}));
+    assert!(matches!(
+        error.as_str(),
+        "cloud.storage" | "community.storage"
+    ));
     assert!(!error.contains(secret));
     assert_eq!(
         std::fs::read_to_string(&old).expect("legacy original survives"),
@@ -1161,14 +1230,14 @@ fn cloud_credentials_preserve_originals_when_vault_is_broken_and_retry() {
     );
     std::fs::remove_file(vault).expect("restore vault availability");
     assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
-    assert_eq!(
-        rpc_ok(
-            addr,
-            "vault_read",
-            json!({"namespace":"nextreader_cloud","key":key})
-        ),
-        json!(secret)
-    );
+    for imported in credentials::KEYS {
+        assert_eq!(
+            credentials::read(&db, imported)
+                .expect("recovered account")
+                .as_deref(),
+            Some(secret)
+        );
+    }
     assert!(!old.exists());
     assert!(
         nextreader_engine::api::kv_get_all(db)
@@ -1198,7 +1267,10 @@ fn cloud_credentials_stay_private_on_an_unsupported_server() {
     assert!(old.exists());
     let entry = json!({"namespace":"nextreader_cloud","key":"storage.googleDriveTokens.v1","value":"token"});
     for method in ["vault_read", "vault_replace"] {
-        assert!(rpc_err(server.addr(), method, entry.clone()).contains("unavailable"));
+        assert_eq!(
+            rpc_err(server.addr(), method, entry.clone()),
+            "cloud.rejected"
+        );
     }
     assert!(!server.data_dir().join("vault.json").exists());
 }
@@ -2195,7 +2267,6 @@ fn web_sync_and_drive_use_the_server_library_and_never_return_secrets() {
         "device_vault_slot",
         "device_vault_create",
         "device_vault_unlock",
-        "cloud_credential_read",
     ] {
         rpc_err(addr, method, json!({}));
     }

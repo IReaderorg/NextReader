@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
+import '../../community/presentation/community_controls.dart'
+    show CommunityFeedback;
+import '../../storage/storage_scope.dart';
 import '../domain/reading_rules.dart';
 import '../domain/saved_translation.dart';
 import '../domain/translation_service.dart';
@@ -30,10 +34,12 @@ class TranslationSettingsPage extends StatefulWidget {
   State<TranslationSettingsPage> createState() => _SettingsState();
 }
 
+enum _GlossarySync { preparing, uploading }
+
 class _SettingsState extends State<TranslationSettingsPage> {
   late Future<TranslationSettings> _settings = widget.repository.load();
   Future<TranslationSnapshot>? _queue;
-  bool _syncing = false;
+  _GlossarySync? _syncing;
   bool _resetting = false;
 
   void _refresh() {
@@ -88,43 +94,53 @@ class _SettingsState extends State<TranslationSettingsPage> {
     _refresh();
   }
 
-  Future<void> _syncGlossaries(ReadingRules rules) async {
-    if (_syncing) return;
-    setState(() => _syncing = true);
-    final s = context.l10n;
-    final glossaryEntries = rules.entries.where(
-      (r) => r.kind == RuleKind.glossary,
-    );
+  Future<void> _syncGlossaries(int revision) async {
+    if (_syncing != null) return;
+    final services = AppServicesScope.maybeOf(context);
+    final community = services?.community ?? communityRepository;
+    setState(() => _syncing = _GlossarySync.preparing);
     try {
-      for (final entry in glossaryEntries) {
-        final id = entry.bookId;
-        await communityRepository.syncGlossaryEntry(
-          bookKey: id == null ? 'global' : 'book-$id',
-          bookTitle: id == null
-              ? s.categoryRuleAllBooks
-              : id == widget.bookId && widget.bookTitle != null
-              ? widget.bookTitle!
-              : s.readingRuleBook(id),
-          sourceTerm: entry.source,
-          targetTerm: entry.target,
-          termType: entry.type.name,
-          notes: entry.note,
-        );
-      }
-      final remote = await communityRepository.fetchMyGlossaries();
-      if (mounted) {
+      final config = await (services?.syncConfig ?? syncConfigStore).load();
+      if (!mounted) return;
+      final s = context.l10n;
+      final destination = config.authUrl;
+      if (config.requiresReview || destination == null || destination.isEmpty) {
         notify(
           context,
-          context.l10n.readingRuleSyncResult(
-            glossaryEntries.length,
-            remote.length,
-          ),
+          config.requiresReview ? s.syncConfigReview : s.cloudProjectHint,
         );
+        return;
       }
+      final approved = await confirmReaderAction(
+        context,
+        s.readingRuleSync,
+        s.readingRuleSyncConfirm(destination),
+        action: s.cloudUpload,
+      );
+      if (!mounted || !approved) return;
+      setState(() => _syncing = _GlossarySync.uploading);
+      final uploaded = await community.syncReadingGlossary(
+        revision: revision,
+        configRevision: config.revision,
+        approvedUrl: destination,
+      );
+      if (mounted) {
+        notify(context, context.l10n.readingRuleSyncResult(uploaded));
+      }
+    } on CommunityBackendException catch (error) {
+      if (!mounted) return;
+      if (error.issue == CommunityIssue.stale) _refresh();
+      final s = context.l10n;
+      notify(context, switch (error.issue) {
+        CommunityIssue.conflict => s.readingRuleSyncConflict,
+        CommunityIssue.stale => s.readingRuleSyncStale,
+        CommunityIssue.partial => s.readingRuleSyncPartial,
+        _ => s.communityFailure(error.issue),
+      });
     } catch (_) {
       if (mounted) notify(context, context.l10n.readingRuleSyncFailed);
     } finally {
-      if (mounted) setState(() => _syncing = false);
+      if (mounted) setState(() => _syncing = null);
     }
   }
 
@@ -227,11 +243,12 @@ class _SettingsState extends State<TranslationSettingsPage> {
                           icon: Icons.cloud_sync_outlined,
                           title: s.readingRuleSync,
                           subtitle: s.readingRuleSyncHint,
-                          onTap: _syncing
+                          onTap: _syncing != null
                               ? null
-                              : () => _syncGlossaries(data.rules),
+                              : () => _syncGlossaries(data.rules.revision),
                         ),
-                        if (_syncing) const LinearProgressIndicator(),
+                        if (_syncing == _GlossarySync.uploading)
+                          const LinearProgressIndicator(),
                         if (widget.savedRepository != null &&
                             widget.service != null)
                           FutureBuilder<TranslationSnapshot>(

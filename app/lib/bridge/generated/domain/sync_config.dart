@@ -82,42 +82,6 @@ class SyncConfigView {
           wifiSyncPort == other.wifiSyncPort;
 }
 
-/// Transitional data-only response. Public anon keys are not account sessions.
-class SyncConnections {
-  final PlatformInt64 revision;
-  final List<SyncProjectInput> projects;
-  final List<SyncProject> sessionProjects;
-  final String pluginRepoUrl;
-  final String communityProxyUrl;
-
-  const SyncConnections({
-    required this.revision,
-    required this.projects,
-    required this.sessionProjects,
-    required this.pluginRepoUrl,
-    required this.communityProxyUrl,
-  });
-
-  @override
-  int get hashCode =>
-      revision.hashCode ^
-      projects.hashCode ^
-      sessionProjects.hashCode ^
-      pluginRepoUrl.hashCode ^
-      communityProxyUrl.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SyncConnections &&
-          runtimeType == other.runtimeType &&
-          revision == other.revision &&
-          projects == other.projects &&
-          sessionProjects == other.sessionProjects &&
-          pluginRepoUrl == other.pluginRepoUrl &&
-          communityProxyUrl == other.communityProxyUrl;
-}
-
 class SyncDefaults {
   final List<SyncProjectInput> projects;
   final String? communityProxyUrl;

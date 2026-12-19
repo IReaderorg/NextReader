@@ -142,19 +142,7 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
     let id = &next["submitted"][0];
     let deadline = Instant::now() + Duration::from_secs(6);
     loop {
-        assert!(Instant::now() < deadline, "no provider request");
-        let (mut client, _) = match provider.accept() {
-            Ok(pair) => pair,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(10));
-                continue;
-            }
-            Err(e) => panic!("{e}"),
-        };
-        client.set_nonblocking(false).expect("blocking");
-        client
-            .set_read_timeout(Some(Duration::from_secs(4)))
-            .expect("timeout");
+        let mut client = super::accept_provider(&provider, deadline);
         let mut reader = BufReader::new(&mut client);
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap_or_default() == 0 {

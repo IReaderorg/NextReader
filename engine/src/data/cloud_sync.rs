@@ -356,6 +356,44 @@ pub fn reset(db: &str, revision: i64) -> Result<CloudSyncState, String> {
     })
 }
 
+/// Serialize settings selection and then recheck the selected origin and
+/// public key before each HTTP operation. Never use a caller-provided key.
+pub fn sync_configured(
+    db: &str,
+    revision: i64,
+    config_revision: i64,
+    approved_url: &str,
+    include_manifest: Option<bool>,
+) -> Result<CloudSyncState, String> {
+    use crate::domain::sync_config::SyncProject;
+    let settings =
+        super::sync_config::connections(db, Some(config_revision)).map_err(|error| match error
+            .as_str()
+        {
+            "syncConfig.stale" => STALE,
+            "syncConfig.storage" => STORAGE,
+            _ => "cloud.config",
+        })?;
+    let role = if include_manifest.is_some() {
+        SyncProject::Library
+    } else {
+        SyncProject::Reading
+    };
+    let project = settings
+        .projects
+        .into_iter()
+        .find(|row| row.project == role && row.url == approved_url)
+        .ok_or("cloud.config")?;
+    remote::run(
+        db,
+        project.url,
+        project.anon_key,
+        revision,
+        include_manifest,
+    )
+    .map_err(public)
+}
+
 pub fn sync_queue(
     db: &str,
     url: String,

@@ -56,11 +56,29 @@ extension ReadingRuleStrings on AppStrings {
     'readingRule.syncFailed',
     'Could not finish syncing. Check your account and connection.',
   );
-  String readingRuleSyncResult(int uploaded, int total) => _text(
-    'readingRule.syncResult',
-    'Terms uploaded · {0}. Terms in your account · {1}.',
-    [formatNumber(uploaded), formatNumber(total)],
+  String readingRuleSyncConfirm(String destination) => _text(
+    'readingRule.syncConfirm',
+    'Upload every glossary term to your account at {0}? This includes disabled terms, translations, notes and book titles. Entries stay private.',
+    [destination],
   );
+  String get readingRuleSyncConflict => _text(
+    'readingRule.syncConflict',
+    'Two glossary entries use the same source term in the same scope. Merge them or change one before uploading.',
+  );
+  String get readingRuleSyncStale => _text(
+    'readingRule.syncStale',
+    'Your glossary or project changed. Review the latest settings before uploading again.',
+  );
+  String get readingRuleSyncPartial => _text(
+    'readingRule.syncPartial',
+    'Only some terms were uploaded. Your local glossary is unchanged. Check the destination before trying again.',
+  );
+  String readingRuleSyncResult(int uploaded) =>
+      _plural('readingRule.syncedTerms', uploaded, const {
+        'zero': 'There are no glossary terms to upload.',
+        'one': 'Uploaded {0} glossary term.',
+        'other': 'Uploaded {0} glossary terms.',
+      });
   String readingRuleBook(int id) =>
       _text('readingRule.book', 'Book {0}', [formatNumber(id)]);
   String get readingRuleSavedQueue =>

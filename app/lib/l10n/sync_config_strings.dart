@@ -50,14 +50,4 @@ extension SyncConfigStrings on AppStrings {
     'syncConfig.adminOnly',
     'Sign in with a Supabase administrator account.',
   );
-
-  String syncCommunityFailure(String code) => switch (code) {
-    'syncConfig.origin' => syncConfigOrigin,
-    'syncConfig.review' => syncConfigReview,
-    'syncConfig.unconfigured' => cloudProjectHint,
-    'syncConfig.storage' => cloudStorage,
-    'syncConfig.signIn' => syncConfigSignIn,
-    'syncConfig.adminOnly' => syncConfigAdminOnly,
-    _ => syncConfigService,
-  };
 }

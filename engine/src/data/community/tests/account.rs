@@ -1,0 +1,326 @@
+use super::*;
+use SyncProject::{Analytics, Badges, Library as Gallery, Single};
+
+#[test]
+fn unconfigured_hub_keeps_the_public_widget_but_never_manufactures_accounts() {
+    let lib = library(&[]);
+    let (result, requests) = provider(
+        WIDGET,
+        vec![json(r#"{"name":"Readers","presence_count":63}"#)],
+        || hub(&lib.db),
+    );
+    let view = result.expect("hub");
+    assert!(!view.supabase_configured && view.profile.is_none());
+    assert_eq!(view.discord_status.expect("widget").online_count, 63);
+    assert!(!requests[0].headers.contains_key("authorization"));
+    assert!(profile(&lib.db, false).expect("profile").is_none());
+    assert_eq!(
+        sign_in(&lib.db, login()).expect_err("no project"),
+        "community.unconfigured"
+    );
+    assert_eq!(
+        sync_reading_stats(&lib.db, 0, false).expect_err("consent"),
+        "community.consent"
+    );
+}
+
+#[test]
+fn sign_in_profile_and_logout_keep_secrets_inside_the_service() {
+    let lib = project();
+    let mut replies = vec![grant()];
+    replies.extend(profile_rows(false));
+    replies.push(reply(503));
+    let (_, requests) = provider(AUTH, replies, || {
+        let user = sign_in(&lib.db, login()).expect("sign in");
+        assert_eq!(user.effective_name, "Núria");
+        assert_eq!(user.spirit_stones, 14);
+        assert!(!user.has_developer_access);
+        assert_eq!(
+            profile(&lib.db, false).expect("cache").expect("profile").id,
+            USER
+        );
+        let wire = serde_json::to_string(&user).expect("encode");
+        for secret in [SESSION, "synthetic-refresh", "secret", PUBLIC_KEY] {
+            assert!(!wire.contains(secret));
+            assert!(!format!("{user:?}{:?}", login()).contains(secret));
+        }
+        let stored: Value = serde_json::from_str(&read(&lib.db).expect("stored")).expect("session");
+        assert_eq!(stored["projectUrl"], AUTH);
+        sign_out(&lib.db).expect("disconnect locally");
+        assert!(read(&lib.db).is_none());
+        assert!(profile(&lib.db, false).expect("removed").is_none());
+    });
+    assert!(
+        requests[0]
+            .line
+            .starts_with("POST /auth/v1/token?grant_type=password ")
+    );
+    assert_eq!(
+        body(&requests[0]),
+        value!({"email":"reader@example.test","password":"  secret  "})
+    );
+    for row in &requests[1..] {
+        bearer(row, SESSION)
+    }
+    assert_eq!(query(&requests[1])["id"], format!("eq.{USER}"));
+    assert!(requests[4].line.starts_with("POST /auth/v1/logout "));
+}
+
+#[test]
+fn badge_joins_support_older_servers_and_user_fields_cannot_grant_admin_access() {
+    let lib = signed();
+    let forged = r#"[{"id":"reader-7","username":"Reader","is_admin":true}]"#;
+    let joined = r#"[{"badge_id":"author","is_primary":true,"badges":{"id":"author","name":"Writer","category":"Contributor"}}]"#;
+    let mut replies = vec![json(forged), reply(404), json(joined), reply(403)];
+    replies.extend([json(forged), json("[]"), json("false")]);
+    let (_, rows) = provider(AUTH, replies, || {
+        let account = profile(&lib.db, true).expect("profile").expect("account");
+        assert!(account.has_developer_access && account.badges[0].is_primary);
+        assert_eq!(account.badges[0].badge_id, "author");
+        assert!(!account.is_admin);
+        assert_eq!(
+            pending_art(&lib.db).expect_err("denied"),
+            "community.adminOnly"
+        );
+    });
+    assert_eq!(query(&rows[2])["user_id"], format!("eq.{USER}"));
+    assert!(query(&rows[2])["select"].contains("badges!inner"));
+    assert!(rows[6].line.contains("/rpc/is_user_admin"));
+}
+
+#[test]
+fn inaccessible_credentials_allow_only_explicitly_public_reads_with_anonymous_keys() {
+    let lib = library(&[(Single, AUTH, PUBLIC_KEY), (Gallery, OTHER, "gallery-key")]);
+    save(&lib.db, Some(&session(AUTH, 0)));
+    // Simulate a key that can no longer open this account on either the
+    // Windows or native device backend. Preserve it for recovery.
+    let mut store = crate::data::sqlite::SqliteLibrary::open(&lib.db).expect("library");
+    store
+        .connection()
+        .execute(
+            "UPDATE cloud_credentials SET sealed=x'01' WHERE key=?1",
+            [credentials::KEYS[1]],
+        )
+        .expect("unreadable credential");
+    let (((), gallery), same) = provider(AUTH, vec![json("[]"), json("[]")], || {
+        provider(OTHER, vec![json("[]")], || {
+            assert!(
+                books(&lib.db, None, 10)
+                    .expect("anonymous library")
+                    .is_empty()
+            );
+            assert!(
+                achievements(&lib.db)
+                    .expect("public definitions")
+                    .is_empty()
+            );
+            assert!(art(&lib.db, 10).expect("split anonymous").is_empty());
+            assert_eq!(
+                profile(&lib.db, false).expect_err("private profile"),
+                STORAGE
+            );
+            assert_eq!(
+                transactions(&lib.db, 10).expect_err("private transactions"),
+                STORAGE
+            );
+            assert_eq!(
+                rate_chapter(&lib.db, "one".into(), 4).expect_err("private write"),
+                STORAGE
+            );
+        })
+    });
+    for (row, key) in same
+        .iter()
+        .map(|r| (r, PUBLIC_KEY))
+        .chain(gallery.iter().map(|r| (r, "gallery-key")))
+    {
+        bearer(row, key);
+        assert_eq!(row.headers["apikey"], key);
+        assert!(!row.line.contains(USER));
+        assert!(row.bytes.is_empty());
+    }
+    let retained: Vec<u8> = store
+        .connection()
+        .query_row(
+            "SELECT sealed FROM cloud_credentials WHERE key=?1",
+            [credentials::KEYS[1]],
+            |r| r.get(0),
+        )
+        .expect("preserved");
+    assert_eq!(retained, [1]);
+}
+
+#[test]
+fn split_origins_use_anonymous_public_reads_and_block_private_data() {
+    let lib = library(&[
+        (Single, AUTH, PUBLIC_KEY),
+        (Gallery, OTHER, "public-role"),
+        (Badges, OTHER, "badge-key"),
+        (Analytics, OTHER, "stats-key"),
+    ]);
+    save(&lib.db, Some(&session(AUTH, 0)));
+    let (artwork, requests) = provider(OTHER, vec![json("[]")], || art(&lib.db, 50));
+    assert!(artwork.expect("public").is_empty());
+    assert_eq!(requests[0].headers["apikey"], "public-role");
+    bearer(&requests[0], "public-role");
+    assert!(!requests[0].line.contains(USER));
+    assert_eq!(
+        toggle_like(&lib.db, "art-id".into()).expect_err("private"),
+        "community.origin"
+    );
+    assert_eq!(
+        rate_chapter(&lib.db, "ch-1".into(), 4).expect_err("write"),
+        "community.origin"
+    );
+    let auth = vec![json(PROFILE), json("false")];
+    let (((view, widgets), public), auth_rows) = provider(AUTH, auth, || {
+        provider(OTHER, vec![json("[]")], || {
+            provider(WIDGET, vec![reply(404)], || hub(&lib.db))
+        })
+    });
+    let view = view.expect("hub");
+    assert!(view.origin_mismatch && view.profile.is_some());
+    assert_eq!(view.issue.as_deref(), Some("community.origin"));
+    assert!(!widgets[0].headers.contains_key("authorization"));
+    bearer(&public[0], "stats-key");
+    bearer(&auth_rows[0], SESSION);
+}
+
+#[test]
+fn each_role_uses_its_own_project_key_and_public_ranks_mark_the_local_user() {
+    let lib = library(&[
+        (Single, AUTH, PUBLIC_KEY),
+        (Badges, AUTH, "same-origin-badge-key"),
+        (Analytics, OTHER, "public-rank-key"),
+    ]);
+    save(&lib.db, Some(&session(AUTH, 0)));
+    let (_, signed) = provider(AUTH, profile_rows(false), || {
+        profile(&lib.db, true).expect("profile")
+    });
+    for (row, key) in signed
+        .iter()
+        .zip([PUBLIC_KEY, "same-origin-badge-key", PUBLIC_KEY])
+    {
+        bearer(row, SESSION);
+        assert_eq!(row.headers["apikey"], key);
+    }
+    let ranks = r#"[{"user_id":"reader-7","username":"Reader"}]"#;
+    let (_, public) = provider(OTHER, vec![json(ranks), json(ranks)], || {
+        assert!(reading_leaderboard(&lib.db, 50, 0).expect("reader rank")[0].is_current_user);
+        assert!(donation_leaderboard(&lib.db, 50, 0).expect("donor rank")[0].is_current_user);
+    });
+    for row in public {
+        bearer(&row, "public-rank-key");
+        assert_eq!(row.headers["apikey"], "public-rank-key");
+        assert!(!row.line.contains(USER));
+        assert!(!String::from_utf8_lossy(&row.bytes).contains(USER));
+    }
+}
+
+#[test]
+fn sessions_from_other_origins_and_legacy_unbound_tokens_never_leave_the_vault() {
+    let lib = project();
+    for origin in [OTHER, ""] {
+        save(&lib.db, Some(&session(origin, 1)));
+        assert!(profile(&lib.db, false).expect("unbound").is_none());
+        sign_out(&lib.db).expect("local logout");
+        assert!(read(&lib.db).is_none());
+    }
+}
+
+#[test]
+fn refresh_failure_retries_without_overwriting_a_new_account_or_logout() {
+    let lib = project();
+    let expired = session(AUTH, 1);
+    save(&lib.db, Some(&expired));
+    for reply in [
+        reply(503),
+        json("not JSON"),
+        json(r#"{"access_token":"new","user":{"id":"different"}}"#),
+    ] {
+        let (user, _) = provider(AUTH, vec![reply], || profile(&lib.db, true));
+        assert!(user.expect("offline").is_none());
+        assert_eq!(read(&lib.db).as_deref(), Some(expired.as_str()));
+    }
+    let revoked = || {
+        Reply(
+            400,
+            br#"{"error_code":"refresh_token_already_used"}"#.to_vec(),
+            None,
+        )
+    };
+    for newer in [None, Some(session(OTHER, 0))] {
+        save(&lib.db, Some(&expired));
+        let current = lib.db.clone();
+        let other = newer.clone();
+        let (user, _) = provider_with(
+            AUTH,
+            vec![if other.is_some() { revoked() } else { grant() }],
+            move || save(&current, other.as_deref()),
+            || profile(&lib.db, true),
+        );
+        assert!(user.expect("stale refresh").is_none());
+        assert_eq!(read(&lib.db), newer);
+    }
+    save(&lib.db, Some(&expired));
+    let (user, _) = provider(AUTH, vec![revoked()], || profile(&lib.db, true));
+    assert!(user.expect("revoked").is_none());
+    assert!(read(&lib.db).is_none());
+}
+
+#[test]
+fn concurrent_profile_requests_share_a_single_refresh_and_preserve_unrotated_tokens() {
+    let lib = project();
+    save(&lib.db, Some(&session(AUTH, 1)));
+    let db = &lib.db;
+    let (start_tx, start_rx) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            let mut replies = vec![json(
+                r#"{"access_token":"rotated","user":{"id":"reader-7"}}"#,
+            )];
+            replies.extend(profile_rows(false));
+            let (response, rows) = provider_with(
+                AUTH,
+                replies,
+                move || {
+                    let _ = start_tx.send(());
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                },
+                || profile(db, true),
+            );
+            assert_eq!(body(&rows[0])["refresh_token"], "synthetic-refresh");
+            assert!(rows[0].line.contains("grant_type=refresh_token"));
+            response.expect("first profile").expect("connected")
+        });
+        start_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("started");
+        let (second, rows) = provider(AUTH, profile_rows(false), || profile(db, true));
+        assert_eq!(second.expect("second profile").expect("connected").id, USER);
+        assert_eq!(first.join().expect("thread").id, USER);
+        for row in &rows {
+            bearer(row, "rotated")
+        }
+    });
+    let stored: Value = serde_json::from_str(&read(db).expect("stored")).expect("session");
+    assert_eq!(stored["refreshToken"], "synthetic-refresh");
+}
+
+#[test]
+fn changed_settings_discard_a_late_login_and_old_identity() {
+    let lib = project();
+    let db = lib.db.clone();
+    let revision = sync_config::load(&db, None).expect("revision").revision;
+    let (result, _) = provider_with(
+        AUTH,
+        vec![grant()],
+        move || {
+            sync_config::project(&db, revision, OTHER.into(), Some("changed-key".into()))
+                .expect("change");
+        },
+        || sign_in(&lib.db, login()),
+    );
+    assert_eq!(result.expect_err("changed settings"), "community.stale");
+    assert!(read(&lib.db).is_none());
+}

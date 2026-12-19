@@ -436,31 +436,6 @@ void main() {
     );
   });
 
-  test(
-    'the web vault sends the previous session for a conditional refresh',
-    () async {
-      api.configureHttpApi(
-        _client((call) {
-          expect(call.method, 'cloud_replace_if_unchanged');
-          expect(call.params, {
-            'key': 'community.supabaseSession.v1',
-            'expected': 'old',
-            'value': null,
-          });
-          return false;
-        }),
-      );
-      expect(
-        await api.cloudReplaceIfUnchanged(
-          key: 'community.supabaseSession.v1',
-          expected: 'old',
-          value: null,
-        ),
-        isFalse,
-      );
-    },
-  );
-
   test('server platform RPCs round-trip vault and storage', () async {
     final calls = <Map<String, dynamic>>[];
     api.configureHttpApi(
@@ -1170,6 +1145,8 @@ void main() {
           'cloud_load' ||
           'cloud_set_strategy' ||
           'cloud_sync_library' ||
+          'cloud_sync_configured_library' ||
+          'cloud_sync_configured_queue' ||
           'cloud_resolve' => state,
           _ => fail('Unexpected method ${call.method}'),
         };
@@ -1193,6 +1170,31 @@ void main() {
       revision: 41,
     );
     expect(calls.last.params['includeManifest'], isFalse);
+    const url = 'https://reader.example';
+    await api.cloudSyncConfiguredQueue(
+      db: local,
+      revision: 41,
+      configRevision: 7,
+      approvedUrl: url,
+    );
+    expect(calls.last.params, {
+      'revision': 41,
+      'configRevision': 7,
+      'approvedUrl': url,
+    });
+    await api.cloudSyncConfiguredLibrary(
+      db: local,
+      revision: 41,
+      configRevision: 7,
+      approvedUrl: url,
+      includeManifest: true,
+    );
+    expect(calls.last.params, {
+      'revision': 41,
+      'configRevision': 7,
+      'approvedUrl': url,
+      'includeManifest': true,
+    });
     await api.cloudResolve(
       db: local,
       id: 'row',
@@ -1543,15 +1545,6 @@ void main() {
             return state;
           }
           expect(call.params['revision'], 2);
-          if (call.method == 'sync_config_connections') {
-            return {
-              'revision': 2,
-              'projects': [project],
-              'sessionProjects': ['library'],
-              'pluginRepoUrl': '',
-              'communityProxyUrl': '',
-            };
-          }
           if (call.method == 'sync_config_export') return 'fixture';
           return state;
         }, log: calls),
@@ -1573,9 +1566,9 @@ void main() {
         revision: 2,
         patch: const wire.SyncSettingsPatch(maxLocalBackups: 4),
       );
-      final connections = await api.syncConfigConnections(db: db, revision: 2);
-      expect(connections.sessionProjects.single, wire.SyncProject.library_);
-      expect(connections.toJson()['sessionProjects'], ['library']);
+      final input = wire.SyncProjectInput.fromJson(project);
+      expect(input.project, wire.SyncProject.library_);
+      expect(input.toJson(), project);
       final document = await api.syncConfigExport(db: db, revision: 2);
       await api.syncConfigClear(db: db, revision: 2);
       await api.syncConfigImport(db: db, revision: 2, text: document);
@@ -1692,6 +1685,83 @@ void main() {
           .method,
       'tracking_connect',
     );
+  });
+
+  test('web community sends scoped commands and receives profiles without credentials', () async {
+    const db = 'native-path';
+    const profile = {
+      'id': 'reader-7',
+      'email': 'reader@example.test',
+      'username': 'reader',
+      'displayName': 'Núria',
+      'bio': '',
+      'avatarUrl': '',
+      'coverUrl': '',
+      'ethWalletAddress': '',
+      'level': 4,
+      'xp': 200,
+      'levelTitle': '',
+      'spiritStones': 5,
+      'checkinStreak': 2,
+      'lastCheckinDate': '',
+      'isSupporter': false,
+      'isAdmin': false,
+      'badges': <Object>[],
+      'createdAt': '',
+      'effectiveName': 'Núria',
+      'hasDeveloperAccess': false,
+    };
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('db'), isFalse);
+        expect(call.params.containsKey('token'), isFalse);
+        return switch (call.method) {
+          'community_sign_in' => profile,
+          'community_profile' || 'community_sign_out' => null,
+          'community_books' => [],
+          'community_sync_reading_glossary' => 14,
+          'community_artwork' => base64Encode([1, 2, 3]),
+          'community_sync_reading_stats' => const _Failure('community.consent'),
+          _ => fail('Unsupported method ${call.method}'),
+        };
+      }, log: calls),
+    );
+    const login = wire.CommunityLogin(
+      email: 'reader@example.test',
+      password: 'synthetic-pass',
+      username: '',
+    );
+    final signed = await api.communitySignIn(db: db, input: login);
+    expect(signed.effectiveName, 'Núria');
+    expect(signed.toJson(), profile);
+    expect(calls.single.params, {'input': login.toJson()});
+    expect(await api.communityBooks(db: db, limit: 12), isEmpty);
+    expect(calls.last.params, {'query': null, 'limit': 12});
+    expect(await api.communityArtwork(db: db, artId: 'winter'), [1, 2, 3]);
+    expect(calls.last.params, {'artId': 'winter'});
+    expect(
+      await api.communitySyncReadingGlossary(
+        db: db,
+        revision: 8,
+        configRevision: 4,
+        approvedUrl: 'https://demo.example',
+      ),
+      14,
+    );
+    expect(calls.last.params, {
+      'revision': 8,
+      'configRevision': 4,
+      'approvedUrl': 'https://demo.example',
+    });
+    await expectLater(
+      api.communitySyncReadingStats(db: db, today: 20260705, approved: false),
+      throwsA(predicate((e) => e.toString() == 'community.consent')),
+    );
+    await api.communitySignOut(db: db);
+    expect(calls.last.params, isEmpty);
+    expect(await api.communityProfile(db: db, forceRefresh: true), isNull);
+    expect(calls.last.params, {'forceRefresh': true});
   });
 }
 

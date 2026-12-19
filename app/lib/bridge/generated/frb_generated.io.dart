@@ -18,6 +18,7 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
+import 'domain/community.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
 import 'domain/health.dart';
@@ -56,7 +57,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity dco_decode_activity(dynamic raw);
 
   @protected
+  AdminUserItem dco_decode_admin_user_item(dynamic raw);
+
+  @protected
   AnnotationDraft dco_decode_annotation_draft(dynamic raw);
+
+  @protected
+  BadgeCatalogItem dco_decode_badge_catalog_item(dynamic raw);
 
   @protected
   BookSummary dco_decode_book_summary(dynamic raw);
@@ -80,10 +87,58 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudFailure dco_decode_box_autoadd_cloud_failure(dynamic raw);
 
   @protected
+  CloudProfile dco_decode_box_autoadd_cloud_profile(dynamic raw);
+
+  @protected
   CloudReport dco_decode_box_autoadd_cloud_report(dynamic raw);
 
   @protected
+  CommunityAnnouncementDraft
+  dco_decode_box_autoadd_community_announcement_draft(dynamic raw);
+
+  @protected
+  CommunityArtDraft dco_decode_box_autoadd_community_art_draft(dynamic raw);
+
+  @protected
+  CommunityBookDraft dco_decode_box_autoadd_community_book_draft(dynamic raw);
+
+  @protected
+  CommunityGlossaryDraft dco_decode_box_autoadd_community_glossary_draft(
+    dynamic raw,
+  );
+
+  @protected
+  CommunityLogin dco_decode_box_autoadd_community_login(dynamic raw);
+
+  @protected
+  CommunityModeration dco_decode_box_autoadd_community_moderation(dynamic raw);
+
+  @protected
+  CommunityPluginDraft dco_decode_box_autoadd_community_plugin_draft(
+    dynamic raw,
+  );
+
+  @protected
+  CommunityProfilePatch dco_decode_box_autoadd_community_profile_patch(
+    dynamic raw,
+  );
+
+  @protected
+  CommunityProofDraft dco_decode_box_autoadd_community_proof_draft(dynamic raw);
+
+  @protected
+  CommunityReviewDraft dco_decode_box_autoadd_community_review_draft(
+    dynamic raw,
+  );
+
+  @protected
+  CommunitySpend dco_decode_box_autoadd_community_spend(dynamic raw);
+
+  @protected
   ComparisonChallenge dco_decode_box_autoadd_comparison_challenge(dynamic raw);
+
+  @protected
+  DiscordLiveStatus dco_decode_box_autoadd_discord_live_status(dynamic raw);
 
   @protected
   DownloadChallenge dco_decode_box_autoadd_download_challenge(dynamic raw);
@@ -215,6 +270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
+  CharacterArtItem dco_decode_character_art_item(dynamic raw);
+
+  @protected
   CloudChoice dco_decode_cloud_choice(dynamic raw);
 
   @protected
@@ -239,6 +297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudOperation dco_decode_cloud_operation(dynamic raw);
 
   @protected
+  CloudProfile dco_decode_cloud_profile(dynamic raw);
+
+  @protected
   CloudReport dco_decode_cloud_report(dynamic raw);
 
   @protected
@@ -248,6 +309,53 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudSyncState dco_decode_cloud_sync_state(dynamic raw);
 
   @protected
+  CommunityAnnouncementDraft dco_decode_community_announcement_draft(
+    dynamic raw,
+  );
+
+  @protected
+  CommunityAnnouncementItem dco_decode_community_announcement_item(dynamic raw);
+
+  @protected
+  CommunityArtDraft dco_decode_community_art_draft(dynamic raw);
+
+  @protected
+  CommunityBookDraft dco_decode_community_book_draft(dynamic raw);
+
+  @protected
+  CommunityBookItem dco_decode_community_book_item(dynamic raw);
+
+  @protected
+  CommunityChapterItem dco_decode_community_chapter_item(dynamic raw);
+
+  @protected
+  CommunityGlossaryDraft dco_decode_community_glossary_draft(dynamic raw);
+
+  @protected
+  CommunityHubSnapshot dco_decode_community_hub_snapshot(dynamic raw);
+
+  @protected
+  CommunityLogin dco_decode_community_login(dynamic raw);
+
+  @protected
+  CommunityModeration dco_decode_community_moderation(dynamic raw);
+
+  @protected
+  CommunityPluginDraft dco_decode_community_plugin_draft(dynamic raw);
+
+  @protected
+  CommunityProfilePatch dco_decode_community_profile_patch(dynamic raw);
+
+  @protected
+  CommunityProofDraft dco_decode_community_proof_draft(dynamic raw);
+
+  @protected
+  CommunityReviewDraft dco_decode_community_review_draft(dynamic raw);
+
+  @protected
+  CommunitySpend dco_decode_community_spend(dynamic raw);
+
+  @protected
   ComparisonChallenge dco_decode_comparison_challenge(dynamic raw);
 
   @protected
@@ -255,6 +363,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ComparisonSource dco_decode_comparison_source(dynamic raw);
+
+  @protected
+  DailyCheckinResult dco_decode_daily_checkin_result(dynamic raw);
+
+  @protected
+  DeveloperPluginItem dco_decode_developer_plugin_item(dynamic raw);
+
+  @protected
+  DiscordLiveStatus dco_decode_discord_live_status(dynamic raw);
+
+  @protected
+  DonationLeaderboardEntry dco_decode_donation_leaderboard_entry(dynamic raw);
 
   @protected
   DownloadAction dco_decode_download_action(dynamic raw);
@@ -293,6 +413,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  FeaturePluginItem dco_decode_feature_plugin_item(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -300,6 +423,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KvEntry dco_decode_kv_entry(dynamic raw);
+
+  @protected
+  LeaderboardEntry dco_decode_leaderboard_entry(dynamic raw);
 
   @protected
   LinkedChapter dco_decode_linked_chapter(dynamic raw);
@@ -315,6 +441,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Activity> dco_decode_list_activity(dynamic raw);
+
+  @protected
+  List<AdminUserItem> dco_decode_list_admin_user_item(dynamic raw);
+
+  @protected
+  List<BadgeCatalogItem> dco_decode_list_badge_catalog_item(dynamic raw);
 
   @protected
   List<BookSummary> dco_decode_list_book_summary(dynamic raw);
@@ -340,6 +472,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
 
   @protected
+  List<CharacterArtItem> dco_decode_list_character_art_item(dynamic raw);
+
+  @protected
   List<CloudConflict> dco_decode_list_cloud_conflict(dynamic raw);
 
   @protected
@@ -349,10 +484,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CloudMutation> dco_decode_list_cloud_mutation(dynamic raw);
 
   @protected
+  List<CommunityAnnouncementItem> dco_decode_list_community_announcement_item(
+    dynamic raw,
+  );
+
+  @protected
+  List<CommunityBookItem> dco_decode_list_community_book_item(dynamic raw);
+
+  @protected
+  List<CommunityChapterItem> dco_decode_list_community_chapter_item(
+    dynamic raw,
+  );
+
+  @protected
   List<ComparisonEntry> dco_decode_list_comparison_entry(dynamic raw);
 
   @protected
   List<ComparisonSource> dco_decode_list_comparison_source(dynamic raw);
+
+  @protected
+  List<DeveloperPluginItem> dco_decode_list_developer_plugin_item(dynamic raw);
+
+  @protected
+  List<DonationLeaderboardEntry> dco_decode_list_donation_leaderboard_entry(
+    dynamic raw,
+  );
 
   @protected
   List<DownloadJob> dco_decode_list_download_job(dynamic raw);
@@ -361,7 +517,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DriveFile> dco_decode_list_drive_file(dynamic raw);
 
   @protected
+  List<FeaturePluginItem> dco_decode_list_feature_plugin_item(dynamic raw);
+
+  @protected
   List<KvEntry> dco_decode_list_kv_entry(dynamic raw);
+
+  @protected
+  List<LeaderboardEntry> dco_decode_list_leaderboard_entry(dynamic raw);
 
   @protected
   List<LinkedChapter> dco_decode_list_linked_chapter(dynamic raw);
@@ -371,6 +533,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MigrationRow> dco_decode_list_migration_row(dynamic raw);
+
+  @protected
+  List<PaymentProofItem> dco_decode_list_payment_proof_item(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
@@ -394,6 +559,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
 
   @protected
+  List<RemoteAchievementItem> dco_decode_list_remote_achievement_item(
+    dynamic raw,
+  );
+
+  @protected
+  List<RemoteBookReviewItem> dco_decode_list_remote_book_review_item(
+    dynamic raw,
+  );
+
+  @protected
+  List<RemoteChapterReviewItem> dco_decode_list_remote_chapter_review_item(
+    dynamic raw,
+  );
+
+  @protected
+  List<RemoteGlossaryEntry> dco_decode_list_remote_glossary_entry(dynamic raw);
+
+  @protected
   List<RestoreNotice> dco_decode_list_restore_notice(dynamic raw);
 
   @protected
@@ -412,7 +595,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SpeechProfile> dco_decode_list_speech_profile(dynamic raw);
 
   @protected
-  List<SyncProject> dco_decode_list_sync_project(dynamic raw);
+  List<SpiritStoneTransaction> dco_decode_list_spirit_stone_transaction(
+    dynamic raw,
+  );
 
   @protected
   List<SyncProjectInput> dco_decode_list_sync_project_input(dynamic raw);
@@ -433,6 +618,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TranslationTaskRecord> dco_decode_list_translation_task_record(
     dynamic raw,
   );
+
+  @protected
+  List<UserBadgeItem> dco_decode_list_user_badge_item(dynamic raw);
 
   @protected
   List<WasmBookItem> dco_decode_list_wasm_book_item(dynamic raw);
@@ -476,6 +664,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationRow dco_decode_migration_row(dynamic raw);
 
   @protected
+  ModerationStatus dco_decode_moderation_status(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -488,10 +679,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudFailure? dco_decode_opt_box_autoadd_cloud_failure(dynamic raw);
 
   @protected
+  CloudProfile? dco_decode_opt_box_autoadd_cloud_profile(dynamic raw);
+
+  @protected
   CloudReport? dco_decode_opt_box_autoadd_cloud_report(dynamic raw);
 
   @protected
   ComparisonChallenge? dco_decode_opt_box_autoadd_comparison_challenge(
+    dynamic raw,
+  );
+
+  @protected
+  DiscordLiveStatus? dco_decode_opt_box_autoadd_discord_live_status(
     dynamic raw,
   );
 
@@ -565,6 +764,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  PaymentProofItem dco_decode_payment_proof_item(dynamic raw);
+
+  @protected
   PreparedChapter dco_decode_prepared_chapter(dynamic raw);
 
   @protected
@@ -605,6 +807,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingStatus dco_decode_reading_status(dynamic raw);
+
+  @protected
+  RemoteAchievementItem dco_decode_remote_achievement_item(dynamic raw);
+
+  @protected
+  RemoteBookReviewItem dco_decode_remote_book_review_item(dynamic raw);
+
+  @protected
+  RemoteChapterReviewItem dco_decode_remote_chapter_review_item(dynamic raw);
+
+  @protected
+  RemoteGlossaryEntry dco_decode_remote_glossary_entry(dynamic raw);
 
   @protected
   RestoreNotice dco_decode_restore_notice(dynamic raw);
@@ -670,10 +884,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechServer dco_decode_speech_server(dynamic raw);
 
   @protected
-  SyncConfigView dco_decode_sync_config_view(dynamic raw);
+  SpiritStoneTransaction dco_decode_spirit_stone_transaction(dynamic raw);
 
   @protected
-  SyncConnections dco_decode_sync_connections(dynamic raw);
+  SyncConfigView dco_decode_sync_config_view(dynamic raw);
 
   @protected
   SyncDefaults dco_decode_sync_defaults(dynamic raw);
@@ -757,6 +971,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UserBadgeItem dco_decode_user_badge_item(dynamic raw);
+
+  @protected
   WasmBookDetails dco_decode_wasm_book_details(dynamic raw);
 
   @protected
@@ -802,7 +1019,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity sse_decode_activity(SseDeserializer deserializer);
 
   @protected
+  AdminUserItem sse_decode_admin_user_item(SseDeserializer deserializer);
+
+  @protected
   AnnotationDraft sse_decode_annotation_draft(SseDeserializer deserializer);
+
+  @protected
+  BadgeCatalogItem sse_decode_badge_catalog_item(SseDeserializer deserializer);
 
   @protected
   BookSummary sse_decode_book_summary(SseDeserializer deserializer);
@@ -832,10 +1055,76 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudProfile sse_decode_box_autoadd_cloud_profile(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CloudReport sse_decode_box_autoadd_cloud_report(SseDeserializer deserializer);
 
   @protected
+  CommunityAnnouncementDraft
+  sse_decode_box_autoadd_community_announcement_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityArtDraft sse_decode_box_autoadd_community_art_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityBookDraft sse_decode_box_autoadd_community_book_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityGlossaryDraft sse_decode_box_autoadd_community_glossary_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityLogin sse_decode_box_autoadd_community_login(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityModeration sse_decode_box_autoadd_community_moderation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityPluginDraft sse_decode_box_autoadd_community_plugin_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityProfilePatch sse_decode_box_autoadd_community_profile_patch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityProofDraft sse_decode_box_autoadd_community_proof_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityReviewDraft sse_decode_box_autoadd_community_review_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunitySpend sse_decode_box_autoadd_community_spend(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ComparisonChallenge sse_decode_box_autoadd_comparison_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DiscordLiveStatus sse_decode_box_autoadd_discord_live_status(
     SseDeserializer deserializer,
   );
 
@@ -1021,6 +1310,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
+  CharacterArtItem sse_decode_character_art_item(SseDeserializer deserializer);
+
+  @protected
   CloudChoice sse_decode_cloud_choice(SseDeserializer deserializer);
 
   @protected
@@ -1045,6 +1337,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudOperation sse_decode_cloud_operation(SseDeserializer deserializer);
 
   @protected
+  CloudProfile sse_decode_cloud_profile(SseDeserializer deserializer);
+
+  @protected
   CloudReport sse_decode_cloud_report(SseDeserializer deserializer);
 
   @protected
@@ -1052,6 +1347,77 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudSyncState sse_decode_cloud_sync_state(SseDeserializer deserializer);
+
+  @protected
+  CommunityAnnouncementDraft sse_decode_community_announcement_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityAnnouncementItem sse_decode_community_announcement_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityArtDraft sse_decode_community_art_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityBookDraft sse_decode_community_book_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityBookItem sse_decode_community_book_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityChapterItem sse_decode_community_chapter_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityGlossaryDraft sse_decode_community_glossary_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityHubSnapshot sse_decode_community_hub_snapshot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityLogin sse_decode_community_login(SseDeserializer deserializer);
+
+  @protected
+  CommunityModeration sse_decode_community_moderation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityPluginDraft sse_decode_community_plugin_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityProfilePatch sse_decode_community_profile_patch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityProofDraft sse_decode_community_proof_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunityReviewDraft sse_decode_community_review_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CommunitySpend sse_decode_community_spend(SseDeserializer deserializer);
 
   @protected
   ComparisonChallenge sse_decode_comparison_challenge(
@@ -1063,6 +1429,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ComparisonSource sse_decode_comparison_source(SseDeserializer deserializer);
+
+  @protected
+  DailyCheckinResult sse_decode_daily_checkin_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DeveloperPluginItem sse_decode_developer_plugin_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DiscordLiveStatus sse_decode_discord_live_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DonationLeaderboardEntry sse_decode_donation_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DownloadAction sse_decode_download_action(SseDeserializer deserializer);
@@ -1103,6 +1489,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  FeaturePluginItem sse_decode_feature_plugin_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -1110,6 +1501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   KvEntry sse_decode_kv_entry(SseDeserializer deserializer);
+
+  @protected
+  LeaderboardEntry sse_decode_leaderboard_entry(SseDeserializer deserializer);
 
   @protected
   LinkedChapter sse_decode_linked_chapter(SseDeserializer deserializer);
@@ -1125,6 +1519,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Activity> sse_decode_list_activity(SseDeserializer deserializer);
+
+  @protected
+  List<AdminUserItem> sse_decode_list_admin_user_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BadgeCatalogItem> sse_decode_list_badge_catalog_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BookSummary> sse_decode_list_book_summary(SseDeserializer deserializer);
@@ -1154,6 +1558,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
 
   @protected
+  List<CharacterArtItem> sse_decode_list_character_art_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CloudConflict> sse_decode_list_cloud_conflict(
     SseDeserializer deserializer,
   );
@@ -1163,6 +1572,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CloudMutation> sse_decode_list_cloud_mutation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CommunityAnnouncementItem> sse_decode_list_community_announcement_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CommunityBookItem> sse_decode_list_community_book_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CommunityChapterItem> sse_decode_list_community_chapter_item(
     SseDeserializer deserializer,
   );
 
@@ -1177,13 +1601,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DeveloperPluginItem> sse_decode_list_developer_plugin_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DonationLeaderboardEntry> sse_decode_list_donation_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DownloadJob> sse_decode_list_download_job(SseDeserializer deserializer);
 
   @protected
   List<DriveFile> sse_decode_list_drive_file(SseDeserializer deserializer);
 
   @protected
+  List<FeaturePluginItem> sse_decode_list_feature_plugin_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<KvEntry> sse_decode_list_kv_entry(SseDeserializer deserializer);
+
+  @protected
+  List<LeaderboardEntry> sse_decode_list_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<LinkedChapter> sse_decode_list_linked_chapter(
@@ -1197,6 +1641,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MigrationRow> sse_decode_list_migration_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PaymentProofItem> sse_decode_list_payment_proof_item(
     SseDeserializer deserializer,
   );
 
@@ -1222,6 +1671,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingDay> sse_decode_list_reading_day(SseDeserializer deserializer);
+
+  @protected
+  List<RemoteAchievementItem> sse_decode_list_remote_achievement_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RemoteBookReviewItem> sse_decode_list_remote_book_review_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RemoteChapterReviewItem> sse_decode_list_remote_chapter_review_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RemoteGlossaryEntry> sse_decode_list_remote_glossary_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<RestoreNotice> sse_decode_list_restore_notice(
@@ -1250,7 +1719,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<SyncProject> sse_decode_list_sync_project(SseDeserializer deserializer);
+  List<SpiritStoneTransaction> sse_decode_list_spirit_stone_transaction(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<SyncProjectInput> sse_decode_list_sync_project_input(
@@ -1275,6 +1746,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TranslationTaskRecord> sse_decode_list_translation_task_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UserBadgeItem> sse_decode_list_user_badge_item(
     SseDeserializer deserializer,
   );
 
@@ -1330,6 +1806,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationRow sse_decode_migration_row(SseDeserializer deserializer);
 
   @protected
+  ModerationStatus sse_decode_moderation_status(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -1346,12 +1825,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudProfile? sse_decode_opt_box_autoadd_cloud_profile(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CloudReport? sse_decode_opt_box_autoadd_cloud_report(
     SseDeserializer deserializer,
   );
 
   @protected
   ComparisonChallenge? sse_decode_opt_box_autoadd_comparison_challenge(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DiscordLiveStatus? sse_decode_opt_box_autoadd_discord_live_status(
     SseDeserializer deserializer,
   );
 
@@ -1455,6 +1944,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  PaymentProofItem sse_decode_payment_proof_item(SseDeserializer deserializer);
+
+  @protected
   PreparedChapter sse_decode_prepared_chapter(SseDeserializer deserializer);
 
   @protected
@@ -1497,6 +1989,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingStatus sse_decode_reading_status(SseDeserializer deserializer);
+
+  @protected
+  RemoteAchievementItem sse_decode_remote_achievement_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RemoteBookReviewItem sse_decode_remote_book_review_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RemoteChapterReviewItem sse_decode_remote_chapter_review_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RemoteGlossaryEntry sse_decode_remote_glossary_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RestoreNotice sse_decode_restore_notice(SseDeserializer deserializer);
@@ -1564,10 +2076,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechServer sse_decode_speech_server(SseDeserializer deserializer);
 
   @protected
-  SyncConfigView sse_decode_sync_config_view(SseDeserializer deserializer);
+  SpiritStoneTransaction sse_decode_spirit_stone_transaction(
+    SseDeserializer deserializer,
+  );
 
   @protected
-  SyncConnections sse_decode_sync_connections(SseDeserializer deserializer);
+  SyncConfigView sse_decode_sync_config_view(SseDeserializer deserializer);
 
   @protected
   SyncDefaults sse_decode_sync_defaults(SseDeserializer deserializer);
@@ -1663,6 +2177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UserBadgeItem sse_decode_user_badge_item(SseDeserializer deserializer);
+
+  @protected
   WasmBookDetails sse_decode_wasm_book_details(SseDeserializer deserializer);
 
   @protected
@@ -1714,8 +2231,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_activity(Activity self, SseSerializer serializer);
 
   @protected
+  void sse_encode_admin_user_item(AdminUserItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_annotation_draft(
     AnnotationDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_badge_catalog_item(
+    BadgeCatalogItem self,
     SseSerializer serializer,
   );
 
@@ -1753,14 +2279,92 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_cloud_profile(
+    CloudProfile self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_cloud_report(
     CloudReport self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_box_autoadd_community_announcement_draft(
+    CommunityAnnouncementDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_art_draft(
+    CommunityArtDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_book_draft(
+    CommunityBookDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_glossary_draft(
+    CommunityGlossaryDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_login(
+    CommunityLogin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_moderation(
+    CommunityModeration self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_plugin_draft(
+    CommunityPluginDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_profile_patch(
+    CommunityProfilePatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_proof_draft(
+    CommunityProofDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_review_draft(
+    CommunityReviewDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_community_spend(
+    CommunitySpend self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_comparison_challenge(
     ComparisonChallenge self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_discord_live_status(
+    DiscordLiveStatus self,
     SseSerializer serializer,
   );
 
@@ -1996,6 +2600,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_character_art_item(
+    CharacterArtItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_cloud_choice(CloudChoice self, SseSerializer serializer);
 
   @protected
@@ -2023,6 +2633,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_cloud_profile(CloudProfile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_cloud_report(CloudReport self, SseSerializer serializer);
 
   @protected
@@ -2031,6 +2644,96 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_cloud_sync_state(
     CloudSyncState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_announcement_draft(
+    CommunityAnnouncementDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_announcement_item(
+    CommunityAnnouncementItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_art_draft(
+    CommunityArtDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_book_draft(
+    CommunityBookDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_book_item(
+    CommunityBookItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_chapter_item(
+    CommunityChapterItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_glossary_draft(
+    CommunityGlossaryDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_hub_snapshot(
+    CommunityHubSnapshot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_login(
+    CommunityLogin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_moderation(
+    CommunityModeration self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_plugin_draft(
+    CommunityPluginDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_profile_patch(
+    CommunityProfilePatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_proof_draft(
+    CommunityProofDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_review_draft(
+    CommunityReviewDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_community_spend(
+    CommunitySpend self,
     SseSerializer serializer,
   );
 
@@ -2049,6 +2752,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_comparison_source(
     ComparisonSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_daily_checkin_result(
+    DailyCheckinResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_developer_plugin_item(
+    DeveloperPluginItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_discord_live_status(
+    DiscordLiveStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_donation_leaderboard_entry(
+    DonationLeaderboardEntry self,
     SseSerializer serializer,
   );
 
@@ -2101,6 +2828,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_feature_plugin_item(
+    FeaturePluginItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -2108,6 +2841,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_kv_entry(KvEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_leaderboard_entry(
+    LeaderboardEntry self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_linked_chapter(LinkedChapter self, SseSerializer serializer);
@@ -2123,6 +2862,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_activity(List<Activity> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_admin_user_item(
+    List<AdminUserItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_badge_catalog_item(
+    List<BadgeCatalogItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_book_summary(
@@ -2161,6 +2912,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_character_art_item(
+    List<CharacterArtItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_cloud_conflict(
     List<CloudConflict> self,
     SseSerializer serializer,
@@ -2179,6 +2936,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_community_announcement_item(
+    List<CommunityAnnouncementItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_community_book_item(
+    List<CommunityBookItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_community_chapter_item(
+    List<CommunityChapterItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_comparison_entry(
     List<ComparisonEntry> self,
     SseSerializer serializer,
@@ -2187,6 +2962,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_comparison_source(
     List<ComparisonSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_developer_plugin_item(
+    List<DeveloperPluginItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_donation_leaderboard_entry(
+    List<DonationLeaderboardEntry> self,
     SseSerializer serializer,
   );
 
@@ -2203,7 +2990,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_feature_plugin_item(
+    List<FeaturePluginItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_kv_entry(List<KvEntry> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_leaderboard_entry(
+    List<LeaderboardEntry> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_linked_chapter(
@@ -2220,6 +3019,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_migration_row(
     List<MigrationRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_payment_proof_item(
+    List<PaymentProofItem> self,
     SseSerializer serializer,
   );
 
@@ -2263,6 +3068,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_remote_achievement_item(
+    List<RemoteAchievementItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_remote_book_review_item(
+    List<RemoteBookReviewItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_remote_chapter_review_item(
+    List<RemoteChapterReviewItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_remote_glossary_entry(
+    List<RemoteGlossaryEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_restore_notice(
     List<RestoreNotice> self,
     SseSerializer serializer,
@@ -2296,8 +3125,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_sync_project(
-    List<SyncProject> self,
+  void sse_encode_list_spirit_stone_transaction(
+    List<SpiritStoneTransaction> self,
     SseSerializer serializer,
   );
 
@@ -2331,6 +3160,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_translation_task_record(
     List<TranslationTaskRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_user_badge_item(
+    List<UserBadgeItem> self,
     SseSerializer serializer,
   );
 
@@ -2407,6 +3242,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_migration_row(MigrationRow self, SseSerializer serializer);
 
   @protected
+  void sse_encode_moderation_status(
+    ModerationStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -2425,6 +3266,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_cloud_profile(
+    CloudProfile? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_cloud_report(
     CloudReport? self,
     SseSerializer serializer,
@@ -2433,6 +3280,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_comparison_challenge(
     ComparisonChallenge? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_discord_live_status(
+    DiscordLiveStatus? self,
     SseSerializer serializer,
   );
 
@@ -2560,6 +3413,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_payment_proof_item(
+    PaymentProofItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_prepared_chapter(
     PreparedChapter self,
     SseSerializer serializer,
@@ -2618,6 +3477,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_reading_status(ReadingStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_remote_achievement_item(
+    RemoteAchievementItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_remote_book_review_item(
+    RemoteBookReviewItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_remote_chapter_review_item(
+    RemoteChapterReviewItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_remote_glossary_entry(
+    RemoteGlossaryEntry self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_restore_notice(RestoreNotice self, SseSerializer serializer);
@@ -2704,14 +3587,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_speech_server(SpeechServer self, SseSerializer serializer);
 
   @protected
-  void sse_encode_sync_config_view(
-    SyncConfigView self,
+  void sse_encode_spirit_stone_transaction(
+    SpiritStoneTransaction self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_sync_connections(
-    SyncConnections self,
+  void sse_encode_sync_config_view(
+    SyncConfigView self,
     SseSerializer serializer,
   );
 
@@ -2840,6 +3723,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_user_badge_item(UserBadgeItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_wasm_book_details(

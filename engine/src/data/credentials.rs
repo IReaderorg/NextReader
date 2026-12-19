@@ -15,16 +15,6 @@ pub const KEYS: [&str; 2] = [
 const MAX_CREDENTIAL_BYTES: usize = 64 * 1024;
 const INVALID: &str = "Could not verify the encrypted cloud credential.";
 
-/// Only the legacy community repository needs a raw credential until its
-/// requests move behind the service adapter. Drive is strictly write-only
-/// from Flutter, via import or explicit authorization.
-pub fn validate_client_key(key: &str) -> Result<(), String> {
-    if key != KEYS[1] {
-        return Err("Direct credential access is unavailable.".into());
-    }
-    Ok(())
-}
-
 fn validate_key(key: &str) -> Result<(), String> {
     if !KEYS.contains(&key) {
         return Err("Invalid cloud credential key.".into());

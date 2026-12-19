@@ -1,0 +1,1526 @@
+{
+  "community.hub": {
+    "en": "Community Hub",
+    "es": "Centro de la comunidad",
+    "fa": "مرکز انجمن",
+    "ar": "مركز المجتمع"
+  },
+  "community.hubBrowse": {
+    "en": "Leaderboards, stories, artwork, Feature Store and Spirit Stones",
+    "es": "Clasificaciones, historias, ilustraciones, tienda de funciones y piedras espirituales",
+    "fa": "رتبه‌بندی، داستان‌ها، نگارخانه، فروشگاه امکانات و سنگ‌های روح",
+    "ar": "لوحات الصدارة والقصص والرسوم ومتجر الميزات وأحجار الروح"
+  },
+  "community.hubSettings": {
+    "en": "Leaderboards, profile, stories, artwork and moderation tools",
+    "es": "Clasificaciones, perfil, historias, ilustraciones y herramientas de moderación",
+    "fa": "رتبه‌بندی، نمایه، داستان‌ها، نگارخانه و ابزارهای مدیریت",
+    "ar": "لوحات الصدارة والملف الشخصي والقصص والرسوم وأدوات الإشراف"
+  },
+  "community.hubKeywords": {
+    "en": "community leaderboard profile stories art gallery developer admin donations",
+    "es": "comunidad clasificaciones perfil historias arte galería desarrollador administrador donaciones",
+    "fa": "انجمن رتبه‌بندی نمایه داستان هنر نگارخانه توسعه‌دهنده مدیر کمک مالی",
+    "ar": "مجتمع صدارة ترتيب ملف قصص فن معرض مطور مسؤول تبرعات"
+  },
+  "community.storeBrowse": {
+    "en": "Explore plugins, themes, audio packs and supporter badges",
+    "es": "Explora complementos, temas, paquetes de audio e insignias de colaboradores",
+    "fa": "افزونه‌ها، پوسته‌ها، بسته‌های صوتی و نشان‌های حامیان را ببینید",
+    "ar": "استكشف الإضافات والسمات وحزم الصوت وشارات الداعمين"
+  },
+  "community.storeKeywords": {
+    "en": "store plugins spirit stones themes perks entitlements badges",
+    "es": "tienda plugins complementos piedras espirituales temas ventajas beneficios insignias",
+    "fa": "فروشگاه افزونه سنگ روح پوسته مزایا امکانات نشان",
+    "ar": "متجر إضافات أحجار الروح سمات مزايا امتيازات شارات"
+  },
+  "community.profileAudience": {
+    "en": "Saving sends your username, display name, bio and any wallet address you enter to your community profile.",
+    "es": "Al guardar se envían tu nombre de usuario, nombre visible, biografía y la dirección de cartera que indiques a tu perfil de la comunidad.",
+    "fa": "با ذخیره، نام کاربری، نام نمایشی، زندگی‌نامه و نشانی کیف پولی که وارد کرده‌اید به نمایهٔ انجمن ارسال می‌شوند.",
+    "ar": "عند الحفظ يُرسل اسم المستخدم والاسم المعروض والنبذة وأي عنوان محفظة أدخلته إلى ملفك في المجتمع."
+  },
+  "community.storyAudience": {
+    "en": "Publishing shares the book details and first chapter with the community under your profile name.",
+    "es": "Al publicar compartes los datos del libro y el primer capítulo con la comunidad bajo el nombre de tu perfil.",
+    "fa": "با انتشار، مشخصات کتاب و فصل اول با نام نمایهٔ شما در انجمن به اشتراک گذاشته می‌شوند.",
+    "ar": "عند النشر ستشارك تفاصيل الكتاب والفصل الأول مع المجتمع باسم ملفك الشخصي."
+  },
+  "community.artAudience": {
+    "en": "Moderators will review your submission. Approved artwork and your profile name may appear in the gallery.",
+    "es": "Los moderadores revisarán tu envío. La obra aprobada y el nombre de tu perfil podrán aparecer en la galería.",
+    "fa": "ناظران اثر شما را بررسی می‌کنند. اثر تأییدشده و نام نمایهٔ شما ممکن است در نگارخانه نمایش داده شوند.",
+    "ar": "سيراجع المشرفون مشاركتك. قد يظهر الرسم بعد الموافقة عليه مع اسم ملفك الشخصي في المعرض."
+  },
+  "community.proofAudience": {
+    "en": "Administrators will receive the payment details and any screenshot link you provide. Hide unrelated personal details first.",
+    "es": "Los administradores recibirán los datos del pago y el enlace a la captura que adjuntes. Oculta primero los datos personales que no sean necesarios.",
+    "fa": "مدیران مشخصات پرداخت و پیوند تصویر رسید را دریافت می‌کنند. ابتدا اطلاعات شخصی نامرتبط را بپوشانید.",
+    "ar": "سيتلقى المسؤولون تفاصيل الدفع وأي رابط لقطة شاشة تقدّمه. أخفِ أولًا البيانات الشخصية غير الضرورية."
+  },
+  "community.confirmRegister": {
+    "en": "Send the plugin ID, name, version and description to your developer account?",
+    "es": "¿Quieres enviar el identificador, nombre, versión y descripción del complemento a tu cuenta de desarrollador?",
+    "fa": "شناسه، نام، نسخه و توضیحات افزونه به حساب توسعه‌دهندهٔ شما ارسال شوند؟",
+    "ar": "هل تريد إرسال معرّف الإضافة واسمها وإصدارها ووصفها إلى حساب المطوّر؟"
+  },
+  "community.confirmAnnouncement": {
+    "en": "Publish the title and message for everyone in this community to read?",
+    "es": "¿Quieres publicar el título y el mensaje para que los lea toda la comunidad?",
+    "fa": "عنوان و متن اعلان برای همهٔ اعضای این انجمن منتشر شوند؟",
+    "ar": "هل تريد نشر العنوان والرسالة ليتمكن جميع أعضاء هذا المجتمع من قراءتهما؟"
+  },
+  "community.backendMissing": {
+    "en": "Supabase backend not configured",
+    "es": "Supabase no está configurado",
+    "fa": "سوپابیس پیکربندی نشده است",
+    "ar": "لم يتم إعداد Supabase"
+  },
+  "community.backendHint": {
+    "en": "Add your Supabase project URL and public key to access profiles, leaderboards, stories, artwork and badges. Public catalogs and Discord are available when configured.",
+    "es": "Añade la URL y la clave pública de Supabase para acceder a perfiles, clasificaciones, historias, ilustraciones e insignias. Puedes usar la tienda y Discord sin iniciar sesión.",
+    "fa": "برای دسترسی به نمایه‌ها، رتبه‌بندی، داستان‌ها، تصویرها و نشان‌ها، نشانی پروژه و کلید عمومی سوپابیس را وارد کنید. استفاده از فروشگاه و دیسکورد به ورود نیاز ندارد.",
+    "ar": "أضف رابط مشروع Supabase ومفتاحه العام للوصول إلى الملفات الشخصية والترتيب والقصص والرسوم والشارات. يمكنك استخدام المتجر وDiscord دون تسجيل الدخول."
+  },
+  "community.configure": {
+    "en": "Configure Supabase",
+    "es": "Configurar Supabase",
+    "fa": "پیکربندی سوپابیس",
+    "ar": "إعداد Supabase"
+  },
+  "community.signIn": {
+    "en": "Sign in to Supabase",
+    "es": "Iniciar sesión en Supabase",
+    "fa": "ورود به سوپابیس",
+    "ar": "تسجيل الدخول إلى Supabase"
+  },
+  "community.settings": {
+    "en": "Supabase settings",
+    "es": "Ajustes de Supabase",
+    "fa": "تنظیمات سوپابیس",
+    "ar": "إعدادات Supabase"
+  },
+  "community.checkIn": {
+    "en": "Check in",
+    "es": "Registrar visita",
+    "fa": "ثبت حضور",
+    "ar": "تسجيل الحضور"
+  },
+  "community.checkedIn": {
+    "en": "Already checked in today. Day {0} in a row.",
+    "es": "Ya registraste tu visita de hoy. Día {0} consecutivo.",
+    "fa": "حضور امروز ثبت شده است. روز {0} از زنجیرهٔ حضور.",
+    "ar": "سجّلت حضورك اليوم. هذا هو اليوم رقم {0} على التوالي."
+  },
+  "community.claimed": {
+    "en": "You earned {0}. Day {1} in a row.",
+    "es": "Has ganado {0}. Día {1} consecutivo.",
+    "fa": "{0} دریافت کردید. روز {1} از زنجیرهٔ حضور.",
+    "ar": "حصلت على {0}. هذا هو اليوم رقم {1} على التوالي."
+  },
+  "community.announcements": {
+    "en": "Announcements",
+    "es": "Anuncios",
+    "fa": "اطلاعیه‌ها",
+    "ar": "الإعلانات"
+  },
+  "community.discovery": {
+    "en": "Community & discovery",
+    "es": "Comunidad y descubrimiento",
+    "fa": "انجمن و کاوش",
+    "ar": "المجتمع والاستكشاف"
+  },
+  "community.rankings": {
+    "en": "Online Leaderboards",
+    "es": "Clasificaciones en línea",
+    "fa": "رتبه‌بندی آنلاین",
+    "ar": "لوحات الصدارة على الإنترنت"
+  },
+  "community.rankingsHint": {
+    "en": "Reading and donation rankings",
+    "es": "Clasificación de lectores y donantes",
+    "fa": "رتبه‌بندی مطالعه و کمک‌های مالی",
+    "ar": "ترتيب القرّاء والمتبرعين"
+  },
+  "community.stories": {
+    "en": "Community Stories",
+    "es": "Historias de la comunidad",
+    "fa": "داستان‌های انجمن",
+    "ar": "قصص المجتمع"
+  },
+  "community.storiesHint": {
+    "en": "Read community stories or publish your own",
+    "es": "Lee historias de la comunidad o publica la tuya",
+    "fa": "داستان‌های انجمن را بخوانید یا داستان خود را منتشر کنید",
+    "ar": "اقرأ قصص المجتمع أو انشر قصتك"
+  },
+  "community.artHint": {
+    "en": "Browse character artwork and share your favorites",
+    "es": "Explora ilustraciones de personajes y comparte tus favoritas",
+    "fa": "تصویرهای شخصیت‌ها را ببینید و آثار دلخواهتان را به اشتراک بگذارید",
+    "ar": "تصفّح رسوم الشخصيات وشارك أعمالك المفضلة"
+  },
+  "community.storeSection": {
+    "en": "Store & support",
+    "es": "Tienda y apoyo",
+    "fa": "فروشگاه و حمایت",
+    "ar": "المتجر والدعم"
+  },
+  "community.storeHint": {
+    "en": "IReader plugins and community badges",
+    "es": "Complementos de IReader e insignias de la comunidad",
+    "fa": "افزونه‌های IReader و نشان‌های انجمن",
+    "ar": "إضافات IReader وشارات المجتمع"
+  },
+  "community.wallet": {
+    "en": "Spirit Stones & Donations",
+    "es": "Piedras espirituales y donaciones",
+    "fa": "سنگ‌های روح و کمک‌های مالی",
+    "ar": "أحجار الروح والتبرعات"
+  },
+  "community.walletBalance": {
+    "en": "{0} · Daily check-in and payment proofs",
+    "es": "{0} · Visitas diarias y comprobantes de pago",
+    "fa": "{0} · ثبت حضور روزانه و رسیدهای پرداخت",
+    "ar": "{0} · الحضور اليومي وإثباتات الدفع"
+  },
+  "community.walletHint": {
+    "en": "View transactions and support IReader",
+    "es": "Ver transacciones y apoyar a IReader",
+    "fa": "مشاهدهٔ تراکنش‌ها و حمایت از IReader",
+    "ar": "عرض المعاملات ودعم IReader"
+  },
+  "community.portals": {
+    "en": "Creators & moderation",
+    "es": "Creadores y moderación",
+    "fa": "پدیدآورندگان و مدیریت",
+    "ar": "المبدعون والإشراف"
+  },
+  "community.developerHint": {
+    "en": "Manage your plugins and releases",
+    "es": "Gestiona tus complementos y versiones",
+    "fa": "مدیریت افزونه‌ها و نسخه‌های منتشرشده",
+    "ar": "إدارة إضافاتك وإصداراتك"
+  },
+  "community.developerRestricted": {
+    "en": "Requires a developer badge or an administrator account",
+    "es": "Se necesita una insignia de desarrollador o una cuenta de administrador",
+    "fa": "به نشان توسعه‌دهنده یا حساب مدیر نیاز است",
+    "ar": "يتطلب شارة مطوّر أو حساب مشرف"
+  },
+  "community.adminTools": {
+    "en": "Admin & Moderation Tools",
+    "es": "Administración y moderación",
+    "fa": "ابزارهای مدیریت و نظارت",
+    "ar": "أدوات الإدارة والإشراف"
+  },
+  "community.adminHint": {
+    "en": "Review payments, artwork and accounts",
+    "es": "Revisa pagos, ilustraciones y cuentas",
+    "fa": "بررسی پرداخت‌ها، تصویرها و حساب‌ها",
+    "ar": "مراجعة المدفوعات والرسوم والحسابات"
+  },
+  "community.adminRestricted": {
+    "en": "Only administrators can access these tools",
+    "es": "Solo los administradores pueden usar estas herramientas",
+    "fa": "فقط مدیران به این ابزارها دسترسی دارند",
+    "ar": "هذه الأدوات متاحة للمشرفين فقط"
+  },
+  "community.admin": {
+    "en": "Admin",
+    "es": "Administrador",
+    "fa": "مدیر",
+    "ar": "مشرف"
+  },
+  "community.supporter": {
+    "en": "Supporter",
+    "es": "Colaborador",
+    "fa": "حامی",
+    "ar": "داعِم"
+  },
+  "community.reader": {
+    "en": "Reader",
+    "es": "Lector",
+    "fa": "خواننده",
+    "ar": "قارئ"
+  },
+  "community.novice": {
+    "en": "Novice Reader",
+    "es": "Lector principiante",
+    "fa": "خوانندهٔ تازه‌کار",
+    "ar": "قارئ مبتدئ"
+  },
+  "community.level": {
+    "en": "Lv. {0} {1}",
+    "es": "Niv. {0} {1}",
+    "fa": "سطح {0}، {1}",
+    "ar": "المستوى {0}، {1}"
+  },
+  "community.levelBalance": {
+    "en": "{0} · {1}",
+    "es": "{0} · {1}",
+    "fa": "{0} · {1}",
+    "ar": "{0} · {1}"
+  },
+  "community.levelAdmin": {
+    "en": "{0} · {1} · Admin",
+    "es": "{0} · {1} · Administrador",
+    "fa": "{0} · {1} · مدیر",
+    "ar": "{0} · {1} · مشرف"
+  },
+  "community.accountCreated": {
+    "en": "Account created. Confirm your email before signing in.",
+    "es": "Cuenta creada. Confirma tu correo antes de iniciar sesión.",
+    "fa": "حساب ساخته شد. پیش از ورود، ایمیل خود را تأیید کنید.",
+    "ar": "أُنشئ الحساب. أكّد بريدك الإلكتروني قبل تسجيل الدخول."
+  },
+  "community.signedUp": {
+    "en": "Account created. Signed in as {0}.",
+    "es": "Cuenta creada. Has iniciado sesión como {0}.",
+    "fa": "حساب ساخته شد. با نام {0} وارد شدید.",
+    "ar": "أُنشئ الحساب وسجّلت الدخول باسم {0}."
+  },
+  "community.signedIn": {
+    "en": "Signed in as {0}.",
+    "es": "Has iniciado sesión como {0}.",
+    "fa": "با نام {0} وارد شدید.",
+    "ar": "سجّلت الدخول باسم {0}."
+  },
+  "community.signedOut": {
+    "en": "Signed out of Supabase.",
+    "es": "Sesión de Supabase cerrada.",
+    "fa": "از سوپابیس خارج شدید.",
+    "ar": "سجّلت الخروج من Supabase."
+  },
+  "community.resetSent": {
+    "en": "Password reset email requested.",
+    "es": "Se solicitó un correo para restablecer la contraseña.",
+    "fa": "درخواست ایمیل بازیابی رمز عبور ارسال شد.",
+    "ar": "تم طلب رسالة لإعادة تعيين كلمة المرور."
+  },
+  "community.noUnlocks": {
+    "en": "No new achievements yet.",
+    "es": "Aún no hay logros nuevos.",
+    "fa": "هنوز دستاورد تازه‌ای ندارید.",
+    "ar": "لا توجد إنجازات جديدة بعد."
+  },
+  "community.editProfile": {
+    "en": "Edit profile",
+    "es": "Editar perfil",
+    "fa": "ویرایش نمایه",
+    "ar": "تعديل الملف الشخصي"
+  },
+  "community.username": {
+    "en": "Username (at least 3 characters)",
+    "es": "Usuario (mínimo 3 caracteres)",
+    "fa": "نام کاربری (دست‌کم ۳ نویسه)",
+    "ar": "اسم المستخدم (٣ أحرف على الأقل)"
+  },
+  "community.displayName": {
+    "en": "Display name",
+    "es": "Nombre visible",
+    "fa": "نام نمایشی",
+    "ar": "الاسم المعروض"
+  },
+  "community.bio": {
+    "en": "Bio",
+    "es": "Biografía",
+    "fa": "دربارهٔ من",
+    "ar": "نبذة"
+  },
+  "community.ethWallet": {
+    "en": "Ethereum wallet address (optional)",
+    "es": "Dirección de Ethereum (opcional)",
+    "fa": "نشانی کیف پول اتریوم (اختیاری)",
+    "ar": "عنوان محفظة إيثريوم (اختياري)"
+  },
+  "community.profileSaved": {
+    "en": "Profile updated.",
+    "es": "Perfil actualizado.",
+    "fa": "نمایه به‌روز شد.",
+    "ar": "تم تحديث الملف الشخصي."
+  },
+  "community.profileHint": {
+    "en": "Add your Supabase URL and public key in Sync & Cloud Backup to sign in.",
+    "es": "Añade tu URL y la clave pública de Supabase en Sincronización y copia en la nube para iniciar sesión.",
+    "fa": "برای ورود، نشانی سوپابیس و کلید عمومی خود را در بخش همگام‌سازی و پشتیبان‌گیری ابری وارد کنید.",
+    "ar": "أضف رابط Supabase ومفتاحه العام في إعدادات المزامنة والنسخ الاحتياطي السحابي لتسجيل الدخول."
+  },
+  "community.newAccount": {
+    "en": "Create a Supabase account",
+    "es": "Crear una cuenta de Supabase",
+    "fa": "ساخت حساب سوپابیس",
+    "ar": "إنشاء حساب Supabase"
+  },
+  "community.email": {
+    "en": "Email",
+    "es": "Correo electrónico",
+    "fa": "ایمیل",
+    "ar": "البريد الإلكتروني"
+  },
+  "community.optionalUsername": {
+    "en": "Username (optional)",
+    "es": "Usuario (opcional)",
+    "fa": "نام کاربری (اختیاری)",
+    "ar": "اسم المستخدم (اختياري)"
+  },
+  "community.create": {
+    "en": "Create account",
+    "es": "Crear cuenta",
+    "fa": "ساخت حساب",
+    "ar": "إنشاء حساب"
+  },
+  "community.existingAccount": {
+    "en": "Already have an account? Sign in",
+    "es": "¿Ya tienes una cuenta? Inicia sesión",
+    "fa": "حساب دارید؟ وارد شوید",
+    "ar": "لديك حساب؟ سجّل الدخول"
+  },
+  "community.needAccount": {
+    "en": "Need an account? Sign up",
+    "es": "¿Necesitas una cuenta? Regístrate",
+    "fa": "حساب ندارید؟ ثبت‌نام کنید",
+    "ar": "تحتاج إلى حساب؟ أنشئ حسابًا"
+  },
+  "community.resetPassword": {
+    "en": "Reset password",
+    "es": "Restablecer contraseña",
+    "fa": "بازیابی رمز عبور",
+    "ar": "إعادة تعيين كلمة المرور"
+  },
+  "community.xp": {
+    "en": "{0} XP",
+    "es": "{0} XP",
+    "fa": "{0} امتیاز تجربه",
+    "ar": "{0} نقطة خبرة"
+  },
+  "community.noBadges": {
+    "en": "No badges earned yet",
+    "es": "Aún no tienes insignias",
+    "fa": "هنوز نشانی نگرفته‌اید",
+    "ar": "لم تحصل على شارات بعد"
+  },
+  "community.noBadgesHint": {
+    "en": "Badges you earn will appear here.",
+    "es": "Las insignias que consigas aparecerán aquí.",
+    "fa": "نشان‌هایی که دریافت کنید اینجا نمایش داده می‌شوند.",
+    "ar": "ستظهر هنا الشارات التي تحصل عليها."
+  },
+  "community.primary": {
+    "en": "Primary",
+    "es": "Principal",
+    "fa": "اصلی",
+    "ar": "رئيسية"
+  },
+  "community.noAchievements": {
+    "en": "No achievements available",
+    "es": "No hay logros disponibles",
+    "fa": "دستاوردی در دسترس نیست",
+    "ar": "لا توجد إنجازات متاحة"
+  },
+  "community.noAchievementsHint": {
+    "en": "New achievements will appear here when available.",
+    "es": "Los nuevos logros aparecerán aquí cuando estén disponibles.",
+    "fa": "دستاوردهای تازه پس از فعال شدن اینجا نمایش داده می‌شوند.",
+    "ar": "ستظهر هنا الإنجازات الجديدة عند توفرها."
+  },
+  "community.progress": {
+    "en": "{0}/{1} · {2} · +{3} XP",
+    "es": "{0}/{1} · {2} · +{3} XP",
+    "fa": "{0} از {1} · {2} · {3} امتیاز تجربه",
+    "ar": "{0} من {1} · {2} · {3} نقطة خبرة"
+  },
+  "community.evaluateAchievements": {
+    "en": "Evaluate achievements",
+    "es": "Evaluar logros",
+    "fa": "بررسی دستاوردها",
+    "ar": "تقييم الإنجازات"
+  },
+  "community.evaluateHint": {
+    "en": "Check your account for new achievements.",
+    "es": "Busca nuevos logros en tu cuenta.",
+    "fa": "حساب خود را برای دستاوردهای تازه بررسی کنید.",
+    "ar": "تحقق من الإنجازات الجديدة في حسابك."
+  },
+  "community.statsSynced": {
+    "en": "Reading stats shared with the leaderboard.",
+    "es": "Estadísticas de lectura compartidas en la clasificación.",
+    "fa": "آمار مطالعه در رتبه‌بندی به اشتراک گذاشته شد.",
+    "ar": "تمت مشاركة إحصاءات القراءة مع لوحة الصدارة."
+  },
+  "community.syncStats": {
+    "en": "Sync my stats",
+    "es": "Sincronizar mis estadísticas",
+    "fa": "همگام‌سازی آمار من",
+    "ar": "مزامنة إحصاءاتي"
+  },
+  "community.shareStats": {
+    "en": "Share your reading time, chapter and book counts, and streaks with your project’s leaderboard? Other readers may see them with your username.",
+    "es": "¿Compartir tus tiempos de lectura, cantidades de capítulos y libros y rachas en la clasificación de tu proyecto? Otros lectores podrán verlos con tu nombre de usuario.",
+    "fa": "زمان مطالعه، تعداد فصل‌ها و کتاب‌ها و روزهای مطالعهٔ پیاپی در رتبه‌بندی پروژه منتشر شود؟ خوانندگان دیگر ممکن است این اطلاعات را با نام کاربری شما ببینند.",
+    "ar": "هل تشارك وقت القراءة وعدد الفصول والكتب وسلاسل القراءة مع لوحة صدارة مشروعك؟ قد تظهر للقرّاء الآخرين مع اسم المستخدم."
+  },
+  "community.donations": {
+    "en": "Donations",
+    "es": "Donaciones",
+    "fa": "کمک‌های مالی",
+    "ar": "التبرعات"
+  },
+  "community.rankingFailed": {
+    "en": "Could not load leaderboard",
+    "es": "No se pudo cargar la clasificación",
+    "fa": "رتبه‌بندی بارگیری نشد",
+    "ar": "تعذّر تحميل لوحة الصدارة"
+  },
+  "community.noRanking": {
+    "en": "No leaderboard entries yet",
+    "es": "Aún no hay participantes",
+    "fa": "هنوز کسی در رتبه‌بندی نیست",
+    "ar": "لا يوجد مشاركون بعد"
+  },
+  "community.noRankingHint": {
+    "en": "Sign in and sync your reading stats to join the leaderboard.",
+    "es": "Inicia sesión y sincroniza tus estadísticas de lectura para aparecer en la clasificación.",
+    "fa": "برای حضور در رتبه‌بندی، وارد شوید و آمار مطالعه‌تان را همگام کنید.",
+    "ar": "سجّل الدخول وزامن إحصاءات قراءتك للانضمام إلى لوحة الصدارة."
+  },
+  "community.rank": {
+    "en": "#{0}",
+    "es": "N.º {0}",
+    "fa": "رتبهٔ {0}",
+    "ar": "المركز {0}"
+  },
+  "community.you": {
+    "en": "{0} (You)",
+    "es": "{0} (Tú)",
+    "fa": "{0} (شما)",
+    "ar": "{0} (أنت)"
+  },
+  "community.minutes": {
+    "en": "{0} min",
+    "es": "{0} min",
+    "fa": "{0} دقیقه",
+    "ar": "{0} د"
+  },
+  "community.readingStats": {
+    "en": "Chapters {0} · Books {1} · Streak {2}d",
+    "es": "Capítulos {0} · Libros {1} · Racha {2} d",
+    "fa": "فصل‌ها {0} · کتاب‌ها {1} · مطالعهٔ پیاپی {2} روز",
+    "ar": "الفصول {0} · الكتب {1} · أيام متتالية {2}"
+  },
+  "community.noDonors": {
+    "en": "No supporters ranked yet",
+    "es": "Aún no hay colaboradores en la clasificación",
+    "fa": "هنوز حامی‌ای در رتبه‌بندی نیست",
+    "ar": "لا يوجد داعمون في الترتيب بعد"
+  },
+  "community.noDonorsHint": {
+    "en": "Supporters appear here after their badges are approved.",
+    "es": "Los colaboradores aparecerán aquí cuando se aprueben sus insignias.",
+    "fa": "حامیان پس از تأیید نشانشان اینجا نمایش داده می‌شوند.",
+    "ar": "يظهر الداعمون هنا بعد الموافقة على شاراتهم."
+  },
+  "community.dollars": {
+    "en": "${0}",
+    "es": "{0} US$",
+    "fa": "{0} دلار",
+    "ar": "{0} دولار"
+  },
+  "community.pair": {
+    "en": "{0} · {1}",
+    "es": "{0} · {1}",
+    "fa": "{0} · {1}",
+    "ar": "{0} · {1}"
+  },
+  "community.publishStory": {
+    "en": "Publish Community Book",
+    "es": "Publicar un libro en la comunidad",
+    "fa": "انتشار کتاب در انجمن",
+    "ar": "نشر كتاب في المجتمع"
+  },
+  "community.genres": {
+    "en": "Genres (comma-separated)",
+    "es": "Géneros (separados por comas)",
+    "fa": "ژانرها (با ویرگول جدا کنید)",
+    "ar": "الأنواع (مفصولة بفواصل)"
+  },
+  "community.firstChapter": {
+    "en": "First chapter",
+    "es": "Primer capítulo",
+    "fa": "فصل نخست",
+    "ar": "الفصل الأول"
+  },
+  "community.chapterText": {
+    "en": "Chapter text",
+    "es": "Texto del capítulo",
+    "fa": "متن فصل",
+    "ar": "نص الفصل"
+  },
+  "community.publish": {
+    "en": "Publish",
+    "es": "Publicar",
+    "fa": "انتشار",
+    "ar": "نشر"
+  },
+  "community.publishedStory": {
+    "en": "Book published in Community Stories.",
+    "es": "Libro publicado en Historias de la comunidad.",
+    "fa": "کتاب در داستان‌های انجمن منتشر شد.",
+    "ar": "نُشر الكتاب في قصص المجتمع."
+  },
+  "community.searchStories": {
+    "en": "Search by title or author",
+    "es": "Buscar por título o autor",
+    "fa": "جست‌وجو بر پایهٔ عنوان یا نویسنده",
+    "ar": "البحث بالعنوان أو المؤلف"
+  },
+  "community.storiesFailed": {
+    "en": "Could not load community stories",
+    "es": "No se pudieron cargar las historias",
+    "fa": "داستان‌های انجمن بارگیری نشدند",
+    "ar": "تعذّر تحميل قصص المجتمع"
+  },
+  "community.noStories": {
+    "en": "No community stories found",
+    "es": "No se encontraron historias",
+    "fa": "داستانی در انجمن پیدا نشد",
+    "ar": "لم يتم العثور على قصص"
+  },
+  "community.noStoriesHint": {
+    "en": "Try a different title or author, or publish the first story.",
+    "es": "Prueba con otro título o autor, o publica la primera historia.",
+    "fa": "عنوان یا نویسندهٔ دیگری را جست‌وجو کنید یا نخستین داستان را منتشر کنید.",
+    "ar": "جرّب عنوانًا أو مؤلفًا آخر أو انشر القصة الأولى."
+  },
+  "community.unknownAuthor": {
+    "en": "Unknown author",
+    "es": "Autor desconocido",
+    "fa": "نویسندهٔ ناشناس",
+    "ar": "مؤلف غير معروف"
+  },
+  "community.storyInfo": {
+    "en": "{0} · {1} · {2}",
+    "es": "{0} · {1} · {2}",
+    "fa": "{0} · {1} · {2}",
+    "ar": "{0} · {1} · {2}"
+  },
+  "community.noChapters": {
+    "en": "No chapters yet",
+    "es": "Aún no hay capítulos",
+    "fa": "هنوز فصلی نیست",
+    "ar": "لا توجد فصول بعد"
+  },
+  "community.noChaptersHint": {
+    "en": "No translated chapters have been submitted for this book.",
+    "es": "Aún no se han enviado capítulos traducidos de este libro.",
+    "fa": "هنوز فصل ترجمه‌شده‌ای برای این کتاب ارسال نشده است.",
+    "ar": "لم يتم إرسال فصول مترجمة لهذا الكتاب بعد."
+  },
+  "community.rating": {
+    "en": "{0} · ★ {1}",
+    "es": "{0} · ★ {1}",
+    "fa": "{0} · ★ {1}",
+    "ar": "{0} · ★ {1}"
+  },
+  "community.submitArtTitle": {
+    "en": "Submit Character Art",
+    "es": "Enviar ilustración de un personaje",
+    "fa": "ارسال تصویر شخصیت",
+    "ar": "إرسال رسم شخصية"
+  },
+  "community.characterName": {
+    "en": "Character name",
+    "es": "Nombre del personaje",
+    "fa": "نام شخصیت",
+    "ar": "اسم الشخصية"
+  },
+  "community.imageUrl": {
+    "en": "HTTPS image URL (required)",
+    "es": "URL HTTPS de la imagen (obligatoria)",
+    "fa": "نشانی HTTPS تصویر (الزامی)",
+    "ar": "رابط صورة HTTPS (مطلوب)"
+  },
+  "community.model": {
+    "en": "AI model or drawing tool (optional)",
+    "es": "Modelo de IA o herramienta de dibujo (opcional)",
+    "fa": "مدل هوش مصنوعی یا ابزار طراحی (اختیاری)",
+    "ar": "نموذج الذكاء الاصطناعي أو أداة الرسم (اختياري)"
+  },
+  "community.submit": {
+    "en": "Submit",
+    "es": "Enviar",
+    "fa": "ارسال",
+    "ar": "إرسال"
+  },
+  "community.artSubmitted": {
+    "en": "Artwork submitted for review.",
+    "es": "Ilustración enviada para revisión.",
+    "fa": "تصویر برای بررسی ارسال شد.",
+    "ar": "أُرسل الرسم للمراجعة."
+  },
+  "community.submitArt": {
+    "en": "Submit art",
+    "es": "Enviar ilustración",
+    "fa": "ارسال تصویر",
+    "ar": "إرسال رسم"
+  },
+  "community.galleryFailed": {
+    "en": "Could not load gallery",
+    "es": "No se pudo cargar la galería",
+    "fa": "نگارخانه بارگیری نشد",
+    "ar": "تعذّر تحميل المعرض"
+  },
+  "community.noArt": {
+    "en": "No approved character art yet",
+    "es": "Aún no hay ilustraciones aprobadas",
+    "fa": "هنوز تصویری از شخصیت‌ها تأیید نشده است",
+    "ar": "لا توجد رسوم شخصيات معتمدة بعد"
+  },
+  "community.noArtHint": {
+    "en": "Approved artwork will appear here.",
+    "es": "Las ilustraciones aprobadas aparecerán aquí.",
+    "fa": "تصویرهای تأییدشده اینجا نمایش داده می‌شوند.",
+    "ar": "ستظهر الرسوم المعتمدة هنا."
+  },
+  "community.byArtist": {
+    "en": "By {0}",
+    "es": "Por {0}",
+    "fa": "اثر {0}",
+    "ar": "بواسطة {0}"
+  },
+  "community.byModel": {
+    "en": "By {0} · {1}",
+    "es": "Por {0} · {1}",
+    "fa": "اثر {0} · {1}",
+    "ar": "بواسطة {0} · {1}"
+  },
+  "community.like": {
+    "en": "Like artwork",
+    "es": "Me gusta",
+    "fa": "پسندیدن تصویر",
+    "ar": "الإعجاب بالرسم"
+  },
+  "community.unlike": {
+    "en": "Remove like",
+    "es": "Quitar Me gusta",
+    "fa": "برداشتن پسند",
+    "ar": "إلغاء الإعجاب"
+  },
+  "community.artImage": {
+    "en": "Artwork of {0}",
+    "es": "Ilustración de {0}",
+    "fa": "تصویر {0}",
+    "ar": "رسم لشخصية {0}"
+  },
+  "community.artUnavailable": {
+    "en": "Artwork unavailable",
+    "es": "Ilustración no disponible",
+    "fa": "تصویر در دسترس نیست",
+    "ar": "الرسم غير متاح"
+  },
+  "community.fantasy": {
+    "en": "Fantasy",
+    "es": "Fantasía",
+    "fa": "فانتزی",
+    "ar": "خيال"
+  },
+  "community.chapterOne": {
+    "en": "Chapter 1",
+    "es": "Capítulo 1",
+    "fa": "فصل ۱",
+    "ar": "الفصل الأول"
+  },
+  "community.unlockedBadge": {
+    "en": "Unlocked {0}. Remaining balance is {1}.",
+    "es": "Desbloqueaste {0}. Tu saldo es {1}.",
+    "fa": "نشان {0} باز شد. موجودی شما {1} است.",
+    "ar": "فتحت شارة {0}. رصيدك المتبقي {1}."
+  },
+  "community.plugins": {
+    "en": "Official IReader plugin catalog",
+    "es": "Catálogo oficial de complementos de IReader",
+    "fa": "فهرست رسمی افزونه‌های IReader",
+    "ar": "دليل إضافات IReader الرسمي"
+  },
+  "community.pluginsFailed": {
+    "en": "Could not load plugin repository",
+    "es": "No se pudo cargar el repositorio de complementos",
+    "fa": "مخزن افزونه‌ها بارگیری نشد",
+    "ar": "تعذّر تحميل مستودع الإضافات"
+  },
+  "community.noPlugins": {
+    "en": "No plugins listed in repository",
+    "es": "No hay complementos en el repositorio",
+    "fa": "مخزن افزونه‌ای ندارد",
+    "ar": "لا توجد إضافات في المستودع"
+  },
+  "community.noPluginsHint": {
+    "en": "The configured catalog has no entries.",
+    "es": "El catálogo configurado está vacío.",
+    "fa": "فهرست پیکربندی‌شده خالی است.",
+    "ar": "الدليل الذي أعددته فارغ."
+  },
+  "community.pluginBy": {
+    "en": "v{0} · by {1}",
+    "es": "v{0} · por {1}",
+    "fa": "نسخهٔ {0} · از {1}",
+    "ar": "الإصدار {0} · بواسطة {1}"
+  },
+  "community.pluginDetails": {
+    "en": "v{0} · by {1} · {2}",
+    "es": "v{0} · por {1} · {2}",
+    "fa": "نسخهٔ {0} · از {1} · {2}",
+    "ar": "الإصدار {0} · بواسطة {1} · {2}"
+  },
+  "community.free": {
+    "en": "Free",
+    "es": "Gratis",
+    "fa": "رایگان",
+    "ar": "مجاني"
+  },
+  "community.price": {
+    "en": "{0} · {1} {2}",
+    "es": "{0} · {1} {2}",
+    "fa": "{0} · {1} {2}",
+    "ar": "{0} · {1} {2}"
+  },
+  "community.packageCopied": {
+    "en": "Copied the package link for {0}.",
+    "es": "Se copió el enlace del paquete de {0}.",
+    "fa": "پیوند بستهٔ {0} کپی شد.",
+    "ar": "نُسخ رابط حزمة {0}."
+  },
+  "community.owned": {
+    "en": "Owned",
+    "es": "En propiedad",
+    "fa": "دریافت‌شده",
+    "ar": "مملوكة"
+  },
+  "community.redeem": {
+    "en": "Spend {1} to unlock {0}?",
+    "es": "¿Usar {1} para desbloquear {0}?",
+    "fa": "برای باز کردن نشان {0}، {1} خرج شود؟",
+    "ar": "هل تريد إنفاق {1} لفتح شارة {0}؟"
+  },
+  "community.redeemAction": {
+    "en": "Redeem",
+    "es": "Canjear",
+    "fa": "دریافت",
+    "ar": "استبدال"
+  },
+  "community.proofTitle": {
+    "en": "Submit badge payment proof",
+    "es": "Enviar comprobante de pago de la insignia",
+    "fa": "ارسال رسید پرداخت نشان",
+    "ar": "إرسال إثبات دفع الشارة"
+  },
+  "community.badgeId": {
+    "en": "Badge ID",
+    "es": "ID de insignia",
+    "fa": "شناسهٔ نشان",
+    "ar": "معرّف الشارة"
+  },
+  "community.paymentMethod": {
+    "en": "Payment method",
+    "es": "Método de pago",
+    "fa": "روش پرداخت",
+    "ar": "طريقة الدفع"
+  },
+  "community.paymentExample": {
+    "en": "PayPal or cryptocurrency",
+    "es": "PayPal o criptomonedas",
+    "fa": "پی‌پال یا رمزارز",
+    "ar": "PayPal أو عملة مشفرة"
+  },
+  "community.transactionId": {
+    "en": "Transaction ID",
+    "es": "ID de transacción",
+    "fa": "شناسهٔ تراکنش",
+    "ar": "معرّف المعاملة"
+  },
+  "community.proofUrl": {
+    "en": "HTTPS screenshot URL (optional)",
+    "es": "URL HTTPS de la captura (opcional)",
+    "fa": "نشانی HTTPS تصویر رسید (اختیاری)",
+    "ar": "رابط لقطة شاشة عبر HTTPS (اختياري)"
+  },
+  "community.submitProof": {
+    "en": "Submit proof",
+    "es": "Enviar comprobante",
+    "fa": "ارسال رسید",
+    "ar": "إرسال الإثبات"
+  },
+  "community.proofSubmitted": {
+    "en": "Payment proof submitted for administrator review.",
+    "es": "Comprobante enviado para revisión del administrador.",
+    "fa": "رسید پرداخت برای بررسی مدیر ارسال شد.",
+    "ar": "أُرسل إثبات الدفع إلى المشرف للمراجعة."
+  },
+  "community.serverFailed": {
+    "en": "Could not reach Supabase",
+    "es": "No se pudo conectar con Supabase",
+    "fa": "اتصال به سوپابیس برقرار نشد",
+    "ar": "تعذّر الاتصال بخدمة Supabase"
+  },
+  "community.walletSignIn": {
+    "en": "Sign in to view your Spirit Stones wallet",
+    "es": "Inicia sesión para ver tu cartera de piedras espirituales",
+    "fa": "برای دیدن کیف پول سنگ‌های روح وارد شوید",
+    "ar": "سجّل الدخول لعرض محفظة أحجار الروح"
+  },
+  "community.walletAccount": {
+    "en": "Your account keeps your balance and daily check-in rewards in sync.",
+    "es": "Tu cuenta sincroniza el saldo y las recompensas por visitas diarias.",
+    "fa": "موجودی و پاداش‌های حضور روزانه با حسابتان همگام می‌شود.",
+    "ar": "يُزامن حسابك الرصيد ومكافآت الحضور اليومي."
+  },
+  "community.dailyReward": {
+    "en": "Claim daily check-in",
+    "es": "Recibir recompensa diaria",
+    "fa": "دریافت پاداش روزانه",
+    "ar": "استلام مكافأة الحضور اليومية"
+  },
+  "community.support": {
+    "en": "Support IReader and claim badges",
+    "es": "Apoya a IReader y solicita insignias",
+    "fa": "حمایت از IReader و دریافت نشان",
+    "ar": "ادعم IReader واطلب الشارات"
+  },
+  "community.donationLink": {
+    "en": "Official donation link",
+    "es": "Enlace oficial de donaciones",
+    "fa": "پیوند رسمی کمک مالی",
+    "ar": "رابط التبرع الرسمي"
+  },
+  "community.donationCopied": {
+    "en": "Donation link copied.",
+    "es": "Enlace de donación copiado.",
+    "fa": "پیوند کمک مالی کپی شد.",
+    "ar": "نُسخ رابط التبرع."
+  },
+  "community.copyLink": {
+    "en": "Copy link",
+    "es": "Copiar enlace",
+    "fa": "کپی پیوند",
+    "ar": "نسخ الرابط"
+  },
+  "community.proofHint": {
+    "en": "Send a transaction receipt for administrator verification.",
+    "es": "Envía el recibo de una transacción para que un administrador lo verifique.",
+    "fa": "رسید تراکنش را برای تأیید مدیر ارسال کنید.",
+    "ar": "أرسل إيصال المعاملة ليتحقق منه المشرف."
+  },
+  "community.ledger": {
+    "en": "Spirit Stones ledger",
+    "es": "Movimientos de piedras espirituales",
+    "fa": "گردش سنگ‌های روح",
+    "ar": "سجل أحجار الروح"
+  },
+  "community.noTransactions": {
+    "en": "No transactions recorded yet",
+    "es": "Aún no hay transacciones",
+    "fa": "تراکنشی ثبت نشده است",
+    "ar": "لا توجد معاملات مسجّلة بعد"
+  },
+  "community.credited": {
+    "en": "+{0}",
+    "es": "+{0}",
+    "fa": "+{0}",
+    "ar": "+{0}"
+  },
+  "community.copyPackage": {
+    "en": "Copy package link for {0}",
+    "es": "Copiar enlace del paquete de {0}",
+    "fa": "کپی پیوند بستهٔ {0}",
+    "ar": "نسخ رابط حزمة {0}"
+  },
+  "community.pluginRegistered": {
+    "en": "Plugin registered.",
+    "es": "Complemento registrado.",
+    "fa": "افزونه ثبت شد.",
+    "ar": "تم تسجيل الإضافة."
+  },
+  "community.loginRequired": {
+    "en": "Sign in required",
+    "es": "Debes iniciar sesión",
+    "fa": "ورود لازم است",
+    "ar": "يلزم تسجيل الدخول"
+  },
+  "community.developerAccount": {
+    "en": "Sign in with a developer badge or an administrator account.",
+    "es": "Inicia sesión con una insignia de desarrollador o una cuenta de administrador.",
+    "fa": "با حساب دارای نشان توسعه‌دهنده یا حساب مدیر وارد شوید.",
+    "ar": "سجّل الدخول بحساب يحمل شارة مطوّر أو بحساب مشرف."
+  },
+  "community.developerAccess": {
+    "en": "Developer access required",
+    "es": "Se necesita acceso de desarrollador",
+    "fa": "دسترسی توسعه‌دهنده لازم است",
+    "ar": "يلزم إذن مطوّر"
+  },
+  "community.developerDenied": {
+    "en": "{0} needs a developer badge or administrator access to manage plugins.",
+    "es": "La cuenta {0} necesita una insignia de desarrollador o acceso de administrador para gestionar complementos.",
+    "fa": "حساب {0} برای مدیریت افزونه‌ها به نشان توسعه‌دهنده یا دسترسی مدیر نیاز دارد.",
+    "ar": "يحتاج حساب {0} إلى شارة مطوّر أو صلاحية مشرف لإدارة الإضافات."
+  },
+  "community.registerTitle": {
+    "en": "Register a plugin",
+    "es": "Registrar un complemento",
+    "fa": "ثبت افزونه",
+    "ar": "تسجيل إضافة"
+  },
+  "community.pluginId": {
+    "en": "Plugin ID (e.g. dev.reader.pack)",
+    "es": "ID del complemento (p. ej., dev.reader.pack)",
+    "fa": "شناسهٔ افزونه (مانند dev.reader.pack)",
+    "ar": "معرّف الإضافة (مثل dev.reader.pack)"
+  },
+  "community.pluginName": {
+    "en": "Plugin display name",
+    "es": "Nombre visible del complemento",
+    "fa": "نام نمایشی افزونه",
+    "ar": "اسم الإضافة المعروض"
+  },
+  "community.version": {
+    "en": "Version (e.g. 1.0.0)",
+    "es": "Versión (p. ej., 1.0.0)",
+    "fa": "نسخه (مانند 1.0.0)",
+    "ar": "الإصدار (مثل 1.0.0)"
+  },
+  "community.register": {
+    "en": "Register plugin",
+    "es": "Registrar complemento",
+    "fa": "ثبت افزونه",
+    "ar": "تسجيل الإضافة"
+  },
+  "community.myPlugins": {
+    "en": "Your plugins",
+    "es": "Tus complementos",
+    "fa": "افزونه‌های شما",
+    "ar": "إضافاتك"
+  },
+  "community.noneRegistered": {
+    "en": "No plugins registered yet",
+    "es": "Aún no has registrado complementos",
+    "fa": "هنوز افزونه‌ای ثبت نکرده‌اید",
+    "ar": "لم تسجّل أي إضافات بعد"
+  },
+  "community.pluginVersion": {
+    "en": "{0} · v{1}",
+    "es": "{0} · v{1}",
+    "fa": "{0} · نسخهٔ {1}",
+    "ar": "{0} · الإصدار {1}"
+  },
+  "community.published": {
+    "en": "Published",
+    "es": "Publicado",
+    "fa": "منتشرشده",
+    "ar": "منشور"
+  },
+  "community.draft": {
+    "en": "Draft",
+    "es": "Borrador",
+    "fa": "پیش‌نویس",
+    "ar": "مسوّدة"
+  },
+  "community.giveBadge": {
+    "en": "Assign badge to {0}",
+    "es": "Asignar insignia a {0}",
+    "fa": "دادن نشان به {0}",
+    "ar": "منح شارة إلى {0}"
+  },
+  "community.assign": {
+    "en": "Assign",
+    "es": "Asignar",
+    "fa": "اختصاص",
+    "ar": "منح"
+  },
+  "community.assigned": {
+    "en": "Badge assigned.",
+    "es": "Insignia asignada.",
+    "fa": "نشان اختصاص داده شد.",
+    "ar": "مُنحت الشارة."
+  },
+  "community.adminAccess": {
+    "en": "Supabase Admin privilege required",
+    "es": "Se necesitan permisos de administrador de Supabase",
+    "fa": "دسترسی مدیر سوپابیس لازم است",
+    "ar": "يلزم إذن مشرف Supabase"
+  },
+  "community.adminAccount": {
+    "en": "Sign in with an administrator account.",
+    "es": "Inicia sesión con una cuenta de administrador.",
+    "fa": "با حساب مدیر وارد شوید.",
+    "ar": "سجّل الدخول بحساب مشرف."
+  },
+  "community.adminDenied": {
+    "en": "{0} has no administrator access to this project.",
+    "es": "La cuenta {0} no tiene permisos de administrador en este proyecto.",
+    "fa": "حساب {0} به مدیریت این پروژه دسترسی ندارد.",
+    "ar": "لا يملك حساب {0} صلاحية إدارة هذا المشروع."
+  },
+  "community.pendingPayments": {
+    "en": "Pending payment proofs",
+    "es": "Comprobantes de pago pendientes",
+    "fa": "رسیدهای پرداخت در انتظار بررسی",
+    "ar": "إثباتات الدفع المعلقة"
+  },
+  "community.nonePending": {
+    "en": "No pending payment proofs",
+    "es": "No hay comprobantes pendientes",
+    "fa": "رسیدی در انتظار بررسی نیست",
+    "ar": "لا توجد إثباتات دفع معلقة"
+  },
+  "community.proofInfo": {
+    "en": "Badge {0} · {1}",
+    "es": "Insignia {0} · {1}",
+    "fa": "نشان {0} · {1}",
+    "ar": "الشارة {0} · {1}"
+  },
+  "community.transactionInfo": {
+    "en": "Transaction {0} · User {1}",
+    "es": "Transacción {0} · Usuario {1}",
+    "fa": "تراکنش {0} · کاربر {1}",
+    "ar": "المعاملة {0} · المستخدم {1}"
+  },
+  "community.approveProof": {
+    "en": "Approve payment proof",
+    "es": "Aprobar comprobante de pago",
+    "fa": "تأیید رسید پرداخت",
+    "ar": "قبول إثبات الدفع"
+  },
+  "community.approvedProof": {
+    "en": "Payment proof approved and badge granted.",
+    "es": "Comprobante aprobado e insignia otorgada.",
+    "fa": "رسید تأیید شد و نشان اختصاص یافت.",
+    "ar": "تم قبول إثبات الدفع ومنح الشارة."
+  },
+  "community.rejectProof": {
+    "en": "Reject payment proof",
+    "es": "Rechazar comprobante de pago",
+    "fa": "رد رسید پرداخت",
+    "ar": "رفض إثبات الدفع"
+  },
+  "community.rejectedProof": {
+    "en": "Payment proof rejected.",
+    "es": "Comprobante de pago rechazado.",
+    "fa": "رسید پرداخت رد شد.",
+    "ar": "رُفض إثبات الدفع."
+  },
+  "community.pendingArt": {
+    "en": "Pending character art",
+    "es": "Ilustraciones pendientes",
+    "fa": "تصویرهای در انتظار بررسی",
+    "ar": "رسوم الشخصيات المعلقة"
+  },
+  "community.noPendingArt": {
+    "en": "No pending character art",
+    "es": "No hay ilustraciones pendientes",
+    "fa": "تصویری در انتظار بررسی نیست",
+    "ar": "لا توجد رسوم معلقة"
+  },
+  "community.approveArt": {
+    "en": "Approve art",
+    "es": "Aprobar ilustración",
+    "fa": "تأیید تصویر",
+    "ar": "قبول الرسم"
+  },
+  "community.approvedArt": {
+    "en": "Approved “{0}”.",
+    "es": "Se aprobó «{0}».",
+    "fa": "«{0}» تأیید شد.",
+    "ar": "قُبل «{0}»."
+  },
+  "community.rejectArt": {
+    "en": "Reject art",
+    "es": "Rechazar ilustración",
+    "fa": "رد تصویر",
+    "ar": "رفض الرسم"
+  },
+  "community.rejectedArt": {
+    "en": "Rejected “{0}”.",
+    "es": "Se rechazó «{0}».",
+    "fa": "«{0}» رد شد.",
+    "ar": "رُفض «{0}»."
+  },
+  "community.announcement": {
+    "en": "Post community announcement",
+    "es": "Publicar un anuncio en la comunidad",
+    "fa": "انتشار اطلاعیه در انجمن",
+    "ar": "نشر إعلان في المجتمع"
+  },
+  "community.announcementTitle": {
+    "en": "Announcement title",
+    "es": "Título del anuncio",
+    "fa": "عنوان اطلاعیه",
+    "ar": "عنوان الإعلان"
+  },
+  "community.announcementBody": {
+    "en": "Announcement body",
+    "es": "Contenido del anuncio",
+    "fa": "متن اطلاعیه",
+    "ar": "نص الإعلان"
+  },
+  "community.posted": {
+    "en": "Announcement posted.",
+    "es": "Anuncio publicado.",
+    "fa": "اطلاعیه منتشر شد.",
+    "ar": "نُشر الإعلان."
+  },
+  "community.post": {
+    "en": "Publish announcement",
+    "es": "Publicar anuncio",
+    "fa": "انتشار اطلاعیه",
+    "ar": "نشر الإعلان"
+  },
+  "community.users": {
+    "en": "Users",
+    "es": "Usuarios",
+    "fa": "کاربران",
+    "ar": "المستخدمون"
+  },
+  "community.searchUsers": {
+    "en": "Search users",
+    "es": "Buscar usuarios",
+    "fa": "جست‌وجوی کاربران",
+    "ar": "البحث عن مستخدمين"
+  },
+  "community.noUsers": {
+    "en": "No users found",
+    "es": "No se encontraron usuarios",
+    "fa": "کاربری پیدا نشد",
+    "ar": "لا يوجد مستخدمون"
+  },
+  "community.assignBadge": {
+    "en": "Assign badge",
+    "es": "Asignar insignia",
+    "fa": "اختصاص نشان",
+    "ar": "منح شارة"
+  },
+  "community.adminEmail": {
+    "en": "{0} · Admin",
+    "es": "{0} · Administrador",
+    "fa": "{0} · مدیر",
+    "ar": "{0} · مشرف"
+  },
+  "community.supporterEmail": {
+    "en": "{0} · Supporter",
+    "es": "{0} · Colaborador",
+    "fa": "{0} · حامی",
+    "ar": "{0} · داعِم"
+  },
+  "community.adminSupporter": {
+    "en": "{0} · Admin · Supporter",
+    "es": "{0} · Administrador · Colaborador",
+    "fa": "{0} · مدیر · حامی",
+    "ar": "{0} · مشرف · داعِم"
+  },
+  "community.locked": {
+    "en": "Unlock secure storage to use your community account.",
+    "es": "Desbloquea el almacenamiento seguro para usar tu cuenta de la comunidad.",
+    "fa": "برای استفاده از حساب انجمن، قفل فضای امن را باز کنید.",
+    "ar": "افتح التخزين الآمن لاستخدام حساب المجتمع."
+  },
+  "community.timeout": {
+    "en": "The service took too long to respond. Check your connection and try again.",
+    "es": "El servicio tardó demasiado en responder. Revisa la conexión e inténtalo de nuevo.",
+    "fa": "پاسخ سرویس بیش از حد طول کشید. اتصال را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "استغرقت الخدمة وقتًا طويلًا للرد. تحقق من اتصالك وأعد المحاولة."
+  },
+  "community.tooLarge": {
+    "en": "The request or response exceeds the size limit.",
+    "es": "La solicitud o respuesta supera el tamaño permitido.",
+    "fa": "اندازهٔ درخواست یا پاسخ بیش از حد مجاز است.",
+    "ar": "يتجاوز حجم الطلب أو الرد الحد المسموح."
+  },
+  "community.invalidResponse": {
+    "en": "The service returned an unreadable response. Refresh to try again.",
+    "es": "No se pudo leer la respuesta del servicio. Actualiza para intentarlo de nuevo.",
+    "fa": "پاسخ سرویس خواندنی نیست. برای تلاش دوباره، صفحه را تازه کنید.",
+    "ar": "تعذّرت قراءة رد الخدمة. حدّث الصفحة للمحاولة مجددًا."
+  },
+  "community.stale": {
+    "en": "Your account or project changed. Refresh before continuing.",
+    "es": "Tu cuenta o proyecto cambió. Actualiza antes de continuar.",
+    "fa": "حساب یا پروژهٔ شما تغییر کرده است. پیش از ادامه صفحه را تازه کنید.",
+    "ar": "تغيّر الحساب أو المشروع. حدّث الصفحة قبل المتابعة."
+  },
+  "community.busy": {
+    "en": "Another request is still in progress. Try again shortly.",
+    "es": "Hay otra solicitud en curso. Vuelve a intentarlo en unos instantes.",
+    "fa": "درخواست دیگری در جریان است. کمی بعد دوباره تلاش کنید.",
+    "ar": "هناك طلب آخر قيد التنفيذ. أعد المحاولة بعد قليل."
+  },
+  "community.credentials": {
+    "en": "Check your email and password and try signing in again.",
+    "es": "Revisa tu correo y contraseña e intenta iniciar sesión de nuevo.",
+    "fa": "ایمیل و رمز عبور را بررسی کنید و دوباره وارد شوید.",
+    "ar": "تحقق من بريدك وكلمة المرور ثم سجّل الدخول مجددًا."
+  },
+  "community.forbidden": {
+    "en": "Your account does not have permission for this action.",
+    "es": "Tu cuenta no tiene permiso para esta acción.",
+    "fa": "حساب شما اجازهٔ انجام این کار را ندارد.",
+    "ar": "لا يملك حسابك إذنًا لتنفيذ هذا الإجراء."
+  },
+  "community.rejected": {
+    "en": "The service declined this request. Check the details and try again.",
+    "es": "El servicio rechazó la solicitud. Revisa los datos e inténtalo de nuevo.",
+    "fa": "سرویس درخواست را رد کرد. اطلاعات را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "رفضت الخدمة الطلب. راجع التفاصيل وأعد المحاولة."
+  },
+  "community.conflict": {
+    "en": "This entry has changed or already exists. Refresh and check it before retrying.",
+    "es": "Esta entrada cambió o ya existe. Actualiza y revísala antes de volver a intentarlo.",
+    "fa": "این مورد تغییر کرده یا از قبل وجود دارد. پیش از تلاش دوباره آن را بررسی کنید.",
+    "ar": "تغيّر هذا العنصر أو أنه موجود بالفعل. حدّث الصفحة وراجعه قبل إعادة المحاولة."
+  },
+  "community.notFound": {
+    "en": "This item is no longer available. Refresh the list.",
+    "es": "Este elemento ya no está disponible. Actualiza la lista.",
+    "fa": "این مورد دیگر در دسترس نیست. فهرست را تازه کنید.",
+    "ar": "لم يعد هذا العنصر متاحًا. حدّث القائمة."
+  },
+  "community.consent": {
+    "en": "Confirm sharing before syncing reading stats.",
+    "es": "Confirma que quieres compartir tus estadísticas antes de sincronizarlas.",
+    "fa": "پیش از همگام‌سازی، اشتراک‌گذاری آمار مطالعه را تأیید کنید.",
+    "ar": "أكّد المشاركة قبل مزامنة إحصاءات القراءة."
+  },
+  "community.badEmail": {
+    "en": "Enter a valid email address.",
+    "es": "Introduce una dirección de correo válida.",
+    "fa": "یک نشانی ایمیل معتبر وارد کنید.",
+    "ar": "أدخل بريدًا إلكترونيًا صالحًا."
+  },
+  "community.badPassword": {
+    "en": "Use a password with at least 6 characters.",
+    "es": "Usa una contraseña de al menos 6 caracteres.",
+    "fa": "رمز عبور باید دست‌کم ۶ نویسه داشته باشد.",
+    "ar": "استخدم كلمة مرور من ٦ أحرف على الأقل."
+  },
+  "community.badUsername": {
+    "en": "Check your username and try again.",
+    "es": "Revisa tu nombre de usuario e inténtalo de nuevo.",
+    "fa": "نام کاربری را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تحقق من اسم المستخدم وأعد المحاولة."
+  },
+  "community.badWallet": {
+    "en": "Enter a valid Ethereum wallet address.",
+    "es": "Introduce una dirección de Ethereum válida.",
+    "fa": "نشانی معتبر کیف پول اتریوم وارد کنید.",
+    "ar": "أدخل عنوان محفظة إيثريوم صالحًا."
+  },
+  "community.badUrl": {
+    "en": "Enter a public HTTPS link.",
+    "es": "Introduce un enlace HTTPS público.",
+    "fa": "یک پیوند عمومی HTTPS وارد کنید.",
+    "ar": "أدخل رابط HTTPS عامًا."
+  },
+  "community.badPluginId": {
+    "en": "Use 3 to 64 lowercase letters, digits, dots, underscores or hyphens for the plugin ID.",
+    "es": "Usa entre 3 y 64 letras minúsculas, dígitos, puntos, guiones bajos o guiones en el ID.",
+    "fa": "شناسهٔ افزونه باید از ۳ تا ۶۴ حرف کوچک لاتین، رقم، نقطه، زیرخط یا خط تیره تشکیل شود.",
+    "ar": "استخدم من ٣ إلى ٦٤ حرفًا لاتينيًا صغيرًا أو رقمًا أو نقطة أو شرطة سفلية أو شرطة لمعرّف الإضافة."
+  },
+  "community.badPluginName": {
+    "en": "Enter a plugin name with at least 2 characters.",
+    "es": "Introduce un nombre de al menos 2 caracteres.",
+    "fa": "نام افزونه باید دست‌کم ۲ نویسه داشته باشد.",
+    "ar": "أدخل اسم إضافة من حرفين على الأقل."
+  },
+  "community.badVersion": {
+    "en": "Enter a version such as 1.0.0.",
+    "es": "Introduce una versión como 1.0.0.",
+    "fa": "نسخه‌ای مانند 1.0.0 وارد کنید.",
+    "ar": "أدخل إصدارًا مثل 1.0.0."
+  },
+  "community.badBook": {
+    "en": "Enter the book title.",
+    "es": "Introduce el título del libro.",
+    "fa": "عنوان کتاب را وارد کنید.",
+    "ar": "أدخل عنوان الكتاب."
+  },
+  "community.badChapter": {
+    "en": "Enter the chapter title and text.",
+    "es": "Introduce el título y el texto del capítulo.",
+    "fa": "عنوان و متن فصل را وارد کنید.",
+    "ar": "أدخل عنوان الفصل ونصه."
+  },
+  "community.badRating": {
+    "en": "Choose a rating from 1 to 5.",
+    "es": "Elige una valoración del 1 al 5.",
+    "fa": "امتیازی از ۱ تا ۵ انتخاب کنید.",
+    "ar": "اختر تقييمًا من ١ إلى ٥."
+  },
+  "community.badCharacter": {
+    "en": "Enter the character name, book title and image link.",
+    "es": "Introduce personaje, título del libro y enlace de la imagen.",
+    "fa": "نام شخصیت، عنوان کتاب و پیوند تصویر را وارد کنید.",
+    "ar": "أدخل اسم الشخصية وعنوان الكتاب ورابط الصورة."
+  },
+  "community.badProof": {
+    "en": "Check the badge ID, payment method and transaction ID.",
+    "es": "Revisa el ID de la insignia, el método de pago y el ID de la transacción.",
+    "fa": "شناسهٔ نشان، روش پرداخت و شناسهٔ تراکنش را بررسی کنید.",
+    "ar": "تحقق من معرّف الشارة وطريقة الدفع ومعرّف المعاملة."
+  },
+  "community.badAnnouncement": {
+    "en": "Enter a title and announcement text.",
+    "es": "Introduce el título y el texto del anuncio.",
+    "fa": "عنوان و متن اطلاعیه را وارد کنید.",
+    "ar": "أدخل عنوان الإعلان ونصه."
+  },
+  "community.badReview": {
+    "en": "Enter the review text.",
+    "es": "Escribe la reseña.",
+    "fa": "متن نقد را وارد کنید.",
+    "ar": "أدخل نص المراجعة."
+  },
+  "community.badTerm": {
+    "en": "Enter the original term and translation.",
+    "es": "Introduce el término original y su traducción.",
+    "fa": "واژهٔ اصلی و ترجمه را وارد کنید.",
+    "ar": "أدخل المصطلح الأصلي وترجمته."
+  },
+  "community.badSpend": {
+    "en": "Check the item and your Spirit Stones balance.",
+    "es": "Revisa el artículo y tu saldo de piedras espirituales.",
+    "fa": "کالا و موجودی سنگ‌های روح خود را بررسی کنید.",
+    "ar": "تحقق من العنصر ورصيد أحجار الروح."
+  },
+  "community.partial": {
+    "en": "Part of this change was saved. Refresh and check the result before trying again.",
+    "es": "Solo se guardó parte del cambio. Actualiza y revisa el resultado antes de intentarlo de nuevo.",
+    "fa": "بخشی از تغییر ذخیره شد. پیش از تلاش دوباره صفحه را تازه کنید و نتیجه را بررسی کنید.",
+    "ar": "تم حفظ جزء من التغيير. حدّث الصفحة وراجع النتيجة قبل إعادة المحاولة."
+  },
+  "community.discord": {
+    "en": "Discord",
+    "es": "Discord",
+    "fa": "دیسکورد",
+    "ar": "Discord"
+  },
+  "community.notice": {
+    "en": "Community announcement",
+    "es": "Anuncio de la comunidad",
+    "fa": "اعلان انجمن",
+    "ar": "إعلان المجتمع"
+  },
+  "community.stones": {
+    "en": {
+      "one": "{0} Spirit Stone",
+      "other": "{0} Spirit Stones"
+    },
+    "es": {
+      "one": "{0} piedra espiritual",
+      "other": "{0} piedras espirituales"
+    },
+    "fa": {
+      "other": "{0} سنگ روح"
+    },
+    "ar": {
+      "one": "حجر روح واحد",
+      "two": "حجرا روح",
+      "few": "{0} أحجار روح",
+      "other": "{0} حجر روح"
+    }
+  },
+  "community.members": {
+    "en": {
+      "one": "{0} member online on Discord",
+      "other": "{0} members online on Discord"
+    },
+    "es": {
+      "one": "{0} miembro en línea en Discord",
+      "other": "{0} miembros en línea en Discord"
+    },
+    "fa": {
+      "other": "{0} عضو آنلاین در دیسکورد"
+    },
+    "ar": {
+      "one": "عضو متصل في Discord",
+      "two": "عضوان متصلان في Discord",
+      "few": "{0} أعضاء متصلين في Discord",
+      "other": "{0} عضو متصل في Discord"
+    }
+  },
+  "community.views": {
+    "en": {
+      "one": "{0} view",
+      "other": "{0} views"
+    },
+    "es": {
+      "one": "{0} visita",
+      "other": "{0} visitas"
+    },
+    "fa": {
+      "other": "{0} بازدید"
+    },
+    "ar": {
+      "one": "مشاهدة واحدة",
+      "two": "مشاهدتان",
+      "few": "{0} مشاهدات",
+      "other": "{0} مشاهدة"
+    }
+  },
+  "community.unlocked": {
+    "en": {
+      "one": "{0} achievement unlocked!",
+      "other": "{0} achievements unlocked!"
+    },
+    "es": {
+      "one": "¡{0} logro desbloqueado!",
+      "other": "¡{0} logros desbloqueados!"
+    },
+    "fa": {
+      "other": "{0} دستاورد باز شد!"
+    },
+    "ar": {
+      "one": "فتحت إنجازًا واحدًا!",
+      "two": "فتحت إنجازين!",
+      "few": "فتحت {0} إنجازات!",
+      "other": "فتحت {0} إنجازًا!"
+    }
+  },
+  "community.badges": {
+    "en": {
+      "one": "{0} badge",
+      "other": "{0} badges"
+    },
+    "es": {
+      "one": "{0} insignia",
+      "other": "{0} insignias"
+    },
+    "fa": {
+      "other": "{0} نشان"
+    },
+    "ar": {
+      "one": "شارة واحدة",
+      "two": "شارتان",
+      "few": "{0} شارات",
+      "other": "{0} شارة"
+    }
+  },
+  "community.streak": {
+    "en": {
+      "one": "{0} day in a row",
+      "other": "{0} days in a row"
+    },
+    "es": {
+      "one": "{0} día consecutivo",
+      "other": "{0} días consecutivos"
+    },
+    "fa": {
+      "other": "{0} روز پیاپی"
+    },
+    "ar": {
+      "one": "يوم واحد",
+      "two": "يومان متتاليان",
+      "few": "{0} أيام متتالية",
+      "other": "{0} يومًا متتاليًا"
+    }
+  }
+}

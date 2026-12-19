@@ -5,24 +5,25 @@ import '../bridge/engine.dart';
 import '../bridge/wire.dart' as wire;
 import 'cloud_credentials.dart';
 import 'domain/secure_vault.dart';
-import 'secure_vault.dart';
+import 'secure_vault_io.dart';
 
 NativeCloudVault? _primary;
+CloudCredentialMigration? _legacyCloud;
 LegacyTrackerVault? _legacyTrackers;
 
 /// Only the app's main library may claim pre-upgrade OS credentials.
-void configureEngineVault() {
+CloudCredentialMigration configureEngineVault() {
   final vault = NativeCloudVault(importPlatformCredentials: true);
   _primary = vault;
   _legacyTrackers = LegacyTrackerVault(PlatformVault('nextreader_tracking'));
-  cloudVault = CloudVault(vault);
+  return _legacyCloud = CloudCredentialMigration(vault);
 }
 
 Future<void> prepareCloudAccess(String db) async {
   final primary = _primary;
   if (primary != null && await primary._database.path == db) {
     await primary.prepare();
-    await cloudVault.retryPending();
+    await _legacyCloud?.retryPending();
   } else if (!Platform.isWindows) {
     await NativeCloudVault(database: db).prepare();
   }
@@ -85,7 +86,7 @@ final class LegacyTrackerVault {
 
 /// Windows uses DPAPI in Rust. On other native platforms the OS plugin
 /// holds one key per library. Only that key and one-time legacy imports
-/// cross the platform channel. Stored Drive tokens are never read back.
+/// cross the platform channel. Stored sessions and tokens are never read back.
 final class NativeCloudVault implements ImportingVault {
   NativeCloudVault({
     String? database,
@@ -152,26 +153,6 @@ final class NativeCloudVault implements ImportingVault {
     }
     return db;
   }
-
-  @override
-  Future<String?> read(String key) async =>
-      api.cloudCredentialRead(db: await prepare(), key: key);
-
-  @override
-  Future<void> replace(String key, String? value) async =>
-      api.cloudCredentialReplace(db: await prepare(), key: key, value: value);
-
-  @override
-  Future<bool> replaceIfUnchanged(
-    String key,
-    String? expected,
-    String? value,
-  ) async => api.cloudReplaceIfUnchanged(
-    db: await prepare(),
-    key: key,
-    expected: expected,
-    value: value,
-  );
 
   @override
   Future<void> importLegacy(String key, String value) async =>

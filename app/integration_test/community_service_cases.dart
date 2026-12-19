@@ -1,0 +1,178 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/bridge/api_client_io.dart' as api;
+import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/community/data/engine_community_repository.dart';
+import 'package:nextreader/features/community/domain/community_models.dart';
+import 'package:nextreader/features/community/domain/community_repository.dart';
+import 'package:nextreader/features/storage/data/sync_config_store.dart';
+import 'package:nextreader/features/translation/data/settings_store.dart';
+import 'package:nextreader/features/translation/domain/reading_rules.dart';
+import 'package:nextreader/platform/secure_vault.dart';
+
+void communityServiceTests() {
+  test(
+    'native community uses a protected session and verifies the signed-in user',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'reader-community-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final db = '${directory.path}/library.sqlite3';
+      final library = NativeLibrary(database: db);
+      addTearDown(library.releaseIdleConnections);
+      if (!Platform.isWindows) {
+        final alias = 'device.v1.${await api.deviceVaultSlot(db: db)}';
+        addTearDown(
+          () => PlatformVault('nextreader_cloud').replace(alias, null),
+        );
+      }
+      final provider = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => provider.close(force: true));
+      final projectUrl = 'http://127.0.0.1:${provider.port}';
+      final requests = <String>[];
+      provider.listen((request) async {
+        final path = request.uri.path;
+        requests.add(path);
+        final raw = await utf8.decoder.bind(request).join();
+        expect(request.headers.value('apikey'), 'fixture-public');
+        if (path == '/auth/v1/token') {
+          final login = jsonDecode(raw) as Map<String, dynamic>;
+          expect(login['email'], 'reader@example.test');
+        } else {
+          expect(
+            request.headers.value('authorization'),
+            'Bearer synthetic-access',
+          );
+        }
+        if (path == '/rest/v1/glossary_entries') {
+          expect(request.method, 'POST');
+          final entries = jsonDecode(raw) as List<dynamic>;
+          final entry = entries.single as Map<String, dynamic>;
+          expect(entry['is_public'], isFalse);
+          expect(entry['user_id'], 'reader-7');
+          expect(entry['source_term'], 'harbor');
+          expect(entry['target_term'], 'puerto');
+          expect(entry['book_title'], 'A Winter Passage');
+          expect(entry['notes'], 'place');
+        }
+        final response = request.response;
+        response.headers.contentType = ContentType.json;
+        final Object data = switch (path) {
+          '/auth/v1/token' => {
+            'access_token': 'synthetic-access',
+            'refresh_token': 'synthetic-rotation',
+            'expires_in': 3600,
+            'user': {'id': 'reader-7', 'email': 'reader@example.test'},
+          },
+          '/rest/v1/users' => [
+            {
+              'id': 'reader-7',
+              'display_name': 'Núria',
+              'is_admin': true,
+              'level': 4,
+            },
+          ],
+          '/rest/v1/rpc/is_user_admin' => false,
+          '/rest/v1/rpc/get_user_badges' => [],
+          '/rest/v1/glossary_entries' => [],
+          '/rest/v1/community_books' => [
+            {'id': 'winter', 'title': 'A Winter Passage'},
+          ],
+          '/auth/v1/logout' => <String, Object>{},
+          _ => throw StateError('Unexpected fixture operation'),
+        };
+        response.write(jsonEncode(data));
+        await response.close();
+      });
+      final settings = EngineSyncConfigStore(database: db);
+      EngineCommunityRepository open() =>
+          EngineCommunityRepository(database: db, settings: settings);
+      final config = await settings.load();
+      final project = await settings.project(
+        config.revision,
+        projectUrl,
+        anonKey: 'fixture-public',
+      );
+      final community = open();
+      expect(await community.getCurrentProfile(), isNull);
+      await expectLater(
+        community.syncReadingStats(today: 20260705, approved: false),
+        throwsA(
+          isA<CommunityBackendException>().having(
+            (e) => e.issue,
+            'issue',
+            CommunityIssue.consent,
+          ),
+        ),
+      );
+      expect(requests, isEmpty);
+      final profile = await community.signIn(
+        email: 'reader@example.test',
+        password: 'synthetic-pass',
+      );
+      expect(profile.effectiveName, 'Núria');
+      expect(profile.level, 4);
+      expect(profile.isAdmin, isFalse);
+      await library.releaseIdleConnections();
+      final reopened = open();
+      expect(
+        (await reopened.getCurrentProfile(forceRefresh: true))?.id,
+        profile.id,
+      );
+      expect(
+        (await reopened.fetchCommunityBooks(query: 'winter')).single.title,
+        'A Winter Passage',
+      );
+      final book = await library.saveBook('A Winter Passage', 'Ada', [
+        (title: 'First', text: 'At the harbor.'),
+      ]);
+      final rules = SettingsStore(database: db);
+      final before = (await rules.load()).rules.revision;
+      await rules.putRule(
+        TextRule(
+          id: '',
+          kind: RuleKind.glossary,
+          source: 'harbor',
+          target: 'puerto',
+          bookId: book.id,
+          note: 'place',
+        ),
+        revision: before,
+      );
+      Future<int> sync(int revision) => reopened.syncReadingGlossary(
+        revision: revision,
+        configRevision: project.revision,
+        approvedUrl: projectUrl,
+      );
+      await expectLater(
+        sync(before),
+        throwsA(
+          isA<CommunityBackendException>().having(
+            (e) => e.issue,
+            'issue',
+            CommunityIssue.stale,
+          ),
+        ),
+      );
+      expect(await sync((await rules.load()).rules.revision), 1);
+      expect(
+        requests.where((p) => p == '/rest/v1/glossary_entries'),
+        hasLength(1),
+      );
+      final bytes = latin1.decode(await File(db).readAsBytes());
+      for (final secret in [
+        'synthetic-access',
+        'synthetic-rotation',
+        'synthetic-pass',
+      ]) {
+        expect(bytes, isNot(contains(secret)));
+      }
+      await reopened.signOut();
+      expect(requests.last, '/auth/v1/logout');
+      expect(await community.getCurrentProfile(), isNull);
+    },
+  );
+}

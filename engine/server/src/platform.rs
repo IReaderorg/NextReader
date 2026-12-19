@@ -1,5 +1,5 @@
 //! Server-owned platform storage for web/desktop-window mode:
-//! - Shared device-bound cloud credentials and a file vault for app lock and trackers
+//! - Device-bound account migration and a separate file vault for app lock
 //! - Atomic backup destination (`<data-dir>/backups/`)
 //! - Content-addressed custom reader font storage (`<data-dir>/reader-fonts-v1/`)
 
@@ -94,25 +94,28 @@ fn read_vault(path: &Path) -> Result<VaultMap, String> {
     serde_json::from_str(&text).map_err(|e| format!("corrupt vault: {e}"))
 }
 
+// Old web bundles may still ask for raw account values. Reject those
+// namespaces before opening either store, including on unsupported hosts.
+fn check_vault_entry(namespace: &str, key: &str) -> Result<(), String> {
+    match namespace {
+        CLOUD_NAMESPACE => return Err("cloud.rejected".into()),
+        TRACKING_NAMESPACE => return Err("tracking.rejected".into()),
+        _ => {}
+    }
+    check_identifier("namespace", namespace)?;
+    check_identifier("key", key)
+}
+
 pub fn vault_read(
     state: &ServerState,
     namespace: &str,
     key: &str,
 ) -> Result<Option<String>, String> {
-    if namespace == TRACKING_NAMESPACE {
-        return Err("tracking.rejected".into());
-    }
-    check_identifier("namespace", namespace)?;
-    check_identifier("key", key)?;
+    check_vault_entry(namespace, key)?;
     let _guard = state
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if namespace == CLOUD_NAMESPACE {
-        cloud::validate_client_key(key)?;
-        prepare_cloud_vault(state)?;
-        return cloud::read(&state.db_path(), key);
-    }
     let map = read_vault(&state.vault_path())?;
     Ok(map.get(namespace).and_then(|ns| ns.get(key)).cloned())
 }
@@ -123,11 +126,7 @@ pub fn vault_replace(
     key: &str,
     value: Option<String>,
 ) -> Result<(), String> {
-    if namespace == TRACKING_NAMESPACE {
-        return Err("tracking.rejected".into());
-    }
-    check_identifier("namespace", namespace)?;
-    check_identifier("key", key)?;
+    check_vault_entry(namespace, key)?;
     if let Some(ref v) = value {
         validate_vault_value(v)?;
     }
@@ -135,11 +134,6 @@ pub fn vault_replace(
         .platform_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if namespace == CLOUD_NAMESPACE {
-        cloud::validate_client_key(key)?;
-        prepare_cloud_vault(state)?;
-        return cloud::replace(&state.db_path(), key, value);
-    }
     let mut map = read_vault(&state.vault_path())?;
     match value {
         Some(v) => {
@@ -159,21 +153,6 @@ pub fn vault_replace(
     write_vault(state, &map)
 }
 
-pub fn cloud_replace_if_unchanged(
-    state: &ServerState,
-    key: &str,
-    expected: Option<String>,
-    value: Option<String>,
-) -> Result<bool, String> {
-    let _guard = state
-        .platform_lock
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    cloud::validate_client_key(key)?;
-    prepare_cloud_vault(state)?;
-    cloud::replace_if_unchanged(&state.db_path(), key, expected, value)
-}
-
 fn validate_vault_value(value: &str) -> Result<(), String> {
     if value.len() > MAX_VALUE_BYTES || value.contains('\0') {
         return Err("invalid vault value".into());
@@ -188,8 +167,8 @@ fn write_vault(state: &ServerState, map: &VaultMap) -> Result<(), String> {
     write_atomic_replace(&state.vault_path(), &sealed, state.next_upload_id())
 }
 
-// The caller holds platform_lock. Acquire db_lock in the same order as prefs_*.
-// Migrate before a sign-out too, so a stale preference cannot revive a session.
+// Take the same locks in the same order as prefs_* during migration.
+// Migrate before sign-out too, so a stale preference cannot revive a session.
 pub(crate) fn prepare_cloud_service(state: &ServerState) -> Result<(), String> {
     let _guard = state
         .platform_lock

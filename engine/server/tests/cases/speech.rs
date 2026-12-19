@@ -90,19 +90,7 @@ fn web_speech_sends_only_approved_passages_and_returns_audio_or_metadata() {
     let fixture = std::thread::spawn(move || {
         let until = Instant::now() + Duration::from_secs(8);
         for _ in 0..2 {
-            let mut socket = loop {
-                assert!(Instant::now() < until, "missing speech request");
-                match provider.accept() {
-                    Ok((socket, _)) => break socket,
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        std::thread::sleep(Duration::from_millis(5))
-                    }
-                    Err(e) => panic!("accept: {e}"),
-                }
-            };
-            socket
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .expect("timeout");
+            let mut socket = super::accept_provider(&provider, until);
             let mut reader = BufReader::new(&socket);
             let mut length = None;
             for line in reader.by_ref().lines() {

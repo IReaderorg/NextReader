@@ -1,30 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../community_services.dart';
+import 'community_controls.dart';
 
 Future<void> showDeveloperPortalPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        DeveloperPortalPage(repository: repository ?? communityRepository),
-  ),
-);
+}) => openCommunityPage(context, repository, DeveloperPortalPage.new);
 
 Future<void> showAdminToolsPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        AdminToolsPage(repository: repository ?? communityRepository),
-  ),
-);
+}) => openCommunityPage(context, repository, AdminToolsPage.new);
 
 class DeveloperPortalPage extends StatefulWidget {
   const DeveloperPortalPage({super.key, required this.repository});
@@ -45,7 +37,7 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
   List<DeveloperPluginItem> _plugins = const [];
   bool _loading = true;
   bool _submitting = false;
-  String? _error;
+  CommunityIssue? _error;
 
   @override
   void initState() {
@@ -73,11 +65,7 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
       );
       List<DeveloperPluginItem> plugins = const [];
       if (profile != null && profile.hasDeveloperAccess) {
-        try {
-          plugins = await widget.repository.fetchDeveloperPlugins();
-        } on CommunityBackendException catch (err) {
-          _error = err.message;
-        }
+        plugins = await widget.repository.fetchDeveloperPlugins();
       }
       if (!mounted) return;
       setState(() {
@@ -85,10 +73,12 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
         _plugins = plugins;
         _loading = false;
       });
-    } on CommunityBackendException catch (err) {
+    } catch (err) {
       if (!mounted) return;
       setState(() {
-        _error = err.message;
+        _profile = null;
+        _plugins = const [];
+        _error = communityIssue(err);
         _loading = false;
       });
     }
@@ -98,6 +88,14 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
     if (_submitting) return;
     setState(() => _submitting = true);
     try {
+      final s = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        s.communityRegisterTitle,
+        s.communityConfirmRegister,
+        action: s.communityRegister,
+      );
+      if (!mounted || !approved) return;
       await widget.repository.registerDeveloperPlugin(
         pluginId: _pluginIdCtrl.text,
         pluginName: _nameCtrl.text,
@@ -108,11 +106,11 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
       _pluginIdCtrl.clear();
       _nameCtrl.clear();
       _descCtrl.clear();
-      notify(context, 'Plugin registered on Supabase developer_plugins.');
+      notify(context, context.l10n.communityPluginRegistered);
       await _load();
     } on CommunityBackendException catch (err) {
       if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
+        notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -132,24 +130,31 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _submitting ? null : _load,
           ),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? SingleChildScrollView(
+              child: CommunityErrorPanel(
+                title: l10n.developerPortal,
+                issue: _error!,
+                retry: _load,
+              ),
+            )
           : profile == null
-          ? const EmptyPanel(
+          ? EmptyPanel(
               icon: Icons.lock_outline_rounded,
-              title: 'Sign in required',
-              message: 'Sign in with a Supabase account that has a developer badge or admin privileges.',
+              title: l10n.communityLoginRequired,
+              message: l10n.communityDeveloperAccount,
             )
           : !profile.hasDeveloperAccess
           ? EmptyPanel(
               icon: Icons.lock_outline_rounded,
-              title: 'Developer access required',
-              message:
-                  'Signed in as ${profile.email}. Developer Portal access is enforced by Supabase (requires an admin flag or developer/contributor badge).',
+              title: l10n.communityDeveloperAccess,
+              message: l10n.communityDeveloperDenied(profile.email),
             )
           : SafeArea(
               child: Align(
@@ -159,8 +164,8 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                   child: ListView(
                     padding: const EdgeInsets.all(Space.page),
                     children: [
-                      const SectionHeader(
-                        'Register plugin on Supabase',
+                      SectionHeader(
+                        l10n.communityRegisterTitle,
                         icon: Icons.code_rounded,
                       ),
                       Material(
@@ -174,47 +179,44 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                               TextField(
                                 key: const ValueKey('dev-package-id'),
                                 controller: _pluginIdCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Plugin ID (e.g. dev.reader.pack)',
+                                readOnly: _submitting,
+                                decoration: InputDecoration(
+                                  labelText: l10n.communityPluginId,
                                 ),
                               ),
                               const SizedBox(height: Space.sm),
                               TextField(
                                 key: const ValueKey('dev-package-name'),
                                 controller: _nameCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Plugin display name',
+                                readOnly: _submitting,
+                                decoration: InputDecoration(
+                                  labelText: l10n.communityPluginName,
                                 ),
                               ),
                               const SizedBox(height: Space.sm),
                               TextField(
                                 key: const ValueKey('dev-package-version'),
                                 controller: _versionCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Semantic version (e.g. 1.0.0)',
+                                readOnly: _submitting,
+                                decoration: InputDecoration(
+                                  labelText: l10n.communityVersion,
                                 ),
                               ),
                               const SizedBox(height: Space.sm),
                               TextField(
                                 controller: _descCtrl,
+                                readOnly: _submitting,
                                 maxLines: 2,
-                                decoration: const InputDecoration(
-                                  labelText: 'Description',
+                                decoration: InputDecoration(
+                                  labelText: l10n.description,
                                 ),
                               ),
-                              if (_error != null) ...[
-                                const SizedBox(height: Space.sm),
-                                Text(
-                                  context.l10n.syncCommunityFailure(_error!),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: colors.error),
-                                ),
-                              ],
+
                               const SizedBox(height: Space.md),
                               FilledButton.icon(
                                 onPressed: _submitting ? null : _registerPlugin,
                                 icon: const Icon(Icons.publish_rounded),
-                                label: const Text('Register plugin'),
+                                label: Text(l10n.communityRegister),
                               ),
                             ],
                           ),
@@ -222,30 +224,36 @@ class _DeveloperPortalPageState extends State<DeveloperPortalPage> {
                       ),
                       const SizedBox(height: Space.lg),
                       SectionHeader(
-                        'Your developer_plugins',
+                        l10n.communityMyPlugins,
                         icon: Icons.inventory_2_outlined,
                         count: _plugins.length,
                       ),
                       SettingsGroup(
                         children: [
                           if (_plugins.isEmpty)
-                            const ListTile(
-                              title: Text('No plugins registered yet'),
-                            )
+                            ListTile(title: Text(l10n.communityNoneRegistered))
                           else
                             for (final plugin in _plugins)
                               ListTile(
                                 leading: const Icon(Icons.extension_outlined),
                                 title: Text(
-                                  '${plugin.pluginName} · v${plugin.pluginVersion}',
+                                  l10n.communityPluginVersion(
+                                    plugin.pluginName,
+                                    plugin.pluginVersion,
+                                  ),
                                 ),
                                 subtitle: Text(
-                                  '${plugin.pluginId} · ${plugin.monetizationType}',
+                                  l10n.communityPair(
+                                    plugin.pluginId,
+                                    plugin.monetizationType,
+                                  ),
                                 ),
                                 trailing: Chip(
                                   visualDensity: VisualDensity.compact,
                                   label: Text(
-                                    plugin.isPublished ? 'Published' : 'Draft',
+                                    plugin.isPublished
+                                        ? l10n.communityPublished
+                                        : l10n.communityDraft,
                                   ),
                                 ),
                               ),
@@ -280,7 +288,11 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
   List<AdminUserItem> _users = const [];
   bool _loading = true;
   bool _busy = false;
-  String? _error;
+  CommunityIssue? _error;
+  CommunityIssue? _proofIssue;
+  CommunityIssue? _artIssue;
+  CommunityIssue? _userIssue;
+  int _request = 0;
 
   @override
   void initState() {
@@ -297,6 +309,8 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
+    final search = _userSearchCtrl.text;
     setState(() {
       _loading = true;
       _error = null;
@@ -305,134 +319,184 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
       final profile = await widget.repository.getCurrentProfile(
         forceRefresh: true,
       );
+      if (!mounted || request != _request) return;
       if (profile == null || !profile.isAdmin) {
-        if (!mounted) return;
         setState(() {
           _profile = profile;
+          _pendingProofs = const [];
+          _pendingArt = const [];
+          _users = const [];
           _loading = false;
         });
         return;
       }
-
+      CommunityIssue? proofIssue;
+      CommunityIssue? artIssue;
+      CommunityIssue? userIssue;
       List<PaymentProofItem> proofs = const [];
       List<CharacterArtItem> art = const [];
       List<AdminUserItem> users = const [];
       try {
         proofs = await widget.repository.fetchPendingPaymentProofs();
-      } catch (_) {}
+      } catch (error) {
+        proofIssue = communityIssue(error);
+      }
+      if (!mounted || request != _request) return;
       try {
         art = await widget.repository.fetchPendingCharacterArt();
-      } catch (_) {}
+      } catch (error) {
+        artIssue = communityIssue(error);
+      }
+      if (!mounted || request != _request) return;
       try {
-        users = await widget.repository.fetchAdminUsers(
-          search: _userSearchCtrl.text,
-        );
-      } catch (_) {}
+        users = await widget.repository.fetchAdminUsers(search: search);
+      } catch (error) {
+        userIssue = communityIssue(error);
+      }
 
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _profile = profile;
         _pendingProofs = proofs;
         _pendingArt = art;
         _users = users;
+        _proofIssue = proofIssue;
+        _artIssue = artIssue;
+        _userIssue = userIssue;
         _loading = false;
       });
-    } on CommunityBackendException catch (err) {
-      if (!mounted) return;
+    } catch (err) {
+      if (!mounted || request != _request) return;
       setState(() {
-        _error = err.message;
+        _error = communityIssue(err);
+        _profile = null;
+        _pendingProofs = const [];
+        _pendingArt = const [];
+        _users = const [];
         _loading = false;
       });
     }
   }
 
-  Future<void> _run(Future<void> Function() op, String ok) async {
+  Future<void> _run(
+    Future<void> Function() op,
+    String Function(AppStrings) ok,
+  ) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await op();
       if (!mounted) return;
-      notify(context, ok);
+      notify(context, ok(context.l10n));
       await _load();
     } on CommunityBackendException catch (err) {
       if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
+        notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _assignBadgeDialog(AdminUserItem user) async {
-    final badgeCtrl = TextEditingController();
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(
-            'Assign badge to ${user.username.isEmpty ? user.email : user.username}',
-          ),
-          content: TextField(
-            controller: badgeCtrl,
-            decoration: const InputDecoration(labelText: 'Badge ID'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Assign'),
-            ),
-          ],
-        ),
+  Future<void> _postAnnouncement() async {
+    if (_busy) return;
+    final s = context.l10n;
+    final approved = await confirmReaderAction(
+      context,
+      s.communityAnnouncement,
+      s.communityConfirmAnnouncement,
+      action: s.communityPost,
+    );
+    if (!mounted || !approved) return;
+    await _run(() async {
+      await widget.repository.postAnnouncement(
+        title: _annTitleCtrl.text,
+        body: _annBodyCtrl.text,
       );
-      if (confirmed != true || badgeCtrl.text.trim().isEmpty || !mounted) {
-        return;
-      }
-      await _run(
-        () => widget.repository.adminAssignBadge(
-          userId: user.id,
-          badgeId: badgeCtrl.text.trim(),
-        ),
-        'Badge assigned via admin_assign_badge_to_user.',
-      );
-    } finally {
-      badgeCtrl.dispose();
-    }
+      if (!mounted) return;
+      _annTitleCtrl.clear();
+      _annBodyCtrl.clear();
+    }, (s) => s.communityPosted);
   }
 
+  Future<void> _assignBadgeDialog(AdminUserItem user) async {
+    final s = context.l10n;
+    final result = await showInputPrompt(
+      context,
+      title: s.communityGiveBadge(
+        user.username.isEmpty ? user.email : user.username,
+      ),
+      action: s.communityAssign,
+      fields: [PromptField('admin-badge', s.communityBadgeId)],
+      submit: (values) => widget.repository.adminAssignBadge(
+        userId: user.id,
+        badgeId: values.single,
+      ),
+      errorText: communityErrorText,
+    );
+    if (!mounted || result == null) return;
+    notify(context, context.l10n.communityAssigned);
+    await _load();
+  }
+
+  Widget _moderate({
+    required String approve,
+    required String reject,
+    required Future<void> Function(ModerationStatus decision) review,
+    required String Function(AppStrings s) approved,
+    required String Function(AppStrings s) rejected,
+  }) => Wrap(
+    spacing: Space.xs,
+    children: [
+      IconButton(
+        tooltip: approve,
+        icon: const Icon(Icons.check_circle_outline_rounded),
+        onPressed: _busy
+            ? null
+            : () => _run(() => review(ModerationStatus.approved), approved),
+      ),
+      IconButton(
+        tooltip: reject,
+        icon: const Icon(Icons.cancel_outlined),
+        onPressed: _busy
+            ? null
+            : () => _run(() => review(ModerationStatus.rejected), rejected),
+      ),
+    ],
+  );
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
     final colors = Theme.of(context).colorScheme;
-
+    final s = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Admin & Moderation Tools'),
+        title: Text(s.communityAdminTools),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: s.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _busy ? null : _load,
           ),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? EmptyPanel(
-              title: context.l10n.syncConfigAdmin,
-              message: context.l10n.syncCommunityFailure(_error!),
+          ? SingleChildScrollView(
+              child: CommunityErrorPanel(
+                title: s.syncConfigAdmin,
+                issue: _error!,
+                retry: _load,
+              ),
             )
           : profile == null || !profile.isAdmin
           ? EmptyPanel(
               icon: Icons.admin_panel_settings_outlined,
-              title: 'Supabase Admin privilege required',
+              title: s.communityAdminAccess,
               message: profile == null
-                  ? 'Sign in with an account where public.users.is_admin = TRUE.'
-                  : 'Signed in as ${profile.email}. Admin tools are verified server-side via Supabase is_user_admin().',
+                  ? s.communityAdminAccount
+                  : s.communityAdminDenied(profile.email),
             )
           : SafeArea(
               child: Align(
@@ -443,127 +507,96 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                     padding: const EdgeInsets.all(Space.page),
                     children: [
                       SectionHeader(
-                        'Pending payment proofs',
+                        s.communityPendingPayments,
                         icon: Icons.receipt_long_outlined,
                         count: _pendingProofs.length,
                       ),
                       SettingsGroup(
                         children: [
-                          if (_pendingProofs.isEmpty)
-                            const ListTile(
-                              title: Text('No pending payment proofs'),
+                          if (_proofIssue != null)
+                            CommunityErrorPanel(
+                              title: s.communityPendingPayments,
+                              issue: _proofIssue!,
+                              retry: _load,
                             )
+                          else if (_pendingProofs.isEmpty)
+                            ListTile(title: Text(s.communityNonePending))
                           else
                             for (final proof in _pendingProofs)
                               ListTile(
                                 title: Text(
-                                  'Badge: ${proof.badgeId} · ${proof.paymentMethod}',
+                                  s.communityProofInfo(
+                                    proof.badgeId,
+                                    proof.paymentMethod,
+                                  ),
                                 ),
                                 subtitle: Text(
-                                  'Tx: ${proof.transactionId} · User: ${proof.userId}',
+                                  s.communityTransactionInfo(
+                                    proof.transactionId,
+                                    proof.userId,
+                                  ),
                                 ),
-                                trailing: Wrap(
-                                  spacing: Space.xs,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Approve payment proof',
-                                      icon: const Icon(
-                                        Icons.check_circle_outline_rounded,
+                                trailing: _moderate(
+                                  approve: s.communityApproveProof,
+                                  reject: s.communityRejectProof,
+                                  review: (decision) =>
+                                      widget.repository.reviewPaymentProof(
+                                        proofId: proof.id,
+                                        decision: decision,
                                       ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                              () => widget.repository
-                                                  .reviewPaymentProof(
-                                                    proofId: proof.id,
-                                                    decision: ModerationStatus
-                                                        .approved,
-                                                  ),
-                                              'Approved proof and granted badge.',
-                                            ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Reject payment proof',
-                                      icon: const Icon(Icons.cancel_outlined),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                              () => widget.repository
-                                                  .reviewPaymentProof(
-                                                    proofId: proof.id,
-                                                    decision: ModerationStatus
-                                                        .rejected,
-                                                  ),
-                                              'Rejected payment proof.',
-                                            ),
-                                    ),
-                                  ],
+                                  approved: (s) => s.communityApprovedProof,
+                                  rejected: (s) => s.communityRejectedProof,
                                 ),
                               ),
                         ],
                       ),
                       const SizedBox(height: Space.lg),
                       SectionHeader(
-                        'Pending character art',
+                        s.communityPendingArt,
                         icon: Icons.palette_outlined,
                         count: _pendingArt.length,
                       ),
                       SettingsGroup(
                         children: [
-                          if (_pendingArt.isEmpty)
-                            const ListTile(
-                              title: Text('No pending character art'),
+                          if (_artIssue != null)
+                            CommunityErrorPanel(
+                              title: s.communityPendingArt,
+                              issue: _artIssue!,
+                              retry: _load,
                             )
+                          else if (_pendingArt.isEmpty)
+                            ListTile(title: Text(s.communityNoPendingArt))
                           else
                             for (final art in _pendingArt)
                               ListTile(
                                 title: Text(art.characterName),
                                 subtitle: Text(
-                                  '${art.bookTitle} · ${art.submitterUsername}',
+                                  s.communityPair(
+                                    art.bookTitle,
+                                    art.submitterUsername.isEmpty
+                                        ? s.communityReader
+                                        : art.submitterUsername,
+                                  ),
                                 ),
-                                trailing: Wrap(
-                                  spacing: Space.xs,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Approve art',
-                                      icon: const Icon(
-                                        Icons.check_circle_outline_rounded,
+                                trailing: _moderate(
+                                  approve: s.communityApproveArt,
+                                  reject: s.communityRejectArt,
+                                  review: (decision) =>
+                                      widget.repository.reviewCharacterArt(
+                                        artId: art.id,
+                                        decision: decision,
                                       ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                              () => widget.repository
-                                                  .reviewCharacterArt(
-                                                    artId: art.id,
-                                                    decision: ModerationStatus
-                                                        .approved,
-                                                  ),
-                                              'Approved "${art.characterName}".',
-                                            ),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Reject art',
-                                      icon: const Icon(Icons.cancel_outlined),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(
-                                              () => widget.repository
-                                                  .reviewCharacterArt(
-                                                    artId: art.id,
-                                                    decision: ModerationStatus
-                                                        .rejected,
-                                                  ),
-                                              'Rejected "${art.characterName}".',
-                                            ),
-                                    ),
-                                  ],
+                                  approved: (s) =>
+                                      s.communityApprovedArt(art.characterName),
+                                  rejected: (s) =>
+                                      s.communityRejectedArt(art.characterName),
                                 ),
                               ),
                         ],
                       ),
                       const SizedBox(height: Space.lg),
-                      const SectionHeader(
-                        'Post community announcement',
+                      SectionHeader(
+                        s.communityAnnouncement,
                         icon: Icons.campaign_outlined,
                       ),
                       Material(
@@ -575,33 +608,27 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               TextField(
+                                key: const ValueKey('announcement-title'),
                                 controller: _annTitleCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Announcement title',
+                                readOnly: _busy,
+                                decoration: InputDecoration(
+                                  labelText: s.communityAnnouncementTitle,
                                 ),
                               ),
                               const SizedBox(height: Space.sm),
                               TextField(
+                                key: const ValueKey('announcement-body'),
                                 controller: _annBodyCtrl,
+                                readOnly: _busy,
                                 maxLines: 2,
-                                decoration: const InputDecoration(
-                                  labelText: 'Announcement body',
+                                decoration: InputDecoration(
+                                  labelText: s.communityAnnouncementBody,
                                 ),
                               ),
                               const SizedBox(height: Space.md),
                               FilledButton.tonal(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _run(() async {
-                                        await widget.repository
-                                            .postAnnouncement(
-                                              title: _annTitleCtrl.text,
-                                              body: _annBodyCtrl.text,
-                                            );
-                                        _annTitleCtrl.clear();
-                                        _annBodyCtrl.clear();
-                                      }, 'Announcement posted.'),
-                                child: const Text('Publish announcement'),
+                                onPressed: _busy ? null : _postAnnouncement,
+                                child: Text(s.communityPost),
                               ),
                             ],
                           ),
@@ -609,42 +636,60 @@ class _AdminToolsPageState extends State<AdminToolsPage> {
                       ),
                       const SizedBox(height: Space.lg),
                       SectionHeader(
-                        'Users directory',
+                        s.communityUsers,
                         icon: Icons.manage_accounts_outlined,
                         count: _users.length,
                       ),
                       TextField(
                         controller: _userSearchCtrl,
-                        onSubmitted: (_) => _load(),
+                        readOnly: _busy,
+                        onSubmitted: _busy ? null : (_) => _load(),
                         decoration: InputDecoration(
-                          hintText: 'Search users via admin_get_all_users…',
+                          hintText: s.communitySearchUsers,
                           suffixIcon: IconButton(
+                            tooltip: s.search,
                             icon: const Icon(Icons.search_rounded),
-                            onPressed: _load,
+                            onPressed: _busy ? null : _load,
                           ),
                         ),
                       ),
                       const SizedBox(height: Space.sm),
                       SettingsGroup(
                         children: [
-                          if (_users.isEmpty)
-                            const ListTile(title: Text('No users returned'))
+                          if (_userIssue != null)
+                            CommunityErrorPanel(
+                              title: s.communityUsers,
+                              issue: _userIssue!,
+                              retry: _load,
+                            )
+                          else if (_users.isEmpty)
+                            ListTile(title: Text(s.communityNoUsers))
                           else
                             for (final u in _users)
                               ListTile(
                                 title: Text(
                                   u.username.isEmpty ? u.email : u.username,
                                 ),
-                                subtitle: Text(
-                                  '${u.email}'
-                                  '${u.isAdmin ? ' · Admin' : ''}'
-                                  '${u.isSupporter ? ' · Supporter' : ''}',
-                                ),
+                                subtitle: Text(switch ((
+                                  u.isAdmin,
+                                  u.isSupporter,
+                                )) {
+                                  (true, true) => s.communityAdminSupporter(
+                                    u.email,
+                                  ),
+                                  (true, false) => s.communityAdminEmail(
+                                    u.email,
+                                  ),
+                                  (false, true) => s.communitySupporterEmail(
+                                    u.email,
+                                  ),
+                                  (false, false) => u.email,
+                                }),
                                 trailing: TextButton(
                                   onPressed: _busy
                                       ? null
                                       : () => _assignBadgeDialog(u),
-                                  child: const Text('Assign badge'),
+                                  child: Text(s.communityAssignBadge),
                                 ),
                               ),
                         ],

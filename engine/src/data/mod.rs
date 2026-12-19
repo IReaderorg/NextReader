@@ -4,6 +4,7 @@ pub mod backup;
 mod categories;
 pub mod category_rules;
 pub mod cloud_sync;
+pub mod community;
 pub(crate) mod cover;
 pub mod credentials;
 pub mod downloads;

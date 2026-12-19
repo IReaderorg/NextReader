@@ -12,6 +12,7 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
+import 'domain/community.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
 import 'domain/health.dart';
@@ -640,22 +641,7 @@ Future<void> wasmSourceCacheWebview({
   cookies: cookies,
 );
 
-/// Windows native and nextreader-server share the same device-bound store.
-Future<String?> cloudCredentialRead({
-  required String db,
-  required String key,
-}) => RustLib.instance.api.crateApiCloudCredentialRead(db: db, key: key);
-
-Future<void> cloudCredentialReplace({
-  required String db,
-  required String key,
-  String? value,
-}) => RustLib.instance.api.crateApiCloudCredentialReplace(
-  db: db,
-  key: key,
-  value: value,
-);
-
+/// Native legacy import is write-only. The server migrates its own vault.
 Future<void> importCloudCredential({
   required String db,
   required String key,
@@ -663,18 +649,6 @@ Future<void> importCloudCredential({
 }) => RustLib.instance.api.crateApiImportCloudCredential(
   db: db,
   key: key,
-  value: value,
-);
-
-Future<bool> cloudReplaceIfUnchanged({
-  required String db,
-  required String key,
-  String? expected,
-  String? value,
-}) => RustLib.instance.api.crateApiCloudReplaceIfUnchanged(
-  db: db,
-  key: key,
-  expected: expected,
   value: value,
 );
 
@@ -1402,12 +1376,30 @@ Future<String> syncConfigExport({
   required PlatformInt64 revision,
 }) => RustLib.instance.api.crateApiSyncConfigExport(db: db, revision: revision);
 
-Future<SyncConnections> syncConfigConnections({
+Future<CloudSyncState> cloudSyncConfiguredQueue({
   required String db,
-  PlatformInt64? revision,
-}) => RustLib.instance.api.crateApiSyncConfigConnections(
+  required PlatformInt64 revision,
+  required PlatformInt64 configRevision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiCloudSyncConfiguredQueue(
   db: db,
   revision: revision,
+  configRevision: configRevision,
+  approvedUrl: approvedUrl,
+);
+
+Future<CloudSyncState> cloudSyncConfiguredLibrary({
+  required String db,
+  required PlatformInt64 revision,
+  required PlatformInt64 configRevision,
+  required String approvedUrl,
+  required bool includeManifest,
+}) => RustLib.instance.api.crateApiCloudSyncConfiguredLibrary(
+  db: db,
+  revision: revision,
+  configRevision: configRevision,
+  approvedUrl: approvedUrl,
+  includeManifest: includeManifest,
 );
 
 Future<List<TrackerInfo>> trackingAccounts({required String db, int? bookId}) =>
@@ -1480,4 +1472,267 @@ Future<bool> trackingImport({
   db: db,
   tracker: tracker,
   legacy: legacy,
+);
+
+Future<CommunityHubSnapshot> communityHub({required String db}) =>
+    RustLib.instance.api.crateApiCommunityHub(db: db);
+
+Future<CloudProfile?> communityProfile({
+  required String db,
+  required bool forceRefresh,
+}) => RustLib.instance.api.crateApiCommunityProfile(
+  db: db,
+  forceRefresh: forceRefresh,
+);
+
+Future<CloudProfile> communitySignIn({
+  required String db,
+  required CommunityLogin input,
+}) => RustLib.instance.api.crateApiCommunitySignIn(db: db, input: input);
+
+Future<CloudProfile?> communitySignUp({
+  required String db,
+  required CommunityLogin input,
+}) => RustLib.instance.api.crateApiCommunitySignUp(db: db, input: input);
+
+Future<void> communitySignOut({required String db}) =>
+    RustLib.instance.api.crateApiCommunitySignOut(db: db);
+
+Future<void> communityResetPassword({
+  required String db,
+  required String email,
+}) => RustLib.instance.api.crateApiCommunityResetPassword(db: db, email: email);
+
+Future<CloudProfile> communityUpdateProfile({
+  required String db,
+  required CommunityProfilePatch input,
+}) => RustLib.instance.api.crateApiCommunityUpdateProfile(db: db, input: input);
+
+Future<List<LeaderboardEntry>> communityReadingLeaderboard({
+  required String db,
+  required int limit,
+  required int offset,
+}) => RustLib.instance.api.crateApiCommunityReadingLeaderboard(
+  db: db,
+  limit: limit,
+  offset: offset,
+);
+
+Future<List<DonationLeaderboardEntry>> communityDonationLeaderboard({
+  required String db,
+  required int limit,
+  required int offset,
+}) => RustLib.instance.api.crateApiCommunityDonationLeaderboard(
+  db: db,
+  limit: limit,
+  offset: offset,
+);
+
+Future<void> communitySyncReadingStats({
+  required String db,
+  required int today,
+  required bool approved,
+}) => RustLib.instance.api.crateApiCommunitySyncReadingStats(
+  db: db,
+  today: today,
+  approved: approved,
+);
+
+Future<List<CommunityBookItem>> communityBooks({
+  required String db,
+  String? query,
+  required int limit,
+}) => RustLib.instance.api.crateApiCommunityBooks(
+  db: db,
+  query: query,
+  limit: limit,
+);
+
+Future<List<CommunityChapterItem>> communityChapters({
+  required String db,
+  required String bookId,
+}) => RustLib.instance.api.crateApiCommunityChapters(db: db, bookId: bookId);
+
+Future<String> communityChapterContent({
+  required String db,
+  required String chapterId,
+}) => RustLib.instance.api.crateApiCommunityChapterContent(
+  db: db,
+  chapterId: chapterId,
+);
+
+Future<CommunityBookItem> communityPublishBook({
+  required String db,
+  required CommunityBookDraft input,
+}) => RustLib.instance.api.crateApiCommunityPublishBook(db: db, input: input);
+
+Future<void> communityRateChapter({
+  required String db,
+  required String chapterId,
+  required int rating,
+}) => RustLib.instance.api.crateApiCommunityRateChapter(
+  db: db,
+  chapterId: chapterId,
+  rating: rating,
+);
+
+Future<List<CharacterArtItem>> communityArt({
+  required String db,
+  required int limit,
+}) => RustLib.instance.api.crateApiCommunityArt(db: db, limit: limit);
+
+Future<Uint8List> communityArtwork({
+  required String db,
+  required String artId,
+}) => RustLib.instance.api.crateApiCommunityArtwork(db: db, artId: artId);
+
+Future<CharacterArtItem> communitySubmitArt({
+  required String db,
+  required CommunityArtDraft input,
+}) => RustLib.instance.api.crateApiCommunitySubmitArt(db: db, input: input);
+
+Future<bool> communityToggleLike({required String db, required String artId}) =>
+    RustLib.instance.api.crateApiCommunityToggleLike(db: db, artId: artId);
+
+Future<List<FeaturePluginItem>> communityPlugins({required String db}) =>
+    RustLib.instance.api.crateApiCommunityPlugins(db: db);
+
+Future<List<BadgeCatalogItem>> communityBadges({required String db}) =>
+    RustLib.instance.api.crateApiCommunityBadges(db: db);
+
+Future<List<SpiritStoneTransaction>> communityTransactions({
+  required String db,
+  required int limit,
+}) => RustLib.instance.api.crateApiCommunityTransactions(db: db, limit: limit);
+
+Future<DailyCheckinResult> communityCheckIn({required String db}) =>
+    RustLib.instance.api.crateApiCommunityCheckIn(db: db);
+
+Future<PlatformInt64> communitySpend({
+  required String db,
+  required CommunitySpend input,
+}) => RustLib.instance.api.crateApiCommunitySpend(db: db, input: input);
+
+Future<void> communitySubmitProof({
+  required String db,
+  required CommunityProofDraft input,
+}) => RustLib.instance.api.crateApiCommunitySubmitProof(db: db, input: input);
+
+Future<List<DeveloperPluginItem>> communityDeveloperPlugins({
+  required String db,
+}) => RustLib.instance.api.crateApiCommunityDeveloperPlugins(db: db);
+
+Future<DeveloperPluginItem> communityRegisterPlugin({
+  required String db,
+  required CommunityPluginDraft input,
+}) =>
+    RustLib.instance.api.crateApiCommunityRegisterPlugin(db: db, input: input);
+
+Future<List<PaymentProofItem>> communityPendingProofs({required String db}) =>
+    RustLib.instance.api.crateApiCommunityPendingProofs(db: db);
+
+Future<void> communityReviewProof({
+  required String db,
+  required CommunityModeration input,
+}) => RustLib.instance.api.crateApiCommunityReviewProof(db: db, input: input);
+
+Future<List<CharacterArtItem>> communityPendingArt({required String db}) =>
+    RustLib.instance.api.crateApiCommunityPendingArt(db: db);
+
+Future<void> communityReviewArt({
+  required String db,
+  required CommunityModeration input,
+}) => RustLib.instance.api.crateApiCommunityReviewArt(db: db, input: input);
+
+Future<List<AdminUserItem>> communityAdminUsers({
+  required String db,
+  String? search,
+  required int limit,
+}) => RustLib.instance.api.crateApiCommunityAdminUsers(
+  db: db,
+  search: search,
+  limit: limit,
+);
+
+Future<void> communityAssignBadge({
+  required String db,
+  required String userId,
+  required String badgeId,
+}) => RustLib.instance.api.crateApiCommunityAssignBadge(
+  db: db,
+  userId: userId,
+  badgeId: badgeId,
+);
+
+Future<void> communityAnnounce({
+  required String db,
+  required CommunityAnnouncementDraft input,
+}) => RustLib.instance.api.crateApiCommunityAnnounce(db: db, input: input);
+
+Future<List<RemoteBookReviewItem>> communityBookReviews({
+  required String db,
+  required String bookTitle,
+}) => RustLib.instance.api.crateApiCommunityBookReviews(
+  db: db,
+  bookTitle: bookTitle,
+);
+
+Future<RemoteBookReviewItem> communitySubmitBookReview({
+  required String db,
+  required CommunityReviewDraft input,
+}) => RustLib.instance.api.crateApiCommunitySubmitBookReview(
+  db: db,
+  input: input,
+);
+
+Future<List<RemoteChapterReviewItem>> communityChapterReviews({
+  required String db,
+  required String bookTitle,
+}) => RustLib.instance.api.crateApiCommunityChapterReviews(
+  db: db,
+  bookTitle: bookTitle,
+);
+
+Future<RemoteChapterReviewItem> communitySubmitChapterReview({
+  required String db,
+  required CommunityReviewDraft input,
+}) => RustLib.instance.api.crateApiCommunitySubmitChapterReview(
+  db: db,
+  input: input,
+);
+
+Future<List<RemoteGlossaryEntry>> communityPublicGlossary({
+  required String db,
+  String? bookKey,
+}) => RustLib.instance.api.crateApiCommunityPublicGlossary(
+  db: db,
+  bookKey: bookKey,
+);
+
+Future<List<RemoteGlossaryEntry>> communityMyGlossary({required String db}) =>
+    RustLib.instance.api.crateApiCommunityMyGlossary(db: db);
+
+Future<void> communitySyncGlossary({
+  required String db,
+  required CommunityGlossaryDraft input,
+}) => RustLib.instance.api.crateApiCommunitySyncGlossary(db: db, input: input);
+
+Future<List<RemoteAchievementItem>> communityAchievements({
+  required String db,
+}) => RustLib.instance.api.crateApiCommunityAchievements(db: db);
+
+Future<List<RemoteAchievementItem>> communityEvaluateAchievements({
+  required String db,
+}) => RustLib.instance.api.crateApiCommunityEvaluateAchievements(db: db);
+
+Future<PlatformInt64> communitySyncReadingGlossary({
+  required String db,
+  required PlatformInt64 revision,
+  required PlatformInt64 configRevision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiCommunitySyncReadingGlossary(
+  db: db,
+  revision: revision,
+  configRevision: configRevision,
+  approvedUrl: approvedUrl,
 );

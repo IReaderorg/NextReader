@@ -1,5 +1,5 @@
-//! Public settings views never carry keys. The temporary service adapter can
-//! read resolved public project credentials until those callers move to Rust.
+//! Settings views omit keys. Engine services resolve their approved projects
+//! and callers may explicitly export the public configuration.
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -105,7 +105,7 @@ impl fmt::Debug for SyncConfigView {
     }
 }
 
-/// Transitional data-only response. Public anon keys are not account sessions.
+/// Resolved service endpoints for headless Rust callers.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncConnections {

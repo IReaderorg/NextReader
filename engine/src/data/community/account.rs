@@ -1,0 +1,104 @@
+//! Account operations verify grants against the project and snapshot which
+//! initiated the action. Logout commits locally before remote revocation.
+use super::{
+    remote::{self, AuthAction},
+    session::{Session, Vault},
+    *,
+};
+use crate::domain::community::{CloudProfile, CommunityLogin, CommunityProfilePatch, validation};
+use zeroize::Zeroizing;
+
+fn login(db: &str, mut input: CommunityLogin, signup: bool) -> Result<Option<CloudProfile>> {
+    let valid = validation::login(&input, signup);
+    let password = Zeroizing::new(std::mem::take(&mut input.password));
+    valid?;
+    let mut client = Client::new(db)?;
+    let origin = client.endpoint(Role::Auth, false)?.url.clone();
+    client.vault = Some(Vault::load(&client)?);
+    let action = if signup {
+        AuthAction::Signup
+    } else {
+        AuthAction::Login
+    };
+    let email = input.email.trim();
+    let (_, reply) = client.auth(
+        action,
+        Some(json!({"email":email,"password":password.as_str()})),
+        None,
+    )?;
+    if signup && reply["access_token"].is_null() {
+        // Email confirmation creates a user before a session is granted.
+        return match field(&reply, "id").or_else(|| field(&reply["user"], "id")) {
+            Some(id) if session::account_id(id) => Ok(None),
+            _ => Err(INVALID.into()),
+        };
+    }
+    let accepted = Session::from_grant(&reply, &origin, "")?;
+    client.vault = Some(Vault::replace(&client, Some(accepted))?);
+    if signup {
+        let mut user = json!({"id":client.user()?,"email":email,"is_supporter":false});
+        if !input.username.trim().is_empty() {
+            user["username"] = json!(input.username.trim());
+        }
+        client
+            .insert(remote::USERS, user, Some("id"), true)
+            .map_err(|_| PARTIAL)?;
+    }
+    profile::hydrate(&client).map(Some)
+}
+
+pub fn sign_in(db: &str, input: CommunityLogin) -> Result<CloudProfile> {
+    login(db, input, false)?.ok_or_else(|| CREDENTIALS.into())
+}
+pub fn sign_up(db: &str, input: CommunityLogin) -> Result<Option<CloudProfile>> {
+    login(db, input, true)
+}
+pub fn sign_out(db: &str) -> Result<()> {
+    let mut client = Client::new(db)?;
+    client.vault = Some(Vault::load(&client)?);
+    let signed_out = Vault::replace(&client, None)?;
+    let previous = client.vault.replace(signed_out);
+    if let Some(session) = previous.as_ref().and_then(|state| state.session.as_ref()) {
+        let _ = client.auth(AuthAction::Logout, None, Some(&session.access_token));
+    }
+    Ok(())
+}
+pub fn reset_password(db: &str, email: String) -> Result<()> {
+    let email = validation::email(&email)?;
+    let client = Client::new(db)?;
+    client.auth(AuthAction::Recover, Some(json!({"email":email})), None)?;
+    Ok(())
+}
+pub fn update_profile(db: &str, input: CommunityProfilePatch) -> Result<CloudProfile> {
+    let mut patch = serde_json::Map::new();
+    if let Some(name) = input.username {
+        validation::username(&name)?;
+        if !name.trim().is_empty() {
+            patch.insert("username".into(), json!(name.trim()));
+        }
+    }
+    if let Some(name) = input.display_name {
+        patch.insert("display_name".into(), json!(bounded(&name, 1024)?));
+    }
+    if let Some(bio) = input.bio {
+        patch.insert("bio".into(), json!(bounded(&bio, 64 * 1024)?));
+    }
+    if let Some(address) = input.eth_wallet_address {
+        validation::wallet(&address)?;
+        let value = address.trim();
+        patch.insert(
+            "eth_wallet_address".into(),
+            if value.is_empty() {
+                Value::Null
+            } else {
+                json!(value)
+            },
+        );
+    }
+    let client = Client::signed(db, Role::Auth)?;
+    if !patch.is_empty() {
+        client.patch_profile(Value::Object(patch))?;
+        profile::invalidate(&client);
+    }
+    profile::hydrate(&client)
+}

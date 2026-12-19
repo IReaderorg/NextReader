@@ -2,6 +2,7 @@ pub mod activity;
 pub mod annotations;
 pub mod category_rules;
 pub mod cloud_sync;
+pub mod community;
 pub mod downloads;
 pub mod drive;
 pub mod health;

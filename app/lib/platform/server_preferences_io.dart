@@ -14,23 +14,24 @@ import 'engine_vault_io.dart';
 void configureServerPreferences() {
   final legacy = SharedPreferencesStorePlatform.instance;
   if (legacy is SqlitePreferencesStore) return;
-  configureEngineVault();
-  SharedPreferencesStorePlatform.instance = SqlitePreferencesStore(legacy);
+  SharedPreferencesStorePlatform.instance = SqlitePreferencesStore(
+    legacy,
+    credentials: configureEngineVault(),
+  );
 }
 
 final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
   SqlitePreferencesStore(
     this._legacy, {
     EngineDatabase? database,
-    CloudVault? credentials,
-  }) : _database = database ?? EngineDatabase(),
-       _credentials = credentials ?? cloudVault;
+    required this._credentials,
+  }) : _database = database ?? EngineDatabase();
 
   static const _defaultPrefix = 'flutter.';
 
   final SharedPreferencesStorePlatform _legacy;
   final EngineDatabase _database;
-  final CloudVault _credentials;
+  final CloudCredentialMigration _credentials;
   Future<void>? _migration;
   bool _originRecorded = false;
 

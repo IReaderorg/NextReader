@@ -1,22 +1,19 @@
 import 'domain/secure_vault.dart';
-import 'secure_vault.dart';
 
 const driveCredentialKey = 'storage.googleDriveTokens.v1';
 const supabaseCredentialKey = 'community.supabaseSession.v1';
 const cloudCredentialKeys = [driveCredentialKey, supabaseCredentialKey];
 
-CloudVault cloudVault = CloudVault(PlatformVault('nextreader_cloud'));
-
 /// A locked platform keystore must not prevent opening the offline reader.
 /// Retry incomplete imports before any cloud access, including sign-out, so
 /// an old token cannot be restored over a newer session or after deletion.
-final class CloudVault implements ConditionalVault {
-  CloudVault(this._vault);
-  final ConditionalVault _vault;
-  final _pending = <Future<void> Function(SecureVault)>[];
+final class CloudCredentialMigration {
+  CloudCredentialMigration(this._vault);
+  final ImportingVault _vault;
+  final _pending = <Future<void> Function(ImportingVault)>[];
   Future<void>? _running;
 
-  Future<void> upgrade(Future<void> Function(SecureVault) migrate) async {
+  Future<void> upgrade(Future<void> Function(ImportingVault) migrate) async {
     _pending.add(migrate);
     try {
       await retryPending();
@@ -43,28 +40,6 @@ final class CloudVault implements ConditionalVault {
       }
     }
   }
-
-  @override
-  Future<String?> read(String key) async {
-    await retryPending();
-    return _vault.read(key);
-  }
-
-  @override
-  Future<void> replace(String key, String? value) async {
-    await retryPending();
-    await _vault.replace(key, value);
-  }
-
-  @override
-  Future<bool> replaceIfUnchanged(
-    String key,
-    String? expected,
-    String? value,
-  ) async {
-    await retryPending();
-    return _vault.replaceIfUnchanged(key, expected, value);
-  }
 }
 
 bool isCloudCredential(String key) =>
@@ -75,7 +50,7 @@ bool isCloudCredential(String key) =>
 /// Import secrets from the native SQLite and pre-SQLite stores, in that order.
 /// Existing vault entries always win, including on an interrupted upgrade.
 Future<void> importCloudCredentials({
-  required SecureVault vault,
+  required ImportingVault vault,
   required Map<String, Object> values,
   required Future<void> Function(String) remove,
   bool superseded = false,
@@ -93,14 +68,7 @@ Future<void> importCloudCredentials({
       if (old is! String) {
         throw const FormatException('Invalid saved credential.');
       }
-      if (old.isNotEmpty && vault is ImportingVault) {
-        await vault.importLegacy(key, old);
-      } else if (old.isNotEmpty && await vault.read(key) == null) {
-        await vault.replace(key, old);
-        if (await vault.read(key) != old) {
-          throw StateError('Unable to verify the saved credential.');
-        }
-      }
+      if (old.isNotEmpty) await vault.importLegacy(key, old);
       await remove(oldKey);
     }
   }

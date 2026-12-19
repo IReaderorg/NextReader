@@ -381,17 +381,18 @@ class _CloudPanelState extends State<_CloudPanel> {
 
   Future<void> _editDevice(CloudSyncState state, [CloudDevice? device]) async {
     final s = context.l10n;
-    final values = await _prompt(
+    final values = await showInputPrompt(
       context,
       title: device == null ? s.cloudAddDevice : s.cloudRename,
       action: device == null ? s.add : s.save,
       fields: [
-        _Field(
+        PromptField(
           'device-name-input',
           s.cloudDeviceName,
           initial: device?.name ?? '',
         ),
-        if (device == null) _Field('device-platform-input', s.cloudPlatform),
+        if (device == null)
+          PromptField('device-platform-input', s.cloudPlatform),
       ],
     );
     if (values == null || !mounted) return;

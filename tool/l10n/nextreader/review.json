@@ -1,4 +1,46 @@
 {
+  "review.lookup": {
+    "en": "Find community reviews",
+    "es": "Buscar reseñas de la comunidad",
+    "fa": "جستجوی نقدهای انجمن",
+    "ar": "البحث عن مراجعات المجتمع"
+  },
+  "review.lookupHint": {
+    "en": "Send this book’s title to your Community server to find public reviews.",
+    "es": "Envía el título del libro a tu servidor de la comunidad para buscar reseñas públicas.",
+    "fa": "برای یافتن نقدهای عمومی، عنوان این کتاب را به سرور انجمن خود بفرستید.",
+    "ar": "أرسل عنوان هذا الكتاب إلى خادم مجتمعك للبحث عن المراجعات العامة."
+  },
+  "review.lookupLoading": {
+    "en": "Looking for reviews…",
+    "es": "Buscando reseñas…",
+    "fa": "در حال جستجوی نقدها…",
+    "ar": "جارٍ البحث عن المراجعات…"
+  },
+  "review.lookupEmpty": {
+    "en": "No public reviews found.",
+    "es": "No se han encontrado reseñas públicas.",
+    "fa": "هیچ نقد عمومی پیدا نشد.",
+    "ar": "لم يتم العثور على مراجعات عامة."
+  },
+  "review.publishConfirm": {
+    "en": "Publish this review?",
+    "es": "¿Publicar esta reseña?",
+    "fa": "این نقد منتشر شود؟",
+    "ar": "هل تريد نشر هذه المراجعة؟"
+  },
+  "review.publishAudience": {
+    "en": "Other readers in your community may see the book title, rating, headline and review notes with your username.",
+    "es": "Otros lectores de tu comunidad podrán ver el título del libro, la puntuación, el titular y las notas de la reseña junto a tu nombre de usuario.",
+    "fa": "دیگر خوانندگان انجمن می‌توانند عنوان کتاب، امتیاز، تیتر و یادداشت‌های نقد را همراه نام کاربری شما ببینند.",
+    "ar": "قد يرى القرّاء الآخرون في مجتمعك عنوان الكتاب والتقييم وعنوان المراجعة وملاحظاتها مع اسم المستخدم."
+  },
+  "review.publishSpoilers": {
+    "en": "Other readers in your community may see the book title, rating, headline and review notes with your username. The local spoiler warning will not appear with the published review.",
+    "es": "Otros lectores de tu comunidad podrán ver el título del libro, la puntuación, el titular y las notas junto a tu nombre de usuario. La advertencia local de destripes no aparecerá en la reseña publicada.",
+    "fa": "دیگر خوانندگان انجمن می‌توانند عنوان کتاب، امتیاز، تیتر و یادداشت‌های نقد را همراه نام کاربری شما ببینند. هشدار افشای داستان در نقد منتشرشده نمایش داده نمی‌شود.",
+    "ar": "قد يرى القرّاء الآخرون في مجتمعك عنوان الكتاب والتقييم وعنوان المراجعة وملاحظاتها مع اسم المستخدم. لن يظهر تحذير حرق الأحداث المحلي في المراجعة المنشورة."
+  },
   "review.loadFailed": {
     "en": "Could not load reviews.",
     "es": "No se pudieron cargar las reseñas.",

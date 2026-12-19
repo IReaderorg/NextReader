@@ -1,90 +1,17 @@
+import 'dart:typed_data';
+
 import 'community_models.dart';
 
-/// Thrown when Supabase is unconfigured, the user is unauthenticated, a
-/// server-enforced permission check fails, or a remote request fails.
+/// Stable, localized failure categories. Private provider payloads never
+/// enter diagnostic text or view state.
 final class CommunityBackendException implements Exception {
-  const CommunityBackendException(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
+  const CommunityBackendException(this.issue, {required this.operation});
+  final CommunityIssue issue;
+  final String operation;
 }
 
-/// Pure-Dart input validators matching IReader's Supabase SQL constraints.
-final class CommunityValidators {
-  const CommunityValidators._();
-
-  static String? validateEmail(String raw) {
-    final trimmed = raw.trim();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
-      return 'Enter a valid email address.';
-    }
-    return null;
-  }
-
-  static String? validatePassword(String raw) {
-    if (raw.length < 6) {
-      return 'Password must be at least 6 characters.';
-    }
-    return null;
-  }
-
-  static String? validateUsername(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isNotEmpty && trimmed.length < 3) {
-      return 'Username must be at least 3 characters (Supabase constraint).';
-    }
-    return null;
-  }
-
-  static String? validateEthWallet(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
-    if (!RegExp(r'^0x[a-fA-F0-9]{40}$').hasMatch(trimmed)) {
-      return 'Ethereum wallet address must match 0x followed by 40 hex characters.';
-    }
-    return null;
-  }
-
-  static String? validateHttpsUrl(String raw, {required bool requiredField}) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) {
-      return requiredField ? 'Enter a valid HTTPS URL.' : null;
-    }
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty) {
-      return 'Enter a valid HTTPS URL.';
-    }
-    return null;
-  }
-
-  static String? validatePluginSubmission({
-    required String pluginId,
-    required String name,
-    required String version,
-  }) {
-    if (!RegExp(r'^[a-z0-9][a-z0-9._-]{2,63}$').hasMatch(pluginId.trim())) {
-      return 'Plugin ID must be 3–64 lowercase letters, digits, dots, underscores, or hyphens.';
-    }
-    if (name.trim().length < 2) {
-      return 'Enter a plugin name (at least 2 characters).';
-    }
-    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version.trim())) {
-      return 'Use semantic versioning (e.g. 1.0.0).';
-    }
-    return null;
-  }
-}
-
-/// Real remote community & Supabase backend contract (zero local demo seeding).
+/// Operations available to community screens, reviews and glossaries.
 abstract interface class CommunityRepository {
-  // ---- Hub & Auth ----
-
   Future<CommunityHubSnapshot> loadHubOverview();
 
   Future<CloudProfile?> getCurrentProfile({bool forceRefresh = false});
@@ -111,8 +38,6 @@ abstract interface class CommunityRepository {
     String? ethWalletAddress,
   });
 
-  // ---- Online Leaderboards ----
-
   Future<List<LeaderboardEntry>> fetchReadingLeaderboard({
     int limit = 50,
     int offset = 0,
@@ -123,15 +48,7 @@ abstract interface class CommunityRepository {
     int offset = 0,
   });
 
-  Future<void> syncReadingStats({
-    required int totalMinutes,
-    required int totalChapters,
-    required int booksCompleted,
-    required int currentStreak,
-    required int longestStreak,
-  });
-
-  // ---- Community Stories (community_books & community_chapters) ----
+  Future<void> syncReadingStats({required int today, required bool approved});
 
   Future<List<CommunityBookItem>> fetchCommunityBooks({
     String? query,
@@ -146,7 +63,7 @@ abstract interface class CommunityRepository {
     required String title,
     required String author,
     required String description,
-    required List<String> genres,
+    required String genres,
     required String chapterTitle,
     required String chapterContent,
     String language = 'en',
@@ -157,9 +74,9 @@ abstract interface class CommunityRepository {
     required int rating,
   });
 
-  // ---- Character Art Gallery (character_art & character_art_likes) ----
-
   Future<List<CharacterArtItem>> fetchApprovedCharacterArt({int limit = 50});
+
+  Future<Uint8List> artwork(String artId);
 
   Future<CharacterArtItem> submitCharacterArt({
     required String characterName,
@@ -174,8 +91,6 @@ abstract interface class CommunityRepository {
 
   Future<bool> toggleCharacterArtLike(String artId);
 
-  // ---- Feature Store (Real IReader Plugin Repo) & Badges & Spirit Stones ----
-
   Future<List<FeaturePluginItem>> fetchOfficialPlugins();
 
   Future<List<BadgeCatalogItem>> fetchAvailableBadges();
@@ -186,11 +101,7 @@ abstract interface class CommunityRepository {
 
   Future<DailyCheckinResult> claimDailyCheckIn();
 
-  Future<int> spendSpiritStones({
-    required String itemType,
-    required String itemId,
-    required int cost,
-  });
+  Future<int> redeemBadge({required String badgeId, required int cost});
 
   Future<void> submitPaymentProof({
     required String badgeId,
@@ -198,8 +109,6 @@ abstract interface class CommunityRepository {
     required String paymentMethod,
     String proofImageUrl = '',
   });
-
-  // ---- Developer Portal (developer_plugins) ----
 
   Future<List<DeveloperPluginItem>> fetchDeveloperPlugins();
 
@@ -210,8 +119,6 @@ abstract interface class CommunityRepository {
     required String description,
     String monetizationType = 'FREE',
   });
-
-  // ---- Admin Tools (server-verified is_user_admin) ----
 
   Future<List<PaymentProofItem>> fetchPendingPaymentProofs();
 
@@ -241,8 +148,6 @@ abstract interface class CommunityRepository {
     String discordUrl = '',
   });
 
-  // ---- Book & Chapter Reviews (book_reviews & chapter_reviews) ----
-
   Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle);
 
   Future<RemoteBookReviewItem> submitBookReview({
@@ -260,8 +165,6 @@ abstract interface class CommunityRepository {
     required String reviewText,
   });
 
-  // ---- Global & Community Glossaries (glossary_entries & community_glossaries) ----
-
   Future<List<RemoteGlossaryEntry>> fetchCommunityGlossaries({String? bookKey});
 
   Future<List<RemoteGlossaryEntry>> fetchMyGlossaries();
@@ -276,12 +179,17 @@ abstract interface class CommunityRepository {
     bool isPublic = false,
   });
 
-  // ---- Achievements (achievement_definitions, user_achievements, evaluate_achievements) ----
+  /// Upload the saved private glossary only for the approved project and revisions.
+  Future<int> syncReadingGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+  });
 
   Future<List<RemoteAchievementItem>> fetchAchievements();
 
   Future<List<RemoteAchievementItem>> evaluateAchievements();
 
-  /// Clears any cached session/profile state when Supabase configuration changes.
+  /// Discard any view requests started before a project change.
   void invalidateCache();
 }

@@ -46,6 +46,8 @@ Use [Security & Privacy](docs/privacy.md) to set a PIN, a password, optional dev
 4. Use **More → App Language** to choose one of the [language packs](docs/localization.md). Untranslated text falls back to English.
 5. Use **More → Text & translation** or the reader menu for [filters, replacements, glossary and opt-in translation](docs/translation.md). Translating a chapter sends its text to your configured service only after confirmation. [Library backups](docs/backup.md#reading-rules) include your rules and notes. Server settings stay on this device.
 
+6. Use **More → Community Hub** for [profiles, community content and sharing](docs/community.md). The library remains usable offline. Check the project and audience before publishing.
+
 ## Work on the migration
 
 Use [agent guidance](AGENTS.md), [architecture](ARCHITECTURE.md), [IReader design mapping](DESIGN.md), the [migration plan](MIGRATION.md) and the [reference inventory](inventory.tsv). Keep production data out of fixtures and use the original screens and defaults as acceptance criteria.

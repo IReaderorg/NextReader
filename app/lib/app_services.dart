@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'features/community/community_services.dart';
-import 'features/community/data/supabase_community_repository.dart';
+import 'features/community/data/engine_community_repository.dart';
 import 'features/library/data/category_rules_store.dart';
 import 'features/library/data/reviews_store.dart';
 import 'features/library/domain/category_rules.dart';
@@ -28,7 +28,7 @@ final class AppServices {
 
   factory AppServices.create({
     SharedPreferences? preferences,
-    SyncConfigurationStore? syncConfig,
+    SyncConfigStore? syncConfig,
     CloudSyncStore? cloudSync,
     PlatformSettingsStore? platformSettings,
     CommunityRepository? community,
@@ -41,9 +41,7 @@ final class AppServices {
       cloudSync: cloudSync ?? EngineCloudSyncStore(),
       platformSettings:
           platformSettings ?? SharedPreferencesPlatformSettingsStore(),
-      community:
-          community ??
-          SupabaseCommunityRepository(syncConfigStore: resolvedSync),
+      community: community ?? EngineCommunityRepository(settings: resolvedSync),
       reviews: reviews ?? createReviewStore(),
       categoryRules: categoryRules ?? EngineCategoryRulesStore(),
     );

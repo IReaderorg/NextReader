@@ -22,13 +22,7 @@ fn sync_settings_reject_stale_writes_and_keep_keys_out_of_views() {
     );
     assert_eq!(rpc_ok(addr, "sync_config_load", json!({})), current);
     let read = json!({"revision":current["revision"]});
-    let connections = rpc_ok(addr, "sync_config_connections", read.clone());
-    assert!(
-        connections["sessionProjects"]
-            .as_array()
-            .expect("roles")
-            .contains(&json!("reading"))
-    );
+    assert!(rpc_err(addr, "sync_config_connections", read.clone()).contains("unknown RPC"));
     let backup = rpc_ok(addr, "sync_config_export", read.clone());
     let cleared = rpc_ok(addr, "sync_config_clear", read.clone());
     assert_eq!(cleared["configured"], false);

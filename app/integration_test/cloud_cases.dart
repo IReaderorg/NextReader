@@ -55,9 +55,9 @@ void cloudTests() {
       );
       expect(connected.drive.connected, isTrue);
       expect(connected.drive.hasRefreshToken, isTrue);
-      await expectLater(
-        api.cloudCredentialRead(db: db, key: driveCredentialKey),
-        throwsA(anything),
+      expect(
+        latin1.decode(await File(db).readAsBytes()),
+        isNot(contains('secret-first')),
       );
       await expectLater(
         store.disconnect(configured.revision),
@@ -128,7 +128,10 @@ void cloudTests() {
         final key = await os.read(alias);
         expect(key, isNotNull);
         final vault = NativeCloudVault(database: db);
-        await vault.importLegacy(supabaseCredentialKey, 'synthetic account');
+        await vault.importLegacy(
+          driveCredentialKey,
+          '{"accessToken":"recovered-sample"}',
+        );
         final old = await os.read(alias);
         await os.replace(alias, null);
         final reopened = NativeCloudVault(database: db);
@@ -138,7 +141,8 @@ void cloudTests() {
         await expectLater(reopened.prepare(), throwsStateError);
         expect(await os.read(alias), 'unreadable');
         await os.replace(alias, old);
-        expect(await reopened.read(supabaseCredentialKey), 'synthetic account');
+        await reopened.prepare();
+        expect((await store.load()).drive.hasAccessToken, isTrue);
         expect(old, key);
       },
       skip: Platform.isWindows,

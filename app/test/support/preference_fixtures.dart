@@ -23,7 +23,13 @@ class FakeLegacyPreferences extends InMemorySharedPreferencesStore {
   }
 }
 
-class FakeCredentialVault implements ConditionalVault {
+class FakeCredentialVault implements ConditionalVault, ImportingVault {
+  @override
+  Future<void> importLegacy(String key, String value) async {
+    if (locked) throw StateError('Device locked');
+    entries.putIfAbsent(key, () => value);
+  }
+
   final entries = <String, String>{};
   bool locked = false;
 

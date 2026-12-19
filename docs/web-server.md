@@ -270,6 +270,11 @@ Drive tokens and Supabase sessions use DPAPI-encrypted rows in the Windows
 library. The server and native app share these rows. A refresh can only replace
 the session that initiated it. Signing out prevents older copies being imported
 again. Ordinary preferences and library backups exclude these credentials.
+`community_*` RPCs use the [configured project and protected session](community.md).
+The UI reads typed profiles. The browser has no cloud token read, write or
+refresh RPC. Use `cloud_sync_configured_queue` or `cloud_sync_configured_library`
+with `revision`, `configRevision` and `approvedUrl`. The latter also requires
+`includeManifest`. Upgrade the server and web build together.
 `GET /health` reports the active data directory and web root.
 
 The Flutter web build reaches this API through `app/lib/bridge/http/http_api.dart`.

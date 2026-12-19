@@ -6,6 +6,8 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
+import '../../community/presentation/community_controls.dart'
+    show CommunityFeedback;
 import '../reviews_service.dart';
 
 ReviewStore _reviews(BuildContext context, ReviewStore? store) =>
@@ -298,6 +300,8 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
   List<ChapterReview> _chapterReviews = const [];
   List<RemoteBookReviewItem> _remoteReviews = const [];
   bool _publishingRemote = false;
+  bool _findingReviews = false;
+  bool _noReviews = false;
   int _remoteRequest = 0;
 
   @override
@@ -307,6 +311,8 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
         oldWidget.bookTitle != widget.bookTitle) {
       _remoteRequest++;
       _remoteReviews = const [];
+      _findingReviews = false;
+      _noReviews = false;
     }
   }
 
@@ -356,26 +362,47 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
       }
       return;
     }
-    await _loadRemote();
   }
 
+  // Looking up public reviews discloses a private library title. Wait for
+  // an explicit lookup or an approved publication before contacting a server.
   Future<void> _loadRemote() async {
     final request = ++_remoteRequest;
+    setState(() {
+      _findingReviews = true;
+      _noReviews = false;
+    });
     try {
       final remote = await widget.community.fetchBookReviews(widget.bookTitle);
       if (mounted && request == _remoteRequest) {
-        setState(() => _remoteReviews = remote);
+        setState(() {
+          _remoteReviews = remote;
+          _noReviews = remote.isEmpty;
+        });
       }
-    } catch (_) {
-      // Local reviews remain available offline.
+    } catch (error) {
+      if (mounted && request == _remoteRequest) {
+        final s = context.l10n;
+        notify(
+          context,
+          error is CommunityBackendException
+              ? s.communityFailure(error.issue)
+              : s.reviewLoadFailed,
+        );
+      }
+    } finally {
+      if (mounted && request == _remoteRequest) {
+        setState(() => _findingReviews = false);
+      }
     }
   }
 
-  Future<void> _publishToSupabase() async {
+  Future<void> _publishReview() async {
     if (_publishingRemote) return;
+    final review = _currentReview();
     final text = [
-      if (_headline.text.trim().isNotEmpty) _headline.text.trim(),
-      if (_body.text.trim().isNotEmpty) _body.text.trim(),
+      if (review.headline.isNotEmpty) review.headline,
+      if (review.body.isNotEmpty) review.body,
     ].join('\n\n');
     if (text.isEmpty) {
       notify(context, context.l10n.reviewPublishEmpty);
@@ -385,9 +412,22 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
     final community = widget.community;
     final bookTitle = widget.bookTitle;
     try {
+      final s = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        s.reviewPublishConfirm,
+        review.spoiler ? s.reviewPublishSpoilers : s.reviewPublishAudience,
+        action: s.reviewPublish,
+      );
+      if (!mounted ||
+          !approved ||
+          community != widget.community ||
+          bookTitle != widget.bookTitle) {
+        return;
+      }
       await community.submitBookReview(
         bookTitle: bookTitle,
-        rating: _rating,
+        rating: review.rating,
         reviewText: text,
       );
       if (!mounted ||
@@ -397,11 +437,17 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
       }
       notify(context, context.l10n.reviewPublished);
       await _loadRemote();
-    } catch (_) {
+    } catch (error) {
       if (mounted &&
           community == widget.community &&
           bookTitle == widget.bookTitle) {
-        notify(context, context.l10n.reviewPublishFailed);
+        final s = context.l10n;
+        notify(
+          context,
+          error is CommunityBackendException
+              ? s.communityFailure(error.issue)
+              : s.reviewPublishFailed,
+        );
       }
     } finally {
       if (mounted) setState(() => _publishingRemote = false);
@@ -585,12 +631,22 @@ class _BookReviewsSheetState extends State<_BookReviewEditor> {
             ),
             const SizedBox(width: Space.sm),
             OutlinedButton.icon(
-              onPressed: _publishingRemote ? null : _publishToSupabase,
+              onPressed: _publishingRemote ? null : _publishReview,
               icon: const Icon(Icons.cloud_upload_outlined, size: 18),
               label: Text(context.l10n.reviewPublish),
             ),
           ],
         ),
+        const SizedBox(height: Space.sm),
+        ActionTile(
+          icon: Icons.public_rounded,
+          title: _findingReviews
+              ? context.l10n.reviewLookupLoading
+              : context.l10n.reviewLookup,
+          subtitle: context.l10n.reviewLookupHint,
+          onTap: _findingReviews || _publishingRemote ? null : _loadRemote,
+        ),
+        if (_noReviews) Text(context.l10n.reviewLookupEmpty),
         if (_remoteReviews.isNotEmpty) ...[
           const SizedBox(height: Space.lg),
           SectionHeader(

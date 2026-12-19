@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
+import 'community_controls.dart';
 import 'developer_admin_page.dart';
 import 'feature_store_page.dart';
 import 'leaderboard_profile_page.dart';
@@ -15,19 +15,9 @@ import 'stories_gallery_page.dart';
 Future<void> showCommunityHubPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) {
-  final resolved =
-      repository ??
-      AppServicesScope.maybeOf(context)?.community ??
-      communityRepository;
-  return Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => CommunityHubPage(repository: resolved)),
-  );
-}
+}) => openCommunityPage(context, repository, CommunityHubPage.new);
 
-/// Live IReader-compatible Community Hub backed strictly by real Supabase
-/// endpoints, the official IReader GitHub plugin repository, and public
-/// Discord guild presence — zero local demo or seeded rows.
+/// Live profile, public catalogs and community actions.
 class CommunityHubPage extends StatefulWidget {
   const CommunityHubPage({super.key, required this.repository});
 
@@ -41,6 +31,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   CommunityHubSnapshot? _snapshot;
   bool _loading = true;
   bool _busy = false;
+  int _request = 0;
 
   @override
   void initState() {
@@ -49,23 +40,22 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     setState(() => _loading = true);
     try {
       final snap = await widget.repository.loadHubOverview();
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _snapshot = snap;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _snapshot = CommunityHubSnapshot(
           supabaseConfigured: false,
           supabaseUrl: '',
-          errorMessage: error is CommunityBackendException
-              ? error.message
-              : 'syncConfig.community',
+          issue: communityIssue(error),
         );
         _loading = false;
       });
@@ -81,24 +71,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.repository.claimDailyCheckIn();
-      if (!mounted) return;
-      if (result.alreadyClaimed) {
-        notify(
-          context,
-          'Already checked in today (streak: day ${result.streakDay}).',
-        );
-      } else {
-        notify(
-          context,
-          'Claimed +${result.reward} Spirit Stones (streak: day ${result.streakDay}).',
-        );
-      }
-      await _load();
-    } on CommunityBackendException catch (err) {
-      if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
-      }
+      await claimCommunityReward(context, widget.repository, _load);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -119,7 +92,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _busy ? null : _load,
           ),
         ],
       ),
@@ -160,7 +133,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                       const SizedBox(width: Space.sm),
                                       Expanded(
                                         child: Text(
-                                          'Supabase backend not configured',
+                                          l10n.communityBackendMissing,
                                           style: theme.textTheme.titleMedium
                                               ?.copyWith(
                                                 fontWeight: FontWeight.w700,
@@ -171,7 +144,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                   ),
                                   const SizedBox(height: Space.xs),
                                   Text(
-                                    'Configure your IReader-compatible Supabase project URL and anon key (or paste local.properties / JSON) to load live profiles, leaderboards, stories, character art, and badges. The Feature Store and Discord live status work immediately without Supabase.',
+                                    l10n.communityBackendHint,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colors.onSecondaryContainer,
                                     ),
@@ -184,7 +157,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                         () => showSyncAndBackupConfig(context),
                                       ),
                                       icon: const Icon(Icons.tune_rounded),
-                                      label: const Text('Configure Supabase'),
+                                      label: Text(l10n.communityConfigure),
                                     ),
                                   ),
                                 ],
@@ -213,8 +186,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                                 Icons.person_outline_rounded,
                                               )
                                             : Text(
-                                                profile
-                                                    .effectiveName
+                                                l10n
+                                                    .accountName(profile)
                                                     .characters
                                                     .first
                                                     .toUpperCase(),
@@ -233,8 +206,10 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              profile?.effectiveName ??
-                                                  'Sign in to Supabase',
+                                              profile == null
+                                                  ? l10n.communitySignIn
+                                                  : l10n.accountName(profile),
+
                                               style: theme.textTheme.titleMedium
                                                   ?.copyWith(
                                                     fontWeight: FontWeight.w700,
@@ -243,8 +218,10 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                             Text(
                                               profile == null
                                                   ? (snap?.supabaseUrl ?? '')
-                                                  : 'Lv.${profile.level} ${profile.levelTitle} · ${profile.spiritStones} Spirit Stones'
-                                                        '${profile.isAdmin ? ' · Admin' : ''}',
+                                                  : l10n.accountSummary(
+                                                      profile,
+                                                    ),
+
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: theme.textTheme.bodySmall
@@ -256,21 +233,27 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                           ],
                                         ),
                                       ),
-                                      if (profile != null)
-                                        FilledButton.tonal(
-                                          onPressed: _busy ? null : _checkIn,
-                                          child: const Text('Check-in'),
-                                        )
-                                      else
-                                        FilledButton(
-                                          onPressed: () => _open(
-                                            () => showCloudProfilePage(
-                                              context,
-                                              repository: widget.repository,
-                                            ),
-                                          ),
-                                          child: Text(l10n.signIn),
-                                        ),
+                                      Flexible(
+                                        child: profile != null
+                                            ? FilledButton.tonal(
+                                                onPressed: _busy || _loading
+                                                    ? null
+                                                    : _checkIn,
+                                                child: Text(
+                                                  l10n.communityCheckIn,
+                                                ),
+                                              )
+                                            : FilledButton(
+                                                onPressed: () => _open(
+                                                  () => showCloudProfilePage(
+                                                    context,
+                                                    repository:
+                                                        widget.repository,
+                                                  ),
+                                                ),
+                                                child: Text(l10n.signIn),
+                                              ),
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: Space.sm),
@@ -300,7 +283,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                           Icons.cloud_sync_outlined,
                                           size: 16,
                                         ),
-                                        label: const Text('Supabase settings'),
+                                        label: Text(l10n.communitySettings),
                                         onPressed: () => _open(
                                           () =>
                                               showSyncAndBackupConfig(context),
@@ -308,20 +291,29 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                       ),
                                     ],
                                   ),
-                                  if (snap?.errorMessage != null) ...[
-                                    const SizedBox(height: Space.sm),
-                                    Text(
-                                      context.l10n.syncCommunityFailure(
-                                        snap!.errorMessage!,
-                                      ),
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(color: colors.error),
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),
                           ),
+                        if (snap?.issue case final issue?) ...[
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            l10n.communityFailure(issue),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
+                        ],
+                        if (snap?.originMismatch == true &&
+                            snap?.issue != CommunityIssue.origin) ...[
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            l10n.syncConfigOrigin,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.error,
+                            ),
+                          ),
+                        ],
                         if (snap?.discordStatus != null) ...[
                           const SizedBox(height: Space.md),
                           Material(
@@ -333,9 +325,15 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                 foregroundColor: colors.onTertiaryContainer,
                                 child: const Icon(Icons.forum_outlined),
                               ),
-                              title: Text(snap!.discordStatus!.guildName),
+                              title: Text(
+                                snap!.discordStatus!.guildName.isEmpty
+                                    ? l10n.communityDiscord
+                                    : snap.discordStatus!.guildName,
+                              ),
                               subtitle: Text(
-                                '${snap.discordStatus!.onlineCount} members online right now (live Discord widget)',
+                                l10n.communityMembers(
+                                  snap.discordStatus!.onlineCount,
+                                ),
                               ),
                             ),
                           ),
@@ -343,7 +341,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                         if (snap != null && snap.announcements.isNotEmpty) ...[
                           const SizedBox(height: Space.lg),
                           SectionHeader(
-                            'Announcements',
+                            l10n.communityAnnouncements,
                             icon: Icons.campaign_rounded,
                             count: snap.announcements.length,
                           ),
@@ -354,7 +352,11 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                   leading: const Icon(
                                     Icons.notifications_active_outlined,
                                   ),
-                                  title: Text(item.title),
+                                  title: Text(
+                                    item.title.isEmpty
+                                        ? l10n.communityNotice
+                                        : item.title,
+                                  ),
                                   subtitle: item.body.isEmpty
                                       ? null
                                       : Text(item.body),
@@ -363,17 +365,16 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                           ),
                         ],
                         const SizedBox(height: Space.lg),
-                        const SectionHeader(
-                          'Community & discovery',
+                        SectionHeader(
+                          l10n.communityDiscovery,
                           icon: Icons.groups_rounded,
                         ),
                         SettingsGroup(
                           children: [
                             ActionTile(
                               icon: Icons.leaderboard_outlined,
-                              title: 'Online Leaderboards',
-                              subtitle:
-                                  'Live Supabase reading & donation rankings',
+                              title: l10n.communityRankings,
+                              subtitle: l10n.communityRankingsHint,
                               onTap: () => _open(
                                 () => showCommunityLeaderboardPage(
                                   context,
@@ -383,8 +384,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                             ActionTile(
                               icon: Icons.auto_stories_outlined,
-                              title: 'Community Stories',
-                              subtitle: 'Browse & publish real community_books & chapters',
+                              title: l10n.communityStories,
+                              subtitle: l10n.communityStoriesHint,
                               onTap: () => _open(
                                 () => showCommunityStoriesPage(
                                   context,
@@ -395,7 +396,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.palette_outlined,
                               title: l10n.characterArtGallery,
-                              subtitle: 'Live character_art submissions & community likes',
+                              subtitle: l10n.communityArtHint,
                               onTap: () => _open(
                                 () => showCharacterArtGalleryPage(
                                   context,
@@ -406,8 +407,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                           ],
                         ),
                         const SizedBox(height: Space.lg),
-                        const SectionHeader(
-                          'Store & supporter economy',
+                        SectionHeader(
+                          l10n.communityStoreSection,
                           icon: Icons.storefront_rounded,
                         ),
                         SettingsGroup(
@@ -415,7 +416,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ActionTile(
                               icon: Icons.shopping_bag_outlined,
                               title: l10n.featureStore,
-                              subtitle: 'Live official IReader plugin index & Supabase badges',
+                              subtitle: l10n.communityStoreHint,
                               onTap: () => _open(
                                 () => showFeatureStorePage(
                                   context,
@@ -425,10 +426,14 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                             ActionTile(
                               icon: Icons.diamond_outlined,
-                              title: 'Spirit Stones & Donations',
+                              title: l10n.communityWallet,
                               subtitle: profile != null
-                                  ? '${profile.spiritStones} Spirit Stones · server check-in & payment proofs'
-                                  : 'Server-backed Spirit Stones ledger & IReader donations',
+                                  ? l10n.communityWalletBalance(
+                                      l10n.communityStones(
+                                        profile.spiritStones,
+                                      ),
+                                    )
+                                  : l10n.communityWalletHint,
                               onTap: () => _open(
                                 () => showSpiritStonesPage(
                                   context,
@@ -439,8 +444,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                           ],
                         ),
                         const SizedBox(height: Space.lg),
-                        const SectionHeader(
-                          'Creator & moderation portals',
+                        SectionHeader(
+                          l10n.communityPortals,
                           icon: Icons.admin_panel_settings_rounded,
                         ),
                         SettingsGroup(
@@ -449,8 +454,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                               icon: Icons.code_rounded,
                               title: l10n.developerPortal,
                               subtitle: profile?.hasDeveloperAccess == true
-                                  ? 'Manage developer_plugins & releases on Supabase'
-                                  : 'Restricted · requires server developer badge or admin account',
+                                  ? l10n.communityDeveloperHint
+                                  : l10n.communityDeveloperRestricted,
                               onTap: () => _open(
                                 () => showDeveloperPortalPage(
                                   context,
@@ -460,10 +465,10 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                             ActionTile(
                               icon: Icons.gavel_rounded,
-                              title: 'Admin & Moderation Tools',
+                              title: l10n.communityAdminTools,
                               subtitle: profile?.isAdmin == true
-                                  ? 'Review payment_proofs, character_art & users'
-                                  : 'Restricted · requires Supabase is_user_admin privilege',
+                                  ? l10n.communityAdminHint
+                                  : l10n.communityAdminRestricted,
                               onTap: () => _open(
                                 () => showAdminToolsPage(
                                   context,

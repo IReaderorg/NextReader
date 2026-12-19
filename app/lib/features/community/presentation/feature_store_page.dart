@@ -1,33 +1,24 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../storage/presentation/sync_backup_page.dart';
-import '../../storage/storage_scope.dart';
 import '../community_services.dart';
+import 'community_controls.dart';
+import 'leaderboard_profile_page.dart';
 
 Future<void> showFeatureStorePage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        FeatureStorePage(repository: repository ?? communityRepository),
-  ),
-);
+}) => openCommunityPage(context, repository, FeatureStorePage.new);
 
 Future<void> showSpiritStonesPage(
   BuildContext context, {
   CommunityRepository? repository,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) =>
-        SpiritStonesWalletPage(repository: repository ?? communityRepository),
-  ),
-);
+}) => openCommunityPage(context, repository, SpiritStonesWalletPage.new);
 
 class FeatureStorePage extends StatefulWidget {
   const FeatureStorePage({super.key, required this.repository});
@@ -42,10 +33,11 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
   List<FeaturePluginItem> _plugins = const [];
   List<BadgeCatalogItem> _badges = const [];
   CloudProfile? _profile;
-  String _selectedType = 'All';
+  String? _selectedType;
   bool _loading = true;
   bool _busy = false;
-  String? _pluginError;
+  CommunityIssue? _pluginError;
+  CommunityIssue? _badgeError;
 
   @override
   void initState() {
@@ -61,23 +53,26 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     List<FeaturePluginItem> plugins = const [];
     List<BadgeCatalogItem> badges = const [];
     CloudProfile? profile;
-    String? pluginError;
+    CommunityIssue? pluginError;
+    CommunityIssue? badgeError;
 
     try {
       plugins = await widget.repository.fetchOfficialPlugins();
-    } on CommunityBackendException catch (err) {
-      pluginError = err.message;
-    } catch (_) {
-      pluginError = 'syncConfig.community';
+    } catch (error) {
+      pluginError = communityIssue(error);
     }
-
+    if (!mounted) return;
     try {
       profile = await widget.repository.getCurrentProfile();
-    } catch (_) {}
-
+    } catch (error) {
+      badgeError = communityIssue(error);
+    }
+    if (!mounted) return;
     try {
       badges = await widget.repository.fetchAvailableBadges();
-    } catch (_) {}
+    } catch (error) {
+      badgeError = communityIssue(error);
+    }
 
     if (!mounted) return;
     setState(() {
@@ -85,6 +80,10 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
       _badges = badges;
       _profile = profile;
       _pluginError = pluginError;
+      _badgeError = badgeError;
+      if (!plugins.any((p) => p.filterType == _selectedType)) {
+        _selectedType = null;
+      }
       _loading = false;
     });
   }
@@ -94,17 +93,31 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     if (_busy || cost <= 0) return;
     setState(() => _busy = true);
     try {
-      final balance = await widget.repository.spendSpiritStones(
-        itemType: 'BADGE',
-        itemId: badge.id,
+      final s = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        s.communityRedeemAction,
+        s.communityRedeem(badge.name, s.communityStones(cost)),
+        action: s.communityRedeemAction,
+      );
+      if (!mounted || !approved) return;
+      final balance = await widget.repository.redeemBadge(
+        badgeId: badge.id,
         cost: cost,
       );
+
       if (!mounted) return;
-      notify(context, 'Unlocked ${badge.name}. Remaining balance: $balance.');
+      notify(
+        context,
+        context.l10n.communityUnlockedBadge(
+          badge.name,
+          context.l10n.communityStones(balance),
+        ),
+      );
       await _load();
     } on CommunityBackendException catch (err) {
       if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
+        notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -115,13 +128,18 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final types = <String>{
-      'All',
-      for (final p in _plugins) p.type.toUpperCase(),
+    final types = <String?>{
+      null,
+      for (final p in _plugins)
+        if (p.filterType.isNotEmpty) p.filterType,
     };
-    final filtered = _selectedType == 'All'
+    final filtered = _selectedType == null
         ? _plugins
-        : _plugins.where((p) => p.type.toUpperCase() == _selectedType).toList();
+        : _plugins.where((p) => p.filterType == _selectedType);
+    final owned = {
+      for (final badge in _profile?.badges ?? const <UserBadgeItem>[])
+        badge.badgeId,
+    };
 
     final l10n = context.l10n;
     return Scaffold(
@@ -131,7 +149,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
           IconButton(
             tooltip: l10n.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _busy ? null : _load,
           ),
         ],
       ),
@@ -146,23 +164,21 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                     padding: const EdgeInsets.all(Space.page),
                     children: [
                       SectionHeader(
-                        'Official IReader plugin catalog',
+                        l10n.communityPlugins,
                         icon: Icons.extension_rounded,
                         count: _plugins.length,
                       ),
                       if (_pluginError != null)
-                        EmptyPanel(
-                          icon: Icons.cloud_off_rounded,
-                          title: 'Could not load plugin repository',
-                          message: context.l10n.syncCommunityFailure(
-                            _pluginError!,
-                          ),
+                        CommunityErrorPanel(
+                          title: l10n.communityPluginsFailed,
+                          issue: _pluginError!,
+                          retry: _load,
                         )
                       else if (_plugins.isEmpty)
-                        const EmptyPanel(
+                        EmptyPanel(
                           icon: Icons.extension_off_outlined,
-                          title: 'No plugins listed in repository',
-                          message: 'The configured plugin index returned zero plugins.',
+                          title: l10n.communityNoPlugins,
+                          message: l10n.communityNoPluginsHint,
                         )
                       else ...[
                         Wrap(
@@ -171,7 +187,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                           children: [
                             for (final type in types)
                               ChoiceChip(
-                                label: Text(type),
+                                label: Text(type ?? l10n.all),
                                 selected: _selectedType == type,
                                 onSelected: (_) =>
                                     setState(() => _selectedType = type),
@@ -199,16 +215,31 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                                               ),
                                         ),
                                       ),
-                                      Chip(
-                                        visualDensity: VisualDensity.compact,
-                                        label: Text(plugin.type),
+                                      Flexible(
+                                        child: Chip(
+                                          visualDensity: VisualDensity.compact,
+                                          label: Text(
+                                            plugin.kind,
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'v${plugin.version} · by ${plugin.authorName}'
-                                    '${plugin.platforms.isNotEmpty ? ' · ${plugin.platforms.join(', ')}' : ''}',
+                                    plugin.platforms.isEmpty
+                                        ? l10n.communityPluginBy(
+                                            plugin.version,
+                                            plugin.authorName,
+                                          )
+                                        : l10n.communityPluginDetails(
+                                            plugin.version,
+                                            plugin.authorName,
+                                            plugin.platforms.join(', '),
+                                          ),
+
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colors.onSurfaceVariant,
                                     ),
@@ -218,37 +249,49 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                                     Text(plugin.description),
                                   ],
                                   const SizedBox(height: Space.md),
-                                  Row(
+                                  Wrap(
+                                    spacing: Space.sm,
+                                    runSpacing: Space.xs,
+                                    alignment: WrapAlignment.spaceBetween,
                                     children: [
                                       Chip(
                                         visualDensity: VisualDensity.compact,
                                         label: Text(
                                           plugin.isFree
-                                              ? 'FREE'
-                                              : '${plugin.monetizationType} · ${plugin.price?.toStringAsFixed(2) ?? ''} ${plugin.currency}',
+                                              ? l10n.communityFree
+                                              : plugin.price == null
+                                              ? plugin.monetizationType
+                                              : l10n.communityPrice(
+                                                  plugin.monetizationType,
+                                                  plugin.price!.toStringAsFixed(
+                                                    2,
+                                                  ),
+                                                  plugin.currency,
+                                                ),
                                         ),
                                       ),
-                                      const Spacer(),
+
                                       if (plugin.downloadUrl.isNotEmpty)
-                                        FilledButton.tonalIcon(
-                                          onPressed: () async {
-                                            await Clipboard.setData(
-                                              ClipboardData(
-                                                text: plugin.downloadUrl,
-                                              ),
-                                            );
-                                            if (context.mounted) {
-                                              notify(
-                                                context,
-                                                'Copied plugin package URL for ${plugin.name}.',
-                                              );
-                                            }
-                                          },
-                                          icon: const Icon(
-                                            Icons.link_rounded,
-                                            size: 16,
+                                        Tooltip(
+                                          message: l10n.communityCopyPackage(
+                                            plugin.name,
                                           ),
-                                          label: Text(l10n.copyUrl),
+                                          child: FilledButton.tonalIcon(
+                                            onPressed: () => copyText(
+                                              context,
+                                              plugin.downloadUrl,
+                                              success: l10n
+                                                  .communityPackageCopied(
+                                                    plugin.name,
+                                                  ),
+                                            ),
+
+                                            icon: const Icon(
+                                              Icons.link_rounded,
+                                              size: 16,
+                                            ),
+                                            label: Text(l10n.copyUrl),
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -259,6 +302,12 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                           const SizedBox(height: Space.md),
                         ],
                       ],
+                      if (_badgeError != null)
+                        CommunityErrorPanel(
+                          title: l10n.badgeStore,
+                          issue: _badgeError!,
+                          retry: _load,
+                        ),
                       if (_badges.isNotEmpty) ...[
                         const SizedBox(height: Space.lg),
                         SectionHeader(
@@ -275,25 +324,44 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                                 ),
                                 title: Text(badge.name),
                                 subtitle: Text(
-                                  '${badge.rarity} · ${badge.description}',
+                                  l10n.communityPair(
+                                    badge.rarity,
+                                    badge.description,
+                                  ),
                                 ),
-                                trailing: _profile?.ownsBadge(badge.id) == true
-                                    ? const Chip(label: Text('Owned'))
+                                trailing: owned.contains(badge.id)
+                                    ? Chip(label: Text(l10n.communityOwned))
                                     : badge.isCosmetic &&
                                           (badge.costSpiritStones ?? 0) > 0
-                                    ? FilledButton.tonal(
-                                        onPressed: _busy
-                                            ? null
-                                            : () => _redeemBadge(badge),
-                                        child: Text(
-                                          '${badge.costSpiritStones} Stones',
+                                    ? Tooltip(
+                                        message: l10n.communityRedeem(
+                                          badge.name,
+                                          l10n.communityStones(
+                                            badge.costSpiritStones!,
+                                          ),
+                                        ),
+                                        child: FilledButton.tonalIcon(
+                                          icon: const Icon(
+                                            Icons.diamond_outlined,
+                                            size: 16,
+                                          ),
+                                          onPressed: _busy || _profile == null
+                                              ? null
+                                              : () => _redeemBadge(badge),
+                                          label: Text(
+                                            l10n.formatNumber(
+                                              badge.costSpiritStones!,
+                                            ),
+                                          ),
                                         ),
                                       )
                                     : badge.price != null
                                     ? Text(
-                                        '\$${badge.price!.toStringAsFixed(2)}',
+                                        l10n.communityDollars(
+                                          badge.price!.toStringAsFixed(2),
+                                        ),
                                       )
-                                    : Text(badge.type),
+                                    : Text(badge.kind),
                               ),
                           ],
                         ),
@@ -322,7 +390,9 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
   List<BadgeCatalogItem> _purchasableBadges = const [];
   bool _loading = true;
   bool _busy = false;
-  String? _error;
+  CommunityIssue? _error;
+  CommunityIssue? _transactionsIssue;
+  CommunityIssue? _proofIssue;
 
   @override
   void initState() {
@@ -339,30 +409,43 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
       final profile = await widget.repository.getCurrentProfile(
         forceRefresh: true,
       );
+      if (!mounted) return;
       List<SpiritStoneTransaction> txns = const [];
       List<BadgeCatalogItem> badges = const [];
+      CommunityIssue? transactionsIssue;
+      CommunityIssue? proofIssue;
       if (profile != null) {
         try {
           txns = await widget.repository.fetchSpiritStoneTransactions();
-        } catch (_) {}
+        } catch (error) {
+          transactionsIssue = communityIssue(error);
+        }
+        if (!mounted) return;
+        try {
+          final allBadges = await widget.repository.fetchAvailableBadges();
+          badges = allBadges.where((b) => b.isPurchasable).toList();
+        } catch (error) {
+          proofIssue = communityIssue(error);
+        }
       }
-      try {
-        final allBadges = await widget.repository.fetchAvailableBadges();
-        badges = allBadges
-            .where((b) => b.type.toUpperCase() == 'PURCHASABLE')
-            .toList();
-      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _profile = profile;
         _transactions = txns;
         _purchasableBadges = badges;
+        _transactionsIssue = transactionsIssue;
+        _proofIssue = proofIssue;
         _loading = false;
       });
-    } on CommunityBackendException catch (err) {
+    } catch (err) {
       if (!mounted) return;
       setState(() {
-        _error = err.message;
+        _error = communityIssue(err);
+        _profile = null;
+        _transactions = const [];
+        _purchasableBadges = const [];
+        _proofIssue = null;
+        _transactionsIssue = null;
         _loading = false;
       });
     }
@@ -372,103 +455,47 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.repository.claimDailyCheckIn();
-      if (!mounted) return;
-      if (result.alreadyClaimed) {
-        notify(
-          context,
-          'Already checked in today (streak: day ${result.streakDay}).',
-        );
-      } else {
-        notify(
-          context,
-          'Claimed +${result.reward} Spirit Stones (streak: day ${result.streakDay}).',
-        );
-      }
-      await _load();
-    } on CommunityBackendException catch (err) {
-      if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
-      }
+      await claimCommunityReward(context, widget.repository, _load);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _submitProofDialog() async {
-    final badgeCtrl = TextEditingController(
-      text: _purchasableBadges.isNotEmpty ? _purchasableBadges.first.id : '',
-    );
-    final txCtrl = TextEditingController();
-    final methodCtrl = TextEditingController(text: 'PayPal / Crypto');
-    final proofUrlCtrl = TextEditingController();
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Submit Badge Payment Proof'),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: badgeCtrl,
-                decoration: const InputDecoration(labelText: 'Badge ID'),
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                controller: methodCtrl,
-                decoration: const InputDecoration(labelText: 'Payment method'),
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                controller: txCtrl,
-                decoration: const InputDecoration(labelText: 'Transaction ID'),
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                controller: proofUrlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Proof screenshot HTTPS URL (optional)',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Submit proof'),
-            ),
-          ],
+    final s = context.l10n;
+    final result = await showInputPrompt(
+      context,
+      title: s.communityProofTitle,
+      hint: s.communityProofAudience,
+      action: s.communitySubmitProof,
+      fields: [
+        PromptField(
+          'proof-badge',
+          s.communityBadgeId,
+          initial: _purchasableBadges.firstOrNull?.id ?? '',
         ),
-      );
-      if (confirmed != true || !mounted) return;
-      await widget.repository.submitPaymentProof(
-        badgeId: badgeCtrl.text,
-        transactionId: txCtrl.text,
-        paymentMethod: methodCtrl.text,
-        proofImageUrl: proofUrlCtrl.text,
-      );
-      if (mounted) {
-        notify(
-          context,
-          'Payment proof submitted to Supabase payment_proofs for admin review.',
-        );
-      }
-    } on CommunityBackendException catch (err) {
-      if (mounted) {
-        notify(context, context.l10n.syncCommunityFailure(err.message));
-      }
-    } finally {
-      badgeCtrl.dispose();
-      txCtrl.dispose();
-      methodCtrl.dispose();
-      proofUrlCtrl.dispose();
-    }
+        PromptField(
+          'proof-method',
+          s.communityPaymentMethod,
+          hint: s.communityPaymentExample,
+        ),
+        PromptField('proof-transaction', s.communityTransactionId),
+        PromptField(
+          'proof-screenshot',
+          s.communityProofUrl,
+          keyboardType: TextInputType.url,
+        ),
+      ],
+      submit: (values) => widget.repository.submitPaymentProof(
+        badgeId: values[0],
+        paymentMethod: values[1],
+        transactionId: values[2],
+        proofImageUrl: values[3],
+      ),
+      errorText: communityErrorText,
+    );
+    if (!mounted || result == null) return;
+    notify(context, context.l10n.communityProofSubmitted);
   }
 
   @override
@@ -476,15 +503,15 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
     final profile = _profile;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-
+    final s = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Spirit Stones & Donations'),
+        title: Text(s.communityWallet),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: s.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _busy ? null : _load,
           ),
         ],
       ),
@@ -499,10 +526,10 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                     padding: const EdgeInsets.all(Space.page),
                     children: [
                       if (_error != null)
-                        EmptyPanel(
-                          icon: Icons.cloud_off_rounded,
-                          title: 'Could not reach Supabase',
-                          message: context.l10n.syncCommunityFailure(_error!),
+                        CommunityErrorPanel(
+                          title: s.communityServerFailed,
+                          issue: _error!,
+                          retry: _load,
                         )
                       else if (profile == null)
                         Material(
@@ -514,28 +541,42 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Sign in to view your Spirit Stones wallet',
+                                  s.communityWalletSignIn,
                                   style: theme.textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 const SizedBox(height: Space.xs),
                                 Text(
-                                  'Spirit Stones balances and daily check-in rewards are strictly server-authoritative on Supabase (public.users + checkin_daily RPC).',
+                                  s.communityWalletAccount,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colors.onSurfaceVariant,
                                   ),
                                 ),
                                 const SizedBox(height: Space.md),
-                                Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: FilledButton.tonal(
-                                    onPressed: () async {
-                                      await showSyncAndBackupConfig(context);
-                                      if (mounted) await _load();
-                                    },
-                                    child: const Text('Configure Supabase'),
-                                  ),
+                                Wrap(
+                                  spacing: Space.sm,
+                                  runSpacing: Space.sm,
+                                  children: [
+                                    FilledButton(
+                                      onPressed: () async {
+                                        await showCloudProfilePage(
+                                          context,
+                                          repository: widget.repository,
+                                        );
+                                        if (mounted) await _load();
+                                      },
+                                      child: Text(s.signIn),
+                                    ),
+
+                                    FilledButton.tonal(
+                                      onPressed: () async {
+                                        await showSyncAndBackupConfig(context);
+                                        if (mounted) await _load();
+                                      },
+                                      child: Text(s.communityConfigure),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -568,14 +609,18 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            '${profile.spiritStones} Spirit Stones',
+                                            s.communityStones(
+                                              profile.spiritStones,
+                                            ),
                                             style: theme.textTheme.headlineSmall
                                                 ?.copyWith(
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                           ),
                                           Text(
-                                            'Check-in streak: ${profile.checkinStreak} day(s)',
+                                            s.communityStreak(
+                                              profile.checkinStreak,
+                                            ),
                                             style: theme.textTheme.bodySmall
                                                 ?.copyWith(
                                                   color:
@@ -591,48 +636,46 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                                 FilledButton.icon(
                                   onPressed: _busy ? null : _checkIn,
                                   icon: const Icon(Icons.bolt_rounded),
-                                  label: const Text('Claim daily check-in'),
+                                  label: Text(s.communityDailyReward),
                                 ),
                               ],
                             ),
                           ),
                         ),
                       const SizedBox(height: Space.lg),
-                      const SectionHeader(
-                        'Support IReader & badge proofs',
+                      SectionHeader(
+                        s.communitySupport,
                         icon: Icons.volunteer_activism_rounded,
                       ),
                       SettingsGroup(
                         children: [
                           ListTile(
                             leading: const Icon(Icons.open_in_new_rounded),
-                            title: const Text('Official donation link'),
-                            subtitle: const Text(SyncConfig.defaultDonationUrl),
+                            title: Text(s.communityDonationLink),
+                            subtitle: Text(communityDonationUrl),
                             trailing: FilledButton.tonal(
-                              onPressed: () async {
-                                await Clipboard.setData(
-                                  const ClipboardData(
-                                    text: SyncConfig.defaultDonationUrl,
-                                  ),
-                                );
-                                if (context.mounted) {
-                                  notify(context, 'Donation link copied.');
-                                }
-                              },
-                              child: const Text('Copy link'),
+                              onPressed: () => copyText(
+                                context,
+                                communityDonationUrl,
+                                success: s.communityDonationCopied,
+                              ),
+
+                              child: Text(s.communityCopyLink),
                             ),
                           ),
+                          if (_proofIssue != null)
+                            ListTile(
+                              title: Text(s.communityFailure(_proofIssue!)),
+                            ),
                           ListTile(
                             leading: const Icon(Icons.receipt_long_outlined),
-                            title: const Text('Submit badge payment proof'),
-                            subtitle: const Text(
-                              'Submit transaction proof to Supabase payment_proofs for admin verification',
-                            ),
+                            title: Text(s.communityProofTitle),
+                            subtitle: Text(s.communityProofHint),
                             trailing: FilledButton.tonal(
-                              onPressed: profile == null
+                              onPressed: profile == null || _busy
                                   ? null
                                   : _submitProofDialog,
-                              child: const Text('Submit'),
+                              child: Text(s.communitySubmit),
                             ),
                           ),
                         ],
@@ -640,16 +683,20 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                       if (profile != null) ...[
                         const SizedBox(height: Space.lg),
                         SectionHeader(
-                          'Spirit Stones ledger',
+                          s.communityLedger,
                           icon: Icons.history_rounded,
                           count: _transactions.length,
                         ),
                         SettingsGroup(
                           children: [
-                            if (_transactions.isEmpty)
-                              const ListTile(
-                                title: Text('No transactions recorded yet'),
+                            if (_transactionsIssue != null)
+                              CommunityErrorPanel(
+                                title: s.communityLedger,
+                                issue: _transactionsIssue!,
+                                retry: _load,
                               )
+                            else if (_transactions.isEmpty)
+                              ListTile(title: Text(s.communityNoTransactions))
                             else
                               for (final tx in _transactions)
                                 ListTile(
@@ -664,13 +711,15 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
                                   title: Text(
                                     tx.description.isNotEmpty
                                         ? tx.description
-                                        : tx.type,
+                                        : tx.kind,
                                   ),
-                                  subtitle: Text(tx.type),
+                                  subtitle: tx.description.isEmpty
+                                      ? null
+                                      : Text(tx.kind),
                                   trailing: Text(
                                     tx.amount >= 0
-                                        ? '+${tx.amount}'
-                                        : '${tx.amount}',
+                                        ? s.communityCredited(tx.amount)
+                                        : s.formatNumber(tx.amount),
                                     style: theme.textTheme.titleSmall?.copyWith(
                                       color: tx.amount >= 0
                                           ? colors.primary

@@ -18,17 +18,6 @@ final class SyncConfig {
     this.wifiSyncPort = 18787,
   });
 
-  /// Official public IReader plugin repository index (read-only JSON on GitHub).
-  static const defaultPluginRepoUrl =
-      'https://raw.githubusercontent.com/IReaderorg/IReader-plugins/refs/heads/gh-pages/repo/index.json';
-
-  /// Official public IReader Discord guild widget endpoint.
-  static const defaultDiscordWidgetUrl =
-      'https://discord.com/api/guilds/924642990314627143/widget.json';
-
-  /// Official IReader supporter donation page.
-  static const defaultDonationUrl = 'https://kazemcodes.netlify.app';
-
   final int revision;
   final String singleUrl;
   final bool hasSingleKey;
@@ -71,47 +60,3 @@ abstract interface class SyncConfigStore {
   Future<SyncConfig> clear(int revision);
   Future<String> exportConfig(int revision);
 }
-
-/// Temporary data port used only by the two remaining service adapters.
-/// Role fallback, origin validation and key selection happen in the engine.
-enum SyncProject {
-  auth,
-  reading,
-  library,
-  bookReviews,
-  chapterReviews,
-  badges,
-  analytics,
-}
-
-final class SyncEndpoint {
-  const SyncEndpoint({
-    required this.url,
-    required this.anonKey,
-    required this.acceptsSession,
-  });
-  final String url;
-  final String anonKey;
-  final bool acceptsSession;
-}
-
-final class SyncConnections {
-  const SyncConnections({
-    required this.revision,
-    required this.projects,
-    this.pluginRepoUrl = '',
-    this.communityProxyUrl = '',
-  });
-
-  final int revision;
-  final Map<SyncProject, SyncEndpoint> projects;
-  final String pluginRepoUrl;
-  final String communityProxyUrl;
-}
-
-abstract interface class SyncConnectionStore {
-  Future<SyncConnections> connections({int? revision});
-}
-
-abstract interface class SyncConfigurationStore
-    implements SyncConfigStore, SyncConnectionStore {}

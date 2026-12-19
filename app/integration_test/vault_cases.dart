@@ -4,12 +4,19 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/storage/data/cloud_sync_store.dart';
 import 'package:nextreader/platform/cloud_credentials.dart';
 import 'package:nextreader/platform/domain/secure_vault.dart';
-import 'package:nextreader/platform/secure_vault.dart';
+import 'package:nextreader/platform/secure_vault_io.dart';
 import 'package:nextreader/platform/engine_vault_io.dart';
 
-class _TestVault implements SecureVault {
+class _TestVault implements SecureVault, ImportingVault {
+  @override
+  Future<void> importLegacy(String key, String value) async {
+    if (await read(key) == null) await replace(key, value);
+    if (await read(key) != value) throw StateError('Test vault did not save');
+  }
+
   final _vault = PlatformVault('integration_cloud_$pid');
 
   @override
@@ -22,25 +29,17 @@ class _TestVault implements SecureVault {
 
 void vaultTests() {
   testWidgets(
-    'Android migrates secrets once and rejects a refresh after sign-out',
+    'Android securely claims a device key and rejects a stale write after deletion',
     (tester) async {
       final namespace = 'integration_cloud_$pid';
       final vault = PlatformVault(namespace);
       final reopened = PlatformVault(namespace);
       const key = supabaseCredentialKey;
       const session = 'synthetic migration session';
-      final legacy = <String, Object>{'flutter.$key': session};
       addTearDown(() => vault.replace(key, null));
       await vault.replace(key, null);
-      await importCloudCredentials(
-        vault: vault,
-        values: legacy,
-        remove: (oldKey) async {
-          expect(await reopened.read(key), session);
-          legacy.remove(oldKey);
-        },
-      );
-      expect(legacy, isEmpty);
+      expect(await vault.replaceIfUnchanged(key, null, session), isTrue);
+      expect(await reopened.read(key), session);
       expect(
         await reopened.replaceIfUnchanged(key, session, 'refreshed'),
         isTrue,
@@ -66,24 +65,21 @@ void vaultTests() {
       final library = NativeLibrary(database: db);
       addTearDown(library.releaseIdleConnections);
       final vault = NativeCloudVault(database: db);
-      const key = supabaseCredentialKey;
-      const sample = 'synthetic session for a disposable library';
+      const key = driveCredentialKey;
+      const sample = '{"accessToken":"mock-disposable-token"}';
       await vault.importLegacy(key, sample);
       await library.releaseIdleConnections();
       final reopened = NativeCloudVault(database: db);
-      expect(await reopened.read(key), sample);
+      final store = EngineCloudSyncStore(database: db);
+      final state = await store.load();
+      expect(state.drive.hasAccessToken, isTrue);
       expect(
         latin1.decode(await File(db).readAsBytes()),
-        isNot(contains(sample)),
+        isNot(contains('mock-disposable-token')),
       );
-      expect(await reopened.replaceIfUnchanged(key, sample, 'renewed'), isTrue);
-      await vault.replace(key, null);
+      await store.disconnect(state.revision);
       await reopened.importLegacy(key, sample);
-      expect(
-        await reopened.replaceIfUnchanged(key, 'renewed', 'late'),
-        isFalse,
-      );
-      expect(await vault.read(key), isNull);
+      expect((await store.load()).drive.hasAccessToken, isFalse);
     },
     skip: !Platform.isWindows,
   );

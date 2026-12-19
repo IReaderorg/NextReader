@@ -118,6 +118,8 @@ enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
 
 enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
+enum ModerationStatus { pending, approved, rejected }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -2328,45 +2330,6 @@ class SyncConfigView {
   };
 }
 
-class SyncConnections {
-  final int revision;
-  final List<SyncProjectInput> projects;
-  final List<SyncProject> sessionProjects;
-  final String pluginRepoUrl;
-  final String communityProxyUrl;
-
-  const SyncConnections({
-    required this.revision,
-    required this.projects,
-    required this.sessionProjects,
-    required this.pluginRepoUrl,
-    required this.communityProxyUrl,
-  });
-
-  factory SyncConnections.fromJson(Map<String, dynamic> json) =>
-      SyncConnections(
-        revision: (json['revision'] as num).toInt(),
-        projects: [
-          for (final e in json['projects'] as List)
-            SyncProjectInput.fromJson(e as Map<String, dynamic>),
-        ],
-        sessionProjects: [
-          for (final e in json['sessionProjects'] as List)
-            SyncProject.fromWire(e as String),
-        ],
-        pluginRepoUrl: json['pluginRepoUrl'] as String,
-        communityProxyUrl: json['communityProxyUrl'] as String,
-      );
-
-  Map<String, dynamic> toJson() => {
-    'revision': revision,
-    'projects': [for (final e in projects) e.toJson()],
-    'sessionProjects': sessionProjects.map((e) => e.wireName).toList(),
-    'pluginRepoUrl': pluginRepoUrl,
-    'communityProxyUrl': communityProxyUrl,
-  };
-}
-
 class SyncDefaults {
   final List<SyncProjectInput> projects;
   final String? communityProxyUrl;
@@ -2690,6 +2653,1512 @@ class TrackingSignIn {
     'code': code,
     'origin': origin,
     'replaceRevision': replaceRevision,
+  };
+}
+
+class AdminUserItem {
+  final String id;
+  final String email;
+  final String username;
+  final String createdAt;
+  final bool isAdmin;
+  final bool isSupporter;
+
+  const AdminUserItem({
+    required this.id,
+    required this.email,
+    required this.username,
+    required this.createdAt,
+    required this.isAdmin,
+    required this.isSupporter,
+  });
+
+  factory AdminUserItem.fromJson(Map<String, dynamic> json) => AdminUserItem(
+    id: json['id'] as String,
+    email: json['email'] as String,
+    username: json['username'] as String,
+    createdAt: json['createdAt'] as String,
+    isAdmin: json['isAdmin'] as bool,
+    isSupporter: json['isSupporter'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'email': email,
+    'username': username,
+    'createdAt': createdAt,
+    'isAdmin': isAdmin,
+    'isSupporter': isSupporter,
+  };
+}
+
+class BadgeCatalogItem {
+  final String id;
+  final String name;
+  final String description;
+  final String icon;
+  final String category;
+  final String rarity;
+  final String kind;
+  final String imageUrl;
+  final double? price;
+  final int? costSpiritStones;
+  final bool isAvailable;
+  final bool isCosmetic;
+  final bool isPurchasable;
+
+  const BadgeCatalogItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.category,
+    required this.rarity,
+    required this.kind,
+    required this.imageUrl,
+    this.price,
+    this.costSpiritStones,
+    required this.isAvailable,
+    required this.isCosmetic,
+    required this.isPurchasable,
+  });
+
+  factory BadgeCatalogItem.fromJson(Map<String, dynamic> json) =>
+      BadgeCatalogItem(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String,
+        icon: json['icon'] as String,
+        category: json['category'] as String,
+        rarity: json['rarity'] as String,
+        kind: json['kind'] as String,
+        imageUrl: json['imageUrl'] as String,
+        price: (json['price'] as num?)?.toDouble(),
+        costSpiritStones: (json['costSpiritStones'] as num?)?.toInt(),
+        isAvailable: json['isAvailable'] as bool,
+        isCosmetic: json['isCosmetic'] as bool,
+        isPurchasable: json['isPurchasable'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'icon': icon,
+    'category': category,
+    'rarity': rarity,
+    'kind': kind,
+    'imageUrl': imageUrl,
+    'price': price,
+    'costSpiritStones': costSpiritStones,
+    'isAvailable': isAvailable,
+    'isCosmetic': isCosmetic,
+    'isPurchasable': isPurchasable,
+  };
+}
+
+class CharacterArtItem {
+  final String id;
+  final String characterName;
+  final String bookTitle;
+  final String bookAuthor;
+  final String description;
+  final String imageUrl;
+  final String thumbnailUrl;
+  final String submitterId;
+  final String submitterUsername;
+  final String aiModel;
+  final String prompt;
+  final int likesCount;
+  final ModerationStatus status;
+  final int submittedAtMs;
+  final bool isFeatured;
+  final List<String> tags;
+  final String rejectionReason;
+  final bool likedByMe;
+
+  const CharacterArtItem({
+    required this.id,
+    required this.characterName,
+    required this.bookTitle,
+    required this.bookAuthor,
+    required this.description,
+    required this.imageUrl,
+    required this.thumbnailUrl,
+    required this.submitterId,
+    required this.submitterUsername,
+    required this.aiModel,
+    required this.prompt,
+    required this.likesCount,
+    required this.status,
+    required this.submittedAtMs,
+    required this.isFeatured,
+    required this.tags,
+    required this.rejectionReason,
+    required this.likedByMe,
+  });
+
+  factory CharacterArtItem.fromJson(Map<String, dynamic> json) =>
+      CharacterArtItem(
+        id: json['id'] as String,
+        characterName: json['characterName'] as String,
+        bookTitle: json['bookTitle'] as String,
+        bookAuthor: json['bookAuthor'] as String,
+        description: json['description'] as String,
+        imageUrl: json['imageUrl'] as String,
+        thumbnailUrl: json['thumbnailUrl'] as String,
+        submitterId: json['submitterId'] as String,
+        submitterUsername: json['submitterUsername'] as String,
+        aiModel: json['aiModel'] as String,
+        prompt: json['prompt'] as String,
+        likesCount: (json['likesCount'] as num).toInt(),
+        status: ModerationStatus.values.byName(json['status'] as String),
+        submittedAtMs: (json['submittedAtMs'] as num).toInt(),
+        isFeatured: json['isFeatured'] as bool,
+        tags: List<String>.from(json['tags'] as List),
+        rejectionReason: json['rejectionReason'] as String,
+        likedByMe: json['likedByMe'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'characterName': characterName,
+    'bookTitle': bookTitle,
+    'bookAuthor': bookAuthor,
+    'description': description,
+    'imageUrl': imageUrl,
+    'thumbnailUrl': thumbnailUrl,
+    'submitterId': submitterId,
+    'submitterUsername': submitterUsername,
+    'aiModel': aiModel,
+    'prompt': prompt,
+    'likesCount': likesCount,
+    'status': status.name,
+    'submittedAtMs': submittedAtMs,
+    'isFeatured': isFeatured,
+    'tags': List<String>.from(tags),
+    'rejectionReason': rejectionReason,
+    'likedByMe': likedByMe,
+  };
+}
+
+class CloudProfile {
+  final String id;
+  final String email;
+  final String username;
+  final String displayName;
+  final String bio;
+  final String avatarUrl;
+  final String coverUrl;
+  final String ethWalletAddress;
+  final int level;
+  final int xp;
+  final String levelTitle;
+  final int spiritStones;
+  final int checkinStreak;
+  final String lastCheckinDate;
+  final bool isSupporter;
+  final bool isAdmin;
+  final List<UserBadgeItem> badges;
+  final String createdAt;
+  final String effectiveName;
+  final bool hasDeveloperAccess;
+
+  const CloudProfile({
+    required this.id,
+    required this.email,
+    required this.username,
+    required this.displayName,
+    required this.bio,
+    required this.avatarUrl,
+    required this.coverUrl,
+    required this.ethWalletAddress,
+    required this.level,
+    required this.xp,
+    required this.levelTitle,
+    required this.spiritStones,
+    required this.checkinStreak,
+    required this.lastCheckinDate,
+    required this.isSupporter,
+    required this.isAdmin,
+    required this.badges,
+    required this.createdAt,
+    required this.effectiveName,
+    required this.hasDeveloperAccess,
+  });
+
+  factory CloudProfile.fromJson(Map<String, dynamic> json) => CloudProfile(
+    id: json['id'] as String,
+    email: json['email'] as String,
+    username: json['username'] as String,
+    displayName: json['displayName'] as String,
+    bio: json['bio'] as String,
+    avatarUrl: json['avatarUrl'] as String,
+    coverUrl: json['coverUrl'] as String,
+    ethWalletAddress: json['ethWalletAddress'] as String,
+    level: (json['level'] as num).toInt(),
+    xp: (json['xp'] as num).toInt(),
+    levelTitle: json['levelTitle'] as String,
+    spiritStones: (json['spiritStones'] as num).toInt(),
+    checkinStreak: (json['checkinStreak'] as num).toInt(),
+    lastCheckinDate: json['lastCheckinDate'] as String,
+    isSupporter: json['isSupporter'] as bool,
+    isAdmin: json['isAdmin'] as bool,
+    badges: [
+      for (final e in json['badges'] as List)
+        UserBadgeItem.fromJson(e as Map<String, dynamic>),
+    ],
+    createdAt: json['createdAt'] as String,
+    effectiveName: json['effectiveName'] as String,
+    hasDeveloperAccess: json['hasDeveloperAccess'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'email': email,
+    'username': username,
+    'displayName': displayName,
+    'bio': bio,
+    'avatarUrl': avatarUrl,
+    'coverUrl': coverUrl,
+    'ethWalletAddress': ethWalletAddress,
+    'level': level,
+    'xp': xp,
+    'levelTitle': levelTitle,
+    'spiritStones': spiritStones,
+    'checkinStreak': checkinStreak,
+    'lastCheckinDate': lastCheckinDate,
+    'isSupporter': isSupporter,
+    'isAdmin': isAdmin,
+    'badges': [for (final e in badges) e.toJson()],
+    'createdAt': createdAt,
+    'effectiveName': effectiveName,
+    'hasDeveloperAccess': hasDeveloperAccess,
+  };
+}
+
+class CommunityAnnouncementDraft {
+  final String title;
+  final String body;
+  final String discordUrl;
+
+  const CommunityAnnouncementDraft({
+    required this.title,
+    required this.body,
+    required this.discordUrl,
+  });
+
+  factory CommunityAnnouncementDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityAnnouncementDraft(
+        title: json['title'] as String,
+        body: json['body'] as String,
+        discordUrl: json['discordUrl'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'body': body,
+    'discordUrl': discordUrl,
+  };
+}
+
+class CommunityAnnouncementItem {
+  final String id;
+  final String title;
+  final String body;
+  final String discordMessageUrl;
+  final String postedAt;
+
+  const CommunityAnnouncementItem({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.discordMessageUrl,
+    required this.postedAt,
+  });
+
+  factory CommunityAnnouncementItem.fromJson(Map<String, dynamic> json) =>
+      CommunityAnnouncementItem(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        body: json['body'] as String,
+        discordMessageUrl: json['discordMessageUrl'] as String,
+        postedAt: json['postedAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'body': body,
+    'discordMessageUrl': discordMessageUrl,
+    'postedAt': postedAt,
+  };
+}
+
+class CommunityArtDraft {
+  final String characterName;
+  final String bookTitle;
+  final String imageUrl;
+  final String bookAuthor;
+  final String description;
+  final String aiModel;
+  final String prompt;
+  final List<String> tags;
+
+  const CommunityArtDraft({
+    required this.characterName,
+    required this.bookTitle,
+    required this.imageUrl,
+    required this.bookAuthor,
+    required this.description,
+    required this.aiModel,
+    required this.prompt,
+    required this.tags,
+  });
+
+  factory CommunityArtDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityArtDraft(
+        characterName: json['characterName'] as String,
+        bookTitle: json['bookTitle'] as String,
+        imageUrl: json['imageUrl'] as String,
+        bookAuthor: json['bookAuthor'] as String,
+        description: json['description'] as String,
+        aiModel: json['aiModel'] as String,
+        prompt: json['prompt'] as String,
+        tags: List<String>.from(json['tags'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'characterName': characterName,
+    'bookTitle': bookTitle,
+    'imageUrl': imageUrl,
+    'bookAuthor': bookAuthor,
+    'description': description,
+    'aiModel': aiModel,
+    'prompt': prompt,
+    'tags': List<String>.from(tags),
+  };
+}
+
+class CommunityBookDraft {
+  final String title;
+  final String author;
+  final String description;
+  final String genres;
+  final String chapterTitle;
+  final String chapterContent;
+  final String language;
+
+  const CommunityBookDraft({
+    required this.title,
+    required this.author,
+    required this.description,
+    required this.genres,
+    required this.chapterTitle,
+    required this.chapterContent,
+    required this.language,
+  });
+
+  factory CommunityBookDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityBookDraft(
+        title: json['title'] as String,
+        author: json['author'] as String,
+        description: json['description'] as String,
+        genres: json['genres'] as String,
+        chapterTitle: json['chapterTitle'] as String,
+        chapterContent: json['chapterContent'] as String,
+        language: json['language'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'author': author,
+    'description': description,
+    'genres': genres,
+    'chapterTitle': chapterTitle,
+    'chapterContent': chapterContent,
+    'language': language,
+  };
+}
+
+class CommunityBookItem {
+  final String id;
+  final String title;
+  final String author;
+  final String description;
+  final String cover;
+  final List<String> genres;
+  final String status;
+  final String originalLanguage;
+  final List<String> availableLanguages;
+  final String contributorId;
+  final String contributorName;
+  final int viewCount;
+  final int chapterCount;
+  final int lastUpdatedMs;
+  final int createdAtMs;
+  final bool isApproved;
+
+  const CommunityBookItem({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.description,
+    required this.cover,
+    required this.genres,
+    required this.status,
+    required this.originalLanguage,
+    required this.availableLanguages,
+    required this.contributorId,
+    required this.contributorName,
+    required this.viewCount,
+    required this.chapterCount,
+    required this.lastUpdatedMs,
+    required this.createdAtMs,
+    required this.isApproved,
+  });
+
+  factory CommunityBookItem.fromJson(Map<String, dynamic> json) =>
+      CommunityBookItem(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        author: json['author'] as String,
+        description: json['description'] as String,
+        cover: json['cover'] as String,
+        genres: List<String>.from(json['genres'] as List),
+        status: json['status'] as String,
+        originalLanguage: json['originalLanguage'] as String,
+        availableLanguages: List<String>.from(
+          json['availableLanguages'] as List,
+        ),
+        contributorId: json['contributorId'] as String,
+        contributorName: json['contributorName'] as String,
+        viewCount: (json['viewCount'] as num).toInt(),
+        chapterCount: (json['chapterCount'] as num).toInt(),
+        lastUpdatedMs: (json['lastUpdatedMs'] as num).toInt(),
+        createdAtMs: (json['createdAtMs'] as num).toInt(),
+        isApproved: json['isApproved'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'author': author,
+    'description': description,
+    'cover': cover,
+    'genres': List<String>.from(genres),
+    'status': status,
+    'originalLanguage': originalLanguage,
+    'availableLanguages': List<String>.from(availableLanguages),
+    'contributorId': contributorId,
+    'contributorName': contributorName,
+    'viewCount': viewCount,
+    'chapterCount': chapterCount,
+    'lastUpdatedMs': lastUpdatedMs,
+    'createdAtMs': createdAtMs,
+    'isApproved': isApproved,
+  };
+}
+
+class CommunityChapterItem {
+  final String id;
+  final String bookId;
+  final String name;
+  final double number;
+  final String content;
+  final String language;
+  final String translatorName;
+  final double rating;
+  final int ratingCount;
+  final int createdAtMs;
+
+  const CommunityChapterItem({
+    required this.id,
+    required this.bookId,
+    required this.name,
+    required this.number,
+    required this.content,
+    required this.language,
+    required this.translatorName,
+    required this.rating,
+    required this.ratingCount,
+    required this.createdAtMs,
+  });
+
+  factory CommunityChapterItem.fromJson(Map<String, dynamic> json) =>
+      CommunityChapterItem(
+        id: json['id'] as String,
+        bookId: json['bookId'] as String,
+        name: json['name'] as String,
+        number: (json['number'] as num).toDouble(),
+        content: json['content'] as String,
+        language: json['language'] as String,
+        translatorName: json['translatorName'] as String,
+        rating: (json['rating'] as num).toDouble(),
+        ratingCount: (json['ratingCount'] as num).toInt(),
+        createdAtMs: (json['createdAtMs'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'bookId': bookId,
+    'name': name,
+    'number': number,
+    'content': content,
+    'language': language,
+    'translatorName': translatorName,
+    'rating': rating,
+    'ratingCount': ratingCount,
+    'createdAtMs': createdAtMs,
+  };
+}
+
+class CommunityGlossaryDraft {
+  final String bookKey;
+  final String bookTitle;
+  final String sourceTerm;
+  final String targetTerm;
+  final String termType;
+  final String notes;
+  final bool isPublic;
+
+  const CommunityGlossaryDraft({
+    required this.bookKey,
+    required this.bookTitle,
+    required this.sourceTerm,
+    required this.targetTerm,
+    required this.termType,
+    required this.notes,
+    required this.isPublic,
+  });
+
+  factory CommunityGlossaryDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityGlossaryDraft(
+        bookKey: json['bookKey'] as String,
+        bookTitle: json['bookTitle'] as String,
+        sourceTerm: json['sourceTerm'] as String,
+        targetTerm: json['targetTerm'] as String,
+        termType: json['termType'] as String,
+        notes: json['notes'] as String,
+        isPublic: json['isPublic'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookKey': bookKey,
+    'bookTitle': bookTitle,
+    'sourceTerm': sourceTerm,
+    'targetTerm': targetTerm,
+    'termType': termType,
+    'notes': notes,
+    'isPublic': isPublic,
+  };
+}
+
+class CommunityHubSnapshot {
+  final bool supabaseConfigured;
+  final String supabaseUrl;
+  final CloudProfile? profile;
+  final DiscordLiveStatus? discordStatus;
+  final List<CommunityAnnouncementItem> announcements;
+  final String? issue;
+  final bool originMismatch;
+
+  const CommunityHubSnapshot({
+    required this.supabaseConfigured,
+    required this.supabaseUrl,
+    this.profile,
+    this.discordStatus,
+    required this.announcements,
+    this.issue,
+    required this.originMismatch,
+  });
+
+  factory CommunityHubSnapshot.fromJson(Map<String, dynamic> json) =>
+      CommunityHubSnapshot(
+        supabaseConfigured: json['supabaseConfigured'] as bool,
+        supabaseUrl: json['supabaseUrl'] as String,
+        profile: json['profile'] == null
+            ? null
+            : CloudProfile.fromJson(json['profile'] as Map<String, dynamic>),
+        discordStatus: json['discordStatus'] == null
+            ? null
+            : DiscordLiveStatus.fromJson(
+                json['discordStatus'] as Map<String, dynamic>,
+              ),
+        announcements: [
+          for (final e in json['announcements'] as List)
+            CommunityAnnouncementItem.fromJson(e as Map<String, dynamic>),
+        ],
+        issue: json['issue'] as String?,
+        originMismatch: json['originMismatch'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'supabaseConfigured': supabaseConfigured,
+    'supabaseUrl': supabaseUrl,
+    'profile': profile?.toJson(),
+    'discordStatus': discordStatus?.toJson(),
+    'announcements': [for (final e in announcements) e.toJson()],
+    'issue': issue,
+    'originMismatch': originMismatch,
+  };
+}
+
+class CommunityLogin {
+  final String email;
+  final String password;
+  final String username;
+
+  const CommunityLogin({
+    required this.email,
+    required this.password,
+    required this.username,
+  });
+
+  factory CommunityLogin.fromJson(Map<String, dynamic> json) => CommunityLogin(
+    email: json['email'] as String,
+    password: json['password'] as String,
+    username: json['username'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'email': email,
+    'password': password,
+    'username': username,
+  };
+}
+
+class CommunityModeration {
+  final String targetId;
+  final ModerationStatus decision;
+  final String rejectionReason;
+
+  const CommunityModeration({
+    required this.targetId,
+    required this.decision,
+    required this.rejectionReason,
+  });
+
+  factory CommunityModeration.fromJson(Map<String, dynamic> json) =>
+      CommunityModeration(
+        targetId: json['targetId'] as String,
+        decision: ModerationStatus.values.byName(json['decision'] as String),
+        rejectionReason: json['rejectionReason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'targetId': targetId,
+    'decision': decision.name,
+    'rejectionReason': rejectionReason,
+  };
+}
+
+class CommunityPluginDraft {
+  final String pluginId;
+  final String pluginName;
+  final String pluginVersion;
+  final String description;
+  final String monetizationType;
+
+  const CommunityPluginDraft({
+    required this.pluginId,
+    required this.pluginName,
+    required this.pluginVersion,
+    required this.description,
+    required this.monetizationType,
+  });
+
+  factory CommunityPluginDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityPluginDraft(
+        pluginId: json['pluginId'] as String,
+        pluginName: json['pluginName'] as String,
+        pluginVersion: json['pluginVersion'] as String,
+        description: json['description'] as String,
+        monetizationType: json['monetizationType'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'pluginId': pluginId,
+    'pluginName': pluginName,
+    'pluginVersion': pluginVersion,
+    'description': description,
+    'monetizationType': monetizationType,
+  };
+}
+
+class CommunityProfilePatch {
+  final String? username;
+  final String? displayName;
+  final String? bio;
+  final String? ethWalletAddress;
+
+  const CommunityProfilePatch({
+    this.username,
+    this.displayName,
+    this.bio,
+    this.ethWalletAddress,
+  });
+
+  factory CommunityProfilePatch.fromJson(Map<String, dynamic> json) =>
+      CommunityProfilePatch(
+        username: json['username'] as String?,
+        displayName: json['displayName'] as String?,
+        bio: json['bio'] as String?,
+        ethWalletAddress: json['ethWalletAddress'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'username': username,
+    'displayName': displayName,
+    'bio': bio,
+    'ethWalletAddress': ethWalletAddress,
+  };
+}
+
+class CommunityProofDraft {
+  final String badgeId;
+  final String transactionId;
+  final String paymentMethod;
+  final String proofImageUrl;
+
+  const CommunityProofDraft({
+    required this.badgeId,
+    required this.transactionId,
+    required this.paymentMethod,
+    required this.proofImageUrl,
+  });
+
+  factory CommunityProofDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityProofDraft(
+        badgeId: json['badgeId'] as String,
+        transactionId: json['transactionId'] as String,
+        paymentMethod: json['paymentMethod'] as String,
+        proofImageUrl: json['proofImageUrl'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'badgeId': badgeId,
+    'transactionId': transactionId,
+    'paymentMethod': paymentMethod,
+    'proofImageUrl': proofImageUrl,
+  };
+}
+
+class CommunityReviewDraft {
+  final String bookTitle;
+  final String? chapterName;
+  final int rating;
+  final String reviewText;
+
+  const CommunityReviewDraft({
+    required this.bookTitle,
+    this.chapterName,
+    required this.rating,
+    required this.reviewText,
+  });
+
+  factory CommunityReviewDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityReviewDraft(
+        bookTitle: json['bookTitle'] as String,
+        chapterName: json['chapterName'] as String?,
+        rating: (json['rating'] as num).toInt(),
+        reviewText: json['reviewText'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookTitle': bookTitle,
+    'chapterName': chapterName,
+    'rating': rating,
+    'reviewText': reviewText,
+  };
+}
+
+class CommunitySpend {
+  final String itemType;
+  final String itemId;
+  final int cost;
+
+  const CommunitySpend({
+    required this.itemType,
+    required this.itemId,
+    required this.cost,
+  });
+
+  factory CommunitySpend.fromJson(Map<String, dynamic> json) => CommunitySpend(
+    itemType: json['itemType'] as String,
+    itemId: json['itemId'] as String,
+    cost: (json['cost'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'itemType': itemType,
+    'itemId': itemId,
+    'cost': cost,
+  };
+}
+
+class DailyCheckinResult {
+  final bool alreadyClaimed;
+  final int streakDay;
+  final int reward;
+
+  const DailyCheckinResult({
+    required this.alreadyClaimed,
+    required this.streakDay,
+    required this.reward,
+  });
+
+  factory DailyCheckinResult.fromJson(Map<String, dynamic> json) =>
+      DailyCheckinResult(
+        alreadyClaimed: json['alreadyClaimed'] as bool,
+        streakDay: (json['streakDay'] as num).toInt(),
+        reward: (json['reward'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'alreadyClaimed': alreadyClaimed,
+    'streakDay': streakDay,
+    'reward': reward,
+  };
+}
+
+class DeveloperPluginItem {
+  final String id;
+  final String developerId;
+  final String pluginId;
+  final String pluginName;
+  final String pluginVersion;
+  final String description;
+  final String monetizationType;
+  final double? price;
+  final String currency;
+  final int maxGrants;
+  final bool isPublished;
+  final String createdAt;
+
+  const DeveloperPluginItem({
+    required this.id,
+    required this.developerId,
+    required this.pluginId,
+    required this.pluginName,
+    required this.pluginVersion,
+    required this.description,
+    required this.monetizationType,
+    this.price,
+    required this.currency,
+    required this.maxGrants,
+    required this.isPublished,
+    required this.createdAt,
+  });
+
+  factory DeveloperPluginItem.fromJson(Map<String, dynamic> json) =>
+      DeveloperPluginItem(
+        id: json['id'] as String,
+        developerId: json['developerId'] as String,
+        pluginId: json['pluginId'] as String,
+        pluginName: json['pluginName'] as String,
+        pluginVersion: json['pluginVersion'] as String,
+        description: json['description'] as String,
+        monetizationType: json['monetizationType'] as String,
+        price: (json['price'] as num?)?.toDouble(),
+        currency: json['currency'] as String,
+        maxGrants: (json['maxGrants'] as num).toInt(),
+        isPublished: json['isPublished'] as bool,
+        createdAt: json['createdAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'developerId': developerId,
+    'pluginId': pluginId,
+    'pluginName': pluginName,
+    'pluginVersion': pluginVersion,
+    'description': description,
+    'monetizationType': monetizationType,
+    'price': price,
+    'currency': currency,
+    'maxGrants': maxGrants,
+    'isPublished': isPublished,
+    'createdAt': createdAt,
+  };
+}
+
+class DiscordLiveStatus {
+  final String guildName;
+  final int onlineCount;
+  final String inviteUrl;
+
+  const DiscordLiveStatus({
+    required this.guildName,
+    required this.onlineCount,
+    required this.inviteUrl,
+  });
+
+  factory DiscordLiveStatus.fromJson(Map<String, dynamic> json) =>
+      DiscordLiveStatus(
+        guildName: json['guildName'] as String,
+        onlineCount: (json['onlineCount'] as num).toInt(),
+        inviteUrl: json['inviteUrl'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'guildName': guildName,
+    'onlineCount': onlineCount,
+    'inviteUrl': inviteUrl,
+  };
+}
+
+class DonationLeaderboardEntry {
+  final String userId;
+  final String username;
+  final double totalDonationAmount;
+  final int badgeCount;
+  final int rank;
+  final String highestBadgeRarity;
+  final String avatarUrl;
+  final bool isCurrentUser;
+
+  const DonationLeaderboardEntry({
+    required this.userId,
+    required this.username,
+    required this.totalDonationAmount,
+    required this.badgeCount,
+    required this.rank,
+    required this.highestBadgeRarity,
+    required this.avatarUrl,
+    required this.isCurrentUser,
+  });
+
+  factory DonationLeaderboardEntry.fromJson(Map<String, dynamic> json) =>
+      DonationLeaderboardEntry(
+        userId: json['userId'] as String,
+        username: json['username'] as String,
+        totalDonationAmount: (json['totalDonationAmount'] as num).toDouble(),
+        badgeCount: (json['badgeCount'] as num).toInt(),
+        rank: (json['rank'] as num).toInt(),
+        highestBadgeRarity: json['highestBadgeRarity'] as String,
+        avatarUrl: json['avatarUrl'] as String,
+        isCurrentUser: json['isCurrentUser'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'userId': userId,
+    'username': username,
+    'totalDonationAmount': totalDonationAmount,
+    'badgeCount': badgeCount,
+    'rank': rank,
+    'highestBadgeRarity': highestBadgeRarity,
+    'avatarUrl': avatarUrl,
+    'isCurrentUser': isCurrentUser,
+  };
+}
+
+class FeaturePluginItem {
+  final String id;
+  final String name;
+  final String version;
+  final int versionCode;
+  final String description;
+  final String authorName;
+  final String kind;
+  final String downloadUrl;
+  final String iconUrl;
+  final String minIReaderVersion;
+  final List<String> platforms;
+  final String monetizationType;
+  final double? price;
+  final String currency;
+  final bool featured;
+  final List<String> tags;
+  final int fileSize;
+  final String checksum;
+  final bool isFree;
+  final String filterType;
+
+  const FeaturePluginItem({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.versionCode,
+    required this.description,
+    required this.authorName,
+    required this.kind,
+    required this.downloadUrl,
+    required this.iconUrl,
+    required this.minIReaderVersion,
+    required this.platforms,
+    required this.monetizationType,
+    this.price,
+    required this.currency,
+    required this.featured,
+    required this.tags,
+    required this.fileSize,
+    required this.checksum,
+    required this.isFree,
+    required this.filterType,
+  });
+
+  factory FeaturePluginItem.fromJson(Map<String, dynamic> json) =>
+      FeaturePluginItem(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        version: json['version'] as String,
+        versionCode: (json['versionCode'] as num).toInt(),
+        description: json['description'] as String,
+        authorName: json['authorName'] as String,
+        kind: json['kind'] as String,
+        downloadUrl: json['downloadUrl'] as String,
+        iconUrl: json['iconUrl'] as String,
+        minIReaderVersion: json['minIReaderVersion'] as String,
+        platforms: List<String>.from(json['platforms'] as List),
+        monetizationType: json['monetizationType'] as String,
+        price: (json['price'] as num?)?.toDouble(),
+        currency: json['currency'] as String,
+        featured: json['featured'] as bool,
+        tags: List<String>.from(json['tags'] as List),
+        fileSize: (json['fileSize'] as num).toInt(),
+        checksum: json['checksum'] as String,
+        isFree: json['isFree'] as bool,
+        filterType: json['filterType'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'version': version,
+    'versionCode': versionCode,
+    'description': description,
+    'authorName': authorName,
+    'kind': kind,
+    'downloadUrl': downloadUrl,
+    'iconUrl': iconUrl,
+    'minIReaderVersion': minIReaderVersion,
+    'platforms': List<String>.from(platforms),
+    'monetizationType': monetizationType,
+    'price': price,
+    'currency': currency,
+    'featured': featured,
+    'tags': List<String>.from(tags),
+    'fileSize': fileSize,
+    'checksum': checksum,
+    'isFree': isFree,
+    'filterType': filterType,
+  };
+}
+
+class LeaderboardEntry {
+  final String userId;
+  final String username;
+  final int totalReadingTimeMinutes;
+  final int totalChaptersRead;
+  final int booksCompleted;
+  final int readingStreak;
+  final int rank;
+  final bool hasBadge;
+  final String badgeType;
+  final bool isCurrentUser;
+
+  const LeaderboardEntry({
+    required this.userId,
+    required this.username,
+    required this.totalReadingTimeMinutes,
+    required this.totalChaptersRead,
+    required this.booksCompleted,
+    required this.readingStreak,
+    required this.rank,
+    required this.hasBadge,
+    required this.badgeType,
+    required this.isCurrentUser,
+  });
+
+  factory LeaderboardEntry.fromJson(Map<String, dynamic> json) =>
+      LeaderboardEntry(
+        userId: json['userId'] as String,
+        username: json['username'] as String,
+        totalReadingTimeMinutes: (json['totalReadingTimeMinutes'] as num)
+            .toInt(),
+        totalChaptersRead: (json['totalChaptersRead'] as num).toInt(),
+        booksCompleted: (json['booksCompleted'] as num).toInt(),
+        readingStreak: (json['readingStreak'] as num).toInt(),
+        rank: (json['rank'] as num).toInt(),
+        hasBadge: json['hasBadge'] as bool,
+        badgeType: json['badgeType'] as String,
+        isCurrentUser: json['isCurrentUser'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'userId': userId,
+    'username': username,
+    'totalReadingTimeMinutes': totalReadingTimeMinutes,
+    'totalChaptersRead': totalChaptersRead,
+    'booksCompleted': booksCompleted,
+    'readingStreak': readingStreak,
+    'rank': rank,
+    'hasBadge': hasBadge,
+    'badgeType': badgeType,
+    'isCurrentUser': isCurrentUser,
+  };
+}
+
+class PaymentProofItem {
+  final String id;
+  final String userId;
+  final String badgeId;
+  final String transactionId;
+  final String paymentMethod;
+  final String proofImageUrl;
+  final ModerationStatus status;
+  final String submittedAt;
+  final String reviewedAt;
+  final String reviewedBy;
+
+  const PaymentProofItem({
+    required this.id,
+    required this.userId,
+    required this.badgeId,
+    required this.transactionId,
+    required this.paymentMethod,
+    required this.proofImageUrl,
+    required this.status,
+    required this.submittedAt,
+    required this.reviewedAt,
+    required this.reviewedBy,
+  });
+
+  factory PaymentProofItem.fromJson(Map<String, dynamic> json) =>
+      PaymentProofItem(
+        id: json['id'] as String,
+        userId: json['userId'] as String,
+        badgeId: json['badgeId'] as String,
+        transactionId: json['transactionId'] as String,
+        paymentMethod: json['paymentMethod'] as String,
+        proofImageUrl: json['proofImageUrl'] as String,
+        status: ModerationStatus.values.byName(json['status'] as String),
+        submittedAt: json['submittedAt'] as String,
+        reviewedAt: json['reviewedAt'] as String,
+        reviewedBy: json['reviewedBy'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'userId': userId,
+    'badgeId': badgeId,
+    'transactionId': transactionId,
+    'paymentMethod': paymentMethod,
+    'proofImageUrl': proofImageUrl,
+    'status': status.name,
+    'submittedAt': submittedAt,
+    'reviewedAt': reviewedAt,
+    'reviewedBy': reviewedBy,
+  };
+}
+
+class RemoteAchievementItem {
+  final String id;
+  final String name;
+  final String description;
+  final String icon;
+  final String category;
+  final String tier;
+  final String metric;
+  final int threshold;
+  final int rewardXp;
+  final int rewardStones;
+  final int progress;
+  final bool isCompleted;
+  final String earnedAt;
+
+  const RemoteAchievementItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.category,
+    required this.tier,
+    required this.metric,
+    required this.threshold,
+    required this.rewardXp,
+    required this.rewardStones,
+    required this.progress,
+    required this.isCompleted,
+    required this.earnedAt,
+  });
+
+  factory RemoteAchievementItem.fromJson(Map<String, dynamic> json) =>
+      RemoteAchievementItem(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        description: json['description'] as String,
+        icon: json['icon'] as String,
+        category: json['category'] as String,
+        tier: json['tier'] as String,
+        metric: json['metric'] as String,
+        threshold: (json['threshold'] as num).toInt(),
+        rewardXp: (json['rewardXp'] as num).toInt(),
+        rewardStones: (json['rewardStones'] as num).toInt(),
+        progress: (json['progress'] as num).toInt(),
+        isCompleted: json['isCompleted'] as bool,
+        earnedAt: json['earnedAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'icon': icon,
+    'category': category,
+    'tier': tier,
+    'metric': metric,
+    'threshold': threshold,
+    'rewardXp': rewardXp,
+    'rewardStones': rewardStones,
+    'progress': progress,
+    'isCompleted': isCompleted,
+    'earnedAt': earnedAt,
+  };
+}
+
+class RemoteBookReviewItem {
+  final String id;
+  final String userId;
+  final String bookTitle;
+  final int rating;
+  final String reviewText;
+  final String username;
+  final int helpfulCount;
+  final String createdAt;
+
+  const RemoteBookReviewItem({
+    required this.id,
+    required this.userId,
+    required this.bookTitle,
+    required this.rating,
+    required this.reviewText,
+    required this.username,
+    required this.helpfulCount,
+    required this.createdAt,
+  });
+
+  factory RemoteBookReviewItem.fromJson(Map<String, dynamic> json) =>
+      RemoteBookReviewItem(
+        id: json['id'] as String,
+        userId: json['userId'] as String,
+        bookTitle: json['bookTitle'] as String,
+        rating: (json['rating'] as num).toInt(),
+        reviewText: json['reviewText'] as String,
+        username: json['username'] as String,
+        helpfulCount: (json['helpfulCount'] as num).toInt(),
+        createdAt: json['createdAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'userId': userId,
+    'bookTitle': bookTitle,
+    'rating': rating,
+    'reviewText': reviewText,
+    'username': username,
+    'helpfulCount': helpfulCount,
+    'createdAt': createdAt,
+  };
+}
+
+class RemoteChapterReviewItem {
+  final String id;
+  final String userId;
+  final String bookTitle;
+  final String chapterName;
+  final int rating;
+  final String reviewText;
+  final String username;
+  final String createdAt;
+
+  const RemoteChapterReviewItem({
+    required this.id,
+    required this.userId,
+    required this.bookTitle,
+    required this.chapterName,
+    required this.rating,
+    required this.reviewText,
+    required this.username,
+    required this.createdAt,
+  });
+
+  factory RemoteChapterReviewItem.fromJson(Map<String, dynamic> json) =>
+      RemoteChapterReviewItem(
+        id: json['id'] as String,
+        userId: json['userId'] as String,
+        bookTitle: json['bookTitle'] as String,
+        chapterName: json['chapterName'] as String,
+        rating: (json['rating'] as num).toInt(),
+        reviewText: json['reviewText'] as String,
+        username: json['username'] as String,
+        createdAt: json['createdAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'userId': userId,
+    'bookTitle': bookTitle,
+    'chapterName': chapterName,
+    'rating': rating,
+    'reviewText': reviewText,
+    'username': username,
+    'createdAt': createdAt,
+  };
+}
+
+class RemoteGlossaryEntry {
+  final String id;
+  final String bookKey;
+  final String bookTitle;
+  final String sourceTerm;
+  final String targetTerm;
+  final String termType;
+  final String notes;
+  final String sourceLanguage;
+  final String targetLanguage;
+  final bool isPublic;
+  final int upvotes;
+  final bool isVerified;
+
+  const RemoteGlossaryEntry({
+    required this.id,
+    required this.bookKey,
+    required this.bookTitle,
+    required this.sourceTerm,
+    required this.targetTerm,
+    required this.termType,
+    required this.notes,
+    required this.sourceLanguage,
+    required this.targetLanguage,
+    required this.isPublic,
+    required this.upvotes,
+    required this.isVerified,
+  });
+
+  factory RemoteGlossaryEntry.fromJson(Map<String, dynamic> json) =>
+      RemoteGlossaryEntry(
+        id: json['id'] as String,
+        bookKey: json['bookKey'] as String,
+        bookTitle: json['bookTitle'] as String,
+        sourceTerm: json['sourceTerm'] as String,
+        targetTerm: json['targetTerm'] as String,
+        termType: json['termType'] as String,
+        notes: json['notes'] as String,
+        sourceLanguage: json['sourceLanguage'] as String,
+        targetLanguage: json['targetLanguage'] as String,
+        isPublic: json['isPublic'] as bool,
+        upvotes: (json['upvotes'] as num).toInt(),
+        isVerified: json['isVerified'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'bookKey': bookKey,
+    'bookTitle': bookTitle,
+    'sourceTerm': sourceTerm,
+    'targetTerm': targetTerm,
+    'termType': termType,
+    'notes': notes,
+    'sourceLanguage': sourceLanguage,
+    'targetLanguage': targetLanguage,
+    'isPublic': isPublic,
+    'upvotes': upvotes,
+    'isVerified': isVerified,
+  };
+}
+
+class SpiritStoneTransaction {
+  final String id;
+  final int amount;
+  final String kind;
+  final String description;
+  final String referenceId;
+  final String createdAt;
+
+  const SpiritStoneTransaction({
+    required this.id,
+    required this.amount,
+    required this.kind,
+    required this.description,
+    required this.referenceId,
+    required this.createdAt,
+  });
+
+  factory SpiritStoneTransaction.fromJson(Map<String, dynamic> json) =>
+      SpiritStoneTransaction(
+        id: json['id'] as String,
+        amount: (json['amount'] as num).toInt(),
+        kind: json['kind'] as String,
+        description: json['description'] as String,
+        referenceId: json['referenceId'] as String,
+        createdAt: json['createdAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'amount': amount,
+    'kind': kind,
+    'description': description,
+    'referenceId': referenceId,
+    'createdAt': createdAt,
+  };
+}
+
+class UserBadgeItem {
+  final String badgeId;
+  final String name;
+  final String description;
+  final String icon;
+  final String category;
+  final String rarity;
+  final String imageUrl;
+  final String kind;
+  final String earnedAt;
+  final bool isPrimary;
+  final bool isFeatured;
+
+  const UserBadgeItem({
+    required this.badgeId,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.category,
+    required this.rarity,
+    required this.imageUrl,
+    required this.kind,
+    required this.earnedAt,
+    required this.isPrimary,
+    required this.isFeatured,
+  });
+
+  factory UserBadgeItem.fromJson(Map<String, dynamic> json) => UserBadgeItem(
+    badgeId: json['badgeId'] as String,
+    name: json['name'] as String,
+    description: json['description'] as String,
+    icon: json['icon'] as String,
+    category: json['category'] as String,
+    rarity: json['rarity'] as String,
+    imageUrl: json['imageUrl'] as String,
+    kind: json['kind'] as String,
+    earnedAt: json['earnedAt'] as String,
+    isPrimary: json['isPrimary'] as bool,
+    isFeatured: json['isFeatured'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'badgeId': badgeId,
+    'name': name,
+    'description': description,
+    'icon': icon,
+    'category': category,
+    'rarity': rarity,
+    'imageUrl': imageUrl,
+    'kind': kind,
+    'earnedAt': earnedAt,
+    'isPrimary': isPrimary,
+    'isFeatured': isFeatured,
   };
 }
 

@@ -1,6 +1,7 @@
 //! JSON RPC dispatch onto `nextreader_engine::api`.
 
 mod cloud;
+mod community;
 mod comparison;
 mod downloads;
 mod speech;
@@ -225,6 +226,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "cloud_revoke_device"
         | "cloud_sync_queue"
         | "cloud_sync_library"
+        | "cloud_sync_configured_queue"
+        | "cloud_sync_configured_library"
         | "cloud_reset"
         | "drive_configure"
         | "drive_begin"
@@ -887,15 +890,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             &string(params, "key")?,
             opt_string(params, "value")?,
         )?),
-        "cloud_replace_if_unchanged" => {
-            // A missing expected value must not be confused with explicit null.
-            encode(platform::cloud_replace_if_unchanged(
-                state,
-                &string(params, "key")?,
-                typed::<Option<String>>(params, "expected")?,
-                typed::<Option<String>>(params, "value")?,
-            )?)
-        }
         "storage_backup_dir" => {
             let (id, label) = platform::storage_backup_dir(state)?;
             Ok(json!({ "id": id, "label": label }))
@@ -967,8 +961,51 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "sync_config_project"
         | "sync_config_import"
         | "sync_config_clear"
-        | "sync_config_export"
-        | "sync_config_connections" => sync_config::dispatch(state, method, params),
+        | "sync_config_export" => sync_config::dispatch(state, method, params),
+        "community_hub"
+        | "community_profile"
+        | "community_sign_in"
+        | "community_sign_up"
+        | "community_sign_out"
+        | "community_reset_password"
+        | "community_update_profile"
+        | "community_reading_leaderboard"
+        | "community_donation_leaderboard"
+        | "community_sync_reading_stats"
+        | "community_books"
+        | "community_chapters"
+        | "community_chapter_content"
+        | "community_publish_book"
+        | "community_rate_chapter"
+        | "community_art"
+        | "community_artwork"
+        | "community_submit_art"
+        | "community_toggle_like"
+        | "community_plugins"
+        | "community_badges"
+        | "community_transactions"
+        | "community_check_in"
+        | "community_spend"
+        | "community_submit_proof"
+        | "community_developer_plugins"
+        | "community_register_plugin"
+        | "community_pending_proofs"
+        | "community_review_proof"
+        | "community_pending_art"
+        | "community_review_art"
+        | "community_admin_users"
+        | "community_assign_badge"
+        | "community_announce"
+        | "community_book_reviews"
+        | "community_submit_book_review"
+        | "community_chapter_reviews"
+        | "community_submit_chapter_review"
+        | "community_public_glossary"
+        | "community_my_glossary"
+        | "community_sync_glossary"
+        | "community_sync_reading_glossary"
+        | "community_achievements"
+        | "community_evaluate_achievements" => community::dispatch(state, method, params),
         "tracking_accounts" | "tracking_origin" | "tracking_connect" | "tracking_authorize"
         | "tracking_finish" | "tracking_cancel" | "tracking_search" | "tracking_change"
         | "tracking_record" => tracking::dispatch(state, method, params),
