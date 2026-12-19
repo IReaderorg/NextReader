@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/library/data/reviews_store.dart';
+import 'package:nextreader/features/translation/data/saved_translations_store.dart';
 
 import 'package:nextreader/features/reader/display.dart';
 import 'package:nextreader/platform/display.dart';
@@ -15,12 +17,21 @@ import 'package:nextreader/bridge/local_verifier.dart';
 import '../test/support/shelf_case.dart';
 import 'health_cases.dart';
 import 'preference_cases.dart';
+import 'review_cases.dart';
 import 'statistics_cases.dart';
 import 'translation_cases.dart';
 import 'vault_cases.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('native default stores always use the engine', (_) async {
+    expect(createReviewStore(), isA<EngineReviewStore>());
+    expect(
+      createSavedTranslationRepository(),
+      isA<EngineSavedTranslationRepository>(),
+    );
+  });
+  reviewTests();
   translationTests();
   healthTests();
   preferenceTests();

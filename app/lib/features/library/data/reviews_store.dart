@@ -1,127 +1,145 @@
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' as wire;
 import '../domain/reviews.dart';
 
-/// Persists book and chapter reviews under `reviews.v1` in SharedPreferences
-/// (automatically backed by `preferences.json` on nextreader-server).
-final class SharedPreferencesReviewsStore implements ReviewStore {
-  SharedPreferencesReviewsStore([this._preferences]);
+ReviewStore createReviewStore() =>
+    useTestStores ? MemoryReviewStore() : EngineReviewStore();
 
-  static const _key = 'reviews.v1';
-  final SharedPreferences? _preferences;
-
-  Future<SharedPreferences> _store() async =>
-      _preferences ?? await SharedPreferences.getInstance();
-
-  Future<({List<BookReview> books, List<ChapterReview> chapters})>
-  _read() async {
-    try {
-      final prefs = await _store();
-      final raw = prefs.getString(_key);
-      if (raw == null || raw.isEmpty) {
-        return (books: <BookReview>[], chapters: <ChapterReview>[]);
-      }
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map) {
-        return (books: <BookReview>[], chapters: <ChapterReview>[]);
-      }
-      final books = <BookReview>[];
-      final rawBooks = decoded['books'];
-      if (rawBooks is List) {
-        for (final item in rawBooks) {
-          final parsed = BookReview.fromJson(item);
-          if (parsed != null) books.add(parsed);
-        }
-      }
-      final chapters = <ChapterReview>[];
-      final rawChapters = decoded['chapters'];
-      if (rawChapters is List) {
-        for (final item in rawChapters) {
-          final parsed = ChapterReview.fromJson(item);
-          if (parsed != null) chapters.add(parsed);
-        }
-      }
-      return (books: books, chapters: chapters);
-    } catch (_) {
-      return (books: <BookReview>[], chapters: <ChapterReview>[]);
-    }
-  }
-
-  Future<void> _write(
-    List<BookReview> books,
-    List<ChapterReview> chapters,
-  ) async {
-    final prefs = await _store();
-    final payload = jsonEncode({
-      'books': [for (final b in books) b.toJson()],
-      'chapters': [for (final c in chapters) c.toJson()],
-    });
-    await prefs.setString(_key, payload);
-  }
+/// SQLite reviews share their book and chapter identities with the library.
+final class EngineReviewStore implements ReviewStore {
+  EngineReviewStore({String? database}) : _location = EngineDatabase(database);
+  final EngineDatabase _location;
+  Future<String> get _db => _location.path;
 
   @override
   Future<BookReview?> getBookReview(int bookId) async {
-    final state = await _read();
-    for (final review in state.books) {
-      if (review.bookId == bookId) return review;
-    }
-    return null;
+    final entry = await api.reviewGet(db: await _db, bookId: bookId);
+    if (entry == null) return null;
+    return BookReview(
+      bookId: entry.bookId,
+      rating: entry.rating,
+      headline: entry.title,
+      body: entry.body,
+      spoiler: entry.spoiler,
+      updatedAt: DateTime.fromMicrosecondsSinceEpoch(
+        entry.updatedAtUs,
+        isUtc: true,
+      ),
+    );
   }
 
   @override
-  Future<void> saveBookReview(BookReview review) async {
-    final state = await _read();
-    state.books.removeWhere((r) => r.bookId == review.bookId);
-    state.books.add(review);
-    await _write(state.books, state.chapters);
-  }
+  Future<void> saveBookReview(BookReview review) async => api.reviewSave(
+    db: await _db,
+    entry: wire.ReviewRecord(
+      bookId: review.bookId,
+      chapterIndex: null,
+      rating: review.rating,
+      title: review.headline,
+      body: review.body,
+      spoiler: review.spoiler,
+      updatedAtUs: review.updatedAt.microsecondsSinceEpoch,
+    ),
+  );
 
   @override
-  Future<void> deleteBookReview(int bookId) async {
-    final state = await _read();
-    state.books.removeWhere((r) => r.bookId == bookId);
-    await _write(state.books, state.chapters);
-  }
+  Future<void> deleteBookReview(int bookId) async =>
+      api.reviewDelete(db: await _db, bookId: bookId);
+
+  @override
+  Future<int> chapterReviewCount(int bookId) async =>
+      api.chapterReviewCount(db: await _db, bookId: bookId);
+
+  ChapterReview _chapter(wire.ReviewRecord entry) => ChapterReview(
+    bookId: entry.bookId,
+    chapterIndex: entry.chapterIndex!,
+    chapterTitle: entry.title,
+    rating: entry.rating,
+    note: entry.body,
+    updatedAt: DateTime.fromMicrosecondsSinceEpoch(
+      entry.updatedAtUs,
+      isUtc: true,
+    ),
+  );
 
   @override
   Future<List<ChapterReview>> chapterReviews(int bookId) async {
-    final state = await _read();
-    final list = [
-      for (final item in state.chapters)
-        if (item.bookId == bookId) item,
-    ]..sort((a, b) => a.chapterIndex.compareTo(b.chapterIndex));
-    return list;
+    final entries = await api.chapterReviews(db: await _db, bookId: bookId);
+    return [for (final entry in entries) _chapter(entry)];
   }
 
   @override
   Future<ChapterReview?> getChapterReview(int bookId, int chapterIndex) async {
-    final state = await _read();
-    for (final item in state.chapters) {
-      if (item.bookId == bookId && item.chapterIndex == chapterIndex) {
-        return item;
-      }
-    }
-    return null;
+    final entry = await api.reviewGet(
+      db: await _db,
+      bookId: bookId,
+      chapterIndex: chapterIndex,
+    );
+    return entry == null ? null : _chapter(entry);
+  }
+
+  @override
+  Future<void> saveChapterReview(ChapterReview review) async => api.reviewSave(
+    db: await _db,
+    entry: wire.ReviewRecord(
+      bookId: review.bookId,
+      chapterIndex: review.chapterIndex,
+      rating: review.rating,
+      title: review.chapterTitle,
+      body: review.note,
+      spoiler: false,
+      updatedAtUs: review.updatedAt.microsecondsSinceEpoch,
+    ),
+  );
+
+  @override
+  Future<void> deleteChapterReview(int bookId, int chapterIndex) async => api
+      .reviewDelete(db: await _db, bookId: bookId, chapterIndex: chapterIndex);
+}
+
+/// Isolated fixtures for previews and widget tests.
+class MemoryReviewStore implements ReviewStore {
+  final _books = <int, BookReview>{};
+  final _chapters = <(int, int), ChapterReview>{};
+
+  @override
+  Future<BookReview?> getBookReview(int bookId) async {
+    return _books[bookId];
+  }
+
+  @override
+  Future<int> chapterReviewCount(int bookId) async =>
+      _chapters.keys.where((key) => key.$1 == bookId).length;
+
+  @override
+  Future<List<ChapterReview>> chapterReviews(int bookId) async => [
+    for (final c in _chapters.values)
+      if (c.bookId == bookId) c,
+  ]..sort((a, b) => a.chapterIndex.compareTo(b.chapterIndex));
+
+  @override
+  Future<ChapterReview?> getChapterReview(int bookId, int chapterIndex) async {
+    return _chapters[(bookId, chapterIndex)];
+  }
+
+  @override
+  Future<void> saveBookReview(BookReview review) async {
+    _books[review.bookId] = review;
   }
 
   @override
   Future<void> saveChapterReview(ChapterReview review) async {
-    final state = await _read();
-    state.chapters.removeWhere(
-      (c) => c.bookId == review.bookId && c.chapterIndex == review.chapterIndex,
-    );
-    state.chapters.add(review);
-    await _write(state.books, state.chapters);
+    _chapters[(review.bookId, review.chapterIndex)] = review;
+  }
+
+  @override
+  Future<void> deleteBookReview(int bookId) async {
+    _books.remove(bookId);
   }
 
   @override
   Future<void> deleteChapterReview(int bookId, int chapterIndex) async {
-    final state = await _read();
-    state.chapters.removeWhere(
-      (c) => c.bookId == bookId && c.chapterIndex == chapterIndex,
-    );
-    await _write(state.books, state.chapters);
+    _chapters.remove((bookId, chapterIndex));
   }
 }

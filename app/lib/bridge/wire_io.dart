@@ -6,5 +6,6 @@ export 'generated/domain/linked.dart';
 export 'generated/domain/migration.dart';
 export 'generated/domain/statistics.dart';
 export 'generated/domain/translations.dart';
+export 'generated/domain/reviews.dart';
 export 'generated/data/restore.dart';
 export 'generated/data/wasm_sources.dart';

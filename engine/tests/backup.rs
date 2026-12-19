@@ -5,6 +5,9 @@ use nextreader_engine::{
 };
 use rusqlite::Connection;
 
+#[path = "backup/reviews.rs"]
+mod reviews;
+
 fn seed(db: &str, body: &str) -> u32 {
     api::save_book(
         db.into(),
@@ -489,11 +492,9 @@ fn translation_backup_merges_only_newer_records_and_rolls_back_failed_writes() {
     assert_eq!(translated_text(&target, local, 0).as_deref(), Some("Local"));
 }
 
-#[test]
-fn translation_backup_matches_linked_chapters_by_url_and_original_text() {
+fn linked_book() -> nextreader_engine::domain::linked::LinkedDetails {
     use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
-    let (tmp, db, path, target) = fixture();
-    let mut book = LinkedDetails {
+    LinkedDetails {
         title: "Seasons".into(),
         author: "Iris".into(),
         synopsis: String::new(),
@@ -505,7 +506,13 @@ fn translation_backup_matches_linked_chapters_by_url_and_original_text() {
                 url: format!("https://fiction.example/river/{title}"),
             })
             .to_vec(),
-    };
+    }
+}
+
+#[test]
+fn translation_backup_matches_linked_chapters_by_url_and_original_text() {
+    let (tmp, db, path, target) = fixture();
+    let mut book = linked_book();
     let id = api::link_source_book(db.clone(), book.clone())
         .expect("source")
         .id;

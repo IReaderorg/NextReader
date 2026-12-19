@@ -633,3 +633,30 @@ pub fn translation_delete(
 ) -> Result<(), String> {
     translations::delete(&db, book_id, chapter_index)
 }
+
+use crate::data::reviews;
+use crate::domain::reviews::ReviewRecord;
+
+pub fn review_get(
+    db: String,
+    book_id: u32,
+    chapter_index: Option<u32>,
+) -> Result<Option<ReviewRecord>, String> {
+    reviews::get(&db, book_id, chapter_index)
+}
+
+pub fn review_save(db: String, entry: ReviewRecord) -> Result<(), String> {
+    reviews::save(&db, entry)
+}
+
+pub fn review_delete(db: String, book_id: u32, chapter_index: Option<u32>) -> Result<(), String> {
+    reviews::delete(&db, book_id, chapter_index)
+}
+
+pub fn chapter_reviews(db: String, book_id: u32) -> Result<Vec<ReviewRecord>, String> {
+    reviews::chapters(&db, book_id)
+}
+
+pub fn chapter_review_count(db: String, book_id: u32) -> Result<u32, String> {
+    reviews::chapter_count(&db, book_id)
+}

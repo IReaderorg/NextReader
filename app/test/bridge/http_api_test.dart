@@ -612,6 +612,53 @@ void main() {
     await api.translationDelete(db: db, bookId: 42, chapterIndex: 1);
     expect(await get(), isNull);
   });
+
+  test('review RPCs distinguish book reviews and chapter zero, and count without loading bodies', () async {
+    const db = 'local-only';
+    const chapter = wire.ReviewRecord(
+      bookId: 12,
+      chapterIndex: 0,
+      rating: 5,
+      title: 'First',
+      body: 'The pier',
+      spoiler: false,
+      updatedAtUs: 1797552000123456,
+    );
+    api.configureHttpApi(
+      _client((call) {
+        final params = call.params;
+        expect(params, isNot(contains('db')));
+        switch (call.method) {
+          case 'review_get':
+            expect(params['bookId'], 12);
+            return params['chapterIndex'] == 0 ? chapter.toJson() : null;
+          case 'chapter_reviews':
+            expect(params, {'bookId': 12});
+            return [chapter.toJson()];
+          case 'chapter_review_count':
+            expect(params, {'bookId': 12});
+            return 1;
+          case 'review_save':
+            expect(params['entry'], chapter.toJson());
+            return null;
+          case 'review_delete':
+            expect(params, {'bookId': 12, 'chapterIndex': 0});
+            return null;
+        }
+        throw StateError('Unexpected request');
+      }),
+    );
+    await api.reviewSave(db: db, entry: chapter);
+    expect(await api.reviewGet(db: db, bookId: 12), isNull);
+    final first = await api.reviewGet(db: db, bookId: 12, chapterIndex: 0);
+    expect(first?.updatedAtUs, chapter.updatedAtUs);
+    expect(await api.chapterReviewCount(db: db, bookId: 12), 1);
+    expect(
+      (await api.chapterReviews(db: db, bookId: 12)).single.body,
+      chapter.body,
+    );
+    await api.reviewDelete(db: db, bookId: 12, chapterIndex: 0);
+  });
 }
 
 final class SocketFailure implements Exception {

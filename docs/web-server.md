@@ -114,6 +114,14 @@ lengths. Older clients can still send a precomputed fingerprint.
 The engine checks the old `translations/<book-id>/<index>.json` files on
 upgrade, including when the first action is a backup.
 
+Local reviews live in `book_reviews` and `chapter_reviews`. Use `review_get`,
+`review_save` and `review_delete` with a book ID and an optional zero-based
+chapter index. An omitted index selects the book review. The book page uses
+`chapter_review_count` to avoid loading text before the reader opens the
+`chapter_reviews` list. The engine migrates the old `reviews.v1` setting
+transactionally and stores unreadable originals locally for recovery.
+The replacement rows travel in version 7 library backups.
+
 Drive tokens and Supabase sessions use DPAPI-encrypted rows in the Windows
 library. The server and native app share these rows. A refresh can only replace
 the session that initiated it. Signing out prevents older copies being imported

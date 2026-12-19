@@ -1,5 +1,6 @@
 //! Portable data records. An archive never contains executable SQL or a database.
 mod annotations;
+mod reviews;
 mod statistics;
 mod translations;
 use annotations::BackupAnnotation;
@@ -12,6 +13,7 @@ use super::restore::{
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::book_digest;
 use crate::domain::linked::{chapter_key, validate_book, validate_text};
+use crate::domain::reviews::ReviewRecord;
 use crate::domain::translations::TranslationRecord;
 use flate2::{Compression, bufread::GzDecoder, write::GzEncoder};
 use prost::Message;
@@ -26,6 +28,7 @@ const ANNOTATED_MAGIC: &[u8] = b"NextReader\x1a\x03";
 const MIGRATED_MAGIC: &[u8] = b"NextReader\x1a\x04";
 const READING_MAGIC: &[u8] = b"NextReader\x1a\x05";
 const TRANSLATED_MAGIC: &[u8] = b"NextReader\x1a\x06";
+const REVIEWED_MAGIC: &[u8] = b"NextReader\x1a\x07";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 128 * MIB;
@@ -101,6 +104,8 @@ struct BackupBook {
     migrated: bool,
     #[prost(uint32, tag = "15")]
     translation_count: u32,
+    #[prost(uint32, tag = "16")]
+    review_count: u32,
 }
 
 #[derive(Message)]
@@ -244,6 +249,7 @@ impl BackupBook {
             || self.title.trim().is_empty()
             || self.count as usize != chapters.len()
             || self.translation_count > self.count
+            || self.review_count > self.count.saturating_add(1)
             || self.chapter >= self.count
             || !(0.0..=1.0).contains(&self.progress)
             || !self.last_read.is_finite()
@@ -381,7 +387,13 @@ struct Entry {
     book: BackupBook,
     chapters: Vec<BackupChapter>,
     marks: Vec<BackupAnnotation>,
+    saved: SavedData,
+}
+
+#[derive(Default)]
+struct SavedData {
     translations: Vec<TranslationRecord>,
+    reviews: Vec<ReviewRecord>,
 }
 
 fn version(
@@ -390,8 +402,11 @@ fn version(
     migrated: bool,
     reading: bool,
     translated: bool,
+    reviewed: bool,
 ) -> &'static [u8] {
-    if translated {
+    if reviewed {
+        REVIEWED_MAGIC
+    } else if translated {
         TRANSLATED_MAGIC
     } else if reading {
         READING_MAGIC
@@ -421,9 +436,10 @@ pub fn export(db: &str) -> Result<Vec<u8>, String> {
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM linked_books), EXISTS(SELECT 1 FROM annotations), EXISTS(SELECT 1 FROM books WHERE link_revision>0),
              EXISTS(SELECT 1 FROM reading_sessions) OR EXISTS(SELECT 1 FROM reading_goals),
-             EXISTS(SELECT 1 FROM saved_translations)",
+             EXISTS(SELECT 1 FROM saved_translations),
+             EXISTS(SELECT 1 FROM book_reviews) OR EXISTS(SELECT 1 FROM chapter_reviews)",
             [],
-            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)),
+            |r| Ok(version(r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)),
         )
         .map_err(db_error)?;
     let mut out = Frames {
@@ -530,7 +546,9 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
         .prepare(
             "SELECT id,digest,title,author,chapter_count,chapter,progress,last_read,favorite,cover,
                     source_id,book_url,synopsis,(SELECT count(*) FROM annotations WHERE book_id=books.id),link_revision>0,
-                    (SELECT count(*) FROM saved_translations WHERE book_id=books.id) FROM books
+                    (SELECT count(*) FROM saved_translations WHERE book_id=books.id),
+                    (SELECT count(*) FROM book_reviews WHERE book_id=books.id)
+                    + (SELECT count(*) FROM chapter_reviews WHERE book_id=books.id) FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -566,6 +584,7 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
                     annotation_count: r.get(13)?,
                     migrated: r.get(14)?,
                     translation_count: r.get(15)?,
+                    review_count: r.get(16)?,
                     link: match r.get(10)? {
                         Some(source_id) => Some(BackupLink {
                             source_id,
@@ -657,6 +676,9 @@ fn write_snapshot(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(),
         if book.translation_count != 0 {
             translations::write(conn, out, id, &book)?;
         }
+        if book.review_count != 0 {
+            reviews::write(conn, out, id, &book)?;
+        }
     }
     Ok(())
 }
@@ -675,6 +697,7 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
         && magic != MIGRATED_MAGIC
         && magic != READING_MAGIC
         && magic != TRANSLATED_MAGIC
+        && magic != REVIEWED_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -734,12 +757,15 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
             marks.push(frames.get()?);
         }
         annotations::validate(&marks, &chapters, book.migrated)?;
-        let translations = translations::read(&mut frames, position + 1, &book)?;
+        let saved = SavedData {
+            translations: translations::read(&mut frames, position + 1, &book)?,
+            reviews: reviews::read(&mut frames, position + 1, &book)?,
+        };
         books.push(Entry {
             book,
             chapters,
             marks,
-            translations,
+            saved,
         });
     }
     if magic
@@ -748,7 +774,8 @@ fn read_snapshot(path: &str) -> Result<(Snapshot, statistics::Log), String> {
             remaining_marks != MAX_MARKS,
             books.iter().any(|e| e.book.migrated),
             header.sessions > 0 || header.goals.is_some(),
-            books.iter().any(|e| !e.translations.is_empty()),
+            books.iter().any(|e| !e.saved.translations.is_empty()),
+            books.iter().any(|e| !e.saved.reviews.is_empty()),
         )
     {
         return Err(INVALID.into());
@@ -860,11 +887,49 @@ fn insert(
     u32::try_from(id).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, id))
 }
 
+/// Duplicate linked or imported books can have a different chapter order.
+/// Never apply a saved review or translation to a replacement at the same index.
+fn matched_ordinal(
+    conn: &Connection,
+    id: u32,
+    book: &BackupBook,
+    chapter: &BackupChapter,
+    ordinal: u32,
+) -> rusqlite::Result<Option<u32>> {
+    if let (Some(source), Some(original)) = (&book.source, &chapter.source) {
+        let matched = conn
+            .prepare_cached(
+                "SELECT ordinal FROM legacy_chapters JOIN legacy_books USING(book_id)
+             WHERE book_id=? AND source_id=? AND book_key=? AND chapter_key=?",
+            )?
+            .query_row(params![id, source.id, source.key, original.key], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        if matched.is_some() {
+            return Ok(matched);
+        }
+    }
+    if let (Some(link), Some(url)) = (&book.link, &chapter.link_url) {
+        return conn
+            .prepare_cached(
+                "SELECT ordinal FROM linked_chapters JOIN linked_books USING(book_id)
+             WHERE book_id=? AND source_id=? AND book_url=? AND chapter_url=?",
+            )?
+            .query_row(params![id, link.source_id, link.book_url, url], |row| {
+                row.get(0)
+            })
+            .optional();
+    }
+    // Plain file imports match by content digest, including chapter order.
+    Ok((book.source.is_none() && book.link.is_none()).then_some(ordinal))
+}
+
 fn merge(
     conn: &Connection,
     backup: Snapshot,
     apply: bool,
-) -> rusqlite::Result<(RestoreReport, Vec<TranslationRecord>)> {
+) -> rusqlite::Result<(RestoreReport, SavedData)> {
     let mut report = RestoreReport {
         added: 0,
         duplicates: 0,
@@ -900,15 +965,20 @@ fn merge(
     let mut seen = HashSet::new();
     let mut annotations = 0;
     let mut translated = 0;
-    let mut attached = Vec::new();
+    let mut reviewed = 0;
+    let mut attached = SavedData::default();
     for Entry {
         book,
         chapters,
         marks,
-        translations,
+        saved: SavedData {
+            translations,
+            reviews,
+        },
     } in backup.books
     {
         translated += translations.len();
+        reviewed += reviews.len();
         let origin = book
             .source
             .as_ref()
@@ -936,8 +1006,20 @@ fn merge(
                 for mut translation in translations {
                     let chapter = &chapters[translation.chapter_index as usize];
                     if translations::remap(conn, id, &book, chapter, &mut translation)? {
-                        attached.push(translation);
+                        attached.translations.push(translation);
                     }
+                }
+                for mut review in reviews {
+                    if let Some(index) = review.chapter_index {
+                        let Some(ordinal) =
+                            matched_ordinal(conn, id, &book, &chapters[index as usize], index)?
+                        else {
+                            continue;
+                        };
+                        review.chapter_index = Some(ordinal);
+                    }
+                    review.book_id = id;
+                    attached.reviews.push(review);
                 }
             }
             continue;
@@ -951,9 +1033,19 @@ fn merge(
             let id = insert(conn, &book, &chapters, &marks, &backup.collections)?;
             for mut translation in translations {
                 translation.book_id = id;
-                attached.push(translation);
+                attached.translations.push(translation);
+            }
+            for mut review in reviews {
+                review.book_id = id;
+                attached.reviews.push(review);
             }
         }
+    }
+    if reviewed > 0 {
+        let suffix = if reviewed == 1 { "" } else { "s" };
+        report.warnings.push(format!(
+            "The backup includes {reviewed} review{suffix}. Matching books and chapters keep the newer review."
+        ));
     }
     if translated > 0 {
         let suffix = if translated == 1 { "" } else { "s" };
@@ -1004,10 +1096,11 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
             .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        let (mut report, translations) = merge(&txn, snapshot, true).map_err(db_error)?;
-        for translation in translations {
+        let (mut report, saved) = merge(&txn, snapshot, true).map_err(db_error)?;
+        for translation in saved.translations {
             super::translations::upsert_if_newer(&txn, &translation)?;
         }
+        reviews::merge(&txn, saved.reviews)?;
         statistics::merge(&txn, log, true, &mut report)?;
         txn.commit().map_err(db_error)?;
         return Ok(report);

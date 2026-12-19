@@ -1005,3 +1005,48 @@ Future<void> translationDelete({
     'chapterIndex': chapterIndex,
   });
 }
+
+Future<ReviewRecord?> reviewGet({
+  required String db,
+  required int bookId,
+  int? chapterIndex,
+}) async {
+  final value = await httpApiClient.call('review_get', {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+  });
+  return value == null ? null : _one(value, ReviewRecord.fromJson);
+}
+
+Future<void> reviewSave({
+  required String db,
+  required ReviewRecord entry,
+}) async {
+  await httpApiClient.call('review_save', {'entry': entry.toJson()});
+}
+
+Future<void> reviewDelete({
+  required String db,
+  required int bookId,
+  int? chapterIndex,
+}) async {
+  await httpApiClient.call('review_delete', {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+  });
+}
+
+Future<List<ReviewRecord>> chapterReviews({
+  required String db,
+  required int bookId,
+}) async => _many(
+  await httpApiClient.call('chapter_reviews', {'bookId': bookId}),
+  ReviewRecord.fromJson,
+);
+
+Future<int> chapterReviewCount({
+  required String db,
+  required int bookId,
+}) async =>
+    (await httpApiClient.call('chapter_review_count', {'bookId': bookId}))
+        as int;

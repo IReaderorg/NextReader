@@ -12,6 +12,7 @@ import 'domain/annotations.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/reviews.dart';
 import 'domain/statistics.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -735,3 +736,34 @@ Future<void> translationDelete({
   bookId: bookId,
   chapterIndex: chapterIndex,
 );
+
+Future<ReviewRecord?> reviewGet({
+  required String db,
+  required int bookId,
+  int? chapterIndex,
+}) => RustLib.instance.api.crateApiReviewGet(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+);
+
+Future<void> reviewSave({required String db, required ReviewRecord entry}) =>
+    RustLib.instance.api.crateApiReviewSave(db: db, entry: entry);
+
+Future<void> reviewDelete({
+  required String db,
+  required int bookId,
+  int? chapterIndex,
+}) => RustLib.instance.api.crateApiReviewDelete(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+);
+
+Future<List<ReviewRecord>> chapterReviews({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiChapterReviews(db: db, bookId: bookId);
+
+Future<int> chapterReviewCount({required String db, required int bookId}) =>
+    RustLib.instance.api.crateApiChapterReviewCount(db: db, bookId: bookId);

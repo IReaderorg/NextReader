@@ -1,29 +1,19 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/foundation.dart' show kIsWeb;
-
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
-import '../../../bridge/platform_paths.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../domain/saved_translation.dart';
 
-SavedTranslationRepository createSavedTranslationRepository() =>
-    !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')
+SavedTranslationRepository createSavedTranslationRepository() => useTestStores
     ? MemorySavedTranslationRepository()
     : EngineSavedTranslationRepository();
 
 /// Native and web use the same library database and chapter matching policy.
 final class EngineSavedTranslationRepository
     implements SavedTranslationRepository {
-  EngineSavedTranslationRepository({this.database});
-  final String? database;
-  String? _location;
-
-  Future<String> get _db async {
-    await ensureEngine();
-    return _location ??= database ?? await libraryDatabasePath();
-  }
+  EngineSavedTranslationRepository({String? database})
+    : _location = EngineDatabase(database);
+  final EngineDatabase _location;
+  Future<String> get _db => _location.path;
 
   @override
   Future<SavedTranslation?> load(

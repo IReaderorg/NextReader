@@ -18,6 +18,7 @@ import 'domain/annotations.dart';
 import 'domain/health.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/reviews.dart';
 import 'domain/statistics.dart';
 import 'domain/translations.dart';
 import 'frb_generated.dart';
@@ -76,6 +77,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingSession dco_decode_box_autoadd_reading_session(dynamic raw);
+
+  @protected
+  ReviewRecord dco_decode_box_autoadd_review_record(dynamic raw);
 
   @protected
   TranslationRecord dco_decode_box_autoadd_translation_record(dynamic raw);
@@ -173,6 +177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
 
   @protected
+  List<ReviewRecord> dco_decode_list_review_record(dynamic raw);
+
+  @protected
   List<SearchHit> dco_decode_list_search_hit(dynamic raw);
 
   @protected
@@ -241,6 +248,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
 
   @protected
+  ReviewRecord? dco_decode_opt_box_autoadd_review_record(dynamic raw);
+
+  @protected
   TranslationRecord? dco_decode_opt_box_autoadd_translation_record(dynamic raw);
 
   @protected
@@ -269,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RestoreReport dco_decode_restore_report(dynamic raw);
+
+  @protected
+  ReviewRecord dco_decode_review_record(dynamic raw);
 
   @protected
   SearchHit dco_decode_search_hit(dynamic raw);
@@ -388,6 +401,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReviewRecord sse_decode_box_autoadd_review_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TranslationRecord sse_decode_box_autoadd_translation_record(
     SseDeserializer deserializer,
   );
@@ -497,6 +515,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReadingDay> sse_decode_list_reading_day(SseDeserializer deserializer);
 
   @protected
+  List<ReviewRecord> sse_decode_list_review_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
 
   @protected
@@ -583,6 +606,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReviewRecord? sse_decode_opt_box_autoadd_review_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TranslationRecord? sse_decode_opt_box_autoadd_translation_record(
     SseDeserializer deserializer,
   );
@@ -613,6 +641,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RestoreReport sse_decode_restore_report(SseDeserializer deserializer);
+
+  @protected
+  ReviewRecord sse_decode_review_record(SseDeserializer deserializer);
 
   @protected
   SearchHit sse_decode_search_hit(SseDeserializer deserializer);
@@ -758,6 +789,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_review_record(
+    ReviewRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_translation_record(
     TranslationRecord self,
     SseSerializer serializer,
@@ -893,6 +930,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_review_record(
+    List<ReviewRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_search_hit(
     List<SearchHit> self,
     SseSerializer serializer,
@@ -1010,6 +1053,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_review_record(
+    ReviewRecord? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_translation_record(
     TranslationRecord? self,
     SseSerializer serializer,
@@ -1053,6 +1102,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_restore_report(RestoreReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_record(ReviewRecord self, SseSerializer serializer);
 
   @protected
   void sse_encode_search_hit(SearchHit self, SseSerializer serializer);

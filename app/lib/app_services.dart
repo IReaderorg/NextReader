@@ -44,7 +44,7 @@ final class AppServices {
       community:
           community ??
           SupabaseCommunityRepository(syncConfigStore: resolvedSync),
-      reviews: reviews ?? SharedPreferencesReviewsStore(preferences),
+      reviews: reviews ?? createReviewStore(),
       categoryRules:
           categoryRules ?? SharedPreferencesCategoryRulesStore(preferences),
     );

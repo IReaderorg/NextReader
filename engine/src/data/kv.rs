@@ -1,7 +1,8 @@
 //! Unified Rust SQLite key-value store (`app_kv`) backing NextReader app
-//! preferences, reviews, category rules, sync configs, cloud sync queue, and
+//! preferences, category rules, sync configs, cloud sync queue, and
 //! TTS profiles identically across Windows native, Android, and `nextreader-server`.
 
+use super::feature_preferences;
 use super::sqlite::{SqliteLibrary, db_error};
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -57,7 +58,9 @@ pub fn native_previously_active(db: &str) -> Result<bool, String> {
     let id = LegacySource::Native.id();
     conn.execute(
         "INSERT INTO preference_imports(source, previously_active, completed_at)
-         VALUES (?1, EXISTS(SELECT 1 FROM app_kv), NULL) ON CONFLICT(source) DO NOTHING",
+         VALUES (?1, EXISTS(SELECT 1 FROM app_kv) OR
+            EXISTS(SELECT 1 FROM feature_imports WHERE from_sqlite=1), NULL)
+         ON CONFLICT(source) DO NOTHING",
         [id],
     )
     .map_err(db_error)?;
@@ -86,14 +89,22 @@ pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> R
                 .ok_or("Legacy preferences exceed the import limit.")?;
         }
         validate_key(&entry.key)?;
-        if !seen.insert(entry.key.as_str()) {
+        let collection = feature_preferences::name(&entry.key);
+        if !seen.insert(collection.unwrap_or(&entry.key)) {
             return Err("Duplicate legacy preference.".into());
         }
         let name = entry.key.strip_prefix("flutter.").unwrap_or(&entry.key);
         if super::credentials::KEYS.contains(&name) {
             return Err("Cloud credentials must use the encrypted vault.".into());
         }
-        validate_entry(&entry.value_type, &entry.value_json)?;
+        // Collections are split directly into typed rows, still subject to
+        // the total import budget. Never allow larger ordinary preferences.
+        if collection.is_some() && entry.value_type == "String" {
+            serde_json::from_str::<String>(&entry.value_json)
+                .map_err(|_| "Invalid legacy collection preference.")?;
+        } else {
+            validate_entry(&entry.value_type, &entry.value_json)?;
+        }
     }
     let mut library = SqliteLibrary::open(db)?;
     let conn = library.connection();
@@ -118,6 +129,10 @@ pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> R
             )
             .map_err(db_error)?;
         for entry in entries {
+            if let Some(name) = feature_preferences::name(&entry.key) {
+                feature_preferences::import_missing(&tx, name, &entry)?;
+                continue;
+            }
             insert
                 .execute(params![entry.key, entry.value_type, entry.value_json])
                 .map_err(db_error)?;
@@ -179,6 +194,9 @@ pub fn get_all(db: &str) -> Result<Vec<KvEntry>, String> {
 
 pub fn set(db: &str, key: String, value_type: String, value_json: String) -> Result<(), String> {
     validate_key(&key)?;
+    if feature_preferences::name(&key).is_some() {
+        return Err("This collection is now stored in the library.".into());
+    }
     validate_entry(&value_type, &value_json)?;
     let mut library = SqliteLibrary::open(db)?;
     library
@@ -239,11 +257,11 @@ mod tests {
 
         set(
             &db,
-            "flutter.reviews.v1".into(),
+            "flutter.display.name".into(),
             "String".into(),
-            "\"great book\"".into(),
+            "\"Reader\"".into(),
         )
-        .expect("set review");
+        .expect("set name");
         set(
             &db,
             "flutter.sync.enabled".into(),
@@ -259,12 +277,12 @@ mod tests {
         clear(
             &db,
             "flutter.".into(),
-            Some(vec!["flutter.reviews.v1".into()]),
+            Some(vec!["flutter.display.name".into()]),
         )
         .expect("filtered clear");
         let after = get_all(&db).expect("after clear");
         assert_eq!(after.len(), 2);
-        assert!(after.iter().all(|e| e.key != "flutter.reviews.v1"));
+        assert!(after.iter().all(|e| e.key != "flutter.display.name"));
 
         remove(&db, "other.key".into()).expect("remove");
         assert_eq!(get_all(&db).expect("final").len(), 1);

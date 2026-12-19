@@ -1,91 +1,291 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/app_services.dart';
+import 'package:nextreader/features/community/community_services.dart';
 import 'package:nextreader/features/library/data/reviews_store.dart';
 import 'package:nextreader/features/library/domain/reviews.dart';
 import 'package:nextreader/features/library/presentation/reviews_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _Community extends Fake implements CommunityRepository {
+  final firstLoad = Completer<List<RemoteBookReviewItem>>();
+  final reviews = <RemoteBookReviewItem>[];
+  int reads = 0;
+
+  @override
+  Future<List<RemoteBookReviewItem>> fetchBookReviews(String bookTitle) async {
+    reads++;
+    return reads == 1 ? firstLoad.future : reviews;
+  }
+
+  @override
+  Future<RemoteBookReviewItem> submitBookReview({
+    required String bookTitle,
+    required int rating,
+    required String reviewText,
+  }) async {
+    final item = RemoteBookReviewItem(
+      id: 'review',
+      userId: 'user',
+      bookTitle: bookTitle,
+      rating: rating,
+      reviewText: reviewText,
+      username: 'Ada',
+    );
+    reviews.add(item);
+    return item;
+  }
+}
+
+class _TestStore extends MemoryReviewStore {
+  int chapterLists = 0;
+  bool failRead = false;
+  bool failWrite = false;
+
+  @override
+  Future<BookReview?> getBookReview(int bookId) async {
+    if (failRead) throw StateError('Read unavailable');
+    return super.getBookReview(bookId);
+  }
+
+  @override
+  Future<List<ChapterReview>> chapterReviews(int bookId) async {
+    chapterLists++;
+    return super.chapterReviews(bookId);
+  }
+
+  @override
+  Future<ChapterReview?> getChapterReview(int bookId, int chapterIndex) async {
+    if (failRead) throw StateError('Read unavailable');
+    return super.getChapterReview(bookId, chapterIndex);
+  }
+
+  @override
+  Future<void> saveBookReview(BookReview review) async {
+    if (failWrite) throw StateError('Write unavailable');
+    await super.saveBookReview(review);
+  }
+
+  @override
+  Future<void> saveChapterReview(ChapterReview review) async {
+    if (failWrite) throw StateError('Write unavailable');
+    await super.saveChapterReview(review);
+  }
+
+  @override
+  Future<void> deleteBookReview(int bookId) async {
+    if (failWrite) throw StateError('Write unavailable');
+    await super.deleteBookReview(bookId);
+  }
+
+  @override
+  Future<void> deleteChapterReview(int bookId, int chapterIndex) async {
+    if (failWrite) throw StateError('Write unavailable');
+    await super.deleteChapterReview(bookId, chapterIndex);
+  }
+}
+
+Widget _app(
+  ReviewStore store,
+  Widget child, {
+  Locale locale = const Locale('en'),
+  CommunityRepository? community,
+}) => AppServicesScope(
+  services: AppServices.create(
+    reviews: store,
+    community: community ?? _Community(),
+  ),
+  child: MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppStrings.delegates,
+    supportedLocales: AppStrings.supportedLocales,
+    home: Scaffold(body: child),
+  ),
+);
+
 void main() {
-  test(
-    'SharedPreferencesReviewsStore persists book and chapter reviews',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final store = SharedPreferencesReviewsStore(prefs);
-
-      expect(await store.getBookReview(7), isNull);
-      expect(await store.chapterReviews(7), isEmpty);
-
-      await store.saveBookReview(
-        BookReview(
-          bookId: 7,
-          rating: 4,
-          headline: 'Strong pacing',
-          body: 'Great worldbuilding from chapter one.',
-          spoiler: true,
-          updatedAt: DateTime.utc(2026, 12, 18),
-        ),
-      );
-      await store.saveChapterReview(
-        ChapterReview(
-          bookId: 7,
-          chapterIndex: 0,
-          chapterTitle: 'Chapter 1: Dawn',
-          rating: 5,
-          note: 'Memorable opening scene',
-          updatedAt: DateTime.utc(2026, 12, 18),
-        ),
-      );
-
-      final reopened = SharedPreferencesReviewsStore(prefs);
-      final bookReview = await reopened.getBookReview(7);
-      expect(bookReview, isNotNull);
-      expect(bookReview!.rating, 4);
-      expect(bookReview.headline, 'Strong pacing');
-      expect(bookReview.spoiler, isTrue);
-      expect(
-        bookReview.formatForShare('Iron Citadel'),
-        contains('★★★★☆ (4/5)'),
-      );
-
-      final chapters = await reopened.chapterReviews(7);
-      expect(chapters.length, 1);
-      expect(chapters.first.note, 'Memorable opening scene');
-
-      await reopened.deleteChapterReview(7, 0);
-      await reopened.deleteBookReview(7);
-      expect(await reopened.getBookReview(7), isNull);
-      expect(await reopened.chapterReviews(7), isEmpty);
-    },
-  );
-
-  testWidgets('BookReviewStrip opens editor sheet and displays saved review', (
+  testWidgets('scoped community updates win over a late initial load', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final store = SharedPreferencesReviewsStore(prefs);
-
+    final community = _Community();
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppStrings.delegates,
-        supportedLocales: AppStrings.supportedLocales,
-        home: Scaffold(
-          body: BookReviewStrip(
-            bookId: 42,
-            bookTitle: 'Iron Citadel',
-            store: store,
-          ),
-        ),
+      _app(
+        _TestStore(),
+        const BookReviewsSheet(bookId: 7, bookTitle: 'Sea'),
+        community: community,
       ),
     );
     await tester.pumpAndSettle();
+    expect(community.reads, 1);
+    expect(community.reviews, isEmpty);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Review notes'),
+      'New review',
+    );
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    expect(community.reviews.single.reviewText, 'New review');
+    expect(community.reads, 2);
+    community.firstLoad.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Ada'), findsOneWidget);
+  });
 
+  testWidgets('review load recovery uses the active locale', (tester) async {
+    final store = _TestStore()..failRead = true;
+    await tester.pumpWidget(
+      _app(
+        store,
+        const BookReviewStrip(bookId: 7, bookTitle: 'El puerto'),
+        locale: const Locale('es'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strings = tester.element(find.byType(BookReviewStrip)).l10n;
+    expect(strings.locale.languageCode, 'es');
+    expect(find.text(strings.retry), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    store.failRead = false;
+    await tester.tap(find.text(strings.retry));
+    await tester.pumpAndSettle();
+    expect(find.text('Aún no hay reseñas'), findsOneWidget);
+    await tester.tap(find.byTooltip('Escribir una reseña'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reseña del libro'), findsOneWidget);
+    expect(find.text('Notas de la reseña'), findsOneWidget);
+    expect(find.text('Guardar reseña'), findsOneWidget);
+    expect(find.byTooltip('1 estrella'), findsOneWidget);
+    expect(find.byTooltip('4 estrellas'), findsOneWidget);
+  });
+
+  testWidgets('Arabic chapter counts use dual forms on narrow screens', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = _TestStore();
+    for (final i in [0, 1]) {
+      await store.saveChapterReview(
+        ChapterReview(
+          bookId: 7,
+          chapterIndex: i,
+          chapterTitle: 'البحر',
+          rating: 4,
+          note: '',
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      _app(
+        store,
+        const BookReviewStrip(bookId: 7, bookTitle: 'البحر'),
+        locale: const Locale('ar'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('مراجعتان لفصلين'), findsOneWidget);
+    await tester.tap(find.byTooltip('كتابة مراجعة'));
+    await tester.pumpAndSettle();
+    expect(find.text('مراجعة الكتاب'), findsOneWidget);
+    expect(find.byTooltip('نجمة واحدة'), findsOneWidget);
+    expect(find.byTooltip('نجمتان'), findsOneWidget);
+    final strings = tester.element(find.byType(BookReviewsSheet)).l10n;
+    expect(find.byTooltip('${strings.formatNumber(4)} نجوم'), findsOneWidget);
+  });
+
+  testWidgets(
+    'large review sheets mount visible rows and keep the draft on chapter deletion',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = _TestStore();
+      for (var i = 0; i < 150; i++) {
+        await store.saveChapterReview(
+          ChapterReview(
+            bookId: 7,
+            chapterIndex: i,
+            chapterTitle: 'Journey $i',
+            rating: 4,
+            note: 'The sea',
+            updatedAt: DateTime.utc(2026),
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        _app(
+          store,
+          const BookReviewsSheet(bookId: 7, bookTitle: 'Iron Citadel'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final deletes = find.byTooltip(
+        'Delete chapter review',
+        skipOffstage: false,
+      );
+      expect(deletes.evaluate().length, lessThan(30));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Headline (optional)'),
+        'Keep this',
+      );
+      await tester.ensureVisible(deletes.first);
+      await tester.pumpAndSettle();
+      await tester.tap(deletes.first);
+      await tester.pumpAndSettle();
+      expect(await store.getChapterReview(7, 0), isNull);
+      expect(find.text('Keep this'), findsOneWidget);
+    },
+  );
+
+  testWidgets('review strip reads scoped reviews and retries failed loads', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = _TestStore()..failRead = true;
+    await store.saveBookReview(
+      BookReview(
+        bookId: 42,
+        rating: 4,
+        headline: 'Must read',
+        body: 'A memorable ending.',
+        spoiler: true,
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    await tester.pumpWidget(
+      _app(store, const BookReviewStrip(bookId: 42, bookTitle: 'Iron Citadel')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load reviews.'), findsOneWidget);
+    expect(find.text('No reviews yet'), findsNothing);
+    store.failRead = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('4/5 · Must read'), findsOneWidget);
+    expect(store.chapterLists, 0);
+  });
+
+  testWidgets('book editor keeps unsaved content when a write fails', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = _TestStore();
+    await tester.pumpWidget(
+      _app(store, const BookReviewStrip(bookId: 42, bookTitle: 'Iron Citadel')),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('No reviews yet'), findsOneWidget);
+    store.failRead = true;
     await tester.tap(find.byTooltip('Write a review'));
     await tester.pumpAndSettle();
-
+    expect(find.text('Could not load reviews.'), findsOneWidget);
+    store.failRead = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
     expect(find.text('Book review'), findsOneWidget);
     await tester.tap(find.byTooltip('4 stars'));
     await tester.enterText(
@@ -96,9 +296,107 @@ void main() {
       find.widgetWithText(TextField, 'Review notes'),
       'Tight plot and crisp dialogue.',
     );
+    await tester.tap(find.text('Contains spoilers'));
+    store.failWrite = true;
     await tester.tap(find.text('Save review'));
     await tester.pumpAndSettle();
-
+    expect(find.text('Could not save review.'), findsOneWidget);
+    expect(find.text('Must read'), findsOneWidget);
+    expect(find.text('Tight plot and crisp dialogue.'), findsOneWidget);
+    expect(await store.getBookReview(42), isNull);
+    store.failWrite = false;
+    await tester.tap(find.text('Save review'));
+    await tester.pumpAndSettle();
     expect(find.text('4/5 · Must read'), findsOneWidget);
+    final saved = (await store.getBookReview(42))!;
+    expect(saved.spoiler, isTrue);
+    await tester.tap(find.byTooltip('Edit review'));
+    await tester.pumpAndSettle();
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.byTooltip('Copy review'));
+    await tester.pumpAndSettle();
+    expect(
+      copied,
+      'Iron Citadel — ★★★★☆ (4/5)\nMust read\nTight plot and crisp dialogue.',
+    );
+    store.failWrite = true;
+    await tester.tap(find.byTooltip('Delete review'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not remove review.'), findsOneWidget);
+    expect((await store.getBookReview(42))!.headline, 'Must read');
+    store.failWrite = false;
+    await tester.tap(find.byTooltip('Delete review'));
+    await tester.pumpAndSettle();
+    expect(find.text('No reviews yet'), findsOneWidget);
+    expect(await store.getBookReview(42), isNull);
   });
+
+  testWidgets(
+    'chapter dialog retries and reports failures without losing notes',
+    (tester) async {
+      final store = _TestStore()..failRead = true;
+      await tester.pumpWidget(
+        _app(
+          store,
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showChapterReviewDialog(
+                context,
+                bookId: 7,
+                chapterIndex: 0,
+                chapterTitle: 'Dawn',
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not load reviews.'), findsOneWidget);
+      store.failRead = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('3 stars'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Impression'),
+        '🌊 Morning',
+      );
+      store.failWrite = true;
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not save review.'), findsOneWidget);
+      expect(find.text('🌊 Morning'), findsOneWidget);
+      store.failWrite = false;
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chapter review'), findsNothing);
+      final saved = (await store.getChapterReview(7, 0))!;
+      expect(saved.note, '🌊 Morning');
+      expect(saved.rating, 3);
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('🌊 Morning'), findsOneWidget);
+      store.failWrite = true;
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not remove review.'), findsOneWidget);
+      expect(await store.getChapterReview(7, 0), isNotNull);
+      store.failWrite = false;
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(await store.getChapterReview(7, 0), isNull);
+    },
+  );
 }

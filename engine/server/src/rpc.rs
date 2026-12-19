@@ -125,6 +125,16 @@ fn lock(lock: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
     lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// A desktop client may start with an export or a library operation before
+/// Flutter first requests preferences. Migrate the file before locking the DB
+/// since platform migration takes platform_lock followed by db_lock.
+fn collection_lock(state: &ServerState) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+    if state.prefs_path().exists() {
+        platform::prefs_get_all(state)?;
+    }
+    Ok(lock(&state.db_lock))
+}
+
 fn sanitize_name(name: &str) -> String {
     let base = Path::new(name)
         .file_name()
@@ -308,7 +318,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::delete_category(db(), u32_of(params, "category")?)?)
         }
         "restore_backup" => {
-            let _guard = lock(&state.db_lock);
+            let _guard = collection_lock(state)?;
             let path = db();
             encode(api::restore_backup(
                 path,
@@ -317,7 +327,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         "restore_backup_upload" => {
-            let _guard = lock(&state.db_lock);
+            let _guard = collection_lock(state)?;
             let name = opt_string(params, "name")?.unwrap_or_else(|| "backup.nrb".into());
             let data = bytes(params, "data")?;
             let apply = bool_of(params, "apply")?;
@@ -327,7 +337,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             })
         }
         "backup_library" => {
-            let _guard = lock(&state.db_lock);
+            let _guard = collection_lock(state)?;
             encode(b64(api::backup_library(db())?))
         }
         "library_activity" => {
@@ -808,6 +818,34 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "bookId")?,
                 opt_u32(params, "chapterIndex")?,
             )?)
+        }
+        "review_get" => {
+            let _guard = collection_lock(state)?;
+            encode(api::review_get(
+                db(),
+                u32_of(params, "bookId")?,
+                opt_u32(params, "chapterIndex")?,
+            )?)
+        }
+        "review_save" => {
+            let _guard = collection_lock(state)?;
+            encode(api::review_save(db(), typed(params, "entry")?)?)
+        }
+        "review_delete" => {
+            let _guard = collection_lock(state)?;
+            encode(api::review_delete(
+                db(),
+                u32_of(params, "bookId")?,
+                opt_u32(params, "chapterIndex")?,
+            )?)
+        }
+        "chapter_reviews" => {
+            let _guard = collection_lock(state)?;
+            encode(api::chapter_reviews(db(), u32_of(params, "bookId")?)?)
+        }
+        "chapter_review_count" => {
+            let _guard = collection_lock(state)?;
+            encode(api::chapter_review_count(db(), u32_of(params, "bookId")?)?)
         }
         other => Err(format!("unknown RPC method '{other}'")),
     }

@@ -1507,3 +1507,47 @@ fn translation_rpc_upgrades_files_and_survives_an_archive_round_trip() {
     rpc_ok(addr, "translation_delete", json!({"bookId":new_id}));
     assert_eq!(rpc_ok(addr, "translation_list", json!({})), json!([]));
 }
+
+#[test]
+fn review_rpc_migrates_before_export_and_isolates_book_and_first_chapter() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = translation_book(addr);
+    let legacy = json!({"books":[{"bookId":id,"rating":4,"headline":"Light","spoiler":true,"body":"The pier","updatedAt":"2026-12-18T00:00:00.123456Z"}],
+        "chapters":[{"bookId":id,"chapterIndex":0,"chapterTitle":"Pier","note":"The boat","rating":5,"updatedAt":"2026-12-18T00:00:00.000Z"}]});
+    let prefs = server.data_dir().join("preferences.json");
+    std::fs::write(
+        &prefs,
+        json!({"flutter.reviews.v1":{"type":"String","value":legacy.to_string()}}).to_string(),
+    )
+    .expect("legacy preferences");
+    let archive = rpc_ok(addr, "backup_library", json!({}));
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert!(!prefs.exists());
+    let book = json!({"bookId":id});
+    let chapter = json!({"bookId":id,"chapterIndex":0});
+    let original = rpc_ok(addr, "review_get", book.clone());
+    assert_eq!(original["title"], "Light");
+    assert_eq!(original["updatedAtUs"], 1_797_552_000_123_456i64);
+    let mut edited = original.clone();
+    edited["rating"] = json!(0);
+    assert!(!rpc_err(addr, "review_save", json!({"entry":edited})).is_empty());
+    assert_eq!(rpc_ok(addr, "review_get", book.clone()), original);
+    edited["rating"] = json!(3);
+    edited["updatedAtUs"] = json!(1_797_552_000_123_457i64);
+    rpc_ok(addr, "review_save", json!({"entry":edited}));
+    let row = rpc_ok(addr, "review_get", chapter.clone());
+    assert_eq!(row["body"], "The boat");
+    assert_eq!(rpc_ok(addr, "chapter_reviews", book.clone()), json!([row]));
+    rpc_ok(addr, "review_delete", chapter.clone());
+    assert_eq!(rpc_ok(addr, "chapter_review_count", book.clone()), 0);
+    let restore = json!({"name":"reviews.nrb","data":archive,"apply":true});
+    for _ in 0..2 {
+        rpc_ok(addr, "restore_backup_upload", restore.clone());
+        assert_eq!(rpc_ok(addr, "chapter_review_count", book.clone()), 1);
+        assert_eq!(rpc_ok(addr, "review_get", book.clone()), edited);
+    }
+    rpc_ok(addr, "review_delete", book.clone());
+    assert!(rpc_ok(addr, "review_get", book).is_null());
+    assert_eq!(rpc_ok(addr, "review_get", chapter), row);
+}

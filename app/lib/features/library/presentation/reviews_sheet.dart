@@ -1,12 +1,107 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app_services.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/community_services.dart';
 import '../reviews_service.dart';
+
+ReviewStore _reviews(BuildContext context, ReviewStore? store) =>
+    store ?? AppServicesScope.maybeOf(context)?.reviews ?? reviewStore;
+
+class _ReviewLoadError extends StatelessWidget {
+  const _ReviewLoadError(this.retry);
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          liveRegion: true,
+          child: Text(context.l10n.reviewLoadFailed),
+        ),
+      ),
+      TextButton(onPressed: retry, child: Text(context.l10n.retry)),
+    ],
+  );
+}
+
+enum _WriteFailure { save, remove }
+
+class _ReviewWriteError extends StatelessWidget {
+  const _ReviewWriteError(this.failure);
+  final _WriteFailure failure;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      failure == _WriteFailure.remove
+          ? context.l10n.reviewRemoveFailed
+          : context.l10n.reviewSaveFailed,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+}
+
+class _ReviewBadge extends StatelessWidget {
+  const _ReviewBadge(this.rating, {this.community = false});
+  final int rating;
+  final bool community;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      backgroundColor: community
+          ? colors.secondaryContainer
+          : colors.primaryContainer,
+      foregroundColor: community
+          ? colors.onSecondaryContainer
+          : colors.onPrimaryContainer,
+      child: Text(
+        context.l10n.reviewBadge(rating),
+        semanticsLabel: context.l10n.reviewStars(rating),
+      ),
+    );
+  }
+}
+
+class _ReviewStars extends StatelessWidget {
+  const _ReviewStars(this.rating, this.onChanged, {this.compact = false});
+  final int rating;
+  final ValueChanged<int> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        for (var star = 1; star <= 5; star++)
+          Semantics(
+            selected: star == rating,
+            child: IconButton(
+              tooltip: context.l10n.reviewStars(star),
+              visualDensity: compact ? VisualDensity.compact : null,
+              icon: Icon(
+                star <= rating ? Icons.star_rounded : Icons.star_border_rounded,
+                size: compact ? null : 32,
+                color: star <= rating
+                    ? colors.primary
+                    : colors.onSurfaceVariant,
+              ),
+              onPressed: () => onChanged(star),
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 /// Compact IReader-style review strip placed on Book Detail above Chapters.
 class BookReviewStrip extends StatefulWidget {
@@ -26,31 +121,32 @@ class BookReviewStrip extends StatefulWidget {
 }
 
 class _BookReviewStripState extends State<BookReviewStrip> {
-  late final ReviewStore _store = widget.store ?? reviewStore;
-  BookReview? _review;
-  int _chapterCount = 0;
+  ReviewStore? _store;
+  late Future<(BookReview?, int)> _summary;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bind();
   }
 
   @override
-  void didUpdateWidget(covariant BookReviewStrip oldWidget) {
+  void didUpdateWidget(BookReviewStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId) _load();
+    _bind(force: oldWidget.bookId != widget.bookId);
   }
 
-  Future<void> _load() async {
-    final review = await _store.getBookReview(widget.bookId);
-    final chapters = await _store.chapterReviews(widget.bookId);
-    if (!mounted) return;
-    setState(() {
-      _review = review;
-      _chapterCount = chapters.length;
-    });
+  void _bind({bool force = false}) {
+    final store = _reviews(context, widget.store);
+    if (!force && store == _store) return;
+    _store = store;
+    _summary = (
+      store.getBookReview(widget.bookId),
+      store.chapterReviewCount(widget.bookId),
+    ).wait;
   }
+
+  void _refresh() => setState(() => _bind(force: true));
 
   Future<void> _open() async {
     await sheet<void>(
@@ -61,19 +157,39 @@ class _BookReviewStripState extends State<BookReviewStrip> {
         store: _store,
       ),
     );
-    if (mounted) await _load();
+    if (mounted) _refresh();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<(BookReview?, int)>(
+    key: ValueKey((widget.bookId, _store)),
+    future: _summary,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return _ReviewLoadError(_refresh);
+      final summary = snapshot.data;
+      if (summary == null) {
+        return const SizedBox(
+          height: Space.target,
+          child: Center(child: LinearProgressIndicator()),
+        );
+      }
+      return _strip(context, summary.$1, summary.$2);
+    },
+  );
+
+  Widget _strip(BuildContext context, BookReview? review, int chapterCount) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final review = _review;
+    final strings = context.l10n;
     final label = review == null
-        ? (_chapterCount == 0
-              ? 'No reviews yet'
-              : '$_chapterCount chapter ${_chapterCount == 1 ? 'review' : 'reviews'}')
-        : '${review.rating}/5 · ${review.headline.trim().isNotEmpty ? review.headline.trim() : 'Your review'}${_chapterCount > 0 ? ' · $_chapterCount ch.' : ''}';
+        ? (chapterCount == 0
+              ? strings.reviewEmpty
+              : strings.reviewChapterCount(chapterCount))
+        : strings.reviewSummary(
+            review.rating,
+            review.headline.trim(),
+            chapterCount,
+          );
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: _open,
@@ -107,7 +223,9 @@ class _BookReviewStripState extends State<BookReviewStrip> {
               shape: const CircleBorder(),
               clipBehavior: Clip.antiAlias,
               child: IconButton(
-                tooltip: review == null ? 'Write a review' : 'Edit review',
+                tooltip: review == null
+                    ? context.l10n.reviewWrite
+                    : context.l10n.reviewEdit,
                 icon: Icon(
                   Icons.rate_review_outlined,
                   size: 18,
@@ -123,7 +241,7 @@ class _BookReviewStripState extends State<BookReviewStrip> {
   }
 }
 
-class BookReviewsSheet extends StatefulWidget {
+class BookReviewsSheet extends StatelessWidget {
   const BookReviewsSheet({
     super.key,
     required this.bookId,
@@ -136,11 +254,41 @@ class BookReviewsSheet extends StatefulWidget {
   final ReviewStore? store;
 
   @override
-  State<BookReviewsSheet> createState() => _BookReviewsSheetState();
+  Widget build(BuildContext context) {
+    final source = _reviews(context, store);
+    return _BookReviewEditor(
+      key: ValueKey((bookId, source)),
+      bookId: bookId,
+      bookTitle: bookTitle,
+      store: source,
+      community:
+          AppServicesScope.maybeOf(context)?.community ?? communityRepository,
+    );
+  }
 }
 
-class _BookReviewsSheetState extends State<BookReviewsSheet> {
-  late final ReviewStore _store = widget.store ?? reviewStore;
+class _BookReviewEditor extends StatefulWidget {
+  const _BookReviewEditor({
+    super.key,
+    required this.bookId,
+    required this.bookTitle,
+    required this.store,
+    required this.community,
+  });
+
+  final int bookId;
+  final String bookTitle;
+  final ReviewStore store;
+  final CommunityRepository community;
+
+  @override
+  State<_BookReviewEditor> createState() => _BookReviewsSheetState();
+}
+
+class _BookReviewsSheetState extends State<_BookReviewEditor> {
+  bool _loadFailed = false;
+  bool _writing = false;
+  _WriteFailure? _writeError;
   final _headline = TextEditingController();
   final _body = TextEditingController();
   int _rating = 5;
@@ -150,6 +298,17 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
   List<ChapterReview> _chapterReviews = const [];
   List<RemoteBookReviewItem> _remoteReviews = const [];
   bool _publishingRemote = false;
+  int _remoteRequest = 0;
+
+  @override
+  void didUpdateWidget(_BookReviewEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.community != widget.community ||
+        oldWidget.bookTitle != widget.bookTitle) {
+      _remoteRequest++;
+      _remoteReviews = const [];
+    }
+  }
 
   @override
   void initState() {
@@ -165,25 +324,51 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
   }
 
   Future<void> _load() async {
-    final existing = await _store.getBookReview(widget.bookId);
-    final chapters = await _store.chapterReviews(widget.bookId);
-    List<RemoteBookReviewItem> remote = const [];
+    if (_loadFailed) {
+      setState(() {
+        _loadFailed = false;
+        _loading = true;
+      });
+    }
     try {
-      remote = await communityRepository.fetchBookReviews(widget.bookTitle);
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() {
-      _hasSaved = existing != null;
-      if (existing != null) {
-        _rating = existing.rating;
-        _headline.text = existing.headline;
-        _body.text = existing.body;
-        _spoiler = existing.spoiler;
+      final (existing, chapters) = await (
+        widget.store.getBookReview(widget.bookId),
+        widget.store.chapterReviews(widget.bookId),
+      ).wait;
+      if (!mounted) return;
+      setState(() {
+        _hasSaved = existing != null;
+        if (existing != null) {
+          _rating = existing.rating;
+          _headline.text = existing.headline;
+          _body.text = existing.body;
+          _spoiler = existing.spoiler;
+        }
+        _chapterReviews = chapters;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadFailed = true;
+          _loading = false;
+        });
       }
-      _chapterReviews = chapters;
-      _remoteReviews = remote;
-      _loading = false;
-    });
+      return;
+    }
+    await _loadRemote();
+  }
+
+  Future<void> _loadRemote() async {
+    final request = ++_remoteRequest;
+    try {
+      final remote = await widget.community.fetchBookReviews(widget.bookTitle);
+      if (mounted && request == _remoteRequest) {
+        setState(() => _remoteReviews = remote);
+      }
+    } catch (_) {
+      // Local reviews remain available offline.
+    }
   }
 
   Future<void> _publishToSupabase() async {
@@ -193,217 +378,241 @@ class _BookReviewsSheetState extends State<BookReviewsSheet> {
       if (_body.text.trim().isNotEmpty) _body.text.trim(),
     ].join('\n\n');
     if (text.isEmpty) {
-      notify(context, 'Write review notes before publishing to Supabase.');
+      notify(context, context.l10n.reviewPublishEmpty);
       return;
     }
     setState(() => _publishingRemote = true);
+    final community = widget.community;
+    final bookTitle = widget.bookTitle;
     try {
-      await communityRepository.submitBookReview(
-        bookTitle: widget.bookTitle,
+      await community.submitBookReview(
+        bookTitle: bookTitle,
         rating: _rating,
         reviewText: text,
       );
-      if (!mounted) return;
-      notify(context, 'Published review to Supabase book_reviews.');
-      await _load();
-    } on CommunityBackendException catch (err) {
-      if (mounted) notify(context, err.message);
+      if (!mounted ||
+          community != widget.community ||
+          bookTitle != widget.bookTitle) {
+        return;
+      }
+      notify(context, context.l10n.reviewPublished);
+      await _loadRemote();
+    } catch (_) {
+      if (mounted &&
+          community == widget.community &&
+          bookTitle == widget.bookTitle) {
+        notify(context, context.l10n.reviewPublishFailed);
+      }
     } finally {
       if (mounted) setState(() => _publishingRemote = false);
     }
   }
 
-  Future<void> _save() async {
-    final review = BookReview(
-      bookId: widget.bookId,
-      rating: _rating,
-      headline: _headline.text.trim(),
-      body: _body.text.trim(),
-      spoiler: _spoiler,
-      updatedAt: DateTime.now().toUtc(),
-    );
-    await _store.saveBookReview(review);
-    if (!mounted) return;
-    notify(context, 'Review saved.');
-    Navigator.of(context).pop();
+  Future<void> _write({bool delete = false, int? removeChapter}) async {
+    if (_writing) return;
+    setState(() {
+      _writing = true;
+      _writeError = null;
+    });
+    try {
+      if (removeChapter != null) {
+        await widget.store.deleteChapterReview(widget.bookId, removeChapter);
+        if (!mounted) return;
+        // Refresh only the deleted row. Preserve any unsaved draft.
+        setState(() {
+          _chapterReviews = [
+            for (final item in _chapterReviews)
+              if (item.chapterIndex != removeChapter) item,
+          ];
+        });
+        return;
+      }
+      if (delete) {
+        await widget.store.deleteBookReview(widget.bookId);
+      } else {
+        await widget.store.saveBookReview(_currentReview());
+      }
+      if (!mounted) return;
+      notify(
+        context,
+        delete ? context.l10n.reviewRemoved : context.l10n.reviewSaved,
+      );
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _writeError = delete || removeChapter != null
+              ? _WriteFailure.remove
+              : _WriteFailure.save;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
   }
 
-  Future<void> _delete() async {
-    await _store.deleteBookReview(widget.bookId);
-    if (!mounted) return;
-    notify(context, 'Review removed.');
-    Navigator.of(context).pop();
-  }
+  BookReview _currentReview() => BookReview(
+    bookId: widget.bookId,
+    rating: _rating,
+    headline: _headline.text.trim(),
+    body: _body.text.trim(),
+    spoiler: _spoiler,
+    updatedAt: DateTime.now().toUtc(),
+  );
 
-  Future<void> _copy() async {
-    final review = BookReview(
-      bookId: widget.bookId,
-      rating: _rating,
-      headline: _headline.text.trim(),
-      body: _body.text.trim(),
-      spoiler: _spoiler,
-      updatedAt: DateTime.now().toUtc(),
+  Future<void> _copy() {
+    final review = _currentReview();
+    final strings = context.l10n;
+    return copyText(
+      context,
+      [
+        strings.reviewShareTitle(widget.bookTitle, review.rating),
+        if (review.headline.isNotEmpty) review.headline,
+        if (review.body.isNotEmpty) review.body,
+      ].join('\n'),
+      success: strings.reviewCopied,
+      onFailure: () => notify(context, strings.reviewCopyFailed),
     );
-    await Clipboard.setData(
-      ClipboardData(text: review.formatForShare(widget.bookTitle)),
-    );
-    if (mounted) notify(context, 'Review copied to clipboard.');
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    if (_loadFailed) {
+      return Padding(padding: Space.sheet, child: _ReviewLoadError(_load));
+    }
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    return SingleChildScrollView(
+    return ListView.builder(
+      shrinkWrap: true,
       padding: Space.sheet,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Book review',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+      itemCount: _chapterReviews.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) return _editor(context);
+        final item = _chapterReviews[index - 1];
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: _ReviewBadge(item.rating),
+          title: Text(item.chapterTitle),
+          subtitle: item.note.isEmpty ? null : Text(item.note),
+          trailing: IconButton(
+            tooltip: context.l10n.reviewDeleteChapter,
+            icon: const Icon(Icons.close_rounded, size: 18),
+            onPressed: _writing
+                ? null
+                : () => _write(removeChapter: item.chapterIndex),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _editor(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.l10n.reviewBook,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
               ),
+            ),
+            IconButton(
+              tooltip: context.l10n.reviewCopy,
+              icon: const Icon(Icons.copy_rounded),
+              onPressed: _copy,
+            ),
+            if (_hasSaved)
               IconButton(
-                tooltip: 'Copy review',
-                icon: const Icon(Icons.copy_rounded),
-                onPressed: _copy,
-              ),
-              if (_hasSaved)
-                IconButton(
-                  tooltip: 'Delete review',
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  onPressed: _delete,
-                ),
-            ],
-          ),
-          Text(
-            widget.bookTitle,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: Space.md),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var star = 1; star <= 5; star++)
-                IconButton(
-                  tooltip: '$star ${star == 1 ? 'star' : 'stars'}',
-                  icon: Icon(
-                    star <= _rating
-                        ? Icons.star_rounded
-                        : Icons.star_border_rounded,
-                    size: 32,
-                    color: star <= _rating
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
-                  ),
-                  onPressed: () => setState(() => _rating = star),
-                ),
-            ],
-          ),
-          const SizedBox(height: Space.sm),
-          TextField(
-            controller: _headline,
-            decoration: const InputDecoration(
-              labelText: 'Headline (optional)',
-              hintText: 'Short summary of your thoughts',
-            ),
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: Space.sm),
-          TextField(
-            controller: _body,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'Review notes',
-              hintText: 'Write your personal review for this book…',
-            ),
-          ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Contains spoilers'),
-            value: _spoiler,
-            onChanged: (v) => setState(() => _spoiler = v),
-          ),
-          const SizedBox(height: Space.sm),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: _save,
-                  child: const Text('Save review'),
-                ),
-              ),
-              const SizedBox(width: Space.sm),
-              OutlinedButton.icon(
-                onPressed: _publishingRemote ? null : _publishToSupabase,
-                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                label: const Text('Publish'),
-              ),
-            ],
-          ),
-          if (_remoteReviews.isNotEmpty) ...[
-            const SizedBox(height: Space.lg),
-            SectionHeader(
-              context.l10n.communityReviews,
-              icon: Icons.public_rounded,
-              count: _remoteReviews.length,
-            ),
-            for (final item in _remoteReviews)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: colors.secondaryContainer,
-                  foregroundColor: colors.onSecondaryContainer,
-                  child: Text('${item.rating}★'),
-                ),
-                title: Text(item.username.isEmpty ? 'Reader' : item.username),
-                subtitle: Text(item.reviewText),
+                tooltip: context.l10n.reviewDelete,
+                icon: const Icon(Icons.delete_outline_rounded),
+                onPressed: _writing ? null : () => _write(delete: true),
               ),
           ],
-          if (_chapterReviews.isNotEmpty) ...[
-            const SizedBox(height: Space.lg),
-            const SectionHeader('Chapter impressions'),
-            for (final item in _chapterReviews)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: colors.primaryContainer,
-                  foregroundColor: colors.onPrimaryContainer,
-                  child: Text('${item.rating}★'),
-                ),
-                title: Text(item.chapterTitle),
-                subtitle: item.note.isEmpty ? null : Text(item.note),
-                trailing: IconButton(
-                  tooltip: 'Delete chapter review',
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: () async {
-                    await _store.deleteChapterReview(
-                      widget.bookId,
-                      item.chapterIndex,
-                    );
-                    if (mounted) await _load();
-                  },
-                ),
+        ),
+        Text(
+          widget.bookTitle,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        _ReviewStars(_rating, (rating) => setState(() => _rating = rating)),
+        const SizedBox(height: Space.sm),
+        TextField(
+          controller: _headline,
+          decoration: InputDecoration(
+            labelText: context.l10n.reviewHeadline,
+            hintText: context.l10n.reviewHeadlineHint,
+          ),
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: Space.sm),
+        TextField(
+          controller: _body,
+          minLines: 3,
+          maxLines: 6,
+          decoration: InputDecoration(
+            labelText: context.l10n.reviewNotes,
+            hintText: context.l10n.reviewNotesHint,
+          ),
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(context.l10n.reviewSpoilers),
+          value: _spoiler,
+          onChanged: (v) => setState(() => _spoiler = v),
+        ),
+        const SizedBox(height: Space.sm),
+        if (_writeError case final failure?) _ReviewWriteError(failure),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: _writing ? null : () => _write(),
+                child: Text(context.l10n.reviewSave),
               ),
+            ),
+            const SizedBox(width: Space.sm),
+            OutlinedButton.icon(
+              onPressed: _publishingRemote ? null : _publishToSupabase,
+              icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+              label: Text(context.l10n.reviewPublish),
+            ),
           ],
+        ),
+        if (_remoteReviews.isNotEmpty) ...[
+          const SizedBox(height: Space.lg),
+          SectionHeader(
+            context.l10n.communityReviews,
+            icon: Icons.public_rounded,
+            count: _remoteReviews.length,
+          ),
+          for (final item in _remoteReviews)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: _ReviewBadge(item.rating, community: true),
+              title: Text(
+                item.username.isEmpty ? context.l10n.reader : item.username,
+              ),
+              subtitle: Text(item.reviewText),
+            ),
         ],
-      ),
+        if (_chapterReviews.isNotEmpty) ...[
+          const SizedBox(height: Space.lg),
+          SectionHeader(context.l10n.reviewImpressions),
+        ],
+      ],
     );
   }
 }
@@ -416,93 +625,176 @@ Future<void> showChapterReviewDialog(
   required String chapterTitle,
   ReviewStore? store,
 }) async {
-  final activeStore = store ?? reviewStore;
-  final existing = await activeStore.getChapterReview(bookId, chapterIndex);
-  if (!context.mounted) return;
-  final note = TextEditingController(text: existing?.note ?? '');
-  var rating = existing?.rating ?? 5;
+  final activeStore = _reviews(context, store);
   final saved = await showDialog<bool>(
     context: context,
-    builder: (dialog) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        title: const Text('Chapter review'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                chapterTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: Space.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var star = 1; star <= 5; star++)
-                    IconButton(
-                      tooltip: '$star ${star == 1 ? 'star' : 'stars'}',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        star <= rating
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        color: star <= rating
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () => setDialogState(() => rating = star),
-                    ),
-                ],
-              ),
-              const SizedBox(height: Space.sm),
-              TextField(
-                controller: note,
-                minLines: 2,
-                maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: 'Impression',
-                  hintText: 'Jot down a thought about this chapter…',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (existing != null)
-            TextButton(
-              onPressed: () async {
-                await activeStore.deleteChapterReview(bookId, chapterIndex);
-                if (dialog.mounted) Navigator.pop(dialog, false);
-              },
-              child: const Text('Delete'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+    builder: (_) => _ChapterReviewDialog(
+      store: activeStore,
+      bookId: bookId,
+      chapterIndex: chapterIndex,
+      chapterTitle: chapterTitle,
     ),
   );
-  if (saved == true) {
-    await activeStore.saveChapterReview(
-      ChapterReview(
-        bookId: bookId,
-        chapterIndex: chapterIndex,
-        chapterTitle: chapterTitle,
-        rating: rating,
-        note: note.text.trim(),
-        updatedAt: DateTime.now().toUtc(),
-      ),
-    );
-    if (context.mounted) notify(context, 'Chapter review saved.');
+  if (saved == true && context.mounted) {
+    notify(context, context.l10n.reviewChapterSaved);
   }
-  note.dispose();
+}
+
+class _ChapterReviewDialog extends StatefulWidget {
+  const _ChapterReviewDialog({
+    required this.store,
+    required this.bookId,
+    required this.chapterIndex,
+    required this.chapterTitle,
+  });
+
+  final ReviewStore store;
+  final int bookId;
+  final int chapterIndex;
+  final String chapterTitle;
+
+  @override
+  State<_ChapterReviewDialog> createState() => _ChapterReviewDialogState();
+}
+
+class _ChapterReviewDialogState extends State<_ChapterReviewDialog> {
+  final _note = TextEditingController();
+  bool _loading = true;
+  bool _loadFailed = false;
+  bool _hasSaved = false;
+  bool _writing = false;
+  _WriteFailure? _error;
+  int _rating = 5;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_loadFailed) {
+      setState(() {
+        _loadFailed = false;
+        _loading = true;
+      });
+    }
+    try {
+      final review = await widget.store.getChapterReview(
+        widget.bookId,
+        widget.chapterIndex,
+      );
+      if (!mounted) return;
+      setState(() {
+        _hasSaved = review != null;
+        _note.text = review?.note ?? '';
+        _rating = review?.rating ?? 5;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loadFailed = true;
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _write({bool delete = false}) async {
+    if (_writing) return;
+    setState(() {
+      _writing = true;
+      _error = null;
+    });
+    try {
+      if (delete) {
+        await widget.store.deleteChapterReview(
+          widget.bookId,
+          widget.chapterIndex,
+        );
+      } else {
+        await widget.store.saveChapterReview(
+          ChapterReview(
+            bookId: widget.bookId,
+            chapterIndex: widget.chapterIndex,
+            chapterTitle: widget.chapterTitle,
+            rating: _rating,
+            note: _note.text.trim(),
+            updatedAt: DateTime.now().toUtc(),
+          ),
+        );
+      }
+      if (mounted) Navigator.pop(context, !delete);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = delete ? _WriteFailure.remove : _WriteFailure.save;
+          _writing = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(context.l10n.reviewChapter),
+    content: SingleChildScrollView(
+      child: _loading
+          ? const LinearProgressIndicator()
+          : _loadFailed
+          ? _ReviewLoadError(_load)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.chapterTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: Space.sm),
+                _ReviewStars(
+                  _rating,
+                  (rating) => setState(() => _rating = rating),
+                  compact: true,
+                ),
+                const SizedBox(height: Space.sm),
+                TextField(
+                  controller: _note,
+                  minLines: 2,
+                  maxLines: 5,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.reviewImpression,
+                    hintText: context.l10n.reviewImpressionHint,
+                  ),
+                ),
+                if (_error case final failure?) _ReviewWriteError(failure),
+              ],
+            ),
+    ),
+    actions: [
+      if (_hasSaved)
+        TextButton(
+          onPressed: _writing ? null : () => _write(delete: true),
+          child: Text(context.l10n.delete),
+        ),
+      TextButton(
+        onPressed: _writing ? null : () => Navigator.pop(context, false),
+        child: Text(context.l10n.cancel),
+      ),
+      if (!_loading && !_loadFailed)
+        FilledButton(
+          onPressed: _writing ? null : () => _write(),
+          child: Text(context.l10n.save),
+        ),
+    ],
+  );
 }

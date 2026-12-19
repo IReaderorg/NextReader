@@ -6,6 +6,7 @@
 - Native OS settings and legacy server preferences import independently in SQLite transactions. A retry fills missing settings without overwriting newer edits. Clearing settings does not reset a completed import. Oversized or malformed legacy data requires repair before it can be migrated.
 - Chapter health scans stored text in Rust on native and web. The sheet receives progress and findings in batches, skips missing downloads and offers repair only for chapters with a source mapping.
 - Saved chapter translations live in SQLite on native and web. Rust checks original text before reusing them, reads list metadata separately, and includes translations in version 6 library backups. Older native and browser fingerprints remain readable.
+- Rust stores local book and chapter reviews in SQLite on native and web. Version 7 backups merge reviews by timestamp and chapter identity. The upgrade imports valid reviews from the old setting and retains partially unreadable data in the local database for recovery. Community publishing remains a separate user action.
 
 The following workflows have implementation and test evidence. Rows below remain open until every listed behavior is checked on each target platform.
 

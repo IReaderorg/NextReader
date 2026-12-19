@@ -877,6 +877,46 @@ class TranslationSummary {
   };
 }
 
+class ReviewRecord {
+  final int bookId;
+  final int? chapterIndex;
+  final int rating;
+  final String title;
+  final String body;
+  final bool spoiler;
+  final int updatedAtUs;
+
+  const ReviewRecord({
+    required this.bookId,
+    this.chapterIndex,
+    required this.rating,
+    required this.title,
+    required this.body,
+    required this.spoiler,
+    required this.updatedAtUs,
+  });
+
+  factory ReviewRecord.fromJson(Map<String, dynamic> json) => ReviewRecord(
+    bookId: (json['bookId'] as num).toInt(),
+    chapterIndex: (json['chapterIndex'] as num?)?.toInt(),
+    rating: (json['rating'] as num).toInt(),
+    title: json['title'] as String,
+    body: json['body'] as String,
+    spoiler: json['spoiler'] as bool,
+    updatedAtUs: (json['updatedAtUs'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'chapterIndex': chapterIndex,
+    'rating': rating,
+    'title': title,
+    'body': body,
+    'spoiler': spoiler,
+    'updatedAtUs': updatedAtUs,
+  };
+}
+
 class RestoreReport {
   final int added;
   final int duplicates;

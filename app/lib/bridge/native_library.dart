@@ -14,7 +14,6 @@ import 'api_client.dart' as api;
 import 'wire.dart' as wire;
 import 'engine.dart';
 import 'picked_file.dart';
-import 'platform_paths.dart';
 import '../features/library/domain/notebook.dart';
 import '../features/migration/domain/migration.dart';
 import '../features/statistics/domain/statistics.dart';
@@ -33,28 +32,16 @@ class NativeLibrary
         BackupArchive,
         RestorableBackupArchive,
         CoverRenderer {
-  NativeLibrary({this.database});
+  NativeLibrary({this.database}) : _location = EngineDatabase(database);
   final String? database;
-  Future<String>? _location;
+  final EngineDatabase _location;
 
   /// After pending operations finish, release cached handles for this path.
   Future<void> releaseIdleConnections() async =>
       api.releaseIdleLibrary(db: await _db);
 
-  Future<String> _open() async {
-    await ensureEngine();
-    return database ?? await libraryDatabasePath();
-  }
-
   @override
-  Future<String> get _db async {
-    try {
-      return await (_location ??= _open());
-    } catch (_) {
-      _location = null;
-      rethrow;
-    }
-  }
+  Future<String> get _db => _location.path;
 
   @override
   Book _book(wire.BookSummary value) => Book(

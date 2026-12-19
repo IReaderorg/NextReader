@@ -27,6 +27,7 @@ SOURCES = [
     GENERATED / "domain" / "migration.dart",
     GENERATED / "domain" / "statistics.dart",
     GENERATED / "domain" / "translations.dart",
+    GENERATED / "domain" / "reviews.dart",
     GENERATED / "data" / "restore.dart",
     GENERATED / "data" / "wasm_sources.dart",
 ]

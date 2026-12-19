@@ -109,28 +109,8 @@ pub(super) fn remap(
     chapter: &BackupChapter,
     entry: &mut TranslationRecord,
 ) -> rusqlite::Result<bool> {
-    let ordinal = if let (Some(source), Some(original)) = (&book.source, &chapter.source) {
-        conn.prepare_cached(
-            "SELECT ordinal FROM legacy_chapters JOIN legacy_books USING(book_id)
-             WHERE book_id=? AND source_id=? AND book_key=? AND chapter_key=?",
-        )?
-        .query_row(params![id, source.id, source.key, original.key], |row| {
-            row.get(0)
-        })
-        .optional()?
-    } else if let (Some(link), Some(url)) = (&book.link, &chapter.link_url) {
-        conn.prepare_cached(
-            "SELECT ordinal FROM linked_chapters JOIN linked_books USING(book_id)
-             WHERE book_id=? AND source_id=? AND book_url=? AND chapter_url=?",
-        )?
-        .query_row(params![id, link.source_id, link.book_url, url], |row| {
-            row.get(0)
-        })
-        .optional()?
-    } else {
-        Some(entry.chapter_index)
-    };
-    let Some(ordinal) = ordinal else {
+    let Some(ordinal) = super::matched_ordinal(conn, id, book, chapter, entry.chapter_index)?
+    else {
         return Ok(false);
     };
     let matches = conn

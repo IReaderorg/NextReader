@@ -6,6 +6,6 @@ import 'domain/reviews.dart';
 export 'domain/category_rules.dart';
 export 'domain/reviews.dart';
 
-final ReviewStore reviewStore = SharedPreferencesReviewsStore();
+final ReviewStore reviewStore = createReviewStore();
 final CategoryRulesStore categoryRulesStore =
     SharedPreferencesCategoryRulesStore();

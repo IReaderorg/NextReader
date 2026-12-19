@@ -3,6 +3,7 @@ pub mod annotations;
 pub mod health;
 pub mod linked;
 pub mod migration;
+pub mod reviews;
 pub mod shelf;
 pub mod statistics;
 pub mod translations;
