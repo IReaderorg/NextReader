@@ -9,14 +9,13 @@ void main() {
       final ids = List.generate(500, (i) => 500 - i);
       final batches = <List<int>>[];
       final operations = ShelfTransfer(
-        linkedIds: () async =>
-            fail('Downloads should not read the link table.'),
         download: (ids, {required unreadOnly}) async {
           expect(unreadOnly, isFalse);
           batches.add(ids);
           return (selected: 9, failed: 2);
         },
-        refresh: (_, _) async => fail('Unexpected refresh.'),
+        refresh: ({required bookIds, required cancelled}) async =>
+            fail('Unexpected refresh.'),
       );
       final report = await operations.run(
         ids,
@@ -32,14 +31,14 @@ void main() {
   test('download unread stops between committed batches', () async {
     var calls = 0;
     final operations = ShelfTransfer(
-      linkedIds: () async => fail('Downloads should not read the link table.'),
       download: (ids, {required unreadOnly}) async {
         calls++;
         expect(unreadOnly, isTrue);
         expect(ids, List.generate(128, (i) => i + 1));
         return (selected: 3, failed: 1);
       },
-      refresh: (_, _) async => fail('Unexpected refresh.'),
+      refresh: ({required bookIds, required cancelled}) async =>
+          fail('Unexpected refresh.'),
     );
     final report = await operations.run(
       List.generate(129, (i) => i + 1),
@@ -54,9 +53,9 @@ void main() {
     'empty or already stopped selections never dispatch a command',
     () async {
       final operations = ShelfTransfer(
-        linkedIds: () async => fail('Unexpected link table request.'),
         download: (_, {required unreadOnly}) async => fail('Unexpected batch.'),
-        refresh: (_, _) async => fail('Unexpected refresh.'),
+        refresh: ({required bookIds, required cancelled}) async =>
+            fail('Unexpected refresh.'),
       );
       final empty = await operations.run(
         [],
@@ -79,13 +78,13 @@ void main() {
       var calls = 0;
       const failure = DownloadException(DownloadIssue.storage);
       final operations = ShelfTransfer(
-        linkedIds: () async => fail('Unexpected link table request.'),
         download: (_, {required unreadOnly}) async {
           calls++;
           if (calls == 2) throw failure;
           return (selected: 1, failed: 0);
         },
-        refresh: (_, _) async => fail('Unexpected refresh.'),
+        refresh: ({required bookIds, required cancelled}) async =>
+            fail('Unexpected refresh.'),
       );
       await expectLater(
         operations.run(
@@ -99,28 +98,27 @@ void main() {
     },
   );
 
-  test(
-    'refresh skips local books, continues after failure and honors stop',
-    () async {
-      final refreshed = <int>[];
-      final operations = ShelfTransfer(
-        linkedIds: () async => [4, 3, 2, 1],
-        download: (_, {required unreadOnly}) async =>
-            fail('Unexpected download.'),
-        refresh: (id, cancelled) async {
-          expect(cancelled(), isFalse);
-          refreshed.add(id);
-          if (id == 2) throw StateError('unavailable');
-          return 2;
-        },
-      );
-      final report = await operations.run(
-        [5, 1, 2, 3, 4],
-        TransferKind.refresh,
-        cancelled: () => refreshed.length == 3,
-      );
-      expect(refreshed, [1, 2, 3]);
-      expect(report, (amount: 4, failed: 1, stopped: true));
-    },
-  );
+  test('category refresh delegates the ordered selection and cancellation to one operation', () async {
+    var stopped = false;
+    var calls = 0;
+    final operations = ShelfTransfer(
+      download: (_, {required unreadOnly}) async =>
+          fail('Unexpected download.'),
+      refresh: ({required bookIds, required cancelled}) async {
+        calls++;
+        expect(bookIds, [5, 1, 2, 3, 4]);
+        expect(cancelled(), isFalse);
+        stopped = true;
+        expect(cancelled(), isTrue);
+        return (added: 4, checked: 3, failed: 1);
+      },
+    );
+    final report = await operations.run(
+      [5, 1, 2, 3, 4],
+      TransferKind.refresh,
+      cancelled: () => stopped,
+    );
+    expect(calls, 1);
+    expect(report, (amount: 4, failed: 1, stopped: true));
+  });
 }

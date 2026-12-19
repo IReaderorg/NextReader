@@ -19,7 +19,10 @@ fn next_pair(rows: &mut Rows<'_>) -> Result<Option<(u32, u32)>, String> {
         .map_err(db_error)
 }
 
-fn scan(conn: &Connection, query: ShelfQuery) -> Result<(ShelfSnapshot, Option<u32>), String> {
+pub(super) fn scan(
+    conn: &Connection,
+    query: ShelfQuery,
+) -> Result<(ShelfSnapshot, Option<u32>), String> {
     let grouped = query.search.is_none();
     let categories = if grouped {
         categories::list_in(conn)?
@@ -55,7 +58,7 @@ fn scan(conn: &Connection, query: ShelfQuery) -> Result<(ShelfSnapshot, Option<u
     Ok(scope.finish())
 }
 
-fn hydrate(conn: &Connection, ids: &[u32]) -> Result<Vec<BookSummary>, String> {
+pub(super) fn hydrate(conn: &Connection, ids: &[u32]) -> Result<Vec<BookSummary>, String> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }

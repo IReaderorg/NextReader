@@ -1,6 +1,6 @@
 # NextReader terminal guide
 
-[Automation contract](cli-contract.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md)
+[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Files and recovery](transfer-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md)
 
 The terminal program runs the Rust engine directly or uses the local NextReader server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
 
@@ -44,6 +44,10 @@ nextreader --profile cli-demo diagnostics --json
 nextreader --profile cli-demo database info
 nextreader --profile cli-demo database migration-status
 nextreader --profile cli-demo database verify
+nextreader --profile cli-demo library list --page-size 5
+nextreader --profile cli-demo book chapters 1
+nextreader --profile cli-demo category rules apply --dry-run
+nextreader --profile cli-demo backup create --dry-run
 nextreader --profile cli-demo config list
 nextreader --profile cli-demo config get page-size
 nextreader --profile cli-demo config set page-size 32 --dry-run
@@ -68,6 +72,10 @@ The CLI configuration is versioned separately in `nextreader-cli.v1.json`. Its c
 A server holds a profile lease and publishes its loopback endpoint. The CLI confirms the instance on the same connection before sending the request body. Stale registrations are ignored. Invalid active registrations, LAN-only listeners, identity changes and connection failures stop the request. An in-flight operation is never replayed automatically. A device, remote server or forwarded port cannot stand in for the selected local directory. Directory permissions are part of the trust boundary. Keep the directory private and never accept a data directory from an untrusted archive.
 
 `doctor`, `diagnostics`, `database info` and `database migration-status` report what is present. Success means the inspection completed. Check the returned database status. Use `database verify` for a failing exit on a missing, busy, incompatible or damaged database. These checks do not repair, initialize, migrate, sign in, contact providers or reveal library text. An old schema requires a supported upgrade path after taking a backup.
+
+When a privacy lock is enabled or the selected vault cannot be interpreted, the CLI refuses content and edits. It cannot perform an interactive unlock. Aggregate diagnostics remain available for recovery. On Windows this includes both the server vault and the desktop application's user-bound vault for its standard profile. Never move or delete a vault to recover access.
+
+Local application operations acquire ownership before opening a database connection. A running native app may therefore return `busy` even for a list. With a registered loopback server, choose `auto` or `server` to share that process. The CLI will not create or upgrade a database during an inspection. Only validated imports and confirmed restores can initialize a new library. An orphaned journal blocks creation.
 
 ## Options and automation
 

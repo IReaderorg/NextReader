@@ -1,8 +1,34 @@
-use crate::domain::{Chapter, Manuscript};
+use super::sqlite::SqliteLibrary;
+use crate::domain::{BookSummary, Chapter, LibraryRepository, Manuscript};
 use std::{fs::File, io::Read, path::Path};
+
+/// Validate before opening a writer, including when this is the first import.
+pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
+    let digest = manuscript.digest()?;
+    SqliteLibrary::open(db)?.insert(&digest, &manuscript)
+}
+
+/// Release the SQLite read snapshot before encoding the document.
+pub fn book_for_export(db: &str, id: u32) -> Result<Manuscript, String> {
+    SqliteLibrary::open(db)?.manuscript(id)
+}
 
 pub fn load(path: &Path) -> Result<Manuscript, String> {
     let file = File::open(path).map_err(|_| "Could not open the selected file.")?;
+    load_file(file, path)
+}
+
+pub fn import_limit(extension: &str) -> Result<u64, String> {
+    match extension {
+        "epub" => Ok(super::epub::MAX_ARCHIVE as u64),
+        "pdf" => Ok(super::pdf::MAX_FILE),
+        "txt" | "md" => Ok(32 * 1024 * 1024),
+        _ => Err("Choose an EPUB, PDF, TXT or Markdown file.".into()),
+    }
+}
+
+/// The caller controls the handle. Only the extension and title come from the name.
+pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
     let extension = path
         .extension()
         .and_then(|s| s.to_str())
@@ -16,11 +42,7 @@ pub fn load(path: &Path) -> Result<Manuscript, String> {
     if extension == "pdf" {
         return super::pdf::load(file, title);
     }
-    let limit = match extension.as_str() {
-        "epub" => 128 * 1024 * 1024,
-        "txt" | "md" => 32 * 1024 * 1024,
-        _ => return Err("Choose an EPUB, PDF, TXT or Markdown file.".into()),
-    };
+    let limit = import_limit(&extension)?;
     let bytes = read_book(file, limit)?;
     if extension == "epub" {
         return super::epub::parse(&bytes);

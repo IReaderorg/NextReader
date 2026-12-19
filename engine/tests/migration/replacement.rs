@@ -5,7 +5,7 @@ use nextreader_engine::{
         linked::{LinkedChapter, LinkedDetails},
         migration::{
             MigrationDraft, apply_migration, linked_state, migration_origin, preview_migration,
-            undo_migration,
+            refresh_linked_book_counted, refresh_targets, undo_migration,
         },
     },
 };
@@ -134,6 +134,150 @@ fn review_does_not_mutate_and_sparse_replacement_preserves_chapter_ordinals() {
     assert_eq!(prior.ordinals, old.ordinals);
     assert!(prior.revision > active.revision);
     assert!(undo_migration(&mut repo, id, prior.revision).is_err());
+}
+
+#[test]
+fn refresh_targets_are_bounded_ordered_and_omit_chapter_data_and_local_books() {
+    let (dir, db, first) = seed();
+    let mut repo = open(&db).expect("repo");
+    let other = api::link_source_book(db.clone(), details("other", &[("one", "New")]))
+        .expect("second book");
+    let path = dir.path().join("local.txt");
+    std::fs::write(&path, "Chapter 1\nLocal content.").expect("local text");
+    let local = api::import_file(db.clone(), path.display().to_string()).expect("local book");
+    let targets =
+        refresh_targets(&mut repo, &[other.id, local.id, u32::MAX, first]).expect("targets");
+    assert_eq!(
+        targets.iter().map(|t| t.book_id).collect::<Vec<_>>(),
+        [other.id, first]
+    );
+    assert_eq!(
+        serde_json::to_value(&targets[1]).expect("contract"),
+        serde_json::json!({
+            "bookId": first, "revision": 0, "sourceId": "reader:first",
+            "bookUrl": "https://first.example/book", "title": "Sea", "author": "River"
+        }),
+    );
+    let full: Vec<_> = (1..=128).collect();
+    assert_eq!(
+        refresh_targets(&mut repo, &full).expect("full page").len(),
+        2
+    );
+
+    // Reject malformed pages before trying to open or initialize any library.
+    let absent = dir.path().join("missing.db");
+    let mut missing = open(&absent.display().to_string()).expect("configure");
+    for ids in [vec![], vec![0], vec![first, first], (1..=129).collect()] {
+        assert_eq!(
+            refresh_targets(&mut missing, &ids).expect_err("invalid"),
+            "refresh.invalid"
+        );
+    }
+    assert!(refresh_targets(&mut missing, &[first]).is_err());
+    assert!(!absent.exists());
+}
+
+#[test]
+fn counted_refresh_uses_current_source_and_actual_inserts_after_sparse_replacement() {
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("repo");
+    let old = linked_state(&mut repo, id).expect("read").expect("linked");
+    let draft = replacement(id);
+    let review = preview_migration(&mut repo, draft.clone()).expect("preview");
+    apply_migration(&mut repo, draft, &review.token).expect("switch");
+    let targets = refresh_targets(&mut repo, &[id]).expect("targets");
+    let current = &targets[0];
+    assert_eq!(current.source_id, "reader:other");
+    assert_eq!(current.book_url, "https://other.example/book");
+    assert!(current.revision > old.revision);
+    let more = details(
+        "other",
+        &[("d", "Afterword"), ("c", "Retitled"), ("d", "Duplicate")],
+    );
+    let mut invalid = more.clone();
+    invalid.book_url = "https://private@other.example/book".into();
+    assert_eq!(
+        refresh_linked_book_counted(&mut repo, id, current.revision, invalid)
+            .expect_err("invalid identity"),
+        "refresh.invalid"
+    );
+    let mut different_source = more.clone();
+    different_source.source_id = "reader:replacement".into();
+    let mut different_book = more.clone();
+    different_book.book_url = "https://other.example/another".into();
+    for (revision, details) in [
+        (old.revision, more.clone()),
+        (current.revision, old.details),
+        (current.revision, different_source),
+        (current.revision, different_book),
+    ] {
+        assert_eq!(
+            refresh_linked_book_counted(&mut repo, id, revision, details).expect_err("changed"),
+            "refresh.stale"
+        );
+    }
+    for added in [1, 0] {
+        let saved = refresh_linked_book_counted(&mut repo, id, current.revision, more.clone())
+            .expect("refresh");
+        assert_eq!(
+            (saved.book.id, saved.book.chapter_count, saved.added),
+            (id, 5, added)
+        );
+    }
+    let final_state = linked_state(&mut repo, id).expect("state").expect("linked");
+    assert_eq!(final_state.ordinals, [0, 2, 3, 4]);
+    assert_eq!(final_state.details.chapters[1].title, "Retitled");
+    assert_eq!(final_state.details.chapters[3].title, "Afterword");
+    assert_eq!(
+        api::read_chapter(db, id, 1).expect("offline").text,
+        "Quiet sea."
+    );
+}
+
+#[test]
+fn failed_refresh_rolls_back_metadata_and_concurrent_retries_count_only_once() {
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("repo");
+    let before = linked_state(&mut repo, id).expect("state").expect("linked");
+    let revision = before.revision;
+    let mut more = details("first", &[("one", "Retitled"), ("new", "New")]);
+    more.title = "Updated".into();
+    let conn = rusqlite::Connection::open(&db).expect("database");
+    conn.execute_batch(
+        "CREATE TRIGGER reject_refresh BEFORE INSERT ON linked_chapters
+         WHEN NEW.ordinal=3 BEGIN SELECT RAISE(ABORT,'private detail'); END;",
+    )
+    .expect("reject late insert");
+    assert_eq!(
+        refresh_linked_book_counted(&mut repo, id, revision, more.clone()).expect_err("rollback"),
+        "refresh.storage"
+    );
+    assert_eq!(
+        linked_state(&mut repo, id).expect("unchanged"),
+        Some(before)
+    );
+    assert_eq!(api::contents(db.clone(), id).expect("unchanged").len(), 3);
+    conn.execute_batch("DROP TRIGGER reject_refresh")
+        .expect("retry");
+
+    let sync = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let attempts = [0, 1].map(|_| {
+        let sync = sync.clone();
+        let db = db.clone();
+        let more = more.clone();
+        std::thread::spawn(move || {
+            let mut repo = open(&db).expect("writer");
+            sync.wait();
+            refresh_linked_book_counted(&mut repo, id, revision, more).expect("refresh")
+        })
+    });
+    let mut counts = attempts.map(|attempt| {
+        let saved = attempt.join().expect("writer");
+        assert_eq!(saved.book.chapter_count, 4);
+        saved.added
+    });
+    counts.sort_unstable();
+    assert_eq!(counts, [0, 1]);
 }
 
 #[test]
@@ -466,6 +610,9 @@ fn preview_never_upgrades_a_v5_database_and_apply_preserves_positions() {
         .expect("read")
         .expect("existing");
     assert_eq!(state.revision, 0);
+    let mut repo = open(&db).expect("read-only repo");
+    let targets = refresh_targets(&mut repo, &[7]).expect("legacy target");
+    assert_eq!((targets[0].book_id, targets[0].revision), (7, 0));
     assert_eq!(version(), 5);
     let saved = api::apply_migration(db.clone(), draft, review.token).expect("upgrade");
     assert_eq!(version(), nextreader_engine::data::sqlite::SCHEMA_VERSION);

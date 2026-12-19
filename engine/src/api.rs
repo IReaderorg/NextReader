@@ -11,7 +11,7 @@ pub fn verify_lock_secret(secret: String, verifier: String) -> Result<bool, Stri
 
 pub fn import_file(db: String, path: String) -> Result<BookSummary, String> {
     let manuscript = local::load(std::path::Path::new(&path))?;
-    import_book(&mut SqliteLibrary::open(&db)?, manuscript)
+    local::save(&db, manuscript)
 }
 
 pub fn list_books(db: String) -> Result<Vec<BookSummary>, String> {
@@ -84,7 +84,7 @@ pub fn remove_book(db: String, id: u32) -> Result<(), String> {
 }
 
 pub fn export_book(db: String, id: u32) -> Result<Vec<u8>, String> {
-    crate::data::epub::export(&SqliteLibrary::open(&db)?.manuscript(id)?)
+    crate::data::epub::export(&local::book_for_export(&db, id)?)
 }
 use crate::domain::{Category, CollectionRepository, create_collection};
 
@@ -253,13 +253,30 @@ pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32
     annotations::evict_chapters(&mut crate::data::annotations::open(&db)?, book_id, &urls)
 }
 
-use crate::domain::migration::{self, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan};
+use crate::domain::migration::{
+    self, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan, RefreshResult, RefreshTarget,
+};
 
 pub fn migration_origin(db: String, book_id: u32) -> Result<Option<MigrationOrigin>, String> {
     migration::migration_origin(&mut crate::data::migration::open(&db)?, book_id)
 }
 pub fn linked_state(db: String, book_id: u32) -> Result<Option<LinkedState>, String> {
     migration::linked_state(&mut crate::data::migration::open(&db)?, book_id)
+}
+
+pub fn refresh_targets(db: String, book_ids: Vec<u32>) -> Result<Vec<RefreshTarget>, String> {
+    let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
+    migration::refresh_targets(&mut repo, &book_ids)
+}
+
+pub fn refresh_linked_book_counted(
+    db: String,
+    book_id: u32,
+    revision: u32,
+    details: LinkedDetails,
+) -> Result<RefreshResult, String> {
+    let mut repo = crate::data::migration::open(&db).map_err(|_| "refresh.storage")?;
+    migration::refresh_linked_book_counted(&mut repo, book_id, revision, details)
 }
 pub fn preview_migration(db: String, draft: MigrationDraft) -> Result<MigrationPlan, String> {
     migration::preview_migration(&mut crate::data::migration::open(&db)?, draft)
@@ -713,6 +730,71 @@ pub fn category_rule_delete(db: String, id: String, updated_at_ms: i64) -> Resul
 
 pub fn apply_category_rules(db: String) -> Result<RuleApplication, String> {
     category_rules::apply(&db)
+}
+
+use crate::data::collection_page;
+use crate::domain::collection_page::{
+    AnnotationEntry, ChapterPage, ChapterQuery, ChapterText, QuoteSummary, ShelfWindow,
+};
+
+pub fn shelf_window(db: String, query: ShelfQuery, offset: u32) -> Result<ShelfWindow, String> {
+    collection_page::shelf_window(&db, query, offset)
+}
+
+pub fn chapter_page(db: String, query: ChapterQuery) -> Result<ChapterPage, String> {
+    collection_page::chapter_page(&db, query)
+}
+
+pub fn chapter_text(
+    db: String,
+    book_id: u32,
+    index: u32,
+    offset: u32,
+    limit: u32,
+) -> Result<ChapterText, String> {
+    collection_page::chapter_text(&db, book_id, index, offset, limit)
+}
+
+pub fn category_page(
+    db: String,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<CategoryEntry>, String> {
+    collection_page::category_page(&db, book_id, offset, limit)
+}
+
+pub fn category_rule_page(
+    db: String,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<CategoryRuleRecord>, String> {
+    collection_page::category_rule_page(&db, offset, limit)
+}
+
+pub fn preview_category_rules(db: String) -> Result<RuleApplication, String> {
+    collection_page::preview_category_rules(&db)
+}
+
+pub fn quote_page(
+    db: String,
+    query: Option<String>,
+    include_text: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<QuoteSummary>, String> {
+    collection_page::quote_page(&db, query, include_text, offset, limit)
+}
+
+pub fn annotation_page(
+    db: String,
+    book_id: Option<u32>,
+    index: Option<u32>,
+    include_text: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<AnnotationEntry>, String> {
+    collection_page::annotation_page(&db, book_id, index, include_text, offset, limit)
 }
 
 use crate::data::shelf_query;

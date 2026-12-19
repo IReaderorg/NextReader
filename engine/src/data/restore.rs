@@ -62,8 +62,7 @@ pub struct RestoreReport {
     pub warnings: Vec<RestoreNotice>,
 }
 
-fn read_backup(path: &str) -> Result<LegacyBackup, String> {
-    let file = File::open(path).map_err(|_| "Could not open the selected backup.")?;
+fn read_backup(file: File) -> Result<LegacyBackup, String> {
     let limit = legacy::MAX_FILE_BYTES as u64;
     let info = file.metadata().map_err(|_| "Cannot inspect backup file.")?;
     if !info.is_file() || info.len() > limit {
@@ -303,7 +302,20 @@ pub(super) fn preview_library(db: &str) -> Result<Connection, String> {
 }
 
 pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, String> {
-    let backup = read_backup(path)?;
+    let file = File::open(path).map_err(|_| "Could not open the selected backup.")?;
+    restore_file(db, file, apply)
+}
+
+/// Validate an IReader archive independently of the selected library.
+pub fn inspect_file(file: File) -> Result<RestoreReport, String> {
+    let empty = Connection::open_in_memory().map_err(db_error)?;
+    plan(&empty, read_backup(file)?)
+        .map(|(report, _)| report)
+        .map_err(db_error)
+}
+
+pub fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, String> {
+    let backup = read_backup(file)?;
     if apply {
         return apply_backup(SqliteLibrary::open(db)?.connection(), backup);
     }

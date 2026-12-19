@@ -81,12 +81,18 @@ pub(crate) fn list_in(conn: &Connection) -> Result<Vec<QuoteRecord>, String> {
 }
 
 pub fn list(db: &str, query: Option<String>) -> Result<Vec<QuoteRecord>, String> {
-    let mut library = SqliteLibrary::open(db)?;
-    let query = trimmed(query.as_deref().unwrap_or_default());
+    search_in(SqliteLibrary::open(db)?.connection(), query.as_deref())
+}
+
+pub(super) fn search_in(
+    conn: &Connection,
+    query: Option<&str>,
+) -> Result<Vec<QuoteRecord>, String> {
+    let query = trimmed(query.unwrap_or_default());
     if query.len() > 3 * MAX_TEXT_UNITS {
         return Ok(Vec::new());
     }
-    let mut quotes = list_in(library.connection())?;
+    let mut quotes = list_in(conn)?;
     if !query.is_empty() {
         // SQLite's built-in lower() only handles ASCII. Keep Dart's literal
         // Unicode substring matching, including percent and underscore.

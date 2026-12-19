@@ -1,0 +1,302 @@
+//! Library projections and guarded refreshes through the real loopback RPC transport.
+use super::{TestServer, queue_book, rpc_err, rpc_ok, translation_book};
+use serde_json::json;
+
+#[test]
+fn shelf_and_chapter_pages_keep_source_ordinals_and_read_utf8_without_a_visit() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    translation_book(addr);
+    let book = rpc_ok(
+        addr,
+        "save_book",
+        json!({"title":"Low tide","author":"A. River","chapters":[
+            {"title":"Zulu","text":"Private opening."},
+            {"title":"Alpha","text":"A🌊B Voyage"}
+        ]}),
+    );
+    let id = &book["id"];
+    let shelf = |limit| {
+        json!({"offset":1, "query":{
+            "order":"title","ascending":true,"filters":[],"category":0,"search":" L ",
+            "showAll":true,"showSmart":true,"hideCategorized":false,"limit":limit
+        }})
+    };
+    let window = rpc_ok(addr, "shelf_window", shelf(1));
+    assert_eq!(window["total"], 2);
+    assert_eq!(window["items"], json!([book]));
+    assert!(window.get("ids").is_none());
+    assert_eq!(
+        rpc_err(addr, "shelf_window", shelf(129)),
+        "collection.limit"
+    );
+
+    let mut query = json!({"bookId":id,"order":"title","descending":false,
+        "filters":[],"offset":0,"limit":1});
+    let page = rpc_ok(addr, "chapter_page", json!({"query":query}));
+    assert_eq!(page["total"], 2);
+    assert_eq!(
+        page["items"],
+        json!([{"bookId":id,"index":1,"title":"Alpha",
+        "bookmarked":false,"wasRead":false,"available":true}])
+    );
+    query["limit"] = json!(129);
+    assert_eq!(
+        rpc_err(addr, "chapter_page", json!({"query":query})),
+        "collection.limit"
+    );
+    rpc_ok(addr, "bookmark", json!({"id":id,"index":1,"value":true}));
+    query = json!({"order":"source","descending":false,"offset":0,"limit":1,
+        "filters":[{"filter":"bookmarked","include":true}]});
+    let marks = rpc_ok(addr, "chapter_page", json!({"query":query}));
+    assert_eq!(marks["total"], 1);
+    assert_eq!(marks["items"][0]["bookId"], *id);
+    assert_eq!(marks["items"][0]["index"], 1);
+    assert_eq!(marks["items"][0]["bookmarked"], true);
+
+    let read = |offset, limit| json!({"bookId":id,"index":1,"offset":offset,"limit":limit});
+    let first = rpc_ok(addr, "chapter_text", read(0, 4));
+    assert_eq!(first["text"], "A");
+    assert_eq!(first["nextOffset"], 1);
+    let second = rpc_ok(addr, "chapter_text", read(1, 4));
+    assert_eq!(second["text"], "🌊");
+    assert_eq!(second["nextOffset"], 5);
+    assert_eq!(
+        rpc_err(addr, "chapter_text", read(2, 4)),
+        "collection.invalid"
+    );
+    assert_eq!(
+        rpc_err(addr, "chapter_text", read(0, 65_537)),
+        "collection.limit"
+    );
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "library_activity",
+            json!({"history":true,"offset":0,"limit":1})
+        ),
+        json!([])
+    );
+}
+
+#[test]
+fn quote_and_annotation_pages_require_explicit_permission_for_private_text() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = translation_book(addr);
+    let mark = rpc_ok(
+        addr,
+        "create_annotation",
+        json!({"draft":{
+            "bookId":id,"index":0,"startUtf16":4,"endUtf16":8,
+            "quote":"last","note":"Private note","color":2
+        }}),
+    );
+    let quote = rpc_ok(
+        addr,
+        "quote_save",
+        json!({"entry":{
+            "id":"","createdAtMs":0,"updatedAtMs":0,"style":"ocean",
+            "text":"Private %_ quote","author":"Private author",
+            "bookTitle":"Private book","chapterTitle":"Private chapter"
+        }}),
+    );
+    let annotations = rpc_ok(
+        addr,
+        "annotation_page",
+        json!({"offset":0,"limit":1,"includeText":false}),
+    );
+    assert_eq!(annotations[0]["id"], mark["id"]);
+    assert_eq!(annotations[0]["hasNote"], true);
+    for field in ["quote", "note"] {
+        assert!(annotations[0].get(field).is_none());
+    }
+    let quotes = rpc_ok(
+        addr,
+        "quote_page",
+        json!({
+            "query":"%_","includeText":false,"offset":0,"limit":1
+        }),
+    );
+    assert_eq!(quotes[0]["id"], quote["id"]);
+    for field in ["text", "author", "bookTitle", "chapterTitle"] {
+        assert!(quotes[0].get(field).is_none());
+    }
+    for method in ["quote_page", "annotation_page"] {
+        let missing = json!({"offset":0,"limit":1});
+        assert!(rpc_err(addr, method, missing).contains("includeText"));
+        let invalid = json!({"offset":0,"limit":129,"includeText":true});
+        assert_eq!(rpc_err(addr, method, invalid), "collection.limit");
+    }
+    let details = rpc_ok(
+        addr,
+        "annotation_page",
+        json!({
+            "bookId":id,"index":0,"offset":0,"limit":1,"includeText":true
+        }),
+    );
+    assert_eq!(details[0]["quote"], "last");
+    assert_eq!(details[0]["note"], "Private note");
+    let details = rpc_ok(
+        addr,
+        "quote_page",
+        json!({
+            "offset":0,"limit":1,"includeText":true
+        }),
+    );
+    assert_eq!(details, json!([quote]));
+    assert_eq!(
+        rpc_err(
+            addr,
+            "annotation_page",
+            json!({
+                "index":0,"offset":0,"limit":1,"includeText":true
+            })
+        ),
+        "collection.invalid"
+    );
+}
+
+#[test]
+fn category_rule_pages_and_preview_show_assignments_only_after_apply() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = translation_book(addr);
+    let category = rpc_ok(addr, "create_category", json!({"name":"Port"}));
+    let rule = rpc_ok(
+        addr,
+        "category_rule_save",
+        json!({"entry":{
+            "id":"","categoryId":category,"kind":"titleContains",
+            "value":"LIGHT","enabled":true,"updatedAtMs":0
+        }}),
+    );
+    let rules = |offset| {
+        rpc_ok(
+            addr,
+            "category_rule_page",
+            json!({"offset":offset,"limit":1}),
+        )
+    };
+    assert_eq!(rules(0), json!([rule]));
+    assert_eq!(rules(1), json!([]));
+    let page = || {
+        rpc_ok(
+            addr,
+            "category_page",
+            json!({"bookId":id,"offset":0,"limit":1}),
+        )
+    };
+    let preview = || rpc_ok(addr, "preview_category_rules", json!({}));
+    let expected = preview();
+    assert_eq!(expected, json!({"assigned":1,"rulesEvaluated":1}));
+    assert_eq!(page()[0]["checked"], false);
+    assert_eq!(rpc_ok(addr, "apply_category_rules", json!({})), expected);
+    assert_eq!(page()[0]["checked"], true);
+    assert_eq!(preview()["assigned"], 0);
+    for method in ["category_page", "category_rule_page"] {
+        assert_eq!(
+            rpc_err(addr, method, json!({"offset":0,"limit":0})),
+            "collection.invalid"
+        );
+        assert_eq!(
+            rpc_err(addr, method, json!({"offset":0,"limit":129})),
+            "collection.limit"
+        );
+    }
+}
+
+#[test]
+fn refresh_targets_preserve_order_skip_local_books_and_exclude_chapter_maps() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let first = queue_book(addr, "reader:first", "https://example.org/chapter/first");
+    let local = translation_book(addr);
+    let second = queue_book(addr, "reader:other", "https://example.org/chapter/second");
+    let targets = rpc_ok(
+        addr,
+        "refresh_targets",
+        json!({"bookIds":[second,local,first]}),
+    );
+    let expected = |id, source| {
+        json!({"bookId":id,"revision":0,"sourceId":source,
+        "bookUrl":"https://example.org/book/river","title":"River","author":"M. Vale"})
+    };
+    assert_eq!(
+        targets,
+        json!([
+            expected(second, "reader:other"),
+            expected(first, "reader:first")
+        ])
+    );
+    for ids in [
+        json!([]),
+        json!([0]),
+        json!([local, local]),
+        json!((1..=129).collect::<Vec<_>>()),
+    ] {
+        assert_eq!(
+            rpc_err(addr, "refresh_targets", json!({"bookIds":ids})),
+            "refresh.invalid"
+        );
+    }
+}
+
+#[test]
+fn counted_refresh_rejects_stale_results_after_replacement_and_counts_only_new_rows() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let url = "https://example.org/chapter/first";
+    let id = queue_book(addr, "reader:first", url);
+    rpc_ok(
+        addr,
+        "store_download",
+        json!({"id":id,"url":url,"text":"Offline chapter."}),
+    );
+    let targets = || rpc_ok(addr, "refresh_targets", json!({"bookIds":[id]}));
+    let old = targets();
+    let mut details = json!({
+        "sourceId":"reader:other","bookUrl":"https://other.example/book",
+        "title":"River","author":"M. Vale","synopsis":"Private synopsis",
+        "chapters":[{"title":"Summer","url":"https://other.example/summer"}]
+    });
+    let draft = json!({"bookId":id,"target":details,"choices":[]});
+    let plan = rpc_ok(addr, "preview_migration", json!({"draft":draft}));
+    rpc_ok(
+        addr,
+        "apply_migration",
+        json!({"draft":draft,"token":plan["token"]}),
+    );
+    let current = targets();
+    let revision = &current[0]["revision"];
+    assert_ne!(*revision, old[0]["revision"]);
+    assert_eq!(current[0]["sourceId"], "reader:other");
+    details["chapters"]
+        .as_array_mut()
+        .expect("chapters")
+        .push(json!({"title":"Autumn","url":"https://other.example/autumn"}));
+    let method = "refresh_linked_book_counted";
+    let refresh =
+        |revision: &serde_json::Value| json!({"bookId":id,"revision":revision,"details":details});
+    assert_eq!(
+        rpc_err(addr, method, refresh(&old[0]["revision"])),
+        "refresh.stale"
+    );
+    let mut wrong = refresh(revision);
+    wrong["details"]["sourceId"] = json!("reader:first");
+    assert_eq!(rpc_err(addr, method, wrong), "refresh.stale");
+    for added in [1, 0] {
+        let result = rpc_ok(addr, method, refresh(revision));
+        assert_eq!(result["added"], added);
+        assert_eq!(result["book"]["id"], id);
+        assert_eq!(result["book"]["chapterCount"], 3);
+    }
+    let state = rpc_ok(addr, "linked_state", json!({"bookId":id}));
+    assert_eq!(state["ordinals"], json!([1, 2]));
+    let saved = rpc_ok(
+        addr,
+        "chapter_text",
+        json!({"bookId":id,"index":0,"offset":0,"limit":64}),
+    );
+    assert_eq!(saved["text"], "Offline chapter.");
+}

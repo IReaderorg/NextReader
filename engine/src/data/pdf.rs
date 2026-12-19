@@ -19,7 +19,7 @@ pub struct PdfInspection {
 }
 
 const MIB: usize = 1024 * 1024;
-const MAX_FILE: u64 = 32 * 1024 * 1024;
+pub(super) const MAX_FILE: u64 = 32 * 1024 * 1024;
 const MAX_PAGES: usize = 2048;
 const MAX_STREAM: usize = 4 * MIB;
 const MAX_TEXT: usize = 32 * MIB;

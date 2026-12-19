@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../domain.dart';
 import '../frb_generated.dart';
 import 'linked.dart';
 
@@ -193,4 +194,64 @@ class MigrationRow {
           notes == other.notes &&
           targetIndex == other.targetIndex &&
           reason == other.reason;
+}
+
+class RefreshResult {
+  final BookSummary book;
+
+  /// Number of chapter rows appended in this transaction.
+  final int added;
+
+  const RefreshResult({required this.book, required this.added});
+
+  @override
+  int get hashCode => book.hashCode ^ added.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RefreshResult &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          added == other.added;
+}
+
+/// Callers must check the active source installation before requesting a refresh.
+class RefreshTarget {
+  final int bookId;
+  final int revision;
+  final String sourceId;
+  final String bookUrl;
+  final String title;
+  final String author;
+
+  const RefreshTarget({
+    required this.bookId,
+    required this.revision,
+    required this.sourceId,
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^
+      revision.hashCode ^
+      sourceId.hashCode ^
+      bookUrl.hashCode ^
+      title.hashCode ^
+      author.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RefreshTarget &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          revision == other.revision &&
+          sourceId == other.sourceId &&
+          bookUrl == other.bookUrl &&
+          title == other.title &&
+          author == other.author;
 }

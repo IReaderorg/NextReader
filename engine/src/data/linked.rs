@@ -4,6 +4,7 @@ use super::sqlite::{SqliteLibrary, by_digest, db_error};
 use crate::domain::{
     BookSummary,
     linked::{LinkedChapter, LinkedDetails, LinkedRepository, check_count},
+    migration::RefreshResult,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -28,7 +29,10 @@ pub(super) const INSERT_LINK: &str =
 pub(super) const INSERT_CHAPTER_LINK: &str =
     "INSERT INTO linked_chapters(book_id,ordinal,chapter_url) VALUES(?,?,?)";
 
-fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Result<(), String> {
+pub(super) const CHANGED_SOURCE: &str =
+    "This book has changed sources. Reopen it before refreshing.";
+
+fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Result<u32, String> {
     let mut query = conn
         .prepare("SELECT chapter_url,ordinal FROM linked_chapters WHERE book_id=?")
         .map_err(db_error)?;
@@ -77,14 +81,14 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
         params![next, id],
     )
     .map_err(db_error)?;
-    Ok(())
+    Ok(next - occupied)
 }
 
 pub(super) fn save_link(
     tx: &Connection,
     details: &LinkedDetails,
     expected: Option<u32>,
-) -> Result<BookSummary, String> {
+) -> Result<RefreshResult, String> {
     let digest = linked_digest(&details.source_id, &details.book_url);
     let existing: Option<u32> = tx
         .query_row(
@@ -95,7 +99,7 @@ pub(super) fn save_link(
         .optional()
         .map_err(db_error)?;
     if expected.is_some() && expected != existing {
-        return Err("This book has changed sources. Reopen it before refreshing.".into());
+        return Err(CHANGED_SOURCE.into());
     }
     let id =
         if let Some(id) = existing {
@@ -122,8 +126,9 @@ pub(super) fn save_link(
             .map_err(db_error)?;
             id
         };
-    append_chapters(tx, id, &details.chapters)?;
-    by_digest(tx, &digest).map_err(db_error)
+    let added = append_chapters(tx, id, &details.chapters)?;
+    let book = by_digest(tx, &digest).map_err(db_error)?;
+    Ok(RefreshResult { book, added })
 }
 
 impl LinkedRepository for SqliteLibrary {
@@ -133,7 +138,7 @@ impl LinkedRepository for SqliteLibrary {
             .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        let summary = save_link(&tx, details, None)?;
+        let summary = save_link(&tx, details, None)?.book;
         tx.commit().map_err(db_error)?;
         Ok(summary)
     }

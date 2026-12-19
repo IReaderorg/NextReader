@@ -5,6 +5,7 @@ export 'generated/domain/health.dart';
 export 'generated/domain/linked.dart';
 export 'generated/domain/migration.dart';
 export 'generated/domain/category_rules.dart';
+export 'generated/domain/collection_page.dart';
 export 'generated/domain/downloads.dart';
 export 'generated/domain/cloud_sync.dart';
 export 'generated/domain/drive.dart';

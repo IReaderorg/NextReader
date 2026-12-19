@@ -35,14 +35,22 @@ fn record(row: &Row<'_>) -> rusqlite::Result<CategoryRuleRecord> {
 }
 
 pub(crate) fn list_in(conn: &Connection) -> Result<Vec<CategoryRuleRecord>, String> {
+    rules_in(conn, 0, (MAX_RULES + 1) as u32)
+}
+
+pub(super) fn rules_in(
+    conn: &Connection,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<CategoryRuleRecord>, String> {
     let mut statement = conn
         .prepare(
             "SELECT id,category_id,kind,value,enabled,updated_at_ms FROM category_rules
-         ORDER BY ordinal LIMIT ?1",
+         ORDER BY ordinal LIMIT ?1 OFFSET ?2",
         )
         .map_err(db_error)?;
     let rows = statement
-        .query_map([(MAX_RULES + 1) as u32], record)
+        .query_map([limit, offset], record)
         .map_err(db_error)?;
     let mut records = Vec::new();
     for row in rows {
@@ -54,29 +62,37 @@ pub(crate) fn list_in(conn: &Connection) -> Result<Vec<CategoryRuleRecord>, Stri
     Ok(records)
 }
 
+pub(super) fn categories_in(
+    conn: &Connection,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<CategoryEntry>, String> {
+    conn.prepare(
+        "SELECT c.id,c.name,count(m.book_id),count(*) FILTER (WHERE m.book_id=?1)
+         FROM categories c LEFT JOIN membership m ON m.category_id=c.id
+         GROUP BY c.id ORDER BY c.name COLLATE NOCASE,c.id LIMIT ?2 OFFSET ?3",
+    )
+    .map_err(db_error)?
+    .query_map(params![book_id, limit, offset], |row| {
+        Ok(CategoryEntry {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            member_count: row.get(2)?,
+            checked: row.get(3)?,
+        })
+    })
+    .map_err(db_error)?
+    .collect::<rusqlite::Result<_>>()
+    .map_err(db_error)
+}
+
 /// Counts, membership of the selected book, and rule order must agree even
 /// when another client is filing books while the sheet opens.
 pub fn overview(db: &str, book_id: Option<u32>) -> Result<CategoryOverview, String> {
     let mut library = SqliteLibrary::open(db)?;
     let tx = library.connection().transaction().map_err(db_error)?;
-    let categories = tx
-        .prepare(
-            "SELECT c.id,c.name,count(m.book_id),count(*) FILTER (WHERE m.book_id=?1)
-         FROM categories c LEFT JOIN membership m ON m.category_id=c.id
-         GROUP BY c.id ORDER BY c.name COLLATE NOCASE,c.id",
-        )
-        .map_err(db_error)?
-        .query_map([book_id], |row| {
-            Ok(CategoryEntry {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                member_count: row.get(2)?,
-                checked: row.get(3)?,
-            })
-        })
-        .map_err(db_error)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(db_error)?;
+    let categories = categories_in(&tx, book_id, 0, u32::MAX)?;
     let rules = list_in(&tx)?;
     let smart = tx
         .query_row(
@@ -260,6 +276,7 @@ fn assign_matches(
     conn: &Connection,
     pairs: &mut Vec<u32>,
     remaining: &mut usize,
+    preview: bool,
 ) -> Result<(), String> {
     if pairs.is_empty() {
         return Ok(());
@@ -267,14 +284,27 @@ fn assign_matches(
     let values = std::iter::repeat_n("(?,?)", pairs.len() / 2)
         .collect::<Vec<_>>()
         .join(",");
-    let added = conn
-        .prepare_cached(&format!(
-            "INSERT INTO membership(book_id,category_id) VALUES {values}
-         ON CONFLICT(book_id,category_id) DO NOTHING"
+    let params = rusqlite::params_from_iter(pairs.iter());
+    let added = if preview {
+        // RuleSet yields each (book, category) once. A read-only count
+        // therefore matches INSERT ... ON CONFLICT even across batches.
+        conn.prepare_cached(&format!(
+            "WITH candidates(book_id,category_id) AS (VALUES {values})
+             SELECT count(*) FROM candidates c WHERE NOT EXISTS(
+                 SELECT 1 FROM membership WHERE book_id=c.book_id AND category_id=c.category_id)"
         ))
         .map_err(db_error)?
-        .execute(rusqlite::params_from_iter(pairs.iter()))
-        .map_err(db_error)?;
+        .query_row(params, |r| r.get::<_, u32>(0))
+        .map_err(db_error)? as usize
+    } else {
+        conn.prepare_cached(&format!(
+            "INSERT INTO membership(book_id,category_id) VALUES {values}
+             ON CONFLICT(book_id,category_id) DO NOTHING"
+        ))
+        .map_err(db_error)?
+        .execute(params)
+        .map_err(db_error)?
+    };
     *remaining = remaining
         .checked_sub(added)
         .ok_or("categoryRule.membershipLimit")?;
@@ -283,15 +313,20 @@ fn assign_matches(
 }
 
 pub fn apply(db: &str) -> Result<RuleApplication, String> {
-    use crate::domain::category_rules::{BookFacts, RuleSet};
     let mut library = SqliteLibrary::open(db)?;
     let tx = library
         .connection()
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    let rules = RuleSet::compile(list_in(&tx)?)?;
+    let result = evaluate_in(&tx, false)?;
+    tx.commit().map_err(db_error)?;
+    Ok(result)
+}
+
+pub(super) fn evaluate_in(tx: &Connection, preview: bool) -> Result<RuleApplication, String> {
+    use crate::domain::category_rules::{BookFacts, RuleSet};
+    let rules = RuleSet::compile(list_in(tx)?)?;
     if rules.count() == 0 {
-        tx.commit().map_err(db_error)?;
         return Ok(RuleApplication::default());
     }
     let existing: u32 = tx
@@ -334,13 +369,12 @@ pub fn apply(db: &str) -> Result<RuleApplication, String> {
             for category_id in rules.categories(&book) {
                 pairs.extend([book_id, category_id]);
                 if pairs.len() == PAIRS_PER_BATCH * 2 {
-                    assign_matches(&tx, &mut pairs, &mut remaining)?;
+                    assign_matches(tx, &mut pairs, &mut remaining, preview)?;
                 }
             }
         }
-        assign_matches(&tx, &mut pairs, &mut remaining)?;
+        assign_matches(tx, &mut pairs, &mut remaining, preview)?;
     }
-    tx.commit().map_err(db_error)?;
     Ok(RuleApplication {
         assigned: (capacity - remaining) as u32,
         rules_evaluated: rules.count(),

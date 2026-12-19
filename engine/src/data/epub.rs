@@ -9,11 +9,13 @@ use std::io::{Cursor, Read};
 use zip::ZipArchive;
 
 const MIB: usize = 1024 * 1024;
-const MAX_ARCHIVE: usize = 128 * MIB;
-const MAX_EXPANDED: usize = 96 * MIB;
-const MAX_CHAPTER: usize = 4 * MIB;
+pub const MAX_ARCHIVE: usize = 128 * MIB;
+pub(super) const MAX_EXPANDED: usize = 96 * MIB;
+pub(super) const MAX_CHAPTER: usize = 4 * MIB;
 const MAX_ENTRIES: usize = 25_000;
-const MAX_CHAPTERS: usize = 10_000;
+pub(super) const MAX_CHAPTERS: usize = 10_000;
+pub(super) const MAX_HEADING: usize = 4096;
+pub(super) const MAX_METADATA: usize = 16 * 1024;
 
 struct Archive<'a> {
     zip: ZipArchive<Cursor<&'a [u8]>>,
@@ -324,6 +326,13 @@ fn visible_text(
 
 /// Emit an EPUB 2 publication with a navigable NCX and an optional raster cover.
 pub fn export(book: &Manuscript) -> Result<Vec<u8>, String> {
+    export_to(book, Cursor::new(Vec::new())).map(Cursor::into_inner)
+}
+
+pub fn export_to<W: std::io::Write + std::io::Seek>(
+    book: &Manuscript,
+    output: W,
+) -> Result<W, String> {
     use sha2::{Digest, Sha256};
     use std::io::Write;
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -331,11 +340,11 @@ pub fn export(book: &Manuscript) -> Result<Vec<u8>, String> {
     if book.chapters.is_empty() || book.chapters.len() > MAX_CHAPTERS {
         return Err("Invalid chapter count for EPUB".into());
     }
-    if book.title.trim().is_empty() || book.title.len() + book.author.len() > 16 * 1024 {
+    if book.title.trim().is_empty() || book.title.len() + book.author.len() > MAX_METADATA {
         return Err("Invalid EPUB metadata".into());
     }
 
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut zip = ZipWriter::new(output);
     let mut budget = MAX_EXPANDED;
     let mut add = |path: &str, bytes: &[u8]| -> Result<(), String> {
         budget = budget
@@ -369,7 +378,7 @@ pub fn export(book: &Manuscript) -> Result<Vec<u8>, String> {
     for (index, chapter) in book.chapters.iter().enumerate() {
         if chapter.text.trim().is_empty()
             || chapter.text.len() > MAX_CHAPTER
-            || chapter.title.len() > 4096
+            || chapter.title.len() > MAX_HEADING
         {
             return Err(format!("Invalid text or title in chapter {}", index + 1));
         }
@@ -434,7 +443,5 @@ pub fn export(book: &Manuscript) -> Result<Vec<u8>, String> {
     );
     add("book.opf", package.as_bytes())?;
     add("toc.ncx", toc.as_bytes())?;
-    zip.finish()
-        .map(Cursor::into_inner)
-        .map_err(|e| e.to_string())
+    zip.finish().map_err(|e| e.to_string())
 }

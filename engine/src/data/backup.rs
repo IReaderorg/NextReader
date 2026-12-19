@@ -48,7 +48,7 @@ const DOWNLOADS_MAGIC: &[u8] = b"NextReader\x1a\x0b";
 const CLOUD_MAGIC: &[u8] = b"NextReader\x1a\x0c";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
-pub(crate) const MAX_FILE: usize = 128 * MIB;
+pub const MAX_FILE: usize = 128 * MIB;
 const MAX_EXPANDED: usize = 160 * MIB;
 const MAX_BOOKS: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
@@ -565,7 +565,7 @@ impl<W: Write> Write for LimitedWriter<W> {
 }
 
 /// The read transaction spans the entire snapshot, including every chapter body.
-fn export_to<W: Write>(db: &str, inner: W) -> Result<W, String> {
+pub fn export_to<W: Write>(db: &str, inner: W) -> Result<W, String> {
     super::translations::migrate(db)?;
     let mut library = SqliteLibrary::open(db)?;
     let txn = library.connection().transaction().map_err(db_error)?;
@@ -1281,7 +1281,13 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
     restore_file(db, file, apply)
 }
 
-pub(crate) fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, String> {
+/// Validate a portable archive independently of the selected library.
+pub fn inspect_file(file: File) -> Result<RestoreReport, String> {
+    let empty = Connection::open_in_memory().map_err(db_error)?;
+    merge_snapshot(&empty, read_snapshot(file)?, false)
+}
+
+pub fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, String> {
     let snapshot = read_snapshot(file)?;
     if apply {
         // Resolve legacy files against the original library before any archive

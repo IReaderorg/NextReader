@@ -2,6 +2,7 @@ pub mod activity;
 pub mod annotations;
 pub mod category_rules;
 pub mod cloud_sync;
+pub mod collection_page;
 pub mod community;
 pub mod diagnostics;
 pub mod downloads;
@@ -82,14 +83,21 @@ pub fn import_book(
     repo: &mut impl LibraryRepository,
     book: Manuscript,
 ) -> Result<BookSummary, String> {
-    let digest = book_digest(
-        &book.title,
-        &book.author,
-        book.chapters
-            .iter()
-            .map(|c| (c.title.as_str(), c.text.as_str())),
-    )?;
+    let digest = book.digest()?;
     repo.insert(&digest, &book)
+}
+
+impl Manuscript {
+    /// Validate the complete import before creating or mutating a library.
+    pub fn digest(&self) -> Result<[u8; 32], String> {
+        book_digest(
+            &self.title,
+            &self.author,
+            self.chapters
+                .iter()
+                .map(|c| (c.title.as_str(), c.text.as_str())),
+        )
+    }
 }
 
 /// Canonical local identity is shared by normal imports and portable backups.

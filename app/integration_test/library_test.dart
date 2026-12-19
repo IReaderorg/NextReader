@@ -405,11 +405,28 @@ void main() {
     await native.position(saved.id, 0, 0.6);
     await native.bookmark(saved.id, 0, true);
     final reopened = NativeLibrary(database: db);
-    final refreshed = await reopened.linkSource(source, (
-      book: book,
-      summary: 'Seasons',
-      chapters: [second, first],
-    ));
+    final target = (await reopened.refreshTargets([saved.id])).single;
+    expect(target.sourceId, source);
+    expect(target.bookId, saved.id);
+    expect(target.book, book);
+    final update = (book: book, summary: 'Seasons', chapters: [second, first]);
+    final result = await reopened.refreshLinked(
+      saved.id,
+      target.revision,
+      source,
+      update,
+    );
+    final refreshed = result.book;
+    expect(result.added, 1);
+    expect(
+      (await reopened.refreshLinked(
+        saved.id,
+        target.revision,
+        source,
+        update,
+      )).added,
+      0,
+    );
     expect(refreshed.id, saved.id);
     expect(await reopened.linkedIds(), [saved.id]);
     final linked = (await reopened.linkedBook(saved.id))!;

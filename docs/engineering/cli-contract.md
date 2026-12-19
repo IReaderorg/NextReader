@@ -29,6 +29,9 @@ The integer `version` identifies the envelope. `command` contains canonical subc
 
 ## Selected payloads
 
+- [Library operations](library-cli.md) use stable book IDs, zero-based chapter `index`, one-based `chapter` and page fields `items`, `offset`, `nextOffset`. Follow a non-null cursor with the same options. Chapter text cursors count UTF-8 bytes and always end on a character boundary. Notes and quotations omit their private text unless explicitly selected.
+- [File operations](transfer-cli.md) report format, counts and byte sizes. Import previews return a null book ID. Archive inspection, preview and restore return the engine's compatibility `report` and a separate `applied` flag. Callers must inspect the flag before assuming a write.
+
 - `doctor` returns the CLI version, target platform, operating mode, developer-profile flag, offline diagnostic capability, target schema and a `database` summary. `diagnostics` adds build information, available threads and executable size when available.
 - `database info` and `database verify` return `schemaVersion`, `targetSchema`, `status` and nullable `counts`. The latter runs integrity and relational checks. `migration-status` omits counts. A zero schema number means the version was unavailable. Known statuses are `counted`, `healthy`, `missing`, `busy`, `timedOut`, `unavailable`, `needsUpgrade`, `newerSchema`, `damaged` and `inconsistent`.
 - `config list` returns the allowlisted keys as a dictionary. `get` and `set` return `key` and typed `value`. A set also returns `dryRun`. The timeout value has an explicit duration suffix.

@@ -696,6 +696,20 @@ void main() {
             case 'quote_list':
               expect(params, {'query': 'séa'});
               return [quote.toJson()];
+            case 'quote_page':
+              final includeText = params['includeText'] == true;
+              expect(params, {
+                'query': includeText ? 'séa' : null,
+                'includeText': includeText,
+                'offset': 2,
+                'limit': 1,
+              });
+              return [
+                if (includeText)
+                  quote.toJson()
+                else
+                  {...revision, 'createdAtMs': 1, 'style': 'ocean'},
+              ];
             case 'quote_save':
               expect(params['entry'], quote.toJson());
               expect((params['entry'] as Map)['style'], 'ocean');
@@ -722,6 +736,29 @@ void main() {
       expect(await api.quoteCount(db: db), 1);
       final saved = (await api.quoteList(db: db, query: 'séa')).single;
       expect(saved.updatedAtMs, quote.updatedAtMs);
+      final metadata = (await api.quotePage(
+        db: db,
+        includeText: false,
+        offset: 2,
+        limit: 1,
+      )).single;
+      expect(metadata.id, saved.id);
+      expect(metadata.style, wire.QuoteStyle.ocean);
+      expect(metadata.updatedAtMs, quote.updatedAtMs);
+      expect(metadata.text, isNull);
+      expect(metadata.author, isNull);
+      expect(metadata.bookTitle, isNull);
+      expect(metadata.chapterTitle, isNull);
+      final full = (await api.quotePage(
+        db: db,
+        query: 'séa',
+        includeText: true,
+        offset: 2,
+        limit: 1,
+      )).single;
+      expect(full.text, quote.text);
+      expect(full.bookTitle, quote.bookTitle);
+      expect(full.author, isEmpty);
       final card = await api.quoteExports(
         db: db,
         id: saved.id,
@@ -772,6 +809,17 @@ void main() {
                   'uncategorized': 5,
                 },
               };
+            case 'category_page':
+              expect(call.params, {'bookId': 6, 'offset': 3, 'limit': 1});
+              return [
+                {'id': 42, 'name': 'Port', 'memberCount': 2, 'checked': true},
+              ];
+            case 'category_rule_page':
+              expect(call.params, {'offset': 3, 'limit': 1});
+              return [rule.toJson()];
+            case 'preview_category_rules':
+              expect(call.params, isEmpty);
+              return {'assigned': 10000, 'rulesEvaluated': 3};
             case 'category_rule_save':
               expect(call.params, {'entry': rule.toJson()});
               return rule.toJson();
@@ -794,6 +842,21 @@ void main() {
       expect(summary.categories.single.checked, isTrue);
       expect(summary.smart.inProgress, 4);
       expect(summary.rules.single.kind, wire.CategoryRuleKind.authorContains);
+      final category = (await api.categoryPage(
+        db: db,
+        bookId: 6,
+        offset: 3,
+        limit: 1,
+      )).single;
+      expect(category.checked, isTrue);
+      expect(category.memberCount, 2);
+      final rules = await api.categoryRulePage(db: db, offset: 3, limit: 1);
+      expect(rules.single.categoryId, category.id);
+      expect(rules.single.kind, wire.CategoryRuleKind.authorContains);
+      final preview = await api.previewCategoryRules(db: db);
+      expect(preview.assigned, 10000);
+      expect(preview.rulesEvaluated, 3);
+      expect(applies, 0);
       final saved = await api.categoryRuleSave(
         db: db,
         entry: summary.rules.single,
@@ -862,6 +925,12 @@ void main() {
                   {'id': -2, 'name': '', 'count': 2},
                 ],
               };
+            case 'shelf_window':
+              expect(call.params, {'query': query.toJson(), 'offset': 1});
+              return {
+                'total': 2,
+                'items': [second],
+              };
             case 'shelf_page':
               expect(call.params, {
                 'ids': [7, 9],
@@ -887,6 +956,10 @@ void main() {
       expect(scope.resume?.id, 7);
       expect(scope.tabs.single.id, -2);
       expect(scope.libraryCount, 12);
+      final window = await api.shelfWindow(db: db, query: query, offset: 1);
+      expect(window.total, 2);
+      expect(window.items.single.id, 7);
+      expect(window.items.single.lastRead, 124);
       final page = await api.shelfPage(db: db, ids: [7, 9]);
       expect(page.map((b) => b.id), [7, 9]);
       expect(await api.shelfRandom(db: db), isNull);
@@ -1976,6 +2049,289 @@ void main() {
             (e) => e.toString(),
             'code',
             'downloads.invalid',
+          ),
+        ),
+      );
+    },
+  );
+
+  test('chapter pages preserve stable ordinals and UTF-8 cursors', () async {
+    const db = 'local-only';
+    const query = wire.ChapterQuery(
+      bookId: 7,
+      order: wire.ChapterOrder.title,
+      descending: true,
+      search: '灯',
+      filters: [
+        wire.ChapterConstraint(
+          filter: wire.ChapterFilter.locked,
+          include: false,
+        ),
+      ],
+      offset: 2,
+      limit: 1,
+    );
+    api.configureHttpApi(
+      _client((call) {
+        switch (call.method) {
+          case 'chapter_page':
+            expect(call.params, {
+              'query': {
+                'bookId': 7,
+                'order': 'title',
+                'descending': true,
+                'search': '灯',
+                'filters': [
+                  {'filter': 'locked', 'include': false},
+                ],
+                'offset': 2,
+                'limit': 1,
+              },
+            });
+            return {
+              'total': 4,
+              'items': [
+                {
+                  'bookId': 7,
+                  'index': 19,
+                  'title': '灯',
+                  'bookmarked': true,
+                  'wasRead': false,
+                  'available': true,
+                },
+              ],
+            };
+          case 'chapter_text':
+            final offset = call.params['offset'] as int;
+            expect(call.params, {
+              'bookId': 7,
+              'index': 19,
+              'offset': offset,
+              'limit': 4,
+            });
+            if (offset != 0 && offset != 4) {
+              return const _Failure('collection.invalid');
+            }
+            return {
+              'bookId': 7,
+              'index': 19,
+              'offset': offset,
+              'nextOffset': offset == 0 ? 4 : null,
+              'totalBytes': 8,
+              'text': offset == 0 ? '灯a' : '🌙',
+            };
+        }
+        throw StateError('Unexpected chapter request');
+      }),
+    );
+    final page = await api.chapterPage(db: db, query: query);
+    final entry = page.items.single;
+    expect(page.total, 4);
+    expect(entry.index, 19);
+    expect(entry.title, '灯');
+    expect(entry.bookmarked, isTrue);
+    expect(entry.wasRead, isFalse);
+    expect(entry.available, isTrue);
+    Future<wire.ChapterText> read(int offset) => api.chapterText(
+      db: db,
+      bookId: entry.bookId,
+      index: entry.index,
+      offset: offset,
+      limit: 4,
+    );
+    final first = await read(0);
+    expect(first.nextOffset, 4);
+    expect(first.totalBytes, 8);
+    final last = await read(first.nextOffset!);
+    expect(last.offset, first.nextOffset);
+    expect(last.nextOffset, isNull);
+    expect(first.text + last.text, '灯a🌙');
+    await expectLater(
+      read(1),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => e.message,
+          'code',
+          'collection.invalid',
+        ),
+      ),
+    );
+  });
+
+  test('global bookmarks and annotations omit unrequested content', () async {
+    const db = 'local-only';
+    const query = wire.ChapterQuery(
+      order: wire.ChapterOrder.source,
+      descending: false,
+      filters: [
+        wire.ChapterConstraint(
+          filter: wire.ChapterFilter.bookmarked,
+          include: true,
+        ),
+      ],
+      offset: 10,
+      limit: 5,
+    );
+    api.configureHttpApi(
+      _client((call) {
+        if (call.method == 'chapter_page') {
+          expect(call.params, {
+            'query': {
+              'bookId': null,
+              'order': 'source',
+              'descending': false,
+              'search': null,
+              'filters': [
+                {'filter': 'bookmarked', 'include': true},
+              ],
+              'offset': 10,
+              'limit': 5,
+            },
+          });
+          return {'total': 10, 'items': <Object>[]};
+        }
+        expect(call.method, 'annotation_page');
+        final scoped = call.params['includeText'] == true;
+        expect(call.params, {
+          'bookId': scoped ? 4 : null,
+          'index': scoped ? 0 : null,
+          'includeText': scoped,
+          'offset': 0,
+          'limit': 2,
+        });
+        return [
+          {
+            'id': 14,
+            'bookId': 4,
+            'index': 0,
+            'revision': 7,
+            'color': 0xff336699,
+            'updatedAt': 123.5,
+            'hasNote': true,
+            if (scoped) 'quote': 'Moon',
+            if (scoped) 'note': 'Luna',
+          },
+        ];
+      }),
+    );
+    final end = await api.chapterPage(db: db, query: query);
+    expect(end.total, 10);
+    expect(end.items, isEmpty);
+    final metadata = (await api.annotationPage(
+      db: db,
+      includeText: false,
+      offset: 0,
+      limit: 2,
+    )).single;
+    expect(metadata.hasNote, isTrue);
+    expect(metadata.note, isNull);
+    expect(metadata.quote, isNull);
+    expect(metadata.color, 0xff336699);
+    expect(metadata.updatedAt, 123.5);
+    final full = (await api.annotationPage(
+      db: db,
+      bookId: metadata.bookId,
+      index: metadata.index,
+      includeText: true,
+      offset: 0,
+      limit: 2,
+    )).single;
+    expect(full.id, metadata.id);
+    expect(full.revision, 7);
+    expect(full.note, 'Luna');
+    expect(full.quote, 'Moon');
+  });
+
+  test(
+    'overlapping refreshes use transaction counts and reject stale identities',
+    () async {
+      const db = 'local-only';
+      const details = wire.LinkedDetails(
+        sourceId: 'fixture',
+        bookUrl: 'https://example.test/8',
+        title: 'Harbor',
+        author: 'River',
+        synopsis: '',
+        chapters: [
+          wire.LinkedChapter(title: 'New', url: 'https://example.test/8/3'),
+        ],
+      );
+      var appended = false;
+      api.configureHttpApi(
+        _client((call) {
+          switch (call.method) {
+            case 'refresh_targets':
+              expect(call.params, {
+                'bookIds': [8, 6, 3],
+              });
+              return [
+                for (final id in [8, 3])
+                  {
+                    'bookId': id,
+                    'revision': 4,
+                    'sourceId': details.sourceId,
+                    'bookUrl': 'https://example.test/$id',
+                    'title': details.title,
+                    'author': details.author,
+                  },
+              ];
+            case 'refresh_linked_book_counted':
+              if (call.params['revision'] == 3) {
+                return const _Failure('refresh.stale');
+              }
+              expect(call.params, {
+                'bookId': 8,
+                'revision': 4,
+                'details': details.toJson(),
+              });
+              final added = appended ? 0 : 1;
+              appended = true;
+              return {
+                'added': added,
+                'book': {
+                  'id': 8,
+                  'title': details.title,
+                  'author': details.author,
+                  'chapterCount': 3,
+                  'unread': 1,
+                  'downloaded': 2,
+                  'chapter': 1,
+                  'progress': 0.5,
+                  'hasCover': false,
+                  'favorite': true,
+                  'lastRead': 122,
+                },
+              };
+          }
+          throw StateError('Unexpected linked book request');
+        }),
+      );
+      final targets = await api.refreshTargets(db: db, bookIds: [8, 6, 3]);
+      expect(targets.map((target) => target.bookId), [8, 3]);
+      final target = targets.first;
+      expect(target.sourceId, details.sourceId);
+      expect(target.bookUrl, details.bookUrl);
+      expect(target.revision, 4);
+      Future<wire.RefreshResult> apply(int revision) =>
+          api.refreshLinkedBookCounted(
+            db: db,
+            bookId: target.bookId,
+            revision: revision,
+            details: details,
+          );
+      final receipts = await Future.wait([
+        apply(target.revision),
+        apply(target.revision),
+      ]);
+      expect(receipts.map((receipt) => receipt.added), unorderedEquals([1, 0]));
+      expect(receipts.map((receipt) => receipt.book.chapterCount), [3, 3]);
+      await expectLater(
+        apply(3),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (e) => e.message,
+            'code',
+            'refresh.stale',
           ),
         ),
       );

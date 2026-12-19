@@ -130,6 +130,18 @@ Future<ShelfSnapshot> shelfQuery({
   ShelfSnapshot.fromJson,
 );
 
+Future<ShelfWindow> shelfWindow({
+  required String db,
+  required ShelfQuery query,
+  required int offset,
+}) async => _one(
+  await httpApiClient.call('shelf_window', {
+    'query': query.toJson(),
+    'offset': offset,
+  }),
+  ShelfWindow.fromJson,
+);
+
 Future<List<BookSummary>> shelfPage({
   required String db,
   required List<int> ids,
@@ -269,6 +281,30 @@ Future<List<ChapterInfo>> contents({
 }) async => _many(
   await httpApiClient.call('contents', {'id': id}),
   ChapterInfo.fromJson,
+);
+
+Future<ChapterPage> chapterPage({
+  required String db,
+  required ChapterQuery query,
+}) async => _one(
+  await httpApiClient.call('chapter_page', {'query': query.toJson()}),
+  ChapterPage.fromJson,
+);
+
+Future<ChapterText> chapterText({
+  required String db,
+  required int bookId,
+  required int index,
+  required int offset,
+  required int limit,
+}) async => _one(
+  await httpApiClient.call('chapter_text', {
+    'bookId': bookId,
+    'index': index,
+    'offset': offset,
+    'limit': limit,
+  }),
+  ChapterText.fromJson,
 );
 
 Future<ChapterHealthPage> chapterHealth({
@@ -632,6 +668,24 @@ Future<List<ReaderAnnotation>> listAnnotations({
   ReaderAnnotation.fromJson,
 );
 
+Future<List<AnnotationEntry>> annotationPage({
+  required String db,
+  int? bookId,
+  int? index,
+  required bool includeText,
+  required int offset,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('annotation_page', {
+    'bookId': bookId,
+    'index': index,
+    'includeText': includeText,
+    'offset': offset,
+    'limit': limit,
+  }),
+  AnnotationEntry.fromJson,
+);
+
 Future<SearchPage> searchBook({
   required String db,
   required int bookId,
@@ -740,6 +794,28 @@ Future<void> storeLinkedDownload({
     'text': text,
   });
 }
+
+Future<List<RefreshTarget>> refreshTargets({
+  required String db,
+  required List<int> bookIds,
+}) async => _many(
+  await httpApiClient.call('refresh_targets', {'bookIds': bookIds}),
+  RefreshTarget.fromJson,
+);
+
+Future<RefreshResult> refreshLinkedBookCounted({
+  required String db,
+  required int bookId,
+  required int revision,
+  required LinkedDetails details,
+}) async => _one(
+  await httpApiClient.call('refresh_linked_book_counted', {
+    'bookId': bookId,
+    'revision': revision,
+    'details': details.toJson(),
+  }),
+  RefreshResult.fromJson,
+);
 
 Future<BookSummary> refreshLinkedBook({
   required String db,
@@ -1254,6 +1330,22 @@ Future<List<QuoteRecord>> quoteList({
   QuoteRecord.fromJson,
 );
 
+Future<List<QuoteSummary>> quotePage({
+  required String db,
+  String? query,
+  required bool includeText,
+  required int offset,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('quote_page', {
+    'query': query,
+    'includeText': includeText,
+    'offset': offset,
+    'limit': limit,
+  }),
+  QuoteSummary.fromJson,
+);
+
 Future<QuoteRecord> quoteSave({
   required String db,
   required QuoteRecord entry,
@@ -1298,6 +1390,38 @@ Future<CategoryOverview> categoryOverview({
   await httpApiClient.call('category_overview', {'bookId': bookId}),
   CategoryOverview.fromJson,
 );
+
+Future<List<CategoryEntry>> categoryPage({
+  required String db,
+  int? bookId,
+  required int offset,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('category_page', {
+    'bookId': bookId,
+    'offset': offset,
+    'limit': limit,
+  }),
+  CategoryEntry.fromJson,
+);
+
+Future<List<CategoryRuleRecord>> categoryRulePage({
+  required String db,
+  required int offset,
+  required int limit,
+}) async => _many(
+  await httpApiClient.call('category_rule_page', {
+    'offset': offset,
+    'limit': limit,
+  }),
+  CategoryRuleRecord.fromJson,
+);
+
+Future<RuleApplication> previewCategoryRules({required String db}) async =>
+    _one(
+      await httpApiClient.call('preview_category_rules'),
+      RuleApplication.fromJson,
+    );
 
 Future<CategoryRuleRecord> categoryRuleSave({
   required String db,

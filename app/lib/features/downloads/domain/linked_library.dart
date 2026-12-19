@@ -3,6 +3,15 @@ import 'dart:typed_data';
 import '../../library/domain/library.dart';
 import '../../sources/domain/source.dart';
 
+typedef RefreshTarget = ({
+  int bookId,
+  int revision,
+  String sourceId,
+  RemoteBook book,
+});
+typedef RefreshResult = ({Book book, int added});
+typedef RefreshReport = ({int added, int failed, int checked});
+
 class LinkedBook {
   LinkedBook({
     required this.sourceId,
@@ -25,6 +34,9 @@ abstract interface class LinkedLibrary implements LibraryRepository {
   Future<Book> linkSource(String sourceId, BookDetails details);
   Future<LinkedBook?> linkedBook(int id);
   Future<List<int>> linkedIds();
+
+  /// Active links only, in requested order, for up to 128 library IDs.
+  Future<List<RefreshTarget>> refreshTargets(List<int> bookIds);
   Future<void> storeLinked(
     int id,
     int revision,
@@ -33,7 +45,9 @@ abstract interface class LinkedLibrary implements LibraryRepository {
     String text,
   );
   Future<int> evictLinked(int id, int revision, List<Uri> urls);
-  Future<Book> refreshLinked(
+
+  /// The added count belongs to this commit, even if another refresh ran.
+  Future<RefreshResult> refreshLinked(
     int id,
     int revision,
     String sourceId,

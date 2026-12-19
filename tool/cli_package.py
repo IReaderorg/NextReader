@@ -14,7 +14,10 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from terminal import build, ENGINE
 
 ROOT = ENGINE.parent
-GUIDES = ["cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md", "services.md"]
+GUIDES = [
+    "cli-reference.md", "cli-contract.md", "fixtures.md", "benchmarking.md",
+    "services.md", "library-cli.md", "transfer-cli.md",
+]
 
 
 def _publish(source: Path, target: Path):

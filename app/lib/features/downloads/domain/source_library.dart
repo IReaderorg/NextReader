@@ -37,6 +37,9 @@ class SourceLibrary {
   int? _cachedId;
   LinkedBook? _cached;
   bool _disposed = false;
+  static const _missingSource = SourceFailure(
+    'The book no longer has a source.',
+  );
 
   InstalledSource _authorized(String id, Uri url) {
     final entry = registry.find(id);
@@ -60,9 +63,7 @@ class SourceLibrary {
   Future<LinkedBook> _linked(int id) async {
     if (_cachedId == id && _cached != null) return _cached!;
     final record = await library.linkedBook(id);
-    if (record == null) {
-      throw const SourceFailure('The book no longer has a source.');
-    }
+    if (record == null) throw _missingSource;
     _cached = record;
     _cachedId = id;
     return record;
@@ -120,6 +121,7 @@ class SourceLibrary {
     InstalledSource entry,
     Uri url, {
     bool Function()? cancelled,
+    int? expectedRevision,
   }) async {
     final cache = covers;
     if (cache == null ||
@@ -132,9 +134,12 @@ class SourceLibrary {
     final image = cache.imageFor(source, url);
     if (image == null) return book;
     try {
-      final record = await _linked(book.id);
-      if (record.sourceId != source.id ||
-          record.details.book.url != url ||
+      final record = (await library.refreshTargets([book.id])).firstOrNull;
+      if (record == null ||
+          record.bookId != book.id ||
+          record.sourceId != source.id ||
+          record.book.url != url ||
+          (expectedRevision != null && record.revision != expectedRevision) ||
           cancelled?.call() == true) {
         return book;
       }
@@ -190,45 +195,74 @@ class SourceLibrary {
     await library.evictLinked(id, link.revision, urls);
   }
 
-  Future<({int added, int failed, int checked})> refreshAll({
+  Future<RefreshReport> refreshAll({
+    Iterable<int>? bookIds,
     bool Function()? cancelled,
     void Function(int current, int total)? progress,
   }) async {
-    final books = await library.linkedIds();
+    bool stopped() => _disposed || cancelled?.call() == true;
+    if (stopped()) return (added: 0, failed: 0, checked: 0);
+    final books = bookIds?.toList(growable: false) ?? await library.linkedIds();
+    const pageSize = 128;
     int added = 0, failed = 0, checked = 0;
-    for (final id in books) {
-      if (_disposed || cancelled?.call() == true) break;
-      try {
-        added += await refresh(id, cancelled: cancelled);
-      } catch (_) {
-        failed++;
+    for (var start = 0; start < books.length; start += pageSize) {
+      if (stopped()) break;
+      final end = (start + pageSize).clamp(0, books.length);
+      final page = await library.refreshTargets(books.sublist(start, end));
+      // Local and recently unlinked books still advance selection progress.
+      final targets = {for (final target in page) target.bookId: target};
+      for (var index = start; index < end; index++) {
+        if (stopped()) break;
+        if (targets[books[index]] case final target?) {
+          try {
+            added += await _refresh(target, stopped);
+          } catch (_) {
+            if (stopped()) break;
+            failed++;
+          }
+          checked++;
+        }
+        progress?.call(index + 1, books.length);
       }
-      progress?.call(++checked, books.length);
     }
     return (added: added, failed: failed, checked: checked);
   }
 
   Future<int> refresh(int id, {bool Function()? cancelled}) async {
+    bool stopped() => _disposed || cancelled?.call() == true;
+    if (stopped()) return 0;
+    final target = (await library.refreshTargets([id])).firstOrNull;
+    if (stopped()) return 0;
+    if (target == null || target.bookId != id) throw _missingSource;
+    return _refresh(target, stopped);
+  }
+
+  Future<int> _refresh(RefreshTarget target, bool Function() stopped) async {
     await registry.load();
-    final link = await _linked(id);
-    final book = link.details.book;
-    final entry = _authorized(link.sourceId, book.url);
-    final previous = (await library.contents(id)).length;
+    if (stopped()) return 0;
+    final book = target.book;
+    final entry = _authorized(target.sourceId, book.url);
     final latest = await catalog.details(entry.source, book);
-    if (cancelled?.call() == true) return 0;
+    if (stopped()) return 0;
     _recheck(entry, book.url);
     if (book.url != latest.book.url) {
       throw const SourceFailure('The source returned a different book.');
     }
     final saved = await library.refreshLinked(
-      id,
-      link.revision,
-      link.sourceId,
+      target.bookId,
+      target.revision,
+      target.sourceId,
       latest,
     );
-    forget(id);
-    await _cover(saved, entry, latest.book.url, cancelled: cancelled);
-    return saved.count - previous;
+    forget(target.bookId);
+    await _cover(
+      saved.book,
+      entry,
+      latest.book.url,
+      cancelled: stopped,
+      expectedRevision: target.revision,
+    );
+    return saved.added;
   }
 
   void dispose() {

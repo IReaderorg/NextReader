@@ -414,16 +414,41 @@ impl LibraryRepository for SqliteLibrary {
     }
 
     fn manuscript(&mut self, id: u32) -> Result<Manuscript, String> {
+        use super::{cover::MAX_COVER, epub};
         let txn = self.connection().transaction().map_err(db_error)?;
-        if txn
+        // Check the export budget in this read snapshot before materializing
+        // chapter bodies or artwork. SQLite can count bytes from row headers.
+        let (missing, fits) = txn
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM chapters WHERE book_id=? AND available=0)",
-                [id],
-                |r| r.get::<_, bool>(0),
+                "SELECT coalesce(min(c.available),1)=0,
+                    count(c.ordinal) BETWEEN 1 AND ?2
+                    AND max(octet_length(c.title))<=?3
+                    AND max(octet_length(c.body))<=?4
+                    AND sum(octet_length(c.title)+octet_length(c.body))<=?5
+                    AND octet_length(b.title)+octet_length(b.author)<=?6
+                    AND coalesce(octet_length(b.cover),0)<=?7
+                 FROM books b LEFT JOIN chapters c ON c.book_id=b.id
+                 WHERE b.id=?1 GROUP BY b.id",
+                params![
+                    id,
+                    epub::MAX_CHAPTERS as i64,
+                    epub::MAX_HEADING as i64,
+                    epub::MAX_CHAPTER as i64,
+                    epub::MAX_EXPANDED as i64,
+                    epub::MAX_METADATA as i64,
+                    MAX_COVER as i64
+                ],
+                |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
             )
-            .map_err(db_error)?
-        {
+            .map_err(|error| match error {
+                rusqlite::Error::QueryReturnedNoRows => "No such book.".to_owned(),
+                other => db_error(other),
+            })?;
+        if missing {
             return Err("Cannot export a book with unavailable chapters.".into());
+        }
+        if !fits {
+            return Err("EPUB export is too large".into());
         }
         let (title, author, cover) = txn
             .query_row(

@@ -336,9 +336,8 @@ class _LibraryShelfState extends State<LibraryShelf> {
     setState(() => transferring = true);
     try {
       final result = await ShelfTransfer(
-        linkedIds: service.library.linkedIds,
         download: service.queue.addBooks,
-        refresh: (id, cancelled) => service.refresh(id, cancelled: cancelled),
+        refresh: service.refreshAll,
       ).run(ids, kind, cancelled: () => !mounted || stopped);
       if (!mounted) return;
       final s = context.l10n;

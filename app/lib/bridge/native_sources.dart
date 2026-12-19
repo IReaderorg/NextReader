@@ -52,6 +52,23 @@ mixin _NativeSources implements MigrationRepository {
 
   Future<List<int>> linkedIds() async => api.linkedIds(db: await _db);
 
+  Future<List<RefreshTarget>> refreshTargets(List<int> bookIds) async => [
+    for (final item in await api.refreshTargets(
+      db: await _db,
+      bookIds: bookIds,
+    ))
+      (
+        bookId: item.bookId,
+        revision: item.revision,
+        sourceId: item.sourceId,
+        book: (
+          title: item.title,
+          author: item.author,
+          url: Uri.parse(item.bookUrl),
+        ),
+      ),
+  ];
+
   Future<void> storeLinked(
     int id,
     int revision,
@@ -75,19 +92,20 @@ mixin _NativeSources implements MigrationRepository {
         urls: [for (final url in urls) url.toString()],
       );
 
-  Future<Book> refreshLinked(
+  Future<RefreshResult> refreshLinked(
     int id,
     int revision,
     String sourceId,
     BookDetails details,
-  ) async => _book(
-    await api.refreshLinkedBook(
+  ) async {
+    final result = await api.refreshLinkedBookCounted(
       db: await _db,
       bookId: id,
       revision: revision,
       details: _details(sourceId, details),
-    ),
-  );
+    );
+    return (book: _book(result.book), added: result.added);
+  }
 
   Future<Book> saveCover(
     int id,

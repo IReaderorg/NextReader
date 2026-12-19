@@ -2,11 +2,19 @@ use crate::{
     CliError, CliResult,
     args::{Globals, Mode},
     config::Config,
-    fixture, messages, transport,
+    diagnostics, fixture, messages, transport,
 };
-use nextreader_engine::{api, data::ownership, domain::diagnostics::LibraryDiagnostics};
-use nextreader_server::instance::{self, Endpoint};
-use serde_json::json;
+use nextreader_engine::{
+    api,
+    data::ownership,
+    domain::diagnostics::{LibraryDiagnosticCounts, LibraryDiagnostics},
+};
+use nextreader_server::{
+    ServerConfig, ServerState,
+    instance::{self, Endpoint},
+};
+use serde_json::{Value, json};
+use std::sync::{Arc, OnceLock};
 use std::{
     fs::{self, File, OpenOptions},
     io::Write,
@@ -26,6 +34,9 @@ pub(crate) struct Context {
     root: PathBuf,
     _profile_lease: Option<File>,
     endpoint: Option<Endpoint>,
+    owner: OnceLock<Result<Arc<File>, String>>,
+    local: OnceLock<Result<ServerState, String>>,
+    pub(crate) page_size: u32,
     deadline: Instant,
     pub(crate) profile: Option<String>,
     pub(crate) dry_run: bool,
@@ -84,6 +95,9 @@ impl Context {
             root,
             _profile_lease: profile_lease,
             endpoint,
+            owner: OnceLock::new(),
+            local: OnceLock::new(),
+            page_size: args.page_size.unwrap_or(config.page_size),
             profile: args.profile,
             dry_run: args.dry_run,
             yes: args.yes,
@@ -164,6 +178,76 @@ impl Context {
         };
         self.check()?;
         Ok(result)
+    }
+
+    fn claim(&self) -> CliResult<()> {
+        self.owner
+            .get_or_init(|| ownership::claim(&self.root))
+            .as_ref()
+            .map(|_| ())
+            .map_err(|e| CliError::engine(e.clone()))
+    }
+
+    pub(crate) fn local_state(&self) -> CliResult<&ServerState> {
+        if self.is_server() || self.root.as_os_str().is_empty() {
+            return Err(CliError::new("unavailable"));
+        }
+        self.claim()?;
+        self.local
+            .get_or_init(|| ServerState::new(ServerConfig::new(&self.root)))
+            .as_ref()
+            .map_err(|e| CliError::engine(e.clone()))
+    }
+
+    pub(crate) fn rpc(&self, method: &str, params: Value) -> CliResult<Value> {
+        self.check()?;
+        if let Some(endpoint) = &self.endpoint {
+            transport::request(&self.root, endpoint, method, params, self.deadline, || {
+                self.check()
+            })
+        } else {
+            nextreader_server::rpc::terminal(self.local_state()?, method, &params)
+                .map_err(CliError::engine)
+        }
+    }
+
+    pub(crate) fn counts(&self) -> CliResult<LibraryDiagnosticCounts> {
+        let report = self.diagnostics(false)?;
+        diagnostics::valid(&report)?;
+        report.counts.ok_or_else(|| CliError::new("contract"))
+    }
+
+    // Even list calls may acquire a SQLite pool, so local reads go through
+    // the same ownership gate as writers. Never open a missing library here.
+    pub(crate) fn read_only(&self) -> CliResult<()> {
+        self.library()
+    }
+
+    pub(crate) fn library(&self) -> CliResult<()> {
+        self.check()?;
+        if !self.is_server() && !self.root.try_exists()? {
+            return Err(CliError::new("not_found"));
+        }
+        self.rpc("terminal_access", json!({}))?;
+        diagnostics::valid(&self.diagnostics(false)?)
+    }
+
+    /// Imports may create a library after the engine validates the complete
+    /// input. An unreadable database or orphaned journal must survive intact.
+    pub(crate) fn initialize(&self) -> CliResult<()> {
+        self.check()?;
+        if !self.is_server() && !self.root.try_exists()? {
+            if self.dry_run {
+                return Ok(());
+            }
+            fs::create_dir_all(&self.root)?;
+        }
+        let exists = self.rpc("terminal_access", json!({}))?;
+        match exists.as_bool() {
+            Some(false) => Ok(()),
+            Some(true) => diagnostics::valid(&self.diagnostics(false)?),
+            None => Err(CliError::new("contract")),
+        }
     }
 
     pub(crate) fn metadata_guard(&self) -> CliResult<File> {

@@ -1,0 +1,236 @@
+//! File commands delegate parsing, validation, merging and writing to the
+//! application engine. Only guarded handoff tokens cross the loopback RPC.
+mod handoff;
+mod health;
+
+use crate::{CliError, CliResult, Context};
+use clap::{Args, Subcommand, ValueEnum};
+use handoff::{Input, download, output_path};
+use nextreader_engine::{
+    data::{
+        backup as portable, epub, legacy, local,
+        restore::{self, RestoreReport},
+    },
+    domain::diagnostics::LibraryHealth,
+};
+use nextreader_server::rpc::transfer::archive_error;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+#[derive(Args)]
+pub(crate) struct ImportArgs {
+    /// EPUB, PDF, TXT or Markdown file to add to the library.
+    file: PathBuf,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum ExportFormat {
+    Epub,
+}
+
+#[derive(Args)]
+pub(crate) struct ExportArgs {
+    /// Local library book ID. All chapters must be downloaded.
+    #[arg(long)]
+    book: u32,
+    #[arg(long, value_enum, default_value = "epub")]
+    format: ExportFormat,
+    /// New destination file. Defaults to book-ID.epub.
+    #[arg(long, short = 'o')]
+    output: Option<PathBuf>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum BackupCommand {
+    /// Save a portable snapshot to a new file.
+    Create {
+        #[arg(long, short = 'o', default_value = "backup.nrb")]
+        output: PathBuf,
+    },
+    /// Validate an archive independently of the selected library.
+    Inspect { file: PathBuf },
+    /// Plan an additive merge against the current library.
+    Preview { file: PathBuf },
+    /// Merge a NextReader or legacy IReader archive. Requires --yes.
+    Restore { file: PathBuf },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum HealthCommand {
+    /// Scan available chapter text and count missing offline chapters.
+    Scan {
+        #[arg(long, required_unless_present = "all", conflicts_with = "all")]
+        book: Option<u32>,
+        #[arg(long)]
+        all: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RecoveryCommand {
+    /// Inspect SQLite integrity and list safe next steps without modifying storage.
+    Inspect,
+}
+
+pub(crate) fn import(ctx: &Context, args: ImportArgs) -> CliResult<Value> {
+    let name = handoff::name(&args.file)?.to_owned();
+    let format = extension(&args.file);
+    let limit = local::import_limit(&format).map_err(|_| CliError::new("invalid_input"))?;
+    let input = Input::open(&args.file, limit)?;
+    let bytes = input.bytes;
+    ctx.initialize()?;
+    let (book_id, chapters) = if ctx.dry_run {
+        let book = local::load_file(input.file, Path::new(&name))
+            .map_err(|_| CliError::new("invalid_input"))?;
+        book.digest().map_err(|_| CliError::new("invalid_input"))?;
+        ctx.check()?;
+        (None, book.chapters.len() as u64)
+    } else {
+        let result = input.upload(ctx, "terminal_import_book", json!({"name":name}))?;
+        let id = result["bookId"]
+            .as_u64()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| CliError::new("contract"))?;
+        let count = result["chapters"]
+            .as_u64()
+            .ok_or_else(|| CliError::new("contract"))?;
+        (Some(id), count)
+    };
+    Ok(
+        json!({"dryRun":ctx.dry_run,"bookId":book_id,"format":format,"chapters":chapters,"sourceBytes":bytes}),
+    )
+}
+
+fn extension(path: &Path) -> String {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
+    let id = args.book;
+    if id == 0 {
+        return Err(CliError::new("invalid_input"));
+    }
+    let format = match args.format {
+        ExportFormat::Epub => "epub",
+    };
+    let path = args
+        .output
+        .unwrap_or_else(|| PathBuf::from(format!("book-{id}.{format}")));
+    output_path(&path, format)?;
+    ctx.read_only()?;
+    let bytes = if ctx.dry_run {
+        let first = health::page(ctx, id, 0)?;
+        if first.missing_offline > 0 {
+            return Err(CliError::new("conflict"));
+        }
+        None
+    } else {
+        Some(download(
+            ctx,
+            &path,
+            "terminal_export_book",
+            json!({"bookId":id}),
+            epub::MAX_ARCHIVE as u64,
+        )?)
+    };
+    Ok(json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes}))
+}
+
+pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> {
+    match command {
+        BackupCommand::Create { output } => {
+            output_path(&output, "nrb")?;
+            let bytes = if ctx.dry_run {
+                ctx.read_only()?;
+                None
+            } else {
+                ctx.library()?;
+                Some(download(
+                    ctx,
+                    &output,
+                    "terminal_backup_create",
+                    json!({}),
+                    portable::MAX_FILE as u64,
+                )?)
+            };
+            Ok(json!({"dryRun":ctx.dry_run,"format":"nrb","bytes":bytes}))
+        }
+        BackupCommand::Inspect { file } => archive(ctx, &file, true, false),
+        BackupCommand::Preview { file } => archive(ctx, &file, false, false),
+        BackupCommand::Restore { file } => {
+            ctx.confirm()?;
+            archive(ctx, &file, false, !ctx.dry_run)
+        }
+    }
+}
+
+fn archive(ctx: &Context, path: &Path, inspect: bool, apply: bool) -> CliResult<Value> {
+    // Match the engine's original extension-based compatibility decision.
+    let old = extension(path) != "nrb";
+    let limit = if old {
+        legacy::MAX_FILE_BYTES
+    } else {
+        portable::MAX_FILE
+    };
+    let input = Input::open(path, limit as u64)?;
+    let bytes = input.bytes;
+    let report: RestoreReport = if apply {
+        ctx.initialize()?;
+        serde_json::from_value(input.upload(
+            ctx,
+            "terminal_backup_restore",
+            json!({"legacy":old,"confirmed":true}),
+        )?)?
+    } else {
+        let empty = inspect
+            || match ctx.read_only() {
+                Ok(()) => false,
+                Err(error) if error.code == "not_found" => true,
+                Err(error) => return Err(error),
+            };
+        // No staging file for inspection or preview. The selected local or
+        // verified server profile is the same read-only SQLite snapshot source.
+        let plan = match (empty, old) {
+            (true, true) => restore::inspect_file(input.file),
+            (true, false) => portable::inspect_file(input.file),
+            (false, true) => restore::restore_file(&ctx.db(), input.file, false),
+            (false, false) => portable::restore_file(&ctx.db(), input.file, false),
+        }
+        .map_err(|error| CliError::engine(archive_error(error)))?;
+        ctx.check()?;
+        plan
+    };
+    Ok(
+        json!({"dryRun":ctx.dry_run,"applied":apply,"format":if old{"legacy"}else{"nrb"},"bytes":bytes,"report":report}),
+    )
+}
+
+pub(crate) fn health(ctx: &Context, command: HealthCommand) -> CliResult<Value> {
+    match command {
+        HealthCommand::Scan { book, all } => health::scan(ctx, book, all),
+    }
+}
+
+pub(crate) fn recovery(ctx: &Context, command: RecoveryCommand) -> CliResult<Value> {
+    use LibraryHealth::*;
+    let RecoveryCommand::Inspect = command;
+    let database = ctx.diagnostics(true)?;
+    let (eligible, actions) = match database.status {
+        Healthy | Counted => (true, vec!["backupCreate", "backupPreview", "healthScan"]),
+        Missing => (
+            true,
+            vec!["backupInspect", "backupPreview", "backupRestore"],
+        ),
+        Damaged | Inconsistent => (
+            false,
+            vec!["preserveProfile", "backupInspect", "restoreIntoNewProfile"],
+        ),
+        Busy | TimedOut | Unavailable => (false, vec!["retryWhenIdle"]),
+        NeedsUpgrade => (false, vec!["preserveProfile", "upgradeApplication"]),
+        NewerSchema => (false, vec!["preserveProfile", "useCompatibleVersion"]),
+    };
+    Ok(json!({"database":database,"canRestoreHere":eligible,"actions":actions}))
+}

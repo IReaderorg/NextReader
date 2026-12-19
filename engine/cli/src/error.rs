@@ -39,6 +39,22 @@ impl CliError {
             "profile.busy" | "database is locked" => "busy",
             "profile.storage" | "cloud.storage" => "storage",
             "profile.unsafe" | "profile.locked" => "permission",
+            "profile.damaged" => "damaged",
+            "transfer.invalid" => "invalid_input",
+            "transfer.confirmation" => "confirmation_required",
+            "EPUB export is too large" => "limit",
+            "Cannot export a book with unavailable chapters." => "conflict",
+            "collection.invalid"
+            | "Enter a collection name of 1 to 80 characters."
+            | "Invalid reading progress." => "invalid_input",
+            "collection.unavailable" => "unavailable",
+            "collection.storage" => "storage",
+            "collection.schema" => "incompatible",
+            "collection.busy" => "busy",
+            "categoryRule.membershipLimit" | "categoryRule.full" => "limit",
+            "The selection changed. Refresh your library."
+            | "A category was removed. Refresh your library." => "conflict",
+            "No such book." => "not_found",
             "diagnostics.limit" => "limit",
             "diagnostics.unavailable" | "platform.unavailable" => "unavailable",
             _ if cause.contains("verification_required") => "verification_required",

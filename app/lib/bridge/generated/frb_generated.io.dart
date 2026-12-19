@@ -18,6 +18,7 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
+import 'domain/collection_page.dart';
 import 'domain/community.dart';
 import 'domain/diagnostics.dart';
 import 'domain/downloads.dart';
@@ -64,6 +65,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnnotationDraft dco_decode_annotation_draft(dynamic raw);
 
   @protected
+  AnnotationEntry dco_decode_annotation_entry(dynamic raw);
+
+  @protected
   BadgeCatalogItem dco_decode_badge_catalog_item(dynamic raw);
 
   @protected
@@ -86,6 +90,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CategoryRuleRecord dco_decode_box_autoadd_category_rule_record(dynamic raw);
+
+  @protected
+  ChapterQuery dco_decode_box_autoadd_chapter_query(dynamic raw);
 
   @protected
   CloudFailure dco_decode_box_autoadd_cloud_failure(dynamic raw);
@@ -273,6 +280,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Chapter dco_decode_chapter(dynamic raw);
 
   @protected
+  ChapterConstraint dco_decode_chapter_constraint(dynamic raw);
+
+  @protected
+  ChapterEntry dco_decode_chapter_entry(dynamic raw);
+
+  @protected
+  ChapterFilter dco_decode_chapter_filter(dynamic raw);
+
+  @protected
   ChapterHealthFinding dco_decode_chapter_health_finding(dynamic raw);
 
   @protected
@@ -283,6 +299,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterInfo dco_decode_chapter_info(dynamic raw);
+
+  @protected
+  ChapterOrder dco_decode_chapter_order(dynamic raw);
+
+  @protected
+  ChapterPage dco_decode_chapter_page(dynamic raw);
+
+  @protected
+  ChapterQuery dco_decode_chapter_query(dynamic raw);
+
+  @protected
+  ChapterText dco_decode_chapter_text(dynamic raw);
 
   @protected
   CharacterArtItem dco_decode_character_art_item(dynamic raw);
@@ -473,6 +501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AdminUserItem> dco_decode_list_admin_user_item(dynamic raw);
 
   @protected
+  List<AnnotationEntry> dco_decode_list_annotation_entry(dynamic raw);
+
+  @protected
   List<BadgeCatalogItem> dco_decode_list_badge_catalog_item(dynamic raw);
 
   @protected
@@ -489,6 +520,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Chapter> dco_decode_list_chapter(dynamic raw);
+
+  @protected
+  List<ChapterConstraint> dco_decode_list_chapter_constraint(dynamic raw);
+
+  @protected
+  List<ChapterEntry> dco_decode_list_chapter_entry(dynamic raw);
 
   @protected
   List<ChapterHealthFinding> dco_decode_list_chapter_health_finding(
@@ -580,6 +617,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<QuoteRecord> dco_decode_list_quote_record(dynamic raw);
 
   @protected
+  List<QuoteSummary> dco_decode_list_quote_summary(dynamic raw);
+
+  @protected
   List<ReaderAnnotation> dco_decode_list_reader_annotation(dynamic raw);
 
   @protected
@@ -587,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingDay> dco_decode_list_reading_day(dynamic raw);
+
+  @protected
+  List<RefreshTarget> dco_decode_list_refresh_target(dynamic raw);
 
   @protected
   List<RemoteAchievementItem> dco_decode_list_remote_achievement_item(
@@ -817,6 +860,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuoteStyle dco_decode_quote_style(dynamic raw);
 
   @protected
+  QuoteSummary dco_decode_quote_summary(dynamic raw);
+
+  @protected
   ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
 
   @protected
@@ -857,6 +903,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingStatus dco_decode_reading_status(dynamic raw);
+
+  @protected
+  RefreshResult dco_decode_refresh_result(dynamic raw);
+
+  @protected
+  RefreshTarget dco_decode_refresh_target(dynamic raw);
 
   @protected
   RemoteAchievementItem dco_decode_remote_achievement_item(dynamic raw);
@@ -911,6 +963,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfTab dco_decode_shelf_tab(dynamic raw);
+
+  @protected
+  ShelfWindow dco_decode_shelf_window(dynamic raw);
 
   @protected
   SmartCounts dco_decode_smart_counts(dynamic raw);
@@ -1078,6 +1133,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnnotationDraft sse_decode_annotation_draft(SseDeserializer deserializer);
 
   @protected
+  AnnotationEntry sse_decode_annotation_entry(SseDeserializer deserializer);
+
+  @protected
   BadgeCatalogItem sse_decode_badge_catalog_item(SseDeserializer deserializer);
 
   @protected
@@ -1102,6 +1160,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CategoryRuleRecord sse_decode_box_autoadd_category_rule_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChapterQuery sse_decode_box_autoadd_chapter_query(
     SseDeserializer deserializer,
   );
 
@@ -1363,6 +1426,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Chapter sse_decode_chapter(SseDeserializer deserializer);
 
   @protected
+  ChapterConstraint sse_decode_chapter_constraint(SseDeserializer deserializer);
+
+  @protected
+  ChapterEntry sse_decode_chapter_entry(SseDeserializer deserializer);
+
+  @protected
+  ChapterFilter sse_decode_chapter_filter(SseDeserializer deserializer);
+
+  @protected
   ChapterHealthFinding sse_decode_chapter_health_finding(
     SseDeserializer deserializer,
   );
@@ -1379,6 +1451,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
+
+  @protected
+  ChapterOrder sse_decode_chapter_order(SseDeserializer deserializer);
+
+  @protected
+  ChapterPage sse_decode_chapter_page(SseDeserializer deserializer);
+
+  @protected
+  ChapterQuery sse_decode_chapter_query(SseDeserializer deserializer);
+
+  @protected
+  ChapterText sse_decode_chapter_text(SseDeserializer deserializer);
 
   @protected
   CharacterArtItem sse_decode_character_art_item(SseDeserializer deserializer);
@@ -1613,6 +1697,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<AnnotationEntry> sse_decode_list_annotation_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BadgeCatalogItem> sse_decode_list_badge_catalog_item(
     SseDeserializer deserializer,
   );
@@ -1635,6 +1724,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Chapter> sse_decode_list_chapter(SseDeserializer deserializer);
+
+  @protected
+  List<ChapterConstraint> sse_decode_list_chapter_constraint(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ChapterEntry> sse_decode_list_chapter_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChapterHealthFinding> sse_decode_list_chapter_health_finding(
@@ -1752,6 +1851,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<QuoteRecord> sse_decode_list_quote_record(SseDeserializer deserializer);
 
   @protected
+  List<QuoteSummary> sse_decode_list_quote_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReaderAnnotation> sse_decode_list_reader_annotation(
     SseDeserializer deserializer,
   );
@@ -1763,6 +1867,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ReadingDay> sse_decode_list_reading_day(SseDeserializer deserializer);
+
+  @protected
+  List<RefreshTarget> sse_decode_list_refresh_target(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<RemoteAchievementItem> sse_decode_list_remote_achievement_item(
@@ -2061,6 +2170,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuoteStyle sse_decode_quote_style(SseDeserializer deserializer);
 
   @protected
+  QuoteSummary sse_decode_quote_summary(SseDeserializer deserializer);
+
+  @protected
   ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
 
   @protected
@@ -2103,6 +2215,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingStatus sse_decode_reading_status(SseDeserializer deserializer);
+
+  @protected
+  RefreshResult sse_decode_refresh_result(SseDeserializer deserializer);
+
+  @protected
+  RefreshTarget sse_decode_refresh_target(SseDeserializer deserializer);
 
   @protected
   RemoteAchievementItem sse_decode_remote_achievement_item(
@@ -2167,6 +2285,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfTab sse_decode_shelf_tab(SseDeserializer deserializer);
+
+  @protected
+  ShelfWindow sse_decode_shelf_window(SseDeserializer deserializer);
 
   @protected
   SmartCounts sse_decode_smart_counts(SseDeserializer deserializer);
@@ -2357,6 +2478,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_annotation_entry(
+    AnnotationEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_badge_catalog_item(
     BadgeCatalogItem self,
     SseSerializer serializer,
@@ -2389,6 +2516,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_category_rule_record(
     CategoryRuleRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_chapter_query(
+    ChapterQuery self,
     SseSerializer serializer,
   );
 
@@ -2717,6 +2850,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter(Chapter self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapter_constraint(
+    ChapterConstraint self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chapter_entry(ChapterEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_filter(ChapterFilter self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chapter_health_finding(
     ChapterHealthFinding self,
     SseSerializer serializer,
@@ -2736,6 +2881,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_order(ChapterOrder self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_page(ChapterPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_query(ChapterQuery self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_text(ChapterText self, SseSerializer serializer);
 
   @protected
   void sse_encode_character_art_item(
@@ -3029,6 +3186,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_annotation_entry(
+    List<AnnotationEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_badge_catalog_item(
     List<BadgeCatalogItem> self,
     SseSerializer serializer,
@@ -3057,6 +3220,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_chapter(List<Chapter> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chapter_constraint(
+    List<ChapterConstraint> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_chapter_entry(
+    List<ChapterEntry> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_chapter_health_finding(
@@ -3215,6 +3390,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_quote_summary(
+    List<QuoteSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reader_annotation(
     List<ReaderAnnotation> self,
     SseSerializer serializer,
@@ -3229,6 +3410,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_reading_day(
     List<ReadingDay> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_refresh_target(
+    List<RefreshTarget> self,
     SseSerializer serializer,
   );
 
@@ -3611,6 +3798,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_quote_style(QuoteStyle self, SseSerializer serializer);
 
   @protected
+  void sse_encode_quote_summary(QuoteSummary self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reader_annotation(
     ReaderAnnotation self,
     SseSerializer serializer,
@@ -3669,6 +3859,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_reading_status(ReadingStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_refresh_result(RefreshResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_refresh_target(RefreshTarget self, SseSerializer serializer);
 
   @protected
   void sse_encode_remote_achievement_item(
@@ -3744,6 +3940,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_shelf_tab(ShelfTab self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_window(ShelfWindow self, SseSerializer serializer);
 
   @protected
   void sse_encode_smart_counts(SmartCounts self, SseSerializer serializer);

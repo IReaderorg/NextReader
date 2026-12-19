@@ -1,6 +1,7 @@
 //! The terminal owns parsing and rendering. Application behavior lives in the engine.
 mod args;
 mod benchmark;
+mod catalog;
 mod config;
 mod context;
 mod dev;
@@ -10,6 +11,7 @@ mod files;
 mod fixture;
 mod messages;
 mod output;
+mod transfer;
 mod transport;
 
 use args::{Action, Cli};
@@ -30,7 +32,13 @@ fn run(ctx: &Context, command: Action) -> CliResult<Value> {
         Action::Doctor => diagnostics::doctor(ctx, false),
         Action::Diagnostics => diagnostics::doctor(ctx, true),
         Action::Config(cmd) => config::run(ctx, cmd),
+        Action::Catalog(cmd) => catalog::run(ctx, cmd),
         Action::Database(cmd) => diagnostics::database(ctx, cmd),
+        Action::Import(args) => transfer::import(ctx, args),
+        Action::Export(args) => transfer::export(ctx, args),
+        Action::Backup(cmd) => transfer::backup(ctx, cmd),
+        Action::Health(cmd) => transfer::health(ctx, cmd),
+        Action::Recovery(cmd) => transfer::recovery(ctx, cmd),
         Action::Dev(cmd) => dev::run(ctx, cmd),
         Action::Benchmark(cmd) => benchmark::run(ctx, cmd),
         Action::Completion { .. } => unreachable!("handled before profile selection"),

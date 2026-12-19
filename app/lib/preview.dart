@@ -52,6 +52,18 @@ class PreviewLibrary
   Future<List<int>> linkedIds() async => _links.keys.toList();
 
   @override
+  Future<List<RefreshTarget>> refreshTargets(List<int> bookIds) async => [
+    for (final id in bookIds)
+      if (_links[id] case final link?)
+        (
+          bookId: id,
+          revision: link.revision,
+          sourceId: link.sourceId,
+          book: link.details.book,
+        ),
+  ];
+
+  @override
   Future<LinkedBook?> linkedBook(int id) async => _links[id];
 
   @override
@@ -115,7 +127,7 @@ class PreviewLibrary
   }
 
   @override
-  Future<Book> refreshLinked(
+  Future<RefreshResult> refreshLinked(
     int id,
     int revision,
     String sourceId,
@@ -127,7 +139,9 @@ class PreviewLibrary
         state.details.book.url != details.book.url) {
       throw StateError('Stale link.');
     }
-    return linkSource(sourceId, details);
+    final previous = _shelf[id]!.count;
+    final book = await linkSource(sourceId, details);
+    return (book: book, added: book.count - previous);
   }
 
   @override

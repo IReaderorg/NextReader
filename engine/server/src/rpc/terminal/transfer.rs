@@ -1,0 +1,261 @@
+//! Same-profile file exchange for the authenticated loopback terminal. The
+//! sender owns a short-lived private directory. No RPC accepts a path.
+use super::super::{bool_of, collection_lock, encode, lock, string, u32_of};
+use crate::ServerState;
+use nextreader_engine::data::{backup, epub, local, ownership, restore};
+use serde_json::{Value, json};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, ErrorKind},
+    path::{Path, PathBuf},
+};
+
+const INVALID: &str = "transfer.invalid";
+const UNSAFE: &str = "profile.unsafe";
+const STORAGE: &str = "profile.storage";
+
+pub fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 1024 && !name.contains(['/', '\\', ':', '\0'])
+}
+
+/// Check each existing directory in the path, including any junctions.
+pub fn check_directory(path: &Path) -> io::Result<()> {
+    let absolute = std::path::absolute(path)?;
+    for directory in absolute.ancestors() {
+        let meta = directory.symlink_metadata()?;
+        if ownership::link(&meta) || !meta.is_dir() {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
+    }
+    Ok(())
+}
+
+pub struct Handoff {
+    directory: PathBuf,
+    token: String,
+    owner: bool,
+}
+
+impl Handoff {
+    /// Reserve a fresh directory using the CLI's private directory policy.
+    pub fn reserve(root: &Path, create: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<Self> {
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes).map_err(|_| io::Error::other("transfer.random"))?;
+        let token = format!("{:032x}", u128::from_le_bytes(bytes));
+        let mut slot = Self::resolve(root, token)?;
+        create(&slot.directory)?;
+        slot.owner = true;
+        Ok(slot)
+    }
+
+    fn resolve(root: &Path, token: String) -> io::Result<Self> {
+        if token.len() != 32
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        check_directory(root)?;
+        Ok(Self {
+            directory: root.join(format!(".nextreader-transfer-{token}")),
+            token,
+            owner: false,
+        })
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    fn path(&self) -> io::Result<PathBuf> {
+        check_directory(&self.directory)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if self.directory.symlink_metadata()?.permissions().mode() & 0o077 != 0 {
+                return Err(ErrorKind::PermissionDenied.into());
+            }
+        }
+        Ok(self.directory.join("payload"))
+    }
+
+    pub fn write(&self) -> io::Result<File> {
+        ownership::open_single(
+            &self.path()?,
+            OpenOptions::new().write(true).create_new(true),
+        )
+    }
+
+    pub fn read(&self) -> io::Result<File> {
+        ownership::open_single(&self.path()?, OpenOptions::new().read(true))
+    }
+}
+
+impl Drop for Handoff {
+    fn drop(&mut self) {
+        if self.owner
+            && let Ok(path) = self.path()
+        {
+            // Never recurse into an unexpected tree or remove unrelated files.
+            if let Ok(file) = self.read() {
+                drop(file);
+                let _ = fs::remove_file(path);
+            }
+            let _ = fs::remove_dir(&self.directory);
+        }
+    }
+}
+
+fn file_error(error: io::Error) -> String {
+    match error.kind() {
+        ErrorKind::PermissionDenied => UNSAFE,
+        ErrorKind::InvalidInput => INVALID,
+        ErrorKind::AlreadyExists => "transfer.conflict",
+        _ => STORAGE,
+    }
+    .into()
+}
+
+/// The archive's parser validates input and merges against a fresh snapshot.
+/// Keep private parser diagnostics on this side of the terminal boundary.
+pub fn archive_error(error: String) -> String {
+    match error.as_str() {
+        "profile.busy" | "profile.unsafe" | "profile.storage" => error,
+        _ if error.starts_with("Could not access the library:") => STORAGE.into(),
+        _ => INVALID.into(),
+    }
+}
+
+pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
+    let params = params.as_object().ok_or(INVALID)?;
+    let slot =
+        Handoff::resolve(&state.config.data_dir, string(params, "token")?).map_err(file_error)?;
+    let db = state.db_path();
+    match method {
+        "terminal_import_book" => {
+            let name = string(params, "name")?;
+            if !valid_name(&name) {
+                return Err(INVALID.into());
+            }
+            let book = local::load_file(slot.read().map_err(file_error)?, Path::new(&name))
+                .map_err(|_| INVALID)?;
+            let _guard = lock(&state.db_lock);
+            let inserted = local::save(&db, book).map_err(archive_error)?;
+            Ok(json!({"bookId":inserted.id,"chapters":inserted.chapter_count}))
+        }
+        "terminal_export_book" => {
+            let id = u32_of(params, "bookId")?;
+            let book = {
+                let _guard = lock(&state.db_lock);
+                local::book_for_export(&db, id)?
+            };
+            let output = epub::export_to(&book, slot.write().map_err(file_error)?)?;
+            encode(output.metadata().map_err(file_error)?.len())
+        }
+        "terminal_backup_create" => {
+            // As with configured-folder saves, migrate the original preferences
+            // under the shared lock. Export owns its SQLite read transaction.
+            drop(collection_lock(state)?);
+            let output = backup::export_to(&db, slot.write().map_err(file_error)?)?;
+            encode(output.metadata().map_err(file_error)?.len())
+        }
+        "terminal_backup_restore" => {
+            if !bool_of(params, "confirmed")? {
+                return Err("transfer.confirmation".into());
+            }
+            let legacy = bool_of(params, "legacy")?;
+            let input = slot.read().map_err(file_error)?;
+            let _guard = collection_lock(state)?;
+            let report = if legacy {
+                restore::restore_file(&db, input, true)
+            } else {
+                backup::restore_file(&db, input, true)
+            }
+            .map_err(archive_error)?;
+            encode(report)
+        }
+        _ => Err("platform.unavailable".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ServerConfig;
+
+    fn private(directory: &Path) -> io::Result<()> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            fs::DirBuilder::new().mode(0o700).create(directory)
+        }
+        #[cfg(not(unix))]
+        fs::create_dir(directory)
+    }
+
+    #[test]
+    fn malformed_names_and_tokens_never_resolve_paths_or_create_a_database() {
+        let root = tempfile::tempdir().expect("profile");
+        let state = ServerState::new(ServerConfig::new(root.path())).expect("server");
+        for token in ["", "../vault.json", "a", "1234567890123456789012345678901/"] {
+            let result = dispatch(&state, "terminal_backup_create", &json!({"token":token}));
+            assert_eq!(result.expect_err("bad token"), INVALID);
+        }
+        let slot = Handoff::reserve(root.path(), private).expect("private slot");
+        let params = json!({"name":"../sensitive.epub","token":slot.token()});
+        assert_eq!(
+            dispatch(&state, "terminal_import_book", &params).expect_err("bad name"),
+            INVALID
+        );
+        let unconfirmed = json!({"token":slot.token(),"legacy":false,"confirmed":false});
+        assert_eq!(
+            dispatch(&state, "terminal_backup_restore", &unconfirmed).expect_err("confirmation"),
+            "transfer.confirmation"
+        );
+        assert!(!Path::new(&state.db_path()).exists());
+    }
+
+    #[test]
+    fn handoff_refuses_to_replace_payload_and_leaves_unrelated_files_alone() {
+        use std::io::Write;
+        let root = tempfile::tempdir().expect("profile");
+        let slot = Handoff::reserve(root.path(), private).expect("slot");
+        let extra = slot.directory.join("unrelated");
+        fs::write(&extra, b"preserve").expect("unrelated");
+        slot.write()
+            .expect("payload")
+            .write_all(b"first")
+            .expect("bytes");
+        assert_eq!(
+            slot.write().expect_err("no clobber").kind(),
+            ErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            fs::read(slot.path().expect("slot")).expect("original"),
+            b"first"
+        );
+        drop(slot);
+        assert_eq!(fs::read(extra).expect("unrelated"), b"preserve");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn redirected_parent_and_hard_linked_file_are_rejected() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().expect("profile");
+        let outside = tempfile::tempdir().expect("outside");
+        symlink(outside.path(), root.path().join("link")).expect("redirect");
+        assert!(Handoff::reserve(&root.path().join("link"), private).is_err());
+        let slot = Handoff::reserve(root.path(), private).expect("slot");
+        let existing = outside.path().join("existing");
+        fs::write(&existing, b"preserve").expect("existing");
+        fs::hard_link(&existing, slot.path().expect("slot")).expect("alias");
+        assert_eq!(
+            slot.read().expect_err("alias").kind(),
+            ErrorKind::PermissionDenied
+        );
+        drop(slot);
+        assert_eq!(fs::read(existing).expect("existing"), b"preserve");
+    }
+}

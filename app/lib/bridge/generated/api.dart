@@ -12,6 +12,7 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
+import 'domain/collection_page.dart';
 import 'domain/community.dart';
 import 'domain/diagnostics.dart';
 import 'domain/downloads.dart';
@@ -340,6 +341,23 @@ Future<MigrationOrigin?> migrationOrigin({
 
 Future<LinkedState?> linkedState({required String db, required int bookId}) =>
     RustLib.instance.api.crateApiLinkedState(db: db, bookId: bookId);
+
+Future<List<RefreshTarget>> refreshTargets({
+  required String db,
+  required List<int> bookIds,
+}) => RustLib.instance.api.crateApiRefreshTargets(db: db, bookIds: bookIds);
+
+Future<RefreshResult> refreshLinkedBookCounted({
+  required String db,
+  required int bookId,
+  required int revision,
+  required LinkedDetails details,
+}) => RustLib.instance.api.crateApiRefreshLinkedBookCounted(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  details: details,
+);
 
 Future<MigrationPlan> previewMigration({
   required String db,
@@ -842,6 +860,90 @@ Future<void> categoryRuleDelete({
 
 Future<RuleApplication> applyCategoryRules({required String db}) =>
     RustLib.instance.api.crateApiApplyCategoryRules(db: db);
+
+Future<ShelfWindow> shelfWindow({
+  required String db,
+  required ShelfQuery query,
+  required int offset,
+}) => RustLib.instance.api.crateApiShelfWindow(
+  db: db,
+  query: query,
+  offset: offset,
+);
+
+Future<ChapterPage> chapterPage({
+  required String db,
+  required ChapterQuery query,
+}) => RustLib.instance.api.crateApiChapterPage(db: db, query: query);
+
+Future<ChapterText> chapterText({
+  required String db,
+  required int bookId,
+  required int index,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiChapterText(
+  db: db,
+  bookId: bookId,
+  index: index,
+  offset: offset,
+  limit: limit,
+);
+
+Future<List<CategoryEntry>> categoryPage({
+  required String db,
+  int? bookId,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCategoryPage(
+  db: db,
+  bookId: bookId,
+  offset: offset,
+  limit: limit,
+);
+
+Future<List<CategoryRuleRecord>> categoryRulePage({
+  required String db,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCategoryRulePage(
+  db: db,
+  offset: offset,
+  limit: limit,
+);
+
+Future<RuleApplication> previewCategoryRules({required String db}) =>
+    RustLib.instance.api.crateApiPreviewCategoryRules(db: db);
+
+Future<List<QuoteSummary>> quotePage({
+  required String db,
+  String? query,
+  required bool includeText,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiQuotePage(
+  db: db,
+  query: query,
+  includeText: includeText,
+  offset: offset,
+  limit: limit,
+);
+
+Future<List<AnnotationEntry>> annotationPage({
+  required String db,
+  int? bookId,
+  int? index,
+  required bool includeText,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiAnnotationPage(
+  db: db,
+  bookId: bookId,
+  index: index,
+  includeText: includeText,
+  offset: offset,
+  limit: limit,
+);
 
 Future<ShelfSnapshot> shelfQuery({
   required String db,

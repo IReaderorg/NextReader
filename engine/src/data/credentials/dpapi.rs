@@ -48,14 +48,18 @@ mod imp {
     }
 
     pub fn protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
+        seal(plaintext, DPAPI_MAGIC, ENTROPY)
+    }
+
+    pub(super) fn seal(plaintext: &[u8], header: &[u8], purpose: &[u8]) -> Result<Vec<u8>, String> {
         let len = u32::try_from(plaintext.len()).map_err(|_| "vault payload too large")?;
         let input = DataBlob {
             cb_data: len,
             pb_data: plaintext.as_ptr() as *mut u8,
         };
         let entropy = DataBlob {
-            cb_data: ENTROPY.len() as u32,
-            pb_data: ENTROPY.as_ptr() as *mut u8,
+            cb_data: purpose.len() as u32,
+            pb_data: purpose.as_ptr() as *mut u8,
         };
         let mut output = DataBlob {
             cb_data: 0,
@@ -77,8 +81,8 @@ mod imp {
         }
         let cipher_slice =
             unsafe { std::slice::from_raw_parts(output.pb_data, output.cb_data as usize) };
-        let mut out = Vec::with_capacity(DPAPI_MAGIC.len() + cipher_slice.len());
-        out.extend_from_slice(DPAPI_MAGIC);
+        let mut out = Vec::with_capacity(header.len() + cipher_slice.len());
+        out.extend_from_slice(header);
         out.extend_from_slice(cipher_slice);
         unsafe {
             ptr::write_bytes(output.pb_data, 0, output.cb_data as usize);
@@ -89,45 +93,65 @@ mod imp {
 
     pub fn unprotect(raw: &[u8]) -> Result<Vec<u8>, String> {
         if let Some(cipher) = raw.strip_prefix(DPAPI_MAGIC) {
-            let len = u32::try_from(cipher.len()).map_err(|_| "vault payload too large")?;
-            let input = DataBlob {
-                cb_data: len,
-                pb_data: cipher.as_ptr() as *mut u8,
-            };
-            let entropy = DataBlob {
-                cb_data: ENTROPY.len() as u32,
-                pb_data: ENTROPY.as_ptr() as *mut u8,
-            };
-            let mut output = DataBlob {
-                cb_data: 0,
-                pb_data: ptr::null_mut(),
-            };
-            let ok = unsafe {
-                CryptUnprotectData(
-                    &input,
-                    ptr::null_mut(),
-                    &entropy,
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                    CRYPTPROTECT_UI_FORBIDDEN,
-                    &mut output,
-                )
-            };
-            if ok == 0 || output.pb_data.is_null() {
-                return Err("Windows DPAPI CryptUnprotectData failed".into());
-            }
-            let plain_slice =
-                unsafe { std::slice::from_raw_parts(output.pb_data, output.cb_data as usize) };
-            let out = plain_slice.to_vec();
-            unsafe {
-                ptr::write_bytes(output.pb_data, 0, output.cb_data as usize);
-                LocalFree(output.pb_data.cast());
-            }
-            return Ok(out);
+            return open(cipher, ENTROPY);
         }
         // Transparent migration for legacy unencrypted JSON vault files.
         Ok(raw.to_vec())
     }
+
+    pub(super) fn open(cipher: &[u8], purpose: &[u8]) -> Result<Vec<u8>, String> {
+        let len = u32::try_from(cipher.len()).map_err(|_| "vault payload too large")?;
+        let input = DataBlob {
+            cb_data: len,
+            pb_data: cipher.as_ptr() as *mut u8,
+        };
+        let entropy = DataBlob {
+            cb_data: purpose.len() as u32,
+            pb_data: purpose.as_ptr() as *mut u8,
+        };
+        let mut output = DataBlob {
+            cb_data: 0,
+            pb_data: ptr::null_mut(),
+        };
+        let ok = unsafe {
+            CryptUnprotectData(
+                &input,
+                ptr::null_mut(),
+                &entropy,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut output,
+            )
+        };
+        if ok == 0 || output.pb_data.is_null() {
+            return Err("Windows DPAPI CryptUnprotectData failed".into());
+        }
+        let plain_slice =
+            unsafe { std::slice::from_raw_parts(output.pb_data, output.cb_data as usize) };
+        let out = plain_slice.to_vec();
+        unsafe {
+            ptr::write_bytes(output.pb_data, 0, output.cb_data as usize);
+            LocalFree(output.pb_data.cast());
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(windows)]
+const NATIVE_PURPOSE: &[u8] = b"NextReader.Vault.v1";
+#[cfg(windows)]
+const NATIVE_HEADER: &[u8] = b"NRVAULT1";
+
+#[cfg(windows)]
+pub(crate) fn native_vault(raw: &[u8]) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
+    let cipher = raw.strip_prefix(NATIVE_HEADER).ok_or("profile.locked")?;
+    imp::open(cipher, NATIVE_PURPOSE).map(zeroize::Zeroizing::new)
+}
+
+#[cfg(all(test, windows))]
+pub(crate) fn native_fixture(raw: &[u8]) -> Vec<u8> {
+    imp::seal(raw, NATIVE_HEADER, NATIVE_PURPOSE).expect("temporary native vault")
 }
 
 #[cfg(not(target_os = "windows"))]

@@ -6,13 +6,13 @@ use super::{
 };
 use crate::domain::{
     BookSummary,
-    linked::{valid_author, valid_heading, valid_title},
+    linked::{LinkedDetails, valid_author, valid_heading, valid_title, validate_book},
     migration::{
         ChapterIdentity, LinkedState, MigrationDraft, MigrationOrigin, MigrationPlan,
-        MigrationRepository, MigrationRow, plan,
+        MigrationRepository, MigrationRow, RefreshResult, RefreshTarget, plan,
     },
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params, params_from_iter};
 
 pub fn open(db: &str) -> Result<impl MigrationRepository + use<>, String> {
     if db.is_empty() {
@@ -37,6 +37,18 @@ impl MigrationStore {
         let result = f(&tx)?;
         tx.rollback().map_err(db_error)?;
         Ok(result)
+    }
+
+    fn save_refresh(
+        &self,
+        id: u32,
+        expected: u32,
+        target: &LinkedDetails,
+    ) -> Result<RefreshResult, String> {
+        self.write(|conn| {
+            require_revision(conn, id, expected)?;
+            super::linked::save_link(conn, target, Some(id))
+        })
     }
 
     fn write<T>(&self, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
@@ -102,6 +114,50 @@ fn revision(conn: &Connection, id: u32) -> Result<u32, String> {
         r.get(0)
     })
     .map_err(db_error)
+}
+
+fn refresh_targets(conn: &Connection, ids: &[u32]) -> Result<Vec<RefreshTarget>, String> {
+    // Older linked libraries predate source replacement. Read revision zero
+    // without upgrading their schema, as for a single linked state.
+    let revision = if table_exists(conn, "migration_undo").map_err(db_error)? {
+        "b.link_revision"
+    } else {
+        "0"
+    };
+    let requested = (0..ids.len())
+        .map(|index| format!("({index},?)"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut statement = conn
+        .prepare(&format!(
+            "WITH requested(position,id) AS (VALUES {requested})
+         SELECT b.id,{revision},l.source_id,l.book_url,b.title,b.author,b.chapter_count
+         FROM requested r JOIN books b ON b.id=r.id JOIN linked_books l ON l.book_id=r.id
+         ORDER BY r.position"
+        ))
+        .map_err(db_error)?;
+    let mut rows = statement.query(params_from_iter(ids)).map_err(db_error)?;
+    let mut targets = Vec::with_capacity(ids.len());
+    while let Some(row) = rows.next().map_err(db_error)? {
+        let target = RefreshTarget {
+            book_id: row.get(0).map_err(db_error)?,
+            revision: row.get(1).map_err(db_error)?,
+            source_id: row.get(2).map_err(db_error)?,
+            book_url: row.get(3).map_err(db_error)?,
+            title: row.get(4).map_err(db_error)?,
+            author: row.get(5).map_err(db_error)?,
+        };
+        validate_book(
+            &target.source_id,
+            &target.book_url,
+            &target.title,
+            &target.author,
+            "",
+            row.get::<_, u32>(6).map_err(db_error)? as usize,
+        )?;
+        targets.push(target);
+    }
+    Ok(targets)
 }
 
 fn no_conflict(conn: &Connection, id: u32, digest: &[u8]) -> Result<(), String> {
@@ -293,16 +349,32 @@ impl MigrationRepository for MigrationStore {
             super::cover::save(conn, id, url, bytes)
         })
     }
+    fn refresh_targets(&mut self, book_ids: &[u32]) -> Result<Vec<RefreshTarget>, String> {
+        self.read(|conn| refresh_targets(conn, book_ids))
+            .map_err(|_| "refresh.storage".into())
+    }
+    fn refresh_counted(
+        &mut self,
+        id: u32,
+        expected: u32,
+        target: &LinkedDetails,
+    ) -> Result<RefreshResult, String> {
+        self.save_refresh(id, expected, target).map_err(|error| {
+            match error.as_str() {
+                STALE | super::linked::CHANGED_SOURCE => "refresh.stale",
+                _ => "refresh.storage",
+            }
+            .into()
+        })
+    }
     fn refresh(
         &mut self,
         id: u32,
         expected: u32,
-        target: &crate::domain::linked::LinkedDetails,
+        target: &LinkedDetails,
     ) -> Result<BookSummary, String> {
-        self.write(|conn| {
-            require_revision(conn, id, expected)?;
-            super::linked::save_link(conn, target, Some(id))
-        })
+        self.save_refresh(id, expected, target)
+            .map(|result| result.book)
     }
     fn evict(&mut self, id: u32, expected: u32, urls: &[String]) -> Result<(), String> {
         self.write(|conn| super::linked::evict(conn, id, expected, urls))

@@ -41,3 +41,20 @@ nextreader benchmark baseline compare --file before.json --json --quiet
 The CI comparison uses 1,000 books and 15 iterations for a smaller per-change workload. It builds base and candidate separately on the same runner, stores the reports, and checks for increases above both 25% and 2 ms. A base predating the CLI is reported as unavailable. Baselines with changed schema, fixture, build or processor class are incompatible. Changes to any of those dimensions require a reviewed new baseline.
 
 The development binary with debug symbols disabled measured 43,068,416 bytes. With the same corpus and seven warm samples, the shelf median measured 58.365 ms and search measured 39.433 ms. Do not mix development and release reports in the regression gate.
+
+## Linked library refresh
+
+On the same Windows development toolchain, the previous reader prepared updates by loading each linked book and its chapter list. The Rust operation now returns only stable refresh inputs, in caller order, up to 128 books at once. The write transaction counts inserted chapters, so two simultaneous refreshes cannot both report the same addition.
+
+| Synthetic shelf | Read strategy | Calls | JSON bytes | Median read | Median JSON |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 3 books × 10 chapters | Link and contents per book | 6 | 4,878 | 7.031 ms | 0.157 ms |
+| 3 books × 10 chapters | Refresh targets | 1 | 448 | 2.145 ms | 0.021 ms |
+| 500 books × 100 chapters | Link and contents per book | 1,000 | 7,340,484 | 1,297.418 ms | 185.937 ms |
+| 500 books × 100 chapters | Refresh targets | 4 | 77,180 | 12.564 ms | 1.877 ms |
+
+The comparison used a temporary file-backed SQLite library, an unoptimized build with debug symbols disabled, one warmup and five alternating samples. Each sample checked all six identity fields in order. The larger shelf produced 98.95% fewer response bytes. The sample ranges for reads were 1,212.950–1,333.364 ms and 11.783–14.204 ms. This isolates preparation and serialization. Network time, Flutter frames, HTTP envelopes and bridge scheduling are outside the measurement.
+
+Reproduce with `cargo test --manifest-path engine/Cargo.toml --locked -p nextreader_engine --test refresh_cost -- --ignored --nocapture`. There is no wall-clock threshold in unit tests.
+
+A repeat through the public Rust API returned identical byte and call counts. Median reads on 500 books were 1,161.611 ms and 12.695 ms. On three books they were 5.476 ms and 1.794 ms. The repeat ran during other development checks.

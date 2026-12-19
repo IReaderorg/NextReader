@@ -3,6 +3,8 @@
 use super::{
     BookSummary,
     linked::{self, LinkedDetails},
+    shelf,
+    shelf_query::MAX_PAGE,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -66,6 +68,26 @@ pub struct MigrationPlan {
     pub unmatched: u32,
 }
 
+/// Callers must check the active source installation before requesting a refresh.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshTarget {
+    pub book_id: u32,
+    pub revision: u32,
+    pub source_id: String,
+    pub book_url: String,
+    pub title: String,
+    pub author: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshResult {
+    pub book: BookSummary,
+    /// Number of chapter rows appended in this transaction.
+    pub added: u32,
+}
+
 pub trait MigrationRepository {
     fn save_cover(
         &mut self,
@@ -74,6 +96,13 @@ pub trait MigrationRepository {
         url: &str,
         bytes: &[u8],
     ) -> Result<BookSummary, String>;
+    fn refresh_targets(&mut self, book_ids: &[u32]) -> Result<Vec<RefreshTarget>, String>;
+    fn refresh_counted(
+        &mut self,
+        id: u32,
+        expected: u32,
+        target: &LinkedDetails,
+    ) -> Result<RefreshResult, String>;
     fn refresh(
         &mut self,
         id: u32,
@@ -105,6 +134,27 @@ pub fn save_linked_cover(
 ) -> Result<BookSummary, String> {
     check_id(book_id)?;
     repo.save_cover(book_id, revision, linked::parse_url(url)?.as_str(), bytes)
+}
+
+pub fn refresh_targets(
+    repo: &mut impl MigrationRepository,
+    book_ids: &[u32],
+) -> Result<Vec<RefreshTarget>, String> {
+    if book_ids.len() > MAX_PAGE || shelf::validate(book_ids).is_err() {
+        return Err("refresh.invalid".into());
+    }
+    repo.refresh_targets(book_ids)
+}
+
+pub fn refresh_linked_book_counted(
+    repo: &mut impl MigrationRepository,
+    book_id: u32,
+    revision: u32,
+    details: LinkedDetails,
+) -> Result<RefreshResult, String> {
+    check_id(book_id).map_err(|_| "refresh.invalid")?;
+    let target = linked::canonical_book(details).map_err(|_| "refresh.invalid")?;
+    repo.refresh_counted(book_id, revision, &target)
 }
 
 pub fn refresh_linked_book(

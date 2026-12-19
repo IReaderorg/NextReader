@@ -7,7 +7,7 @@ mod downloads;
 mod speech;
 mod sync_config;
 mod terminal;
-pub use terminal::terminal;
+pub use terminal::{terminal, transfer};
 mod tracking;
 mod translation;
 
@@ -606,6 +606,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::linked_state(db(), u32_of(params, "bookId")?)?)
         }
+        "refresh_targets" => {
+            let ids = u32_list(params, "bookIds")?;
+            let _guard = lock(&state.db_lock);
+            encode(api::refresh_targets(db(), ids)?)
+        }
+        "refresh_linked_book_counted" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::refresh_linked_book_counted(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "revision")?,
+                typed::<LinkedDetails>(params, "details")?,
+            )?)
+        }
         "preview_migration" => {
             let _guard = lock(&state.db_lock);
             encode(api::preview_migration(
@@ -707,6 +721,70 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "clear_reading_statistics" => {
             let _guard = lock(&state.db_lock);
             encode(api::clear_reading_statistics(db())?)
+        }
+        "shelf_window" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::shelf_window(
+                db(),
+                typed(params, "query")?,
+                u32_of(params, "offset")?,
+            )?)
+        }
+        "chapter_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::chapter_page(db(), typed(params, "query")?)?)
+        }
+        "chapter_text" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::chapter_text(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "index")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
+        "category_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::category_page(
+                db(),
+                opt_u32(params, "bookId")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
+        "category_rule_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::category_rule_page(
+                db(),
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
+        "preview_category_rules" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::preview_category_rules(db())?)
+        }
+        "quote_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::quote_page(
+                db(),
+                opt_string(params, "query")?,
+                bool_of(params, "includeText")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
+        "annotation_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::annotation_page(
+                db(),
+                opt_u32(params, "bookId")?,
+                opt_u32(params, "index")?,
+                bool_of(params, "includeText")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
         }
         "shelf_query" => {
             let _guard = lock(&state.db_lock);

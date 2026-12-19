@@ -74,6 +74,21 @@ pub(crate) struct Globals {
 
 #[derive(Subcommand)]
 pub(crate) enum Action {
+    /// Import an EPUB, PDF, TXT or Markdown book.
+    Import(crate::transfer::ImportArgs),
+    /// Export a fully downloaded book as EPUB.
+    Export(crate::transfer::ExportArgs),
+    /// Create, inspect, preview and restore portable or legacy backups.
+    #[command(subcommand)]
+    Backup(crate::transfer::BackupCommand),
+    /// Check locally available chapter content.
+    #[command(subcommand)]
+    Health(crate::transfer::HealthCommand),
+    /// Inspect a profile without modifying it.
+    #[command(subcommand)]
+    Recovery(crate::transfer::RecoveryCommand),
+    #[command(flatten)]
+    Catalog(crate::catalog::CatalogCommand),
     /// Check the selected profile without creating, upgrading or repairing it.
     Doctor,
     /// Report technical facts and counts without credentials or book contents.

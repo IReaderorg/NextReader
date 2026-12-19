@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/features/downloads/domain/linked_library.dart';
+import 'package:nextreader/features/downloads/domain/source_covers.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
@@ -50,7 +54,294 @@ class TestCatalog implements Catalog {
   }
 }
 
+class _RefreshCatalog extends TestCatalog {
+  final requests = <Uri>[];
+  Future<void> Function()? onDetails;
+  Uri? changedUrl;
+
+  @override
+  Future<BookDetails> details(Source source, RemoteBook book) async {
+    requests.add(book.url);
+    await onDetails?.call();
+    return (
+      book: (
+        title: book.title,
+        author: book.author,
+        url: changedUrl ?? book.url,
+      ),
+      summary: current.summary,
+      chapters: current.chapters,
+    );
+  }
+}
+
+class _RefreshLibrary extends PreviewLibrary {
+  _RefreshLibrary() : super(empty: true);
+
+  final batches = <List<int>>[];
+  int scans = 0, fullLinks = 0, contentsReads = 0, saves = 0;
+  void Function()? onTargets;
+  bool staleLink = false;
+  bool replacedAfterSave = false;
+  int? added;
+
+  @override
+  Future<List<int>> linkedIds() {
+    scans++;
+    return super.linkedIds();
+  }
+
+  @override
+  Future<List<RefreshTarget>> refreshTargets(List<int> bookIds) async {
+    batches.add(bookIds);
+    final targets = await super.refreshTargets(bookIds);
+    onTargets?.call();
+    if (replacedAfterSave && saves > 0) {
+      return [
+        for (final target in targets)
+          (
+            bookId: target.bookId,
+            revision: target.revision + 1,
+            sourceId: target.sourceId,
+            book: target.book,
+          ),
+      ];
+    }
+    return targets;
+  }
+
+  @override
+  Future<LinkedBook?> linkedBook(int id) async {
+    fullLinks++;
+    final link = await super.linkedBook(id);
+    if (!staleLink || link == null) return link;
+    return LinkedBook(
+      sourceId: link.sourceId,
+      details: link.details,
+      revision: 99,
+    );
+  }
+
+  @override
+  Future<List<ChapterInfo>> contents(int id) {
+    contentsReads++;
+    return super.contents(id);
+  }
+
+  @override
+  Future<RefreshResult> refreshLinked(
+    int id,
+    int revision,
+    String sourceId,
+    BookDetails details,
+  ) async {
+    saves++;
+    final saved = await super.refreshLinked(id, revision, sourceId, details);
+    return (book: saved.book, added: added ?? saved.added);
+  }
+}
+
 void main() {
+  group('compact linked refresh', () {
+    late _RefreshLibrary library;
+    late _RefreshCatalog catalog;
+    late SourceRegistry registry;
+    late SourceLibrary service;
+
+    setUp(() async {
+      library = _RefreshLibrary();
+      catalog = _RefreshCatalog();
+      registry = SourceRegistry(Store());
+      await registry.install([testSource], null);
+      service = SourceLibrary(library, registry, catalog, QueueProbe());
+      addTearDown(service.dispose);
+    });
+
+    test('category and full refresh use ordered bounded targets without hydrating chapter lists', () async {
+      final ids = <int>[];
+      final urls = <Uri>[];
+      for (var index = 0; index < 129; index++) {
+        final url = testSource.base.resolve('/title/$index');
+        final saved = await library.linkSource(testSource.id, (
+          book: (title: 'Title $index', author: 'Writer', url: url),
+          summary: '',
+          chapters: catalog.chapters,
+        ));
+        ids.add(saved.id);
+        urls.add(url);
+      }
+      final local = await library.importBook();
+      final selection = [local.id, ...ids.reversed, 99999];
+      final progress = <(int, int)>[];
+      final selected = await service.refreshAll(
+        bookIds: selection,
+        progress: (current, total) => progress.add((current, total)),
+      );
+      expect(selected, (added: 0, checked: 129, failed: 0));
+      expect(progress.last, (131, 131));
+      expect(library.scans, 0);
+      expect(library.batches.map((e) => e.length), [128, 3]);
+      expect(library.batches.expand((e) => e), selection);
+      expect(catalog.requests, urls.reversed);
+      library.batches.clear();
+      catalog.requests.clear();
+      progress.clear();
+      final all = await service.refreshAll(
+        progress: (current, total) => progress.add((current, total)),
+      );
+      expect(all, selected);
+      expect(progress, List.generate(129, (i) => (i + 1, 129)));
+      expect(library.scans, 1);
+      expect(library.batches.map((e) => e.length), [128, 1]);
+      expect(catalog.requests, urls);
+      expect(library.fullLinks, 0);
+      expect(library.contentsReads, 0);
+      library.batches.clear();
+      var cancelled = false;
+      final stopped = await service.refreshAll(
+        bookIds: ids,
+        cancelled: () => cancelled,
+        progress: (current, _) => cancelled = current == 128,
+      );
+      expect(stopped.checked, 128);
+      expect(library.batches.single, ids.take(128));
+    });
+
+    test('uses the committed receipt and fresh revision even with an older cached link', () async {
+      library.staleLink = true;
+      final saved = await service.save(
+        testSource,
+        catalog.current,
+        catalog.chapters,
+      );
+      expect(library.fullLinks, 1);
+      library.added = 1;
+      expect(await service.refresh(saved.id), 1);
+      expect(library.batches.single, [saved.id]);
+      expect(library.fullLinks, 1);
+      expect(library.contentsReads, 0);
+    });
+
+    test('cancellation after lookup stops before HTTP, cancellation during HTTP stops before save', () async {
+      final saved = await library.linkSource(testSource.id, catalog.current);
+      var cancelled = false;
+      library.onTargets = () => cancelled = true;
+      await service.refreshAll(cancelled: () => cancelled);
+      expect(catalog.requests, isEmpty);
+      library.onTargets = null;
+      cancelled = false;
+      catalog.onDetails = () async {
+        cancelled = true;
+      };
+      expect(await service.refresh(saved.id, cancelled: () => cancelled), 0);
+      expect(catalog.requests, [catalog.book.url]);
+      expect(library.saves, 0);
+      await service.refreshAll(cancelled: () => cancelled);
+      expect(library.scans, 1);
+      expect(library.batches, hasLength(2));
+    });
+
+    test(
+      'revocation and a different returned book both block the write',
+      () async {
+        final saved = await library.linkSource(testSource.id, catalog.current);
+        catalog.onDetails = () async {
+          await registry.enable(testSource.id, false);
+          await registry.enable(testSource.id, true);
+        };
+        await expectLater(
+          service.refresh(saved.id),
+          throwsA(isA<SourceFailure>()),
+        );
+        catalog.onDetails = null;
+        catalog.changedUrl = catalog.book.url.resolve('/different');
+        await expectLater(
+          service.refresh(saved.id),
+          throwsA(isA<SourceFailure>()),
+        );
+        expect(library.saves, 0);
+      },
+    );
+
+    test(
+      'a mismatched source origin is rejected before resolving details',
+      () async {
+        final saved = await library.linkSource(testSource.id, (
+          book: (
+            title: 'Book',
+            author: 'Writer',
+            url: Uri.parse('https://other.example.org/book'),
+          ),
+          summary: '',
+          chapters: catalog.chapters,
+        ));
+        await expectLater(
+          service.refresh(saved.id),
+          throwsA(isA<SourceFailure>()),
+        );
+        expect(catalog.requests, isEmpty);
+        expect(library.saves, 0);
+      },
+    );
+
+    test(
+      'a replaced source link cannot trigger a late cover request',
+      () async {
+        var requests = 0;
+        final covers = SourceCovers((_, _) async {
+          requests++;
+          return Uint8List.fromList([4, 5]);
+        });
+        final withCovers = SourceLibrary(
+          library,
+          registry,
+          catalog,
+          QueueProbe(),
+          covers: covers,
+        );
+        addTearDown(withCovers.dispose);
+        final saved = await library.linkSource(testSource.id, catalog.current);
+        covers.remember(
+          testSource,
+          catalog.book.url,
+          testSource.base.resolve('/cover.jpg'),
+        );
+        library.replacedAfterSave = true;
+        await withCovers.refresh(saved.id);
+        expect(library.saves, 1);
+        expect(requests, 0);
+        expect(await library.cover(saved.id), isNull);
+      },
+    );
+
+    test(
+      'optional artwork is saved without a full link or contents query',
+      () async {
+        final covers = SourceCovers(
+          (_, _) async => Uint8List.fromList([1, 2, 3]),
+        );
+        final withCovers = SourceLibrary(
+          library,
+          registry,
+          catalog,
+          QueueProbe(),
+          covers: covers,
+        );
+        addTearDown(withCovers.dispose);
+        final saved = await library.linkSource(testSource.id, catalog.current);
+        covers.remember(
+          testSource,
+          catalog.book.url,
+          testSource.base.resolve('/cover.jpg'),
+        );
+        expect(await withCovers.refresh(saved.id), 0);
+        expect(await library.cover(saved.id), [1, 2, 3]);
+        expect(library.fullLinks, 0);
+        expect(library.contentsReads, 0);
+      },
+    );
+  });
+
   test('refresh updates enabled books only and eviction excludes the pending chapter', () async {
     final registry = SourceRegistry(Store());
     final source = testSource;
@@ -73,6 +364,7 @@ void main() {
     final report = await linked.refreshAll();
     expect(report.added, 1);
     expect(report.failed, 1);
+    expect(report.checked, 2);
     expect((await library.linkedBook(book.id))!.details.chapters, hasLength(3));
     await linked.evict(book.id, 0);
     expect(store.excludes.single.$1, book.id);

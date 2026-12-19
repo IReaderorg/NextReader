@@ -1,0 +1,64 @@
+# Library commands
+
+Run `nextreader dev profile create demo --preset small` to try these commands in an isolated library. Every example selects that profile explicitly. Use `--json` for one versioned result on stdout and inspect the exit status before consuming it. Omit `--json` for terminal output.
+
+## Find a book
+
+```sh
+nextreader --profile demo --json --page-size 5 library list --sort title
+nextreader --profile demo --json --page-size 5 library list --sort title --offset 5
+nextreader --profile demo library search lantern --include unread
+nextreader --profile demo library list --category 1 --exclude finished --sort last-read --descending
+nextreader --profile demo library stats
+nextreader --profile demo book info 2
+```
+
+Select a book by its stable `id`. Search matches literal text in titles and authors across the library. Filtering and Unicode comparisons use the same Rust shelf query as the reader. Sort by `title`, `author`, `date-added`, `last-read`, `unread`, `total` or `progress`. Ties use ascending book ID. Filters are `unread`, `finished`, `downloaded`, `in-progress`, `favorites` and `started`. Repeat `--include` or `--exclude` to combine distinct filters.
+
+`--category` accepts a saved category ID, 0 for all books, or a built-in ID. The built-ins are -1 for in progress, -2 for unread, -3 for downloaded, -4 for finished, -5 for favorites and -6 for uncategorized.
+
+Lists return `items`, the zero-based `offset` and a nullable `nextOffset`. Pass `nextOffset` as the next `--offset` with the same options. The global `--page-size` accepts 1 through 128 rows. Shelf and chapter pages also report `total`. Other full pages can be followed by one empty page. Each request uses a fresh snapshot, so restart paging if the records change.
+
+Use `nextreader --profile demo library export --output demo.nrb` for a new [portable snapshot](transfer-cli.md). This uses the same writer and overwrite protections as `backup create`.
+
+## Read and update progress
+
+```sh
+nextreader --profile demo book chapters 2 --search chapter --sort title
+nextreader --profile demo book chapters 2 --include downloaded --exclude read
+nextreader --profile demo --json book read 2 --chapter 1 --limit 4096
+nextreader --profile demo book progress 2
+nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --dry-run
+nextreader --profile demo book progress 2 --chapter 2 --progress 0.5
+nextreader --profile demo book flags 2 --chapter 1,2 --bookmarked true
+nextreader --profile demo history list
+nextreader --profile demo stats
+```
+
+Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`. Sorting or filtering never renumbers chapters. Sort by `source`, `title`, `bookmarked` or `read` with optional `--descending`. Chapter filters support `read`, `unread`, `downloaded`, `bookmarked`, `locked` and `duplicate`. Duplicate headings are detected across the entire book before other filters and search.
+
+`book read` returns the stored text without fetching missing content or updating the saved position. Its `--offset`, `nextOffset` and `totalBytes` count UTF-8 bytes. The byte limit defaults to 16,384 and accepts 4 through 65,536. A page may end early to keep a complete Unicode character. Continue from `nextOffset`, since adding the requested limit can split a character. Treat this output as private. Listing headings is limited to 8 KiB per title, with a combined 16 MiB budget for a book-wide title search, sort or filter.
+
+Saving `--progress` accepts a fraction from 0 to 1 within the selected chapter and updates visit history. Completing a chapter marks it read. Use `stats --day N` to specify a date as days since 1970-01-01. The default comes from the CLI calendar. `library stats` shows inventory counts and `stats` shows reading activity and goals.
+
+## Organize and review
+
+```sh
+nextreader --profile demo category list --book 2
+nextreader --profile demo category create Coastal
+nextreader --profile demo category assign 1 --book 2,3 --dry-run
+nextreader --profile demo category assign 1 --book 2,3
+nextreader --profile demo category rules list
+nextreader --profile demo category rules apply --dry-run
+nextreader --profile demo library mark-read --book 2,3 --dry-run
+nextreader --profile demo bookmarks list --book 2
+nextreader --profile demo annotations list --book 2 --chapter 1
+nextreader --profile demo quotes list
+nextreader --profile demo book remove 2 --dry-run
+```
+
+Select up to 128 distinct IDs with repeated or comma-separated `--book` or `--chapter` options. Chapter flags and shelf changes each run in a single transaction. Whole-book read flags leave the saved position intact. Removing a book, clearing memberships and favorites with `library unfile`, removing membership with `category assign --remove`, and clearing bookmarks require `--yes`. Review the selection with `--dry-run` first.
+
+Rule previews count new memberships in a read-only transaction. Existing memberships and multiple matches for the same pair count once. Applying rechecks the current library and ignores existing pairs. Preview uses the rules already stored in the database, without migrating older preferences. Complete pending preference imports before comparing counts. A category creation preview checks name length and the optional book. A duplicate name is rejected on insertion.
+
+Annotations and saved quotes return metadata by default. Use `--include-text` only when private passages, notes or quote attribution are wanted. `quotes list --search` matches quote text, title or author without requiring that output option. Search terms may appear in shell history. Highlight summaries omit positions that would require loading chapter text and relocating the selection.

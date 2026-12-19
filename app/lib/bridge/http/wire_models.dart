@@ -13,6 +13,10 @@ enum ChapterHealthReason {
   html,
 }
 
+enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
+
+enum ChapterOrder { source, title, bookmarked, read }
+
 enum CategoryRuleKind {
   titleContains,
   authorContains,
@@ -793,6 +797,319 @@ class MigrationRow {
     'notes': notes,
     'targetIndex': targetIndex,
     'reason': reason,
+  };
+}
+
+class RefreshResult {
+  final BookSummary book;
+  final int added;
+
+  const RefreshResult({required this.book, required this.added});
+
+  factory RefreshResult.fromJson(Map<String, dynamic> json) => RefreshResult(
+    book: BookSummary.fromJson(json['book'] as Map<String, dynamic>),
+    added: (json['added'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {'book': book.toJson(), 'added': added};
+}
+
+class RefreshTarget {
+  final int bookId;
+  final int revision;
+  final String sourceId;
+  final String bookUrl;
+  final String title;
+  final String author;
+
+  const RefreshTarget({
+    required this.bookId,
+    required this.revision,
+    required this.sourceId,
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+  });
+
+  factory RefreshTarget.fromJson(Map<String, dynamic> json) => RefreshTarget(
+    bookId: (json['bookId'] as num).toInt(),
+    revision: (json['revision'] as num).toInt(),
+    sourceId: json['sourceId'] as String,
+    bookUrl: json['bookUrl'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'revision': revision,
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+    'title': title,
+    'author': author,
+  };
+}
+
+class AnnotationEntry {
+  final int id;
+  final int bookId;
+  final int index;
+  final int revision;
+  final int color;
+  final double updatedAt;
+  final bool hasNote;
+  final String? quote;
+  final String? note;
+
+  const AnnotationEntry({
+    required this.id,
+    required this.bookId,
+    required this.index,
+    required this.revision,
+    required this.color,
+    required this.updatedAt,
+    required this.hasNote,
+    this.quote,
+    this.note,
+  });
+
+  factory AnnotationEntry.fromJson(Map<String, dynamic> json) =>
+      AnnotationEntry(
+        id: (json['id'] as num).toInt(),
+        bookId: (json['bookId'] as num).toInt(),
+        index: (json['index'] as num).toInt(),
+        revision: (json['revision'] as num).toInt(),
+        color: (json['color'] as num).toInt(),
+        updatedAt: (json['updatedAt'] as num).toDouble(),
+        hasNote: json['hasNote'] as bool,
+        quote: json['quote'] as String?,
+        note: json['note'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'bookId': bookId,
+    'index': index,
+    'revision': revision,
+    'color': color,
+    'updatedAt': updatedAt,
+    'hasNote': hasNote,
+    'quote': quote,
+    'note': note,
+  };
+}
+
+class ChapterConstraint {
+  final ChapterFilter filter;
+  final bool include;
+
+  const ChapterConstraint({required this.filter, required this.include});
+
+  factory ChapterConstraint.fromJson(Map<String, dynamic> json) =>
+      ChapterConstraint(
+        filter: ChapterFilter.values.byName(json['filter'] as String),
+        include: json['include'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {'filter': filter.name, 'include': include};
+}
+
+class ChapterEntry {
+  final int bookId;
+  final int index;
+  final String title;
+  final bool bookmarked;
+  final bool wasRead;
+  final bool available;
+
+  const ChapterEntry({
+    required this.bookId,
+    required this.index,
+    required this.title,
+    required this.bookmarked,
+    required this.wasRead,
+    required this.available,
+  });
+
+  factory ChapterEntry.fromJson(Map<String, dynamic> json) => ChapterEntry(
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    title: json['title'] as String,
+    bookmarked: json['bookmarked'] as bool,
+    wasRead: json['wasRead'] as bool,
+    available: json['available'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'index': index,
+    'title': title,
+    'bookmarked': bookmarked,
+    'wasRead': wasRead,
+    'available': available,
+  };
+}
+
+class ChapterPage {
+  final int total;
+  final List<ChapterEntry> items;
+
+  const ChapterPage({required this.total, required this.items});
+
+  factory ChapterPage.fromJson(Map<String, dynamic> json) => ChapterPage(
+    total: (json['total'] as num).toInt(),
+    items: [
+      for (final e in json['items'] as List)
+        ChapterEntry.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'total': total,
+    'items': [for (final e in items) e.toJson()],
+  };
+}
+
+class ChapterQuery {
+  final int? bookId;
+  final ChapterOrder order;
+  final bool descending;
+  final String? search;
+  final List<ChapterConstraint> filters;
+  final int offset;
+  final int limit;
+
+  const ChapterQuery({
+    this.bookId,
+    required this.order,
+    required this.descending,
+    this.search,
+    required this.filters,
+    required this.offset,
+    required this.limit,
+  });
+
+  factory ChapterQuery.fromJson(Map<String, dynamic> json) => ChapterQuery(
+    bookId: (json['bookId'] as num?)?.toInt(),
+    order: ChapterOrder.values.byName(json['order'] as String),
+    descending: json['descending'] as bool,
+    search: json['search'] as String?,
+    filters: [
+      for (final e in json['filters'] as List)
+        ChapterConstraint.fromJson(e as Map<String, dynamic>),
+    ],
+    offset: (json['offset'] as num).toInt(),
+    limit: (json['limit'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'order': order.name,
+    'descending': descending,
+    'search': search,
+    'filters': [for (final e in filters) e.toJson()],
+    'offset': offset,
+    'limit': limit,
+  };
+}
+
+class ChapterText {
+  final int bookId;
+  final int index;
+  final int offset;
+  final int? nextOffset;
+  final int totalBytes;
+  final String text;
+
+  const ChapterText({
+    required this.bookId,
+    required this.index,
+    required this.offset,
+    this.nextOffset,
+    required this.totalBytes,
+    required this.text,
+  });
+
+  factory ChapterText.fromJson(Map<String, dynamic> json) => ChapterText(
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    offset: (json['offset'] as num).toInt(),
+    nextOffset: (json['nextOffset'] as num?)?.toInt(),
+    totalBytes: (json['totalBytes'] as num).toInt(),
+    text: json['text'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'index': index,
+    'offset': offset,
+    'nextOffset': nextOffset,
+    'totalBytes': totalBytes,
+    'text': text,
+  };
+}
+
+class QuoteSummary {
+  final String id;
+  final QuoteStyle style;
+  final int createdAtMs;
+  final int updatedAtMs;
+  final String? text;
+  final String? author;
+  final String? bookTitle;
+  final String? chapterTitle;
+
+  const QuoteSummary({
+    required this.id,
+    required this.style,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+    this.text,
+    this.author,
+    this.bookTitle,
+    this.chapterTitle,
+  });
+
+  factory QuoteSummary.fromJson(Map<String, dynamic> json) => QuoteSummary(
+    id: json['id'] as String,
+    style: QuoteStyle.values.byName(json['style'] as String),
+    createdAtMs: (json['createdAtMs'] as num).toInt(),
+    updatedAtMs: (json['updatedAtMs'] as num).toInt(),
+    text: json['text'] as String?,
+    author: json['author'] as String?,
+    bookTitle: json['bookTitle'] as String?,
+    chapterTitle: json['chapterTitle'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'style': style.name,
+    'createdAtMs': createdAtMs,
+    'updatedAtMs': updatedAtMs,
+    'text': text,
+    'author': author,
+    'bookTitle': bookTitle,
+    'chapterTitle': chapterTitle,
+  };
+}
+
+class ShelfWindow {
+  final int total;
+  final List<BookSummary> items;
+
+  const ShelfWindow({required this.total, required this.items});
+
+  factory ShelfWindow.fromJson(Map<String, dynamic> json) => ShelfWindow(
+    total: (json['total'] as num).toInt(),
+    items: [
+      for (final e in json['items'] as List)
+        BookSummary.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'total': total,
+    'items': [for (final e in items) e.toJson()],
   };
 }
 

@@ -414,7 +414,9 @@ class _BookPageState extends State<BookPage> {
           if (mounted) {
             notify(
               context,
-              added == 0 ? 'No new chapters' : '$added new chapters',
+              added == 0
+                  ? context.l10n.noNewChapters
+                  : context.l10n.shelfNewChapters(added),
             );
           }
         case 'queue':
@@ -473,13 +475,13 @@ class _BookPageState extends State<BookPage> {
           await widget.library.remove(book.id);
           if (mounted) Navigator.pop(context);
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         notify(
           context,
-          error is SourceFailure
-              ? error.message
-              : 'Could not complete this action.',
+          action == 'refresh'
+              ? context.l10n.shelfRefreshBookFailed
+              : context.l10n.error,
         );
       }
     } finally {

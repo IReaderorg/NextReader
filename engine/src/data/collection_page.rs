@@ -1,0 +1,328 @@
+//! Paged collection reads. Each response comes from one read-only snapshot,
+//! including totals and any category or shelf membership checks.
+use super::{category_rules, quotes, shelf_query, sqlite::SCHEMA_VERSION};
+use crate::domain::{
+    category_rules::{CategoryEntry, CategoryRuleRecord, RuleApplication},
+    collection_page::{
+        AnnotationEntry, ChapterEntry, ChapterOrder, ChapterPage, ChapterQuery, ChapterText,
+        INVALID, LIMIT, MAX_TEXT_BYTES, QuoteSummary, ShelfWindow, validate_page,
+    },
+    linked::MAX_CHAPTERS,
+    quotes::MAX_TEXT_UNITS,
+    shelf_query::ShelfQuery,
+};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use std::time::Duration;
+
+const MISSING: &str = "collection.missing";
+const STORAGE: &str = "collection.storage";
+const MAX_HEADING_BYTES: usize = 8 * 1024;
+const MAX_HEADING_TOTAL: usize = 16 * 1024 * 1024;
+
+fn storage(error: rusqlite::Error) -> String {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    match error.sqlite_error_code() {
+        Some(DatabaseBusy | DatabaseLocked) => "collection.busy",
+        _ => STORAGE,
+    }
+    .into()
+}
+
+fn read<T>(
+    db: &str,
+    operation: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    // No implicit creation, URI flags or schema migration during dry-run.
+    let mut conn = Connection::open_with_flags(
+        db,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(storage)?;
+    conn.busy_timeout(Duration::from_millis(500))
+        .map_err(storage)?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")
+        .map_err(storage)?;
+    let tx = conn.transaction().map_err(storage)?;
+    let version: u32 = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(storage)?;
+    if version != SCHEMA_VERSION {
+        return Err("collection.schema".into());
+    }
+    // Older shared readers may include SQLite details in errors. Do not send
+    // raw engine or database messages over these new boundaries.
+    operation(&tx).map_err(|error| {
+        if error.starts_with("collection.")
+            || error.starts_with("categoryRule.")
+            || error == "shelf.stale"
+        {
+            error
+        } else {
+            STORAGE.into()
+        }
+    })
+}
+
+fn check_book(conn: &Connection, id: u32) -> Result<u32, String> {
+    conn.query_row("SELECT chapter_count FROM books WHERE id=?", [id], |row| {
+        row.get(0)
+    })
+    .optional()
+    .map_err(storage)?
+    .ok_or_else(|| MISSING.into())
+}
+
+pub fn shelf_window(db: &str, query: ShelfQuery, offset: u32) -> Result<ShelfWindow, String> {
+    validate_page(offset, query.limit)?;
+    query.validate().map_err(|_| INVALID)?;
+    if query.search.is_some() && query.category != 0 {
+        return Err(INVALID.into());
+    }
+    let category = query.category;
+    let limit = query.limit as usize;
+    read(db, |conn| {
+        let (snapshot, _) = shelf_query::scan(conn, query)?;
+        if snapshot.category != category {
+            return Err(MISSING.into());
+        }
+        let total = u32::try_from(snapshot.ids.len()).map_err(|_| LIMIT)?;
+        let ids = snapshot.ids.get(offset as usize..).unwrap_or_default();
+        let items = shelf_query::hydrate(conn, &ids[..limit.min(ids.len())])?;
+        if items
+            .iter()
+            .any(|b| b.title.len() > MAX_HEADING_BYTES || b.author.len() > MAX_HEADING_BYTES)
+        {
+            return Err(LIMIT.into());
+        }
+        Ok(ShelfWindow { total, items })
+    })
+}
+
+pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String> {
+    query.validate()?;
+    read(db, |conn| {
+        // Source order (including the global bookmark view) pages directly
+        // through the primary key. Other orderings only inspect one book.
+        let simple = query.order == ChapterOrder::Source
+            && query.search.is_none()
+            && (query.filters.is_empty() || query.bookmarks_only());
+        let scope = match (query.book_id, simple && query.bookmarks_only()) {
+            (Some(_), true) => "WHERE book_id=?1 AND bookmarked=1",
+            (Some(_), false) => "WHERE book_id=?1",
+            (None, true) => "WHERE ?1 IS NULL AND bookmarked=1",
+            (None, false) => return Err(INVALID.into()),
+        };
+        let count = query
+            .book_id
+            .map(|book| check_book(conn, book))
+            .transpose()?;
+        let (offset, limit) = if simple {
+            (query.offset, query.limit)
+        } else {
+            (0, MAX_CHAPTERS as u32 + 1)
+        };
+        let order = if simple && query.descending {
+            "book_id DESC,ordinal DESC"
+        } else {
+            "book_id,ordinal"
+        };
+        let sql = format!(
+            "SELECT book_id,ordinal,CASE WHEN octet_length(title)<=?4 THEN title END,
+                    bookmarked,was_read,available
+             FROM chapters {scope} ORDER BY {order} LIMIT ?2 OFFSET ?3"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(storage)?;
+        let mut rows = stmt
+            .query(params![
+                query.book_id,
+                limit,
+                offset,
+                MAX_HEADING_BYTES as u32
+            ])
+            .map_err(storage)?;
+        let mut items = Vec::new();
+        let mut bytes = 0;
+        while let Some(row) = rows.next().map_err(storage)? {
+            let title = row
+                .get::<_, Option<String>>(2)
+                .map_err(storage)?
+                .ok_or(LIMIT)?;
+            bytes += title.len();
+            if items.len() == MAX_CHAPTERS || bytes > MAX_HEADING_TOTAL {
+                return Err(LIMIT.into());
+            }
+            items.push(ChapterEntry {
+                book_id: row.get(0).map_err(storage)?,
+                index: row.get(1).map_err(storage)?,
+                title,
+                bookmarked: row.get(3).map_err(storage)?,
+                was_read: row.get(4).map_err(storage)?,
+                available: row.get(5).map_err(storage)?,
+            });
+        }
+        if !simple {
+            return Ok(query.select(items));
+        }
+        let total = if query.bookmarks_only() {
+            conn.query_row(
+                &format!("SELECT count(*) FROM chapters {scope}"),
+                [query.book_id],
+                |r| r.get(0),
+            )
+            .map_err(storage)?
+        } else {
+            count.ok_or(INVALID)?
+        };
+        Ok(ChapterPage { total, items })
+    })
+}
+
+/// Request a UTF-8 byte budget and continue at the returned byte offset.
+/// SQLite's text substr() stops at embedded NUL, so use the blob projection.
+pub fn chapter_text(
+    db: &str,
+    book_id: u32,
+    index: u32,
+    offset: u32,
+    limit: u32,
+) -> Result<ChapterText, String> {
+    if book_id == 0 || limit < 4 || offset.checked_add(limit).is_none() {
+        return Err(INVALID.into());
+    }
+    if limit > MAX_TEXT_BYTES {
+        return Err(LIMIT.into());
+    }
+    read(db, |conn| {
+        let (total_bytes,bytes)=conn.query_row(
+            "SELECT octet_length(body),CASE WHEN available THEN substr(CAST(body AS BLOB),?3+1,?4) END
+             FROM chapters WHERE book_id=?1 AND ordinal=?2",
+            params![book_id,index,offset,limit], |row| Ok((row.get::<_,u32>(0)?,row.get::<_,Option<Vec<u8>>>(1)?)),
+        ).optional().map_err(storage)?.ok_or(MISSING)?;
+        let mut bytes = bytes.ok_or("collection.unavailable")?;
+        if offset > total_bytes {
+            return Err(INVALID.into());
+        }
+        if let Err(error) = std::str::from_utf8(&bytes) {
+            if error.error_len().is_some() || offset + limit >= total_bytes {
+                return Err(INVALID.into());
+            }
+            bytes.truncate(error.valid_up_to());
+        }
+        let end = offset + bytes.len() as u32;
+        let text = String::from_utf8(bytes).map_err(|_| INVALID)?;
+        Ok(ChapterText {
+            book_id,
+            index,
+            offset,
+            next_offset: (end < total_bytes).then_some(end),
+            total_bytes,
+            text,
+        })
+    })
+}
+
+pub fn category_page(
+    db: &str,
+    book_id: Option<u32>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<CategoryEntry>, String> {
+    validate_page(offset, limit)?;
+    if book_id == Some(0) {
+        return Err(INVALID.into());
+    }
+    read(db, |conn| {
+        if let Some(id) = book_id {
+            check_book(conn, id)?;
+        }
+        category_rules::categories_in(conn, book_id, offset, limit)
+    })
+}
+
+pub fn category_rule_page(
+    db: &str,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<CategoryRuleRecord>, String> {
+    validate_page(offset, limit)?;
+    read(db, |conn| category_rules::rules_in(conn, offset, limit))
+}
+
+pub fn preview_category_rules(db: &str) -> Result<RuleApplication, String> {
+    read(db, |conn| category_rules::evaluate_in(conn, true))
+}
+
+pub fn quote_page(
+    db: &str,
+    query: Option<String>,
+    include_text: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<QuoteSummary>, String> {
+    validate_page(offset, limit)?;
+    if query.as_ref().is_some_and(|q| q.len() > 3 * MAX_TEXT_UNITS) {
+        return Err(LIMIT.into());
+    }
+    read(db, |conn| {
+        // Saved quotes are capped at 500. Match literal Unicode substrings
+        // with the same rule as the in-app collection before slicing.
+        quotes::search_in(conn, query.as_deref())?
+            .into_iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .map(|row| {
+                row.validate()?;
+                Ok(QuoteSummary::project(row, include_text))
+            })
+            .collect()
+    })
+}
+
+pub fn annotation_page(
+    db: &str,
+    book_id: Option<u32>,
+    index: Option<u32>,
+    include_text: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<AnnotationEntry>, String> {
+    validate_page(offset, limit)?;
+    if book_id == Some(0) || (book_id.is_none() && index.is_some()) {
+        return Err(INVALID.into());
+    }
+    read(db, |conn| {
+        if let Some(id) = book_id {
+            let count = check_book(conn, id)?;
+            if index.is_some_and(|i| i >= count) {
+                return Err(MISSING.into());
+            }
+        }
+        let scope = match (book_id, index) {
+            (Some(_), Some(_)) => "WHERE book_id=?1 AND ordinal=?2",
+            (Some(_), None) => "WHERE book_id=?1 AND ?2 IS NULL",
+            (None, _) => "WHERE ?1 IS NULL AND ?2 IS NULL",
+        };
+        let sql = format!(
+            "SELECT id,book_id,ordinal,revision,color,updated_at,octet_length(note)>0,
+                    CASE WHEN ?3 THEN quote END,CASE WHEN ?3 THEN note END
+             FROM annotations {scope} ORDER BY book_id,ordinal,start_utf16,id LIMIT ?4 OFFSET ?5"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(storage)?;
+        stmt.query_map(params![book_id, index, include_text, limit, offset], |r| {
+            Ok(AnnotationEntry {
+                id: r.get(0)?,
+                book_id: r.get(1)?,
+                index: r.get(2)?,
+                revision: r.get(3)?,
+                color: r.get(4)?,
+                updated_at: r.get(5)?,
+                has_note: r.get(6)?,
+                quote: r.get(7)?,
+                note: r.get(8)?,
+            })
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+    })
+}
