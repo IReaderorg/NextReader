@@ -25,6 +25,20 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          # Pull requests and multi-commit pushes need the actual comparison base.
+          fetch-depth: 0
+      - name: Check dependency direction and interface translations
+        if: "matrix.target == 'desktop'"
+        env:
+          ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          python -B tool/architecture_test.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tool/architecture.py --base "$env:ARCHITECTURE_BASE"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tool/l10n -p test_import.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tool/l10n/import_catalog.py --local-only --check
       - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4
         with:
           flutter-version: '3.50.3'
