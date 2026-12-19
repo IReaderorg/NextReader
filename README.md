@@ -13,6 +13,9 @@ Run these commands from the repository root in PowerShell.
 | Task | Command |
 | --- | --- |
 | Check the local SDKs | `./tool/dev.ps1 doctor` |
+| Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
+| Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
+| Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <emulator-id>` |
 | Run NextReader as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
 | Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
 | Hot reload web screens against the server | `./tool/dev.ps1 web` (with `serve` running) |
@@ -35,6 +38,8 @@ For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. T
 - In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or a [NextReader .nrb backup](docs/backup.md). Backups are unencrypted.
 - In **Sources → Extensions**, add an external HTTPS repository URL or install a local `.wasm` source file. NextReader ships with **zero hardcoded sources or built-in repositories**. See [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
 - Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
+
+See [affected-test selection](docs/engineering/smart-tests.md) for scopes, JSON reports and comparison against a full run. See the [productivity roadmap](docs/engineering/productivity-roadmap.md) and [engineering log](docs/engineering/progress.md) for current tooling and platform coverage.
 
 ## Privacy and reading preferences
 

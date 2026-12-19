@@ -47,6 +47,7 @@ def certificates(directory):
                  "-extfile", ext.name, "-out", f"{role}.crt")
 
 
+@unittest.skipUnless(__name__ == "__main__", "Run test_lan.py with the built loopback server")
 class LanTest(unittest.TestCase):
     def test_only_authenticated_same_origin_clients_can_use_the_library(self):
         with tempfile.TemporaryDirectory() as folder:

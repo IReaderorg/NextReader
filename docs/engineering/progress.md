@@ -4,7 +4,9 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current batch
 
-**Batch 1, phases 1–2.** The [development baseline](development-baseline.md) is measured. Affected-test selection and build cache validation are in progress. Draft isolated fixture support separately. Integrate the command wrapper and tests before switching workspaces or proposing release changes.
+**Batch 1, phase 2.** The [development baseline](development-baseline.md) is measured. [Affected checks](smart-tests.md) run from PowerShell or Python. Finish the web reuse checks and integrate the isolated fixture, CLI and agent workspace drafts.
+
+The downloads comparison passed 11 focused checks. The expanded run passed the Rust workspace, tooling, web build, Flutter suite and isolated Android probe. The Windows step failed during concurrent workspace edits. Both direct Windows integration (63 passed, 2 platform-specific skips) and the portable runner's native step (22.65 s) passed on retry. The combined comparison needs a repeat against the integrated tree. The 142 affected Flutter tests took 119.22 s serially and 83.09 s with three workers. Warmup and other compiler loads differed, so these numbers are indicative.
 
 The next batch adds the Rust CLI, generated completion, profile ownership, fixture presets and worker isolation. The CLI, developer tools and HTTP server must build headlessly. Keep the default native and web package paths working. The remaining phases follow the [execution plan](productivity-roadmap.md). Treat each as pending until its evidence is recorded.
 
@@ -12,6 +14,7 @@ The next batch adds the Rust CLI, generated completion, profile ownership, fixtu
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| 93a5f69 | Permanent guidance | Three project guides validated. Added CLI and performance decisions to the shared architecture and agent rules. |
 | f0f994c | Build metrics and dependency measurements | 7 unit tests and cold SDK cleanup passed. Single engine edit took 6.699 s with incremental and 18.271 s without. Keep the existing linker and incremental builds. |
 | 79c7454 | Development baseline and headless startup probe | 538 workspace tests, separate DNS and TLS cases, 560 Flutter, 63 Windows, API 34 probe, 3 startup checks. Median release launch to first HTTP result 42.773 ms over 7 runs. |
 | 91ce9c3 and 8f6c785 | Long-term engineering rules, incremental architecture and localization guards | CI checks cover new direct violations. Older findings still need review. |

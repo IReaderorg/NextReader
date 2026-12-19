@@ -1,0 +1,64 @@
+"""Check both development entry points from a different working directory."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+TOOL = Path(__file__).resolve().parent
+SHELL = shutil.which("pwsh") or shutil.which("powershell.exe")
+
+
+class DevEntryPoints(unittest.TestCase):
+    def invoke(self, argv, expected=0):
+        with tempfile.TemporaryDirectory() as work:
+            proc = subprocess.run(argv, capture_output=True, cwd=work, timeout=30)
+        self.assertEqual(proc.returncode, expected, proc.stderr.decode(errors="replace")[:200])
+        self.assertNotIn(b"secret-marker", proc.stdout + proc.stderr)
+        return json.loads(proc.stdout)
+
+    def portable(self, *args, expected=0):
+        return self.invoke(
+            [sys.executable, "-B", str(TOOL / "dev.py"), *args, "--dry-run", "--json"],
+            expected,
+        )
+
+    def ps(self, *args, expected=0):
+        return self.invoke(
+            [SHELL, "-NoProfile", "-NonInteractive", "-File", str(TOOL / "dev.ps1"),
+             *args, "-DryRun", "-Json"], expected
+        )
+
+    def test_denies_unknown_scope_without_echoing_arguments(self):
+        result = self.portable("verify", "--feature", "secret-marker", expected=2)
+        self.assertEqual(result["status"], "error")
+
+    def test_portable_rust_selection_does_not_invoke_flutter(self):
+        report = self.portable("test", "--rust")
+        self.assertEqual(report["schemaVersion"], 1)
+        ids = {step["id"] for step in report["plans"][0]["checks"]}
+        self.assertIn("rust.test", ids)
+        self.assertNotIn("flutter.test", ids)
+
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_powershell_and_portable_plans_match(self):
+        self.assertEqual(
+            self.ps("verify", "-Feature", "downloads", "-CompareFull"),
+            self.portable("verify", "--feature", "downloads", "--compare-full"),
+        )
+        self.assertEqual(
+            self.ps("verify", "-Changed", "-Base", "HEAD", "-Level", "fast"),
+            self.portable("verify", "--changed", "--base", "HEAD", "--level", "fast"),
+        )
+
+    @unittest.skipUnless(SHELL, "requires PowerShell")
+    def test_powershell_preserves_failure_status(self):
+        self.assertEqual(
+            self.ps("verify", "-Feature", "secret-marker", expected=2)["status"], "error"
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

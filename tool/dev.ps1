@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('preview','windows','android','test','check','generate','native','apk','doctor','serve','web','app')]
+    [ValidateSet('preview','windows','android','test','verify','check','generate','native','apk','doctor','serve','web','app')]
     [string] $Task = 'preview',
     [string] $Device,
     [string] $TestPath = 'test',
@@ -8,7 +8,20 @@ param(
     [string] $DataDir,
     [switch] $Lan,
     [switch] $SkipWebBuild,
-    [switch] $Release
+    [switch] $Release,
+    [switch] $Changed,
+    [string[]] $Feature,
+    [string] $Base,
+    [string] $Level,
+    [switch] $Full,
+    [switch] $Rust,
+    [switch] $Flutter,
+    [switch] $Native,
+    [switch] $Web,
+    [switch] $Integration,
+    [switch] $CompareFull,
+    [switch] $DryRun,
+    [switch] $Json
 )
 $ErrorActionPreference = 'Stop'
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
@@ -37,6 +50,26 @@ function Invoke-ReaderTool {
 Push-Location (Join-Path $root app)
 try {
     $env:PUB_HOSTED_URL = 'https://pub.dev'
+    $selection = $Changed -or $Feature -or $Base -or $Level -or $Full -or $Rust -or
+        $Flutter -or $Native -or $Web -or $Integration -or $CompareFull -or $DryRun -or $Json
+    if ($Task -eq 'verify' -or ($Task -eq 'test' -and $selection)) {
+        if ($PSBoundParameters.ContainsKey('TestPath')) {
+            throw 'Choose a single legacy -TestPath or verification scopes.'
+        }
+        $options = @('-B', (Join-Path $PSScriptRoot 'dev.py'), $Task.ToLowerInvariant())
+        foreach ($scope in $Feature) { $options += "--feature=$scope" }
+        if ($Base) { $options += "--base=$Base" }
+        if ($Level) { $options += "--level=$Level" }
+        if ($Device) { $options += "--device=$Device" }
+        foreach ($key in @('Changed','Full','Rust','Flutter','Native','Web','Integration','Json')) {
+            if ($PSBoundParameters[$key]) { $options += '--' + $key.ToLowerInvariant() }
+        }
+        if ($CompareFull) { $options += '--compare-full' }
+        if ($DryRun) { $options += '--dry-run' }
+        & python @options
+        exit $LASTEXITCODE
+    }
+    if ($selection) { throw 'Use verification options with verify or test.' }
     if ($Task -notin @('doctor','check')) {
         Invoke-ReaderTool flutter @('pub','get','--enforce-lockfile')
     }
