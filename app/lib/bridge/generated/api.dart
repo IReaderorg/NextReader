@@ -654,6 +654,16 @@ Future<bool> cloudReplaceIfUnchanged({
 Future<List<KvEntry>> kvGetAll({required String db}) =>
     RustLib.instance.api.crateApiKvGetAll(db: db);
 
+/// The headless server imports only its own legacy file during prefs_get_all.
+Future<void> kvImport({required String db, required List<KvEntry> entries}) =>
+    RustLib.instance.api.crateApiKvImport(db: db, entries: entries);
+
+Future<bool> kvNativeImported({required String db}) =>
+    RustLib.instance.api.crateApiKvNativeImported(db: db);
+
+Future<bool> kvNativePreviouslyActive({required String db}) =>
+    RustLib.instance.api.crateApiKvNativePreviouslyActive(db: db);
+
 Future<void> kvSet({
   required String db,
   required String key,

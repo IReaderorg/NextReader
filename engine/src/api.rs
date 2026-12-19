@@ -562,6 +562,19 @@ pub fn kv_get_all(db: String) -> Result<Vec<KvEntry>, String> {
     kv::get_all(&db)
 }
 
+/// The headless server imports only its own legacy file during prefs_get_all.
+pub fn kv_import(db: String, entries: Vec<KvEntry>) -> Result<(), String> {
+    kv::import_legacy(&db, kv::LegacySource::Native, entries)
+}
+
+pub fn kv_native_imported(db: String) -> Result<bool, String> {
+    kv::imported(&db, kv::LegacySource::Native)
+}
+
+pub fn kv_native_previously_active(db: String) -> Result<bool, String> {
+    kv::native_previously_active(&db)
+}
+
 pub fn kv_set(
     db: String,
     key: String,

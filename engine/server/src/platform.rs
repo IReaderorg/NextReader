@@ -5,19 +5,17 @@
 
 use crate::ServerState;
 use nextreader_engine::data::credentials as cloud;
+use nextreader_engine::data::kv::{self, KvEntry, LegacySource};
 use nextreader_source_host::runtime::sha256_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-const MAX_KEY_BYTES: usize = 256;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
-const MAX_PREF_VALUE_BYTES: usize = 512 * 1024;
 const MAX_BACKUP_BYTES: usize = 128 * 1024 * 1024;
 const MAX_FONT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TRANSLATION_BYTES: usize = 2 * 1024 * 1024;
@@ -60,7 +58,7 @@ pub struct PrefEntry {
 type PrefsMap = BTreeMap<String, PrefEntry>;
 
 fn check_identifier(label: &str, value: &str) -> Result<(), String> {
-    if value.is_empty() || value.len() > MAX_KEY_BYTES || value.contains('\0') {
+    if value.is_empty() || value.len() > kv::MAX_KEY_BYTES || value.contains('\0') {
         return Err(format!("invalid {label}"));
     }
     Ok(())
@@ -228,7 +226,7 @@ fn prepare_cloud_vault(state: &ServerState) -> Result<(), String> {
         return Ok(());
     }
     let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
-    migrate_preferences(state, true)?;
+    migrate_preferences(state, PreferenceAccess::Vault)?;
     Ok(())
 }
 
@@ -359,38 +357,63 @@ pub fn font_collect(state: &ServerState, keep: &[String]) -> Result<(), String> 
     Ok(())
 }
 
-fn read_prefs(path: &Path) -> Result<PrefsMap, String> {
-    if !path.exists() {
-        return Ok(BTreeMap::new());
-    }
-    let raw = fs::read_to_string(path).map_err(|e| format!("cannot read preferences: {e}"))?;
-    if raw.trim().is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    serde_json::from_str(&raw).map_err(|e| format!("corrupt preferences: {e}"))
-}
-
-fn validate_pref(kind: &str, value: &Value) -> Result<(), String> {
-    let valid = match kind {
-        "Bool" => value.is_boolean(),
-        "Int" => value.is_i64() || value.is_u64(),
-        "Double" => value.is_f64() || value.is_i64() || value.is_u64(),
-        "String" => value.is_string(),
-        "StringList" => value
-            .as_array()
-            .is_some_and(|items| items.iter().all(Value::is_string)),
-        _ => false,
+fn read_prefs(path: &Path) -> Result<Option<PrefsMap>, String> {
+    const INVALID: &str = "Cannot import legacy preferences. Repair the original file and retry.";
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(INVALID.into()),
     };
-    if !valid {
-        return Err(format!("invalid preference value for type '{kind}'"));
+    if file.metadata().map_err(|_| INVALID)?.len() > kv::MAX_LEGACY_BYTES as u64 {
+        return Err(INVALID.into());
     }
-    let encoded_len = serde_json::to_vec(value)
-        .map(|v| v.len())
-        .unwrap_or(usize::MAX);
-    if encoded_len > MAX_PREF_VALUE_BYTES {
-        return Err("preference value exceeds size limit".into());
+    let mut raw = Vec::new();
+    file.take(kv::MAX_LEGACY_BYTES as u64 + 1)
+        .read_to_end(&mut raw)
+        .map_err(|_| INVALID)?;
+    if raw.len() > kv::MAX_LEGACY_BYTES {
+        return Err(INVALID.into());
     }
-    Ok(())
+    // The ordinary map decoder silently overwrites repeated keys. Validate
+    // before consuming the original, including when cleanup is being retried.
+    struct LegacyMap;
+    impl<'de> serde::de::Visitor<'de> for LegacyMap {
+        type Value = PrefsMap;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a legacy preference map")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut entries: A,
+        ) -> Result<PrefsMap, A::Error> {
+            use serde::de::Error;
+            let mut map = PrefsMap::new();
+            while let Some(key) = entries.next_key::<String>()? {
+                if map.len() >= kv::MAX_LEGACY_ENTRIES || map.contains_key(&key) {
+                    return Err(A::Error::custom(INVALID));
+                }
+                let entry: PrefEntry = entries.next_value()?;
+                // Credentials are stripped before the ordinary batch reaches
+                // the engine, so check their legacy shape at this boundary.
+                if is_cloud_credential(&key) {
+                    let secret = entry
+                        .value
+                        .as_str()
+                        .ok_or_else(|| A::Error::custom(INVALID))?;
+                    if entry.kind != "String" || secret.is_empty() {
+                        return Err(A::Error::custom(INVALID));
+                    }
+                    validate_vault_value(secret).map_err(A::Error::custom)?;
+                }
+                map.insert(key, entry);
+            }
+            Ok(map)
+        }
+    }
+    let mut decoder = serde_json::Deserializer::from_slice(&raw);
+    let map = serde::Deserializer::deserialize_map(&mut decoder, LegacyMap).map_err(|_| INVALID)?;
+    decoder.end().map_err(|_| INVALID)?;
+    Ok(Some(map))
 }
 
 fn is_cloud_credential(key: &str) -> bool {
@@ -455,18 +478,9 @@ fn migrate_credentials(
     Ok(true)
 }
 
-/// Caller holds platform_lock and db_lock. Only non-credential values are
-/// ever returned or imported into ordinary preferences.
-fn migrate_preferences(state: &ServerState, require_vault: bool) -> Result<PrefsMap, String> {
-    state
-        .cloud_credentials_migrated
-        .store(false, Ordering::Relaxed);
-    let db = state.db_path();
-    let legacy_path = state.prefs_path();
-    let mut legacy = read_prefs(&legacy_path)?;
-    let entries = nextreader_engine::api::kv_get_all(db.clone())?;
-    let mut map = BTreeMap::new();
-    for entry in entries {
+fn stored_preferences(db: &str) -> Result<PrefsMap, String> {
+    let mut map = PrefsMap::new();
+    for entry in kv::get_all(db)? {
         let value = serde_json::from_str::<Value>(&entry.value_json)
             .map_err(|_| "Invalid stored preference.")?;
         map.insert(
@@ -477,28 +491,79 @@ fn migrate_preferences(state: &ServerState, require_vault: bool) -> Result<Prefs
             },
         );
     }
-    // Normal settings must remain usable when the OS vault is unavailable.
-    // The originals stay in place, and the next credential operation retries.
+    Ok(map)
+}
+
+fn import_server_preferences(db: &str, legacy: PrefsMap) -> Result<(), String> {
+    let mut entries = Vec::with_capacity(legacy.len());
+    for (key, entry) in legacy {
+        entries.push(KvEntry {
+            key,
+            value_type: entry.kind,
+            value_json: serde_json::to_string(&entry.value)
+                .map_err(|_| "Invalid legacy preferences.")?,
+        });
+    }
+    kv::import_legacy(db, LegacySource::Server, entries)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PreferenceAccess {
+    ReadOrSet,
+    Remove,
+    Vault,
+}
+
+/// Caller holds platform_lock and db_lock. A broken legacy file must not lock
+/// users out of current settings or block a credential revocation. Deletion
+/// waits for the import marker to prevent a repaired file reviving removed keys.
+fn migrate_preferences(state: &ServerState, access: PreferenceAccess) -> Result<PrefsMap, String> {
+    state
+        .cloud_credentials_migrated
+        .store(false, Ordering::Relaxed);
+    let db = state.db_path();
+    let legacy_path = state.prefs_path();
+    let legacy = match read_prefs(&legacy_path) {
+        Ok(map) => map,
+        Err(error)
+            if access == PreferenceAccess::Remove && !kv::imported(&db, LegacySource::Server)? =>
+        {
+            return Err(error);
+        }
+        Err(_) => None,
+    };
+    let has_legacy = legacy.is_some();
+    let mut legacy = legacy.unwrap_or_default();
+    let mut map = stored_preferences(&db)?;
     let secured = match migrate_credentials(state, &mut map, &mut legacy) {
         Ok(secured) => secured,
-        Err(_) if require_vault => return Err("Could not migrate cloud credentials to the encrypted vault. Retry when the vault is available.".into()),
+        Err(_) if access == PreferenceAccess::Vault => {
+            return Err("Could not migrate cloud credentials to the encrypted vault. Retry when the vault is available.".into());
+        }
         Err(_) => false,
     };
-    for (key, entry) in legacy {
-        if let Entry::Vacant(slot) = map.entry(key) {
-            let json =
-                serde_json::to_string(&entry.value).map_err(|_| "Invalid legacy preference.")?;
-            nextreader_engine::api::kv_set(
-                db.clone(),
-                slot.key().clone(),
-                entry.kind.clone(),
-                json,
-            )?;
-            slot.insert(entry);
+    if has_legacy {
+        match import_server_preferences(&db, legacy) {
+            Ok(()) => {
+                // Another client may have committed updates during import.
+                map = stored_preferences(&db)?;
+                map.retain(|key, _| !is_cloud_credential(key));
+                if secured {
+                    // A locked file is harmless. The durable import marker
+                    // makes cleanup retryable without replaying old settings.
+                    let _ = fs::remove_file(legacy_path);
+                }
+            }
+            Err(_)
+                if access == PreferenceAccess::Remove
+                    && !kv::imported(&db, LegacySource::Server)? =>
+            {
+                return Err(
+                    "Cannot remove preferences until legacy preferences can be imported.".into(),
+                );
+            }
+            Err(_) => {} // Keep the old file and allow existing settings to load.
         }
-    }
-    if secured && legacy_path.exists() {
-        fs::remove_file(legacy_path).map_err(|_| "Cannot remove migrated preferences.")?;
     }
     state
         .cloud_credentials_migrated
@@ -512,7 +577,7 @@ pub fn prefs_get_all(state: &ServerState) -> Result<PrefsMap, String> {
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     let _db_guard = state.db_lock.lock().unwrap_or_else(|e| e.into_inner());
-    migrate_preferences(state, false)
+    migrate_preferences(state, PreferenceAccess::ReadOrSet)
 }
 
 pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Result<(), String> {
@@ -520,7 +585,6 @@ pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Re
     if is_cloud_credential(key) {
         return Err("Cloud credentials must be stored in the vault.".into());
     }
-    validate_pref(kind, &value)?;
     let _guard = state
         .platform_lock
         .lock()
@@ -530,7 +594,7 @@ pub fn prefs_set(state: &ServerState, key: &str, kind: &str, value: Value) -> Re
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if state.prefs_path().exists() {
-        migrate_preferences(state, false)?;
+        migrate_preferences(state, PreferenceAccess::ReadOrSet)?;
     }
     let value_json =
         serde_json::to_string(&value).map_err(|e| format!("cannot encode preference: {e}"))?;
@@ -555,8 +619,8 @@ pub fn prefs_remove(state: &ServerState, key: &str) -> Result<(), String> {
         .db_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if state.prefs_path().exists() {
-        migrate_preferences(state, false)?;
+    if state.prefs_path().try_exists().unwrap_or(true) {
+        migrate_preferences(state, PreferenceAccess::Remove)?;
     }
     nextreader_engine::api::kv_remove(state.db_path(), key.to_string())
 }
@@ -574,7 +638,7 @@ pub fn prefs_clear(
         .db_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let visible = migrate_preferences(state, false)?;
+    let visible = migrate_preferences(state, PreferenceAccess::Remove)?;
     let allowed = if state.cloud_credentials_migrated.load(Ordering::Relaxed) {
         allow_list.map(<[String]>::to_vec)
     } else {

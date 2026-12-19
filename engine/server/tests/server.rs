@@ -554,6 +554,241 @@ fn webview_challenge_cancelled_reports_error_to_web_ui() {
 }
 
 #[test]
+fn legacy_preferences_reject_incomplete_batches_and_retry_after_repair() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let old = server.data_dir().join("preferences.json");
+    let db = server
+        .data_dir()
+        .join("library.sqlite3")
+        .display()
+        .to_string();
+    let set = |value: &str| {
+        rpc_ok(
+            addr,
+            "prefs_set",
+            json!({"key":"flutter.theme","valueType":"String","value":value}),
+        );
+    };
+    set("existing");
+    let invalid_values = [
+        String::new(),
+        "{".to_string(),
+        "{} trailing".to_string(),
+        r#"{"a":{"type":"Bool","value":true},"a":{"type":"Bool","value":false}}"#.to_string(),
+        json!({"flutter.storage.googleDriveTokens.v1":{"type":"Int","value":"wrong"}}).to_string(),
+        json!({"community.supabaseSession.v1":{"type":"String","value":7}}).to_string(),
+        json!({
+            "flutter.first": {"type":"Bool","value":true},
+            "flutter.last": {"type":"Int","value":"invalid"}
+        })
+        .to_string(),
+        json!({
+            "flutter.first": {"type":"Bool","value":true},
+            "flutter.last": {"type":"String","value":"x".repeat(512 * 1024)}
+        })
+        .to_string(),
+    ];
+    for invalid in invalid_values {
+        std::fs::write(&old, &invalid).expect("seed invalid import");
+        let visible = rpc_ok(addr, "prefs_get_all", json!({}));
+        assert_eq!(visible.as_object().expect("settings map").len(), 1);
+        assert!(visible.get("flutter.theme").is_some());
+        set("newer");
+        assert_eq!(
+            std::fs::read_to_string(&old).expect("bad import preserved"),
+            invalid
+        );
+        let rows = nextreader_engine::api::kv_get_all(db.clone()).expect("stored settings");
+        assert_eq!(rows.len(), 1, "no partial import");
+        assert_eq!(rows[0].value_json, "\"newer\"");
+        assert!(
+            rpc_err(addr, "prefs_remove", json!({"key":"flutter.first"})).contains("preferences")
+        );
+        assert!(rpc_err(addr, "prefs_clear", json!({"prefix":"flutter."})).contains("preferences"));
+    }
+    std::fs::write(
+        &old,
+        json!({
+            "flutter.theme":{"type":"String","value":"legacy"},
+            "flutter.first":{"type":"Bool","value":true},
+            "flutter.last":{"type":"Int","value":4}
+        })
+        .to_string(),
+    )
+    .expect("repair old file");
+    let visible = rpc_ok(addr, "prefs_get_all", json!({}));
+    assert_eq!(visible["flutter.theme"]["value"], "newer");
+    assert_eq!(visible["flutter.first"]["value"], true);
+    assert_eq!(visible["flutter.last"]["value"], 4);
+    assert!(!old.exists());
+}
+
+#[test]
+fn legacy_preferences_native_and_server_markers_remain_independent() {
+    use nextreader_engine::data::kv::{KvEntry, LegacySource, import_legacy};
+    for native_first in [true, false] {
+        let server = TestServer::start();
+        let addr = server.addr();
+        let db = server
+            .data_dir()
+            .join("library.sqlite3")
+            .display()
+            .to_string();
+        let old = server.data_dir().join("preferences.json");
+        let native = || {
+            import_legacy(
+                &db,
+                LegacySource::Native,
+                vec![KvEntry {
+                    key: "flutter.native".into(),
+                    value_type: "Bool".into(),
+                    value_json: "true".into(),
+                }],
+            )
+            .expect("native import");
+        };
+        let web = || {
+            std::fs::write(
+                &old,
+                json!({"flutter.web":{"type":"String","value":"browser"}}).to_string(),
+            )
+            .expect("old server settings");
+            rpc_ok(addr, "prefs_get_all", json!({}));
+            assert!(!old.exists());
+        };
+        if native_first {
+            native();
+            web();
+        } else {
+            web();
+            native();
+        }
+        let prefs = rpc_ok(addr, "prefs_get_all", json!({}));
+        assert_eq!(prefs["flutter.native"]["value"], true);
+        assert_eq!(prefs["flutter.web"]["value"], "browser");
+        rpc_ok(addr, "prefs_clear", json!({"prefix":"flutter."}));
+        native();
+        web();
+        assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    }
+}
+
+#[test]
+fn legacy_preferences_limits_and_completed_import_survive_repeated_startup() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let old = server.data_dir().join("preferences.json");
+    // An oversized but otherwise well-formed object must remain recoverable.
+    let wrapped = format!("{{{}}}", " ".repeat(16 * 1024 * 1024));
+    std::fs::write(&old, &wrapped).expect("oversized file");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert_eq!(
+        std::fs::metadata(&old)
+            .expect("oversized import preserved")
+            .len(),
+        wrapped.len() as u64
+    );
+    let too_many = (0..=16 * 1024)
+        .map(|n| (n.to_string(), json!({"type":"Int","value":n})))
+        .collect::<serde_json::Map<_, _>>();
+    std::fs::write(&old, Value::Object(too_many).to_string()).expect("too many keys");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), json!({}));
+    assert!(old.exists());
+    let batch = json!({
+        "flutter.keep":{"type":"Int","value":12},
+        "flutter.remove":{"type":"Bool","value":false}
+    });
+    std::fs::write(&old, batch.to_string()).expect("valid file");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), batch);
+    let invalid = json!({"flutter.bad":{"type":"Bool","value":"wrong"}}).to_string();
+    std::fs::write(&old, &invalid).expect("bad file after successful import");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), batch);
+    assert_eq!(
+        std::fs::read_to_string(&old).expect("bad file preserved"),
+        invalid
+    );
+    rpc_ok(addr, "prefs_remove", json!({"key":"flutter.remove"}));
+    std::fs::write(&old, batch.to_string()).expect("simulate interruption before legacy cleanup");
+    assert_eq!(
+        rpc_ok(addr, "prefs_get_all", json!({})),
+        json!({"flutter.keep":{"type":"Int","value":12}})
+    );
+    assert!(!old.exists());
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn legacy_preferences_pending_vault_does_not_resurrect_removed_or_cleared_settings() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let old = server.data_dir().join("preferences.json");
+    let vault = server.data_dir().join("vault.json");
+    let key = "storage.googleDriveTokens.v1";
+    let batch = json!({
+        "flutter.storage.googleDriveTokens.v1":{"type":"String","value":"synthetic"},
+        "flutter.font":{"type":"String","value":"serif"},
+        "flutter.style.bold":{"type":"Bool","value":true},
+        "flutter.style.scale":{"type":"Double","value":1.5},
+        "flutter.theme":{"type":"String","value":"dark"}
+    });
+    std::fs::write(&old, batch.to_string()).expect("legacy preferences");
+    std::fs::write(&vault, b"NRDPAPI1invalid").expect("temporary failure");
+    let visible = rpc_ok(addr, "prefs_get_all", json!({}));
+    assert_eq!(visible.as_object().expect("prefs").len(), 4);
+    assert!(
+        visible
+            .get("flutter.storage.googleDriveTokens.v1")
+            .is_none()
+    );
+    rpc_ok(addr, "prefs_remove", json!({"key":"flutter.font"}));
+    rpc_ok(addr, "prefs_clear", json!({"prefix":"flutter.style."}));
+    let remaining = json!({"flutter.theme":{"type":"String","value":"dark"}});
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), remaining);
+    assert_eq!(
+        std::fs::read_to_string(&old).expect("secret preserved"),
+        batch.to_string()
+    );
+    std::fs::remove_file(vault).expect("restore vault");
+    assert_eq!(rpc_ok(addr, "prefs_get_all", json!({})), remaining);
+    assert!(!old.exists());
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "vault_read",
+            json!({"namespace":"nextreader_cloud","key":key})
+        ),
+        "synthetic"
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn legacy_preferences_malformed_file_cannot_prevent_sign_out() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let old = server.data_dir().join("preferences.json");
+    let key = "community.supabaseSession.v1";
+    let entry = json!({"namespace":"nextreader_cloud","key":key});
+    rpc_ok(
+        addr,
+        "vault_replace",
+        json!({"namespace":"nextreader_cloud","key":key,"value":"active"}),
+    );
+    std::fs::write(&old, "{").expect("truncated settings");
+    rpc_ok(addr, "vault_replace", entry.clone());
+    assert_eq!(std::fs::read_to_string(&old).expect("retained"), "{");
+    std::fs::write(
+        &old,
+        json!({"flutter.community.supabaseSession.v1":{"type":"String","value":"stale"}})
+            .to_string(),
+    )
+    .expect("repair");
+    assert!(rpc_ok(addr, "vault_read", entry).is_null());
+    assert!(!old.exists());
+}
+
+#[test]
 fn cloud_credentials_are_rejected_in_preferences() {
     let server = TestServer::start();
     for key in [

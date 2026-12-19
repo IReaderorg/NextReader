@@ -13,11 +13,13 @@ import 'package:nextreader/features/security/data/device_auth.dart';
 import 'package:nextreader/bridge/local_verifier.dart';
 
 import '../test/support/shelf_case.dart';
+import 'preference_cases.dart';
 import 'statistics_cases.dart';
 import 'vault_cases.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  preferenceTests();
   vaultTests();
   statisticsTests();
   testWidgets(

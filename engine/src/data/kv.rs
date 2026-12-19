@@ -3,12 +3,15 @@
 //! TTS profiles identically across Windows native, Android, and `nextreader-server`.
 
 use super::sqlite::{SqliteLibrary, db_error};
-use rusqlite::params;
+use rusqlite::{Connection, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 
-const MAX_KEY_BYTES: usize = 256;
-const MAX_VALUE_JSON_BYTES: usize = 512 * 1024;
+pub const MAX_KEY_BYTES: usize = 256;
+pub const MAX_VALUE_JSON_BYTES: usize = 512 * 1024;
+pub const MAX_LEGACY_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_LEGACY_ENTRIES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +21,111 @@ pub struct KvEntry {
     pub value_json: String,
 }
 
+#[derive(Clone, Copy)]
+pub enum LegacySource {
+    Native,
+    Server,
+}
+
+impl LegacySource {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Native => "preferences.native.v1",
+            Self::Server => "preferences.server.v1",
+        }
+    }
+}
+
+fn completed(conn: &Connection, source: LegacySource) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM preference_imports WHERE source=?1 AND completed_at IS NOT NULL)",
+        [source.id()],
+        |row| row.get(0),
+    )
+    .map_err(db_error)
+}
+
+pub fn imported(db: &str, source: LegacySource) -> Result<bool, String> {
+    completed(SqliteLibrary::open(db)?.connection(), source)
+}
+
+/// Snapshot the old adapter's ownership decision before accessing the OS.
+/// Unrelated writes during a keystore outage must not change it on restart.
+pub fn native_previously_active(db: &str) -> Result<bool, String> {
+    let mut library = SqliteLibrary::open(db)?;
+    let conn = library.connection();
+    let id = LegacySource::Native.id();
+    conn.execute(
+        "INSERT INTO preference_imports(source, previously_active, completed_at)
+         VALUES (?1, EXISTS(SELECT 1 FROM app_kv), NULL) ON CONFLICT(source) DO NOTHING",
+        [id],
+    )
+    .map_err(db_error)?;
+    conn.query_row(
+        "SELECT COALESCE(previously_active,1) FROM preference_imports WHERE source=?1",
+        [id],
+        |row| row.get(0),
+    )
+    .map_err(db_error)
+}
+
+/// An older build may have stopped between two writes. Only fill missing
+/// keys, and commit this source's completion record in the same transaction.
+pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> Result<(), String> {
+    // Validate even a retry of a completed source. A caller may only retire
+    // its original file after this function has accepted the entire payload.
+    if entries.len() > MAX_LEGACY_ENTRIES {
+        return Err("Too many legacy preferences.".into());
+    }
+    let mut seen = HashSet::with_capacity(entries.len());
+    let mut remaining = MAX_LEGACY_BYTES;
+    for entry in &entries {
+        for field in [&entry.key, &entry.value_type, &entry.value_json] {
+            remaining = remaining
+                .checked_sub(field.len())
+                .ok_or("Legacy preferences exceed the import limit.")?;
+        }
+        validate_key(&entry.key)?;
+        if !seen.insert(entry.key.as_str()) {
+            return Err("Duplicate legacy preference.".into());
+        }
+        let name = entry.key.strip_prefix("flutter.").unwrap_or(&entry.key);
+        if super::credentials::KEYS.contains(&name) {
+            return Err("Cloud credentials must use the encrypted vault.".into());
+        }
+        validate_entry(&entry.value_type, &entry.value_json)?;
+    }
+    let mut library = SqliteLibrary::open(db)?;
+    let conn = library.connection();
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    // Another process may have completed the same migration during validation.
+    if tx
+        .execute(
+            "INSERT INTO preference_imports(source) VALUES(?1)
+             ON CONFLICT(source) DO UPDATE SET completed_at=excluded.completed_at
+             WHERE preference_imports.completed_at IS NULL",
+            [source.id()],
+        )
+        .map_err(db_error)?
+        != 0
+    {
+        let mut insert = tx
+            .prepare(
+                "INSERT INTO app_kv(key,value_type,value_json)
+            VALUES(?1,?2,?3) ON CONFLICT(key) DO NOTHING",
+            )
+            .map_err(db_error)?;
+        for entry in entries {
+            insert
+                .execute(params![entry.key, entry.value_type, entry.value_json])
+                .map_err(db_error)?;
+        }
+    }
+    tx.commit().map_err(db_error)
+}
+
 fn validate_key(key: &str) -> Result<(), String> {
     if key.is_empty() || key.len() > MAX_KEY_BYTES || key.contains('\0') {
         return Err("invalid preference key".into());
@@ -25,7 +133,7 @@ fn validate_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_entry(value_type: &str, value_json: &str) -> Result<(), String> {
+pub fn validate_entry(value_type: &str, value_json: &str) -> Result<(), String> {
     if value_json.len() > MAX_VALUE_JSON_BYTES {
         return Err("preference value exceeds size limit".into());
     }
@@ -100,31 +208,24 @@ pub fn remove(db: &str, key: String) -> Result<(), String> {
 
 pub fn clear(db: &str, prefix: String, allow_list: Option<Vec<String>>) -> Result<(), String> {
     let mut library = SqliteLibrary::open(db)?;
-    let entries = {
-        let conn = library.connection();
-        let mut stmt = conn.prepare("SELECT key FROM app_kv").map_err(db_error)?;
-        let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    if let Some(keys) = allow_list {
+        let mut delete = tx
+            .prepare("DELETE FROM app_kv WHERE key=?1")
             .map_err(db_error)?;
-        let mut keys = Vec::new();
-        for row in rows {
-            keys.push(row.map_err(db_error)?);
+        for key in keys {
+            if key.starts_with(&prefix) {
+                delete.execute([key]).map_err(db_error)?;
+            }
         }
-        keys
-    };
-    let tx = library.connection().transaction().map_err(db_error)?;
-    for key in entries {
-        let matches_prefix = key.starts_with(&prefix);
-        let matches_allow = allow_list
-            .as_ref()
-            .is_none_or(|allowed| allowed.iter().any(|candidate| candidate == &key));
-        if matches_prefix && matches_allow {
-            tx.execute("DELETE FROM app_kv WHERE key = ?1", params![key])
-                .map_err(db_error)?;
-        }
+    } else {
+        tx.execute("DELETE FROM app_kv WHERE instr(key,?1)=1", [prefix])
+            .map_err(db_error)?;
     }
-    tx.commit().map_err(db_error)?;
-    Ok(())
+    tx.commit().map_err(db_error)
 }
 
 #[cfg(test)]

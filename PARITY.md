@@ -3,6 +3,7 @@
 ## Rust engine migrations
 
 - The Windows native app and web server share DPAPI-encrypted cloud credentials in the library database. Android uses the system-backed vault. An older OS preference cannot restore an account signed out of SQLite. The offline reader remains available when the vault is locked. The server requires Windows for encrypted cloud sessions. Real account consent and Android keystore checks remain device-dependent.
+- Native OS settings and legacy server preferences import independently in SQLite transactions. A retry fills missing settings without overwriting newer edits. Clearing settings does not reset a completed import. Oversized or malformed legacy data requires repair before it can be migrated.
 
 The following workflows have implementation and test evidence. Rows below remain open until every listed behavior is checked on each target platform.
 

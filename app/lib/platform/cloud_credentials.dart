@@ -19,7 +19,7 @@ final class CloudVault implements ConditionalVault {
   Future<void> upgrade(Future<void> Function(SecureVault) migrate) async {
     _pending.add(migrate);
     try {
-      await _ready();
+      await retryPending();
     } catch (_) {
       // Preserve the original store. Cloud access will retry and surface errors.
     }
@@ -32,7 +32,8 @@ final class CloudVault implements ConditionalVault {
     }
   }
 
-  Future<void> _ready() async {
+  /// Complete queued vault transfers before marking the OS store imported.
+  Future<void> retryPending() async {
     while (_pending.isNotEmpty) {
       final current = _running ??= _drain();
       try {
@@ -45,13 +46,13 @@ final class CloudVault implements ConditionalVault {
 
   @override
   Future<String?> read(String key) async {
-    await _ready();
+    await retryPending();
     return _vault.read(key);
   }
 
   @override
   Future<void> replace(String key, String? value) async {
-    await _ready();
+    await retryPending();
     await _vault.replace(key, value);
   }
 
@@ -61,7 +62,7 @@ final class CloudVault implements ConditionalVault {
     String? expected,
     String? value,
   ) async {
-    await _ready();
+    await retryPending();
     return _vault.replaceIfUnchanged(key, expected, value);
   }
 }

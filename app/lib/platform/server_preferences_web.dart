@@ -3,10 +3,8 @@ import 'package:shared_preferences_platform_interface/types.dart';
 
 import '../bridge/http/http_api.dart' as http_api;
 
-/// Registers the server-backed preferences store so all Flutter settings,
-/// onboarding, repositories, download queue, and translation rules persist
-/// on the Windows `nextreader-server` (`<data-dir>/preferences.json`) instead
-/// of browser-only localStorage.
+/// Preferences belong to the server's SQLite library. Only the server
+/// reads and migrates a legacy preferences.json file.
 void configureServerPreferences() {
   SharedPreferencesStorePlatform.instance = ServerPreferencesStore();
 }

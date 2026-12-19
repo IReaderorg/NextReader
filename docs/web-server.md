@@ -84,7 +84,7 @@ Server-backed platform methods (`vault_read`, `vault_replace`,
 `storage_backup_dir`, `storage_write_backup`, `font_save`, `font_read`,
 `font_collect`, `prefs_get_all`, `prefs_set`, `prefs_remove`, `prefs_clear`,
 `translation_save`, `translation_get`, `translation_list`, `translation_delete`)
-also persist **all** app preferences (`<data-dir>/preferences.json` — onboarding,
+persist app preferences in the library's `app_kv` table (onboarding,
 theme, language, shelf view, repositories, download queue, translation rules),
 saved chapter translations (`<data-dir>/translations/<book-id>/<chapter>.json`),
 Security & Privacy (Argon2id app lock and adult lock in DPAPI-encrypted `vault.json` on Windows), Tracking
@@ -92,6 +92,18 @@ credentials, Backup & Restore, EPUB export, backup folder writes, and custom
 TTF/OTF reader fonts on the Windows server so state is shared identically across
 WebView2 (`./tool/dev.ps1 app`), Chrome (`./tool/dev.ps1 serve`), and test
 browsers.
+
+The server imports its legacy `preferences.json` file separately from the native
+OS preferences import. Both fill missing keys and keep existing SQLite values.
+Each import commits its completion record in the same transaction as its values.
+Clearing preferences leaves that record intact. A failed import preserves the
+old store for retry. Each source is limited to 16,384 entries and 16 MiB in total,
+with at most 512 KiB of encoded JSON per value.
+
+Drive tokens and Supabase sessions use DPAPI-encrypted rows in the Windows
+library. The server and native app share these rows. A refresh can only replace
+the session that initiated it. Signing out prevents older copies being imported
+again. Ordinary preferences and library backups exclude these credentials.
 `GET /health` reports the active data directory and web root.
 
 The Flutter web build reaches this API through `app/lib/bridge/http/http_api.dart`.

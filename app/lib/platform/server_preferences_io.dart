@@ -6,6 +6,7 @@ import 'package:shared_preferences_platform_interface/types.dart';
 
 import '../bridge/engine_io.dart';
 import '../bridge/generated/api.dart' as api;
+import '../bridge/generated/data/kv.dart' show KvEntry;
 import '../bridge/platform_paths_io.dart';
 import 'cloud_credentials.dart';
 import 'windows_cloud_vault.dart';
@@ -23,18 +24,22 @@ void configureServerPreferences() {
 }
 
 final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
-  SqlitePreferencesStore(this._legacy);
+  SqlitePreferencesStore(this._legacy, {this.database, CloudVault? credentials})
+    : _credentials = credentials ?? cloudVault;
 
   static const _defaultPrefix = 'flutter.';
 
   final SharedPreferencesStorePlatform _legacy;
+  final String? database;
+  final CloudVault _credentials;
   Future<String?>? _dbFuture;
   Future<void>? _migration;
+  bool _originRecorded = false;
 
   Future<String?> _db() => _dbFuture ??= () async {
     try {
       await ensureEngine();
-      return await libraryDatabasePath();
+      return database ?? await libraryDatabasePath();
     } catch (_) {
       return null;
     }
@@ -62,74 +67,92 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     int _ => 'Int',
     double _ => 'Double',
     String _ => 'String',
-    List<String> _ => 'StringList',
     List<Object?> _ => 'StringList',
-    _ => 'String',
+    _ => throw const FormatException('Unsupported preference type.'),
   };
 
-  Future<void> _ensureMigrated(String db) async {
+  Future<bool> _ensureMigrated(String db) async {
     final current = _migration ??= _migrate(db);
     try {
       await current;
+      return true;
     } catch (_) {
+      // A locked keystore, malformed legacy value or unavailable OS plugin
+      // must not hide existing SQLite records. Retry before the next access.
       if (identical(_migration, current)) _migration = null;
-      rethrow;
+      return false;
     }
   }
 
   Future<void> _migrate(String db) async {
-    final existing = await api.kvGetAll(db: db);
-    await cloudVault.upgrade(
-      (vault) => importCloudCredentials(
-        vault: vault,
-        values: {
-          for (final entry in existing)
-            if (isCloudCredential(entry.key))
+    if (await api.kvNativeImported(db: db)) return;
+    // An unrelated setting may be saved while a credential is blocked.
+    // Only the database state before the first attempt can supersede it.
+    final previouslyActive = await api.kvNativePreviouslyActive(db: db);
+    _originRecorded = true;
+    await _credentials.retryPending();
+    final existingSecrets = [
+      for (final entry in await api.kvGetAll(db: db))
+        if (isCloudCredential(entry.key)) entry,
+    ];
+    if (existingSecrets.isNotEmpty) {
+      await _credentials.upgrade(
+        (vault) => importCloudCredentials(
+          vault: vault,
+          values: {
+            for (final entry in existingSecrets)
               entry.key: jsonDecode(entry.valueJson) as Object,
-        },
-        remove: (key) => api.kvRemove(db: db, key: key),
-      ),
-    );
-    final Map<String, Object> legacyValues;
-    try {
-      legacyValues = await _legacy.getAllWithParameters(
-        GetAllParameters(filter: PreferencesFilter(prefix: '')),
+          },
+          remove: (key) => api.kvRemove(db: db, key: key),
+        ),
       );
-    } catch (_) {
-      // The old plugin can be unavailable even when SQLite is healthy.
-      return;
+      await _credentials.retryPending();
     }
-    await _importLegacyCredentials(
-      legacyValues,
-      superseded: existing.isNotEmpty,
+    final legacyValues = await _legacy.getAllWithParameters(
+      GetAllParameters(filter: PreferencesFilter(prefix: '')),
     );
-    if (existing.isNotEmpty) return;
-    for (final entry in legacyValues.entries) {
-      if (isCloudCredential(entry.key)) continue;
-      await api.kvSet(
-        db: db,
-        key: entry.key,
-        valueType: _inferType(entry.value),
-        valueJson: jsonEncode(entry.value),
-      );
-    }
+    await _importLegacyCredentials(legacyValues, superseded: previouslyActive);
+    // Only record completion after the secure data is safe. A restart can
+    // then skip the OS store even after every ordinary setting was cleared.
+    await _credentials.retryPending();
+    await api.kvImport(
+      db: db,
+      entries: [
+        for (final entry in legacyValues.entries)
+          if (!isCloudCredential(entry.key))
+            KvEntry(
+              key: entry.key,
+              valueType: _inferType(entry.value),
+              valueJson: jsonEncode(entry.value),
+            ),
+      ],
+    );
   }
 
   Future<void> _importLegacyCredentials(
     Map<String, Object> values, {
     bool superseded = false,
-  }) => cloudVault.upgrade(
-    (vault) => importCloudCredentials(
-      vault: vault,
-      superseded: superseded,
-      values: values,
-      remove: (key) async {
-        if (!await _legacy.remove(key)) {
-          throw StateError('Could not clear a legacy credential.');
-        }
-      },
-    ),
-  );
+  }) async {
+    // A blocked vault may hold on to a retry. Keep unrelated books, reviews
+    // and settings out of that closure.
+    final secrets = {
+      for (final entry in values.entries)
+        if (isCloudCredential(entry.key)) entry.key: entry.value,
+    };
+    if (secrets.isEmpty) return;
+    await _credentials.upgrade(
+      (vault) => importCloudCredentials(
+        vault: vault,
+        superseded: superseded,
+        values: secrets,
+        remove: (key) async {
+          if (!await _legacy.remove(key)) {
+            throw StateError('Could not clear a legacy credential.');
+          }
+        },
+      ),
+    );
+  }
 
   @override
   Future<Map<String, Object>> getAll() => getAllWithParameters(
@@ -175,7 +198,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     }
     final db = await _db();
     if (db == null) return _legacy.setValue(valueType, key, value);
-    await _ensureMigrated(db);
+    if (!await _ensureMigrated(db) && !_originRecorded) return false;
     await api.kvSet(
       db: db,
       key: key,
@@ -192,7 +215,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     }
     final db = await _db();
     if (db == null) return _legacy.remove(key);
-    await _ensureMigrated(db);
+    if (!await _ensureMigrated(db)) return false;
     await api.kvRemove(db: db, key: key);
     return true;
   }
@@ -220,7 +243,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
       }
       return true;
     }
-    await _ensureMigrated(db);
+    if (!await _ensureMigrated(db)) return false;
     final filter = parameters.filter;
     await api.kvClear(
       db: db,
