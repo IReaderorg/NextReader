@@ -51,32 +51,6 @@ extension RuleIssueMessage on RuleIssue {
   };
 }
 
-Future<bool> confirmRemoval(
-  BuildContext context,
-  String title,
-  String detail, {
-  String? action,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(detail),
-        scrollable: true,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action ?? context.l10n.remove),
-          ),
-        ],
-      ),
-    ) ??
-    false;
-
 Future<bool?> configureServer(
   BuildContext context,
   TranslationRepository repository,
@@ -472,7 +446,7 @@ class _EditorFrameState extends State<_EditorFrame> {
     if (saving || conflict) return;
     final s = context.l10n;
     if (remove &&
-        !await confirmRemoval(
+        !await confirmRemovalDialog(
           context,
           s.readingRuleRemoveTitle,
           s.readingRuleRemoveHint,

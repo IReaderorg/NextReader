@@ -380,43 +380,7 @@ fn provider_endpoint(address: &str, provider: &str) -> Result<String, String> {
         "deepL" => "/v2/translate",
         _ => return Err(SERVER.into()),
     };
-    let raw = address.trim();
-    if raw.encode_utf16().count() > 512
-        || raw.contains(['@', '\\', '%', '?', '#'])
-        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
-    {
-        return Err(SERVER.into());
-    }
-    let (_, rest) = raw.split_once("://").ok_or(SERVER)?;
-    let (authority, given_path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-    if authority.is_empty() || !["", "/", path].contains(&given_path) {
-        return Err(SERVER.into());
-    }
-    let mut endpoint = url::Url::parse(raw).map_err(|_| SERVER)?;
-    if endpoint.host().is_none() || endpoint.port_or_known_default().is_none_or(|p| p == 0) {
-        return Err(SERVER.into());
-    }
-    match endpoint.scheme() {
-        "https" => {}
-        "http" => {
-            let host = if endpoint.port().is_some() || authority.ends_with(":80") {
-                authority.rsplit_once(':').ok_or(SERVER)?.0
-            } else {
-                authority
-            };
-            if host.eq_ignore_ascii_case("localhost") {
-                endpoint.set_host(Some("127.0.0.1")).map_err(|_| SERVER)?;
-            } else if !matches!(host, "127.0.0.1" | "[::1]") {
-                return Err(SERVER.into());
-            }
-        }
-        _ => return Err(SERVER.into()),
-    }
-    endpoint.set_path(path);
-    if endpoint.as_str().len() > 512 {
-        return Err(SERVER.into());
-    }
-    Ok(endpoint.into())
+    super::service_http::trusted_endpoint(address, path).map_err(|_| SERVER.into())
 }
 
 #[derive(Deserialize)]

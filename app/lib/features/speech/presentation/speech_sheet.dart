@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
+import '../../../design/controls.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/domain/library.dart';
@@ -18,6 +19,7 @@ import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import 'server_picker.dart';
+import 'speech_messages.dart';
 import '../domain/voices.dart';
 import '../speech_services.dart';
 import 'listening_settings.dart';
@@ -59,6 +61,34 @@ Future<void> showListeningPlayer(
         sessions?.register(narration, (bookId: book.id, index: index)),
   );
   await listeningPreferences.load();
+  var server = speechServers.forBook(book.id);
+  if (server == null && speechServersSupported) {
+    try {
+      server = (await audioStudioStore.load()).active?.server;
+    } on SynthesisFailure catch (failure) {
+      if (!context.mounted) return;
+      final labels = context.l10n;
+      final useSystem = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(labels.ttsEngine),
+          content: Text(failure.issue.profileMessage(labels)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(labels.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(labels.speechSystemTts),
+            ),
+          ],
+        ),
+      );
+      if (useSystem != true) return;
+    }
+  }
   if (!context.mounted) return;
   await Navigator.push<void>(
     context,
@@ -69,7 +99,7 @@ Future<void> showListeningPlayer(
         sequence: speechSequence,
         voiceManager: voiceRepository,
         serversEnabled: speechServersSupported,
-        activeServer: speechServers.active,
+        activeServer: server,
         preferences: listeningPreferences,
         book: source,
         settings: settings,
@@ -129,7 +159,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
   bool _fullscreen = false;
   bool _paged = false;
   bool _leaving = false;
-  String? _failure;
+  String Function(AppStrings)? _failure;
   bool _busy = false;
   late SpeechServer? _server = widget.activeServer;
   late final StreamSubscription<void> _updates;
@@ -231,6 +261,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
       if (!approved ||
           !mounted ||
           _leaving ||
+          _server != target ||
           _controls.action != SpeechAction.start) {
         return;
       }
@@ -247,21 +278,22 @@ class _SpeechSheetState extends State<SpeechSheet> {
     try {
       await command();
     } on PlaybackFailure catch (failure) {
-      _failure = switch (failure) {
-        PlaybackFailure.unavailable =>
-          'This chapter is no longer available for playback.',
-        PlaybackFailure.stale => 'Playback moved to another chapter.',
+      _failure = (labels) => switch (failure) {
+        PlaybackFailure.unavailable => labels.speechMissingChapter,
+        PlaybackFailure.stale => labels.speechMoved,
       };
     } on ListeningSaveFailure {
-      _failure = 'Could not save this listening preference.';
-    } on PlatformException catch (error) {
-      _failure = error.message ?? 'Couldn’t reach the speech engine.';
+      _failure = (labels) => labels.speechPreference;
+    } on SynthesisFailure catch (error) {
+      _failure = error.issue.message;
+    } on PlatformException {
+      _failure = (labels) => labels.speechUnavailable;
     } on ArgumentError {
-      _failure = 'This chapter has no readable text.';
+      _failure = (labels) => labels.speechEmptyChapter;
     } on MissingPluginException {
-      _failure = 'Speech is unavailable on this device.';
+      _failure = (labels) => labels.speechUnsupported;
     } catch (_) {
-      _failure = 'Could not load this chapter.';
+      _failure = (labels) => labels.speechLoadFailed;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -303,9 +335,15 @@ class _SpeechSheetState extends State<SpeechSheet> {
       passages.at(cursor, sentence: options.sentences),
     );
     final issue =
-        _failure ??
-        state.error ??
-        (event.hasError ? 'Speech is unavailable on this device.' : null);
+        _failure?.call(labels) ??
+        state.serverIssue?.message(labels) ??
+        (event.hasError ||
+                state.error != null ||
+                state.phase == SpeechPhase.failed
+            ? _server == null
+                  ? labels.speechUnsupported
+                  : labels.speechUnavailable
+            : null);
     final other =
         !active &&
         state.title.isNotEmpty &&
@@ -379,9 +417,9 @@ class _SpeechSheetState extends State<SpeechSheet> {
               ? null
               : (value) => _run(() => _controls.setContinuous(value)),
           nextStatus: continued && _controls.sequence.loadFailed
-              ? 'The next chapter could not be loaded.'
+              ? labels.speechNextFailed
               : continued && _controls.sequence.lastChapter
-              ? 'This is the last chapter.'
+              ? labels.speechLast
               : null,
           paged: _paged,
           setPaged: (value) => setState(() => _paged = value),
@@ -450,8 +488,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  issue ??
-                      'Listening to ${state.title}. Starting here will replace it.',
+                  issue ?? labels.speechReplacePlaying(state.title),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: issue == null ? null : theme.colorScheme.error,
@@ -500,26 +537,14 @@ class _SpeechSheetState extends State<SpeechSheet> {
   }
 
   Future<void> _clearResume() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear all listening positions?'),
-        content: const Text(
-          'This removes saved listening positions for every book on this device. Your voice settings and reading progress will stay the same.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+    final labels = context.l10n;
+    final confirmed = await confirmRemovalDialog(
+      context,
+      labels.speechConfirmClear,
+      labels.speechClearDetail,
+      action: labels.clear,
     );
-    if (mounted && confirmed == true) {
+    if (mounted && confirmed) {
       await _run(() => widget.repository.command(SpeechAction.clearResume));
     }
   }

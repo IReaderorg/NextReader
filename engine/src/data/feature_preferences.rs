@@ -1,6 +1,7 @@
 //! Retire whole-collection preferences in the same transaction that writes
 //! their replacement rows. OS and server snapshots can arrive after the first
 //! library open, including after a user has already deleted the last row.
+use super::speech_profiles;
 use super::{
     category_rules, cloud_sync, downloads, kv::KvEntry, quotes, reading_rules, reviews,
     sqlite::db_error,
@@ -39,6 +40,8 @@ fn importer(name: &str) -> Option<Import> {
         reading_rules::FEATURE_KEY => Some(reading_rules::import_legacy),
         downloads::FEATURE_KEY => Some(downloads::import_legacy),
         cloud_sync::FEATURE_KEY => Some(cloud_sync::import_legacy),
+        speech_profiles::PROFILES => Some(speech_profiles::import_legacy),
+        speech_profiles::ACTIVE => Some(speech_profiles::import_active),
         _ => None,
     }
 }
@@ -79,6 +82,9 @@ pub(super) fn upgrade(conn: &Connection, name: &str) -> Result<(), String> {
                 Some(json) if decode(conn, import, "String", json)? => (true, None),
                 Some(json) => (false, Some(recovery(name, json))),
                 // A corrupt account snapshot cannot be safely redacted.
+                None if name == speech_profiles::PROFILES || name == speech_profiles::ACTIVE => {
+                    (false, Some(Cow::Borrowed("\"[]\"")))
+                }
                 None if name == cloud_sync::FEATURE_KEY => (false, Some(Cow::Borrowed("\"{}\""))),
                 None => (false, None),
             };
@@ -112,6 +118,10 @@ fn recovery<'a>(name: &str, json: &'a str) -> Cow<'a, str> {
         reading_rules::recovery_json(json)
     } else if name == cloud_sync::FEATURE_KEY {
         cloud_sync::recovery_json(json)
+    } else if name == speech_profiles::PROFILES {
+        speech_profiles::recovery_json(json)
+    } else if name == speech_profiles::ACTIVE {
+        Cow::Borrowed("\"\"")
     } else {
         Cow::Borrowed(json)
     }

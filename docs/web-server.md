@@ -312,6 +312,8 @@ error. See [pattern compatibility and limits](translation.md#compatibility-and-r
 - The Listening Player uses the browser's native Web Speech API
   (`window.speechSynthesis`) for voice selection, rate/pitch, paragraph
   stepping, sleep timer, and chapter queue progression in Chrome, Edge, and the
-  WebView2 desktop window. Custom PCM speech servers remain native-only.
+  WebView2 desktop window. You can also select a [custom speech server](speech.md).
+  After approval, Rust sends one short passage at a time and validates the PCM
+  audio before the browser plays it. A saved profile never grants approval.
 - The default server accepts loopback connections only. Host and origin checks protect browser requests. Other programs running locally can still call the default API. LAN mode also requires a trusted device certificate. Run the server only on a trusted device.
 

@@ -9,7 +9,6 @@ import '../../../l10n/app_strings.dart';
 import '../domain/saved_translation.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
-import 'editors.dart';
 import 'translation_messages.dart';
 import 'translation_sheet.dart';
 
@@ -126,7 +125,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
 
   Future<void> _dismiss(TranslationTask task) async {
     final s = context.l10n;
-    if (await confirmRemoval(
+    if (await confirmRemovalDialog(
           context,
           s.translationRemoveTask,
           s.translationRemoveTaskHint,
@@ -150,7 +149,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
               task.done > 0 && !task.saved,
         );
     if (affectsOthers &&
-        !await confirmRemoval(
+        !await confirmRemovalDialog(
           context,
           s.translationClearTasks,
           s.translationClearTasksHint,

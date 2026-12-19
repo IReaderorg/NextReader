@@ -13,6 +13,8 @@ use std::time::Duration;
 
 #[path = "cases/engine_jobs.rs"]
 mod engine_jobs;
+#[path = "cases/speech.rs"]
+mod speech;
 
 struct RecordingSolver {
     page: Option<SolvedChallenge>,

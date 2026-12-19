@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1198845541;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1182952959;
 
 // Section: executor
 
@@ -4594,6 +4594,341 @@ fn wire__crate__api__shelf_selection_categories_impl(
         },
     )
 }
+fn wire__crate__api__speech_cancel_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_cancel",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_request_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_cancel(api_request_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_passage_ends_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_passage_ends",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_passage_ends(api_text)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_probe_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_probe",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server =
+                <crate::domain::speech_service::SpeechServer>::sse_decode(&mut deserializer);
+            let api_passage = <String>::sse_decode(&mut deserializer);
+            let api_approved = <bool>::sse_decode(&mut deserializer);
+            let api_request_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_probe(
+                        api_server,
+                        api_passage,
+                        api_approved,
+                        api_request_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_profile_delete_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_profile_delete",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db_path = <String>::sse_decode(&mut deserializer);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_expected_revision = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_profile_delete(
+                        api_db_path,
+                        api_id,
+                        api_expected_revision,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_profile_save_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_profile_save",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db_path = <String>::sse_decode(&mut deserializer);
+            let api_profile =
+                <crate::domain::speech_profiles::SpeechProfile>::sse_decode(&mut deserializer);
+            let api_expected_revision = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_profile_save(
+                        api_db_path,
+                        api_profile,
+                        api_expected_revision,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_profile_select_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_profile_select",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db_path = <String>::sse_decode(&mut deserializer);
+            let api_id = <Option<String>>::sse_decode(&mut deserializer);
+            let api_expected_revision = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_profile_select(
+                        api_db_path,
+                        api_id,
+                        api_expected_revision,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_profiles_load_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_profiles_load",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_profiles_load(api_db_path)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_render_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_render",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server =
+                <crate::domain::speech_service::SpeechServer>::sse_decode(&mut deserializer);
+            let api_passage = <String>::sse_decode(&mut deserializer);
+            let api_approved = <bool>::sse_decode(&mut deserializer);
+            let api_request_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_render(
+                        api_server,
+                        api_passage,
+                        api_approved,
+                        api_request_id,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__speech_validate_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_validate",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server =
+                <crate::domain::speech_service::SpeechServer>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::speech_validate(api_server)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__store_download_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -7227,6 +7562,20 @@ impl SseDecode for Vec<crate::domain::shelf_query::ShelfTab> {
     }
 }
 
+impl SseDecode for Vec<crate::domain::speech_profiles::SpeechProfile> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::speech_profiles::SpeechProfile>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::domain::reading_rules::TextRule> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8284,6 +8633,97 @@ impl SseDecode for crate::domain::source_comparison::SourceComparison {
     }
 }
 
+impl SseDecode for crate::domain::speech_service::SpeechMetadata {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sampleRate = <u32>::sse_decode(deserializer);
+        let mut var_channels = <u32>::sse_decode(deserializer);
+        let mut var_bitsPerSample = <u32>::sse_decode(deserializer);
+        let mut var_durationSeconds = <f64>::sse_decode(deserializer);
+        let mut var_bytes = <u32>::sse_decode(deserializer);
+        return crate::domain::speech_service::SpeechMetadata {
+            sample_rate: var_sampleRate,
+            channels: var_channels,
+            bits_per_sample: var_bitsPerSample,
+            duration_seconds: var_durationSeconds,
+            bytes: var_bytes,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::speech_profiles::SpeechProfile {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_server =
+            <crate::domain::speech_service::SpeechServer>::sse_decode(deserializer);
+        return crate::domain::speech_profiles::SpeechProfile {
+            id: var_id,
+            name: var_name,
+            server: var_server,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::speech_profiles::SpeechProfiles {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_items =
+            <Vec<crate::domain::speech_profiles::SpeechProfile>>::sse_decode(deserializer);
+        let mut var_activeId = <Option<String>>::sse_decode(deserializer);
+        let mut var_revision = <i64>::sse_decode(deserializer);
+        return crate::domain::speech_profiles::SpeechProfiles {
+            items: var_items,
+            active_id: var_activeId,
+            revision: var_revision,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::speech_service::SpeechProvider {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::domain::speech_service::SpeechProvider::Coqui,
+            1 => crate::domain::speech_service::SpeechProvider::Gradio,
+            2 => crate::domain::speech_service::SpeechProvider::Piper,
+            3 => crate::domain::speech_service::SpeechProvider::Openai,
+            _ => unreachable!("Invalid variant for SpeechProvider: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::speech_service::SpeechServer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind =
+            <crate::domain::speech_service::SpeechProvider>::sse_decode(deserializer);
+        let mut var_address = <String>::sse_decode(deserializer);
+        let mut var_speaker = <String>::sse_decode(deserializer);
+        let mut var_language = <String>::sse_decode(deserializer);
+        let mut var_model = <String>::sse_decode(deserializer);
+        let mut var_speed = <f64>::sse_decode(deserializer);
+        let mut var_apiName = <String>::sse_decode(deserializer);
+        let mut var_parameters = <String>::sse_decode(deserializer);
+        let mut var_outputIndex = <i32>::sse_decode(deserializer);
+        let mut var_legacy = <bool>::sse_decode(deserializer);
+        return crate::domain::speech_service::SpeechServer {
+            kind: var_kind,
+            address: var_address,
+            speaker: var_speaker,
+            language: var_language,
+            model: var_model,
+            speed: var_speed,
+            api_name: var_apiName,
+            parameters: var_parameters,
+            output_index: var_outputIndex,
+            legacy: var_legacy,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::reading_rules::TermType {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8901,50 +9341,59 @@ fn pde_ffi_dispatcher_primary_impl(
         126 => wire__crate__api__shelf_query_impl(port, ptr, rust_vec_len, data_len),
         127 => wire__crate__api__shelf_random_impl(port, ptr, rust_vec_len, data_len),
         128 => wire__crate__api__shelf_selection_categories_impl(port, ptr, rust_vec_len, data_len),
-        129 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
-        130 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
-        131 => wire__crate__api__translation_bilingual_impl(port, ptr, rust_vec_len, data_len),
-        132 => wire__crate__api__translation_control_impl(port, ptr, rust_vec_len, data_len),
-        133 => wire__crate__api__translation_delete_impl(port, ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__translation_get_impl(port, ptr, rust_vec_len, data_len),
-        135 => wire__crate__api__translation_list_impl(port, ptr, rust_vec_len, data_len),
-        136 => wire__crate__api__translation_result_impl(port, ptr, rust_vec_len, data_len),
-        137 => wire__crate__api__translation_save_impl(port, ptr, rust_vec_len, data_len),
-        138 => wire__crate__api__translation_start_impl(port, ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__translation_state_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__validate_wave_impl(port, ptr, rust_vec_len, data_len),
-        143 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
-        144 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
-        145 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
-        146 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
-        148 => {
+        129 => wire__crate__api__speech_cancel_impl(port, ptr, rust_vec_len, data_len),
+        130 => wire__crate__api__speech_passage_ends_impl(port, ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__speech_probe_impl(port, ptr, rust_vec_len, data_len),
+        132 => wire__crate__api__speech_profile_delete_impl(port, ptr, rust_vec_len, data_len),
+        133 => wire__crate__api__speech_profile_save_impl(port, ptr, rust_vec_len, data_len),
+        134 => wire__crate__api__speech_profile_select_impl(port, ptr, rust_vec_len, data_len),
+        135 => wire__crate__api__speech_profiles_load_impl(port, ptr, rust_vec_len, data_len),
+        136 => wire__crate__api__speech_render_impl(port, ptr, rust_vec_len, data_len),
+        137 => wire__crate__api__speech_validate_impl(port, ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
+        139 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__translation_bilingual_impl(port, ptr, rust_vec_len, data_len),
+        141 => wire__crate__api__translation_control_impl(port, ptr, rust_vec_len, data_len),
+        142 => wire__crate__api__translation_delete_impl(port, ptr, rust_vec_len, data_len),
+        143 => wire__crate__api__translation_get_impl(port, ptr, rust_vec_len, data_len),
+        144 => wire__crate__api__translation_list_impl(port, ptr, rust_vec_len, data_len),
+        145 => wire__crate__api__translation_result_impl(port, ptr, rust_vec_len, data_len),
+        146 => wire__crate__api__translation_save_impl(port, ptr, rust_vec_len, data_len),
+        147 => wire__crate__api__translation_start_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__translation_state_impl(port, ptr, rust_vec_len, data_len),
+        149 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
+        150 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
+        151 => wire__crate__api__validate_wave_impl(port, ptr, rust_vec_len, data_len),
+        152 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
+        157 => {
             wire__crate__api__wasm_fetch_repository_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        149 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
-        150 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
-        151 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        154 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
-        159 => {
+        158 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
+        168 => {
             wire__crate__api__wasm_source_chapter_content_impl(port, ptr, rust_vec_len, data_len)
         }
-        160 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -10731,6 +11180,126 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::source_comparison::SourceC
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::speech_service::SpeechMetadata {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.sample_rate.into_into_dart().into_dart(),
+            self.channels.into_into_dart().into_dart(),
+            self.bits_per_sample.into_into_dart().into_dart(),
+            self.duration_seconds.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::speech_service::SpeechMetadata
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::speech_service::SpeechMetadata>
+    for crate::domain::speech_service::SpeechMetadata
+{
+    fn into_into_dart(self) -> crate::domain::speech_service::SpeechMetadata {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::speech_profiles::SpeechProfile {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.server.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::speech_profiles::SpeechProfile
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::speech_profiles::SpeechProfile>
+    for crate::domain::speech_profiles::SpeechProfile
+{
+    fn into_into_dart(self) -> crate::domain::speech_profiles::SpeechProfile {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::speech_profiles::SpeechProfiles {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.items.into_into_dart().into_dart(),
+            self.active_id.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::speech_profiles::SpeechProfiles
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::speech_profiles::SpeechProfiles>
+    for crate::domain::speech_profiles::SpeechProfiles
+{
+    fn into_into_dart(self) -> crate::domain::speech_profiles::SpeechProfiles {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::speech_service::SpeechProvider {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Coqui => 0.into_dart(),
+            Self::Gradio => 1.into_dart(),
+            Self::Piper => 2.into_dart(),
+            Self::Openai => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::speech_service::SpeechProvider
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::speech_service::SpeechProvider>
+    for crate::domain::speech_service::SpeechProvider
+{
+    fn into_into_dart(self) -> crate::domain::speech_service::SpeechProvider {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::speech_service::SpeechServer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.address.into_into_dart().into_dart(),
+            self.speaker.into_into_dart().into_dart(),
+            self.language.into_into_dart().into_dart(),
+            self.model.into_into_dart().into_dart(),
+            self.speed.into_into_dart().into_dart(),
+            self.api_name.into_into_dart().into_dart(),
+            self.parameters.into_into_dart().into_dart(),
+            self.output_index.into_into_dart().into_dart(),
+            self.legacy.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::speech_service::SpeechServer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::speech_service::SpeechServer>
+    for crate::domain::speech_service::SpeechServer
+{
+    fn into_into_dart(self) -> crate::domain::speech_service::SpeechServer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::reading_rules::TermType {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -12181,6 +12750,16 @@ impl SseEncode for Vec<crate::domain::shelf_query::ShelfTab> {
     }
 }
 
+impl SseEncode for Vec<crate::domain::speech_profiles::SpeechProfile> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::speech_profiles::SpeechProfile>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::domain::reading_rules::TextRule> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -12959,6 +13538,69 @@ impl SseEncode for crate::domain::source_comparison::SourceComparison {
             self.challenge,
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::domain::speech_service::SpeechMetadata {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.sample_rate, serializer);
+        <u32>::sse_encode(self.channels, serializer);
+        <u32>::sse_encode(self.bits_per_sample, serializer);
+        <f64>::sse_encode(self.duration_seconds, serializer);
+        <u32>::sse_encode(self.bytes, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::speech_profiles::SpeechProfile {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <crate::domain::speech_service::SpeechServer>::sse_encode(self.server, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::speech_profiles::SpeechProfiles {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::domain::speech_profiles::SpeechProfile>>::sse_encode(self.items, serializer);
+        <Option<String>>::sse_encode(self.active_id, serializer);
+        <i64>::sse_encode(self.revision, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::speech_service::SpeechProvider {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::domain::speech_service::SpeechProvider::Coqui => 0,
+                crate::domain::speech_service::SpeechProvider::Gradio => 1,
+                crate::domain::speech_service::SpeechProvider::Piper => 2,
+                crate::domain::speech_service::SpeechProvider::Openai => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::speech_service::SpeechServer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::domain::speech_service::SpeechProvider>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.address, serializer);
+        <String>::sse_encode(self.speaker, serializer);
+        <String>::sse_encode(self.language, serializer);
+        <String>::sse_encode(self.model, serializer);
+        <f64>::sse_encode(self.speed, serializer);
+        <String>::sse_encode(self.api_name, serializer);
+        <String>::sse_encode(self.parameters, serializer);
+        <i32>::sse_encode(self.output_index, serializer);
+        <bool>::sse_encode(self.legacy, serializer);
     }
 }
 

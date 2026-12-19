@@ -38,6 +38,8 @@ SOURCES = [
     GENERATED / "domain" / "translations.dart",
     GENERATED / "domain" / "translation_service.dart",
     GENERATED / "domain" / "source_comparison.dart",
+    GENERATED / "domain" / "speech_service.dart",
+    GENERATED / "domain" / "speech_profiles.dart",
     GENERATED / "domain" / "reviews.dart",
     GENERATED / "domain" / "shelf_query.dart",
     GENERATED / "data" / "restore.dart",

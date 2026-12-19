@@ -172,9 +172,8 @@ class MorePage extends StatelessWidget {
                         ),
                         ActionTile(
                           icon: Icons.graphic_eq_rounded,
-                          title: 'Audio Studio',
-                          subtitle:
-                              'Piper, Kokoro / OpenAI, Coqui & Gradio TTS',
+                          title: strings.appHomeStudio,
+                          subtitle: strings.appHomeStudioHint,
                           onTap: () => showAudioStudio(context),
                         ),
                       ],

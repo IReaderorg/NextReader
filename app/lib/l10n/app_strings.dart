@@ -11,6 +11,7 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'speech_service_strings.dart';
 part 'translation_service_strings.dart';
 part 'source_comparison_strings.dart';
 part 'cloud_sync_strings.dart';

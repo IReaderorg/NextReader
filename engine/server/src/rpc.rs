@@ -3,6 +3,7 @@
 mod cloud;
 mod comparison;
 mod downloads;
+mod speech;
 mod translation;
 
 use crate::ServerState;
@@ -959,6 +960,15 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             };
             encode(platform::prefs_clear(state, &prefix, allow.as_deref())?)
         }
+        "speech_profiles_load"
+        | "speech_profile_save"
+        | "speech_profile_delete"
+        | "speech_profile_select"
+        | "speech_passage_ends"
+        | "speech_validate"
+        | "speech_render"
+        | "speech_probe"
+        | "speech_cancel" => speech::dispatch(state, method, params),
         "translation_start"
         | "translation_state"
         | "translation_control"

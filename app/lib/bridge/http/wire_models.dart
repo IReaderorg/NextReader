@@ -70,6 +70,8 @@ enum TranslationIssue {
 
 enum TranslationTaskStatus { queued, running, completed, failed, cancelled }
 
+enum SpeechProvider { coqui, gradio, piper, openai }
+
 enum ShelfFilter {
   unread,
   finished,
@@ -2070,6 +2072,141 @@ class SourceComparison {
     'entries': [for (final e in entries) e.toJson()],
     'unavailable': List<String>.from(unavailable),
     'challenge': challenge?.toJson(),
+  };
+}
+
+class SpeechMetadata {
+  final int sampleRate;
+  final int channels;
+  final int bitsPerSample;
+  final double durationSeconds;
+  final int bytes;
+
+  const SpeechMetadata({
+    required this.sampleRate,
+    required this.channels,
+    required this.bitsPerSample,
+    required this.durationSeconds,
+    required this.bytes,
+  });
+
+  factory SpeechMetadata.fromJson(Map<String, dynamic> json) => SpeechMetadata(
+    sampleRate: (json['sampleRate'] as num).toInt(),
+    channels: (json['channels'] as num).toInt(),
+    bitsPerSample: (json['bitsPerSample'] as num).toInt(),
+    durationSeconds: (json['durationSeconds'] as num).toDouble(),
+    bytes: (json['bytes'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'sampleRate': sampleRate,
+    'channels': channels,
+    'bitsPerSample': bitsPerSample,
+    'durationSeconds': durationSeconds,
+    'bytes': bytes,
+  };
+}
+
+class SpeechServer {
+  final SpeechProvider kind;
+  final String address;
+  final String speaker;
+  final String language;
+  final String model;
+  final double speed;
+  final String apiName;
+  final String parameters;
+  final int outputIndex;
+  final bool legacy;
+
+  const SpeechServer({
+    required this.kind,
+    required this.address,
+    required this.speaker,
+    required this.language,
+    required this.model,
+    required this.speed,
+    required this.apiName,
+    required this.parameters,
+    required this.outputIndex,
+    required this.legacy,
+  });
+
+  factory SpeechServer.fromJson(Map<String, dynamic> json) => SpeechServer(
+    kind: SpeechProvider.values.byName(json['kind'] as String),
+    address: json['address'] as String,
+    speaker: json['speaker'] as String,
+    language: json['language'] as String,
+    model: json['model'] as String,
+    speed: (json['speed'] as num).toDouble(),
+    apiName: json['apiName'] as String,
+    parameters: json['parameters'] as String,
+    outputIndex: (json['outputIndex'] as num).toInt(),
+    legacy: json['legacy'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    'address': address,
+    'speaker': speaker,
+    'language': language,
+    'model': model,
+    'speed': speed,
+    'apiName': apiName,
+    'parameters': parameters,
+    'outputIndex': outputIndex,
+    'legacy': legacy,
+  };
+}
+
+class SpeechProfile {
+  final String id;
+  final String name;
+  final SpeechServer server;
+
+  const SpeechProfile({
+    required this.id,
+    required this.name,
+    required this.server,
+  });
+
+  factory SpeechProfile.fromJson(Map<String, dynamic> json) => SpeechProfile(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    server: SpeechServer.fromJson(json['server'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'server': server.toJson(),
+  };
+}
+
+class SpeechProfiles {
+  final List<SpeechProfile> items;
+  final String? activeId;
+  final int revision;
+
+  const SpeechProfiles({
+    required this.items,
+    this.activeId,
+    required this.revision,
+  });
+
+  factory SpeechProfiles.fromJson(Map<String, dynamic> json) => SpeechProfiles(
+    items: [
+      for (final e in json['items'] as List)
+        SpeechProfile.fromJson(e as Map<String, dynamic>),
+    ],
+    activeId: json['activeId'] as String?,
+    revision: (json['revision'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'items': [for (final e in items) e.toJson()],
+    'activeId': activeId,
+    'revision': revision,
   };
 }
 

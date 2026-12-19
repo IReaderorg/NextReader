@@ -3,15 +3,19 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/speech/data/platform_speech.dart';
 import 'package:nextreader/features/speech/domain/server_session.dart';
 import 'package:nextreader/features/speech/domain/speech_server.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/presentation/server_picker.dart';
-
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
+import 'package:nextreader/features/speech/speech_services.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
 
 import 'playback_test.dart' show TestSpeech;
+import 'speech_fixture.dart';
 
 class _Playback extends TestSpeech {
   _Playback(Stream<SpeechState> events) : super(stream: events);
@@ -38,15 +42,102 @@ class _Fake implements SpeechSynthesis {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+    'a saved profile is selected when opening the player but never auto-starts',
+    (tester) async {
+      const profile = AudioEngineProfile(
+        id: 'piper',
+        name: 'Local',
+        server: SpeechServer(
+          kind: ServerKind.piper,
+          address: 'http://127.0.0.1:5000/',
+        ),
+      );
+      final oldStore = testAudioStudioStore;
+      testAudioStudioStore = SpeechProfileFixture(
+        const SpeechProfiles(items: [profile], revision: 3, activeId: 'piper'),
+      );
+      addTearDown(() => testAudioStudioStore = oldStore);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockStreamHandler(
+        const EventChannel('dev.nextreader.app/speech/state'),
+        MockStreamHandler.inline(
+          onListen: (_, sink) => sink.success({'phase': 'idle'}),
+        ),
+      );
+      final commands = <String>[];
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('dev.nextreader.app/speech'),
+        (call) async {
+          commands.add(call.method);
+          return null;
+        },
+      );
+      final library = PreviewLibrary(empty: true);
+      final book = await library.saveBook('A trip', 'Ada', [
+        (title: 'First', text: 'By sea.'),
+      ]);
+      final part = await library.read(book.id, 0);
+      final chapters = await library.contents(book.id);
+      final preferences = ReadingPreferences(null);
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: preferences,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showListeningPlayer(
+                    context,
+                    book: book,
+                    library: library,
+                    chapters: chapters,
+                    index: 0,
+                    original: part,
+                    displayed: part,
+                    translated: null,
+                    showOriginal: true,
+                    settings: preferences,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SpeechSheet>(find.byType(SpeechSheet)).activeServer,
+        same(profile.server),
+      );
+      expect(commands, isEmpty);
+      await tester.tap(find.byTooltip('Play'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(find.text(profile.server.address), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(commands, isEmpty);
+      expect(speechServers.active, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('Full player waits for consent and binds it to this Play only', (
     tester,
   ) async {
     final events = StreamController<SpeechState>.broadcast(sync: true);
     addTearDown(events.close);
     const first = Narration(title: 'Read', text: 'Local prose', bookId: 3);
-    final provider = SpeechServer.gradio(
-      'https://reader.example.org',
-      name: 'say',
+    const provider = SpeechServer(
+      kind: ServerKind.gradio,
+      address: 'https://reader.example.org/gradio_api/call/say',
+      apiName: 'say',
     );
     final playback = _Playback(events.stream);
     await tester.pumpWidget(
@@ -98,7 +189,10 @@ void main() {
     });
     final device = _Fake();
     final speech = PlatformSpeech(servers: ServerSession(device));
-    final server = SpeechServer.coqui('https://example.org');
+    const server = SpeechServer(
+      kind: ServerKind.coqui,
+      address: 'https://example.org/api/tts',
+    );
     await speech.play(chapter.using(server));
     final args = calls.single.arguments as Map;
     final token = args['renderer'];
@@ -138,6 +232,23 @@ void main() {
     addTearDown(tester.view.reset);
     SpeechServer? selected;
     bool approved = false;
+    final oldProbe = testSpeechProbe;
+    addTearDown(() => testSpeechProbe = oldProbe);
+    final fixture = SpeechProbeFixture()
+      ..onValidate = (draft) async {
+        if (draft.address == 'http://example.org') {
+          throw const SynthesisFailure(
+            'validate',
+            'private address',
+            SpeechIssue.endpoint,
+          );
+        }
+        return const SpeechServer(
+          kind: ServerKind.coqui,
+          address: 'https://example.org/api/tts',
+        );
+      };
+    testSpeechProbe = () => fixture;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -179,7 +290,12 @@ void main() {
     await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(selected?.service.host, 'example.org');
+    expect(selected?.address, 'https://example.org/api/tts');
+    expect(fixture.drafts.map((server) => server.address), [
+      'http://example.org',
+      'https://example.org',
+    ]);
+    expect(fixture.calls, isEmpty);
     await tester.tap(find.text('Authorize'));
     await tester.pumpAndSettle();
     expect(find.textContaining('https://example.org'), findsOneWidget);

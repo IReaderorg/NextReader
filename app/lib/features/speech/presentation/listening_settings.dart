@@ -11,6 +11,7 @@ import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import 'server_picker.dart';
+import 'speech_messages.dart';
 import 'sleep_timer.dart';
 import '../domain/voices.dart';
 import 'voice_picker.dart';
@@ -69,7 +70,7 @@ class ListeningSettings extends StatelessWidget {
         state.phase == SpeechPhase.idle || state.phase == SpeechPhase.failed;
     final selection = server == null
         ? (state.engine.isEmpty ? labels.systemDefault : state.engine)
-        : '${engineName(server!.kind)} · ${server!.service.origin}';
+        : '${server!.kind.label(labels)} · \u2066${Uri.parse(server!.address).origin}\u2069';
 
     Widget sectionHeading(String title) => Padding(
       padding: const EdgeInsets.only(top: Space.md, bottom: Space.xs),
@@ -152,7 +153,7 @@ class ListeningSettings extends StatelessWidget {
                                   if (!editable) ...[
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Stop playback to change engines.',
+                                      labels.speechStopToChange,
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
                                             color: colors.onSurfaceVariant,
@@ -190,9 +191,9 @@ class ListeningSettings extends StatelessWidget {
                         const Divider(height: 1),
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Use Remote TTS'),
+                          title: Text(labels.speechUseRemote),
                           subtitle: Text(
-                            server != null ? selection : 'System TTS',
+                            server != null ? selection : labels.speechSystemTts,
                           ),
                           value: server != null,
                           onChanged: !editable || awaiting
@@ -218,19 +219,22 @@ class ListeningSettings extends StatelessWidget {
                             style: OutlinedButton.styleFrom(
                               shape: const StadiumBorder(),
                             ),
-                            onPressed: awaiting
+                            onPressed: awaiting || !editable
                                 ? null
-                                : () => showAudioStudio(context),
+                                : () => showAudioStudio(
+                                    context,
+                                    onServerSelected: setServer,
+                                  ),
                             icon: const Icon(
                               Icons.graphic_eq_rounded,
                               size: 18,
                             ),
-                            label: const Text('Audio Studio'),
+                            label: Text(labels.appHomeStudio),
                           ),
                         ),
                       ),
                       if (server == null) ...[
-                        sectionHeading('Voice'),
+                        sectionHeading(labels.voice),
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
@@ -311,9 +315,8 @@ class ListeningSettings extends StatelessWidget {
                     if (state.hasPosition)
                       ActionTile(
                         icon: Icons.history_rounded,
-                        title: 'Clear listening position',
-                        subtitle:
-                            'Forget every book’s saved position on this device',
+                        title: labels.speechClearPosition,
+                        subtitle: labels.speechClearHint,
                         onTap: awaiting ? null : clearResume,
                       ),
                     if (setContinuous != null)
@@ -321,9 +324,7 @@ class ListeningSettings extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         title: Text(labels.autoNextChapter),
                         value: continuous,
-                        subtitle: Text(
-                          nextStatus ?? 'Play next chapter automatically',
-                        ),
+                        subtitle: Text(nextStatus ?? labels.speechAutomatic),
                         onChanged: awaiting ? null : setContinuous,
                       ),
                     if (prefs != null)
@@ -342,8 +343,8 @@ class ListeningSettings extends StatelessWidget {
                         title: Text(labels.readTranslatedText),
                         subtitle: Text(
                           translated
-                              ? 'Reading translated'
-                              : 'Reading original',
+                              ? labels.speechTranslated
+                              : labels.speechOriginal,
                         ),
                         value: translated,
                         onChanged: awaiting ? null : readTranslated,
@@ -363,8 +364,8 @@ class ListeningSettings extends StatelessWidget {
                           title: Text(labels.sentenceHighlighting),
                           subtitle: Text(
                             prefs.value.sentences
-                                ? 'Highlights sentences'
-                                : 'Highlights paragraphs',
+                                ? labels.speechSentences
+                                : labels.speechParagraphs,
                           ),
                           value: prefs.value.sentences,
                           onChanged: awaiting
@@ -377,7 +378,7 @@ class ListeningSettings extends StatelessWidget {
                       contentPadding: EdgeInsets.zero,
                       title: Text(labels.pageMode),
                       subtitle: Text(
-                        paged ? 'Page through paragraphs' : 'Scroll paragraphs',
+                        paged ? labels.speechPages : labels.speechScroll,
                       ),
                       value: paged,
                       onChanged: setPaged,
@@ -418,7 +419,7 @@ class ListeningSettings extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: Space.xs),
                         child: Text(
-                          "Replace text patterns (e.g., 'khan' → 'khaaan')",
+                          labels.readingRuleReplacementsHint,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -439,11 +440,11 @@ class ListeningSettings extends StatelessWidget {
                     sectionHeading(labels.sleepTimer),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Enable Timer'),
+                      title: Text(labels.speechEnableTimer),
                       subtitle: Text(
                         state.minutes == 0
-                            ? 'Auto-stop after set time'
-                            : 'Stops after ${state.minutes} min',
+                            ? labels.speechTimerHint
+                            : labels.speechTimerMinutes(state.minutes),
                       ),
                       value: state.minutes > 0,
                       onChanged: sleepCallback == null
@@ -532,7 +533,7 @@ class _VoiceSliderState extends State<_VoiceSlider> {
               max: 2,
               divisions: 15,
               value: value,
-              semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} times',
+              semanticFormatterCallback: context.l10n.speechTimes,
               onChanged: widget.onChanged == null
                   ? null
                   : (v) => setState(() => _drag = v),

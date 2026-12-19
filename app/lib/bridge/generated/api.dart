@@ -24,6 +24,8 @@ import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf_query.dart';
 import 'domain/source_comparison.dart';
+import 'domain/speech_profiles.dart';
+import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
@@ -1284,3 +1286,69 @@ Future<String> translationBilingual({
   original: original,
   translated: translated,
 );
+
+Future<SpeechProfiles> speechProfilesLoad({required String dbPath}) =>
+    RustLib.instance.api.crateApiSpeechProfilesLoad(dbPath: dbPath);
+
+Future<SpeechProfiles> speechProfileSave({
+  required String dbPath,
+  required SpeechProfile profile,
+  required PlatformInt64 expectedRevision,
+}) => RustLib.instance.api.crateApiSpeechProfileSave(
+  dbPath: dbPath,
+  profile: profile,
+  expectedRevision: expectedRevision,
+);
+
+Future<SpeechProfiles> speechProfileSelect({
+  required String dbPath,
+  String? id,
+  required PlatformInt64 expectedRevision,
+}) => RustLib.instance.api.crateApiSpeechProfileSelect(
+  dbPath: dbPath,
+  id: id,
+  expectedRevision: expectedRevision,
+);
+
+Future<SpeechProfiles> speechProfileDelete({
+  required String dbPath,
+  required String id,
+  required PlatformInt64 expectedRevision,
+}) => RustLib.instance.api.crateApiSpeechProfileDelete(
+  dbPath: dbPath,
+  id: id,
+  expectedRevision: expectedRevision,
+);
+
+Future<Uint32List> speechPassageEnds({required String text}) =>
+    RustLib.instance.api.crateApiSpeechPassageEnds(text: text);
+
+Future<SpeechServer> speechValidate({required SpeechServer server}) =>
+    RustLib.instance.api.crateApiSpeechValidate(server: server);
+
+Future<Uint8List> speechRender({
+  required SpeechServer server,
+  required String passage,
+  required bool approved,
+  required String requestId,
+}) => RustLib.instance.api.crateApiSpeechRender(
+  server: server,
+  passage: passage,
+  approved: approved,
+  requestId: requestId,
+);
+
+Future<SpeechMetadata> speechProbe({
+  required SpeechServer server,
+  required String passage,
+  required bool approved,
+  required String requestId,
+}) => RustLib.instance.api.crateApiSpeechProbe(
+  server: server,
+  passage: passage,
+  approved: approved,
+  requestId: requestId,
+);
+
+Future<void> speechCancel({required String requestId}) =>
+    RustLib.instance.api.crateApiSpeechCancel(requestId: requestId);

@@ -1390,6 +1390,121 @@ void main() {
       'Ferry\n\nBac',
     );
   });
+
+  test('speech web adapter carries only selected passages, profiling and revisions', () async {
+    const server = wire.SpeechServer(
+      kind: wire.SpeechProvider.piper,
+      address: 'http://127.0.0.1:5000/',
+      speaker: '',
+      language: '',
+      model: '',
+      speed: 1,
+      apiName: '',
+      parameters: '["{text}"]',
+      outputIndex: 0,
+      legacy: false,
+    );
+    const voice = wire.SpeechProfile(
+      id: 'voice',
+      name: 'Piper',
+      server: server,
+    );
+    const db = 'device-only';
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('dbPath'), isFalse);
+        expect(call.params.containsKey('db'), isFalse);
+        switch (call.method) {
+          case 'speech_validate':
+            return call.params['server'];
+          case 'speech_passage_ends':
+            return [319, 321];
+          case 'speech_render':
+          case 'speech_probe':
+            expect(call.params, {
+              'passage': 'One passage',
+              'requestId': call.method,
+              'approved': true,
+              'server': server.toJson(),
+            });
+            if (call.method == 'speech_render') {
+              return base64Encode([0, 127, 255]);
+            }
+            return {
+              'sampleRate': 16000,
+              'channels': 1,
+              'bitsPerSample': 16,
+              'durationSeconds': 0.1,
+              'bytes': 3244,
+            };
+          case 'speech_cancel':
+            expect(call.params, {'requestId': 'stop-me'});
+            return null;
+          case 'speech_profile_save':
+            expect(call.params, {
+              'profile': voice.toJson(),
+              'expectedRevision': 7,
+            });
+            break;
+          case 'speech_profile_select':
+            expect(call.params, {'id': null, 'expectedRevision': 7});
+            break;
+          case 'speech_profile_delete':
+            expect(call.params, {'id': 'voice', 'expectedRevision': 7});
+            break;
+          case 'speech_profiles_load':
+            expect(call.params, isEmpty);
+            break;
+          default:
+            fail('Unexpected ${call.method}');
+        }
+        return {
+          'items': [voice.toJson()],
+          'revision': 7,
+          'activeId': 'voice',
+        };
+      }, log: calls),
+    );
+    expect((await api.speechValidate(server: server)).kind, server.kind);
+    expect(await api.speechPassageEnds(text: '${'a' * 319}😀'), [319, 321]);
+    final saved = await api.speechProfilesLoad(dbPath: db);
+    expect(saved.items.single.server.address, server.address);
+    expect(saved.activeId, voice.id);
+    await api.speechProfileSave(
+      dbPath: db,
+      profile: voice,
+      expectedRevision: saved.revision,
+    );
+    await api.speechProfileSelect(
+      dbPath: db,
+      id: null,
+      expectedRevision: saved.revision,
+    );
+    await api.speechProfileDelete(
+      dbPath: db,
+      id: voice.id,
+      expectedRevision: saved.revision,
+    );
+    final metadata = await api.speechProbe(
+      server: server,
+      passage: 'One passage',
+      approved: true,
+      requestId: 'speech_probe',
+    );
+    expect(metadata.durationSeconds, 0.1);
+    expect(
+      await api.speechRender(
+        server: server,
+        passage: 'One passage',
+        approved: true,
+        requestId: 'speech_render',
+      ),
+      [0, 127, 255],
+    );
+    await api.speechCancel(requestId: 'stop-me');
+    expect(calls, hasLength(9));
+  });
 }
 
 final class SocketFailure implements Exception {

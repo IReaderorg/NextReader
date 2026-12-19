@@ -44,8 +44,9 @@ void main() {
       addTearDown(events.close);
       final speech = TestSpeech(stream: events.stream);
       final sleepUpdates = <int>[];
-      SpeechServer? currentServer = SpeechServer.piper(
-        'https://tts.example.org',
+      SpeechServer? currentServer = const SpeechServer(
+        kind: ServerKind.piper,
+        address: 'https://tts.example.org/',
       );
       var paged = false;
 

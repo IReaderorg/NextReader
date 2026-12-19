@@ -1,192 +1,161 @@
-import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/features/speech/data/audio_studio_store.dart';
-import 'package:nextreader/features/speech/data/server_synthesis.dart';
 import 'package:nextreader/features/speech/domain/audio_studio.dart';
 import 'package:nextreader/features/speech/domain/speech_server.dart';
 import 'package:nextreader/features/speech/presentation/audio_studio_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-Uint8List _sampleWav({int sampleRate = 24000, int samples = 2400}) {
-  final dataSize = samples * 2;
-  final bytes = ByteData(44 + dataSize);
-  void ascii(int offset, String s) {
-    for (var i = 0; i < s.length; i++) {
-      bytes.setUint8(offset + i, s.codeUnitAt(i));
-    }
-  }
-
-  ascii(0, 'RIFF');
-  bytes.setUint32(4, 36 + dataSize, Endian.little);
-  ascii(8, 'WAVE');
-  ascii(12, 'fmt ');
-  bytes.setUint32(16, 16, Endian.little);
-  bytes.setUint16(20, 1, Endian.little); // PCM
-  bytes.setUint16(22, 1, Endian.little); // mono
-  bytes.setUint32(24, sampleRate, Endian.little);
-  bytes.setUint32(28, sampleRate * 2, Endian.little); // byteRate
-  bytes.setUint16(32, 2, Endian.little); // blockAlign
-  bytes.setUint16(34, 16, Endian.little); // bitsPerSample
-  ascii(36, 'data');
-  bytes.setUint32(40, dataSize, Endian.little);
-  return bytes.buffer.asUint8List();
-}
-
-final class _FakeSynthesis implements SpeechSynthesis {
-  final calls = <(SpeechServer, String)>[];
-
-  @override
-  Future<Uint8List> render(SpeechServer server, String passage) async {
-    calls.add((server, passage));
-    return _sampleWav(sampleRate: 24000, samples: 12000);
-  }
-
-  @override
-  void cancel() {}
-}
+import 'speech_fixture.dart';
 
 void main() {
-  test('SpeechServer.piper and SpeechServer.openai validate inputs and synthesize WAV', () async {
-    final seen = <(Uri, Map<String, Object?>)>[];
-    final wav = _sampleWav(sampleRate: 22050, samples: 2205);
-    final synthesis = ServerSynthesis(
-      validate: (bytes) async => expect(bytes, orderedEquals(wav)),
-      createClient: () => MockClient((request) async {
-        seen.add((
-          request.url,
-          jsonDecode(utf8.decode(request.bodyBytes)) as Map<String, Object?>,
-        ));
-        return http.Response.bytes(wav, 200);
-      }),
-    );
+  late SpeechProfileFixture store;
+  late SpeechProbeFixture probe;
+  late List<SpeechServer?> selections;
 
-    final piper = SpeechServer.piper(
-      'http://127.0.0.1:5000',
-      voice: 'en_US-lessac-medium',
-    );
-    final piperAudio = await synthesis.render(piper, 'Hello from Piper.');
-    expect(piperAudio.length, wav.length);
-    expect(seen.last.$1.toString(), 'http://127.0.0.1:5000/');
-    expect(seen.last.$2, {
-      'text': 'Hello from Piper.',
-      'voice': 'en_US-lessac-medium',
-    });
+  const profile = AudioEngineProfile(
+    id: 'one',
+    name: 'Ada',
+    server: SpeechServer(
+      kind: ServerKind.piper,
+      address: 'https://speech.example.org/',
+    ),
+  );
+  const selected = SpeechProfiles(
+    items: [profile],
+    revision: 12,
+    activeId: 'one',
+  );
 
-    final openai = SpeechServer.openai(
-      'http://127.0.0.1:8880',
-      model: 'kokoro',
-      voice: 'af_heart',
-      speed: 1.15,
-    );
-    final openaiAudio = await synthesis.render(openai, 'Hello from Kokoro.');
-    expect(openaiAudio.length, wav.length);
-    expect(seen.last.$1.toString(), 'http://127.0.0.1:8880/v1/audio/speech');
-    expect(seen.last.$2, {
-      'model': 'kokoro',
-      'input': 'Hello from Kokoro.',
-      'voice': 'af_heart',
-      'response_format': 'wav',
-      'speed': 1.15,
-    });
-
-    final meta = WaveMetadata.parse(openaiAudio);
-    expect(meta, isNotNull);
-    expect(meta!.sampleRate, 22050);
-    expect(meta.channels, 1);
-    expect(meta.bitsPerSample, 16);
-    expect(meta.durationSeconds, closeTo(0.1, 0.01));
-
-    expect(
-      () => SpeechServer.openai('http://127.0.0.1:8880', speed: 9.0),
-      throwsFormatException,
-    );
+  setUp(() {
+    store = SpeechProfileFixture();
+    probe = SpeechProbeFixture();
+    selections = [];
   });
 
-  test(
-    'SharedPreferencesAudioStudioStore persists profiles and active ID',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final store = SharedPreferencesAudioStudioStore(prefs);
+  Future<void> tap(WidgetTester tester, Finder target) async {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
 
-      const profile = AudioEngineProfile(
-        id: 'kokoro-1',
-        name: 'Kokoro Studio',
-        kind: ServerKind.openai,
-        address: 'http://127.0.0.1:8880',
-        model: 'kokoro',
-        speaker: 'af_bella',
-        speed: 1.1,
+  Future<AppStrings> open(WidgetTester tester, {String language = 'en'}) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: Locale(language),
+        localizationsDelegates: AppStrings.delegates,
+        supportedLocales: AppStrings.supportedLocales,
+        home: AudioStudioPage(
+          store: store,
+          probe: probe,
+          onServerSelected: selections.add,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return tester.element(find.byType(AudioStudioPage)).l10n;
+  }
+
+  testWidgets(
+    'a saved profile is inert until activation and confirmation of each test',
+    (tester) async {
+      final s = await open(tester);
+      expect(find.text('Audio Studio'), findsOneWidget);
+      await tap(tester, find.text('Add neural engine'));
+      expect(find.text('Add neural TTS engine'), findsOneWidget);
+      await tap(tester, find.text('Save engine'));
+      expect(selections, isEmpty);
+      expect(probe.calls, isEmpty);
+      await tap(tester, find.text('Kokoro Local'));
+      expect(selections.single?.kind, ServerKind.openai);
+      expect(store.revisions, [0, 1]);
+      expect(probe.calls, isEmpty);
+      for (final approve in [false, true]) {
+        await tap(tester, find.text('Test synthesis'));
+        expect(find.text('http://127.0.0.1:8880'), findsOneWidget);
+        expect(probe.calls, isEmpty);
+        await tap(tester, find.text(approve ? s.test : s.cancel));
+        expect(probe.calls.length, approve ? 1 : 0);
+      }
+      expect(probe.calls.single.$2, s.speechSampleText);
+      expect(
+        find.text(s.speechMetadata(24000, 1, 16, 0.5, 24044)),
+        findsOneWidget,
       );
-      await store.saveProfile(profile);
-      await store.setActiveProfileId(profile.id);
-
-      final reopened = SharedPreferencesAudioStudioStore(prefs);
-      final loaded = await reopened.loadProfiles();
-      expect(loaded.length, 1);
-      expect(loaded.first.name, 'Kokoro Studio');
-      expect(loaded.first.kind, ServerKind.openai);
-      expect(await reopened.activeProfileId(), 'kokoro-1');
-
-      await reopened.deleteProfile('kokoro-1');
-      expect(await reopened.loadProfiles(), isEmpty);
-      expect(await reopened.activeProfileId(), isNull);
+      expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'AudioStudioPage adds, activates, and tests a Kokoro/OpenAI profile',
+    'a failed selection preserves the active engine and hides private details',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final store = SharedPreferencesAudioStudioStore(prefs);
-      final synth = _FakeSynthesis();
-      SpeechServer? activeServer;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppStrings.delegates,
-          supportedLocales: AppStrings.supportedLocales,
-          home: AudioStudioPage(
-            store: store,
-            synthesis: synth,
-            onServerSelected: (s) => activeServer = s,
-          ),
-        ),
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      store.current = selected;
+      store.fail = SpeechIssue.storage;
+      final s = await open(tester, language: 'fa');
+      expect(
+        Directionality.of(tester.element(find.byType(AudioStudioPage))),
+        TextDirection.rtl,
       );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Audio Studio'), findsOneWidget);
-      await tester.tap(find.text('Add neural engine'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Add neural TTS engine'), findsOneWidget);
-      await tester.ensureVisible(find.text('Save engine'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save engine'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Kokoro Local'), findsOneWidget);
-      await tester.tap(find.text('Kokoro Local'));
-      await tester.pumpAndSettle();
-
-      expect(activeServer, isNotNull);
-      expect(activeServer!.kind, ServerKind.openai);
-
-      await tester.ensureVisible(find.text('Test synthesis'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Test synthesis'));
-      await tester.pumpAndSettle();
-
-      expect(synth.calls.length, 1);
-      expect(find.textContaining('24000 Hz'), findsOneWidget);
-      expect(find.textContaining('0.50s'), findsOneWidget);
+      await tap(tester, find.text(s.speechDefaultVoice));
+      expect(find.text(s.speechStorage), findsOneWidget);
+      expect(find.textContaining('private record'), findsNothing);
+      expect(selections, isEmpty);
+      expect(store.current.active, profile);
+      expect(probe.calls, isEmpty);
+      expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'a profile change in another session requires review before saving',
+    (tester) async {
+      store.current = selected;
+      store.fail = SpeechIssue.stale;
+      final s = await open(tester, language: 'es');
+      await tap(tester, find.byTooltip(s.speechOptions));
+      await tap(tester, find.text(s.edit));
+      await tap(tester, find.text(s.speechSaveEngine));
+      expect(find.text(s.speechStale), findsOneWidget);
+      expect(store.revisions, [12]);
+      expect(store.current.active, profile);
+      expect(selections, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('cancel stops a sample and ignores late metadata', (
+    tester,
+  ) async {
+    store.current = selected;
+    final request = Completer<WaveMetadata>();
+    probe.onProbe = () => request.future;
+    final s = await open(tester);
+    await tap(tester, find.text(s.speechTest));
+    await tester.tap(find.text(s.test));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(probe.calls, hasLength(1));
+    await tester.ensureVisible(find.text(s.cancel));
+    await tester.pump();
+    await tester.tap(find.text(s.cancel));
+    await tester.pumpAndSettle();
+    request.complete(
+      const WaveMetadata(
+        sampleRate: 16000,
+        channels: 1,
+        bitsPerSample: 16,
+        bytes: 1024,
+        durationSeconds: 0.1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(probe.cancellations, 1);
+    expect(find.text(s.speechMetadata(16000, 1, 16, 0.1, 1024)), findsNothing);
+    expect(find.text(s.speechTest), findsOneWidget);
+  });
 }

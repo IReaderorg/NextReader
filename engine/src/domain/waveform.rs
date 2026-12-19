@@ -1,21 +1,26 @@
 //! The synthesizer passes the exact payload length and a bounded prefix. PCM
 //! sample values have no structural restrictions after the final data header.
-const MAX_WAVE: usize = 6 * 1024 * 1024;
+use super::speech_service::SpeechMetadata;
+
+pub(crate) const MAX_WAVE: usize = 6 * 1024 * 1024;
 const MAX_HEADER: usize = 64 * 1024 + 8;
 const MAX_CHUNKS: usize = 64;
 
 pub fn validate(header: &[u8], size: u32) -> Result<(), String> {
-    let size = size as usize;
-    if !(44..=MAX_WAVE).contains(&size)
-        || header.len() != size.min(MAX_HEADER)
-        || !is_pcm(header, size).unwrap_or(false)
-    {
-        return Err("audio.invalid".into());
-    }
-    Ok(())
+    inspect(header, size as usize)
+        .map(|_| ())
+        .ok_or_else(|| "audio.invalid".into())
 }
 
-fn is_pcm(data: &[u8], size: usize) -> Option<bool> {
+pub(crate) fn validate_payload(bytes: &[u8]) -> Result<SpeechMetadata, String> {
+    inspect(&bytes[..bytes.len().min(MAX_HEADER)], bytes.len())
+        .ok_or_else(|| "audio.invalid".into())
+}
+
+fn inspect(data: &[u8], size: usize) -> Option<SpeechMetadata> {
+    if !(44..=MAX_WAVE).contains(&size) || data.len() != size.min(MAX_HEADER) {
+        return None;
+    }
     let word = |i: usize| {
         Some(usize::from(u16::from_le_bytes(
             *data.get(i..)?.first_chunk()?,
@@ -23,7 +28,7 @@ fn is_pcm(data: &[u8], size: usize) -> Option<bool> {
     };
     let long = |i: usize| Some(u32::from_le_bytes(*data.get(i..)?.first_chunk()?) as usize);
     if data.get(..4)? != b"RIFF" || long(4)? != size - 8 || data.get(8..12)? != b"WAVE" {
-        return Some(false);
+        return None;
     }
     let mut start = 12;
     let mut format = None;
@@ -32,40 +37,45 @@ fn is_pcm(data: &[u8], size: usize) -> Option<bool> {
         let len = long(start + 4)?;
         let body = start + 8;
         if len > size.checked_sub(body)? {
-            return Some(false);
+            return None;
         }
         match tag {
             b"fmt " => {
                 if format.is_some() || len < 16 || word(body)? != 1 || word(body + 14)? != 16 {
-                    return Some(false);
+                    return None;
                 }
                 let channels = word(body + 2)?;
                 let rate = long(body + 4)?;
                 if !(1..=2).contains(&channels) || !(8000..=96000).contains(&rate) {
-                    return Some(false);
+                    return None;
                 }
                 let block = channels * 2;
                 let bytes_per_second = rate * block;
                 if long(body + 8)? != bytes_per_second || word(body + 12)? != block {
-                    return Some(false);
+                    return None;
                 }
-                format = Some((block, bytes_per_second));
+                format = Some((channels, rate, block, bytes_per_second));
             }
             b"data" => {
-                let (block, bytes_per_second) = format?;
-                return Some(
-                    len != 0
-                        && len.is_multiple_of(block)
-                        && len <= 90 * bytes_per_second
-                        && body + len == size,
-                );
+                let (channels, rate, block, bytes_per_second) = format?;
+                return (len != 0
+                    && len.is_multiple_of(block)
+                    && len <= 90 * bytes_per_second
+                    && body + len == size)
+                    .then_some(SpeechMetadata {
+                        sample_rate: rate as u32,
+                        channels: channels as u32,
+                        bits_per_sample: 16,
+                        duration_seconds: len as f64 / bytes_per_second as f64,
+                        bytes: size as u32,
+                    });
             }
             _ => {}
         }
         // Unknown RIFF chunks are padded to a multiple of two.
         start = body + len + (len & 1);
     }
-    Some(false)
+    None
 }
 
 #[cfg(test)]
@@ -107,6 +117,10 @@ mod tests {
     fn bounded_16_bit_pcm_accepts_padded_metadata_and_exactly_ninety_seconds() {
         let valid = pcm(8000 * 2 * 90, |out| chunk(out, b"JUNK", b"odd"));
         assert!(check(&valid));
+        let metadata = validate_payload(&valid).expect("PCM metadata");
+        assert_eq!(metadata.sample_rate, 8_000);
+        assert_eq!(metadata.duration_seconds, 90.0);
+        assert_eq!(metadata.bytes as usize, valid.len());
         assert!(!check(&pcm(8000 * 2 * 90 + 2, |_| {})));
         let mut trailing = pcm(20, |_| {});
         chunk(&mut trailing, b"JUNK", b"surplus");

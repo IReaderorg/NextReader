@@ -30,6 +30,8 @@ import 'domain/reading_rules.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf_query.dart';
 import 'domain/source_comparison.dart';
+import 'domain/speech_profiles.dart';
+import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
@@ -131,6 +133,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfQuery dco_decode_box_autoadd_shelf_query(dynamic raw);
+
+  @protected
+  SpeechProfile dco_decode_box_autoadd_speech_profile(dynamic raw);
+
+  @protected
+  SpeechServer dco_decode_box_autoadd_speech_server(dynamic raw);
 
   @protected
   TextRule dco_decode_box_autoadd_text_rule(dynamic raw);
@@ -372,6 +380,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfTab> dco_decode_list_shelf_tab(dynamic raw);
 
   @protected
+  List<SpeechProfile> dco_decode_list_speech_profile(dynamic raw);
+
+  @protected
   List<TextRule> dco_decode_list_text_rule(dynamic raw);
 
   @protected
@@ -579,6 +590,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SourceComparison dco_decode_source_comparison(dynamic raw);
 
   @protected
+  SpeechMetadata dco_decode_speech_metadata(dynamic raw);
+
+  @protected
+  SpeechProfile dco_decode_speech_profile(dynamic raw);
+
+  @protected
+  SpeechProfiles dco_decode_speech_profiles(dynamic raw);
+
+  @protected
+  SpeechProvider dco_decode_speech_provider(dynamic raw);
+
+  @protected
+  SpeechServer dco_decode_speech_server(dynamic raw);
+
+  @protected
   TermType dco_decode_term_type(dynamic raw);
 
   @protected
@@ -772,6 +798,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfQuery sse_decode_box_autoadd_shelf_query(SseDeserializer deserializer);
+
+  @protected
+  SpeechProfile sse_decode_box_autoadd_speech_profile(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeechServer sse_decode_box_autoadd_speech_server(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TextRule sse_decode_box_autoadd_text_rule(SseDeserializer deserializer);
@@ -1057,6 +1093,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ShelfTab> sse_decode_list_shelf_tab(SseDeserializer deserializer);
 
   @protected
+  List<SpeechProfile> sse_decode_list_speech_profile(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TextRule> sse_decode_list_text_rule(SseDeserializer deserializer);
 
   @protected
@@ -1308,6 +1349,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SourceComparison sse_decode_source_comparison(SseDeserializer deserializer);
 
   @protected
+  SpeechMetadata sse_decode_speech_metadata(SseDeserializer deserializer);
+
+  @protected
+  SpeechProfile sse_decode_speech_profile(SseDeserializer deserializer);
+
+  @protected
+  SpeechProfiles sse_decode_speech_profiles(SseDeserializer deserializer);
+
+  @protected
+  SpeechProvider sse_decode_speech_provider(SseDeserializer deserializer);
+
+  @protected
+  SpeechServer sse_decode_speech_server(SseDeserializer deserializer);
+
+  @protected
   TermType sse_decode_term_type(SseDeserializer deserializer);
 
   @protected
@@ -1549,6 +1605,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_shelf_query(
     ShelfQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_speech_profile(
+    SpeechProfile self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_speech_server(
+    SpeechServer self,
     SseSerializer serializer,
   );
 
@@ -1922,6 +1990,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_shelf_tab(List<ShelfTab> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_speech_profile(
+    List<SpeechProfile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_text_rule(List<TextRule> self, SseSerializer serializer);
 
   @protected
@@ -2241,6 +2315,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SourceComparison self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_speech_metadata(
+    SpeechMetadata self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_speech_profile(SpeechProfile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_speech_profiles(
+    SpeechProfiles self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_speech_provider(
+    SpeechProvider self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_speech_server(SpeechServer self, SseSerializer serializer);
 
   @protected
   void sse_encode_term_type(TermType self, SseSerializer serializer);

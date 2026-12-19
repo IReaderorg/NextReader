@@ -30,11 +30,18 @@ Future<void> sessionChecks() async {
   const first = Narration(title: 'One', text: 'First. Secret!', bookId: 1);
   const next = Narration(title: 'Two', text: 'Meow. Cat.', bookId: 1);
   const other = Narration(title: 'Other', text: 'Do not send.', bookId: 2);
-  final server = SpeechServer.coqui('https://reader.example.org');
+  const server = SpeechServer(
+    kind: ServerKind.coqui,
+    address: 'https://reader.example.org/api/tts',
+  );
   final synth = _Speech();
   final session = ServerSession(synth);
   _check(session.start(first) == null, 'System speech is always the default');
   final token = session.start(first.using(server))!;
+  _check(
+    session.forBook(1) == server && session.forBook(2) == null,
+    'only this book may reuse its active server',
+  );
   Future<Uint8List?> request(
     String token,
     Narration n, {

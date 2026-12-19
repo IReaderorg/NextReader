@@ -67,14 +67,73 @@ pub(crate) fn post_provider_json(
     max_bytes: usize,
     cancelled: &AtomicBool,
 ) -> Result<(u16, Vec<u8>), String> {
+    provider_bytes(
+        "POST",
+        raw,
+        headers,
+        Some(body),
+        max_bytes,
+        Duration::from_secs(40),
+        cancelled,
+    )
+}
+
+pub(crate) fn provider_bytes(
+    method: &str,
+    raw: &str,
+    headers: &[(&str, &str)],
+    body: Option<Vec<u8>>,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> Result<(u16, Vec<u8>), String> {
     let url = provider_url(raw)?;
-    let client = provider_client()?;
-    let request = client
+    let http = &provider_client()?.http;
+    let mut request = match method {
+        "GET" if body.is_none() => http.get(url),
+        "POST" => http.post(url),
+        _ => return Err(INVALID.into()),
+    }
+    .headers(request_headers(headers)?);
+    if let Some(body) = body {
+        request = request.body(body);
+    }
+    receive(request, max_bytes, timeout, cancelled, |_| Ok(false))
+}
+
+/// End a server-sent event feed at a provider-defined terminal event even
+/// when the server keeps its connection open. No automatic reconnect.
+pub(crate) fn provider_events(
+    raw: &str,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+    complete: impl FnMut(&[u8]) -> Result<bool, String>,
+) -> Result<Vec<u8>, String> {
+    let url = provider_url(raw)?;
+    let request = provider_client()?
         .http
-        .post(url)
-        .headers(request_headers(headers)?)
-        .timeout(Duration::from_secs(40))
-        .body(body);
+        .get(url)
+        .header("Accept", "text/event-stream");
+    let (status, bytes) = receive(request, max_bytes, timeout, cancelled, complete)?;
+    if status != 200 {
+        return Err(NETWORK.into());
+    }
+    Ok(bytes)
+}
+
+fn receive(
+    request: reqwest::RequestBuilder,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+    mut complete: impl FnMut(&[u8]) -> Result<bool, String>,
+) -> Result<(u16, Vec<u8>), String> {
+    if timeout.is_zero() {
+        return Err(TIMEOUT.into());
+    }
+    let request = request.timeout(timeout);
+    let client = provider_client()?;
     client.runtime.block_on(async {
         let mut response = Box::pin(async {
             let mut response = request.send().await.map_err(network_error)?;
@@ -90,6 +149,12 @@ pub(crate) fn post_provider_json(
                     return Err(LIMIT.into());
                 }
                 bytes.extend_from_slice(&chunk);
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(CANCELLED.into());
+                }
+                if response.status().as_u16() == 200 && complete(&bytes)? {
+                    break;
+                }
             }
             Ok((response.status().as_u16(), bytes))
         });
@@ -106,4 +171,46 @@ pub(crate) fn post_provider_json(
             }
         }
     })
+}
+
+/// Accept only the provider root or the exact provider path. Credentials
+/// and arbitrary query parameters are never part of a stored service URL.
+pub(crate) fn trusted_endpoint(address: &str, path: &str) -> Result<String, String> {
+    let raw = address.trim();
+    if raw.encode_utf16().count() > 512
+        || raw.contains(['@', '\\', '%', '?', '#'])
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(INVALID.into());
+    }
+    let (_, rest) = raw.split_once("://").ok_or(INVALID)?;
+    let (authority, given_path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    if authority.is_empty() || !["", "/", path].contains(&given_path) {
+        return Err(INVALID.into());
+    }
+    let mut endpoint = Url::parse(raw).map_err(|_| INVALID)?;
+    if endpoint.host().is_none() || endpoint.port_or_known_default().is_none_or(|p| p == 0) {
+        return Err(INVALID.into());
+    }
+    match endpoint.scheme() {
+        "https" => {}
+        "http" => {
+            let host = if endpoint.port().is_some() || authority.ends_with(":80") {
+                authority.rsplit_once(':').ok_or(INVALID)?.0
+            } else {
+                authority
+            };
+            if host.eq_ignore_ascii_case("localhost") {
+                endpoint.set_host(Some("127.0.0.1")).map_err(|_| INVALID)?;
+            } else if !matches!(host, "127.0.0.1" | "[::1]") {
+                return Err(INVALID.into());
+            }
+        }
+        _ => return Err(INVALID.into()),
+    }
+    endpoint.set_path(path);
+    if endpoint.as_str().len() > 512 {
+        return Err(INVALID.into());
+    }
+    Ok(endpoint.into())
 }

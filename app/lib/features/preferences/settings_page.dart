@@ -159,8 +159,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _SettingEntry(
             icon: Icons.graphic_eq_rounded,
-            title: 'Audio & Voice Studio',
-            subtitle: 'Piper, Kokoro / OpenAI, Coqui & Gradio TTS',
+            title: strings.speechStudio,
+            subtitle: strings.appHomeStudioHint,
             keywords: 'tts speech voice listen audio neural',
             onTap: () => showAudioStudio(context),
           ),

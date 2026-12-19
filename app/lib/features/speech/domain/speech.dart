@@ -53,6 +53,7 @@ class SpeechState {
     this.canPrevious = false,
     this.minutes = 0,
     this.error,
+    this.serverIssue,
     this.title = '',
   });
 
@@ -73,6 +74,7 @@ class SpeechState {
   final bool canPrevious;
   final int minutes;
   final String? error;
+  final SpeechIssue? serverIssue;
 
   SpeechAction actionFor(Narration chapter, {bool continued = false}) {
     if (!continued && chapterId != chapter.id) return SpeechAction.start;

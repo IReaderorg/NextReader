@@ -1,83 +1,75 @@
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
+import '../../../bridge/api_client.dart' as api;
+import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' as wire;
 import '../domain/audio_studio.dart';
+import 'speech_bridge.dart';
 
-/// Persists Audio Studio neural TTS profiles under `audioStudioProfiles.v1`
-/// in SharedPreferences (backed by `preferences.json` on nextreader-server).
-final class SharedPreferencesAudioStudioStore implements AudioStudioStore {
-  SharedPreferencesAudioStudioStore([this._preferences]);
+final class EngineAudioStudioStore implements AudioStudioStore {
+  EngineAudioStudioStore({String? database})
+    : _location = EngineDatabase(database);
 
-  static const _profilesKey = 'audioStudioProfiles.v1';
-  static const _activeKey = 'audioStudioActive.v1';
-  final SharedPreferences? _preferences;
+  final EngineDatabase _location;
 
-  Future<SharedPreferences> _store() async =>
-      _preferences ?? await SharedPreferences.getInstance();
-
-  @override
-  Future<List<AudioEngineProfile>> loadProfiles() async {
-    try {
-      final prefs = await _store();
-      final raw = prefs.getString(_profilesKey);
-      if (raw == null || raw.isEmpty) return const [];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
-      return [for (final item in decoded) ?AudioEngineProfile.fromJson(item)];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> _write(List<AudioEngineProfile> profiles) async {
-    final prefs = await _store();
-    await prefs.setString(
-      _profilesKey,
-      jsonEncode([for (final p in profiles) p.toJson()]),
+  Future<SpeechProfiles> _run(
+    String operation,
+    Future<wire.SpeechProfiles> Function(String) action,
+  ) => speechCall(operation, () async {
+    final result = await action(await _location.path);
+    return SpeechProfiles(
+      items: List.unmodifiable(
+        result.items.map(
+          (profile) => AudioEngineProfile(
+            id: profile.id,
+            name: profile.name,
+            server: decodeSpeechServer(profile.server),
+          ),
+        ),
+      ),
+      activeId: result.activeId,
+      revision: result.revision,
     );
-  }
+  });
 
   @override
-  Future<void> saveProfile(AudioEngineProfile profile) async {
-    final list = List<AudioEngineProfile>.of(await loadProfiles());
-    final index = list.indexWhere((p) => p.id == profile.id);
-    if (index >= 0) {
-      list[index] = profile;
-    } else {
-      list.add(profile);
-    }
-    await _write(list);
-  }
+  Future<SpeechProfiles> load() =>
+      _run('load', (db) => api.speechProfilesLoad(dbPath: db));
 
   @override
-  Future<void> deleteProfile(String id) async {
-    final list = List<AudioEngineProfile>.of(await loadProfiles())
-      ..removeWhere((p) => p.id == id);
-    await _write(list);
-    if (await activeProfileId() == id) {
-      await setActiveProfileId(null);
-    }
-  }
+  Future<SpeechProfiles> save(
+    AudioEngineProfile profile, {
+    required int expectedRevision,
+  }) => _run(
+    'save',
+    (db) => api.speechProfileSave(
+      dbPath: db,
+      profile: wire.SpeechProfile(
+        id: profile.id,
+        name: profile.name,
+        server: encodeSpeechServer(profile.server),
+      ),
+      expectedRevision: expectedRevision,
+    ),
+  );
 
   @override
-  Future<String?> activeProfileId() async {
-    try {
-      final prefs = await _store();
-      final id = prefs.getString(_activeKey);
-      return (id == null || id.isEmpty) ? null : id;
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<SpeechProfiles> delete(String id, {required int expectedRevision}) =>
+      _run(
+        'delete',
+        (db) => api.speechProfileDelete(
+          dbPath: db,
+          id: id,
+          expectedRevision: expectedRevision,
+        ),
+      );
 
   @override
-  Future<void> setActiveProfileId(String? id) async {
-    final prefs = await _store();
-    if (id == null || id.isEmpty) {
-      await prefs.remove(_activeKey);
-    } else {
-      await prefs.setString(_activeKey, id);
-    }
-  }
+  Future<SpeechProfiles> select(String? id, {required int expectedRevision}) =>
+      _run(
+        'select',
+        (db) => api.speechProfileSelect(
+          dbPath: db,
+          id: id,
+          expectedRevision: expectedRevision,
+        ),
+      );
 }

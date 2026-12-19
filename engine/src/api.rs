@@ -1108,3 +1108,67 @@ pub fn translation_result(db: String, id: String) -> Result<String, String> {
 pub fn translation_bilingual(original: String, translated: String) -> Result<String, String> {
     crate::domain::translation_service::bilingual(original, translated)
 }
+
+use crate::data::{speech_profiles, speech_service};
+use crate::domain::{
+    speech_profiles::{SpeechProfile, SpeechProfiles},
+    speech_service::{SpeechMetadata, SpeechServer},
+};
+
+pub fn speech_profiles_load(db_path: String) -> Result<SpeechProfiles, String> {
+    speech_profiles::load(&db_path)
+}
+
+pub fn speech_profile_save(
+    db_path: String,
+    profile: SpeechProfile,
+    expected_revision: i64,
+) -> Result<SpeechProfiles, String> {
+    speech_profiles::save(&db_path, profile, expected_revision)
+}
+
+pub fn speech_profile_select(
+    db_path: String,
+    id: Option<String>,
+    expected_revision: i64,
+) -> Result<SpeechProfiles, String> {
+    speech_profiles::select(&db_path, id, expected_revision)
+}
+
+pub fn speech_profile_delete(
+    db_path: String,
+    id: String,
+    expected_revision: i64,
+) -> Result<SpeechProfiles, String> {
+    speech_profiles::delete(&db_path, &id, expected_revision)
+}
+
+pub fn speech_passage_ends(text: String) -> Result<Vec<u32>, String> {
+    crate::domain::speech_service::passage_ends(&text)
+}
+
+pub fn speech_validate(server: SpeechServer) -> Result<SpeechServer, String> {
+    speech_service::validate(server)
+}
+
+pub fn speech_render(
+    server: SpeechServer,
+    passage: String,
+    approved: bool,
+    request_id: String,
+) -> Result<Vec<u8>, String> {
+    speech_service::render(server, passage, approved, request_id)
+}
+
+pub fn speech_probe(
+    server: SpeechServer,
+    passage: String,
+    approved: bool,
+    request_id: String,
+) -> Result<SpeechMetadata, String> {
+    speech_service::probe(server, passage, approved, request_id)
+}
+
+pub fn speech_cancel(request_id: String) -> Result<(), String> {
+    speech_service::cancel(&request_id)
+}

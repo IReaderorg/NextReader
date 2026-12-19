@@ -1,26 +1,28 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/speech_server.dart';
+import '../speech_services.dart';
+import 'speech_messages.dart';
 
-String engineName(ServerKind kind) => switch (kind) {
-  ServerKind.gradio => 'Gradio',
-  ServerKind.coqui => 'Coqui',
-  ServerKind.piper => 'Piper',
-  ServerKind.openai => 'Kokoro / OpenAI',
-};
-
-Future<bool> confirmSynthesis(BuildContext context, SpeechServer server) async {
+Future<bool> confirmSynthesis(
+  BuildContext context,
+  SpeechServer server, {
+  bool sample = false,
+}) async {
   final labels = context.l10n;
+  final provider = server.kind.label(labels);
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
-          title: Text('Play with ${engineName(server.kind)}?'),
+          title: Text(
+            sample
+                ? labels.speechConfirmProbe(provider)
+                : labels.speechConfirmPlay(provider),
+          ),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -28,14 +30,12 @@ Future<bool> confirmSynthesis(BuildContext context, SpeechServer server) async {
               Directionality(
                 textDirection: TextDirection.ltr,
                 child: Text(
-                  server.service.toString(),
+                  server.address,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'This server will receive short passages from this book, including chapters you skip to or play automatically. It may keep a copy. Stop playback to end sharing.',
-              ),
+              const SizedBox(height: Space.md),
+              Text(sample ? labels.speechShareSample : labels.speechShareBook),
             ],
           ),
           actions: [
@@ -45,7 +45,7 @@ Future<bool> confirmSynthesis(BuildContext context, SpeechServer server) async {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: Text(labels.play),
+              child: Text(sample ? labels.test : labels.play),
             ),
           ],
         ),
@@ -57,20 +57,49 @@ Future<void> showServerPicker(
   BuildContext context, {
   required SpeechServer? current,
   required ValueChanged<SpeechServer?> onChanged,
-}) =>
-    sheet<void>(context, _ServerPicker(current: current, onChanged: onChanged));
-
-class _ServerPicker extends StatefulWidget {
-  const _ServerPicker({required this.current, required this.onChanged});
-  final SpeechServer? current;
-  final ValueChanged<SpeechServer?> onChanged;
-  @override
-  State<_ServerPicker> createState() => _ServerPickerState();
+}) async {
+  final result = await sheet<({SpeechServer? server})>(
+    context,
+    SpeechServerEditor<({SpeechServer? server})>(
+      current: current,
+      save: (server, _) async => (
+        server: server == null
+            ? null
+            : await createSpeechProbe().validate(server),
+      ),
+    ),
+  );
+  if (result != null && context.mounted) onChanged(result.server);
 }
 
-class _ServerPickerState extends State<_ServerPicker> {
+/// Session choices and stored profiles use the same fields, accessibility,
+/// error handling and validation. The caller owns persistence and navigation.
+class SpeechServerEditor<T> extends StatefulWidget {
+  const SpeechServerEditor({
+    super.key,
+    required this.current,
+    required this.save,
+    this.profile = false,
+    this.profileName,
+  });
+
+  final SpeechServer? current;
+  final Future<T> Function(SpeechServer? server, String name) save;
+  final bool profile;
+  final String? profileName;
+
+  @override
+  State<SpeechServerEditor<T>> createState() => _SpeechServerEditorState<T>();
+}
+
+class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
+  late ServerKind? _kind =
+      widget.current?.kind ?? (widget.profile ? ServerKind.openai : null);
+  final _name = TextEditingController();
   late final _address = TextEditingController(
-    text: widget.current?.service.origin,
+    text: widget.current == null
+        ? ''
+        : Uri.parse(widget.current!.address).origin,
   );
   late final _speaker = TextEditingController(text: widget.current?.speaker);
   late final _language = TextEditingController(text: widget.current?.language);
@@ -83,25 +112,53 @@ class _ServerPickerState extends State<_ServerPicker> {
     text: '${widget.current?.speed ?? 1.0}',
   );
   late final _api = TextEditingController(
-    text: widget.current?.kind == ServerKind.gradio
-        ? widget.current!.service.pathSegments.last
-        : '',
+    text: widget.current?.apiName.isNotEmpty == true
+        ? widget.current!.apiName
+        : 'predict',
   );
   late final _parameters = TextEditingController(
     text: widget.current?.kind == ServerKind.gradio
-        ? jsonEncode(widget.current!.parameters)
+        ? widget.current!.parameters
         : '["{text}"]',
   );
   late final _index = TextEditingController(
-    text: '${widget.current?.output ?? 0}',
+    text: '${widget.current?.outputIndex ?? 0}',
   );
   late bool _legacy = widget.current?.legacy ?? false;
-  late ServerKind? _kind = widget.current?.kind;
-  String? _error;
+  bool _initialized = false;
+  bool _saving = false;
+  SpeechIssue? _issue;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized && widget.profile) {
+      _initialized = true;
+      if (widget.current == null) {
+        _template(_kind!);
+      } else {
+        _name.text = widget.profileName ?? '';
+      }
+    }
+  }
+
+  void _template(ServerKind kind) {
+    final s = context.l10n;
+    final (label, port) = switch (kind) {
+      ServerKind.openai => (s.speechLocalKokoro, 8880),
+      ServerKind.piper => (s.speechLocalPiper, 5000),
+      ServerKind.coqui => (s.speechLocalCoqui, 5002),
+      ServerKind.gradio => (s.speechLocalGradio, 7860),
+    };
+    _name.text = label;
+    _address.text = 'http://127.0.0.1:$port';
+    _speaker.text = kind == ServerKind.openai ? 'af_heart' : '';
+  }
 
   @override
   void dispose() {
-    for (final field in [
+    for (final controller in [
+      _name,
       _address,
       _speaker,
       _language,
@@ -111,42 +168,48 @@ class _ServerPickerState extends State<_ServerPicker> {
       _parameters,
       _index,
     ]) {
-      field.dispose();
+      controller.dispose();
     }
     super.dispose();
   }
 
-  void _save() {
+  SpeechServer? _draft() {
+    final kind = _kind;
+    if (kind == null) return null;
+    final speed = double.tryParse(_speed.text);
+    final index = int.tryParse(_index.text);
+    return SpeechServer(
+      kind: kind,
+      address: _address.text,
+      speaker: _speaker.text,
+      language: _language.text,
+      model: _model.text,
+      apiName: _api.text,
+      parameters: _parameters.text,
+      legacy: _legacy,
+      // Preserve malformed input for editing. Use invalid wire sentinels for
+      // values that cannot be represented by the native and web transports.
+      speed: speed != null && speed.isFinite ? speed : 0,
+      outputIndex: index != null && index.toSigned(32) == index ? index : -1,
+    );
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _issue = null;
+    });
     try {
-      final selected = switch (_kind) {
-        null => null,
-        ServerKind.coqui => SpeechServer.coqui(
-          _address.text,
-          speaker: _speaker.text,
-          language: _language.text,
-        ),
-        ServerKind.piper => SpeechServer.piper(
-          _address.text,
-          voice: _speaker.text,
-        ),
-        ServerKind.openai => SpeechServer.openai(
-          _address.text,
-          model: _model.text,
-          voice: _speaker.text,
-          speed: double.tryParse(_speed.text.trim()) ?? -1,
-        ),
-        ServerKind.gradio => SpeechServer.gradio(
-          _address.text,
-          name: _api.text,
-          parameters: _parameters.text,
-          output: int.tryParse(_index.text) ?? -1,
-          legacy: _legacy,
-        ),
-      };
-      widget.onChanged(selected);
-      Navigator.of(context).pop();
-    } on FormatException catch (e) {
-      setState(() => _error = e.message);
+      final result = await widget.save(_draft(), _name.text);
+      if (mounted) Navigator.of(context).pop(result);
+    } on SynthesisFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _issue = failure.issue;
+          _saving = false;
+        });
+      }
     }
   }
 
@@ -155,143 +218,169 @@ class _ServerPickerState extends State<_ServerPicker> {
     String label, {
     TextInputType? type,
     String? hint,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: TextField(
-        key: controller == _address ? const ValueKey('speech-address') : null,
-        controller: controller,
-        textDirection: TextDirection.ltr,
-        autocorrect: false,
-        enableSuggestions: false,
-        keyboardType: type,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: hint,
-          helperMaxLines: 4,
-        ),
+  }) => Padding(
+    padding: const EdgeInsets.only(top: Space.md),
+    child: TextField(
+      key: controller == _address ? const ValueKey('speech-address') : null,
+      controller: controller,
+      textDirection: controller == _name ? null : TextDirection.ltr,
+      enabled: !_saving,
+      autocorrect: false,
+      enableSuggestions: false,
+      keyboardType: type,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: hint,
+        helperMaxLines: 5,
       ),
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: Space.sheet,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  labels.ttsEngine,
-                  style: theme.textTheme.titleLarge,
-                ),
-              ),
-              const CloseButton(),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final kind in [null, ...ServerKind.values])
-                ChoiceChip(
-                  label: Text(
-                    kind == null ? labels.systemDefault : engineName(kind),
+    return PopScope<T>(
+      canPop: !_saving,
+      child: SingleChildScrollView(
+        padding: Space.sheet,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    !widget.profile
+                        ? labels.ttsEngine
+                        : widget.current == null
+                        ? labels.speechAddEngine
+                        : labels.speechEditEngine,
+                    style: theme.textTheme.titleLarge,
                   ),
-                  selected: _kind == kind,
-                  onSelected: (_) => setState(() {
-                    _kind = kind;
-                    _error = null;
-                  }),
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_kind != null) ...[
-            const Text(
-              'Use a server you trust. Choose HTTPS or HTTP on this device. No sign-in, access keys or redirects.',
+                if (!_saving) const CloseButton(),
+              ],
             ),
-            _field(
-              _address,
-              labels.serverUrl,
-              type: TextInputType.url,
-              hint: 'Base URL only. Audio must be a 16-bit PCM WAV.',
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.xs,
+              children: [
+                for (final kind in [
+                  if (!widget.profile) null,
+                  ...ServerKind.values,
+                ])
+                  ChoiceChip(
+                    label: Text(kind?.label(labels) ?? labels.systemDefault),
+                    selected: _kind == kind,
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() {
+                            if (kind == _kind) return;
+                            _kind = kind;
+                            if (_issue != SpeechIssue.stale) _issue = null;
+                            if (widget.profile && widget.current == null) {
+                              _template(kind!);
+                            }
+                          }),
+                  ),
+              ],
             ),
-            if (_kind == ServerKind.coqui) ...[
+            const SizedBox(height: Space.md),
+            if (_kind != null) ...[
+              Text(labels.speechUseTrusted),
+              if (widget.profile) _field(_name, labels.speechProfileName),
               _field(
-                _speaker,
-                'Speaker ID',
-                hint: 'Optional for multi-speaker models',
+                _address,
+                labels.serverUrl,
+                type: TextInputType.url,
+                hint: labels.speechAddressHint,
               ),
-              _field(
-                _language,
-                labels.language,
-                hint: 'Optional language code',
+              if (_kind == ServerKind.coqui) ...[
+                _field(
+                  _speaker,
+                  labels.speechSpeaker,
+                  hint: labels.speechSpeakerHint,
+                ),
+                _field(
+                  _language,
+                  labels.language,
+                  hint: labels.speechLanguageHint,
+                ),
+              ] else if (_kind == ServerKind.piper)
+                _field(
+                  _speaker,
+                  labels.voice,
+                  hint: labels.speechPiperVoice('en_US-lessac-medium'),
+                )
+              else if (_kind == ServerKind.openai) ...[
+                _field(
+                  _model,
+                  labels.readingRuleModel,
+                  hint: labels.speechModelHint('kokoro'),
+                ),
+                _field(
+                  _speaker,
+                  labels.voice,
+                  hint: labels.speechVoiceHint('af_heart'),
+                ),
+                _field(
+                  _speed,
+                  labels.speechSpeedLabel,
+                  type: const TextInputType.numberWithOptions(decimal: true),
+                ),
+              ] else ...[
+                _field(_api, labels.apiName),
+                _field(
+                  _parameters,
+                  labels.speechInputs,
+                  hint: labels.speechInputHint,
+                ),
+                _field(
+                  _index,
+                  labels.audioOutputIndex,
+                  type: TextInputType.number,
+                  hint: labels.speechOutputHint,
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(labels.speechLegacy),
+                  subtitle: Text(labels.speechLegacyPath),
+                  value: _legacy,
+                  onChanged: _saving
+                      ? null
+                      : (v) => setState(() => _legacy = v),
+                ),
+              ],
+              const SizedBox(height: Space.md),
+              if (!widget.profile)
+                Text(
+                  labels.speechSessionHint,
+                  style: theme.textTheme.bodySmall,
+                ),
+            ] else
+              Text(labels.speechSystemHint),
+            if (_issue case final error?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  widget.profile
+                      ? error.profileMessage(labels)
+                      : error.message(labels),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
               ),
-            ] else if (_kind == ServerKind.piper) ...[
-              _field(
-                _speaker,
-                'Voice name',
-                hint: 'Optional Piper voice (e.g. en_US-lessac-medium)',
-              ),
-            ] else if (_kind == ServerKind.openai) ...[
-              _field(
-                _model,
-                'Model',
-                hint: 'kokoro, tts-1, or your server model ID',
-              ),
-              _field(_speaker, 'Voice', hint: 'e.g. af_heart, af_bella, alloy'),
-              _field(
-                _speed,
-                'Speed (0.25–4.0)',
-                type: const TextInputType.numberWithOptions(decimal: true),
-                hint: '1.0 for normal speed',
-              ),
-            ] else ...[
-              _field(_api, labels.apiName),
-              _field(
-                _parameters,
-                'Inputs',
-                hint: 'JSON array in API order. Use "{text}" once.',
-              ),
-              _field(
-                _index,
-                labels.audioOutputIndex,
-                type: TextInputType.number,
-                hint: '0 for the first output',
-              ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Legacy Gradio endpoint'),
-                subtitle: Text(_legacy ? '/call/…' : '/gradio_api/call/…'),
-                value: _legacy,
-                onChanged: (v) => setState(() => _legacy = v),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              'This choice lasts while the player is open. You’ll confirm before sending text.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ] else
-            const Text(
-              'Use installed voices and language settings on this device.',
-            ),
-          if (_error case final error?)
-            Semantics(
-              liveRegion: true,
+            const SizedBox(height: Space.lg),
+            if (_saving) const LinearProgressIndicator(),
+            FilledButton(
+              onPressed: _saving || _issue == SpeechIssue.stale ? null : _save,
               child: Text(
-                error,
-                style: TextStyle(color: theme.colorScheme.error),
+                widget.profile ? labels.speechSaveEngine : labels.save,
               ),
             ),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _save, child: Text(labels.save)),
-        ],
+          ],
+        ),
       ),
     );
   }

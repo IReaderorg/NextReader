@@ -1,0 +1,548 @@
+{
+  "speechService.studio": {
+    "en": "Audio & Voice Studio",
+    "es": "Estudio de audio y voz",
+    "fa": "استودیوی صدا",
+    "ar": "استوديو الصوت"
+  },
+  "speechService.coqui": {
+    "en": "Coqui",
+    "es": "Coqui",
+    "fa": "Coqui",
+    "ar": "Coqui"
+  },
+  "speechService.gradio": {
+    "en": "Gradio",
+    "es": "Gradio",
+    "fa": "Gradio",
+    "ar": "Gradio"
+  },
+  "speechService.piper": {
+    "en": "Piper",
+    "es": "Piper",
+    "fa": "Piper",
+    "ar": "Piper"
+  },
+  "speechService.openai": {
+    "en": "Kokoro / OpenAI",
+    "es": "Kokoro / OpenAI",
+    "fa": "Kokoro / OpenAI",
+    "ar": "Kokoro / OpenAI"
+  },
+  "speechService.localKokoro": {
+    "en": "Kokoro Local",
+    "es": "Kokoro local",
+    "fa": "Kokoro محلی",
+    "ar": "Kokoro المحلي"
+  },
+  "speechService.localPiper": {
+    "en": "Piper Local",
+    "es": "Piper local",
+    "fa": "Piper محلی",
+    "ar": "Piper المحلي"
+  },
+  "speechService.localCoqui": {
+    "en": "Coqui Local",
+    "es": "Coqui local",
+    "fa": "Coqui محلی",
+    "ar": "Coqui المحلي"
+  },
+  "speechService.localGradio": {
+    "en": "Gradio TTS",
+    "es": "Voz de Gradio",
+    "fa": "گفتار Gradio",
+    "ar": "صوت Gradio"
+  },
+  "speechService.defaultVoice": {
+    "en": "System Default",
+    "es": "Voz del sistema",
+    "fa": "پیش‌فرض سیستم",
+    "ar": "صوت النظام الافتراضي"
+  },
+  "speechService.systemTts": {
+    "en": "System TTS",
+    "es": "Voz del sistema",
+    "fa": "گفتار سیستم",
+    "ar": "تحويل النص إلى كلام في النظام"
+  },
+  "speechService.systemHint": {
+    "en": "Use voices available on this device or browser.",
+    "es": "Usa las voces disponibles en este dispositivo o navegador.",
+    "fa": "از صداهای دستگاه یا مرورگر استفاده کنید.",
+    "ar": "استخدم الأصوات المتاحة على الجهاز أو المتصفح."
+  },
+  "speechService.engines": {
+    "en": "Voice engines",
+    "es": "Motores de voz",
+    "fa": "موتورهای گفتار",
+    "ar": "محركات الصوت"
+  },
+  "speechService.add": {
+    "en": "Add neural engine",
+    "es": "Añadir motor neuronal",
+    "fa": "افزودن موتور عصبی",
+    "ar": "إضافة محرك عصبي"
+  },
+  "speechService.addEngine": {
+    "en": "Add neural TTS engine",
+    "es": "Añadir motor de voz neuronal",
+    "fa": "افزودن موتور گفتار عصبی",
+    "ar": "إضافة محرك صوت عصبي"
+  },
+  "speechService.editEngine": {
+    "en": "Edit voice engine",
+    "es": "Editar motor de voz",
+    "fa": "ویرایش موتور گفتار",
+    "ar": "تعديل محرك الصوت"
+  },
+  "speechService.saveEngine": {
+    "en": "Save engine",
+    "es": "Guardar motor",
+    "fa": "ذخیرهٔ موتور",
+    "ar": "حفظ المحرك"
+  },
+  "speechService.options": {
+    "en": "Engine options",
+    "es": "Opciones del motor",
+    "fa": "گزینه‌های موتور",
+    "ar": "خيارات المحرك"
+  },
+  "speechService.removeEngine": {
+    "en": "Remove {0}?",
+    "es": "¿Quitar {0}?",
+    "fa": "{0} حذف شود؟",
+    "ar": "هل تريد إزالة {0}؟"
+  },
+  "speechService.removeHint": {
+    "en": "This removes the saved engine profile from Audio Studio.",
+    "es": "Se eliminará el perfil guardado del Estudio de audio.",
+    "fa": "نمایهٔ ذخیره‌شدهٔ موتور از استودیوی صدا حذف می‌شود.",
+    "ar": "سيُحذف ملف المحرك المحفوظ من استوديو الصوت."
+  },
+  "speechService.selected": {
+    "en": "Selected {0}.",
+    "es": "Se ha seleccionado {0}.",
+    "fa": "{0} انتخاب شد.",
+    "ar": "تم اختيار {0}."
+  },
+  "speechService.removed": {
+    "en": "Removed {0}.",
+    "es": "Se ha quitado {0}.",
+    "fa": "{0} حذف شد.",
+    "ar": "تمت إزالة {0}."
+  },
+  "speechService.saved": {
+    "en": "Saved {0}.",
+    "es": "Se ha guardado {0}.",
+    "fa": "{0} ذخیره شد.",
+    "ar": "تم حفظ {0}."
+  },
+  "speechService.sampleTest": {
+    "en": "Synthesis test",
+    "es": "Prueba de síntesis",
+    "fa": "آزمایش گفتار",
+    "ar": "اختبار توليد الصوت"
+  },
+  "speechService.sample": {
+    "en": "Sample passage",
+    "es": "Texto de prueba",
+    "fa": "متن نمونه",
+    "ar": "نص تجريبي"
+  },
+  "speechService.sampleText": {
+    "en": "The lantern flickered once as the evening train left the station.",
+    "es": "El farol parpadeó cuando el tren de la tarde salió de la estación.",
+    "fa": "هنگامی که قطار عصر از ایستگاه به راه افتاد، فانوس یک‌بار سوسو زد.",
+    "ar": "ومض الفانوس مرة حين غادر قطار المساء المحطة."
+  },
+  "speechService.test": {
+    "en": "Test synthesis",
+    "es": "Probar síntesis",
+    "fa": "آزمایش تولید گفتار",
+    "ar": "اختبار توليد الكلام"
+  },
+  "speechService.sampleHint": {
+    "en": "Enter a short sample to test the voice.",
+    "es": "Escribe un texto breve para probar la voz.",
+    "fa": "برای آزمایش صدا متن کوتاهی وارد کنید.",
+    "ar": "أدخل نصًا قصيرًا لاختبار الصوت."
+  },
+  "speechService.metadata": {
+    "en": "{0} Hz · {1} ch · {2}-bit · {3}s · {4} KB",
+    "es": "{0} Hz · {1} can. · {2} bits · {3} s · {4} kB",
+    "fa": "{0} هرتز · {1} کانال · {2} بیت · {3} ثانیه · {4} کیلوبایت",
+    "ar": "{0} هرتز · {1} قناة · {2} بت · {3} ث · {4} كيلوبايت"
+  },
+  "speechService.confirmPlay": {
+    "en": "Play with {0}?",
+    "es": "¿Reproducir con {0}?",
+    "fa": "با {0} پخش شود؟",
+    "ar": "هل تريد التشغيل باستخدام {0}؟"
+  },
+  "speechService.confirmProbe": {
+    "en": "Test {0}?",
+    "es": "¿Probar {0}?",
+    "fa": "{0} آزمایش شود؟",
+    "ar": "هل تريد اختبار {0}؟"
+  },
+  "speechService.shareSample": {
+    "en": "This server will receive the sample text. It may keep a copy.",
+    "es": "Este servidor recibirá el texto de prueba y podrá guardar una copia.",
+    "fa": "این سرور متن نمونه را دریافت می‌کند و ممکن است نسخه‌ای از آن را نگه دارد.",
+    "ar": "سيتلقى هذا الخادم النص التجريبي وقد يحتفظ بنسخة منه."
+  },
+  "speechService.shareBook": {
+    "en": "This server will receive short passages from this book, including chapters you skip to or play automatically. It may keep a copy. Stop playback to end sharing.",
+    "es": "El servidor recibirá fragmentos de este libro, incluidos los capítulos a los que saltes o que se reproduzcan automáticamente. Podrá guardar una copia. Detén la reproducción para dejar de compartir.",
+    "fa": "این سرور بخش‌های کوتاهی از کتاب را دریافت می‌کند، از جمله فصل‌هایی که انتخاب می‌کنید یا خودکار پخش می‌شوند. ممکن است نسخه‌ای را نگه دارد. برای پایان اشتراک‌گذاری، پخش را متوقف کنید.",
+    "ar": "سيتلقى الخادم مقاطع قصيرة من هذا الكتاب، بما فيها الفصول التي تنتقل إليها أو تُشغّل تلقائيًا. قد يحتفظ الخادم بنسخة منها. أوقف التشغيل لإنهاء المشاركة."
+  },
+  "speechService.useRemote": {
+    "en": "Use Remote TTS",
+    "es": "Usar voz remota",
+    "fa": "استفاده از گفتار راه دور",
+    "ar": "استخدام محرك صوت بعيد"
+  },
+  "speechService.stopToChange": {
+    "en": "Stop playback to change engines.",
+    "es": "Detén la reproducción para cambiar de motor.",
+    "fa": "برای تغییر موتور پخش را متوقف کنید.",
+    "ar": "أوقف التشغيل لتغيير المحرك."
+  },
+  "speechService.useTrusted": {
+    "en": "Choose a trusted HTTPS server or a local HTTP server on the device running NextReader. Sign-in, access keys and redirects are unsupported.",
+    "es": "Elige un servidor HTTPS de confianza o un servidor HTTP local en el dispositivo donde se ejecuta NextReader. No se admiten inicio de sesión, claves ni redirecciones.",
+    "fa": "یک سرور مطمئن HTTPS یا سرور HTTP محلی در دستگاهی که NextReader را اجرا می‌کند انتخاب کنید. ورود، کلید دسترسی و تغییر مسیر پشتیبانی نمی‌شوند.",
+    "ar": "اختر خادم HTTPS موثوقًا أو خادم HTTP محليًا على الجهاز الذي يشغّل NextReader. لا تتوفر إمكانية تسجيل الدخول أو استخدام المفاتيح أو إعادة التوجيه."
+  },
+  "speechService.addressHint": {
+    "en": "Base URL only. Audio must be 16-bit PCM WAV.",
+    "es": "Solo la URL base. El audio debe ser WAV PCM de 16 bits.",
+    "fa": "فقط نشانی پایه. صدا باید WAV از نوع PCM با عمق ۱۶ بیت باشد.",
+    "ar": "أدخل عنوان الخادم الأساسي فقط. يجب أن يكون الصوت بصيغة WAV PCM بدقة 16 بت."
+  },
+  "speechService.speaker": {
+    "en": "Speaker ID",
+    "es": "ID del hablante",
+    "fa": "شناسهٔ گوینده",
+    "ar": "معرّف المتحدث"
+  },
+  "speechService.speakerHint": {
+    "en": "Optional for models with multiple speakers",
+    "es": "Opcional para modelos con varias voces",
+    "fa": "اختیاری برای مدل‌های چندگوینده",
+    "ar": "اختياري للنماذج متعددة الأصوات"
+  },
+  "speechService.languageHint": {
+    "en": "Optional language code",
+    "es": "Código de idioma opcional",
+    "fa": "کد زبان اختیاری",
+    "ar": "رمز اللغة اختياري"
+  },
+  "speechService.piperVoice": {
+    "en": "Optional Piper voice, such as {0}",
+    "es": "Voz de Piper opcional, por ejemplo {0}",
+    "fa": "صدای اختیاری Piper مانند {0}",
+    "ar": "صوت Piper اختياري مثل {0}"
+  },
+  "speechService.modelHint": {
+    "en": "Model ID on your server, such as {0}",
+    "es": "ID del modelo del servidor, por ejemplo {0}",
+    "fa": "شناسهٔ مدل روی سرور، مانند {0}",
+    "ar": "معرّف النموذج على الخادم مثل {0}"
+  },
+  "speechService.voiceHint": {
+    "en": "Voice ID on your server, such as {0}",
+    "es": "ID de voz del servidor, por ejemplo {0}",
+    "fa": "شناسهٔ صدا روی سرور، مانند {0}",
+    "ar": "معرّف الصوت على الخادم مثل {0}"
+  },
+  "speechService.speedLabel": {
+    "en": "Speed (0.25–4.0)",
+    "es": "Velocidad (0,25–4,0)",
+    "fa": "سرعت (۰٫۲۵ تا ۴٫۰)",
+    "ar": "السرعة (0.25–4.0)"
+  },
+  "speechService.inputs": {
+    "en": "Inputs",
+    "es": "Entradas",
+    "fa": "ورودی‌ها",
+    "ar": "المدخلات"
+  },
+  "speechService.inputHint": {
+    "en": "JSON array in API order. Use {0} once.",
+    "es": "Matriz JSON en el orden de la API. Usa {0} una vez.",
+    "fa": "آرایهٔ JSON به ترتیب API. از {0} یک بار استفاده کنید.",
+    "ar": "مصفوفة JSON بترتيب واجهة البرمجة. استخدم {0} مرة واحدة."
+  },
+  "speechService.outputHint": {
+    "en": "Use 0 for the first output.",
+    "es": "Usa 0 para la primera salida.",
+    "fa": "برای اولین خروجی ۰ را وارد کنید.",
+    "ar": "استخدم 0 للمخرج الأول."
+  },
+  "speechService.legacy": {
+    "en": "Legacy Gradio endpoint",
+    "es": "Ruta antigua de Gradio",
+    "fa": "نشانی قدیمی Gradio",
+    "ar": "مسار Gradio القديم"
+  },
+  "speechService.sessionHint": {
+    "en": "This choice lasts while the player is open. You’ll confirm before sending text.",
+    "es": "La elección se mantiene mientras el reproductor esté abierto. Se pedirá confirmación antes de enviar texto.",
+    "fa": "این انتخاب تا زمانی که پخش‌کننده باز است باقی می‌ماند. قبل از ارسال متن از شما تأیید گرفته می‌شود.",
+    "ar": "يبقى هذا الاختيار ما دام المشغّل مفتوحًا. سنطلب التأكيد قبل إرسال النص."
+  },
+  "speechService.endpoint": {
+    "en": "Use a trusted HTTPS address or local HTTP address without credentials or extra paths.",
+    "es": "Usa una dirección HTTPS de confianza o HTTP local sin credenciales ni rutas adicionales.",
+    "fa": "نشانی مطمئن HTTPS یا HTTP محلی را بدون اطلاعات ورود یا مسیر اضافه وارد کنید.",
+    "ar": "استخدم عنوان HTTPS موثوقًا أو HTTP محليًا بلا بيانات دخول أو مسارات إضافية."
+  },
+  "speechService.identifier": {
+    "en": "Check the voice, speaker ID and language code.",
+    "es": "Comprueba la voz, el ID del hablante y el código de idioma.",
+    "fa": "صدا، شناسهٔ گوینده و کد زبان را بررسی کنید.",
+    "ar": "تحقق من الصوت ومعرّف المتحدث ورمز اللغة."
+  },
+  "speechService.model": {
+    "en": "Check the model ID.",
+    "es": "Comprueba el ID del modelo.",
+    "fa": "شناسهٔ مدل را بررسی کنید.",
+    "ar": "تحقق من معرّف النموذج."
+  },
+  "speechService.speed": {
+    "en": "Choose a speed from 0.25 to 4.0.",
+    "es": "Elige una velocidad de 0,25 a 4,0.",
+    "fa": "سرعتی بین ۰٫۲۵ و ۴٫۰ انتخاب کنید.",
+    "ar": "اختر سرعة بين 0.25 و4.0."
+  },
+  "speechService.method": {
+    "en": "Check the API name and enter an audio output index from 0 to 31.",
+    "es": "Comprueba el nombre de la API e introduce un índice de salida de audio del 0 al 31.",
+    "fa": "نام API را بررسی کنید و شمارهٔ خروجی صدا را از ۰ تا ۳۱ وارد کنید.",
+    "ar": "تحقق من اسم واجهة البرمجة وأدخل رقم مخرج الصوت بين 0 و31."
+  },
+  "speechService.parameters": {
+    "en": "Use a JSON array with {0} exactly once and only simple values.",
+    "es": "Usa una matriz JSON con {0} una sola vez y solo valores simples.",
+    "fa": "آرایهٔ JSON شامل مقادیر ساده و دقیقاً یک {0} وارد کنید.",
+    "ar": "استخدم مصفوفة JSON بقيم بسيطة وأدرج {0} مرة واحدة فقط."
+  },
+  "speechService.rejected": {
+    "en": "The voice server rejected the request. Check the engine settings.",
+    "es": "El servidor de voz rechazó la solicitud. Comprueba los ajustes del motor.",
+    "fa": "سرور گفتار درخواست را نپذیرفت. تنظیمات موتور را بررسی کنید.",
+    "ar": "رفض خادم الصوت الطلب. تحقق من إعدادات المحرك."
+  },
+  "speechService.busy": {
+    "en": "The voice server is busy. Try again shortly.",
+    "es": "El servidor de voz está ocupado. Vuelve a intentarlo en breve.",
+    "fa": "سرور گفتار مشغول است. کمی بعد دوباره تلاش کنید.",
+    "ar": "خادم الصوت مشغول. حاول مرة أخرى بعد قليل."
+  },
+  "speechService.timeout": {
+    "en": "The voice server took too long to respond. Try again.",
+    "es": "El servidor de voz tardó demasiado en responder. Vuelve a intentarlo.",
+    "fa": "پاسخ سرور گفتار بیش از حد طول کشید. دوباره تلاش کنید.",
+    "ar": "تأخر رد خادم الصوت. أعد المحاولة."
+  },
+  "speechService.unavailable": {
+    "en": "Could not reach the speech engine. Check the audio output and server settings.",
+    "es": "No se pudo acceder al motor de voz. Comprueba la salida de audio y los ajustes del servidor.",
+    "fa": "اتصال به موتور گفتار ممکن نشد. خروجی صدا و تنظیمات سرور را بررسی کنید.",
+    "ar": "تعذّر الوصول إلى محرك الصوت. تحقق من مخرج الصوت وإعدادات الخادم."
+  },
+  "speechService.tooLarge": {
+    "en": "The passage or audio response is too large. Try a shorter passage.",
+    "es": "El texto o el audio es demasiado grande. Prueba con un texto más corto.",
+    "fa": "حجم متن یا صدای دریافتی زیاد است. متن کوتاه‌تری را امتحان کنید.",
+    "ar": "حجم النص أو الصوت كبير جدًا. جرّب نصًا أقصر."
+  },
+  "speechService.badResponse": {
+    "en": "The server did not return playable 16-bit PCM WAV audio.",
+    "es": "El servidor no devolvió audio WAV PCM de 16 bits reproducible.",
+    "fa": "سرور صدای WAV از نوع PCM با عمق ۱۶ بیت و قابل پخش برنگرداند.",
+    "ar": "لم يُرجع الخادم صوت WAV PCM صالحًا للتشغيل بدقة 16 بت."
+  },
+  "speechService.storage": {
+    "en": "Could not access saved speech engines. Check local storage and try again.",
+    "es": "No se pudo acceder a los motores guardados. Comprueba el almacenamiento local y vuelve a intentarlo.",
+    "fa": "دسترسی به موتورهای ذخیره‌شده ممکن نشد. فضای ذخیره‌سازی را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر الوصول إلى المحركات المحفوظة. تحقق من التخزين المحلي وأعد المحاولة."
+  },
+  "speechService.stale": {
+    "en": "The engine list changed in another session. Review the latest settings before trying again.",
+    "es": "La lista de motores cambió en otra sesión. Revisa los ajustes actuales antes de volver a intentarlo.",
+    "fa": "فهرست موتورها در نشست دیگری تغییر کرد. پیش از تلاش دوباره تنظیمات جدید را بررسی کنید.",
+    "ar": "تغيّرت قائمة المحركات في جلسة أخرى. راجع أحدث الإعدادات قبل إعادة المحاولة."
+  },
+  "speechService.name": {
+    "en": "Enter a display name for this engine.",
+    "es": "Escribe un nombre para este motor.",
+    "fa": "برای این موتور نام نمایشی وارد کنید.",
+    "ar": "أدخل اسمًا لهذا المحرك."
+  },
+  "speechService.missingChapter": {
+    "en": "This chapter is no longer available for playback.",
+    "es": "Este capítulo ya no se puede reproducir.",
+    "fa": "این فصل دیگر برای پخش در دسترس نیست.",
+    "ar": "لم يعد هذا الفصل متاحًا للتشغيل."
+  },
+  "speechService.moved": {
+    "en": "Playback moved to another chapter.",
+    "es": "La reproducción pasó a otro capítulo.",
+    "fa": "پخش به فصل دیگری رفت.",
+    "ar": "انتقل التشغيل إلى فصل آخر."
+  },
+  "speechService.preference": {
+    "en": "Could not save this listening preference.",
+    "es": "No se pudo guardar esta preferencia de escucha.",
+    "fa": "ذخیرهٔ این تنظیم شنیداری ممکن نشد.",
+    "ar": "تعذّر حفظ إعداد الاستماع."
+  },
+  "speechService.emptyChapter": {
+    "en": "This chapter has no readable text.",
+    "es": "Este capítulo no tiene texto legible.",
+    "fa": "این فصل متن خواندنی ندارد.",
+    "ar": "لا يحتوي هذا الفصل على نص قابل للقراءة."
+  },
+  "speechService.unsupported": {
+    "en": "Speech is unavailable on this device.",
+    "es": "La lectura en voz alta no está disponible en este dispositivo.",
+    "fa": "گفتار در این دستگاه در دسترس نیست.",
+    "ar": "القراءة الصوتية غير متاحة على هذا الجهاز."
+  },
+  "speechService.loadFailed": {
+    "en": "Could not load this chapter.",
+    "es": "No se pudo cargar este capítulo.",
+    "fa": "بارگیری این فصل ممکن نشد.",
+    "ar": "تعذّر تحميل الفصل."
+  },
+  "speechService.nextFailed": {
+    "en": "The next chapter could not be loaded.",
+    "es": "No se pudo cargar el capítulo siguiente.",
+    "fa": "بارگیری فصل بعد ممکن نشد.",
+    "ar": "تعذّر تحميل الفصل التالي."
+  },
+  "speechService.last": {
+    "en": "This is the last chapter.",
+    "es": "Este es el último capítulo.",
+    "fa": "این آخرین فصل است.",
+    "ar": "هذا هو الفصل الأخير."
+  },
+  "speechService.replacePlaying": {
+    "en": "Listening to {0}. Starting here will replace it.",
+    "es": "Se está reproduciendo {0}. Si empiezas aquí, lo sustituirás.",
+    "fa": "در حال شنیدن {0} هستید. شروع از اینجا جای آن را می‌گیرد.",
+    "ar": "تستمع إلى {0}. سيحلّ بدء التشغيل هنا محلّه."
+  },
+  "speechService.clearPosition": {
+    "en": "Clear listening position",
+    "es": "Borrar posición de escucha",
+    "fa": "پاک کردن موقعیت پخش",
+    "ar": "مسح موضع الاستماع"
+  },
+  "speechService.clearHint": {
+    "en": "Forget every book’s saved position on this device",
+    "es": "Borrar la posición guardada de todos los libros en este dispositivo",
+    "fa": "حذف موقعیت پخش ذخیره‌شدهٔ همهٔ کتاب‌ها در این دستگاه",
+    "ar": "مسح مواضع الاستماع المحفوظة لكل الكتب على هذا الجهاز"
+  },
+  "speechService.confirmClear": {
+    "en": "Clear all listening positions?",
+    "es": "¿Borrar todas las posiciones de escucha?",
+    "fa": "همهٔ موقعیت‌های پخش پاک شوند؟",
+    "ar": "هل تريد مسح جميع مواضع الاستماع؟"
+  },
+  "speechService.clearDetail": {
+    "en": "This removes saved listening positions for every book on this device. Your voice settings and reading progress will stay the same.",
+    "es": "Se borrarán las posiciones de escucha de todos los libros en este dispositivo. Se conservarán los ajustes de voz y el progreso de lectura.",
+    "fa": "موقعیت پخش ذخیره‌شدهٔ همهٔ کتاب‌ها در این دستگاه پاک می‌شود. تنظیمات صدا و پیشرفت مطالعه باقی می‌ماند.",
+    "ar": "ستُمسح مواضع الاستماع المحفوظة لكل الكتب على هذا الجهاز. ستبقى إعدادات الصوت وتقدّم القراءة كما هي."
+  },
+  "speechService.automatic": {
+    "en": "Play next chapter automatically",
+    "es": "Reproducir el capítulo siguiente automáticamente",
+    "fa": "پخش خودکار فصل بعد",
+    "ar": "تشغيل الفصل التالي تلقائيًا"
+  },
+  "speechService.translated": {
+    "en": "Reading translated",
+    "es": "Leyendo la traducción",
+    "fa": "خواندن ترجمه",
+    "ar": "قراءة الترجمة"
+  },
+  "speechService.original": {
+    "en": "Reading original",
+    "es": "Leyendo el original",
+    "fa": "خواندن متن اصلی",
+    "ar": "قراءة النص الأصلي"
+  },
+  "speechService.sentences": {
+    "en": "Highlights sentences",
+    "es": "Resalta oraciones",
+    "fa": "برجسته کردن جمله‌ها",
+    "ar": "تمييز الجمل"
+  },
+  "speechService.paragraphs": {
+    "en": "Highlights paragraphs",
+    "es": "Resalta párrafos",
+    "fa": "برجسته کردن بندها",
+    "ar": "تمييز الفقرات"
+  },
+  "speechService.pages": {
+    "en": "Page through paragraphs",
+    "es": "Pasar los párrafos por páginas",
+    "fa": "ورق زدن بندها",
+    "ar": "تصفّح الفقرات بالصفحات"
+  },
+  "speechService.scroll": {
+    "en": "Scroll paragraphs",
+    "es": "Desplazar párrafos",
+    "fa": "پیمایش بندها",
+    "ar": "تمرير الفقرات"
+  },
+  "speechService.enableTimer": {
+    "en": "Enable Timer",
+    "es": "Activar temporizador",
+    "fa": "فعال کردن زمان‌سنج",
+    "ar": "تشغيل المؤقت"
+  },
+  "speechService.timerHint": {
+    "en": "Auto-stop after set time",
+    "es": "Detener automáticamente tras el tiempo elegido",
+    "fa": "توقف خودکار پس از زمان تعیین‌شده",
+    "ar": "إيقاف تلقائي بعد المدة المحددة"
+  },
+  "speechService.timerMinutes": {
+    "en": "Stops after {0} min",
+    "es": "Se detiene tras {0} min",
+    "fa": "توقف پس از {0} دقیقه",
+    "ar": "يتوقف بعد {0} د"
+  },
+  "speechService.times": {
+    "en": "{0} times",
+    "es": "{0} veces",
+    "fa": "{0} برابر",
+    "ar": "{0} مرة"
+  },
+  "speechService.profileName": {
+    "en": "Profile name",
+    "es": "Nombre del perfil",
+    "fa": "نام نمایه",
+    "ar": "اسم الملف"
+  },
+  "speechService.profileLimit": {
+    "en": "You can save up to 128 voice engines. Remove an unused profile to add another.",
+    "es": "Puedes guardar hasta 128 motores de voz. Elimina un perfil que no uses para añadir otro.",
+    "fa": "می‌توانید حداکثر ۱۲۸ موتور گفتار ذخیره کنید. برای افزودن موتور دیگر یک نمایهٔ بلااستفاده را حذف کنید.",
+    "ar": "يمكنك حفظ ما يصل إلى 128 محرك صوت. احذف ملفًا غير مستخدم لإضافة محرك آخر."
+  },
+  "speechService.legacyPath": {
+    "en": "Use the older {0} route.",
+    "es": "Usar la ruta anterior {0}.",
+    "fa": "استفاده از مسیر قدیمی {0}.",
+    "ar": "استخدام المسار القديم {0}."
+  }
+}

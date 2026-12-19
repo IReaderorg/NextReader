@@ -3,8 +3,10 @@ import 'dart:async';
 import '../domain/passage.dart';
 import '../domain/speech.dart';
 import '../domain/speech_feed.dart';
+import '../domain/speech_server.dart';
 import '../domain/voices.dart';
 import 'speech_backend_interface.dart';
+import 'web_server_playback.dart';
 
 /// Low-level browser speech synthesis adapter. Separated from
 /// [WebSpeechController] so paragraph progression, pause/resume, seek, sleep
@@ -30,13 +32,16 @@ abstract interface class WebSpeechDriver {
 /// Pure-Dart Web Speech playback controller that steps through a chapter
 /// paragraph-by-paragraph via [SpeechPassages] and feeds [SpeechFeed].
 final class WebSpeechController implements SpeechBackend {
-  WebSpeechController(this._driver, {DateTime Function()? clock})
+  WebSpeechController(this._driver, {DateTime Function()? clock, this._server})
     : _clock = clock ?? DateTime.now;
 
   static const _engineId = 'browser';
   static const _engineName = 'Browser Speech';
 
   final WebSpeechDriver _driver;
+  final WebServerPlayback? _server;
+  bool _usingServer = false;
+  SpeechIssue? _serverIssue;
   final DateTime Function() _clock;
   final _raw = StreamController<SpeechState>.broadcast(sync: true);
 
@@ -116,6 +121,7 @@ final class WebSpeechController implements SpeechBackend {
       hasPosition: hasPosition,
       minutes: _minutes,
       error: _error,
+      serverIssue: _serverIssue,
       title: chapter?.title ?? '',
     );
   }
@@ -177,8 +183,7 @@ final class WebSpeechController implements SpeechBackend {
       _sleepTimer = null;
       _sleepDeadline = null;
       if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
-        _generation++;
-        _driver.cancel();
+        _interrupt();
         _phase = SpeechPhase.paused;
         _rememberCurrent();
       }
@@ -186,11 +191,64 @@ final class WebSpeechController implements SpeechBackend {
     });
   }
 
+  void _interrupt({bool release = false}) {
+    _generation++;
+    if (_usingServer) {
+      if (release) {
+        _server?.release();
+      } else {
+        _server?.stop();
+      }
+    } else {
+      _driver.cancel();
+    }
+  }
+
+  Future<void> _speakRemote(
+    Narration chapter,
+    SpokenRange range,
+    int generation,
+  ) async {
+    try {
+      await _server!.speak(
+        chapter,
+        range,
+        rate: _rate,
+        onStart: () {
+          if (generation != _generation || _phase == SpeechPhase.speaking) {
+            return;
+          }
+          _phase = SpeechPhase.speaking;
+          _emit();
+        },
+      );
+      _advanceAfterCurrent(generation);
+    } catch (error) {
+      if (generation != _generation) return;
+      _interrupt(release: true);
+      _phase = SpeechPhase.failed;
+      _serverIssue = error is SynthesisFailure
+          ? error.issue
+          : SpeechIssue.unavailable;
+      _queued = null;
+      _cancelSleepTimer();
+      _emit();
+    }
+  }
+
   void _speakCurrent() {
     final chapter = _chapter;
     final passages = _passages;
     final range = _range;
     if (chapter == null || passages == null || range == null) return;
+    if (_usingServer) {
+      final generation = ++_generation;
+      _phase = SpeechPhase.preparing;
+      _rememberCurrent();
+      _emit();
+      unawaited(_speakRemote(chapter, range, generation));
+      return;
+    }
     final text = passages.text.substring(range.start, range.end).trim();
     if (text.isEmpty) {
       _advanceAfterCurrent(_generation);
@@ -254,30 +312,43 @@ final class WebSpeechController implements SpeechBackend {
     _queued = null;
     _range = null;
     _phase = SpeechPhase.idle;
+    if (_usingServer) _server?.release();
     _cancelSleepTimer();
     _emit();
   }
 
   @override
   Future<void> play(Narration chapter, {int? offset}) async {
-    if (!_driver.isSupported) {
-      _chapter = chapter;
-      _phase = SpeechPhase.failed;
-      _error = 'Browser speech synthesis is unavailable in this browser.';
-      _emit();
-      return;
-    }
     final passages = SpeechPassages(chapter.text);
     final first = passages.first;
     if (first == null) {
       throw ArgumentError('Empty chapter');
     }
-    await _ensureVoicesLoaded();
-    _generation++;
-    _driver.cancel();
+    _interrupt(release: true);
+    _usingServer = chapter.server != null;
     _chapter = chapter;
     _passages = passages;
     _queued = null;
+    _range = null;
+    _error = null;
+    _serverIssue = null;
+    if (_usingServer ? _server == null : !_driver.isSupported) {
+      _phase = SpeechPhase.failed;
+      if (_usingServer) {
+        _serverIssue = SpeechIssue.unavailable;
+      } else {
+        _error = 'Browser speech synthesis is unavailable in this browser.';
+      }
+      _emit();
+      return;
+    }
+    if (_usingServer) {
+      _server!.start(chapter);
+    } else {
+      final generation = _generation;
+      await _ensureVoicesLoaded();
+      if (generation != _generation) return;
+    }
     final targetOffset =
         offset ??
         (chapter.remember ? _resumeOffsets[_resumeKey(chapter)] : null);
@@ -310,6 +381,7 @@ final class WebSpeechController implements SpeechBackend {
   @override
   Future<void> enqueue(String afterId, Narration? chapter) async {
     if (_chapter?.id != afterId) return;
+    if (_usingServer && _server?.stage(afterId, chapter) != true) return;
     _queued = chapter;
   }
 
@@ -319,10 +391,12 @@ final class WebSpeechController implements SpeechBackend {
     final passages = SpeechPassages(chapter.text);
     final first = passages.first;
     if (first == null) return false;
+    if (_usingServer && _server?.switchChapter(afterId, chapter) != true) {
+      return false;
+    }
     final wasSpeaking =
         _phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing;
-    _generation++;
-    _driver.cancel();
+    _interrupt();
     _chapter = chapter;
     _passages = passages;
     _queued = null;
@@ -342,28 +416,29 @@ final class WebSpeechController implements SpeechBackend {
     switch (action) {
       case SpeechAction.pause:
         if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
-          _generation++;
-          _driver.cancel();
+          _interrupt();
           _phase = SpeechPhase.paused;
           _rememberCurrent();
           _emit();
         }
       case SpeechAction.resume:
-        if (_chapter != null && _range != null) {
+        if (_chapter != null &&
+            _range != null &&
+            _phase == SpeechPhase.paused) {
           if (_minutes > 0 && _sleepDeadline == null) {
             _armSleepTimer(_minutes);
           }
           _speakCurrent();
         }
       case SpeechAction.stop:
-        _generation++;
-        _driver.cancel();
+        _interrupt(release: true);
         _cancelSleepTimer();
         _rememberCurrent();
         _queued = null;
         _range = null;
         _phase = SpeechPhase.idle;
         _error = null;
+        _serverIssue = null;
         _emit();
       case SpeechAction.previous:
         final passages = _passages;
@@ -398,7 +473,7 @@ final class WebSpeechController implements SpeechBackend {
           _emit();
         }
       case SpeechAction.start:
-        if (_chapter != null) {
+        if (_chapter != null && !_usingServer) {
           await play(_chapter!);
         }
     }
@@ -419,14 +494,14 @@ final class WebSpeechController implements SpeechBackend {
         restartVoice = true;
       }
     }
-    if (pitch != null) {
+    if (pitch != null && !_usingServer) {
       final next = pitch.clamp(0.5, 2.0).toDouble();
       if (next != _pitch) {
         _pitch = next;
         restartVoice = true;
       }
     }
-    if (voice != null && voice != _voiceId) {
+    if (voice != null && voice != _voiceId && !_usingServer) {
       _voiceId = voice;
       restartVoice = true;
     }
@@ -474,9 +549,9 @@ final class WebSpeechController implements SpeechBackend {
   }
 
   Future<void> dispose() async {
-    _generation++;
+    _interrupt(release: true);
     _cancelSleepTimer();
-    _driver.cancel();
+    await _server?.dispose();
     await _raw.close();
   }
 }

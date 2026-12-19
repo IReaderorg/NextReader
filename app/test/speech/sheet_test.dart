@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import 'playback_test.dart' show TestSpeech;
 
@@ -95,7 +96,8 @@ void main() {
       expect(speech.actions, isEmpty);
       await tester.tap(clear);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear'));
+      final labels = tester.element(find.byType(AlertDialog)).l10n;
+      await tester.tap(find.text(labels.clear));
       await tester.pumpAndSettle();
       expect(speech.actions, [SpeechAction.clearResume]);
     },

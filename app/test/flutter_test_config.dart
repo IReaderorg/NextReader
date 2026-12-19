@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:nextreader/bridge/engine.dart';
+import 'package:nextreader/features/speech/speech_services.dart';
 import 'package:nextreader/features/translation/data/settings_store.dart';
 import 'package:nextreader/features/translation/data/translation_service.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'speech/speech_fixture.dart';
 import 'translation/test_settings_store.dart';
 import 'translation/translation_fixture.dart';
 
@@ -24,6 +26,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     );
   };
   testReadingSettings = TestSettingsStore();
+  testAudioStudioStore = SpeechProfileFixture();
+  testSpeechProbe = SpeechProbeFixture.new;
   testTranslationService = TranslationFixture();
   SharedPreferences.setMockInitialValues({});
   await testMain();

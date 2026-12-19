@@ -1600,3 +1600,94 @@ Future<String> translationBilingual({
   'original': original,
   'translated': translated,
 }) as String;
+
+Future<SpeechProfiles> _speechProfiles(
+  String method, [
+  Map<String, dynamic> args = const {},
+]) async =>
+    _one(await httpApiClient.call(method, args), SpeechProfiles.fromJson);
+
+Future<SpeechProfiles> speechProfilesLoad({required String dbPath}) =>
+    _speechProfiles('speech_profiles_load');
+
+Future<SpeechProfiles> speechProfileSave({
+  required String dbPath,
+  required SpeechProfile profile,
+  required int expectedRevision,
+}) => _speechProfiles('speech_profile_save', {
+  'profile': profile.toJson(),
+  'expectedRevision': expectedRevision,
+});
+
+Future<SpeechProfiles> speechProfileDelete({
+  required String dbPath,
+  required String id,
+  required int expectedRevision,
+}) => _speechProfiles('speech_profile_delete', {
+  'id': id,
+  'expectedRevision': expectedRevision,
+});
+
+Future<SpeechProfiles> speechProfileSelect({
+  required String dbPath,
+  String? id,
+  required int expectedRevision,
+}) => _speechProfiles('speech_profile_select', {
+  'id': id,
+  'expectedRevision': expectedRevision,
+});
+
+Future<Uint32List> speechPassageEnds({required String text}) async =>
+    Uint32List.fromList([
+      for (final offset in await httpApiClient.call('speech_passage_ends', {
+        'text': text,
+      }) as List)
+        (offset as num).toInt(),
+    ]);
+
+Future<SpeechServer> speechValidate({required SpeechServer server}) async =>
+    _one(
+      await httpApiClient.call('speech_validate', {'server': server.toJson()}),
+      SpeechServer.fromJson,
+    );
+
+Map<String, dynamic> _speechRequest(
+  SpeechServer server,
+  String passage,
+  bool approved,
+  String requestId,
+) => {
+  'server': server.toJson(),
+  'passage': passage,
+  'approved': approved,
+  'requestId': requestId,
+};
+
+Future<SpeechMetadata> speechProbe({
+  required SpeechServer server,
+  required String passage,
+  required bool approved,
+  required String requestId,
+}) async => _one(
+  await httpApiClient.call(
+    'speech_probe',
+    _speechRequest(server, passage, approved, requestId),
+  ),
+  SpeechMetadata.fromJson,
+);
+
+Future<Uint8List> speechRender({
+  required SpeechServer server,
+  required String passage,
+  required bool approved,
+  required String requestId,
+}) async => _unb64(
+  await httpApiClient.call(
+    'speech_render',
+    _speechRequest(server, passage, approved, requestId),
+  ),
+);
+
+Future<void> speechCancel({required String requestId}) async {
+  await httpApiClient.call('speech_cancel', {'requestId': requestId});
+}

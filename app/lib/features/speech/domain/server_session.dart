@@ -4,6 +4,15 @@ import 'dart:typed_data';
 import 'speech.dart';
 import 'speech_server.dart';
 
+/// Correlate a single platform session or bridge request without book data.
+String newSpeechToken() {
+  final random = Random.secure();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
 /// An explicit Play grants the selected engine access to one book. The
 /// platform owns the cursor but cannot supply arbitrary strings or URLs.
 /// Finished sessions and removed queue entries release the corresponding text.
@@ -16,16 +25,14 @@ final class ServerSession {
   SpeechServer? _server;
   SpeechServer? get active => _server;
 
+  SpeechServer? forBook(int id) => _playing?.bookId == id ? active : null;
+
   String? start(Narration chapter) {
     clear();
     if (chapter.server == null) return null;
-    final random = Random.secure();
     _server = chapter.server;
     _playing = chapter;
-    return _token = List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
+    return _token = newSpeechToken();
   }
 
   bool _allowed(String after, Narration? chapter) {
@@ -36,8 +43,10 @@ final class ServerSession {
                 chapter.remember == current.remember));
   }
 
-  void stage(String after, Narration? chapter) {
-    if (_allowed(after, chapter)) _next = chapter;
+  bool stage(String after, Narration? chapter) {
+    if (!_allowed(after, chapter)) return false;
+    _next = chapter;
+    return true;
   }
 
   /// A manual jump races the queued chapter. Keep both eligible until native
@@ -63,7 +72,10 @@ final class ServerSession {
     return _playing;
   }
 
-  Future<Uint8List?> request(Object? args) async {
+  Future<Uint8List?> request(
+    Object? args, {
+    void Function(SynthesisFailure)? onFailure,
+  }) async {
     final server = active;
     if (server == null) return null;
     if (args
@@ -90,6 +102,8 @@ final class ServerSession {
           chapter.text.substring(start, start + length),
         );
         if (_token == token && _request == request) return result;
+      } on SynthesisFailure catch (failure) {
+        if (_token == token && _request == request) onFailure?.call(failure);
       } on Exception {
         // Only a generic failure crosses the platform channel.
       } finally {

@@ -15,6 +15,8 @@ pub mod reviews;
 pub mod shelf;
 pub mod shelf_query;
 pub mod source_comparison;
+pub mod speech_profiles;
+pub mod speech_service;
 pub mod statistics;
 pub mod translation_service;
 pub mod translations;
