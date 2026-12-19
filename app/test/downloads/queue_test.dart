@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/features/downloads/data/preview_downloads.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
+import 'package:nextreader/preview.dart';
 
 import 'queue_probe.dart';
+import 'source_library_test.dart' show TestCatalog;
 
 void main() {
   late QueueProbe store;
@@ -13,6 +16,131 @@ void main() {
     store = QueueProbe();
     queue = DownloadQueue(store);
     addTearDown(queue.dispose);
+  });
+
+  test(
+    'preview ignores local and complete books and never fabricates downloads',
+    () async {
+      final library = PreviewLibrary();
+      final preview = PreviewDownloads(library);
+      final local = (await library.books()).first;
+      final catalog = TestCatalog();
+      final linked = await library.linkSource('preview', catalog.current);
+      final ids = [local.id, linked.id];
+      final unavailable = throwsA(
+        isA<DownloadException>().having(
+          (error) => error.issue,
+          'issue',
+          DownloadIssue.unavailable,
+        ),
+      );
+      await expectLater(preview.addBooks(ids, unreadOnly: false), unavailable);
+      expect((await preview.load()).jobs, isEmpty);
+      await library.markShelfRead([linked.id], true);
+      expect((await preview.addBooks(ids, unreadOnly: true)).failed, 0);
+      await expectLater(preview.addBooks(ids, unreadOnly: false), unavailable);
+      for (final (index, chapter) in catalog.chapters.indexed) {
+        await library.storeLinked(linked.id, 0, index, chapter.url, 'Saved');
+      }
+      expect((await preview.addBooks(ids, unreadOnly: false)).failed, 0);
+      expect(catalog.calls, isEmpty);
+    },
+  );
+
+  test(
+    'a shelf batch publishes one snapshot and starts at most one worker',
+    () async {
+      store.response = const DownloadSnapshot(
+        revision: 1,
+        jobs: [active],
+        wakeAfterMs: 300,
+      );
+      store.onAddBooks = () async =>
+          (queue: store.response, selected: 7, failed: 1);
+      store.onWork = () async {
+        expect(queue.jobs.single, active);
+        return const DownloadSnapshot(revision: 2, jobs: [paused]);
+      };
+      final result = await queue.addBooks([2, 4, 6], unreadOnly: true);
+      expect(store.selections.single.$1, [2, 4, 6]);
+      expect(store.selections.single.$2, isTrue);
+      expect(result, (selected: 7, failed: 1));
+      expect(store.starts, 1);
+      expect(queue.jobs.single, paused);
+      store.response = const DownloadSnapshot(revision: 3, jobs: [paused]);
+      await queue.addBooks([2], unreadOnly: false);
+      expect(store.starts, 1);
+      expect(store.adds, isEmpty);
+      expect(store.actions, isEmpty);
+    },
+  );
+
+  test(
+    'empty selections keep unrelated interrupted work available for retry',
+    () async {
+      store.response = const DownloadSnapshot(
+        revision: 1,
+        jobs: [active],
+        wakeAfterMs: 300,
+      );
+      store.onAddBooks = () async =>
+          (queue: store.response, selected: 1, failed: 0);
+      store.onWork = () async =>
+          throw const DownloadException(DownloadIssue.busy);
+      await expectLater(
+        queue.addBooks([2], unreadOnly: false),
+        throwsA(isA<DownloadException>()),
+      );
+      expect(queue.issue, DownloadIssue.busy);
+      store.onAddBooks = null;
+      await queue.addBooks([8], unreadOnly: true);
+      expect(store.starts, 1);
+      expect(queue.issue, DownloadIssue.busy);
+      expect(queue.jobs.single, active);
+      store.onWork = null;
+      await queue.retry();
+      expect(store.starts, 2);
+      expect(queue.issue, isNull);
+    },
+  );
+
+  test('closing the shelf cannot strand an accepted batch', () async {
+    final pending = Completer<DownloadSelection>();
+    store.onAddBooks = () => pending.future;
+    final adding = queue.addBooks([2], unreadOnly: false);
+    queue.dispose();
+    pending.complete((
+      queue: const DownloadSnapshot(
+        revision: 1,
+        jobs: [active],
+        wakeAfterMs: 300,
+      ),
+      selected: 1,
+      failed: 0,
+    ));
+    await adding;
+    expect(store.starts, 1);
+    expect(queue.jobs, isEmpty);
+  });
+
+  test('a delayed batch cannot overwrite a newer cancellation', () async {
+    final pending = Completer<DownloadSelection>();
+    store.onAddBooks = () => pending.future;
+    final adding = queue.addBooks([2], unreadOnly: false);
+    store.response = const DownloadSnapshot(revision: 3);
+    await queue.clearAll();
+    pending.complete((
+      queue: const DownloadSnapshot(
+        revision: 2,
+        jobs: [active],
+        wakeAfterMs: 300,
+      ),
+      selected: 1,
+      failed: 0,
+    ));
+    await adding;
+    expect(store.starts, 1);
+    expect(queue.jobs, isEmpty);
   });
 
   test(

@@ -69,3 +69,13 @@ pub struct DownloadQueue {
     pub wake_after_ms: Option<u32>,
     pub challenge: Option<DownloadChallenge>,
 }
+
+/// One requested shelf page. Selected includes eligible chapters already
+/// pending for accepted books. Failed counts books rejected as a whole.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadSelection {
+    pub queue: DownloadQueue,
+    pub selected: u32,
+    pub failed: u32,
+}

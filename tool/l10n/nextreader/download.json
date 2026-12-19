@@ -1,4 +1,34 @@
 {
+  "download.queuedChapters": {
+    "en": {
+      "one": "{0} chapter queued for download",
+      "other": "{0} chapters queued for download"
+    },
+    "es": {
+      "one": "Se añadió {0} capítulo a la cola de descargas",
+      "other": "Se añadieron {0} capítulos a la cola de descargas"
+    },
+    "fa": {"other": "{0} فصل به صف بارگیری افزوده شد"},
+    "ar": {"other": "عدد الفصول المضافة إلى قائمة التنزيل هو {0}"}
+  },
+  "download.skippedBooks": {
+    "en": {
+      "one": "Could not queue {0} book.",
+      "other": "Could not queue {0} books."
+    },
+    "es": {
+      "one": "No se pudo añadir {0} libro a la cola de descargas.",
+      "other": "No se pudieron añadir {0} libros a la cola de descargas."
+    },
+    "fa": {"other": "افزودن {0} کتاب به صف بارگیری ممکن نبود."},
+    "ar": {"other": "عدد الكتب التي تعذّرت إضافتها إلى قائمة التنزيل هو {0}."}
+  },
+  "download.pendingSelection": {
+    "en": "Other chapters are still pending for this book. Resume or cancel the previous selection in Downloads first.",
+    "es": "Quedan otros capítulos pendientes de este libro. Reanuda o cancela la selección anterior en Descargas.",
+    "fa": "فصل‌های دیگری از این کتاب در صف هستند. ابتدا در بخش بارگیری‌ها، بارگیری قبلی را ادامه دهید یا لغو کنید.",
+    "ar": "هناك فصول أخرى معلّقة لهذا الكتاب. استأنف التنزيل السابق أو ألغِه من قسم التنزيلات أولًا."
+  },
   "download.clearTitle": {
     "en": "Clear download queue?",
     "es": "¿Vaciar la cola de descargas?",

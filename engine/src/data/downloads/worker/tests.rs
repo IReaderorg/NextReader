@@ -118,6 +118,76 @@ fn pause_resume_or_cancel_while_in_flight_rejects_stale_body_and_stops_host_requ
 }
 
 #[test]
+fn stale_link_fails_once_and_leaves_the_next_book_runnable() {
+    let lib = Library::new();
+    let stale = lib.enqueue("stale", &[0, 1]);
+    let fresh = lib.enqueue("fresh", &[2]);
+    let lease = Lease::acquire(&lib.db, &lib.dir)
+        .expect("capacity")
+        .expect("worker");
+    let task = Arc::new(next(&lib.db).expect("selection").expect("first task"));
+    assert_eq!(task.book_id, stale);
+    Connection::open(&lib.db)
+        .expect("library")
+        .execute(
+            "UPDATE books SET link_revision=link_revision+1 WHERE id=?1",
+            [stale],
+        )
+        .expect("replace link");
+
+    // Run one iteration before draining so a regression fails without spinning.
+    process(&lib.db, &lease, &task, &|_, _| panic!("stale fetch")).expect("reject stale task");
+    let status = downloads::load(&lib.db).expect("rejected job");
+    assert_eq!(status.jobs[0].failure, Some(Failure::Changed));
+    assert_eq!(status.jobs[0].state, State::Failed);
+    assert_eq!(status.jobs[0].total, 2);
+    assert_eq!(status.jobs[1].state, State::Queued);
+
+    drain(&lib.db, &lease, &|task, active| {
+        assert_eq!(task.book_id, fresh);
+        assert!(active());
+        Ok("ready".into())
+    })
+    .expect("drain remaining work");
+    assert_eq!(lib.body(stale, 0), "");
+    assert_eq!(lib.body(fresh, 2), "ready");
+    let queue = downloads::load(&lib.db).expect("finished");
+    assert_eq!(queue.jobs.len(), 1);
+    assert_eq!(queue.wake_after_ms, None);
+}
+
+#[test]
+fn stale_task_cannot_fail_a_replacement_attempt_or_another_owner() {
+    let lib = Library::new();
+    let id = lib.enqueue("original", &[0]);
+    let lease = Lease::acquire(&lib.db, &lib.dir)
+        .expect("capacity")
+        .expect("worker");
+    let old = Arc::new(next(&lib.db).expect("selection").expect("first attempt"));
+    downloads::control(&lib.db, Action::Pause, Some(id)).expect("pause");
+    let resumed = downloads::control(&lib.db, Action::Resume, Some(id)).expect("resume");
+    let new = Arc::new(next(&lib.db).expect("selection").expect("new attempt"));
+    let conn = Connection::open(&lib.db).expect("library");
+    conn.execute(
+        "UPDATE books SET link_revision=link_revision+1 WHERE id=?1",
+        [id],
+    )
+    .expect("replace link");
+    let forbidden = |_: &Task, _: &dyn Fn() -> bool| panic!("stale fetch");
+    process(&lib.db, &lease, &old, &forbidden).expect("discard old attempt");
+    assert_eq!(downloads::load(&lib.db).expect("unchanged"), resumed);
+
+    conn.execute(
+        "UPDATE download_jobs SET owner='other' WHERE book_id=?1",
+        [id],
+    )
+    .expect("transfer ownership");
+    let transferred = downloads::load(&lib.db).expect("transferred");
+    process(&lib.db, &lease, &new, &forbidden).expect("discard previous owner");
+    assert_eq!(downloads::load(&lib.db).expect("unchanged"), transferred);
+}
+
+#[test]
 fn fail_a_bounded_number_of_times_then_drain_the_other_book_in_user_order() {
     let lib = Library::new();
     let first = lib.enqueue("first", &[0, 1]);

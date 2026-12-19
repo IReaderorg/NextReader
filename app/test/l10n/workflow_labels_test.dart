@@ -20,6 +20,34 @@ void main() {
     home: child,
   );
 
+  testWidgets('download notices count chapters and skipped books separately', (
+    tester,
+  ) async {
+    await tester.pumpWidget(localized(const Scaffold()));
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(Scaffold)).l10n;
+    expect(
+      s.downloadQueuedChapters(1),
+      'Se añadió 1 capítulo a la cola de descargas',
+    );
+    expect(
+      s.downloadQueuedChapters(2),
+      'Se añadieron 2 capítulos a la cola de descargas',
+    );
+    expect(
+      s.downloadSkippedBooks(1),
+      'No se pudo añadir 1 libro a la cola de descargas.',
+    );
+    expect(
+      s.downloadSkippedBooks(3),
+      'No se pudieron añadir 3 libros a la cola de descargas.',
+    );
+    expect(
+      s.downloadPendingSelection,
+      contains('Reanuda o cancela la selección anterior'),
+    );
+  });
+
   testWidgets('clipboard failures use localized copy without device details', (
     tester,
   ) async {

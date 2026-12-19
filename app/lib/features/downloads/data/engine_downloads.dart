@@ -116,6 +116,23 @@ final class EngineDownloads implements DownloadStore, CoverRenderer {
   );
 
   @override
+  Future<DownloadSelection> addBooks(
+    List<int> bookIds, {
+    required bool unreadOnly,
+  }) => _run((db) async {
+    final result = await api.downloadsAddBooks(
+      db: db,
+      bookIds: bookIds,
+      unreadOnly: unreadOnly,
+    );
+    return (
+      queue: _map(result.queue),
+      selected: result.selected,
+      failed: result.failed,
+    );
+  });
+
+  @override
   Future<DownloadSnapshot> exclude(int bookId, List<int> chapters) => _run(
     (db) async => _map(
       await api.downloadsExclude(db: db, bookId: bookId, chapters: chapters),

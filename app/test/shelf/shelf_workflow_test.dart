@@ -1,13 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app_services.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
+import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/features/library/presentation/shelf.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
+import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
+import '../downloads/queue_probe.dart';
+import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import '../support/category_rules_fixture.dart';
 
 class BulkLibrary extends PreviewLibrary implements ShelfMutations {
@@ -54,6 +60,7 @@ class BulkLibrary extends PreviewLibrary implements ShelfMutations {
 Future<void> mount(
   WidgetTester tester,
   BulkLibrary library, {
+  QueueProbe? store,
   ReadingPreferences? settings,
   ValueChanged<bool>? selection,
   VoidCallback? changed,
@@ -64,21 +71,28 @@ Future<void> mount(
   );
   addTearDown(services.dispose);
   addTearDown(preferences.dispose);
+  final shelf = LibraryShelf(
+    library: library,
+    settings: preferences,
+    open: (_, _) async {},
+    onImport: () {},
+    onSources: () {},
+    onRefresh: () async {},
+    onSelectionChanged: selection,
+    onChanged: changed,
+  );
+  final downloads = store == null
+      ? null
+      : SourceLibrary(library, SourceRegistry(Store()), TestCatalog(), store);
+  if (downloads != null) addTearDown(downloads.dispose);
   await tester.pumpWidget(
     AppServicesScope(
       services: services,
       child: MaterialApp(
         home: Scaffold(
-          body: LibraryShelf(
-            library: library,
-            settings: preferences,
-            open: (_, _) async {},
-            onImport: () {},
-            onSources: () {},
-            onRefresh: () async {},
-            onSelectionChanged: selection,
-            onChanged: changed,
-          ),
+          body: downloads == null
+              ? shelf
+              : DownloadScope(downloads: downloads, child: shelf),
         ),
       ),
     ),
@@ -94,6 +108,66 @@ Future<void> press(WidgetTester tester, Finder item) async {
 }
 
 void main() {
+  testWidgets(
+    'shelf download retries a rejected selection and reports queue counts',
+    (tester) async {
+      final library = BulkLibrary();
+      final selected = <bool>[];
+      final store = QueueProbe()
+        ..onAddBooks = () async =>
+            throw const DownloadException(DownloadIssue.busy);
+      await mount(tester, library, store: store, selection: selected.add);
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip('Select All'));
+      await press(tester, find.byTooltip('Download unread'));
+      expect(
+        find.text('Downloads are busy. Try again in a moment.'),
+        findsOneWidget,
+      );
+      expect(selected, [true]);
+      expect(find.byTooltip('Download unread').hitTestable(), findsOneWidget);
+      store.onAddBooks = () async =>
+          (queue: store.response, selected: 7, failed: 1);
+      await press(tester, find.byTooltip('Download unread'));
+      expect(store.selections, hasLength(2));
+      expect(store.selections.first.$2, isTrue);
+      expect(store.selections.first.$1.toSet(), {1, 2, 3});
+      expect(store.selections.last.$1, store.selections.first.$1);
+      expect(store.adds, isEmpty);
+      expect(selected, [true, false]);
+      expect(
+        find.text('Downloads are busy. Try again in a moment.'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('7 chapters queued for download'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Could not queue 1 book.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'over-capacity selections never report that no chapters are missing',
+    (tester) async {
+      final store = QueueProbe();
+      store.onAddBooks = () async =>
+          (queue: store.response, selected: 0, failed: 1);
+      await mount(tester, BulkLibrary(), store: store);
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip('Download'));
+      expect(store.selections.single.$2, isFalse);
+      expect(find.textContaining('Could not queue 1 book.'), findsOneWidget);
+      expect(
+        find.textContaining('No missing chapters to download.'),
+        findsNothing,
+      );
+      expect(store.starts, 0);
+    },
+  );
+
   testWidgets(
     'select all, invert and bulk read use only visible IDs and allow undo',
     (tester) async {

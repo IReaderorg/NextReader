@@ -1,6 +1,24 @@
 part of 'app_strings.dart';
 
 extension DownloadStrings on AppStrings {
+  String downloadQueuedChapters(int count) {
+    // Keep existing translations in packs that still have the single template.
+    if (!_values.containsKey('download.queuedChapters') &&
+        _values.containsKey('chaptersQueuedForDownload')) {
+      return chaptersQueuedForDownload(formatNumber(count));
+    }
+    return _plural('download.queuedChapters', count, const {
+      'one': '{0} chapter queued for download',
+      'other': '{0} chapters queued for download',
+    });
+  }
+
+  String downloadSkippedBooks(int count) =>
+      _plural('download.skippedBooks', count, const {
+        'one': 'Could not queue {0} book.',
+        'other': 'Could not queue {0} books.',
+      });
+
   String get downloadClearTitle =>
       _text('download.clearTitle', 'Clear download queue?');
   String get downloadClearHint => _text(
@@ -47,6 +65,10 @@ extension DownloadStrings on AppStrings {
   );
   String get downloadBusy =>
       _text('download.busy', 'Downloads are busy. Try again in a moment.');
+  String get downloadPendingSelection => _text(
+    'download.pendingSelection',
+    'Other chapters are still pending for this book. Resume or cancel the previous selection in Downloads first.',
+  );
   String get downloadVerification => _text(
     'download.verification',
     'The source needs browser verification. Resume this book to continue.',

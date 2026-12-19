@@ -9,33 +9,8 @@ import '../../library/presentation/book_cover.dart';
 import '../domain/downloads.dart';
 import '../domain/source_library.dart';
 import '../download_services.dart';
+import 'download_messages.dart';
 import 'storage_cleanup_page.dart';
-
-extension _DownloadMessages on AppStrings {
-  String problem(Object? error) => switch (error) {
-    DownloadException(:final issue) => queueIssue(issue),
-    _ => downloadStorageIssue,
-  };
-
-  String queueIssue(DownloadIssue issue) => switch (issue) {
-    DownloadIssue.storage => downloadStorageIssue,
-    DownloadIssue.invalid => downloadInvalid,
-    DownloadIssue.limit => downloadLimit,
-    DownloadIssue.unavailable => downloadUnavailable,
-    DownloadIssue.busy => downloadBusy,
-    DownloadIssue.verification => downloadVerificationFailed,
-    DownloadIssue.stale => downloadChanged,
-  };
-
-  String failure(DownloadFailure reason) => switch (reason) {
-    DownloadFailure.unavailable => downloadUnavailable,
-    DownloadFailure.changed => downloadChanged,
-    DownloadFailure.network => downloadNetwork,
-    DownloadFailure.content => downloadContent,
-    DownloadFailure.verification => downloadVerification,
-    DownloadFailure.storage => downloadStorageIssue,
-  };
-}
 
 enum _QueueAction { retry, clear }
 

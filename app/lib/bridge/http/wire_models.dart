@@ -1257,6 +1257,31 @@ class DownloadQueue {
   };
 }
 
+class DownloadSelection {
+  final DownloadQueue queue;
+  final int selected;
+  final int failed;
+
+  const DownloadSelection({
+    required this.queue,
+    required this.selected,
+    required this.failed,
+  });
+
+  factory DownloadSelection.fromJson(Map<String, dynamic> json) =>
+      DownloadSelection(
+        queue: DownloadQueue.fromJson(json['queue'] as Map<String, dynamic>),
+        selected: (json['selected'] as num).toInt(),
+        failed: (json['failed'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'queue': queue.toJson(),
+    'selected': selected,
+    'failed': failed,
+  };
+}
+
 class CloudConflict {
   final String id;
   final CloudEntity kind;

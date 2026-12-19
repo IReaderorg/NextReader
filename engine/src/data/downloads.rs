@@ -8,7 +8,11 @@ use super::{
     feature_preferences,
     sqlite::{SqliteLibrary, db_error},
 };
-use crate::domain::downloads::{DownloadAction, DownloadChallenge, DownloadQueue};
+use crate::domain::{
+    downloads::{DownloadAction, DownloadChallenge, DownloadQueue, DownloadSelection},
+    shelf,
+    shelf_query::MAX_PAGE,
+};
 use rusqlite::{Connection, TransactionBehavior};
 use std::sync::OnceLock;
 
@@ -55,13 +59,28 @@ fn edit(
     db: &str,
     change: impl FnOnce(&Connection) -> Result<(), String>,
 ) -> Result<DownloadQueue, String> {
-    write(db, |tx| {
-        change(tx)?;
-        feature_preferences::mark_active(tx, FEATURE_KEY)
+    edit_with_result(db, change).map(|(queue, ())| queue)
+}
+
+fn queue_revision(conn: &Connection) -> Result<i64, String> {
+    conn.query_row("SELECT revision FROM download_clock", [], |r| r.get(0))
+        .map_err(|_| STORAGE.into())
+}
+
+fn edit_with_result<T>(
+    db: &str,
+    change: impl FnOnce(&Connection) -> Result<T, String>,
+) -> Result<(DownloadQueue, T), String> {
+    let result = write(db, |tx| {
+        let value = change(tx)?;
+        feature_preferences::mark_active(tx, FEATURE_KEY)?;
+        // A failed snapshot rolls back the edit. The response and its revision
+        // cannot include a worker checkpoint committed after this transaction.
+        Ok((queue::snapshot(tx, db, queue_revision(tx)?)?, value))
     })
     .map_err(public_error)?;
     registry::notify(db);
-    load(db)
+    Ok(result)
 }
 
 pub fn load(db: &str) -> Result<DownloadQueue, String> {
@@ -71,11 +90,7 @@ pub fn load(db: &str) -> Result<DownloadQueue, String> {
 pub fn poll(db: &str, revision: i64) -> Result<Option<DownloadQueue>, String> {
     let mut library = SqliteLibrary::open(db).map_err(public_error)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
-    let current = tx
-        .query_row("SELECT revision FROM download_clock", [], |r| {
-            r.get::<_, i64>(0)
-        })
-        .map_err(|_| STORAGE)?;
+    let current = queue_revision(&tx)?;
     let result = if current == revision {
         None
     } else {
@@ -109,6 +124,23 @@ pub fn resume_after_challenge(
 
 pub fn add(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, String> {
     edit(db, |tx| queue::add(tx, book_id, chapters))
+}
+
+pub fn add_books(
+    db: &str,
+    book_ids: Vec<u32>,
+    unread_only: bool,
+) -> Result<DownloadSelection, String> {
+    if book_ids.len() > MAX_PAGE || shelf::validate(&book_ids).is_err() {
+        return Err(INVALID.into());
+    }
+    let (queue, (selected, failed)) =
+        edit_with_result(db, |tx| queue::add_books(tx, &book_ids, unread_only))?;
+    Ok(DownloadSelection {
+        queue,
+        selected,
+        failed,
+    })
 }
 
 pub fn exclude(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, String> {

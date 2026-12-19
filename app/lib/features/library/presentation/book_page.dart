@@ -263,13 +263,7 @@ class _BookPageState extends State<BookPage> {
         } else {
           await service.download(book, valid);
           if (mounted) {
-            final strings = context.l10n;
-            notify(
-              context,
-              strings.chaptersQueuedForDownload(
-                strings.formatNumber(valid.length),
-              ),
-            );
+            notify(context, context.l10n.downloadQueuedChapters(valid.length));
           }
         }
       } else {

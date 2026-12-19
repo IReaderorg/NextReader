@@ -787,7 +787,9 @@ pub fn reading_reset(db: String, revision: i64) -> Result<ReadingPreferences, St
 }
 
 use crate::data::downloads;
-use crate::domain::downloads::{DownloadAction, DownloadChallenge, DownloadQueue};
+use crate::domain::downloads::{
+    DownloadAction, DownloadChallenge, DownloadQueue, DownloadSelection,
+};
 
 pub fn downloads_load(db: String) -> Result<DownloadQueue, String> {
     downloads::load(&db)
@@ -799,6 +801,16 @@ pub fn downloads_add(
     chapters: Vec<u32>,
 ) -> Result<DownloadQueue, String> {
     downloads::add(&db, book_id, chapters)
+}
+
+/// Select missing chapters from at most one page of shelf IDs in SQLite.
+/// The caller can stop between pages and starts the worker after acceptance.
+pub fn downloads_add_books(
+    db: String,
+    book_ids: Vec<u32>,
+    unread_only: bool,
+) -> Result<DownloadSelection, String> {
+    downloads::add_books(&db, book_ids, unread_only)
 }
 
 pub fn downloads_exclude(

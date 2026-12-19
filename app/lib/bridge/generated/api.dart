@@ -935,6 +935,18 @@ Future<DownloadQueue> downloadsAdd({
   chapters: chapters,
 );
 
+/// Select missing chapters from at most one page of shelf IDs in SQLite.
+/// The caller can stop between pages and starts the worker after acceptance.
+Future<DownloadSelection> downloadsAddBooks({
+  required String db,
+  required List<int> bookIds,
+  required bool unreadOnly,
+}) => RustLib.instance.api.crateApiDownloadsAddBooks(
+  db: db,
+  bookIds: bookIds,
+  unreadOnly: unreadOnly,
+);
+
 Future<DownloadQueue> downloadsExclude({
   required String db,
   required int bookId,

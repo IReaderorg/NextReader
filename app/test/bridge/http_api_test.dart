@@ -1919,6 +1919,68 @@ void main() {
       'repositoryUrl': 'https://repo.example.test/index.json',
     });
   });
+
+  test(
+    'shelf downloads send only ordered IDs and receive one queue projection',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.method, 'downloads_add_books');
+          if ((call.params['bookIds'] as List<Object?>).isEmpty) {
+            return const _Failure('downloads.invalid');
+          }
+          return {
+            'queue': {
+              'revision': 203,
+              'wakeAfterMs': 350,
+              'challenge': null,
+              'jobs': [
+                {
+                  'bookId': 9,
+                  'title': 'Novel',
+                  'completed': 0,
+                  'total': 5,
+                  'state': 'queued',
+                  'failure': null,
+                },
+              ],
+            },
+            'selected': 5,
+            'failed': 1,
+          };
+        }, log: calls),
+      );
+      final result = await api.downloadsAddBooks(
+        db: 'private-directory',
+        bookIds: [9, 7, 10],
+        unreadOnly: true,
+      );
+      expect(calls.single.params, {
+        'bookIds': [9, 7, 10],
+        'unreadOnly': true,
+      });
+      expect(result.selected, 5);
+      expect(result.failed, 1);
+      expect(result.queue.revision, 203);
+      expect(result.queue.jobs.single.bookId, 9);
+      expect(result.queue.wakeAfterMs, 350);
+      await expectLater(
+        api.downloadsAddBooks(
+          db: 'private-directory',
+          bookIds: [],
+          unreadOnly: false,
+        ),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (e) => e.toString(),
+            'code',
+            'downloads.invalid',
+          ),
+        ),
+      );
+    },
+  );
 }
 
 final class SocketFailure implements Exception {

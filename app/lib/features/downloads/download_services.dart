@@ -20,7 +20,7 @@ SourceLibrary createDownloads(LinkedLibrary library) {
             database: library.database,
             sources: sources is NativeWasmBackend ? sources : null,
           )
-        : const PreviewDownloads(),
+        : PreviewDownloads(library),
     covers: sourceCovers,
     comparison: sources is NativeWasmBackend
         ? EngineSourceComparison(sources)

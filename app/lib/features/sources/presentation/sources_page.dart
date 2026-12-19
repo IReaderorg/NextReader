@@ -20,12 +20,14 @@ class SourcesPage extends StatefulWidget {
     required this.discover,
     required this.onSave,
     this.searchQuery = '',
+    this.refreshSignal = 0,
     this.pinsStore,
     this.registry,
   });
   final bool discover;
   final SaveSelection onSave;
   final String searchQuery;
+  final int refreshSignal;
   final SourcePinsStore? pinsStore;
   final SourceRegistry? registry;
 
@@ -40,22 +42,28 @@ class _SourcesPageState extends State<SourcesPage> {
   String? _lastUsed;
   late Future<void> _loading = _init();
 
-  Future<void> _init() async {
-    await _registry.load();
+  @override
+  void didUpdateWidget(covariant SourcesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshSignal != oldWidget.refreshSignal) _loading = _init();
+  }
+
+  Future<void> _init({bool retry = false}) async {
+    if (retry) {
+      await _registry.reload();
+    } else {
+      await _registry.load();
+    }
+    if (!mounted) return;
     if (widget.registry == null) {
       await syncInstalledRepositories();
     }
+    if (!mounted) return;
     final pinned = await _pinsStore.loadPinned();
     final lastUsed = await _pinsStore.loadLastUsed();
-    if (mounted) {
-      setState(() {
-        _pinned = pinned;
-        _lastUsed = lastUsed;
-      });
-    } else {
-      _pinned = pinned;
-      _lastUsed = lastUsed;
-    }
+    if (!mounted) return;
+    _pinned = pinned;
+    _lastUsed = lastUsed;
   }
 
   Future<void> _togglePin(String sourceId) async {
@@ -63,30 +71,13 @@ class _SourcesPageState extends State<SourcesPage> {
     if (mounted) setState(() => _pinned = next);
   }
 
-  static String _languageLabel(String code) => switch (code.toLowerCase()) {
-    'en' => 'English',
-    'fa' => 'Persian',
-    'ja' => 'Japanese',
-    'zh' || 'zh-cn' || 'zh-tw' => 'Chinese',
-    'ko' => 'Korean',
-    'es' => 'Spanish',
-    'fr' => 'French',
-    'de' => 'German',
-    'ru' => 'Russian',
-    'pt' || 'pt-br' => 'Portuguese',
-    'ar' => 'Arabic',
-    'tr' => 'Turkish',
-    'id' => 'Indonesian',
-    'vi' => 'Vietnamese',
-    'all' || 'multi' => 'Multi-language',
-    _ => code.toUpperCase(),
-  };
-
   Future<void> _install([Uri? repository]) async {
     final ok = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => AddSourcePage(repository: repository)),
     );
-    if (mounted && ok == true) notify(context, 'Source installed');
+    if (mounted && ok == true) {
+      notify(context, context.l10n.sourceReportInstalled);
+    }
   }
 
   void _open(List<Source> sources) {
@@ -102,12 +93,23 @@ class _SourcesPageState extends State<SourcesPage> {
     );
   }
 
-  Future<void> _apply(Future<void> change) async {
+  Future<void> _apply(Future<void> change, {bool removing = false}) async {
     try {
       await change;
-    } catch (error) {
-      if (mounted) notify(context, message(error));
+    } catch (_) {
+      if (!mounted) return;
+      final s = context.l10n;
+      notify(
+        context,
+        removing ? s.sourceHubRemoveFailed : s.sourceHubChangeFailed,
+      );
     }
+  }
+
+  bool _current(InstalledSource item) {
+    if (identical(_registry.find(item.source.id), item)) return true;
+    notify(context, context.l10n.sourceRecoveryUnavailable);
+    return false;
   }
 
   Future<void> _manage(InstalledSource item) async {
@@ -124,27 +126,37 @@ class _SourcesPageState extends State<SourcesPage> {
               ListTile(
                 title: Text(source.name),
                 subtitle: Text(
-                  '${source.base.host} · ${source.language} · v${source.versionLabel}',
+                  dialog.l10n.sourceInstallSummary(
+                    source.base.host,
+                    source.language,
+                    source.version,
+                  ),
                 ),
               ),
               if (source.sha256.isNotEmpty)
                 ListTile(
                   leading: const Icon(Icons.verified_user_outlined),
-                  title: const Text('Approved origins & SHA-256'),
+                  title: Text(dialog.l10n.sourceHubApproved),
                   subtitle: Text(
-                    '${source.effectiveOrigins.join('\n')}\n${source.sha256.substring(0, source.sha256.length >= 16 ? 16 : source.sha256.length)}…',
+                    dialog.l10n.sourceHubApprovalDetails(
+                      source.effectiveOrigins.join('\n'),
+                      source.sha256.substring(
+                        0,
+                        source.sha256.length >= 16 ? 16 : source.sha256.length,
+                      ),
+                    ),
                   ),
                 ),
               if (item.enabled)
                 ActionTile(
                   icon: Icons.explore_outlined,
-                  title: 'Browse',
+                  title: dialog.l10n.browse,
                   onTap: () => Navigator.pop(dialog, 'browse'),
                 ),
               ActionTile(
                 icon: Icons.tune_rounded,
-                title: 'Source settings',
-                subtitle: 'Configure per-source preferences',
+                title: dialog.l10n.sourceReportSettings,
+                subtitle: dialog.l10n.sourceHubSettingsHint,
                 onTap: () => Navigator.pop(dialog, 'settings'),
               ),
               ActionTile(
@@ -156,14 +168,14 @@ class _SourcesPageState extends State<SourcesPage> {
               if (item.repository != null)
                 ActionTile(
                   icon: Icons.sync_rounded,
-                  title: 'Check for updates',
+                  title: dialog.l10n.sourceHubCheck,
                   subtitle: item.repository!.host,
                   onTap: () => Navigator.pop(dialog, 'refresh'),
                 ),
               ActionTile(
                 icon: Icons.delete_outline_rounded,
-                title: 'Remove source',
-                subtitle: 'Saved books stay in your library.',
+                title: dialog.l10n.sourceHubRemove,
+                subtitle: dialog.l10n.sourceHubRemoveHint,
                 onTap: () => Navigator.pop(dialog, 'remove'),
               ),
             ],
@@ -171,7 +183,7 @@ class _SourcesPageState extends State<SourcesPage> {
         ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted || action == null || !_current(item)) return;
     if (action == 'browse') _open([source]);
     if (action == 'settings') {
       await Navigator.of(context).push<void>(
@@ -185,24 +197,14 @@ class _SourcesPageState extends State<SourcesPage> {
     }
     if (action == 'refresh') return _install(item.repository);
     if (action == 'remove') {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          title: Text('Remove ${source.name}?'),
-          content: const Text('Your offline books will stay in your library.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Remove'),
-            ),
-          ],
-        ),
+      final s = context.l10n;
+      final accepted = await confirmReaderAction(
+        context,
+        s.sourceHubRemoveTitle(source.name),
+        s.sourceHubRemoveDetail,
       );
-      if (accepted == true) await _apply(_registry.remove(source.id));
+      if (!mounted || !accepted || !_current(item)) return;
+      await _apply(_registry.remove(source.id), removing: true);
     }
   }
 
@@ -212,11 +214,17 @@ class _SourcesPageState extends State<SourcesPage> {
       future: _loading,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return SourceMessage(
-            message(snapshot.error),
-            retry: () => setState(() {
-              _loading = _init();
-            }),
+          final s = context.l10n;
+          return EmptyPanel(
+            icon: Icons.cloud_off_outlined,
+            title: s.sources,
+            message: s.sourceHubLoadFailed,
+            action: TextButton(
+              onPressed: () => setState(() {
+                _loading = _init(retry: true);
+              }),
+              child: Text(s.tryAgain),
+            ),
           );
         }
         if (snapshot.connectionState != ConnectionState.done) {
@@ -231,6 +239,7 @@ class _SourcesPageState extends State<SourcesPage> {
   );
 
   Widget _content(BuildContext context) {
+    final s = context.l10n;
     final theme = Theme.of(context);
     final discover = widget.discover;
     final query = widget.searchQuery.trim().toLowerCase();
@@ -252,7 +261,7 @@ class _SourcesPageState extends State<SourcesPage> {
     final addSource = FilledButton.icon(
       onPressed: () => _install(),
       icon: const Icon(Icons.add_rounded),
-      label: const Text('Add source'),
+      label: Text(s.sourceInstallAdd),
     );
     final add = Wrap(
       spacing: Space.sm,
@@ -264,7 +273,7 @@ class _SourcesPageState extends State<SourcesPage> {
         if (!discover)
           OutlinedButton.icon(
             icon: const Icon(Icons.dns_outlined),
-            label: const Text('Repositories'),
+            label: Text(s.sourceInstallRepositories),
             onPressed: () => showRepositories(context),
           ),
       ],
@@ -273,11 +282,11 @@ class _SourcesPageState extends State<SourcesPage> {
       final disabled = discover && _registry.entries.isNotEmpty;
       return EmptyPanel(
         title: disabled
-            ? 'Sources are paused'
+            ? s.sourceHubPaused
             : discover
-            ? 'Find your next book'
-            : 'Add your first source',
-        message: disabled ? 'Enable a source in Sources to browse its books.' : 'Add an external HTTPS repository or install a local .wasm source to browse online and save chapters offline.',
+            ? s.sourceHubDiscover
+            : s.sourceHubFirst,
+        message: disabled ? s.sourceHubPausedHint : s.sourceHubEmptyHint,
         action: add,
         icon: discover ? Icons.explore_outlined : Icons.extension_outlined,
       );
@@ -295,7 +304,7 @@ class _SourcesPageState extends State<SourcesPage> {
     ];
     final byLanguage = <String, List<InstalledSource>>{};
     for (final e in entries) {
-      final group = _languageLabel(e.source.language);
+      final group = s.sourceInstallLanguage(e.source.language);
       byLanguage.putIfAbsent(group, () => []).add(e);
     }
     final langKeys = byLanguage.keys.toList()..sort();
@@ -305,7 +314,7 @@ class _SourcesPageState extends State<SourcesPage> {
       final isPinned = _pinned.contains(source.id);
       final monogram = source.name.trim().isEmpty
           ? '?'
-          : source.name.trim().substring(0, 1).toUpperCase();
+          : source.name.trim().characters.first.toUpperCase();
       return ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -317,11 +326,13 @@ class _SourcesPageState extends State<SourcesPage> {
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
-          child: Text(
-            monogram,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: colors.onPrimaryContainer,
-              fontWeight: FontWeight.w700,
+          child: ExcludeSemantics(
+            child: Text(
+              monogram,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: colors.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
@@ -339,10 +350,11 @@ class _SourcesPageState extends State<SourcesPage> {
             ),
             if (item.enabled) ...[
               const SizedBox(width: 6),
-              const Icon(
+              Icon(
                 Icons.check_circle_rounded,
+                semanticLabel: s.sourceHubEnabled,
                 size: 16,
-                color: Color(0xFF2E7D32),
+                color: const Color(0xFF2E7D32),
               ),
             ],
           ],
@@ -356,13 +368,14 @@ class _SourcesPageState extends State<SourcesPage> {
             children: [
               Text(
                 source.language.toUpperCase(),
+                semanticsLabel: s.sourceInstallLanguage(source.language),
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                'v${source.versionLabel}',
+                s.sourceInstallVersion(source.version),
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -378,7 +391,7 @@ class _SourcesPageState extends State<SourcesPage> {
                     vertical: 1,
                   ),
                   child: Text(
-                    'WASM',
+                    s.sourceInstallWasm,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.primary,
                       fontWeight: FontWeight.w700,
@@ -398,7 +411,8 @@ class _SourcesPageState extends State<SourcesPage> {
                       vertical: 1,
                     ),
                     child: Text(
-                      '18+',
+                      s.sourceHubAdult,
+                      semanticsLabel: s.adultContentWarning,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: colors.onErrorContainer,
                       ),
@@ -410,17 +424,22 @@ class _SourcesPageState extends State<SourcesPage> {
         ),
         trailing: discover
             ? IconButton(
-                tooltip: isPinned ? 'Unpin source' : 'Pin source',
+                tooltip: isPinned ? s.sourceHubUnpin : s.sourceHubPin,
                 icon: Icon(
                   isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                   color: isPinned ? colors.primary : colors.onSurfaceVariant,
                 ),
                 onPressed: () => _togglePin(source.id),
               )
-            : Switch(
-                value: item.enabled,
-                onChanged: (value) =>
-                    _apply(_registry.enable(source.id, value)),
+            : Semantics(
+                label: item.enabled
+                    ? s.sourceHubDisable(source.name)
+                    : s.sourceHubEnable(source.name),
+                child: Switch(
+                  value: item.enabled,
+                  onChanged: (value) =>
+                      _apply(_registry.enable(source.id, value)),
+                ),
               ),
         onTap: () => discover ? _open([source]) : _manage(item),
         onLongPress: () => _manage(item),
@@ -441,7 +460,7 @@ class _SourcesPageState extends State<SourcesPage> {
                       OutlinedButton.icon(
                         onPressed: () => _open(searchable),
                         icon: const Icon(Icons.search_rounded),
-                        label: const Text('Search all sources'),
+                        label: Text(s.sourceHubSearchAll),
                       ),
                   ],
                 )
@@ -452,7 +471,7 @@ class _SourcesPageState extends State<SourcesPage> {
             padding: const EdgeInsets.symmetric(vertical: Space.xl),
             child: Center(
               child: Text(
-                'No sources match “$query”.',
+                s.sourceHubNoMatch(widget.searchQuery.trim()),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -463,7 +482,7 @@ class _SourcesPageState extends State<SourcesPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
             child: Text(
-              'Last Used',
+              s.sourceHubLastUsed,
               style: theme.textTheme.labelLarge?.copyWith(
                 color: colors.primary,
                 fontWeight: FontWeight.w600,
@@ -477,7 +496,7 @@ class _SourcesPageState extends State<SourcesPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
             child: Text(
-              'Pinned',
+              s.sourceHubPinned,
               style: theme.textTheme.labelLarge?.copyWith(
                 color: colors.primary,
                 fontWeight: FontWeight.w600,

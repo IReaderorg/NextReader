@@ -465,6 +465,18 @@ Future<DownloadQueue> downloadsAdd({
   required List<int> chapters,
 }) => _downloadQueue('downloads_add', {'bookId': bookId, 'chapters': chapters});
 
+Future<DownloadSelection> downloadsAddBooks({
+  required String db,
+  required List<int> bookIds,
+  required bool unreadOnly,
+}) async => _one(
+  await httpApiClient.call('downloads_add_books', {
+    'bookIds': bookIds,
+    'unreadOnly': unreadOnly,
+  }),
+  DownloadSelection.fromJson,
+);
+
 Future<DownloadQueue> downloadsExclude({
   required String db,
   required int bookId,

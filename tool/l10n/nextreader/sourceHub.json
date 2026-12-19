@@ -1,0 +1,212 @@
+{
+  "sourceHub.enabled": {
+    "en": "Source enabled",
+    "es": "Fuente activada",
+    "fa": "منبع فعال است",
+    "ar": "المصدر مفعّل"
+  },
+  "sourceHub.installed": {
+    "en": "Installed",
+    "es": "Instaladas",
+    "fa": "نصب‌شده‌ها",
+    "ar": "المثبّتة"
+  },
+  "sourceHub.available": {
+    "en": "Available",
+    "es": "Disponibles",
+    "fa": "موجود",
+    "ar": "المتاحة"
+  },
+  "sourceHub.searchInstalled": {
+    "en": "Search installed sources",
+    "es": "Buscar fuentes instaladas",
+    "fa": "جست‌وجو در منابع نصب‌شده",
+    "ar": "البحث في المصادر المثبّتة"
+  },
+  "sourceHub.searchAvailable": {
+    "en": "Search available sources",
+    "es": "Buscar fuentes disponibles",
+    "fa": "جست‌وجو در منابع موجود",
+    "ar": "البحث في المصادر المتاحة"
+  },
+  "sourceHub.search": {
+    "en": "Search sources",
+    "es": "Buscar fuentes",
+    "fa": "جست‌وجوی منابع",
+    "ar": "البحث عن مصادر"
+  },
+  "sourceHub.refresh": {
+    "en": "Refresh sources",
+    "es": "Actualizar fuentes",
+    "fa": "تازه‌سازی منابع",
+    "ar": "تحديث المصادر"
+  },
+  "sourceHub.options": {
+    "en": "More source options",
+    "es": "Más opciones de fuentes",
+    "fa": "گزینه‌های بیشتر منابع",
+    "ar": "المزيد من خيارات المصادر"
+  },
+  "sourceHub.addFile": {
+    "en": "Add source / .wasm file",
+    "es": "Añadir fuente o archivo .wasm",
+    "fa": "افزودن منبع یا فایل ‎.wasm",
+    "ar": "إضافة مصدر أو ملف ‎.wasm"
+  },
+  "sourceHub.loadFailed": {
+    "en": "Could not load sources.",
+    "es": "No se pudieron cargar las fuentes.",
+    "fa": "منابع بارگیری نشدند.",
+    "ar": "تعذّر تحميل المصادر."
+  },
+  "sourceHub.refreshFailed": {
+    "en": "Could not refresh sources. Try again.",
+    "es": "No se pudieron actualizar las fuentes. Inténtalo de nuevo.",
+    "fa": "منابع تازه‌سازی نشدند. دوباره تلاش کنید.",
+    "ar": "تعذّر تحديث المصادر. حاول مجددًا."
+  },
+  "sourceHub.changeFailed": {
+    "en": "Could not change the source status.",
+    "es": "No se pudo cambiar el estado de la fuente.",
+    "fa": "وضعیت منبع تغییر نکرد.",
+    "ar": "تعذّر تغيير حالة المصدر."
+  },
+  "sourceHub.removeFailed": {
+    "en": "Could not remove the source. Try again.",
+    "es": "No se pudo quitar la fuente. Inténtalo de nuevo.",
+    "fa": "منبع حذف نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت إزالة المصدر. حاول مجددًا."
+  },
+  "sourceHub.approved": {
+    "en": "Approved origins & SHA-256",
+    "es": "Orígenes autorizados y SHA-256",
+    "fa": "مبدأهای مجاز و SHA-256",
+    "ar": "العناوين المسموح بها وبصمة SHA-256"
+  },
+  "sourceHub.approvalDetails": {
+    "en": "{0}\n{1}…",
+    "es": "{0}\n{1}…",
+    "fa": "{0}\n{1}…",
+    "ar": "{0}\n{1}…"
+  },
+  "sourceHub.settingsHint": {
+    "en": "Configure per-source preferences",
+    "es": "Configura las preferencias de esta fuente",
+    "fa": "تنظیمات این منبع را تغییر دهید",
+    "ar": "ضبط تفضيلات هذا المصدر"
+  },
+  "sourceHub.check": {
+    "en": "Check for updates",
+    "es": "Buscar actualizaciones",
+    "fa": "بررسی به‌روزرسانی‌ها",
+    "ar": "التحقّق من التحديثات"
+  },
+  "sourceHub.remove": {
+    "en": "Remove source",
+    "es": "Quitar fuente",
+    "fa": "حذف منبع",
+    "ar": "إزالة المصدر"
+  },
+  "sourceHub.removeHint": {
+    "en": "Saved books stay in your library.",
+    "es": "Los libros guardados seguirán en tu biblioteca.",
+    "fa": "کتاب‌های ذخیره‌شده در کتابخانه‌تان باقی می‌مانند.",
+    "ar": "ستبقى الكتب المحفوظة في مكتبتك."
+  },
+  "sourceHub.removeTitle": {
+    "en": "Remove {0}?",
+    "es": "¿Quitar {0}?",
+    "fa": "«{0}» حذف شود؟",
+    "ar": "هل تريد إزالة {0}؟"
+  },
+  "sourceHub.removeDetail": {
+    "en": "Your offline books will stay in your library.",
+    "es": "Los libros sin conexión seguirán en tu biblioteca.",
+    "fa": "کتاب‌های آفلاین در کتابخانه‌تان باقی می‌مانند.",
+    "ar": "ستبقى الكتب المتاحة بلا اتصال في مكتبتك."
+  },
+  "sourceHub.paused": {
+    "en": "Sources are paused",
+    "es": "Las fuentes están en pausa",
+    "fa": "منابع متوقف شده‌اند",
+    "ar": "المصادر متوقفة مؤقتًا"
+  },
+  "sourceHub.discover": {
+    "en": "Find your next book",
+    "es": "Encuentra tu próximo libro",
+    "fa": "کتاب بعدی‌تان را پیدا کنید",
+    "ar": "اعثر على كتابك التالي"
+  },
+  "sourceHub.first": {
+    "en": "Add your first source",
+    "es": "Añade tu primera fuente",
+    "fa": "اولین منبع را اضافه کنید",
+    "ar": "أضف مصدرك الأول"
+  },
+  "sourceHub.pausedHint": {
+    "en": "Enable a source in Sources to browse its books.",
+    "es": "Activa una fuente en Fuentes para explorar sus libros.",
+    "fa": "برای مرور کتاب‌ها، یک منبع را در بخش منابع فعال کنید.",
+    "ar": "فعّل مصدرًا في صفحة المصادر لتصفّح كتبه."
+  },
+  "sourceHub.emptyHint": {
+    "en": "Add an external HTTPS repository or install a local .wasm source to browse online and save chapters offline.",
+    "es": "Añade un repositorio HTTPS externo o instala una fuente .wasm local para explorar libros en línea y guardar capítulos sin conexión.",
+    "fa": "برای مرور کتاب‌ها و ذخیرهٔ فصل‌ها برای مطالعهٔ آفلاین، یک مخزن HTTPS خارجی اضافه کنید یا یک منبع ‎.wasm محلی نصب کنید.",
+    "ar": "أضف مستودع HTTPS خارجيًا أو ثبّت مصدر ‎.wasm محليًا لتصفّح الكتب عبر الإنترنت وحفظ الفصول للقراءة بلا اتصال."
+  },
+  "sourceHub.adult": {
+    "en": "18+",
+    "es": "18+",
+    "fa": "‎۱۸+",
+    "ar": "‎١٨+"
+  },
+  "sourceHub.pin": {
+    "en": "Pin source",
+    "es": "Fijar fuente",
+    "fa": "سنجاق کردن منبع",
+    "ar": "تثبيت المصدر في الأعلى"
+  },
+  "sourceHub.unpin": {
+    "en": "Unpin source",
+    "es": "Desfijar fuente",
+    "fa": "برداشتن سنجاق منبع",
+    "ar": "إلغاء تثبيت المصدر من الأعلى"
+  },
+  "sourceHub.enable": {
+    "en": "Enable {0}",
+    "es": "Activar {0}",
+    "fa": "فعال کردن «{0}»",
+    "ar": "تفعيل {0}"
+  },
+  "sourceHub.disable": {
+    "en": "Disable {0}",
+    "es": "Desactivar {0}",
+    "fa": "غیرفعال کردن «{0}»",
+    "ar": "تعطيل {0}"
+  },
+  "sourceHub.searchAll": {
+    "en": "Search all sources",
+    "es": "Buscar en todas las fuentes",
+    "fa": "جست‌وجو در همهٔ منابع",
+    "ar": "البحث في جميع المصادر"
+  },
+  "sourceHub.noMatch": {
+    "en": "No sources match “{0}”.",
+    "es": "Ninguna fuente coincide con «{0}».",
+    "fa": "منبعی مطابق با «{0}» پیدا نشد.",
+    "ar": "لا توجد مصادر تطابق «{0}»."
+  },
+  "sourceHub.lastUsed": {
+    "en": "Last Used",
+    "es": "Última fuente usada",
+    "fa": "آخرین منبع استفاده‌شده",
+    "ar": "آخر مصدر مستخدم"
+  },
+  "sourceHub.pinned": {
+    "en": "Pinned",
+    "es": "Fijadas",
+    "fa": "سنجاق‌شده‌ها",
+    "ar": "المثبّتة في الأعلى"
+  }
+}

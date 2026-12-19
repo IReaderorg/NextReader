@@ -68,6 +68,59 @@ void downloadQueueTests() {
     );
 
     testWidgets(
+      'one shelf selection filters unread linked chapters and survives reopen',
+      (_) async {
+        await library.markRead(book, 0, true);
+        final local = await library.saveBook('Local', '', [
+          (title: 'First', text: 'Here'),
+        ]);
+        final unread = await queue.addBooks([local.id, book], unreadOnly: true);
+        expect(unread.selected, 1);
+        expect(unread.failed, 0);
+        expect(unread.queue.jobs.single.bookId, book);
+        expect(unread.queue.jobs.single.total, 1);
+        expect(await queue.poll(unread.queue.revision), isNull);
+        final paused = await queue.control(DownloadAction.pause, bookId: book);
+        await expectLater(
+          queue.addBooks([book, book], unreadOnly: false),
+          throwsA(
+            isA<DownloadException>().having(
+              (e) => e.issue,
+              'issue',
+              DownloadIssue.invalid,
+            ),
+          ),
+        );
+        expect(await queue.poll(paused.revision), isNull);
+        final all = await queue.addBooks([book], unreadOnly: false);
+        expect(all.selected, 2);
+        expect(all.queue.jobs.single.total, 2);
+        expect(all.queue.jobs.single.state, DownloadState.queued);
+        await library.releaseIdleConnections();
+        final after = await store(library).load();
+        expect(after.jobs.single.total, 2);
+        expect(after.revision, all.queue.revision);
+        final stopped = await queue.control(DownloadAction.pause, bookId: book);
+        final subset = await queue.addBooks([book], unreadOnly: true);
+        expect((subset.selected, subset.failed), (0, 1));
+        expect(subset.queue.revision, stopped.revision);
+        expect(subset.queue.jobs.single.state, DownloadState.paused);
+        await expectLater(
+          queue.add(book, [1]),
+          throwsA(
+            isA<DownloadException>().having(
+              (e) => e.issue,
+              'issue',
+              DownloadIssue.paused,
+            ),
+          ),
+        );
+        expect(await queue.poll(stopped.revision), isNull);
+        expect((await queue.control(DownloadAction.cancel)).jobs, isEmpty);
+      },
+    );
+
+    testWidgets(
       'interactive saves checkpoint queued chapters and restore preserves only pending work',
       (_) async {
         final added = await queue.add(book, [1, 0, 0]);

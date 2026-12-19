@@ -124,6 +124,15 @@ impl Task {
         let _guard = wasm_sources::source_guard();
         write(db, |conn| {
             if !self.current(conn)? {
+                // A stale link can leave the same job at the front forever.
+                // Never fail a replacement attempt, a pause, or another owner.
+                conn.execute(
+                    "UPDATE download_jobs SET state='failed',owner=NULL,failure='changed'
+                     WHERE book_id=?1 AND generation=?2 AND owner=?3 AND state='queued'
+                     AND link_revision=?4 AND link_revision<>(SELECT link_revision FROM books WHERE id=?1)",
+                    params![self.book_id, self.generation, session()?, self.revision],
+                )
+                .map_err(db_error)?;
                 return Ok(());
             }
             if self.cancelled() {
@@ -151,10 +160,7 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
     let mut retries = BACKOFF.into_iter();
     loop {
         let version = lease.version();
-        if !task.pending(db)? {
-            return Ok(());
-        }
-        if task.cancelled() {
+        if task.cancelled() || !task.pending(db)? {
             return task.checkpoint(db, lease, Err(Failure::Changed.into()));
         }
         let active = || !task.cancelled() && task.pending(db).unwrap_or(false);

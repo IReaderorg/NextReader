@@ -118,4 +118,30 @@ class DownloadQueue {
           challenge == other.challenge;
 }
 
+/// One requested shelf page. Selected includes eligible chapters already
+/// pending for accepted books. Failed counts books rejected as a whole.
+class DownloadSelection {
+  final DownloadQueue queue;
+  final int selected;
+  final int failed;
+
+  const DownloadSelection({
+    required this.queue,
+    required this.selected,
+    required this.failed,
+  });
+
+  @override
+  int get hashCode => queue.hashCode ^ selected.hashCode ^ failed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DownloadSelection &&
+          runtimeType == other.runtimeType &&
+          queue == other.queue &&
+          selected == other.selected &&
+          failed == other.failed;
+}
+
 enum DownloadState { queued, paused, failed }

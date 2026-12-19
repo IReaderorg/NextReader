@@ -407,6 +407,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DownloadQueue dco_decode_download_queue(dynamic raw);
 
   @protected
+  DownloadSelection dco_decode_download_selection(dynamic raw);
+
+  @protected
   DownloadState dco_decode_download_state(dynamic raw);
 
   @protected
@@ -1532,6 +1535,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DownloadQueue sse_decode_download_queue(SseDeserializer deserializer);
+
+  @protected
+  DownloadSelection sse_decode_download_selection(SseDeserializer deserializer);
 
   @protected
   DownloadState sse_decode_download_state(SseDeserializer deserializer);
@@ -2934,6 +2940,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_download_queue(DownloadQueue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_download_selection(
+    DownloadSelection self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_download_state(DownloadState self, SseSerializer serializer);

@@ -1,16 +1,20 @@
 //! Server-owned library and source paths. Verification must be requested by
 //! the user. Never return a challenge URL or page to the browser client.
 use super::{
-    ServerState, api, collection_lock, encode, invalid, lock, opt_u32, typed, u32_list, u32_of,
-    verify_challenge,
+    ServerState, api, bool_of, collection_lock, encode, invalid, lock, opt_u32, typed, u32_list,
+    u32_of, verify_challenge,
 };
 use nextreader_engine::domain::downloads::{DownloadChallenge, DownloadQueue};
 use serde_json::{Map, Value};
 
-fn snapshot(mut queue: DownloadQueue) -> Result<Value, String> {
+fn redact_challenge(queue: &mut DownloadQueue) {
     if let Some(item) = &mut queue.challenge {
         item.request.clear();
     }
+}
+
+fn snapshot(mut queue: DownloadQueue) -> Result<Value, String> {
+    redact_challenge(&mut queue);
     encode(queue)
 }
 
@@ -27,6 +31,15 @@ pub(super) fn dispatch(
             Some(queue) => snapshot(queue),
             None => Ok(Value::Null),
         },
+        "downloads_add_books" => {
+            let mut selection = api::downloads_add_books(
+                db,
+                u32_list(params, "bookIds")?,
+                bool_of(params, "unreadOnly")?,
+            )?;
+            redact_challenge(&mut selection.queue);
+            encode(selection)
+        }
         "downloads_add" | "downloads_exclude" => {
             let id = u32_of(params, "bookId")?;
             let chapters = u32_list(params, "chapters")?;

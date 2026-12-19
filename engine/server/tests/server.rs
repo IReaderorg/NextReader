@@ -1975,6 +1975,81 @@ fn queue_book(addr: SocketAddr, source: &str, url: &str) -> Value {
 }
 
 #[test]
+fn shelf_selection_downloads_missing_linked_chapters_using_server_state() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = queue_book(
+        addr,
+        "test.fixture.novel",
+        "https://example.org/chapter/first",
+    );
+    let method = "downloads_add_books";
+    let select = |unread| {
+        rpc_ok(
+            addr,
+            method,
+            json!({
+                "db":"ignored", "bookIds":[id,999999], "unreadOnly":unread
+            }),
+        )
+    };
+    rpc_ok(
+        addr,
+        "mark_as_read",
+        json!({"id":id,"index":0,"value":true}),
+    );
+    let unread = select(true);
+    assert_eq!(unread["selected"], 1);
+    assert_eq!(unread["failed"], 0);
+    assert_eq!(unread["queue"]["jobs"][0]["total"], 1);
+    assert_eq!(unread["queue"]["jobs"][0]["bookId"], id);
+    assert_eq!(unread["queue"], rpc_ok(addr, "downloads_load", json!({})));
+    assert!(!unread.to_string().contains("example.org"));
+    let paused = rpc_ok(
+        addr,
+        "downloads_control",
+        json!({"operation":"pause","bookId":id}),
+    );
+    assert_eq!(paused["jobs"][0]["state"], "paused");
+    for book_ids in [
+        json!([]),
+        json!([id, id]),
+        json!([0]),
+        json!((1..=129).collect::<Vec<_>>()),
+    ] {
+        assert_eq!(
+            rpc_err(addr, method, json!({"bookIds":book_ids,"unreadOnly":true})),
+            "downloads.invalid"
+        );
+    }
+    assert!(rpc_err(addr, method, json!({"bookIds":[id]})).contains("unreadOnly"));
+    assert_eq!(rpc_ok(addr, "downloads_load", json!({})), paused);
+    let all = select(false);
+    assert_eq!(all["selected"], 2);
+    assert_eq!(all["queue"]["jobs"][0]["total"], 2);
+    assert_eq!(all["queue"]["jobs"][0]["state"], "queued");
+    assert_eq!(all["queue"], select(false)["queue"]);
+    let paused = rpc_ok(
+        addr,
+        "downloads_control",
+        json!({"operation":"pause","bookId":id}),
+    );
+    assert_eq!(
+        select(true),
+        json!({"queue":paused,"selected":0,"failed":1})
+    );
+    assert_eq!(
+        rpc_err(addr, "downloads_add", json!({"bookId":id,"chapters":[1]})),
+        "downloads.paused"
+    );
+    assert_eq!(rpc_ok(addr, "downloads_load", json!({})), paused);
+    assert_eq!(
+        rpc_ok(addr, "downloads_control", json!({"operation":"cancel"}))["jobs"],
+        json!([])
+    );
+}
+
+#[test]
 fn download_requests_preserve_legacy_checkpoints_and_respond_to_controls() {
     let server = TestServer::start();
     let addr = server.addr();
@@ -2079,6 +2154,16 @@ fn download_worker_opens_verification_only_after_explicit_retry_and_stores_the_r
     assert_eq!(failed["jobs"][0]["failure"], "verification");
     assert_eq!(failed["challenge"]["bookId"], id);
     assert!(!failed.to_string().contains(url));
+    // A no-op selection can still return a pending verification. The server
+    // must keep the private URL and solver handoff on its side of the bridge.
+    let selection = rpc_ok(
+        addr,
+        "downloads_add_books",
+        json!({"bookIds":[999999],"unreadOnly":false}),
+    );
+    assert_eq!(selection["selected"], 0);
+    assert_eq!(selection["queue"], failed);
+    assert!(!selection.to_string().contains(url));
     assert!(solver.requests.lock().expect("verification").is_empty());
     let mut forged = failed["challenge"].clone();
     forged["token"] = json!("replaced");

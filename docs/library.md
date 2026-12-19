@@ -22,8 +22,27 @@ Use **Display** to choose compact, comfortable, cover-only or list layout, autom
 ## Ownership
 
 - `ShelfView` holds the user's chosen sort, filter and display preferences. Rust applies the search, category, sort and filter rules in `shelf_query`. The snapshot carries ordered IDs, counts and the initial page. Flutter requests further book summaries by ID with `shelf_page` as they enter the viewport. `ShelfSelection` handles selection gestures in display order.
-- `ShelfMutations` is the native and preview repository contract for atomic writes. `ShelfCategoryEdits` stages a single membership delta. `ShelfTransfer` processes linked books sequentially and delegates fetching to the existing download service.
+- `ShelfMutations` is the native and preview repository contract for atomic writes. `ShelfCategoryEdits` stages a single membership delta. `ShelfTransfer` submits ordered pages of up to 128 book IDs for downloads. Source updates keep per-book approval and verification.
 - `BookViewport`, `BookTile` and `BookCaption` have no library repository dependency. They receive layout, content, cover and action slots. `ReaderTabs` supports either an explicit or inherited controller. Chapter and shelf option sheets use the same `BookOptions` controls.
+
+## Bulk downloads
+
+Rust selects missing chapters with a source mapping in SQLite. **Download unread** also checks the stored read flag. A book with no eligible chapters is skipped. A book that exceeds the remaining capacity is rejected as a whole, leaving space for later books. **Stop** prevents the next page from being submitted. Use **Downloads** to pause or cancel work already accepted.
+
+The queue groups pending chapters by book. A new selection can extend an active download or resume a stopped job when it includes all pending chapters. If any pending chapter falls outside the selection, that stopped job stays intact and counts as a skipped book. Resume or cancel the previous selection in **Downloads** before requesting a subset. A stale source link fails that job and lets the worker continue with the next book.
+
+Each page commits its selections and queue snapshot together. A database error rolls back that page. Earlier pages remain usable. Flutter can retry the same selection after a failure.
+
+### Measurement
+
+On Windows, five paired runs with fresh SQLite files compared 500 individual `downloads_add` calls with four `downloads_add_books` pages. Each of the 500 books had 200 linked chapters. The last two were already available, leaving 99,998 eligible chapters. The test alternated run order, used an unoptimized Rust test build with debug symbols off and serialized each returned value with `serde_json::to_vec`.
+
+| Selection | Median time | Range | Combined JSON response size |
+| --- | ---: | ---: | ---: |
+| Explicit ordinals per book | 4,034 ms | 3,777–4,247 ms | 11,879,529 bytes |
+| Book IDs in pages | 404 ms | 384–425 ms | 120,420 bytes |
+
+These figures exclude fixture creation, Flutter, transport, worker execution and network requests. They measure queue preparation on one development machine. From `engine/`, run `cargo test --locked -p nextreader_engine --test downloads shelf_download_five_hundred_books_keep_last_slot_for_a_smaller_selection -- --nocapture` to repeat the paged case and check the remaining capacity.
 
 ## Scope
 

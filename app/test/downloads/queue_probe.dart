@@ -5,12 +5,14 @@ import 'package:nextreader/features/downloads/domain/downloads.dart';
 class QueueProbe implements DownloadStore {
   DownloadSnapshot response = const DownloadSnapshot(revision: 0);
   final adds = <(int, List<int>)>[];
+  final selections = <(List<int>, bool)>[];
   final excludes = <(int, List<int>)>[];
   final actions = <(DownloadAction, int?)>[];
   final polls = <int>[];
   int starts = 0;
   Future<DownloadSnapshot?> Function()? onPoll;
   Future<DownloadSnapshot> Function()? onAdd;
+  Future<DownloadSelection> Function()? onAddBooks;
   Future<DownloadSnapshot> Function()? onWork;
   Future<DownloadSnapshot> Function(DownloadAction operation, int? bookId)?
   onControl;
@@ -28,6 +30,17 @@ class QueueProbe implements DownloadStore {
   Future<DownloadSnapshot> add(int bookId, List<int> chapters) async {
     adds.add((bookId, chapters));
     return onAdd == null ? response : await onAdd!();
+  }
+
+  @override
+  Future<DownloadSelection> addBooks(
+    List<int> bookIds, {
+    required bool unreadOnly,
+  }) async {
+    selections.add((bookIds, unreadOnly));
+    return onAddBooks == null
+        ? (queue: response, selected: 0, failed: 0)
+        : await onAddBooks!();
   }
 
   @override

@@ -17,6 +17,7 @@ enum DownloadIssue {
   storage,
   invalid,
   limit,
+  paused,
   unavailable,
   busy,
   verification,
@@ -68,10 +69,23 @@ final class DownloadSnapshot {
   final DownloadVerification? verification;
 }
 
+/// Selected chapters include work already pending. Failures count linked
+/// books that did not fit in the queue, not individual chapters.
+typedef DownloadSelection = ({
+  DownloadSnapshot queue,
+  int selected,
+  int failed,
+});
+typedef DownloadTotals = ({int selected, int failed});
+
 abstract interface class DownloadStore {
   Future<DownloadSnapshot> load();
   Future<DownloadSnapshot?> poll(int revision);
   Future<DownloadSnapshot> add(int bookId, List<int> chapters);
+  Future<DownloadSelection> addBooks(
+    List<int> bookIds, {
+    required bool unreadOnly,
+  });
   Future<DownloadSnapshot> exclude(int bookId, List<int> chapters);
   Future<DownloadSnapshot> control(DownloadAction operation, {int? bookId});
   Future<DownloadSnapshot> work();
@@ -144,8 +158,7 @@ final class DownloadQueue {
     _schedule();
   }
 
-  Future<void> load() async {
-    final next = await _store.load();
+  void _observe(DownloadSnapshot next) {
     // A passive screen refresh cannot repair an interrupted worker start.
     // Keep the retry action available until progress or an explicit retry.
     if (_issue != null &&
@@ -156,10 +169,12 @@ final class DownloadQueue {
     _accept(next);
   }
 
+  Future<void> load() async => _observe(await _store.load());
+
   Future<void> retry() => _apply(_store.load(), start: true);
 
   Future<void> _apply(
-    Future<DownloadSnapshot> command, {
+    FutureOr<DownloadSnapshot> command, {
     bool start = false,
   }) async {
     final next = await command;
@@ -178,6 +193,19 @@ final class DownloadQueue {
 
   Future<void> add(int bookId, List<int> chapters) =>
       _apply(_store.add(bookId, chapters), start: true);
+
+  Future<DownloadTotals> addBooks(
+    List<int> bookIds, {
+    required bool unreadOnly,
+  }) async {
+    final result = await _store.addBooks(bookIds, unreadOnly: unreadOnly);
+    if (result.selected > 0) {
+      await _apply(result.queue, start: true);
+    } else {
+      _observe(result.queue);
+    }
+    return (selected: result.selected, failed: result.failed);
+  }
 
   Future<void> exclude(int bookId, Set<int> chapters) =>
       _apply(_store.exclude(bookId, chapters.toList()));

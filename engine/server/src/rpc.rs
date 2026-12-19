@@ -244,10 +244,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "drive_delete"
         | "drive_cancel"
         | "drive_progress" => cloud::dispatch(state, method, params),
-        "downloads_load" | "downloads_poll" | "downloads_add" | "downloads_control"
-        | "downloads_exclude" | "downloads_work" | "downloads_verify" => {
-            downloads::dispatch(state, method, params)
-        }
+        "downloads_load"
+        | "downloads_poll"
+        | "downloads_add"
+        | "downloads_add_books"
+        | "downloads_control"
+        | "downloads_exclude"
+        | "downloads_work"
+        | "downloads_verify" => downloads::dispatch(state, method, params),
         "list_books" => {
             let _guard = lock(&state.db_lock);
             encode(api::list_books(db())?)

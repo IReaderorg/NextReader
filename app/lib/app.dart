@@ -654,16 +654,38 @@ class _SourcesHubState extends State<_SourcesHub> {
   bool _searching = false;
   final _search = TextEditingController();
   int _refreshTick = 0;
+  bool _refreshing = false;
   int? _availableCount;
 
   @override
   void initState() {
     super.initState();
-    unawaited(
-      sourceRegistry.load().then((_) {
-        if (mounted) setState(() {});
-      }),
-    );
+    unawaited(_load());
+  }
+
+  Future<void> _load({bool refresh = false}) async {
+    if (refresh) {
+      if (_refreshing) return;
+      setState(() => _refreshing = true);
+    }
+    try {
+      if (refresh) {
+        await sourceRegistry.reload();
+      } else {
+        await sourceRegistry.load();
+      }
+      if (!mounted) return;
+      setState(() {
+        if (refresh) _refreshTick++;
+      });
+    } catch (_) {
+      // The installed view owns the initial error and retry action.
+      if (refresh && mounted) {
+        notify(context, context.l10n.sourceHubRefreshFailed);
+      }
+    } finally {
+      if (refresh && mounted) setState(() => _refreshing = false);
+    }
   }
 
   @override
@@ -676,7 +698,7 @@ class _SourcesHubState extends State<_SourcesHub> {
     final ok = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
     if (mounted && ok == true) {
-      notify(context, 'Source installed');
+      notify(context, context.l10n.sourceReportInstalled);
       setState(() => _refreshTick++);
     }
   }
@@ -684,11 +706,6 @@ class _SourcesHubState extends State<_SourcesHub> {
   Future<void> _openRepositories() async {
     await showRepositories(context);
     if (mounted) setState(() => _refreshTick++);
-  }
-
-  void _refresh() {
-    unawaited(sourceRegistry.reload());
-    setState(() => _refreshTick++);
   }
 
   @override
@@ -700,69 +717,86 @@ class _SourcesHubState extends State<_SourcesHub> {
     Widget segment(int index, String label, int? count) {
       final active = _tab == index;
       return Expanded(
-        child: InkWell(
-          borderRadius: Space.pill,
-          onTap: () => setState(() => _tab = index),
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-            decoration: BoxDecoration(
-              color: active ? colors.surface : Colors.transparent,
-              borderRadius: Space.pill,
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: colors.shadow.withValues(alpha: .10),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ]
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      color: active ? colors.primary : colors.onSurfaceVariant,
-                    ),
-                  ),
+        child: Semantics(
+          container: true,
+          button: true,
+          selected: active,
+          label: count == null
+              ? label
+              : strings.sourceInstallNamedCount(label, count),
+          child: InkWell(
+            borderRadius: Space.pill,
+            onTap: () => setState(() => _tab = index),
+            child: ExcludeSemantics(
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 12,
                 ),
-                if (count != null) ...[
-                  const SizedBox(width: 6),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: active
-                          ? colors.primary.withValues(alpha: .16)
-                          : colors.onSurfaceVariant.withValues(alpha: .14),
-                      borderRadius: Space.pill,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 1,
-                      ),
+                decoration: BoxDecoration(
+                  color: active ? colors.surface : Colors.transparent,
+                  borderRadius: Space.pill,
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: colors.shadow.withValues(alpha: .10),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
                       child: Text(
-                        '$count',
-                        style: theme.textTheme.labelSmall?.copyWith(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                           color: active
                               ? colors.primary
                               : colors.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ],
+                    if (count != null) ...[
+                      const SizedBox(width: 6),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: active
+                              ? colors.primary.withValues(alpha: .16)
+                              : colors.onSurfaceVariant.withValues(alpha: .14),
+                          borderRadius: Space.pill,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 1,
+                          ),
+                          child: Text(
+                            strings.formatNumber(count),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: active
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -786,10 +820,10 @@ class _SourcesHubState extends State<_SourcesHub> {
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
                     hintText: _tab == 0
-                        ? 'Search installed sources'
-                        : 'Search available sources',
+                        ? strings.sourceHubSearchInstalled
+                        : strings.sourceHubSearchAvailable,
                     suffixIcon: IconButton(
-                      tooltip: 'Close search',
+                      tooltip: strings.closeSearch,
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () {
                         _search.clear();
@@ -805,30 +839,30 @@ class _SourcesHubState extends State<_SourcesHub> {
                 strings.sources,
                 actions: [
                   IconButton(
-                    tooltip: 'Search sources',
+                    tooltip: strings.sourceHubSearch,
                     icon: const Icon(Icons.search_rounded),
                     onPressed: () => setState(() => _searching = true),
                   ),
                   IconButton(
-                    tooltip: 'Refresh sources',
+                    tooltip: strings.sourceHubRefresh,
                     icon: const Icon(Icons.refresh_rounded),
-                    onPressed: _refresh,
+                    onPressed: _refreshing ? null : () => _load(refresh: true),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: 'More source options',
+                    tooltip: strings.sourceHubOptions,
                     icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (value) {
                       if (value == 'repos') unawaited(_openRepositories());
                       if (value == 'add') unawaited(_openAddSource());
                     },
-                    itemBuilder: (_) => const [
+                    itemBuilder: (_) => [
                       PopupMenuItem(
                         value: 'repos',
-                        child: Text('Repositories'),
+                        child: Text(strings.sourceInstallRepositories),
                       ),
                       PopupMenuItem(
                         value: 'add',
-                        child: Text('Add source / .wasm file'),
+                        child: Text(strings.sourceHubAddFile),
                       ),
                     ],
                   ),
@@ -845,8 +879,8 @@ class _SourcesHubState extends State<_SourcesHub> {
                   padding: const EdgeInsets.all(4),
                   child: Row(
                     children: [
-                      segment(0, 'Installed', installedCount),
-                      segment(1, 'Available', _availableCount),
+                      segment(0, strings.sourceHubInstalled, installedCount),
+                      segment(1, strings.sourceHubAvailable, _availableCount),
                     ],
                   ),
                 ),
@@ -857,6 +891,7 @@ class _SourcesHubState extends State<_SourcesHub> {
                   ? SourcesPage(
                       key: const ValueKey('sources-discover'),
                       discover: true,
+                      refreshSignal: _refreshTick,
                       searchQuery: _search.text,
                       onSave: widget.onSave,
                     )

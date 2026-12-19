@@ -5,6 +5,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
+import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../domain/library.dart';
 import '../domain/shelf/shelf_mutations.dart';
@@ -12,7 +13,9 @@ import '../domain/shelf/shelf_selection.dart';
 import '../domain/shelf/shelf_queries.dart';
 import '../domain/shelf/shelf_transfer.dart';
 import '../../downloads/download_services.dart';
+import '../../downloads/domain/downloads.dart';
 import '../../downloads/domain/source_library.dart';
+import '../../downloads/presentation/download_messages.dart';
 import 'book_cover.dart';
 import 'book_viewport.dart';
 import 'chapter_actions/chapter_bar.dart';
@@ -67,6 +70,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
   bool busy = false;
   bool transferring = false;
   bool stopped = false;
+  DownloadIssue? _downloadIssue;
 
   SourceLibrary? get downloads =>
       context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
@@ -203,7 +207,10 @@ class _LibraryShelfState extends State<LibraryShelf> {
 
   void _changeSelection(VoidCallback change) {
     final before = selection.active;
-    setState(change);
+    setState(() {
+      _downloadIssue = null;
+      change();
+    });
     if (before != selection.active) {
       // Move focus out of the hidden search field without losing the
       // surrounding home keyboard shortcuts.
@@ -247,7 +254,10 @@ class _LibraryShelfState extends State<LibraryShelf> {
     final ids = selection.ids;
     final repo = widget.library as ShelfMutations;
     final strings = context.l10n;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      _downloadIssue = null;
+    });
     try {
       String? undo;
       switch (action) {
@@ -306,6 +316,9 @@ class _LibraryShelfState extends State<LibraryShelf> {
             ),
           );
       }
+    } on DownloadException catch (error) {
+      // A floating message would cover the buttons needed for a retry.
+      if (mounted) setState(() => _downloadIssue = error.issue);
     } catch (error) {
       if (mounted) {
         if (error is StaleShelf) setState(_reload);
@@ -324,28 +337,26 @@ class _LibraryShelfState extends State<LibraryShelf> {
     try {
       final result = await ShelfTransfer(
         linkedIds: service.library.linkedIds,
-        shelfPage: widget.library.shelfPage,
-        contents: service.library.contents,
-        download: service.download,
+        download: service.queue.addBooks,
         refresh: (id, cancelled) => service.refresh(id, cancelled: cancelled),
       ).run(ids, kind, cancelled: () => !mounted || stopped);
       if (!mounted) return;
       final s = context.l10n;
-      final message = result.stopped
-          ? s.shelfStopped
-          : kind == TransferKind.refresh
-          ? (result.amount == 0
-                ? s.noNewChapters
-                : s.shelfNewChapters(result.amount))
-          : (result.amount == 0
-                ? s.shelfNoMissing
-                : s.chaptersQueuedForDownload(s.formatNumber(result.amount)));
-      notify(
-        context,
-        result.failed == 0
-            ? message
-            : '$message\n${s.shelfTransferFailures(result.failed)}',
-      );
+      final messages = [
+        if (result.stopped)
+          s.shelfStopped
+        else if (result.amount > 0)
+          kind == TransferKind.refresh
+              ? s.shelfNewChapters(result.amount)
+              : s.downloadQueuedChapters(result.amount)
+        else if (result.failed == 0)
+          kind == TransferKind.refresh ? s.noNewChapters : s.shelfNoMissing,
+        if (result.failed > 0)
+          kind == TransferKind.refresh
+              ? s.shelfTransferFailures(result.failed)
+              : s.downloadSkippedBooks(result.failed),
+      ];
+      notify(context, messages.join('\n'));
     } finally {
       if (mounted) setState(() => transferring = false);
     }
@@ -510,6 +521,20 @@ class _LibraryShelfState extends State<LibraryShelf> {
               ],
             ),
           Expanded(child: _content()),
+          if (selection.active && _downloadIssue != null)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.lg,
+                  vertical: Space.sm,
+                ),
+                child: Text(
+                  strings.queueIssue(_downloadIssue!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ),
           if (selection.active)
             ShelfActionBar(
               canDownload: downloads != null,
