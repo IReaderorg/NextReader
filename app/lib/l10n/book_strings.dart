@@ -1,0 +1,100 @@
+part of 'app_strings.dart';
+
+extension BookStrings on AppStrings {
+  String get bookOpenDownloads =>
+      _text('book.openDownloads', 'Could not open downloads.');
+  String get bookLinksUpdated =>
+      _text('book.linksUpdated', 'Source links updated.');
+  String get bookNewWindowError => _text(
+    'book.newWindowError',
+    'Could not open a new window on this platform.',
+  );
+  String get bookRemoveTitle =>
+      _text('book.removeTitle', 'Remove from library?');
+  String bookRemoveBody(String title) => _text(
+    'book.removeBody',
+    'This removes “{0}”, its offline chapters and progress. The original file stays on your device.',
+    [title],
+  );
+  String get bookUnfavorite => _text('book.unfavorite', 'Remove favorite');
+  String get bookFavorite => _text('book.favorite', 'Add to favorites');
+  String get bookActions => _text('book.actions', 'Book actions');
+  String get bookSearch => _text('book.search', 'Search in book');
+  String get bookNotes => _text('book.notes', 'Notes');
+  String get bookNewWindow => _text('book.newWindow', 'Open in new window');
+  String get bookRemove => _text('book.remove', 'Remove from library');
+  String get bookUnavailable =>
+      _text('book.unavailable', 'Chapters unavailable');
+  String get bookRetry => _text('book.retry', 'Try reading the library again.');
+  String get bookLocal => _text('book.local', 'Local');
+  String bookPartial(int available, int total) => _text(
+    'book.partial',
+    '{0} of {1} chapters available offline',
+    [formatNumber(available), formatNumber(total)],
+  );
+  String get bookNoOffline => _text('book.noOffline', 'No offline chapters');
+  String get bookAgain => _text('book.again', 'Read again');
+  String get bookStart => _text('book.start', 'Start reading');
+  String get bookCover => _text('book.cover', 'Book cover');
+  String get bookCopyTitle => _text('book.copyTitle', 'Copy title');
+  String get bookSynopsis => _text('book.synopsis', 'Synopsis');
+  String get bookCollapse => _text('book.collapse', 'Collapse synopsis');
+  String get bookExpand => _text('book.expand', 'Expand synopsis');
+  String get bookAddCategory => _text('book.addCategory', 'Add category');
+  String get bookManageCategories =>
+      _text('book.manageCategories', 'Manage categories');
+  String get bookListen => _text('book.listen', 'Listen');
+  String get bookPreferences =>
+      _text('book.preferences', 'Reading preferences');
+  String get bookJump => _text('book.jump', 'Jump to current chapter');
+  String get bookFinish => _text('book.finish', 'Finish book');
+  String bookOrdinal(String number) =>
+      _text('book.ordinal', 'Chapter {0}', [number]);
+  String bookOfflineCount(int count) => _plural(
+    'book.offlineCount',
+    count,
+    const {'one': '{0} chapter · Offline', 'other': '{0} chapters · Offline'},
+  );
+  String bookExported(int count) => _plural('book.exported', count, const {
+    'one': 'EPUB exported ({0} chapter).',
+    'other': 'EPUB exported ({0} chapters).',
+  });
+  String get bookSummary => _text('book.summary', 'Import summary');
+  String get bookImported => _text('book.imported', 'Chapters imported');
+  String bookCount(int count) => _plural('book.count', count, const {
+    'one': '{0} chapter',
+    'other': '{0} chapters',
+  });
+  String get bookImage => _text('book.image', 'Cover image');
+  String get bookIncluded => _text('book.included', 'Included');
+  String get bookGenerated => _text('book.generated', 'Generated');
+  String get bookAvailability => _text('book.availability', 'Availability');
+  String get bookReady => _text('book.ready', 'Offline ready');
+  String get bookOpen => _text('book.open', 'Open book');
+  String bookNeedsDownload(int count) => _plural(
+    'book.needsDownload',
+    count,
+    const {
+      'one': 'Download the remaining {0} offline chapter before exporting.',
+      'other': 'Download the remaining {0} offline chapters before exporting.',
+    },
+  );
+  String get bookUseCover => _text('book.useCover', 'Include cover image');
+  String get bookEmbed =>
+      _text('book.embed', 'Embed saved cover in EPUB package');
+  String get bookNoCover =>
+      _text('book.noCover', 'No cover image attached to this book');
+  String get bookToc => _text('book.toc', 'Include table of contents');
+  String get bookTocHelp =>
+      _text('book.tocHelp', 'Add a page with links to each chapter');
+  String get bookPrefix => _text('book.prefix', 'Prefix chapter numbers');
+  String get bookNumbered =>
+      _text('book.numbered', 'Numbered chapter headings');
+  String get bookOriginal =>
+      _text('book.original', 'Keep original chapter titles');
+  String get bookSpacing => _text('book.spacing', 'Relaxed paragraph spacing');
+  String get bookSpacingExtra =>
+      _text('book.spacingExtra', 'Extra vertical spacing for long chapters');
+  String get bookSpacingNormal =>
+      _text('book.spacingNormal', 'Standard EPUB prose spacing');
+}

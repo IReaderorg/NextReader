@@ -132,3 +132,36 @@ class ChapterInfo {
           available == other.available &&
           wasRead == other.wasRead;
 }
+
+/// Options for the shared EPUB writer. Readers still require the EPUB 2
+/// navigation index even when no separate contents page is requested.
+class EpubOptions {
+  final bool includeCover;
+  final bool includeToc;
+  final bool numberedChapters;
+  final bool relaxedSpacing;
+
+  const EpubOptions({
+    required this.includeCover,
+    required this.includeToc,
+    required this.numberedChapters,
+    required this.relaxedSpacing,
+  });
+
+  @override
+  int get hashCode =>
+      includeCover.hashCode ^
+      includeToc.hashCode ^
+      numberedChapters.hashCode ^
+      relaxedSpacing.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpubOptions &&
+          runtimeType == other.runtimeType &&
+          includeCover == other.includeCover &&
+          includeToc == other.includeToc &&
+          numberedChapters == other.numberedChapters &&
+          relaxedSpacing == other.relaxedSpacing;
+}

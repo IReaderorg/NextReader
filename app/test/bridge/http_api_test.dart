@@ -2338,6 +2338,38 @@ void main() {
     },
   );
 
+  test(
+    'EPUB export forwards the selected options without a device path',
+    () async {
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.method, 'export_book_with_options');
+          expect(call.params, {
+            'id': 7,
+            'options': {
+              'includeCover': false,
+              'includeToc': true,
+              'numberedChapters': true,
+              'relaxedSpacing': true,
+            },
+          });
+          return base64Encode([80, 75]);
+        }),
+      );
+      final data = await api.exportBookWithOptions(
+        db: 'ignored',
+        id: 7,
+        options: wire.EpubOptions(
+          includeCover: false,
+          includeToc: true,
+          numberedChapters: true,
+          relaxedSpacing: true,
+        ),
+      );
+      expect(data, [80, 75]);
+    },
+  );
+
   test('configured backups pass only a filename to the server', () async {
     final calls = <_Call>[];
     api.configureHttpApi(

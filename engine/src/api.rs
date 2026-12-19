@@ -34,7 +34,7 @@ pub fn set_position(db: String, id: u32, index: u32, progress: f64) -> Result<()
 }
 
 use crate::domain::health::ChapterHealthPage;
-use crate::domain::{ChapterInfo, Manuscript};
+use crate::domain::{ChapterInfo, EpubOptions, Manuscript};
 
 pub fn save_book(
     db: String,
@@ -84,7 +84,17 @@ pub fn remove_book(db: String, id: u32) -> Result<(), String> {
 }
 
 pub fn export_book(db: String, id: u32) -> Result<Vec<u8>, String> {
-    crate::data::epub::export(&local::book_for_export(&db, id)?)
+    export_book_with_options(db, id, EpubOptions::default())
+}
+
+pub fn export_book_with_options(
+    db: String,
+    id: u32,
+    options: EpubOptions,
+) -> Result<Vec<u8>, String> {
+    let book = local::book_for_export(&db, id)?;
+    crate::data::epub::export_configured_to(&book, options, std::io::Cursor::new(Vec::new()))
+        .map(std::io::Cursor::into_inner)
 }
 use crate::domain::{Category, CollectionRepository, create_collection};
 

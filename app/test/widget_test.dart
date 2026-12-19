@@ -23,7 +23,7 @@ void main() {
       expect(find.textContaining('The last ferry'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('Continue reading'), findsWidgets);
+      expect(find.text('Continue Reading'), findsWidgets);
     },
   );
 }

@@ -3,18 +3,33 @@
     "chapterFilterOnly",
     "chapterFilterShowAll",
     "hideCategorizedFromAll",
-    "importFile"
+    "importFile",
+    "notTracked",
+    "offline",
+    "ongoing",
+    "reverseChapterOrder",
+    "tracked"
   ],
   "es": [
     "chapterFilterOnly",
     "chapterFilterShowAll",
     "hideCategorizedFromAll",
-    "importFile"
+    "importFile",
+    "notTracked",
+    "offline",
+    "ongoing",
+    "reverseChapterOrder",
+    "tracked"
   ],
   "fa": [
     "chapterFilterOnly",
     "chapterFilterShowAll",
     "hideCategorizedFromAll",
-    "importFile"
+    "importFile",
+    "notTracked",
+    "offline",
+    "ongoing",
+    "reverseChapterOrder",
+    "tracked"
   ]
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 
 /// IReader's ModernBookHeader and BookStatsCard for both local and online books.
 class BookHeader extends StatelessWidget {
@@ -94,7 +95,7 @@ class BookHeader extends StatelessWidget {
               Row(
                 children: [
                   Semantics(
-                    label: 'Book cover',
+                    label: context.l10n.bookCover,
                     button: true,
                     child: InkWell(
                       onTap: () => _preview(context),
@@ -139,11 +140,11 @@ class BookHeader extends StatelessWidget {
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(context),
-                                    child: const Text('Close'),
+                                    child: Text(context.l10n.close),
                                   ),
                                   TextButton(
                                     onPressed: () => copyText(context, title),
-                                    child: const Text('Copy title'),
+                                    child: Text(context.l10n.bookCopyTitle),
                                   ),
                                 ],
                               ),
@@ -192,7 +193,7 @@ class BookHeader extends StatelessWidget {
                                   size: 14,
                                 ),
                                 Text(
-                                  status ?? 'Ongoing',
+                                  status ?? context.l10n.ongoing,
                                   style: type.labelMedium?.copyWith(
                                     color: colors.onPrimaryContainer,
                                   ),
@@ -211,11 +212,14 @@ class BookHeader extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Row(
                   children: [
-                    stat('$chapters', 'Chapters'),
-                    stat('$read', 'Read'),
                     stat(
-                      tracked ? 'Tracked' : 'Not tracked',
-                      'Tracking',
+                      context.l10n.formatNumber(chapters),
+                      context.l10n.chapters,
+                    ),
+                    stat(context.l10n.formatNumber(read), context.l10n.read),
+                    stat(
+                      tracked ? context.l10n.tracked : context.l10n.notTracked,
+                      context.l10n.tracking,
                       flex: 16,
                       onTap: onTrack,
                     ),
@@ -269,7 +273,7 @@ class _BookSynopsisState extends State<BookSynopsis> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Synopsis',
+                        context.l10n.bookSynopsis,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -279,8 +283,8 @@ class _BookSynopsisState extends State<BookSynopsis> {
                       expanded ? Icons.expand_less : Icons.expand_more,
                       color: theme.colorScheme.primary,
                       semanticLabel: expanded
-                          ? 'Collapse synopsis'
-                          : 'Expand synopsis',
+                          ? context.l10n.bookCollapse
+                          : context.l10n.bookExpand,
                     ),
                   ],
                 ),
@@ -310,14 +314,14 @@ class BookTagChips extends StatefulWidget {
     required this.tags,
     this.maxCollapsed = 3,
     this.onManage,
-    this.emptyLabel = 'Add category',
+    this.emptyLabel,
   });
 
   final String title;
   final List<String> tags;
   final int maxCollapsed;
   final VoidCallback? onManage;
-  final String emptyLabel;
+  final String? emptyLabel;
 
   @override
   State<BookTagChips> createState() => _BookTagChipsState();
@@ -389,7 +393,7 @@ class _BookTagChipsState extends State<BookTagChips> {
               ),
               if (widget.tags.isNotEmpty && widget.onManage != null)
                 IconButton(
-                  tooltip: 'Manage ${widget.title.toLowerCase()}',
+                  tooltip: context.l10n.bookManageCategories,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   onPressed: widget.onManage,
@@ -403,7 +407,7 @@ class _BookTagChipsState extends State<BookTagChips> {
             children: [
               if (widget.tags.isEmpty)
                 chip(
-                  widget.emptyLabel,
+                  widget.emptyLabel ?? context.l10n.bookAddCategory,
                   icon: Icons.add_rounded,
                   onTap: widget.onManage,
                 )

@@ -192,3 +192,58 @@ fn rejects_ambiguous_manifests_and_excessively_complex_markup() {
     let many_tags = format!("<body>text{}</body>", "<br>".repeat(100_001));
     assert!(epub::parse(&single_chapter("c.xhtml", many_tags.as_bytes())).is_err());
 }
+
+#[test]
+fn configured_export_keeps_navigation_valid_and_formats_only_the_exported_copy() {
+    use nextreader_engine::domain::{Chapter, EpubOptions, Manuscript};
+    use std::io::Read;
+    let book = Manuscript {
+        title: "A \"quoted\" title & a <tag>".into(),
+        author: "Reader".into(),
+        chapters: vec![Chapter {
+            title: "Bread & Butter".into(),
+            text: "First paragraph.\n\nLast.".into(),
+        }],
+        cover: Some(COVER.to_vec()),
+    };
+    for include_toc in [false, true] {
+        let options = EpubOptions {
+            include_cover: false,
+            include_toc,
+            numbered_chapters: true,
+            relaxed_spacing: true,
+        };
+        let bytes = epub::export_configured_to(&book, options, Cursor::new(Vec::new()))
+            .expect("export")
+            .into_inner();
+        let parsed = epub::parse(&bytes).expect("reimport");
+        assert_eq!(parsed.title, book.title);
+        assert!(parsed.cover.is_none());
+        assert_eq!(parsed.chapters.len(), 1);
+        assert_eq!(parsed.chapters[0].title, "1. Bread & Butter");
+        assert_eq!(parsed.chapters[0].text, book.chapters[0].text);
+        let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).expect("archive");
+        assert!(zip.by_name("cover.gif").is_err());
+        assert_eq!(zip.by_name("contents.xhtml").is_ok(), include_toc);
+        let mut xml = |name: &str| {
+            let mut s = String::new();
+            zip.by_name(name)
+                .expect("entry")
+                .read_to_string(&mut s)
+                .expect("document");
+            roxmltree::Document::parse(&s).expect("well formed");
+            s
+        };
+        let package = xml("book.opf");
+        assert_eq!(package.contains("contents.xhtml"), include_toc);
+        assert!(xml("c1.xhtml").contains("line-height: 1.6"));
+        assert!(xml("toc.ncx").contains("1. Bread &amp; Butter"));
+        if include_toc {
+            assert!(
+                xml("contents.xhtml").contains(r#"<a href="c1.xhtml">1. Bread &amp; Butter</a>"#)
+            );
+        }
+    }
+    assert_eq!(book.chapters[0].title, "Bread & Butter");
+    assert_eq!(book.cover.as_deref(), Some(COVER));
+}

@@ -297,6 +297,34 @@ class ChapterInfo {
   };
 }
 
+class EpubOptions {
+  final bool includeCover;
+  final bool includeToc;
+  final bool numberedChapters;
+  final bool relaxedSpacing;
+
+  const EpubOptions({
+    required this.includeCover,
+    required this.includeToc,
+    required this.numberedChapters,
+    required this.relaxedSpacing,
+  });
+
+  factory EpubOptions.fromJson(Map<String, dynamic> json) => EpubOptions(
+    includeCover: json['includeCover'] as bool,
+    includeToc: json['includeToc'] as bool,
+    numberedChapters: json['numberedChapters'] as bool,
+    relaxedSpacing: json['relaxedSpacing'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'includeCover': includeCover,
+    'includeToc': includeToc,
+    'numberedChapters': numberedChapters,
+    'relaxedSpacing': relaxedSpacing,
+  };
+}
+
 class Activity {
   final int bookId;
   final int index;

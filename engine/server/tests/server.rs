@@ -445,6 +445,28 @@ fn library_rpc_round_trip_and_error_envelopes() {
         .decode(export.as_str().expect("export is base64"))
         .expect("valid export base64");
     assert!(epub.starts_with(b"PK"), "EPUB export is a zip archive");
+    let formatted = rpc_ok(
+        addr,
+        "export_book_with_options",
+        json!({
+            "id":id,"options":{"includeCover":false,"includeToc":true,
+            "numberedChapters":true,"relaxedSpacing":true}
+        }),
+    );
+    let document = BASE64
+        .decode(formatted.as_str().expect("export"))
+        .expect("base64");
+    let restored = nextreader_engine::data::epub::parse(&document).expect("configured EPUB");
+    assert_eq!(restored.chapters.len(), 2);
+    assert_eq!(restored.chapters[0].title, "1. Chapter 1");
+    assert!(
+        !rpc_err(
+            addr,
+            "export_book_with_options",
+            json!({"id":id,"options":{"includeToc":"yes"}})
+        )
+        .is_empty()
+    );
 
     assert!(rpc_err(addr, "save_book", json!({ "title": "No author" })).contains("author"));
     assert!(rpc_err(addr, "unknown_method", json!({})).contains("unknown RPC method"));

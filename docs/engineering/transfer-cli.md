@@ -10,12 +10,14 @@ nextreader import book.epub --json
 nextreader import document.pdf
 nextreader import story.md
 nextreader export --book 42 --format epub --output chapter-collection.epub
+nextreader export --book 42 --no-cover --no-toc --numbered-chapters --relaxed-spacing --output sample.epub
 nextreader health scan --book 42 --json
 nextreader health scan --all --page-size 20 --json
 ```
 
 - Import accepts EPUB, PDF, UTF-8 TXT and Markdown. A dry run parses the document and validates its content identity. The result gives the chapter count. An actual import also returns the book ID. Repeating an identical import reuses the same book.
 - Export requires all chapters to be available offline. The default destination is `book-42.epub` for book 42. A dry run checks the destination, library access and chapter availability. Only the actual export generates and validates the EPUB archive.
+- Export follows the same options as the reader. Include the stored cover and a separate contents page by default. Use `--no-cover` or `--no-toc` to omit them. The [EPUB 2 package](https://idpf.org/epub/20/spec/OPF_2.0_latest.htm) always has an NCX navigation index. `--numbered-chapters` changes the exported headings and index labels. `--relaxed-spacing` adds paragraph styles. The original book stays unchanged. Existing clients calling `export_book` receive the original format.
 - Health scans read downloaded text in engine-managed pages. Missing chapters are counted separately. The report includes total issues, repairable issues and up to `--page-size` findings identified by book ID, zero-based chapter index and reason. `truncated` indicates more findings. The scan never downloads or repairs chapters. Retry after concurrent chapter changes if it reports a conflict.
 
 ## Archive workflow

@@ -116,7 +116,7 @@ class _BookPageState extends State<BookPage> {
     });
     unawaited(
       service.queue.load().catchError((Object _) {
-        if (mounted) notify(context, 'Could not open downloads.');
+        if (mounted) notify(context, context.l10n.bookOpenDownloads);
       }),
     );
   }
@@ -406,7 +406,7 @@ class _BookPageState extends State<BookPage> {
           );
           if (mounted && changed) {
             await _refresh();
-            if (mounted) notify(context, 'Source links updated.');
+            if (mounted) notify(context, context.l10n.bookLinksUpdated);
           }
         case 'refresh':
           final added = await service.refresh(book.id);
@@ -435,36 +435,31 @@ class _BookPageState extends State<BookPage> {
             availableChapters: availableCount,
           );
           if (!mounted || options == null) return;
-          final saved = await widget.library.export(book);
+          final saved = await widget.library.export(book, options: options);
           if (mounted && saved) {
-            notify(
-              context,
-              'EPUB exported (${book.count} ${book.count == 1 ? 'chapter' : 'chapters'}).',
-            );
+            notify(context, context.l10n.bookExported(book.count));
           }
         case 'new_window':
           final opened = await multiWindowOpener.openBookWindow(
             bookId: book.id,
           );
           if (mounted && !opened) {
-            notify(context, 'Could not open a new window on this platform.');
+            notify(context, context.l10n.bookNewWindowError);
           }
         case 'remove':
           final confirm = await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
-              title: const Text('Remove from library?'),
-              content: Text(
-                'This removes “${book.title}”, its offline chapters and progress. The original file stays on your device.',
-              ),
+              title: Text(context.l10n.bookRemoveTitle),
+              content: Text(context.l10n.bookRemoveBody(book.title)),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
+                  child: Text(context.l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Remove'),
+                  child: Text(context.l10n.remove),
                 ),
               ],
             ),
@@ -588,8 +583,8 @@ class _BookPageState extends State<BookPage> {
                             ),
                             IconButton(
                               tooltip: book.favorite
-                                  ? 'Remove favorite'
-                                  : 'Add to favorites',
+                                  ? context.l10n.bookUnfavorite
+                                  : context.l10n.bookFavorite,
                               onPressed: busy
                                   ? null
                                   : () => _action('favorite'),
@@ -608,17 +603,17 @@ class _BookPageState extends State<BookPage> {
                                 icon: const Icon(Icons.sync_rounded),
                               ),
                             PopupMenuButton<String>(
-                              tooltip: 'Book actions',
+                              tooltip: context.l10n.bookActions,
                               enabled: !busy,
                               onSelected: _action,
                               itemBuilder: (_) => [
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'search',
-                                  child: Text('Search in book'),
+                                  child: Text(context.l10n.bookSearch),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'notes',
-                                  child: Text('Notes'),
+                                  child: Text(context.l10n.bookNotes),
                                 ),
                                 PopupMenuItem(
                                   value: 'health',
@@ -628,18 +623,18 @@ class _BookPageState extends State<BookPage> {
                                   value: 'compare',
                                   child: Text(context.l10n.comparisonTitle),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'export',
-                                  child: Text('Export EPUB'),
+                                  child: Text(context.l10n.exportEpub),
                                 ),
                                 if (multiWindowOpener.supported)
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'new_window',
-                                    child: Text('Open in new window'),
+                                    child: Text(context.l10n.bookNewWindow),
                                   ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'remove',
-                                  child: Text('Remove from library'),
+                                  child: Text(context.l10n.bookRemove),
                                 ),
                               ],
                             ),
@@ -729,8 +724,8 @@ class _BookPageState extends State<BookPage> {
                     constraints: const BoxConstraints(maxWidth: 720),
                     child: snapshot.hasError
                         ? EmptyPanel(
-                            title: 'Chapters unavailable',
-                            message: 'Try reading the library again.',
+                            title: context.l10n.bookUnavailable,
+                            message: context.l10n.bookRetry,
                             action: FilledButton(
                               onPressed: _refresh,
                               child: Text(context.l10n.retry),
@@ -827,12 +822,15 @@ class _BookPageState extends State<BookPage> {
                 future: tracked,
                 builder: (_, status) {
                   final (statusLabel, statusIcon) = book.finished
-                      ? ('Completed', Icons.check_circle_outline_rounded)
+                      ? (
+                          context.l10n.completed,
+                          Icons.check_circle_outline_rounded,
+                        )
                       : book.started
-                      ? ('Reading', Icons.auto_stories_rounded)
+                      ? (context.l10n.reading, Icons.auto_stories_rounded)
                       : link != null
-                      ? ('Ongoing', Icons.schedule_rounded)
-                      : ('Local', Icons.menu_book_rounded);
+                      ? (context.l10n.ongoing, Icons.schedule_rounded)
+                      : (context.l10n.bookLocal, Icons.menu_book_rounded);
                   return BookHeader(
                     title: book.title,
                     status: statusLabel,
@@ -908,8 +906,8 @@ class _BookPageState extends State<BookPage> {
                 ),
               Text(
                 available == book.count
-                    ? '${book.count} ${book.count == 1 ? 'chapter' : 'chapters'} · Offline'
-                    : '$available of ${book.count} chapters available offline',
+                    ? context.l10n.bookOfflineCount(book.count)
+                    : context.l10n.bookPartial(available, book.count),
                 style: type.bodyMedium,
               ),
               const SizedBox(height: Space.md),
@@ -920,12 +918,12 @@ class _BookPageState extends State<BookPage> {
                   onPressed: start < 0 ? null : () => _open(parts, start),
                   label: Text(
                     start < 0
-                        ? 'No offline chapters'
+                        ? context.l10n.bookNoOffline
                         : book.finished
-                        ? 'Read again'
+                        ? context.l10n.bookAgain
                         : book.started
-                        ? 'Continue reading'
-                        : 'Start reading',
+                        ? context.l10n.continueReading
+                        : context.l10n.bookStart,
                   ),
                 ),
               ),

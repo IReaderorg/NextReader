@@ -164,6 +164,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DriveProgress dco_decode_box_autoadd_drive_progress(dynamic raw);
 
   @protected
+  EpubOptions dco_decode_box_autoadd_epub_options(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
 
   @protected
@@ -451,6 +454,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DriveProgress dco_decode_drive_progress(dynamic raw);
+
+  @protected
+  EpubOptions dco_decode_epub_options(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -1268,6 +1274,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EpubOptions sse_decode_box_autoadd_epub_options(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
@@ -1639,6 +1648,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DriveProgress sse_decode_drive_progress(SseDeserializer deserializer);
+
+  @protected
+  EpubOptions sse_decode_epub_options(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -2646,6 +2658,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_epub_options(
+    EpubOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -3121,6 +3139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_drive_progress(DriveProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_epub_options(EpubOptions self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);

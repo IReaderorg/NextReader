@@ -133,7 +133,7 @@ class ReaderChapterEnd extends StatelessWidget {
           ],
           FilledButton.tonal(
             onPressed: onPressed,
-            child: Text(complete ? 'Finish book' : strings.nextChapter),
+            child: Text(complete ? strings.bookFinish : strings.nextChapter),
           ),
         ],
       ),

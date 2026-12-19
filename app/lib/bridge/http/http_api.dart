@@ -352,6 +352,17 @@ Future<void> removeBook({required String db, required int id}) async {
 Future<Uint8List> exportBook({required String db, required int id}) async =>
     _unb64(await httpApiClient.call('export_book', {'id': id}));
 
+Future<Uint8List> exportBookWithOptions({
+  required String db,
+  required int id,
+  required EpubOptions options,
+}) async => _unb64(
+  await httpApiClient.call('export_book_with_options', {
+    'id': id,
+    'options': options.toJson(),
+  }),
+);
+
 Future<int> createCategory({
   required String db,
   required String name,

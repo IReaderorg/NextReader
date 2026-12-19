@@ -2,34 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
+import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
-
-/// Formatting choices shown in the pre-export EPUB sheet.
-class EpubExportOptions {
-  const EpubExportOptions({
-    this.includeCover = true,
-    this.includeToc = true,
-    this.numberedChapters = false,
-    this.relaxedSpacing = false,
-  });
-
-  final bool includeCover;
-  final bool includeToc;
-  final bool numberedChapters;
-  final bool relaxedSpacing;
-
-  EpubExportOptions copyWith({
-    bool? includeCover,
-    bool? includeToc,
-    bool? numberedChapters,
-    bool? relaxedSpacing,
-  }) => EpubExportOptions(
-    includeCover: includeCover ?? this.includeCover,
-    includeToc: includeToc ?? this.includeToc,
-    numberedChapters: numberedChapters ?? this.numberedChapters,
-    relaxedSpacing: relaxedSpacing ?? this.relaxedSpacing,
-  );
-}
 
 /// Shows a structured summary for a newly imported local book (EPUB, TXT,
 /// Markdown, or text-based PDF).
@@ -42,15 +16,13 @@ Future<void> showImportSummaryDialog(
   builder: (context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final chapterLabel = book.count == 1
-        ? '1 chapter'
-        : '${book.count} chapters';
+    final chapterLabel = context.l10n.bookCount(book.count);
     return AlertDialog(
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.library_add_check_rounded),
-          SizedBox(width: Space.sm),
-          Expanded(child: Text('Import summary')),
+          const Icon(Icons.library_add_check_rounded),
+          const SizedBox(width: Space.sm),
+          Expanded(child: Text(context.l10n.bookSummary)),
         ],
       ),
       scrollable: true,
@@ -79,24 +51,26 @@ Future<void> showImportSummaryDialog(
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.menu_book_outlined),
-                title: const Text('Chapters imported'),
+                title: Text(context.l10n.bookImported),
                 trailing: Text(chapterLabel, style: theme.textTheme.labelLarge),
               ),
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.image_outlined),
-                title: const Text('Cover image'),
+                title: Text(context.l10n.bookImage),
                 trailing: Text(
-                  book.hasCover ? 'Included' : 'Generated',
+                  book.hasCover
+                      ? context.l10n.bookIncluded
+                      : context.l10n.bookGenerated,
                   style: theme.textTheme.labelLarge,
                 ),
               ),
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.offline_pin_outlined),
-                title: const Text('Availability'),
+                title: Text(context.l10n.bookAvailability),
                 trailing: Text(
-                  'Offline ready',
+                  context.l10n.bookReady,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: colors.primary,
                   ),
@@ -109,7 +83,7 @@ Future<void> showImportSummaryDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+          child: Text(context.l10n.close),
         ),
         if (onOpen != null)
           FilledButton.icon(
@@ -118,7 +92,7 @@ Future<void> showImportSummaryDialog(
               onOpen();
             },
             icon: const Icon(Icons.auto_stories_rounded, size: 18),
-            label: const Text('Open book'),
+            label: Text(context.l10n.bookOpen),
           ),
       ],
     );
@@ -173,7 +147,7 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
               const SizedBox(width: Space.sm),
               Expanded(
                 child: Text(
-                  'Export EPUB',
+                  context.l10n.exportEpub,
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -190,7 +164,10 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            '${widget.availableChapters} of ${widget.book.count} ${widget.book.count == 1 ? 'chapter' : 'chapters'} offline',
+            context.l10n.bookPartial(
+              widget.availableChapters,
+              widget.book.count,
+            ),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: ready ? colors.primary : colors.error,
               fontWeight: FontWeight.w500,
@@ -212,9 +189,7 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                     const SizedBox(width: Space.sm),
                     Expanded(
                       child: Text(
-                        missing == 1
-                            ? 'Download the remaining 1 offline chapter before exporting.'
-                            : 'Download the remaining $missing offline chapters before exporting.',
+                        context.l10n.bookNeedsDownload(missing),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onErrorContainer,
                         ),
@@ -229,11 +204,11 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
           SettingsGroup(
             children: [
               SwitchListTile.adaptive(
-                title: const Text('Include cover image'),
+                title: Text(context.l10n.bookUseCover),
                 subtitle: Text(
                   widget.book.hasCover
-                      ? 'Embed saved cover in EPUB package'
-                      : 'No cover image attached to this book',
+                      ? context.l10n.bookEmbed
+                      : context.l10n.bookNoCover,
                 ),
                 value: _options.includeCover && widget.book.hasCover,
                 onChanged: widget.book.hasCover
@@ -243,18 +218,18 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                     : null,
               ),
               SwitchListTile.adaptive(
-                title: const Text('Include table of contents'),
-                subtitle: const Text('Generate EPUB3 nav & NCX chapter index'),
+                title: Text(context.l10n.bookToc),
+                subtitle: Text(context.l10n.bookTocHelp),
                 value: _options.includeToc,
                 onChanged: (v) =>
                     setState(() => _options = _options.copyWith(includeToc: v)),
               ),
               SwitchListTile.adaptive(
-                title: const Text('Prefix chapter numbers'),
+                title: Text(context.l10n.bookPrefix),
                 subtitle: Text(
                   _options.numberedChapters
-                      ? 'Numbered chapter headings'
-                      : 'Keep original chapter titles',
+                      ? context.l10n.bookNumbered
+                      : context.l10n.bookOriginal,
                 ),
                 value: _options.numberedChapters,
                 onChanged: (v) => setState(
@@ -262,11 +237,11 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                 ),
               ),
               SwitchListTile.adaptive(
-                title: const Text('Relaxed paragraph spacing'),
+                title: Text(context.l10n.bookSpacing),
                 subtitle: Text(
                   _options.relaxedSpacing
-                      ? 'Extra vertical spacing for long chapters'
-                      : 'Standard EPUB prose spacing',
+                      ? context.l10n.bookSpacingExtra
+                      : context.l10n.bookSpacingNormal,
                 ),
                 value: _options.relaxedSpacing,
                 onChanged: (v) => setState(
@@ -282,14 +257,14 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             children: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
+                child: Text(context.l10n.cancel),
               ),
               FilledButton.icon(
                 onPressed: ready
                     ? () => Navigator.pop(context, _options)
                     : null,
                 icon: const Icon(Icons.download_rounded, size: 18),
-                label: const Text('Export EPUB'),
+                label: Text(context.l10n.exportEpub),
               ),
             ],
           ),

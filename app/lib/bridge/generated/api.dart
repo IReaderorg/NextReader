@@ -131,6 +131,16 @@ Future<void> removeBook({required String db, required int id}) =>
 Future<Uint8List> exportBook({required String db, required int id}) =>
     RustLib.instance.api.crateApiExportBook(db: db, id: id);
 
+Future<Uint8List> exportBookWithOptions({
+  required String db,
+  required int id,
+  required EpubOptions options,
+}) => RustLib.instance.api.crateApiExportBookWithOptions(
+  db: db,
+  id: id,
+  options: options,
+);
+
 Future<int> createCategory({
   required String db,
   required String name,

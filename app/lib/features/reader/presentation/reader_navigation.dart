@@ -241,7 +241,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                     child: Text(
                       widget.chapterTitle.isNotEmpty
                           ? widget.chapterTitle
-                          : '${labels.chapter} $current',
+                          : labels.bookOrdinal(current),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(
@@ -282,8 +282,8 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 if (widget.onListen != null)
                   bottomAction(
                     icon: Icons.headphones_rounded,
-                    label: 'Play',
-                    tooltip: 'Listen',
+                    label: labels.play,
+                    tooltip: labels.bookListen,
                     onTap: widget.onListen,
                   ),
                 if (autoScroll != null)
@@ -310,7 +310,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                   bottomAction(
                     icon: Icons.tune_rounded,
                     label: labels.settings,
-                    tooltip: 'Reading preferences',
+                    tooltip: labels.bookPreferences,
                     onTap: widget.onSettings,
                   ),
               ],
@@ -402,19 +402,19 @@ class _ChapterPickerState extends State<_ChapterPicker> {
             children: [
               Expanded(
                 child: Text(
-                  'Content',
+                  strings.content,
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               IconButton(
-                tooltip: 'Jump to current chapter',
+                tooltip: strings.bookJump,
                 icon: const Icon(Icons.location_on_rounded),
                 onPressed: () => setState(() => _anchor = widget.index),
               ),
               IconButton(
-                tooltip: 'Reverse chapter order',
+                tooltip: strings.reverseChapterOrder,
                 icon: Icon(
                   Icons.sort_rounded,
                   color: _reversed ? colors.primary : null,

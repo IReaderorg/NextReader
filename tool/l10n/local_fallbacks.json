@@ -1,4 +1,29 @@
 {
+  "offline": {
+    "es": "Sin conexión",
+    "fa": "آفلاین",
+    "ar": "دون اتصال"
+  },
+  "ongoing": {
+    "es": "En curso",
+    "fa": "در حال انتشار",
+    "ar": "مستمر"
+  },
+  "tracked": {
+    "es": "En seguimiento",
+    "fa": "در حال پیگیری",
+    "ar": "قيد التتبع"
+  },
+  "notTracked": {
+    "es": "Sin seguimiento",
+    "fa": "بدون پیگیری",
+    "ar": "غير متتبّع"
+  },
+  "reverseChapterOrder": {
+    "es": "Invertir orden de los capítulos",
+    "fa": "ترتیب معکوس فصل‌ها",
+    "ar": "عكس ترتيب الفصول"
+  },
   "chapterFilterOnly": {
     "es": "Mostrar solo",
     "fa": "فقط موارد منطبق",

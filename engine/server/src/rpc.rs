@@ -395,6 +395,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(b64(api::export_book(db(), u32_of(params, "id")?)?))
         }
+        "export_book_with_options" => {
+            let _guard = lock(&state.db_lock);
+            encode(b64(api::export_book_with_options(
+                db(),
+                u32_of(params, "id")?,
+                typed(params, "options")?,
+            )?))
+        }
         "category_overview" => {
             let _guard = collection_lock(state)?;
             encode(api::category_overview(db(), opt_u32(params, "bookId")?)?)

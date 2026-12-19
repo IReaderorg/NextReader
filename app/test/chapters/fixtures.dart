@@ -5,6 +5,7 @@ import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/book_page.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
@@ -42,6 +43,7 @@ Future<void> openBook(
   Size size = const Size(480, 1100),
   double scale = 1,
   bool rtl = false,
+  Locale? locale,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -59,6 +61,11 @@ Future<void> openBook(
     DownloadScope(
       downloads: downloads,
       child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: locale == null ? null : AppStrings.delegates,
+        supportedLocales: locale == null
+            ? const [Locale('en')]
+            : AppStrings.supportedLocales,
         theme: ThemeData.dark(),
         home: MediaQuery(
           data: MediaQueryData(

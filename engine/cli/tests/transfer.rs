@@ -449,3 +449,35 @@ fn protected_paths_and_transfer_failures_preserve_other_files() {
     lib.call(&["export", "--book", &id], 0);
     assert!(lib.work.path().join(format!("book-{id}.epub")).is_file());
 }
+
+#[test]
+fn export_options_change_the_shared_epub_without_changing_the_book() {
+    for mode in [false, true] {
+        let lib = Library::new(mode);
+        lib.put("Private book.md", "# Beacon\nUpper deck.\n\nLower deck.");
+        let result = lib.call(&["import", "Private book.md"], 0);
+        let id = result["bookId"].as_u64().expect("id").to_string();
+        let exported = lib.call(
+            &[
+                "export",
+                "--book",
+                &id,
+                "--no-cover",
+                "--no-toc",
+                "--numbered-chapters",
+                "--relaxed-spacing",
+                "--output",
+                "copy.epub",
+            ],
+            0,
+        );
+        assert_eq!(exported["options"]["numberedChapters"], true);
+        assert_eq!(exported["options"]["includeToc"], false);
+        let bytes = fs::read(lib.work.path().join("copy.epub")).expect("copy");
+        let copy = nextreader_engine::data::epub::parse(&bytes).expect("import");
+        assert_eq!(copy.chapters.len(), 1);
+        assert_eq!(copy.chapters[0].title, "1. Beacon");
+        let saved = lib.call(&["book", "chapters", &id], 0);
+        assert_eq!(saved["items"][0]["title"], "Beacon");
+    }
+}

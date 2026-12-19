@@ -106,6 +106,33 @@ abstract interface class ActivityRepository {
   Future<void> markRead(int id, int index, bool value);
 }
 
+/// Formatting choices shown in the pre-export EPUB sheet.
+class EpubExportOptions {
+  const EpubExportOptions({
+    this.includeCover = true,
+    this.includeToc = true,
+    this.numberedChapters = false,
+    this.relaxedSpacing = false,
+  });
+
+  final bool includeCover;
+  final bool includeToc;
+  final bool numberedChapters;
+  final bool relaxedSpacing;
+
+  EpubExportOptions copyWith({
+    bool? includeCover,
+    bool? includeToc,
+    bool? numberedChapters,
+    bool? relaxedSpacing,
+  }) => EpubExportOptions(
+    includeCover: includeCover ?? this.includeCover,
+    includeToc: includeToc ?? this.includeToc,
+    numberedChapters: numberedChapters ?? this.numberedChapters,
+    relaxedSpacing: relaxedSpacing ?? this.relaxedSpacing,
+  );
+}
+
 class Book {
   const Book({
     required this.id,
@@ -163,5 +190,8 @@ abstract interface class LibraryRepository
   Future<void> bookmark(int id, int chapter, bool value);
   Future<void> favorite(int id, bool value);
   Future<void> remove(int id);
-  Future<bool> export(Book book);
+  Future<bool> export(
+    Book book, {
+    EpubExportOptions options = const EpubExportOptions(),
+  });
 }

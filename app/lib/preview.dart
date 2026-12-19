@@ -376,8 +376,10 @@ class PreviewLibrary
   }
 
   @override
-  Future<bool> export(Book book) async =>
-      throw UnsupportedError('Export requires the native app.');
+  Future<bool> export(
+    Book book, {
+    EpubExportOptions options = const EpubExportOptions(),
+  }) async => throw UnsupportedError('Export requires the native app.');
   int _last = 0;
   @override
   Future<List<Collection>> collections() async => _collections.values.toList();

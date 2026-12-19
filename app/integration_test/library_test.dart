@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/library/domain/library.dart'
+    show EpubExportOptions;
 import 'package:nextreader/bridge/api_client_io.dart' as api;
 import 'package:nextreader/bridge/engine.dart' show ensureEngine;
 import 'package:nextreader/app_services.dart';
@@ -338,6 +340,36 @@ void main() {
       expect(await reopened.notes(book.id), isEmpty);
     },
   );
+  testWidgets(
+    'formatted EPUB reopens with the same chapter text and a linked index',
+    (_) async {
+      final dir = await Directory.systemTemp.createTemp('reader-export-');
+      addTearDown(() => dir.delete(recursive: true));
+      final library = NativeLibrary(database: '${dir.path}/library.sqlite3');
+      addTearDown(library.releaseIdleConnections);
+      final book = await library.saveBook('Sail', 'River', [
+        (title: 'One', text: 'Ferry.'),
+        (title: 'Moon', text: 'Water.'),
+      ]);
+      final bytes = await library.epubBytes(
+        book.id,
+        const EpubExportOptions(
+          includeCover: false,
+          includeToc: true,
+          numberedChapters: true,
+          relaxedSpacing: true,
+        ),
+      );
+      final path = File('${dir.path}/copy.epub');
+      await path.writeAsBytes(bytes);
+      final restored = await library.importPath(path.path);
+      expect(restored.count, 2);
+      expect((await library.contents(restored.id)).last.title, '2. Moon');
+      expect((await library.read(restored.id, 1)).text, 'Water.');
+      expect((await library.contents(book.id)).last.title, 'Moon');
+    },
+  );
+
   testWidgets('native import survives reopening and removal of the original', (
     tester,
   ) async {

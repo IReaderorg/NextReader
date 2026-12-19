@@ -33,6 +33,28 @@ pub struct Chapter {
     pub text: String,
 }
 
+/// Options for the shared EPUB writer. Readers still require the EPUB 2
+/// navigation index even when no separate contents page is requested.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpubOptions {
+    pub include_cover: bool,
+    pub include_toc: bool,
+    pub numbered_chapters: bool,
+    pub relaxed_spacing: bool,
+}
+
+impl Default for EpubOptions {
+    fn default() -> Self {
+        Self {
+            include_cover: true,
+            include_toc: false,
+            numbered_chapters: false,
+            relaxed_spacing: false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Manuscript {
     pub title: String,

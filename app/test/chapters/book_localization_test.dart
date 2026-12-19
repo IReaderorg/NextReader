@@ -1,0 +1,94 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+
+import 'fixtures.dart';
+
+class _ExportLibrary extends ChapterLibrary {
+  EpubExportOptions? saved;
+
+  @override
+  Future<bool> export(
+    Book book, {
+    EpubExportOptions options = const EpubExportOptions(),
+  }) async {
+    saved = options;
+    return true;
+  }
+}
+
+void main() {
+  testWidgets(
+    'the Spanish book menu sends the chosen EPUB formatting to the repository',
+    (tester) async {
+      final library = _ExportLibrary();
+      final book = await library.saveBook('Northwind Log', 'A. River', [
+        (title: 'Crossing', text: 'Ferry.'),
+      ]);
+      await openBook(tester, library, book, locale: const Locale('es'));
+      await press(tester, find.byTooltip('Acciones del libro'));
+      await press(tester, find.text('Exportar ePub'));
+      await press(tester, find.text('Incluir índice'));
+      await press(tester, find.text('Numerar los capítulos'));
+      await press(tester, find.text('Más espacio entre párrafos'));
+      await press(tester, find.text('Exportar ePub').last);
+      expect(library.saved?.includeCover, isFalse);
+      expect(library.saved?.includeToc, isFalse);
+      expect(library.saved?.numberedChapters, isTrue);
+      expect(library.saved?.relaxedSpacing, isTrue);
+      expect(find.text('Se exportó el EPUB (1 capítulo).'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a local book and its reader use the selected Spanish locale', (
+    tester,
+  ) async {
+    final library = ChapterLibrary();
+    final book = await library.saveBook('Northwind Log', 'A. River', [
+      (title: 'Crossing', text: 'Short text.'),
+      (title: 'Beacon', text: 'Two ships waited for the ferry.'),
+    ]);
+    await openBook(tester, library, book, locale: const Locale('es'));
+    expect(find.text('Northwind Log'), findsWidgets);
+    expect(find.text('2 capítulos · Sin conexión'), findsOneWidget);
+    expect(find.text('Sin seguimiento'), findsOneWidget);
+    expect(find.text('Seguimiento'), findsOneWidget);
+    expect(find.byTooltip('Añadir a favoritos'), findsOneWidget);
+    await press(tester, find.byTooltip('Acciones del libro'));
+    expect(find.text('Buscar en el libro'), findsOneWidget);
+    await press(tester, find.text('Quitar de la biblioteca'));
+    expect(find.text('¿Quitar de la biblioteca?'), findsOneWidget);
+    expect(find.textContaining('«Northwind Log»'), findsOneWidget);
+    await press(tester, find.text('Cancelar'));
+    await press(tester, find.text('Beacon'));
+    expect(find.text('Terminar el libro'), findsOneWidget);
+    expect(find.textContaining('Two ships'), findsWidgets);
+    expect(find.text('Finish book'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'two offline chapters use Arabic dual and preserve the book title',
+    (tester) async {
+      final library = ChapterLibrary();
+      final book = await library.saveBook('River', 'Reader', [
+        (title: 'أ', text: 'أولاً'),
+        (title: 'ب', text: 'ثانياً'),
+      ]);
+      await openBook(
+        tester,
+        library,
+        book,
+        locale: const Locale('ar'),
+        rtl: true,
+        scale: 1.55,
+        size: const Size(340, 840),
+      );
+      expect(find.text('River'), findsWidgets);
+      expect(find.text('فصلان · دون اتصال'), findsOneWidget);
+      expect(find.text('بدء القراءة'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

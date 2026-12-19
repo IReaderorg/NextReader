@@ -1,7 +1,7 @@
 //! EPUB files are read entirely in memory. Archive paths never touch the filesystem.
 use super::cover::{MAX_COVER, cover_media};
 use super::xml_text::escape;
-use crate::domain::{Chapter, Manuscript};
+use crate::domain::{Chapter, EpubOptions, Manuscript};
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
@@ -186,14 +186,22 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
             }
         }
     }
+    let navigation_page = element("guide")
+        .and_then(|guide| {
+            guide.children().find(|node| {
+                node.has_tag_name("reference") && node.attribute("type") == Some("toc")
+            })
+        })
+        .and_then(|node| node.attribute("href"));
     let mut chapters = Vec::new();
+    let mut linear_count = 0;
     for (index, item) in element("spine")
         .ok_or("Missing EPUB spine")?
         .children()
         .filter(|n| n.has_tag_name("itemref"))
         .enumerate()
     {
-        if index >= MAX_CHAPTERS {
+        if index > MAX_CHAPTERS {
             return Err("Too many EPUB chapters".into());
         }
         let href = item
@@ -201,6 +209,15 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
             .and_then(|id| items.get(id))
             .ok_or("Missing EPUB chapter reference")?;
         let path = resolve(&package, href)?;
+        // A non-linear table of contents is navigational, not a chapter.
+        // Keep other supplemental chapters from older books.
+        if item.attribute("linear") == Some("no") && navigation_page == Some(*href) {
+            continue;
+        }
+        linear_count += 1;
+        if linear_count > MAX_CHAPTERS {
+            return Err("Too many EPUB chapters".into());
+        }
         let source = archive.text(&path, MAX_CHAPTER)?;
         if let Some(chapter) = read_chapter(&source, chapters.len() + 1)? {
             chapters.push(chapter);
@@ -333,6 +350,14 @@ pub fn export_to<W: std::io::Write + std::io::Seek>(
     book: &Manuscript,
     output: W,
 ) -> Result<W, String> {
+    export_configured_to(book, EpubOptions::default(), output)
+}
+
+pub fn export_configured_to<W: std::io::Write + std::io::Seek>(
+    book: &Manuscript,
+    options: EpubOptions,
+    output: W,
+) -> Result<W, String> {
     use sha2::{Digest, Sha256};
     use std::io::Write;
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -375,6 +400,12 @@ pub fn export_to<W: std::io::Write + std::io::Seek>(
     let mut manifest = String::new();
     let mut spine = String::new();
     let mut nav = String::new();
+    let mut links = String::new();
+    let style = if options.relaxed_spacing {
+        r#"<style type="text/css">p { margin: 0 0 1.5em 0; line-height: 1.6; }</style>"#
+    } else {
+        ""
+    };
     for (index, chapter) in book.chapters.iter().enumerate() {
         if chapter.text.trim().is_empty()
             || chapter.text.len() > MAX_CHAPTER
@@ -383,13 +414,17 @@ pub fn export_to<W: std::io::Write + std::io::Seek>(
             return Err(format!("Invalid text or title in chapter {}", index + 1));
         }
         let number = index + 1;
-        let label = escape(&chapter.title);
+        let label = if options.numbered_chapters {
+            format!("{number}. {}", escape(&chapter.title))
+        } else {
+            escape(&chapter.title)
+        };
         let paragraphs = escape(&chapter.text)
             .replace("\r\n", "\n")
             .replace("\n\n", "</p><p>")
             .replace('\n', "<br/>");
         let body = format!(
-            r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{label}</title></head>
+            r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{label}</title>{style}</head>
         <body><h1>{label}</h1><p>{paragraphs}</p></body></html>"#
         );
         if body.len() > MAX_CHAPTER {
@@ -402,10 +437,36 @@ pub fn export_to<W: std::io::Write + std::io::Seek>(
             r#"<item id="c{number}" href="{path}" media-type="application/xhtml+xml"/>"#
         ));
         spine.push_str(&format!(r#"<itemref idref="c{number}"/>"#));
+        if options.include_toc {
+            links.push_str(&format!(r#"<li><a href="{path}">{label}</a></li>"#));
+            if links.len() > MAX_CHAPTER {
+                return Err("EPUB export is too large".into());
+            }
+        }
         nav.push_str(&format!(r#"<navPoint id="n{number}" playOrder="{number}"><navLabel><text>{label}</text></navLabel><content src="{path}"/></navPoint>"#));
     }
+    let mut guide = String::new();
+    if options.include_toc {
+        let contents = format!(
+            r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1><ul>{links}</ul></body></html>"#
+        );
+        if contents.len() > MAX_CHAPTER {
+            return Err("EPUB export is too large".into());
+        }
+        add("contents.xhtml", contents.as_bytes())?;
+        manifest.push_str(
+            r#"<item id="contents" href="contents.xhtml" media-type="application/xhtml+xml"/>"#,
+        );
+        spine.insert_str(0, r#"<itemref idref="contents" linear="no"/>"#);
+        let guide_title = title.replace('"', "&quot;");
+        guide = format!(
+            r#"<guide><reference type="toc" title="{guide_title}" href="contents.xhtml"/></guide>"#
+        );
+    }
     let mut cover = "";
-    if let Some(bytes) = &book.cover {
+    if options.include_cover
+        && let Some(bytes) = &book.cover
+    {
         if bytes.len() > MAX_COVER {
             return Err("EPUB cover is too large".into());
         }
@@ -431,7 +492,7 @@ pub fn export_to<W: std::io::Write + std::io::Seek>(
         <dc:language>und</dc:language><dc:creator>{author}</dc:creator>{cover}
       </metadata>
       <manifest><item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>{manifest}</manifest>
-      <spine toc="toc">{spine}</spine>
+      <spine toc="toc">{spine}</spine>{guide}
     </package>"#
     );
     let toc = format!(

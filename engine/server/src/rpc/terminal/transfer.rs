@@ -1,6 +1,6 @@
 //! Same-profile file exchange for the authenticated loopback terminal. The
 //! sender owns a short-lived private directory. No RPC accepts a path.
-use super::super::{bool_of, collection_lock, encode, lock, string, u32_of};
+use super::super::{bool_of, collection_lock, encode, lock, string, typed, u32_of};
 use crate::ServerState;
 use nextreader_engine::data::{backup, epub, local, ownership, restore};
 use serde_json::{Value, json};
@@ -146,11 +146,17 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
         }
         "terminal_export_book" => {
             let id = u32_of(params, "bookId")?;
+            let options = if params.contains_key("options") {
+                typed(params, "options")?
+            } else {
+                Default::default()
+            };
             let book = {
                 let _guard = lock(&state.db_lock);
                 local::book_for_export(&db, id)?
             };
-            let output = epub::export_to(&book, slot.write().map_err(file_error)?)?;
+            let output =
+                epub::export_configured_to(&book, options, slot.write().map_err(file_error)?)?;
             encode(output.metadata().map_err(file_error)?.len())
         }
         "terminal_backup_create" => {

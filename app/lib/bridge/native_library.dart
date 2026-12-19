@@ -267,9 +267,23 @@ class NativeLibrary
   @override
   Future<void> remove(int id) async => api.removeBook(db: await _db, id: id);
 
+  Future<Uint8List> epubBytes(int id, EpubExportOptions options) async =>
+      api.exportBookWithOptions(
+        db: await _db,
+        id: id,
+        options: wire.EpubOptions(
+          includeCover: options.includeCover,
+          includeToc: options.includeToc,
+          numberedChapters: options.numberedChapters,
+          relaxedSpacing: options.relaxedSpacing,
+        ),
+      );
+
   @override
-  Future<bool> export(Book book) async =>
-      _saver.epub(book.title, await api.exportBook(db: await _db, id: book.id));
+  Future<bool> export(
+    Book book, {
+    EpubExportOptions options = const EpubExportOptions(),
+  }) async => _saver.epub(book.title, await epubBytes(book.id, options));
 
   @override
   Future<List<Collection>> collections() async => [

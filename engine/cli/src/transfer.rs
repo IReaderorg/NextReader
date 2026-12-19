@@ -30,6 +30,18 @@ pub(crate) enum ExportFormat {
 
 #[derive(Args)]
 pub(crate) struct ExportArgs {
+    /// Omit the stored cover image.
+    #[arg(long)]
+    no_cover: bool,
+    /// Omit the optional linked contents page. Preserve EPUB navigation.
+    #[arg(long)]
+    no_toc: bool,
+    /// Prefix each heading and navigation entry with its one-based number.
+    #[arg(long)]
+    numbered_chapters: bool,
+    /// Use more spacing between paragraphs.
+    #[arg(long)]
+    relaxed_spacing: bool,
     /// Local library book ID. All chapters must be downloaded.
     #[arg(long)]
     book: u32,
@@ -116,6 +128,12 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
     let format = match args.format {
         ExportFormat::Epub => "epub",
     };
+    let options = nextreader_engine::domain::EpubOptions {
+        include_cover: !args.no_cover,
+        include_toc: !args.no_toc,
+        numbered_chapters: args.numbered_chapters,
+        relaxed_spacing: args.relaxed_spacing,
+    };
     let path = args
         .output
         .unwrap_or_else(|| PathBuf::from(format!("book-{id}.{format}")));
@@ -132,11 +150,11 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
             ctx,
             &path,
             "terminal_export_book",
-            json!({"bookId":id}),
+            json!({"bookId":id,"options":options}),
             epub::MAX_ARCHIVE as u64,
         )?)
     };
-    Ok(json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes}))
+    Ok(json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes,"options":options}))
 }
 
 pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> {

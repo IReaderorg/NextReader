@@ -1,0 +1,379 @@
+{
+  "book.openDownloads": {
+    "en": "Could not open downloads.",
+    "es": "No se pudieron abrir las descargas.",
+    "fa": "باز کردن دانلودها ممکن نبود.",
+    "ar": "تعذّر فتح التنزيلات."
+  },
+  "book.linksUpdated": {
+    "en": "Source links updated.",
+    "es": "Enlaces de la fuente actualizados.",
+    "fa": "پیوندهای منبع به‌روز شدند.",
+    "ar": "تم تحديث روابط المصدر."
+  },
+  "book.newWindowError": {
+    "en": "Could not open a new window on this platform.",
+    "es": "No se pudo abrir otra ventana en este dispositivo.",
+    "fa": "باز کردن پنجرهٔ جدید در این دستگاه ممکن نبود.",
+    "ar": "تعذّر فتح نافذة جديدة على هذا الجهاز."
+  },
+  "book.removeTitle": {
+    "en": "Remove from library?",
+    "es": "¿Quitar de la biblioteca?",
+    "fa": "از کتابخانه حذف شود؟",
+    "ar": "هل تريد إزالة الكتاب من المكتبة؟"
+  },
+  "book.removeBody": {
+    "en": "This removes “{0}”, its offline chapters and progress. The original file stays on your device.",
+    "es": "Se quitará «{0}» junto con los capítulos guardados y el progreso de lectura. El archivo original seguirá en el dispositivo.",
+    "fa": "«{0}» همراه با فصل‌های آفلاین و پیشرفت مطالعه حذف می‌شود. فایل اصلی در دستگاه می‌ماند.",
+    "ar": "سيُزال «{0}» مع الفصول المحفوظة وتقدّم القراءة. سيبقى الملف الأصلي على جهازك."
+  },
+  "book.unfavorite": {
+    "en": "Remove favorite",
+    "es": "Quitar de favoritos",
+    "fa": "حذف از علاقه‌مندی‌ها",
+    "ar": "إزالة من المفضلة"
+  },
+  "book.favorite": {
+    "en": "Add to favorites",
+    "es": "Añadir a favoritos",
+    "fa": "افزودن به علاقه‌مندی‌ها",
+    "ar": "إضافة إلى المفضلة"
+  },
+  "book.actions": {
+    "en": "Book actions",
+    "es": "Acciones del libro",
+    "fa": "عملیات کتاب",
+    "ar": "إجراءات الكتاب"
+  },
+  "book.search": {
+    "en": "Search in book",
+    "es": "Buscar en el libro",
+    "fa": "جست‌وجو در کتاب",
+    "ar": "البحث في الكتاب"
+  },
+  "book.notes": {
+    "en": "Notes",
+    "es": "Notas",
+    "fa": "یادداشت‌ها",
+    "ar": "الملاحظات"
+  },
+  "book.newWindow": {
+    "en": "Open in new window",
+    "es": "Abrir en otra ventana",
+    "fa": "باز کردن در پنجرهٔ جدید",
+    "ar": "فتح في نافذة جديدة"
+  },
+  "book.remove": {
+    "en": "Remove from library",
+    "es": "Quitar de la biblioteca",
+    "fa": "حذف از کتابخانه",
+    "ar": "إزالة من المكتبة"
+  },
+  "book.unavailable": {
+    "en": "Chapters unavailable",
+    "es": "Capítulos no disponibles",
+    "fa": "فصل‌ها در دسترس نیستند",
+    "ar": "الفصول غير متاحة"
+  },
+  "book.retry": {
+    "en": "Try reading the library again.",
+    "es": "Vuelve a cargar la biblioteca.",
+    "fa": "دوباره کتابخانه را بارگیری کنید.",
+    "ar": "حاول تحميل المكتبة مرة أخرى."
+  },
+  "book.local": {
+    "en": "Local",
+    "es": "Local",
+    "fa": "محلی",
+    "ar": "محلي"
+  },
+  "book.partial": {
+    "en": "{0} of {1} chapters available offline",
+    "es": "{0} de {1} capítulos sin conexión",
+    "fa": "{0} از {1} فصل آفلاین است",
+    "ar": "يتوفر {0} من أصل {1} من الفصول دون اتصال"
+  },
+  "book.noOffline": {
+    "en": "No offline chapters",
+    "es": "No hay capítulos sin conexión",
+    "fa": "فصل آفلاین موجود نیست",
+    "ar": "لا توجد فصول متاحة دون اتصال"
+  },
+  "book.again": {
+    "en": "Read again",
+    "es": "Volver a leer",
+    "fa": "مطالعهٔ دوباره",
+    "ar": "القراءة مجددًا"
+  },
+  "book.start": {
+    "en": "Start reading",
+    "es": "Empezar a leer",
+    "fa": "شروع مطالعه",
+    "ar": "بدء القراءة"
+  },
+  "book.cover": {
+    "en": "Book cover",
+    "es": "Portada del libro",
+    "fa": "جلد کتاب",
+    "ar": "غلاف الكتاب"
+  },
+  "book.copyTitle": {
+    "en": "Copy title",
+    "es": "Copiar título",
+    "fa": "کپی عنوان",
+    "ar": "نسخ العنوان"
+  },
+  "book.synopsis": {
+    "en": "Synopsis",
+    "es": "Sinopsis",
+    "fa": "خلاصه",
+    "ar": "نبذة عن الكتاب"
+  },
+  "book.collapse": {
+    "en": "Collapse synopsis",
+    "es": "Contraer sinopsis",
+    "fa": "بستن خلاصه",
+    "ar": "طيّ النبذة"
+  },
+  "book.expand": {
+    "en": "Expand synopsis",
+    "es": "Ampliar sinopsis",
+    "fa": "نمایش کامل خلاصه",
+    "ar": "توسيع النبذة"
+  },
+  "book.addCategory": {
+    "en": "Add category",
+    "es": "Añadir categoría",
+    "fa": "افزودن دسته",
+    "ar": "إضافة تصنيف"
+  },
+  "book.manageCategories": {
+    "en": "Manage categories",
+    "es": "Gestionar categorías",
+    "fa": "مدیریت دسته‌ها",
+    "ar": "إدارة التصنيفات"
+  },
+  "book.listen": {
+    "en": "Listen",
+    "es": "Escuchar",
+    "fa": "گوش دادن",
+    "ar": "الاستماع"
+  },
+  "book.preferences": {
+    "en": "Reading preferences",
+    "es": "Preferencias de lectura",
+    "fa": "تنظیمات مطالعه",
+    "ar": "تفضيلات القراءة"
+  },
+  "book.jump": {
+    "en": "Jump to current chapter",
+    "es": "Ir al capítulo actual",
+    "fa": "رفتن به فصل فعلی",
+    "ar": "الانتقال إلى الفصل الحالي"
+  },
+  "book.finish": {
+    "en": "Finish book",
+    "es": "Terminar el libro",
+    "fa": "پایان کتاب",
+    "ar": "إنهاء الكتاب"
+  },
+  "book.ordinal": {
+    "en": "Chapter {0}",
+    "es": "Capítulo {0}",
+    "fa": "فصل {0}",
+    "ar": "الفصل {0}"
+  },
+  "book.offlineCount": {
+    "en": {
+      "one": "{0} chapter · Offline",
+      "other": "{0} chapters · Offline"
+    },
+    "es": {
+      "one": "{0} capítulo · Sin conexión",
+      "other": "{0} capítulos · Sin conexión"
+    },
+    "fa": {
+      "other": "{0} فصل · آفلاین"
+    },
+    "ar": {
+      "one": "فصل واحد · دون اتصال",
+      "two": "فصلان · دون اتصال",
+      "few": "{0} فصول · دون اتصال",
+      "many": "{0} فصلًا · دون اتصال",
+      "other": "{0} فصل · دون اتصال"
+    }
+  },
+  "book.exported": {
+    "en": {
+      "one": "EPUB exported ({0} chapter).",
+      "other": "EPUB exported ({0} chapters)."
+    },
+    "es": {
+      "one": "Se exportó el EPUB ({0} capítulo).",
+      "other": "Se exportó el EPUB ({0} capítulos)."
+    },
+    "fa": {
+      "other": "فایل EPUB با {0} فصل صادر شد."
+    },
+    "ar": {
+      "one": "تم تصدير EPUB بفصل واحد.",
+      "two": "تم تصدير EPUB بفصلين.",
+      "few": "تم تصدير EPUB مع {0} فصول.",
+      "other": "تم تصدير EPUB. عدد الفصول {0}."
+    }
+  },
+  "book.summary": {
+    "en": "Import summary",
+    "es": "Resumen de la importación",
+    "fa": "خلاصهٔ ورود کتاب",
+    "ar": "ملخص الاستيراد"
+  },
+  "book.imported": {
+    "en": "Chapters imported",
+    "es": "Capítulos importados",
+    "fa": "فصل‌های واردشده",
+    "ar": "الفصول المستوردة"
+  },
+  "book.count": {
+    "en": {
+      "one": "{0} chapter",
+      "other": "{0} chapters"
+    },
+    "es": {
+      "one": "{0} capítulo",
+      "other": "{0} capítulos"
+    },
+    "fa": {
+      "other": "{0} فصل"
+    },
+    "ar": {
+      "one": "فصل واحد",
+      "two": "فصلان",
+      "few": "{0} فصول",
+      "many": "{0} فصلًا",
+      "other": "{0} فصل"
+    }
+  },
+  "book.image": {
+    "en": "Cover image",
+    "es": "Imagen de portada",
+    "fa": "تصویر جلد",
+    "ar": "صورة الغلاف"
+  },
+  "book.included": {
+    "en": "Included",
+    "es": "Incluida",
+    "fa": "گنجانده شده",
+    "ar": "مضمّنة"
+  },
+  "book.generated": {
+    "en": "Generated",
+    "es": "Generada",
+    "fa": "تولیدشده",
+    "ar": "مولّدة"
+  },
+  "book.availability": {
+    "en": "Availability",
+    "es": "Disponibilidad",
+    "fa": "دسترسی",
+    "ar": "التوفر"
+  },
+  "book.ready": {
+    "en": "Offline ready",
+    "es": "Sin conexión",
+    "fa": "آمادهٔ مطالعهٔ آفلاین",
+    "ar": "متاح دون اتصال"
+  },
+  "book.open": {
+    "en": "Open book",
+    "es": "Abrir libro",
+    "fa": "باز کردن کتاب",
+    "ar": "فتح الكتاب"
+  },
+  "book.needsDownload": {
+    "en": {
+      "one": "Download the remaining {0} offline chapter before exporting.",
+      "other": "Download the remaining {0} offline chapters before exporting."
+    },
+    "es": {
+      "one": "Descarga el capítulo que falta antes de exportar.",
+      "other": "Descarga los {0} capítulos que faltan antes de exportar."
+    },
+    "fa": {
+      "other": "پیش از خروجی گرفتن، {0} فصل باقی‌مانده را دانلود کنید."
+    },
+    "ar": {
+      "one": "نزّل الفصل المتبقي قبل التصدير.",
+      "two": "نزّل الفصلين المتبقيين قبل التصدير.",
+      "other": "نزّل الفصول المتبقية قبل التصدير. عددها {0}."
+    }
+  },
+  "book.useCover": {
+    "en": "Include cover image",
+    "es": "Incluir portada",
+    "fa": "افزودن تصویر جلد",
+    "ar": "تضمين صورة الغلاف"
+  },
+  "book.embed": {
+    "en": "Embed saved cover in EPUB package",
+    "es": "Incluir la portada guardada en el EPUB",
+    "fa": "افزودن جلد ذخیره‌شده به فایل EPUB",
+    "ar": "إدراج الغلاف المحفوظ في ملف EPUB"
+  },
+  "book.noCover": {
+    "en": "No cover image attached to this book",
+    "es": "Este libro no tiene portada",
+    "fa": "این کتاب تصویر جلد ندارد",
+    "ar": "لا توجد صورة غلاف لهذا الكتاب"
+  },
+  "book.toc": {
+    "en": "Include table of contents",
+    "es": "Incluir índice",
+    "fa": "افزودن فهرست مطالب",
+    "ar": "تضمين جدول المحتويات"
+  },
+  "book.tocHelp": {
+    "en": "Add a page with links to each chapter",
+    "es": "Añadir una página con enlaces a los capítulos",
+    "fa": "افزودن صفحه‌ای با پیوند به هر فصل",
+    "ar": "إضافة صفحة بروابط إلى الفصول"
+  },
+  "book.prefix": {
+    "en": "Prefix chapter numbers",
+    "es": "Numerar los capítulos",
+    "fa": "افزودن شماره پیش از عنوان فصل",
+    "ar": "ترقيم الفصول"
+  },
+  "book.numbered": {
+    "en": "Numbered chapter headings",
+    "es": "Títulos numerados",
+    "fa": "عنوان‌های شماره‌دار",
+    "ar": "عناوين فصول مرقّمة"
+  },
+  "book.original": {
+    "en": "Keep original chapter titles",
+    "es": "Conservar los títulos originales",
+    "fa": "حفظ عنوان‌های اصلی",
+    "ar": "الاحتفاظ بعناوين الفصول الأصلية"
+  },
+  "book.spacing": {
+    "en": "Relaxed paragraph spacing",
+    "es": "Más espacio entre párrafos",
+    "fa": "افزایش فاصلهٔ بندها",
+    "ar": "تباعد أكبر بين الفقرات"
+  },
+  "book.spacingExtra": {
+    "en": "Extra vertical spacing for long chapters",
+    "es": "Mayor separación en capítulos largos",
+    "fa": "فاصلهٔ عمودی بیشتر برای فصل‌های طولانی",
+    "ar": "إضافة مساحة رأسية في الفصول الطويلة"
+  },
+  "book.spacingNormal": {
+    "en": "Standard EPUB prose spacing",
+    "es": "Espaciado estándar de EPUB",
+    "fa": "فاصلهٔ معمول متن در EPUB",
+    "ar": "التباعد القياسي لنص EPUB"
+  }
+}
