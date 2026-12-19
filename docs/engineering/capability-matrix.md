@@ -1,0 +1,18 @@
+# Application capability matrix
+
+[Release evidence](production-readiness.md) · [Workflow details](../../PARITY.md) · [CLI reference](cli-reference.md) · [Current owners and tests](progress.md)
+
+Use this matrix to select the shared operation and the next checks. Entries describe the integrated development build. “Pending” means that a capability or its coverage remains open. Retest the candidate on each release platform. Never infer support from a route or command name.
+
+| Core workflow | Flutter and native Rust | Windows server and browser | Headless CLI | Next evidence |
+| --- | --- | --- | --- | --- |
+| Library, categories and progress | Shared shelf and chapter operations with local SQLite | Shared RPCs and restart checks on isolated data | [Library, marks, stats and reading](library-cli.md) | Confirm all IReader defaults, large shelf and offline restart on physical hardware |
+| Sources and linked updates | Existing external WASM and WebView handoff | Controlled module, install approval and challenge paths | Standalone source utility. Unified source and update commands pending | Phase 11 grant changes, cancellation, real compiled module with controlled HTTP, then authorized live checks |
+| Downloads and offline content | Persistent Rust queue and app controls | Queue, retry and challenge tests | Queue scenarios. Unified operations pending | Verify single worker, interruption, network policy, physical scheduling and restart |
+| File transfer and recovery | Rust parsers and backup logic plus native file selection | Import, EPUB export and backup APIs | [Import, export, backup, recovery and health](transfer-cli.md) | Phase 12 document limits, damaged data and consented copies. Check actual provider UI and preview before restore |
+| Translation, speech and reader rules | Rust operations plus Flutter controls and OS playback | Server adapters and browser-specific playback limits | Simulators and diagnostics. Production operations pending | Phase 13 consent, security and cancellation. Physical audible playback, headset and lock-screen evidence pending |
+| Tracking and synchronization | Shared Rust adapters with user-managed sessions | Server credential and account flow tests | Controlled scenarios. Production commands pending | Preserve local changes and consent. Authorized live accounts and cross-device evidence pending |
+| Diagnostics and automation | Storage, integrity and worker reports | Loopback instance and CLI correlation | [Traces](diagnostics.md), [fixtures](fixtures.md), [replay](reproductions.md) and [benchmarks](benchmarking.md) | Verify redaction and contract compatibility on each distributed binary |
+| Layout and accessibility | Production design controls, [isolated catalog and widget comparisons](playground.md) | Chrome with Spanish navigation and WebView2 server probes | Presentation stays with Flutter | Complete visual review, screen readers and physical text scaling per target |
+
+For each row, link a reproducible success, rejected input, interrupted operation and recovery where applicable. Record actual client, build, revision, fixture and remaining limitations. The [release record](production-readiness.md) owns go/no-go decisions.

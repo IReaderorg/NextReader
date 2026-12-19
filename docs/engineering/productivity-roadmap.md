@@ -2,11 +2,38 @@
 
 [Progress and resume point](progress.md) · [Engineering priorities](../engineering-roadmap.md) · [CLI design and engine baseline](../cli-roadmap.md) · [Architecture](../../ARCHITECTURE.md) · [Contributor rules](../../AGENTS.md)
 
-This is the execution order for developer infrastructure. Existing engine migrations, native adapters, HTTP compatibility and IReader UI parity carry forward. Prioritize phases 1–5. Start independent tasks together and integrate them when their prerequisites pass. Update the progress log at each milestone with the actual commands, measurements, commit, next step and remaining risks.
+## Two active tracks
+
+Phase IDs 0–32 and the acceptance checks below remain stable. The batch numbers group related work. They do not impose a global sequence. The core CLI and release evidence have equal priority now. Keep the existing playground, visual tests, diagnostics, fixtures, benchmarks, queue and web-server improvements. Integrate and verify work already in progress before changing its inputs.
+
+### A. Shared Rust and core CLI
+
+1. **Phase 11**. Complete sources, downloads and library update together. Exercise approved and revoked origins, changed installations, challenges, worker ownership, bounded concurrency, cancellation, resume after exit, offline behavior and stale updates. Preserve the existing source executable. Check compiled modules over controlled HTTP.
+2. **Phase 12**. Close file, health, import, export, backup and recovery gaps found in the reading journey. Verify streamed bounds, interruption, restore preview, explicit confirmation, historical compatibility, atomic writes and retained progress on safe copies.
+3. **Phase 13**. Cover translation, speech, tracking and sync with consent, secure credentials, redacted errors and explicit platform limits. Keep current providers functional. Defer expansion of provider choices unless it unblocks v1.
+4. Use the existing phases 0–10 foundation and bring forward targeted contract verification (14), repeatable before/after measurement (15), architecture checks (16) and high-risk visual and accessibility coverage (18) whenever they improve these workflows. Keep versioned CLI JSON, meaningful exit codes and matching native and HTTP outcomes. The CLI must run without Flutter.
+
+### B. Product readiness
+
+Start phases 22–29 immediately. Prioritize the following evidence and fixes, overlapping independent work when safe. Use the [platform record](production-readiness.md) to track the status of each item.
+
+1. Audit actual IReader workflows and defaults against source, screenshots and running NextReader clients. Classify blocking gaps and deliberate differences. Keep IReader strictly read-only.
+2. Profile an isolated production-like build on the authorized physical Samsung. Measure cold and warm starts, shelf, chapter opening, jank, memory, battery and long-session behavior. Record build and fixture conditions.
+3. Verify background downloads, process death, restart, offline reading, audible speech, lock-screen and headset controls. Test interruptions and recovery on the actual OS.
+4. Exercise persistence, safe migrations, EPUB, PDF, TXT and Markdown, document providers and backup/restore. Compare preview with apply after concurrent edits or interruption. Preserve progress, notes and local text.
+5. Check every setting and visible action for an observable result. Implement missing behavior or give a localized explanation of unavailable functionality. Retain screen-reader, keyboard, E-Ink, RTL and scaled-layout coverage.
+6. Verify existing WASM modules and ABI using controlled HTTP fixtures for API and HTML content, filters, pagination, non-English text, RTL, authentication, cookies, WebView challenges, permission changes and retry. Do not add sources.
+7. Exercise stability, large queues, low storage, interrupted networks and concurrent edits. Retain reproducible cases and distinguish synthetic, physical, live-provider and release evidence.
+
+Protect the core v1 library, sources, downloads, reading, TTS, offline access, migration, backup and recovery first. Preserve existing Community Hub, Feature Store and multi-provider functionality. Schedule optional expansion later. Keep Windows native, Windows-backed web and WebView2 checks active throughout. Phases 30–32 still require packaging, signing and upgrade evidence, authorized participant testing and a per-platform release decision. A missing credential or external approval blocks only its own evidence.
+
+### Allocation and tool selection
+
+Use roughly 40% for product features and parity, 25% for Rust and the core CLI, 25% for device and readiness work and 10% for tooling as flexible planning guidance. Adjust to evidence, ownership and available hardware. Apply the [tooling rule](../../AGENTS.md#core-product-and-verification-priorities) to each addition. Preserve drafts for phases 17, 19 and 21 and defer general scaffolding, automated knowledge generation and the optional dashboard until core readiness or after release. Pull forward only small pieces that resolve a current measurable need.
 
 ## Priority update for the current work
 
-Run this sequence alongside the numbered roadmap. The selection runner, web build manifest, profile tools, reservations, engine benchmarks and loopback simulators are available. Extend them. Finish in-flight checks and preserve their evidence. Spend the next implementation effort on reducing the time to the next reliable result. Record measurements and remaining work in [progress](progress.md).
+A1–A7 remain operating practices for both tracks. Reuse the selection runner, web manifest, deterministic profiles, workspace reservations, benchmarks, receipts, replay and loopback simulators. Finish in-flight checks and preserve their evidence. Continue work on the next core feature or release risk in an independent scope. Record results in [progress](progress.md).
 
 | Order | Work | Acceptance check |
 | --- | --- | --- |
@@ -21,6 +48,8 @@ Run this sequence alongside the numbered roadmap. The selection runner, web buil
 Use four feedback levels. Aim for 1–5 seconds for immediate editing checks, 5–30 seconds for focused behavior, 1–3 minutes for integrated checks and 4–10 minutes for the complete milestone. These ranges guide measurement. A slow check still needs to finish and pass.
 
 ### Follow-on improvements
+
+Keep these goals and their existing drafts. Follow the [current allocation](#allocation-and-tool-selection) when scheduling them. A deferred tooling feature is independent of the product release gates.
 
 1. Automate compatible integration sets, conflict and dependency checks, combined tests, failure attribution and per-revision evidence. Keep user changes and failed candidate branches intact.
 2. Reuse verified, immutable synthetic fixture snapshots with independent writable copies. Cover empty, 100-book, 10,000-book, 100,000-chapter, interrupted, historical, damaged, offline, RTL and large-text profiles. Verify isolation, tamper detection and recovery.
@@ -58,9 +87,9 @@ Retain the complete Rust, Flutter, HTTP, architecture, localization, Windows-bac
 | 7 | 20. Release | Measure stripped and optimized Rust packages, CLI and headless server, Flutter assets and fonts, web compression, Android architecture splits and shrinking, Windows and Linux packaging. Check feature graphs, debug symbols and install outside the checkout. Preserve supported targets and signing boundaries. |
 | 8 | 21. Optional dashboard | Only after tools stabilize, provide a local developer view of status, profiles, fixtures, tests, scenarios, builds, benchmarks, diagnostics, traces, architecture, playground and freshness. Reuse explicit operations with restricted arguments, local access controls, redaction and confirmation. No arbitrary shell or production dependency. |
 
-## Product readiness after phase 21
+## Product readiness and release gates
 
-Complete phases 22–32 in order after the developer tooling. Use the [platform release record](production-readiness.md) for proof, blockers and approvals, [parity](../../PARITY.md) for actual workflows and [progress](progress.md) for the next executable step. Keep unblocked work moving when hardware, accounts or participation are unavailable. A missing prerequisite leaves its gate open. Each phase needs a reviewed local milestone commit, exact test revision, reproducible steps and results by platform.
+Run phases 22–29 in parallel with the core CLI and shared engine. Prepare phases 30–32 as their actual prerequisites become available. Keep signing, rollout and final acceptance in order. Use the [platform release record](production-readiness.md) for proof, blockers and approvals, [parity](../../PARITY.md) for actual workflows and [progress](progress.md) for the next executable step. Keep unblocked work moving when hardware, accounts or participation are unavailable. A missing prerequisite leaves its gate open. Each phase needs a reviewed local milestone commit, exact test revision, reproducible steps and results by platform.
 
 | Batch | Phase | Work and acceptance evidence |
 | --- | --- | --- |

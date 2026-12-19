@@ -1,14 +1,22 @@
 # Production readiness and release evidence
 
-[Phase order](productivity-roadmap.md#product-readiness-after-phase-21) · [Progress](progress.md) · [Workflow parity](../../PARITY.md) · [UI references](../ireader-ui-reference/README.md) · [Engine contracts](../../ARCHITECTURE.md)
+[Phase order](productivity-roadmap.md#two-active-tracks) · [Progress](progress.md) · [Workflow parity](../../PARITY.md) · [UI references](../ireader-ui-reference/README.md) · [Engine contracts](../../ARCHITECTURE.md)
 
 **Decision pending. No platform is approved for release.** This guide records the gates for phases 22–32. A verified development workflow can support a gate. A release decision requires direct evidence on the candidate, including its distribution and upgrade path. Keep a separate row for each release target, OS version and browser family. If the supported set changes, record the scope decision explicitly.
+
+## Active product work
+
+Begin phases 22–29 alongside the core CLI. Follow [track B](productivity-roadmap.md#b-product-readiness) and the [capability matrix](capability-matrix.md). The first release journey covers acquisition or import, library and categories, online and offline reading, resilient downloads, speech playback, migration, backup and recovery. Preserve secondary features and audit their visible actions. Optional expansion can wait. An unsupported operation needs a localized explanation, and every setting needs a tested effect or a clear capability limit.
+
+Use an isolated application ID and synthetic profile when profiling the authorized physical Samsung. Never run raw Flutter device tests against the phone. Record ABI and OS, build mode, fixture scale, startup definition, cold and warm repeats, first visible shelf, chapter opening, frame timings and memory. Record power state, battery sampling duration and uncertainty. Keep charging runs separate from discharge evidence. Do not equate time in ADB launch with time to a usable reader. Test sleep, background, process restart, offline reading and audio controls on the disposable package only. Keep other applications and device-wide settings untouched.
+
+Record whether each result came from static inspection, automated fixture, debug device, profile device, release artifact or an authorized live integration. Track consent and scope separately from release approval. Validate archive contents and distribution inputs for CLI binaries, playground entry points, test fonts and fixtures, development configuration, logs and secrets. Retain all phase 30–32 sign-off and user authorization requirements.
 
 ## Platform record
 
 | Candidate target | Existing development evidence | Missing release evidence |
 | --- | --- | --- |
-| Android | Isolated API 34 emulator, native probes and synthetic document flows | Physical phones including lower-end hardware, actual storage providers, notifications, audio controls, background behavior, performance, signed upgrade, stability and beta |
+| Android | Physical Samsung, ARM64 API 34, isolated debug probe with synthetic data. Older separate API 34 emulator runs. | Production-like startup, memory, jank and power, lower-end hardware, document providers, notifications, actual audio controls, background behavior, signed upgrades, stability and beta |
 | Windows desktop | Local native integration, engine and storage checks | Packaged install and upgrade, maintenance, system lifecycle, accessibility, long-running profiling and beta |
 | Browser backed by Windows | Chrome against the real local server, HTTP and persistence exercises | Supported browser/version matrix, production serving setup, remote behavior, keyboard and screen reader checks, upgrade and beta |
 | Windows WebView2 | Local app mode, controlled source and export workflows | Supported runtime versions, approved real verification challenges, lifecycle, packaged install/upgrade and beta |

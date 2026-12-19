@@ -2,6 +2,10 @@
 
 Use the [workflow inventory and platform release gates](docs/engineering/production-readiness.md) for the full parity audit. The entries here record individual development workflows. A production decision also requires the remaining release and field evidence.
 
+## Core release journey
+
+Track actual IReader workflows and defaults against NextReader while the [core CLI](docs/engineering/capability-matrix.md) advances. Prioritize adding, obtaining, reading, listening to and recovering books. Verify every visible action, especially network and battery policies, on the applicable OS. Preserve deliberate branding and platform differences. The [release evidence](docs/engineering/production-readiness.md) separates static comparisons, fixture tests, physical debug runs and verified release artifacts.
+
 ## Rust engine migrations
 
 - Installed-source rows use one production tile across the app and [component playground](docs/engineering/playground.md). The tablet and desktop rail keeps equal targets and allows translated labels more width. Chrome on Windows exercised pin and unpin with an existing compiled fixture, the Spanish rail and the phone-width bottom bar. The 16 reviewed widget images cover layout. They do not establish device or provider behavior.
@@ -62,7 +66,7 @@ Split each row into platform-specific acceptance tests before implementation. Co
 - [x] Local folders & supported-formats panel, structured Import Summary dialog, offline chapters, EPUB export pre-flight & formatting sheet, and `.nrb` / IReader backup round trips (desktop/web verified; physical mobile file fixtures & OCR PDF remaining).
 - [x] Reader modes, gestures, keys, 4-tab Reader Settings (`Reader | General | Colors | Fonts`), Reading Presets (incl. E-Ink), Bilingual Mode, typography, custom fonts, 12 IReader themes, progress, bookmarks, selection, annotations, search, chapter reviews and sharing.
 - [x] Download queues, pause/resume/retry/clear batch controls, cancellation, interrupted queue recovery, storage location, and Storage & Cleanup inspection & read-download eviction.
-- [x] Background download scheduling & OS notification settings UI (`Notifications & Platform`, interval/Wi-Fi/charging/battery/quiet-hours policies) + Android `DownloadNotifications` (`nextreader_downloads` channel, `POST_NOTIFICATIONS`, OS settings bridge). (Physical Android handset run remaining.)
+- [ ] Background downloads and notifications. The Notifications & Platform page stores interval, Wi-Fi, charging, battery and quiet-hours preferences. No active download scheduler enforces them. The Android notification bridge and channel exist, but the queue has no progress notification caller. Do not rely on the Wi-Fi switch to prevent mobile data use. Verify actual scheduling, network transitions, process death, restart and notifications on a physical device.
 - [x] Translation suite, provider settings, saved translations, book and global glossary, content filters and text replacements.
 - [x] System/browser voices, engine selection, discrete rate & pitch sliders, paragraph/sentence highlighting, auto-next chapter transitions, integrated sleep timer, IReader TTS Settings drawer, listening progress, and Android Media3 `MediaSessionService` foreground notifications & headset media-button commands (`COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM` / `NEXT_MEDIA_ITEM`).
 - [ ] Physical Android device verification (requires attached handset via `adb`) for audible foreground TTS notifications and physical headset button tests.

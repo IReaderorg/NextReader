@@ -2,6 +2,8 @@
 
 This work starts from 4374da5. The CLI has its own Cargo package and calls the engine directly or through the same bounded RPC operations as the other clients. The desktop window and generated Flutter bridge are optional dependencies of their own hosts. The CLI owns argument parsing, input and rendering, process lifetime and developer workloads.
 
+Use the [active priorities](engineering/productivity-roadmap.md#two-active-tracks) for implementation order. Finish sources, downloads and update before the remaining transfer, recovery and integration gaps. Use CLI scenarios to reproduce product issues in parallel with the [platform checks](engineering/production-readiness.md). The [capability matrix](engineering/capability-matrix.md) records current access and remaining verification. The sections below preserve the original audit.
+
 ## What already works headlessly
 
 - `engine/src/api.rs` has the application entry points for shelf pages and selections, chapters and progress, categories, health, statistics, annotations, reviews, credentials, source inspection and execution, durable downloads, translation, speech, tracking, cloud and backup. Diagnostics use a special read-only connection. Opening an ordinary repository can create a database and migrate it.

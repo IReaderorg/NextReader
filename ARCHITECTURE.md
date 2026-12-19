@@ -52,6 +52,10 @@ platform and provider gaps.
 
 ## Release boundaries
 
+The [core CLI and release tracks](docs/engineering/productivity-roadmap.md#two-active-tracks) share one [capability matrix](docs/engineering/capability-matrix.md). Audit each workflow through the same Rust use case and its actual platform adapters. Keep OS scheduling, permissions, playback sessions and file selection behind platform ports. The engine owns queue state, consent decisions, stale write checks and recovery. Verify background, offline, cancellation and restart behavior on real targets. An adapter that cannot carry out an action must report that limitation to the client.
+
+Keep test launchers, probes, fixtures, playground code and tooling dependencies outside the release entry points. Inspect the packaged contents before signing. Introduce a development tool only for an observed cost, an established regression risk or a verification gap. Document how to repeat the measurement, its observed effect and the ongoing maintenance cost.
+
 Generated files are checked in. Pin the same bridge version in Cargo, Flutter, hooks and the code generator. Keep both lockfiles. Validate a clean Android and Windows build after changing SDKs, plugins, FFI or permissions. Debug artifacts are never release packages. Production signing and publication require separate credentials and authorization.
 
 ## Layer and reuse contract

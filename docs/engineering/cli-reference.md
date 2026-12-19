@@ -1,6 +1,6 @@
 # NextReader terminal guide
 
-[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Files and recovery](transfer-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md)
+[Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Files and recovery](transfer-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
 
 The terminal program runs the Rust engine directly or uses the local NextReader server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
 

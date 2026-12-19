@@ -4,9 +4,9 @@
 
 ## Priorities
 
-After developer phases 0–21, follow [product phases 22–32](engineering/productivity-roadmap.md#product-readiness-after-phase-21) and the [production readiness record](engineering/production-readiness.md). Preserve a separate release decision per platform. Record externally blocked evidence and continue independent verification.
+Run [core CLI and product readiness](engineering/productivity-roadmap.md#two-active-tracks) concurrently. Keep all phases 0–32, a [client capability matrix](engineering/capability-matrix.md) and a separate [release decision](engineering/production-readiness.md) per platform. Record externally blocked evidence and continue independent verification.
 
-The [developer productivity plan](engineering/productivity-roadmap.md) puts faster checks, build measurement, the headless CLI and isolated agent environments first. See the [progress log](engineering/progress.md) for verified milestones, measurements and the next integration step. The [CLI design and initial baseline](cli-roadmap.md) identifies reusable operations and missing application APIs.
+The [developer productivity plan](engineering/productivity-roadmap.md) uses existing verification and CLI infrastructure to advance the v1 reader, downloads, speech, offline use and data recovery. See the [progress log](engineering/progress.md) for verified milestones, measurements and the next integration step. The [CLI design and initial baseline](cli-roadmap.md) identifies reusable operations and missing application APIs.
 
 Carry automated architecture checks, data recovery tests and privacy-safe diagnostics into each migration where they apply. Preserve the reading experience on low-memory and E-Ink devices. Keep the core reader usable offline without accounts, external sources or model providers.
 

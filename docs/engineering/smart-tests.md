@@ -24,6 +24,10 @@ python -B tool/dev.py test --integration --dry-run
 python -B tool/dev.py verify --level release --dry-run
 ```
 
+## When to add verification tools
+
+Record the observed delay, demonstrated regression or otherwise difficult check, the existing owner and the expected benefit. Prefer a new case or measurement in the existing runner. Compare the same revision or paired base and candidate with the same fixtures, toolchains, build modes and load. Capture time to reproduce, migration checks, any regression caught, maintenance cost and before/after timings where relevant. Report setup separately. Keep the full milestone checks, including independent physical and browser evidence.
+
 ## What runs
 
 | Selection | Coverage |
