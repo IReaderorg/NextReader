@@ -19,9 +19,9 @@ Use `context.l10n.library`, `context.l10n.bookAdded(title)` and `context.l10n.ru
 
 ## Coverage and fallback
 
-The catalog covers 502 keys for onboarding, navigation, books, chapter actions, settings, security, downloads, reading, speech, translation, user sources, source migration, tracking, the Reading Hub and common controls. The JSON files total about 605 KiB. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
+The catalog combines IReader messages with NextReader-specific labels. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
 
-Missing or malformed translations fall back per message to IReader’s English wording. Coverage is partial. Uzbek currently has 370 selected messages, Malay 348, most other non-English packs 440, and Simplified Chinese 443. Screens still containing hard-coded English need to adopt the typed getters.
+Coverage varies by language. Missing translations use the English fallback for that message. The importer prints current key counts for every locale. Local book and chapter review messages are available in English, Arabic, Persian and Spanish.
 
 - Reading Hub counters use the selected locale’s decimal digits and separators. Reading speed uses the corresponding IReader unit where available.
 - Some newer IReader controls such as Reading goals and Connect have English source strings only. Explanations specific to NextReader retain their original English until a verified translation is available.
@@ -29,6 +29,35 @@ Missing or malformed translations fall back per message to IReader’s English w
 - IReader’s `values-my` file mixes Malay and Burmese. The selected navigation and workflow entries are primarily Malay. The importer maps them to `ms` and excludes Myanmar-script entries. Burmese is unavailable as a distinct interface language.
 - Chinese uses `zh-CN` and `zh-TW`. Traditional-script requests and Hong Kong or Macao locales select Traditional Chinese unless Simplified is explicitly requested.
 - The importer validates numbered and sequential string and integer arguments, preserves literal percent signs and supports Android plural quantities. The current English rule-count messages use separate singular and plural resource identifiers. The runtime selects the form with `intl` and inserts user-provided arguments once. Entries with damaged placeholders are omitted.
+
+## Add a NextReader message offline
+
+Reuse an existing `AppStrings` accessor when it has the right meaning. For a new message, add a typed accessor in the feature’s `AppStrings` extension under `app/lib/l10n/`. Declare the file as a part of `app_strings.dart`. Pass the English fallback to `_text` or `_plural` and use the accessor through `context.l10n` in widgets.
+
+Add the same English message and its translations to `tool/l10n/nextreader/<feature>.json`. The first segment of each dotted key must match the filename. For example, `review.json` contains entries like this one.
+
+```json
+{
+  "review.save": {
+    "en": "Save review",
+    "es": "Guardar reseña",
+    "fa": "ذخیرهٔ نقد",
+    "ar": "حفظ المراجعة"
+  }
+}
+```
+
+Use numbered placeholders such as `{0}` and `{1}`. Translations may reorder arguments. Plural values are objects with an `other` form and optional `zero`, `one`, `two`, `few` and `many` forms. Use `{0}` for the count. Forms for zero, one and two may express the number in words. Omit unavailable translations so the English fallback applies.
+
+Run these commands from the project root. They require only Python and the checked-in catalogs.
+
+```sh
+python -B tool/l10n/import_catalog.py --local-only
+python -B tool/l10n/import_catalog.py --local-only --check
+python -B tool/l10n/test_import.py
+```
+
+The offline merge replaces dotted keys in the bundled locale files, preserving upstream entries. The full import below runs the same merge after generating the upstream accessors. Commit the feature JSON and its updated locale files together. Only the bundled locale files ship with the app.
 
 ## Rebuild from IReader
 
@@ -45,4 +74,4 @@ flutter test --no-pub test/l10n
 dart analyze lib/l10n test/l10n
 ```
 
-Add messages to `tool/l10n/catalog.json` using the exact upstream XML identifiers. For formatted text, include the ordered argument names. An optional `english` field on a plain label may adjust capitalization or a trailing period or colon to fit the host screen. The importer rejects other wording changes and preserves the original translations. The welcome sentence has one special case. Its single IReader name becomes an app-name argument, so each supported language can welcome users to NextReader in its own word order. The importer derives their types from English. It checks the Apache license, writes changed files through a staging file and reports obsolete catalogs. When deliberately changing the upstream revision, update its reference in the importer and review the resulting resource diff and attribution. Keep generated catalogs and `catalog.g.dart` together in the same milestone.
+Add upstream messages to `tool/l10n/catalog.json` using the exact XML identifiers. For formatted text, include the ordered argument names. An optional `english` field on a plain label may adjust capitalization or a trailing period or colon to fit the host screen. The importer rejects other wording changes and preserves the original translations. The welcome sentence has one special case. Its single IReader name becomes an app-name argument, so each supported language can welcome users to NextReader in its own word order. The importer derives their types from English. It checks the Apache license, writes changed files through a staging file and reports obsolete catalogs. When deliberately changing the upstream revision, update its reference in the importer and review the resulting resource diff and attribution. Keep generated catalogs and `catalog.g.dart` together in the same milestone.

@@ -1,7 +1,11 @@
 import json
 from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+import import_catalog
 from import_catalog import convert, extract, english_label, source_values
 
 class CatalogTests(unittest.TestCase):
@@ -68,6 +72,103 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(data["keepScreenOn"],"Keep Screen On")
         self.assertEqual(data["comfortableLayout"],"Comfortable Grid")
         self.assertEqual(data["ruleCount"]["other"],"{0} rules")
+
+
+class NextReaderTests(unittest.TestCase):
+    def test_full_import_and_offline_merge_preserve_upstream_attribution(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "LICENSE").write_bytes((import_catalog.ROOT / "LICENSE").read_bytes())
+            specs = root / "catalog.json"
+            specs.write_text('{"library":"library_title"}', encoding="utf-8")
+            resources = root / "i18n/src/commonMain/composeResources"
+            for catalog in import_catalog.OUTPUT.glob("*.json"):
+                tag = "" if catalog.stem == "en" else "-" + catalog.stem
+                path = resources / ("values" + tag)
+                path.mkdir(parents=True)
+                (path / "strings.xml").write_text(
+                    '<resources><string name="library_title">Library</string></resources>',
+                    encoding="utf-8",
+                )
+            with patch.object(import_catalog, "KEYS", specs):
+                files, catalogs = import_catalog.generate(root)
+            self.assertIn("String get library", files[import_catalog.DART])
+            self.assertNotIn("review.", files[import_catalog.DART])
+            self.assertIn(import_catalog.REVISION, files[import_catalog.OUTPUT / "NOTICE.txt"])
+            self.assertEqual(catalogs["en"]["review.save"], "Save review")
+            self.assertEqual(catalogs, import_catalog.merge_local(catalogs))
+            (root / "LICENSE").write_text("Different license", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "license differs"):
+                import_catalog.generate(root)
+
+    def test_every_local_message_has_a_matching_appstrings_accessor(self):
+        _, catalogs = import_catalog.local_only()
+        expected = {
+            (key, "plural" if isinstance(value, dict) else "text")
+            for key, value in catalogs["en"].items() if "." in key
+        }
+        references = set()
+        pattern = re.compile(r"""\b_(text|plural)\(\s*['"]([a-zA-Z0-9]+\.[a-zA-Z0-9.]+)['"]""")
+        for part in import_catalog.DART.parent.glob("*.dart"):
+            if part.name.endswith(".g.dart"):
+                continue
+            for kind, key in pattern.findall(part.read_text(encoding="utf-8")):
+                references.add((key, kind))
+        self.assertEqual(expected, references)
+
+    def test_supplements_are_reproducible_offline(self):
+        files, catalogs = import_catalog.local_only()
+        self.assertNotIn(import_catalog.DART, files)
+        self.assertEqual(catalogs["es"]["review.save"], "Guardar reseña")
+        self.assertEqual(catalogs["ar"]["review.stars"]["two"], "نجمتان")
+        self.assertEqual(catalogs["fa"]["review.book"], "نقد کتاب")
+        for path, text in files.items():
+            self.assertEqual(path.read_text(encoding="utf-8"), text, path.name)
+
+    def test_replaces_only_dotted_keys_and_allows_missing_locales(self):
+        base = {"en": {"title": "Title", "review.old": "Retired"}, "es": {}, "de": {}}
+        with TemporaryDirectory() as folder:
+            values = {
+                "review.summary": {"en": "{0}: {1}", "es": "{1} · {0}"},
+                "review.count": {"en": {"one": "{0} item", "other": "{0} items"}},
+            }
+            (Path(folder) / "review.json").write_text(json.dumps(values), encoding="utf-8")
+            result = import_catalog.merge_local(base, Path(folder))
+            self.assertEqual(result["de"], {})
+            self.assertEqual(result["es"], {"review.summary": "{1} · {0}"})
+            self.assertEqual(result["en"]["title"], "Title")
+            self.assertNotIn("review.old", result["en"])
+            self.assertEqual(result, import_catalog.merge_local(result, Path(folder)))
+
+    def test_rejects_broken_messages_before_writing_assets(self):
+        invalid = [
+            {"title": {"en": "Replace an upstream key"}},
+            {"other.title": {"en": "Wrong feature"}},
+            {"review.title": {"es": "Missing English"}},
+            {"review.title": {"en": "English", "zz": "Unknown locale"}},
+            {"review.title": {"en": "English", "es": "  "}},
+            {"review.title": {"en": "{0}", "es": "{1}"}},
+            {"review.title": {"en": "{0}", "es": "Missing argument"}},
+            {"review.title": {"en": "{0}", "es": "Unclosed {0"}},
+            {"review.title": {"en": "Text", "es": {"other": "{0} items"}}},
+            {"review.title": {"en": {"one": "{0} item"}}},
+            {"review.title": {"en": {"other": "{0}"}, "es": {"other": "{1}"}}},
+            {"review.title": {"en": {"other": "{0}", "three": "{0}"}}},
+        ]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "review.json"
+            for values in invalid:
+                with self.subTest(values=values), self.assertRaises(ValueError):
+                    path.write_text(json.dumps(values), encoding="utf-8")
+                    import_catalog.merge_local({"en": {}, "es": {}}, Path(folder))
+            for duplicate in (
+                '{"review.title":{"en":"First"},"review.title":{"en":"Second"}}',
+                '{"review.title":{"en":"First","en":"Second"}}',
+                '{"review.title":{"en":{"other":"{0}","other":"{0}"}}}',
+            ):
+                path.write_text(duplicate, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Duplicate"):
+                    import_catalog.merge_local({"en": {}}, Path(folder))
 
 if __name__ == "__main__":
     unittest.main()

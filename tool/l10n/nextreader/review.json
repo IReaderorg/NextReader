@@ -1,0 +1,248 @@
+{
+  "review.loadFailed": {
+    "en": "Could not load reviews.",
+    "es": "No se pudieron cargar las reseñas.",
+    "fa": "بارگذاری نقدها ممکن نشد.",
+    "ar": "تعذّر تحميل المراجعات."
+  },
+  "review.empty": {
+    "en": "No reviews yet",
+    "es": "Aún no hay reseñas",
+    "fa": "هنوز نقدی نوشته نشده است",
+    "ar": "لا توجد مراجعات بعد"
+  },
+  "review.yours": {
+    "en": "Your review",
+    "es": "Tu reseña",
+    "fa": "نقد شما",
+    "ar": "مراجعتك"
+  },
+  "review.write": {
+    "en": "Write a review",
+    "es": "Escribir una reseña",
+    "fa": "نوشتن نقد",
+    "ar": "كتابة مراجعة"
+  },
+  "review.edit": {
+    "en": "Edit review",
+    "es": "Editar reseña",
+    "fa": "ویرایش نقد",
+    "ar": "تعديل المراجعة"
+  },
+  "review.book": {
+    "en": "Book review",
+    "es": "Reseña del libro",
+    "fa": "نقد کتاب",
+    "ar": "مراجعة الكتاب"
+  },
+  "review.chapter": {
+    "en": "Chapter review",
+    "es": "Reseña del capítulo",
+    "fa": "نقد فصل",
+    "ar": "مراجعة الفصل"
+  },
+  "review.copy": {
+    "en": "Copy review",
+    "es": "Copiar reseña",
+    "fa": "کپی کردن نقد",
+    "ar": "نسخ المراجعة"
+  },
+  "review.copied": {
+    "en": "Review copied to clipboard.",
+    "es": "Reseña copiada al portapapeles.",
+    "fa": "نقد در کلیپ‌بورد کپی شد.",
+    "ar": "نُسخت المراجعة إلى الحافظة."
+  },
+  "review.copyFailed": {
+    "en": "Could not copy review.",
+    "es": "No se pudo copiar la reseña.",
+    "fa": "کپی کردن نقد ممکن نشد.",
+    "ar": "تعذّر نسخ المراجعة."
+  },
+  "review.delete": {
+    "en": "Delete review",
+    "es": "Eliminar reseña",
+    "fa": "حذف نقد",
+    "ar": "حذف المراجعة"
+  },
+  "review.deleteChapter": {
+    "en": "Delete chapter review",
+    "es": "Eliminar reseña del capítulo",
+    "fa": "حذف نقد فصل",
+    "ar": "حذف مراجعة الفصل"
+  },
+  "review.headline": {
+    "en": "Headline (optional)",
+    "es": "Título (opcional)",
+    "fa": "عنوان (اختیاری)",
+    "ar": "العنوان (اختياري)"
+  },
+  "review.headlineHint": {
+    "en": "Short summary of your thoughts",
+    "es": "Resume tu opinión en pocas palabras",
+    "fa": "خلاصه‌ای کوتاه از نظرتان",
+    "ar": "ملخص قصير لرأيك"
+  },
+  "review.notes": {
+    "en": "Review notes",
+    "es": "Notas de la reseña",
+    "fa": "یادداشت‌های نقد",
+    "ar": "ملاحظات المراجعة"
+  },
+  "review.notesHint": {
+    "en": "Write your personal review for this book…",
+    "es": "Escribe tu propia reseña de este libro…",
+    "fa": "نقد خود را دربارهٔ این کتاب بنویسید…",
+    "ar": "اكتب رأيك الشخصي في هذا الكتاب…"
+  },
+  "review.spoilers": {
+    "en": "Contains spoilers",
+    "es": "Contiene spoilers",
+    "fa": "داستان را لو می‌دهد",
+    "ar": "تكشف أحداثًا من القصة"
+  },
+  "review.save": {
+    "en": "Save review",
+    "es": "Guardar reseña",
+    "fa": "ذخیرهٔ نقد",
+    "ar": "حفظ المراجعة"
+  },
+  "review.saved": {
+    "en": "Review saved.",
+    "es": "Reseña guardada.",
+    "fa": "نقد ذخیره شد.",
+    "ar": "حُفظت المراجعة."
+  },
+  "review.chapterSaved": {
+    "en": "Chapter review saved.",
+    "es": "Reseña del capítulo guardada.",
+    "fa": "نقد فصل ذخیره شد.",
+    "ar": "حُفظت مراجعة الفصل."
+  },
+  "review.removed": {
+    "en": "Review removed.",
+    "es": "Reseña eliminada.",
+    "fa": "نقد حذف شد.",
+    "ar": "حُذفت المراجعة."
+  },
+  "review.saveFailed": {
+    "en": "Could not save review.",
+    "es": "No se pudo guardar la reseña.",
+    "fa": "ذخیرهٔ نقد ممکن نشد.",
+    "ar": "تعذّر حفظ المراجعة."
+  },
+  "review.removeFailed": {
+    "en": "Could not remove review.",
+    "es": "No se pudo eliminar la reseña.",
+    "fa": "حذف نقد ممکن نشد.",
+    "ar": "تعذّر حذف المراجعة."
+  },
+  "review.publish": {
+    "en": "Publish",
+    "es": "Publicar",
+    "fa": "انتشار",
+    "ar": "نشر"
+  },
+  "review.publishEmpty": {
+    "en": "Write review notes before publishing to Supabase.",
+    "es": "Escribe las notas de la reseña antes de publicarla en Supabase.",
+    "fa": "پیش از انتشار در Supabase، یادداشت‌های نقد را بنویسید.",
+    "ar": "اكتب ملاحظات المراجعة قبل نشرها على Supabase."
+  },
+  "review.published": {
+    "en": "Review published to Supabase.",
+    "es": "Reseña publicada en Supabase.",
+    "fa": "نقد در Supabase منتشر شد.",
+    "ar": "نُشرت المراجعة على Supabase."
+  },
+  "review.publishFailed": {
+    "en": "Could not publish your review. Try again.",
+    "es": "No se pudo publicar tu reseña. Vuelve a intentarlo.",
+    "fa": "انتشار نقد شما ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر نشر مراجعتك. حاول مرة أخرى."
+  },
+  "review.impressions": {
+    "en": "Chapter impressions",
+    "es": "Impresiones del capítulo",
+    "fa": "برداشت‌ها از فصل",
+    "ar": "انطباعات عن الفصل"
+  },
+  "review.impression": {
+    "en": "Impression",
+    "es": "Impresión",
+    "fa": "برداشت",
+    "ar": "الانطباع"
+  },
+  "review.impressionHint": {
+    "en": "Jot down a thought about this chapter…",
+    "es": "Anota una idea sobre este capítulo…",
+    "fa": "نظرتان را دربارهٔ این فصل یادداشت کنید…",
+    "ar": "دوّن فكرة عن هذا الفصل…"
+  },
+  "review.stars": {
+    "en": {
+      "one": "{0} star",
+      "other": "{0} stars"
+    },
+    "es": {
+      "one": "{0} estrella",
+      "other": "{0} estrellas"
+    },
+    "fa": {
+      "other": "{0} ستاره"
+    },
+    "ar": {
+      "zero": "لا نجوم",
+      "one": "نجمة واحدة",
+      "two": "نجمتان",
+      "few": "{0} نجوم",
+      "many": "{0} نجمة",
+      "other": "{0} نجمة"
+    }
+  },
+  "review.chapterCount": {
+    "en": {
+      "one": "{0} chapter review",
+      "other": "{0} chapter reviews"
+    },
+    "es": {
+      "one": "{0} reseña de capítulo",
+      "other": "{0} reseñas de capítulos"
+    },
+    "fa": {
+      "other": "{0} نقد فصل"
+    },
+    "ar": {
+      "zero": "لا توجد مراجعات للفصول",
+      "one": "مراجعة فصل واحد",
+      "two": "مراجعتان لفصلين",
+      "few": "{0} مراجعات للفصول",
+      "many": "{0} مراجعة للفصول",
+      "other": "{0} مراجعة للفصول"
+    }
+  },
+  "review.badge": {
+    "en": "{0}★",
+    "es": "{0}★",
+    "fa": "{0}★",
+    "ar": "{0}★"
+  },
+  "review.summary": {
+    "en": "{0}/{1} · {2}",
+    "es": "{0}/{1} · {2}",
+    "fa": "{0} از {1} · {2}",
+    "ar": "{0} من {1} · {2}"
+  },
+  "review.withChapters": {
+    "en": "{0} · {1} ch.",
+    "es": "{0} · {1} cap.",
+    "fa": "{0} · {1} فصل",
+    "ar": "{0} · {1} ف."
+  },
+  "review.shareTitle": {
+    "en": "{0} — {1} ({2}/{3})",
+    "es": "{0} — {1} ({2}/{3})",
+    "fa": "{0} — {1} ({2} از {3})",
+    "ar": "{0} — {1} ({2} من {3})"
+  }
+}

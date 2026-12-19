@@ -41,11 +41,14 @@ void main() {
         expect(text.library, isNotEmpty);
         expect(text.languageName(locale.toLanguageTag()), isNotEmpty);
         expect(text.bookAdded(r'One {0} $1'), contains(r'One {0} $1'));
-        expect(text.ruleCount(2), contains('2'));
+        expect(text.ruleCount(2), contains(text.formatNumber(2)));
       }
       final english = await AppStrings.load(const Locale('en'));
       expect(english.ruleCount(1), '1 rule');
       expect(english.ruleCount(9), '9 rules');
+      expect(english.ruleCount(1200), '1,200 rules');
+      final persian = await AppStrings.load(const Locale('fa'));
+      expect(persian.ruleCount(1200), contains(persian.formatNumber(1200)));
       expect(english.importingCategories(3, 9), 'Importing categories: 3/9');
       expect((await AppStrings.load(const Locale('es'))).library, 'Biblioteca');
       expect((await AppStrings.load(const Locale('fa'))).library, 'کتابخانه');

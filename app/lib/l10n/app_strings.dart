@@ -11,6 +11,7 @@ import '../design/theme.dart';
 
 part 'catalog.g.dart';
 part 'language_picker.dart';
+part 'review_strings.dart';
 
 extension LocalizedReader on BuildContext {
   AppStrings get l10n => AppStrings.of(this);
@@ -168,7 +169,7 @@ final class AppStrings with _Messages {
       many: forms['many'] as String?,
       other: forms['other'] as String,
     );
-    return _fill(template, [count]);
+    return _fill(template, [formatNumber(count)]);
   }
 }
 
