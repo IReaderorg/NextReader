@@ -110,7 +110,7 @@ def report_for(root: Path, args):
     """Run only the project-defined plan against an explicitly selected root."""
     snapshot = None if args.dry_run else capture(root)
     base = args.base if args.base is not None else "HEAD"
-    changes = discover(root, base) if args.changed else None
+    changes = discover(root, base, snapshot=snapshot) if args.changed else None
     paths = changes.paths if changes else ()
     base = changes.base if changes else "HEAD"
     plans = [build_plan(root, args, paths, base=base, windows=os.name == "nt")]

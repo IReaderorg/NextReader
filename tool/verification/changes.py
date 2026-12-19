@@ -4,8 +4,12 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import subprocess
+from typing import TYPE_CHECKING
 
 from . import VerificationError
+
+if TYPE_CHECKING:
+    from .evidence import InputSnapshot
 
 
 @dataclass(frozen=True)
@@ -39,29 +43,45 @@ def _fields(raw):
     return raw[:-1].split("\0")
 
 
-def discover(root: Path, base: str) -> Changes:
-    """Include the index and worktree separately, even if they undo one another."""
-    if not base or base.startswith("-") or any(ord(c) < 32 for c in base):
-        raise VerificationError("Invalid comparison base. Use a Git revision.")
+def _root_object(root: Path, expression: str | None) -> str:
+    """Resolve the object and require the empty repository prefix in one Git call."""
+    if expression is not None:
+        raw = _git(root, "rev-parse", "--show-prefix", "--verify", "--quiet",
+                   "--end-of-options", expression, allow_missing=True)
+        if raw:
+            match = re.fullmatch(r"\r?\n([a-f0-9]{40}(?:[a-f0-9]{24})?)\r?\n", raw)
+            if not match:
+                raise VerificationError("Verification requires a valid revision at the checkout root.")
+            return match.group(1)
+    # A missing ref (including an unborn HEAD) has no verified object output.
     if _git(root, "rev-parse", "--show-prefix").strip():
         raise VerificationError("Verification must run against the root of a Git checkout.")
-    if _git(root, "ls-files", "-u", "-z", "--"):
-        raise VerificationError("Resolve Git conflicts before selecting verification checks.")
+    return ""
+
+
+def discover(root: Path, base: str, *, snapshot: "InputSnapshot | None" = None) -> Changes:
+    """An immediately preceding clean capture permits a diff of two immutable trees."""
+    if not base or base.startswith("-") or any(ord(c) < 32 for c in base):
+        raise VerificationError("Invalid comparison base. Use a Git revision.")
     empty = base in {"0" * 40, "0" * 64}
-    tree = "" if empty else _git(
-        root, "rev-parse", "--verify", "--quiet", "--end-of-options", base + "^{tree}",
-        allow_missing=True,
-    ).strip()
+    tree = _root_object(root, None if empty else base + "^{tree}")
     if not tree and not empty and base != "HEAD":
         raise VerificationError("Missing comparison base. Fetch the requested Git history.")
-    if tree and not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", tree):
-        raise VerificationError("Invalid comparison tree. Check the Git checkout.")
+
+    # capture already checked this checkout for conflicts, hidden entries,
+    # staged, unstaged and untracked paths. The caller captures again on exit.
+    pin = snapshot.revision if tree and snapshot is not None and snapshot.clean else None
+    if pin is not None and not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", pin):
+        raise VerificationError("Invalid verification revision.")
+    if not pin and _git(root, "ls-files", "-u", "-z", "--"):
+        raise VerificationError("Resolve Git conflicts before selecting verification checks.")
 
     changes = set()
     if tree:
         statuses = dict(A="added", M="modified", D="deleted", T="typeChanged",
                         R="renamed", C="copied")
-        for comparison in (("--cached", tree), ()):
+        comparisons = ((tree, pin),) if pin else (("--cached", tree), ())
+        for comparison in comparisons:
             fields = iter(_fields(_git(
                 root, "diff", "--no-ext-diff", "--no-textconv", "--find-renames=40%",
                 "--name-status", "-z", *comparison, "--",
@@ -78,8 +98,9 @@ def discover(root: Path, base: str) -> Changes:
     else:
         for path in _fields(_git(root, "ls-files", "--cached", "-z", "--")):
             changes.add(("added", (path,)))
-    for path in _fields(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--")):
-        changes.add(("untracked", (path,)))
+    if not pin:
+        for path in _fields(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--")):
+            changes.add(("untracked", (path,)))
     names = {path for _, paths in changes for path in paths}
     return Changes(tree or "0" * 40, tuple(sorted(names)),
                    dict(Counter(status for status, _ in changes)))

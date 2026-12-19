@@ -198,7 +198,7 @@ def _verified(root, revision, level, base, tasks):
     if not before.clean or before.revision != revision:
         return {"status": "stale"}
     args = _arguments(level, base, tasks)
-    changes = discover(root, base)
+    changes = discover(root, base, snapshot=before)
     plan = build_plan(root, args, changes.paths, base=changes.base, windows=os.name == "nt")
     checks = [step.key for step in plan.steps]
     child = cli.report_for(root, args)

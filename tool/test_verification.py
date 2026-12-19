@@ -12,8 +12,10 @@ from unittest.mock import patch
 if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from verification import VerificationError
 from verification.changes import Changes, discover
 from verification.cli import main, parse
+from verification.evidence import capture
 from verification.plan import Step, build_plan
 from verification.run import execute
 from verification.scopes import FEATURES
@@ -97,6 +99,84 @@ class Discovery(unittest.TestCase):
         ).encode("ascii"), cwd=self.root, check=True)
         with self.assertRaisesRegex(ValueError, "conflict"):
             discover(self.root, tree)
+
+    def commit_files(self):
+        self.git("add", "--all")
+        self.git("-c", "user.name=Verifier", "-c", "user.email=check@example.invalid",
+                 "-c", "core.hooksPath=.git/no-hooks", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "Synthetic input")
+        return self.git("rev-parse", "HEAD")
+
+    def test_pinned_commits_select_the_same_paths_and_retain_both_sides_of_renames(self):
+        self.write("tool/verification/original.py", "before")
+        self.write("tool/verification/remove.py", "remove")
+        self.write("tool/verification/edit.py", "edit")
+        base = self.commit_files()
+        self.git("mv", "tool/verification/original.py", "tool/verification/renamed item.py")
+        self.git("rm", "-q", "tool/verification/remove.py")
+        self.write("tool/verification/edit.py", "after")
+        self.write("tool/verification/new.py", "new")
+        head = self.commit_files()
+        snapshot = capture(self.root)
+        self.assertTrue(snapshot.clean)
+        self.assertEqual(snapshot.revision, head)
+        for ref in (base, "HEAD~1", "HEAD", "0" * 40):
+            with self.subTest(ref=ref):
+                self.assertEqual(discover(self.root, ref, snapshot=snapshot), discover(self.root, ref))
+        changed = discover(self.root, base, snapshot=snapshot)
+        self.assertEqual(changed.counts, {"added": 1, "deleted": 1, "modified": 1, "renamed": 1})
+        self.assertIn("tool/verification/original.py", changed.paths)
+        self.assertIn("tool/verification/renamed item.py", changed.paths)
+
+    def test_changed_inputs_and_unborn_heads_use_the_full_index_and_worktree(self):
+        self.write("reader.py", "original")
+        for stage in ("unborn", "dirty"):
+            if stage == "dirty":
+                self.commit_files()
+                self.write("reader.py", "staged")
+                self.git("add", "reader.py")
+                self.write("reader.py", "original")
+                self.write("new.py", "new")
+            snapshot = capture(self.root)
+            self.assertFalse(snapshot.clean)
+            affected = discover(self.root, "HEAD", snapshot=snapshot)
+            self.assertEqual(affected, discover(self.root, "HEAD"))
+            self.assertIn("reader.py", affected.paths)
+        self.assertIn("new.py", affected.paths)
+
+    def test_verification_requires_checkout_root_before_and_after_first_commit(self):
+        self.write("tool/reader.py", "original")
+        for state in ("unborn", "committed"):
+            if state == "committed":
+                self.commit_files()
+            subfolder = self.root / "tool"
+            for base in ("HEAD", "0" * 40):
+                with self.assertRaises(VerificationError):
+                    discover(subfolder, base)
+            with self.assertRaises(VerificationError):
+                capture(subfolder)
+
+    def test_the_queue_keeps_independent_before_and_after_evidence_with_fewer_git_calls(self):
+        import integration_queue as queue
+
+        self.write("tool/verification/example.py", "one")
+        base = self.commit_files()
+        self.write("tool/verification/example.py", "two")
+        head = self.commit_files()
+
+        def run(steps, *args, **kwargs):
+            return [{"id": step.key, "elapsedMs": 1, "status": "passed", "exitCode": 0}
+                    for step in steps]
+
+        with patch("verification.cli.execute", run), patch(
+            "verification.changes.subprocess.run", wraps=subprocess.run
+        ) as commands:
+            result = queue._verified(self.root, head, "feature", base, [{"feature": "tooling"}])
+        self.assertEqual(result["status"], "passed")
+        self.assertTrue(result["evidence"]["unchanged"])
+        calls = [call.args[0] for call in commands.call_args_list if call.args[0][0] == "git"]
+        self.assertEqual(sum("status" in call for call in calls), 4)
+        self.assertLessEqual(len(calls), 16)
 
 
 class Selection(unittest.TestCase):

@@ -18,6 +18,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Owner | In progress or ready | Handoff and next verification |
 | --- | --- | --- |
+| 3764a2a | Pinned queue, receipts and metrics | All 18 milestone checks passed in 609.275 s with two jobs on Windows. The source and environment fingerprints stayed unchanged. The physical Samsung step took 321.887 s including the first ARM64 build in this Cargo target. |
 | cf05167 | Traces and storage snapshots | Full Rust and Flutter checks, interactive Spanish Chrome flow, Windows native, WebView2 server, 51 physical Android probe cases and recording overhead checked. |
 | a8d709f | Parallel verification | Eight scheduler tests and an integrated tooling plan passed. The two-run warm sample averaged 34.189 s with two jobs and 48.056 s serially. |
 | 1e8ce4b | Production acceptance plan | All 33 phases, the additional priorities, acceptance evidence and 30 local links checked. No platform has received release approval. |

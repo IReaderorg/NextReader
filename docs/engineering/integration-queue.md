@@ -86,3 +86,9 @@ JSON schema version 1 includes `integrated` for the accepted feature subset and 
 The queue removes its temporary Git and build directories on normal exit and handled failures. It keeps only the latest local evidence per ID in `.local/queue/<id>.json`. `status` reports the previous level, outcome and `lastRun.matches` for the current inputs. This is historical information. Each check independently verifies its candidate. Reports omit raw command output, source content and environment values.
 
 The local guardrails allow up to 20,000 tree entries, 512 MiB of checked-out content and a 512 MiB history pack. Symlinks, submodules, case aliases and special paths are refused. Run `python -B tool/test_integration_queue.py` for temporary Git histories and controlled verification outcomes without SDK builds.
+
+## Planning overhead
+
+After a clean input snapshot, discovery compares the two immutable Git trees directly. Dirty checkouts still examine the staged, unstaged and untracked paths separately. Both the coordinator and the inner runner independently check the source before and after each attempt.
+
+On Windows a synthetic 128-file repository with one committed change took 28 Git processes per candidate before this optimization and 16 afterwards. In five alternating warm pairs the median fell from 1,135.67 ms to 700.32 ms. The inner runner went from 14 to eight processes and from 527.25 ms to 323.92 ms. The executor was stubbed to isolate planning and validation. The selected checks, recipe digest and evidence matched. These measurements exclude SDK builds and test time.

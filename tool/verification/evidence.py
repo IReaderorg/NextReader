@@ -4,13 +4,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import stat
 import sys
 
 from . import VerificationError
-from .changes import _fields, _git
+from .changes import _fields, _git, _root_object
 
 # Store only a combined digest. Never serialize the environment, command lines,
 # per-path digests, device identifiers, SDK locations or untracked file names.
@@ -91,12 +90,7 @@ def _regular_delta(root, name):
 
 
 def capture(root: Path) -> InputSnapshot:
-    if _git(root, "rev-parse", "--show-prefix").strip():
-        raise VerificationError("Evidence requires the root of a Git checkout.")
-    revision = _git(root, "rev-parse", "--verify", "--quiet", "HEAD",
-                    allow_missing=True).strip() or "0" * 40
-    if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", revision):
-        raise VerificationError("Cannot resolve the verification revision.")
+    revision = _root_object(root, "HEAD") or "0" * 40
     entries = _fields(_git(root, "ls-files", "-v", "--stage", "-z", "--"))
     if any(not entry.startswith(("H 100644 ", "H 100755 ")) or
            not entry.partition("\t")[0].endswith(" 0") for entry in entries):
