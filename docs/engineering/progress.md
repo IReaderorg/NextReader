@@ -18,6 +18,21 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+The combined **Updates + History** major milestone (`f3d084e`, `b87fde4`)
+passed all 19/19 integrated verification checks in 608.181 s on unchanged
+inputs (`runId: c9ebf9df726c4eaa80a9e8535e45992a`), including Rust, Flutter,
+contract audit, architecture, localization, LAN, web build, Windows native, and
+the isolated Android probe. On an isolated Windows-backed `nextreader-server`
+seeded with 3 books, 2 categories and 3 reading visits, CLI `updates list` and
+`history list` matched across `server` and `auto` modes. Chrome verified
+Updates category filtering, multi-select bulk Mark as read and Clear updates
+(preserving History), History `Today` grouping, Resume into the reader, inline
+search, `Group by novel` toggle, single-chapter removal and Clear history, and
+all 3 books remaining on Library with zero console errors. After stopping the
+server, CLI `local` mode confirmed empty Updates and History feeds, 3 books,
+5 chapters and preserved reading progress (book 1 ch 2 at 0.6, book 2 ch 1 at
+0.5).
+
 History now groups entries into `Today`, `Yesterday`, `Weekly` and `Earlier`,
 adds inline search, date-range filters (`All time`, `Today`, `Yesterday`,
 `Past 7 days`), persisted `Group by novel`, direct `Resume` and long-press
@@ -351,6 +366,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `b87fde4` | Combined Updates + History milestone (`f3d084e`, `b87fde4`): Updates selection, bulk actions and clear feed; History grouping, search, date filters, resume and entry removal. | All 19 checks passed in 608.181 s on unchanged inputs, including the Samsung and Windows probes. Chrome, Windows-backed server and CLI (`server`/`auto`/`local`) verified end-to-end persistence and preserved progress. |
 | `2d07639` | Filter Updates by category before pagination across engine, CLI and UI. | All 19 checks passed in 475.058 s on unchanged inputs, including the Samsung and Windows probes. Chrome and CLI verified pre-pagination filtering across server, auto and local modes. |
 | `54cb627` | Publication, shelf sorting and badges, schema 27 and portable v15 backup. | All 19 checks passed in 405.349 s on unchanged inputs, including the Samsung and Windows probes. |
 | `aa5866c` | Resume at the saved passage, offline language names, book actions and individual Updates downloads. | All 19 checks passed in 725.889 s on unchanged inputs. A CLI integration failure in the first run did not recur in five focused repeats or the combined rerun. Cause unconfirmed. |
