@@ -278,6 +278,16 @@ Future<List<Activity>> libraryActivityQuery({
 Future<void> clearHistory({required String db, int? id}) =>
     RustLib.instance.api.crateApiClearHistory(db: db, id: id);
 
+Future<void> removeHistoryEntry({
+  required String db,
+  required int id,
+  required int index,
+}) => RustLib.instance.api.crateApiRemoveHistoryEntry(
+  db: db,
+  id: id,
+  index: index,
+);
+
 Future<void> clearUpdates({required String db}) =>
     RustLib.instance.api.crateApiClearUpdates(db: db);
 

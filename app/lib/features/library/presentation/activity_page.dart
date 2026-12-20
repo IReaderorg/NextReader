@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../settings.dart';
 import '../../downloads/domain/downloads.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
@@ -17,6 +19,14 @@ import 'selection_shortcut.dart';
 
 typedef OpenChapter = Future<void> Function(Book book, int? chapter);
 
+enum _HistoryDateFilter { allTime, today, yesterday, past7Days }
+
+enum _HistoryBucket { today, yesterday, weekly, earlier }
+
+enum _HistoryMenuAction { groupByNovel, refresh, clearAll }
+
+enum _HistoryRemoveChoice { chapter, book }
+
 class ActivityPage extends StatefulWidget {
   const ActivityPage({
     super.key,
@@ -27,6 +37,7 @@ class ActivityPage extends StatefulWidget {
     required this.onChanged,
     required this.onRefresh,
     this.onSelectionChanged,
+    this.onSearchingChanged,
   });
   final bool history;
   final LibraryRepository library;
@@ -35,6 +46,7 @@ class ActivityPage extends StatefulWidget {
   final VoidCallback onChanged;
   final Future<void> Function() onRefresh;
   final ValueChanged<bool>? onSelectionChanged;
+  final ValueChanged<bool>? onSearchingChanged;
   @override
   State<ActivityPage> createState() => _ActivityPageState();
 }
@@ -47,19 +59,29 @@ class _ActivityPageState extends State<ActivityPage> {
   final _selected = <(int, int)>{};
   StreamSubscription<void>? _changes;
   SourceLibrary? _downloads;
+  ReadingPreferences? _prefs;
   bool _replacing = false;
   bool _busy = false;
+  bool _searching = false;
+  String _appliedSearch = '';
+  final _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  bool _groupByNovel = false;
+  _HistoryDateFilter _dateFilter = _HistoryDateFilter.allTime;
   ActivityFilter _filter = const ActivityFilter.all();
   List<Collection> _categories = const [];
   int _categoriesGeneration = 0;
   int generation = 0;
   bool loading = false, more = true, failed = false;
   bool get _selecting => !widget.history && _selected.isNotEmpty;
+  bool get _historyFiltered =>
+      widget.history &&
+      (_appliedSearch.trim().isNotEmpty ||
+          _dateFilter != _HistoryDateFilter.allTime);
   @override
   void initState() {
     super.initState();
     if (!widget.history) unawaited(_loadCategories());
-    _load(reset: true);
   }
 
   @override
@@ -70,6 +92,19 @@ class _ActivityPageState extends State<ActivityPage> {
         ?.downloads;
     if (_downloads != downloads) _stopWatching();
     _downloads = downloads;
+    final prefs = ReadingScope.maybeOf(context);
+    final initialLoad = _prefs == null && items.isEmpty && !loading && !failed;
+    if (_prefs != prefs) {
+      _prefs = prefs;
+      if (widget.history) {
+        _groupByNovel = prefs?.groupHistoryByNovel ?? false;
+      }
+      if (initialLoad) {
+        _load(reset: true);
+      }
+    } else if (initialLoad) {
+      _load(reset: true);
+    }
   }
 
   @override
@@ -79,13 +114,23 @@ class _ActivityPageState extends State<ActivityPage> {
         old.history != widget.history || old.library != widget.library;
     if (replaced) {
       final wasSelecting = _selecting;
+      final wasSearching = _searching;
       _selected.clear();
+      _searchDebounce?.cancel();
+      _searchController.clear();
+      _appliedSearch = '';
+      _searching = false;
+      _dateFilter = _HistoryDateFilter.allTime;
+      _groupByNovel = widget.history
+          ? (_prefs?.groupHistoryByNovel ?? false)
+          : false;
       _filter = const ActivityFilter.all();
       _categories = const [];
       _categoriesGeneration++;
       _stopWatching();
       items.clear();
       if (wasSelecting) widget.onSelectionChanged?.call(false);
+      if (wasSearching) widget.onSearchingChanged?.call(false);
     }
     if (replaced || old.books != widget.books) {
       if (!widget.history) unawaited(_loadCategories());
@@ -95,6 +140,8 @@ class _ActivityPageState extends State<ActivityPage> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
     _stopWatching();
     super.dispose();
   }
@@ -401,10 +448,133 @@ class _ActivityPageState extends State<ActivityPage> {
     _load(reset: true);
   }
 
+  void _setSearching(bool value) {
+    if (_searching == value) return;
+    setState(() => _searching = value);
+    widget.onSearchingChanged?.call(value);
+  }
+
+  void _openSearch() {
+    if (!widget.history || _busy) return;
+    _setSearching(true);
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {});
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted || !widget.history) return;
+      _applySearchNow(value);
+    });
+  }
+
+  void _applySearchNow(String value) {
+    _searchDebounce?.cancel();
+    final normalized = value.trim();
+    if (normalized == _appliedSearch) return;
+    _appliedSearch = normalized;
+    _load(reset: true);
+  }
+
+  void _clearSearchText() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    final changed = _appliedSearch.isNotEmpty;
+    _appliedSearch = '';
+    setState(() {});
+    if (changed) _load(reset: true);
+  }
+
+  void _closeSearch() {
+    _searchDebounce?.cancel();
+    final changed = _appliedSearch.isNotEmpty;
+    _searchController.clear();
+    _appliedSearch = '';
+    _setSearching(false);
+    if (changed) _load(reset: true);
+  }
+
+  void _selectDateFilter(_HistoryDateFilter next) {
+    if (next == _dateFilter) return;
+    setState(() {
+      _dateFilter = next;
+      items.clear();
+    });
+    _load(reset: true);
+  }
+
+  void _resetHistoryFilters() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    final wasSearching = _searching;
+    setState(() {
+      _searching = false;
+      _appliedSearch = '';
+      _dateFilter = _HistoryDateFilter.allTime;
+      items.clear();
+    });
+    if (wasSearching) widget.onSearchingChanged?.call(false);
+    _load(reset: true);
+  }
+
+  Future<void> _toggleGroupByNovel() async {
+    if (!widget.history || _busy) return;
+    final next = !_groupByNovel;
+    setState(() {
+      _groupByNovel = next;
+      items.clear();
+    });
+    final prefs = _prefs;
+    if (prefs != null) {
+      try {
+        await prefs.saveGroupHistoryByNovel(next);
+      } catch (_) {
+        if (mounted) notify(context, context.l10n.activityFailed);
+      }
+    }
+    if (mounted) await _load(reset: true);
+  }
+
+  ({double? since, double? until}) _dateBounds(_HistoryDateFilter filter) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    return switch (filter) {
+      _HistoryDateFilter.allTime => (since: null, until: null),
+      _HistoryDateFilter.today => (
+        since: todayStart.millisecondsSinceEpoch / 1000,
+        until: null,
+      ),
+      _HistoryDateFilter.yesterday => (
+        since:
+            DateTime(now.year, now.month, now.day - 1).millisecondsSinceEpoch /
+            1000,
+        until: todayStart.millisecondsSinceEpoch / 1000,
+      ),
+      _HistoryDateFilter.past7Days => (
+        since:
+            DateTime(now.year, now.month, now.day - 6).millisecondsSinceEpoch /
+            1000,
+        until: null,
+      ),
+    };
+  }
+
+  ActivityFilter _activeFilter() {
+    if (!widget.history) return _filter;
+    final bounds = _dateBounds(_dateFilter);
+    final query = _appliedSearch.trim();
+    return ActivityFilter.history(
+      search: query.isEmpty ? null : query,
+      groupByNovel: _groupByNovel,
+      since: bounds.since,
+      until: bounds.until,
+    );
+  }
+
   Future<void> _load({bool reset = false}) async {
     if (!reset && (loading || !more)) return;
     final ticket = reset ? ++generation : generation;
-    final filter = widget.history ? const ActivityFilter.all() : _filter;
+    final filter = _activeFilter();
     setState(() {
       _replacing = reset;
       loading = true;
@@ -478,6 +648,144 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  Future<void> _removeHistoryRow(Book book, ChapterActivity event) async {
+    if (_busy) return;
+    final s = context.l10n;
+    final choice = await showDialog<_HistoryRemoveChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        insetPadding: MediaQuery.sizeOf(context).width < 360
+            ? const EdgeInsets.all(Space.lg)
+            : null,
+        title: Text(s.activityRemoveTitle),
+        content: Text(s.activityRemoveDetail(book.title)),
+        scrollable: true,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.cancel),
+          ),
+          if (!_groupByNovel)
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(context, _HistoryRemoveChoice.chapter),
+              child: Text(s.activityRemoveChapter),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _HistoryRemoveChoice.book),
+            child: Text(s.clear),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      switch (choice) {
+        case _HistoryRemoveChoice.chapter:
+          await widget.library.removeHistoryEntry(book.id, event.index);
+        case _HistoryRemoveChoice.book:
+          await widget.library.clearHistory(id: book.id);
+      }
+      if (mounted) await _load(reset: true);
+    } catch (_) {
+      if (mounted) notify(context, context.l10n.activityFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showHistoryActions(Book book, ChapterActivity event) async {
+    if (_busy) return;
+    final s = context.l10n;
+    final action = await sheet<String>(
+      context,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(s.activityGoToChapter),
+            onTap: () => Navigator.pop(context, 'open'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline_rounded),
+            title: Text(s.activityViewDetails),
+            onTap: () => Navigator.pop(context, 'details'),
+          ),
+          if (!_groupByNovel)
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: Text(s.activityRemoveChapter),
+              onTap: () => Navigator.pop(context, 'remove_chapter'),
+            ),
+          ListTile(
+            leading: Icon(
+              Icons.delete_forever_outlined,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            title: Text(
+              s.activityRemove,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            onTap: () => Navigator.pop(context, 'remove_book'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'open':
+        await widget.open(book, event.available ? event.index : null);
+      case 'details':
+        await widget.open(book, null);
+      case 'remove_chapter':
+        setState(() => _busy = true);
+        try {
+          await widget.library.removeHistoryEntry(book.id, event.index);
+          if (mounted) await _load(reset: true);
+        } catch (_) {
+          if (mounted) notify(context, context.l10n.activityFailed);
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+      case 'remove_book':
+        await _clear(book);
+    }
+  }
+
+  _HistoryBucket _historyBucket(DateTime stamp, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final weekStart = DateTime(now.year, now.month, now.day - 6);
+    if (!stamp.isBefore(today)) return _HistoryBucket.today;
+    if (!stamp.isBefore(yesterday)) return _HistoryBucket.yesterday;
+    if (!stamp.isBefore(weekStart)) return _HistoryBucket.weekly;
+    return _HistoryBucket.earlier;
+  }
+
+  String _historyBucketLabel(BuildContext context, _HistoryBucket bucket) {
+    final s = context.l10n;
+    return switch (bucket) {
+      _HistoryBucket.today => s.today,
+      _HistoryBucket.yesterday => s.yesterday,
+      _HistoryBucket.weekly => s.weekly,
+      _HistoryBucket.earlier => s.activityEarlier,
+    };
+  }
+
+  String _historyTimestamp(
+    BuildContext context,
+    DateTime stamp,
+    _HistoryBucket bucket,
+  ) => switch (bucket) {
+    _HistoryBucket.today ||
+    _HistoryBucket.yesterday => TimeOfDay.fromDateTime(stamp).format(context),
+    _HistoryBucket.weekly || _HistoryBucket.earlier => MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(stamp),
+  };
+
   DateTime _date(ChapterActivity event) =>
       DateTime.fromMillisecondsSinceEpoch((event.time * 1000).round());
   String _day(BuildContext context, DateTime stamp) {
@@ -534,11 +842,19 @@ class _ActivityPageState extends State<ActivityPage> {
     final hasVisibleMissing =
         canDownload &&
         items.any((e) => !e.available && books.containsKey(e.bookId));
+    final historyFiltered = _historyFiltered;
+    final dateFiltered = history && _dateFilter != _HistoryDateFilter.allTime;
+    final now = DateTime.now();
     final type = Theme.of(context).textTheme;
     return PopScope(
-      canPop: !selecting && !_busy,
+      canPop: !selecting && !_searching && !_busy,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && selecting && !_busy) _clearSelection();
+        if (popped || _busy) return;
+        if (selecting) {
+          _clearSelection();
+        } else if (_searching) {
+          _closeSearch();
+        }
       },
       child: Column(
         children: [
@@ -553,16 +869,143 @@ class _ActivityPageState extends State<ActivityPage> {
               invert: () => _invertSelection(books),
               between: () => _selectBetween(books),
             )
+          else if (history && _searching)
+            HomeToolbar(
+              s.history,
+              hint: s.activitySearchHistory,
+              controller: _searchController,
+              onSearch: _onSearchChanged,
+              onSubmit: _applySearchNow,
+              onClose: _closeSearch,
+              onClear: _searchController.text.isEmpty ? null : _clearSearchText,
+            )
           else
             HomeToolbar(
               history ? s.history : s.updates,
               actions: [
-                if (history && items.isNotEmpty)
+                if (history) ...[
                   IconButton(
-                    tooltip: s.activityClear,
-                    onPressed: () => _clear(),
-                    icon: const Icon(Icons.delete_outline_rounded),
+                    tooltip: s.search,
+                    onPressed: _busy ? null : _openSearch,
+                    icon: const Icon(Icons.search_rounded),
                   ),
+                  PopupMenuButton<_HistoryDateFilter>(
+                    tooltip: s.filter,
+                    icon: Icon(
+                      Icons.filter_list_rounded,
+                      color: dateFiltered
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                    ),
+                    onSelected: _selectDateFilter,
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: _HistoryDateFilter.allTime,
+                        child: _filterOption(
+                          context,
+                          s.activityAllTime,
+                          _dateFilter == _HistoryDateFilter.allTime,
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _HistoryDateFilter.today,
+                        child: _filterOption(
+                          context,
+                          s.today,
+                          _dateFilter == _HistoryDateFilter.today,
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _HistoryDateFilter.yesterday,
+                        child: _filterOption(
+                          context,
+                          s.yesterday,
+                          _dateFilter == _HistoryDateFilter.yesterday,
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _HistoryDateFilter.past7Days,
+                        child: _filterOption(
+                          context,
+                          s.activityPast7Days,
+                          _dateFilter == _HistoryDateFilter.past7Days,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (items.isNotEmpty)
+                    IconButton(
+                      tooltip: s.activityClear,
+                      onPressed: _busy ? null : () => _clear(),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                    ),
+                  PopupMenuButton<_HistoryMenuAction>(
+                    tooltip: s.moreOptions,
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onSelected: (action) {
+                      switch (action) {
+                        case _HistoryMenuAction.groupByNovel:
+                          unawaited(_toggleGroupByNovel());
+                        case _HistoryMenuAction.refresh:
+                          unawaited(_refresh());
+                        case _HistoryMenuAction.clearAll:
+                          unawaited(_clear());
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: _HistoryMenuAction.groupByNovel,
+                        child: _filterOption(
+                          context,
+                          s.activityGroupByNovel,
+                          _groupByNovel,
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _HistoryMenuAction.refresh,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.refresh_rounded, size: 18),
+                            const SizedBox(width: Space.sm),
+                            Expanded(
+                              child: Text(
+                                s.refresh,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (items.isNotEmpty) ...[
+                        const PopupMenuDivider(),
+                        PopupMenuItem(
+                          value: _HistoryMenuAction.clearAll,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_forever_outlined,
+                                size: 18,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                              const SizedBox(width: Space.sm),
+                              Expanded(
+                                child: Text(
+                                  s.activityClear,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
                 if (!history)
                   PopupMenuButton<ActivityFilter>(
                     tooltip: s.activityFilterCategory,
@@ -610,11 +1053,12 @@ class _ActivityPageState extends State<ActivityPage> {
                         : () => _downloadBatch(items, books),
                     icon: const Icon(Icons.download_outlined),
                   ),
-                IconButton(
-                  tooltip: s.refresh,
-                  onPressed: (loading || _busy) ? null : _refresh,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
+                if (!history)
+                  IconButton(
+                    tooltip: s.refresh,
+                    onPressed: (loading || _busy) ? null : _refresh,
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
                 if (!history && items.isNotEmpty)
                   IconButton(
                     tooltip: s.activityClearUpdates,
@@ -627,20 +1071,33 @@ class _ActivityPageState extends State<ActivityPage> {
           Expanded(
             child: items.isEmpty && !loading && !failed
                 ? EmptyPanel(
-                    title: history ? s.activityNoHistory : s.activityNoUpdates,
+                    title: history
+                        ? historyFiltered
+                              ? s.activityNoHistoryMatches
+                              : s.activityNoHistory
+                        : s.activityNoUpdates,
                     message: history
-                        ? s.emptyHistoryHint
+                        ? historyFiltered
+                              ? s.activityFilteredHistoryHint
+                              : s.emptyHistoryHint
                         : filtered
                         ? s.activityFilteredUpdatesHint
                         : s.activityUpdatesHint,
                     icon: history
-                        ? Icons.history_rounded
+                        ? historyFiltered
+                              ? Icons.search_off_rounded
+                              : Icons.history_rounded
                         : Icons.notifications_none_rounded,
                     action: filtered
                         ? TextButton(
                             onPressed: () =>
                                 _selectFilter(const ActivityFilter.all()),
                             child: Text(s.activityAllCategories),
+                          )
+                        : historyFiltered
+                        ? TextButton(
+                            onPressed: _resetHistoryFilters,
+                            child: Text(s.clearFilters),
                           )
                         : null,
                   )
@@ -676,9 +1133,18 @@ class _ActivityPageState extends State<ActivityPage> {
                             (_replacing || _adding.contains(row));
                         final queued = canDownload && _queued.contains(row);
                         final date = _date(event);
-                        final first =
-                            i == 0 ||
-                            !DateUtils.isSameDay(date, _date(items[i - 1]));
+                        final historyBucket = history
+                            ? _historyBucket(date, now)
+                            : null;
+                        final first = history
+                            ? i == 0 ||
+                                  historyBucket !=
+                                      _historyBucket(_date(items[i - 1]), now)
+                            : i == 0 ||
+                                  !DateUtils.isSameDay(
+                                    date,
+                                    _date(items[i - 1]),
+                                  );
                         final textOpacity =
                             !history && event.wasRead && !isSelected
                             ? 0.6
@@ -700,6 +1166,8 @@ class _ActivityPageState extends State<ActivityPage> {
                                   ),
                             onLongPress: selecting
                                 ? () => _toggleSelection(row)
+                                : history
+                                ? () => _showHistoryActions(book, event)
                                 : () => widget.open(book, null),
                             child: Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(
@@ -744,13 +1212,51 @@ class _ActivityPageState extends State<ActivityPage> {
                                                   .onSurfaceVariant,
                                             ),
                                           ),
-                                          Text(
-                                            event.available
-                                                ? TimeOfDay.fromDateTime(date)
-                                                      .format(context)
-                                                : s.activityUnavailable,
-                                            style: type.bodySmall,
-                                          ),
+                                          if (history)
+                                            Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.schedule_rounded,
+                                                  size: 14,
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .primary,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Expanded(
+                                                  child: Text(
+                                                    event.available
+                                                        ? _historyTimestamp(
+                                                            context,
+                                                            date,
+                                                            historyBucket!,
+                                                          )
+                                                        : s.activityUnavailable,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: type.bodySmall
+                                                        ?.copyWith(
+                                                          color: event.available
+                                                              ? Theme.of(
+                                                                      context,
+                                                                    )
+                                                                    .colorScheme
+                                                                    .primary
+                                                              : null,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
+                                            )
+                                          else
+                                            Text(
+                                              event.available
+                                                  ? TimeOfDay.fromDateTime(date)
+                                                        .format(context)
+                                                  : s.activityUnavailable,
+                                              style: type.bodySmall,
+                                            ),
                                         ],
                                       ),
                                     ),
@@ -767,13 +1273,30 @@ class _ActivityPageState extends State<ActivityPage> {
                                             : (_) => _toggleSelection(row),
                                       ),
                                     ),
-                                  if (history)
+                                  if (history) ...[
+                                    IconButton.filledTonal(
+                                      icon: const Icon(
+                                        Icons.play_arrow_rounded,
+                                      ),
+                                      tooltip: s.resume,
+                                      onPressed: _busy
+                                          ? null
+                                          : () => widget.open(
+                                              book,
+                                              event.available
+                                                  ? event.index
+                                                  : null,
+                                            ),
+                                    ),
                                     IconButton(
                                       icon: const Icon(Icons.delete_outline),
                                       tooltip: s.activityRemove,
-                                      onPressed: () => _clear(book),
-                                    )
-                                  else if (!selecting) ...[
+                                      onPressed: _busy
+                                          ? null
+                                          : () =>
+                                                _removeHistoryRow(book, event),
+                                    ),
+                                  ] else if (!selecting) ...[
                                     IconButton(
                                       icon: Icon(
                                         event.wasRead
@@ -841,7 +1364,15 @@ class _ActivityPageState extends State<ActivityPage> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (first) SectionHeader(_day(context, date)),
+                            if (first)
+                              SectionHeader(
+                                history
+                                    ? _historyBucketLabel(
+                                        context,
+                                        historyBucket!,
+                                      )
+                                    : _day(context, date),
+                              ),
                             if (history)
                               tile(null)
                             else

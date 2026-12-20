@@ -438,6 +438,10 @@ class ActivityQuery {
   final int limit;
   final ActivityScope scope;
   final int? categoryId;
+  final String? search;
+  final bool? groupByNovel;
+  final double? since;
+  final double? until;
 
   const ActivityQuery({
     required this.history,
@@ -445,6 +449,10 @@ class ActivityQuery {
     required this.limit,
     required this.scope,
     this.categoryId,
+    this.search,
+    this.groupByNovel,
+    this.since,
+    this.until,
   });
 
   factory ActivityQuery.fromJson(Map<String, dynamic> json) => ActivityQuery(
@@ -453,6 +461,10 @@ class ActivityQuery {
     limit: (json['limit'] as num).toInt(),
     scope: ActivityScope.values.byName(json['scope'] as String),
     categoryId: (json['categoryId'] as num?)?.toInt(),
+    search: json['search'] as String?,
+    groupByNovel: json['groupByNovel'] as bool?,
+    since: (json['since'] as num?)?.toDouble(),
+    until: (json['until'] as num?)?.toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -461,6 +473,10 @@ class ActivityQuery {
     'limit': limit,
     'scope': scope.name,
     'categoryId': categoryId,
+    'search': search,
+    'groupByNovel': groupByNovel,
+    'since': since,
+    'until': until,
   };
 }
 

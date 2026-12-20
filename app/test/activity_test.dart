@@ -113,4 +113,54 @@ void main() {
     final recent = await library.activity(history: false, offset: 0);
     expect(recent.map((e) => e.bookId), [second.id]);
   });
+
+  test('PreviewLibrary filters History by search, groupByNovel, date bounds and removes single entry', () async {
+    final library = PreviewLibrary(empty: true);
+    final alpha = await library.saveBook('Starlight Chronicle', 'A', [
+      (title: 'Prologue', text: 'text'),
+      (title: 'Lantern Hall', text: 'text'),
+    ]);
+    final beta = await library.saveBook('Harbor Tales', 'B', [
+      (title: 'Arrival', text: 'text'),
+      (title: 'Departure', text: 'text'),
+    ]);
+    await library.position(alpha.id, 0, 0.5);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await library.position(alpha.id, 1, 0.6);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await library.position(beta.id, 0, 0.4);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await library.position(beta.id, 1, 0.8);
+
+    final grouped = await library.activity(
+      history: true,
+      offset: 0,
+      limit: 10,
+      filter: const ActivityFilter.history(groupByNovel: true),
+    );
+    expect(grouped.map((e) => (e.bookId, e.index)), [
+      (beta.id, 1),
+      (alpha.id, 1),
+    ]);
+
+    final searched = await library.activity(
+      history: true,
+      offset: 0,
+      limit: 10,
+      filter: const ActivityFilter.history(search: 'lantern'),
+    );
+    expect(searched.map((e) => (e.bookId, e.index)), [(alpha.id, 1)]);
+
+    await library.removeHistoryEntry(beta.id, 1);
+    final remaining = await library.activity(history: true, offset: 0);
+    expect(remaining.map((e) => (e.bookId, e.index)), [
+      (beta.id, 0),
+      (alpha.id, 1),
+      (alpha.id, 0),
+    ]);
+    expect(
+      (await library.books()).firstWhere((b) => b.id == beta.id).chapter,
+      1,
+    );
+  });
 }

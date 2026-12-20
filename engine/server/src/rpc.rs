@@ -532,6 +532,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::clear_history(db(), opt_u32(params, "id")?)?)
         }
+        "remove_history_entry" => {
+            let _guard = collection_lock(state)?;
+            encode(api::remove_history_entry(
+                db(),
+                u32_of(params, "id")?,
+                u32_of(params, "index")?,
+            )?)
+        }
         "clear_updates" => {
             let _guard = lock(&state.db_lock);
             encode(api::clear_updates(db())?)

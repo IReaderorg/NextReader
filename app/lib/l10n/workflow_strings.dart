@@ -200,6 +200,26 @@ extension WorkflowStrings on AppStrings {
   );
   String get activityUpdatesClearFailed =>
       _text('workflow.activityUpdatesClearFailed', 'Could not clear updates.');
+  String get activitySearchHistory =>
+      _text('workflow.activitySearchHistory', 'Search history');
+  String get activityAllTime => _text('workflow.activityAllTime', 'All time');
+  String get activityPast7Days =>
+      _text('workflow.activityPast7Days', 'Past 7 days');
+  String get activityEarlier => _text('workflow.activityEarlier', 'Earlier');
+  String get activityGroupByNovel =>
+      _text('workflow.activityGroupByNovel', 'Group by novel');
+  String get activityRemoveChapter =>
+      _text('workflow.activityRemoveChapter', 'Remove chapter');
+  String get activityNoHistoryMatches =>
+      _text('workflow.activityNoHistoryMatches', 'No matching history');
+  String get activityFilteredHistoryHint => _text(
+    'workflow.activityFilteredHistoryHint',
+    'No reading history matches your current search or date filter.',
+  );
+  String get activityViewDetails =>
+      _text('workflow.activityViewDetails', 'View details');
+  String get activityGoToChapter =>
+      _text('workflow.activityGoToChapter', 'Open chapter');
 
   String get readerExcerptCopied =>
       _text('workflow.readerExcerptCopied', 'Chapter excerpt copied to share.');

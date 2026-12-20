@@ -26,11 +26,33 @@ pub(crate) enum UpdatesCommand {
 
 #[derive(Subcommand)]
 pub(crate) enum HistoryCommand {
-    /// Most recent visits first.
+    /// Most recent visits first, optionally filtered or grouped before paging.
     List {
         #[arg(long, default_value_t = 0)]
         offset: u32,
+        /// Match a literal phrase in the book or chapter title.
+        #[arg(long)]
+        search: Option<String>,
+        /// Show only the most recently visited chapter for each book.
+        #[arg(long)]
+        group_by_novel: bool,
+        /// Inclusive lower timestamp bound (Unix seconds).
+        #[arg(long)]
+        since: Option<f64>,
+        /// Exclusive upper timestamp bound (Unix seconds).
+        #[arg(long)]
+        until: Option<f64>,
     },
+    /// Remove a single chapter or one book from reading history. Requires --yes.
+    Remove {
+        #[arg(long)]
+        book: u32,
+        /// 1-based chapter number. Omit to clear all history for this book.
+        #[arg(long)]
+        chapter: Option<u32>,
+    },
+    /// Clear all reading history while keeping progress and bookmarks. Requires --yes.
+    Clear,
 }
 
 #[derive(Args)]
@@ -117,6 +139,10 @@ pub(super) fn updates(ctx: &Context, command: UpdatesCommand) -> CliResult<Value
                 limit: ctx.page_size,
                 scope,
                 category_id: category,
+                search: None,
+                group_by_novel: None,
+                since: None,
+                until: None,
             };
             page(
                 ctx,
@@ -135,20 +161,83 @@ pub(super) fn updates(ctx: &Context, command: UpdatesCommand) -> CliResult<Value
     }
 }
 
-pub(super) fn history(
-    ctx: &Context,
-    HistoryCommand::List { offset }: HistoryCommand,
-) -> CliResult<Value> {
-    page(
-        ctx,
-        offset,
-        ctx.rpc(
-            "library_activity",
-            json!({
-                "history":true,"offset":offset,"limit":ctx.page_size,
-            }),
-        )?,
-    )
+pub(super) fn history(ctx: &Context, command: HistoryCommand) -> CliResult<Value> {
+    match command {
+        HistoryCommand::List {
+            offset,
+            search,
+            group_by_novel,
+            since,
+            until,
+        } => {
+            if search.is_none() && !group_by_novel && since.is_none() && until.is_none() {
+                page(
+                    ctx,
+                    offset,
+                    ctx.rpc(
+                        "library_activity",
+                        json!({
+                            "history":true,"offset":offset,"limit":ctx.page_size,
+                        }),
+                    )?,
+                )
+            } else {
+                let query = ActivityQuery {
+                    history: true,
+                    offset,
+                    limit: ctx.page_size,
+                    scope: ActivityScope::All,
+                    category_id: None,
+                    search,
+                    group_by_novel: group_by_novel.then_some(true),
+                    since,
+                    until,
+                };
+                page(
+                    ctx,
+                    offset,
+                    ctx.rpc("library_activity_query", json!({ "query": query }))?,
+                )
+            }
+        }
+        HistoryCommand::Remove { book, chapter } => {
+            if book == 0 {
+                return Err(invalid());
+            }
+            let index = chapter.map(chapter_index).transpose()?;
+            ctx.confirm()?;
+            if ctx.dry_run {
+                return Ok(json!({
+                    "removed": false,
+                    "dryRun": true,
+                    "bookId": book,
+                    "chapter": chapter,
+                }));
+            }
+            match index {
+                Some(idx) => {
+                    ctx.rpc("remove_history_entry", json!({"id": book, "index": idx}))?;
+                }
+                None => {
+                    ctx.rpc("clear_history", json!({"id": book}))?;
+                }
+            }
+            Ok(json!({
+                "removed": true,
+                "dryRun": false,
+                "bookId": book,
+                "chapter": chapter,
+            }))
+        }
+        HistoryCommand::Clear => {
+            ctx.confirm()?;
+            if ctx.dry_run {
+                return Ok(json!({ "cleared": false, "dryRun": true }));
+            }
+            ctx.rpc("clear_history", json!({"id": null}))?;
+            Ok(json!({ "cleared": true, "dryRun": false }))
+        }
+    }
 }
 
 pub(super) fn quotes(

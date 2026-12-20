@@ -693,3 +693,131 @@ fn updates_list_filters_categories_before_paging_and_validates_flags() {
     );
     assert_eq!(lib.ok(&["library", "stats"])["books"], 2);
 }
+
+#[test]
+fn history_list_filters_groups_and_removes_entries_without_deleting_books() {
+    let lib = Library::new();
+    lib.ok(&[
+        "book",
+        "progress",
+        "1",
+        "--chapter",
+        "1",
+        "--progress",
+        "0.3",
+    ]);
+    std::thread::sleep(std::time::Duration::from_millis(12));
+    lib.ok(&[
+        "book",
+        "progress",
+        "1",
+        "--chapter",
+        "2",
+        "--progress",
+        "0.6",
+    ]);
+    std::thread::sleep(std::time::Duration::from_millis(12));
+    lib.ok(&[
+        "book",
+        "progress",
+        "2",
+        "--chapter",
+        "1",
+        "--progress",
+        "0.5",
+    ]);
+
+    let all = lib.ok(&["history", "list"]);
+    assert_eq!(all["items"].as_array().expect("items").len(), 3);
+
+    // Group by novel keeps latest chapter per book before paging.
+    let grouped = lib.ok(&["--page-size", "2", "history", "list", "--group-by-novel"]);
+    let g_items = grouped["items"].as_array().expect("grouped items");
+    assert_eq!(g_items.len(), 2);
+    assert_eq!(g_items[0]["bookId"], 2);
+    assert_eq!(g_items[1]["bookId"], 1);
+    assert_eq!(g_items[1]["chapter"], 2);
+
+    // Search filters by book/chapter title before pagination.
+    let searched = lib.ok(&["--page-size", "1", "history", "list", "--search", "west"]);
+    let s_items = searched["items"].as_array().expect("search items");
+    assert_eq!(s_items.len(), 1);
+    assert_eq!(s_items[0]["bookId"], 1);
+    assert_eq!(s_items[0]["chapter"], 2);
+
+    // Invalid date range fails.
+    assert_eq!(
+        lib.call(&["history", "list", "--since", "500", "--until", "100"], 2)["code"],
+        "invalid_input"
+    );
+
+    // Remove requires --yes, supports --dry-run, and removes only the specified chapter.
+    assert_eq!(
+        lib.call(&["history", "remove", "--book", "1", "--chapter", "2"], 4)["code"],
+        "confirmation_required"
+    );
+    let dry = lib.ok(&[
+        "--dry-run",
+        "history",
+        "remove",
+        "--book",
+        "1",
+        "--chapter",
+        "2",
+    ]);
+    assert_eq!(dry["dryRun"], true);
+    assert_eq!(dry["removed"], false);
+    assert_eq!(
+        lib.ok(&["history", "list"])["items"]
+            .as_array()
+            .expect("items")
+            .len(),
+        3
+    );
+
+    let removed_ch = lib.ok(&[
+        "--yes",
+        "history",
+        "remove",
+        "--book",
+        "1",
+        "--chapter",
+        "2",
+    ]);
+    assert_eq!(removed_ch["removed"], true);
+    let after_ch = lib.ok(&["history", "list"]);
+    let after_ch_items = after_ch["items"].as_array().expect("items");
+    assert_eq!(after_ch_items.len(), 2);
+    assert!(
+        after_ch_items
+            .iter()
+            .any(|row| row["bookId"] == 1 && row["chapter"] == 1)
+    );
+    assert!(
+        after_ch_items
+            .iter()
+            .all(|row| !(row["bookId"] == 1 && row["chapter"] == 2))
+    );
+
+    // Book-level remove clears remaining history for book 1 only.
+    lib.ok(&["--yes", "history", "remove", "--book", "1"]);
+    let after_book = lib.ok(&["history", "list"]);
+    let after_book_items = after_book["items"].as_array().expect("items");
+    assert_eq!(after_book_items.len(), 1);
+    assert_eq!(after_book_items[0]["bookId"], 2);
+
+    // Clear removes all history while keeping books and progress.
+    assert_eq!(
+        lib.call(&["history", "clear"], 4)["code"],
+        "confirmation_required"
+    );
+    assert_eq!(lib.ok(&["--yes", "history", "clear"])["cleared"], true);
+    assert!(
+        lib.ok(&["history", "list"])["items"]
+            .as_array()
+            .expect("items")
+            .is_empty()
+    );
+    assert_eq!(lib.ok(&["library", "stats"])["books"], 2);
+    assert_eq!(lib.ok(&["book", "progress", "2"])["chapter"], 1);
+}

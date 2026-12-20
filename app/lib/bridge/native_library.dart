@@ -169,7 +169,8 @@ class NativeLibrary
     ActivityFilter filter = const ActivityFilter.all(),
   }) async {
     final db = await _db;
-    final rows = filter.kind == ActivityFilterKind.all
+    final trimmed = filter.search?.trim();
+    final rows = filter.isDefault
         ? await api.libraryActivity(
             db: db,
             history: history,
@@ -189,6 +190,10 @@ class NativeLibrary
                 ActivityFilterKind.category => wire.ActivityScope.category,
               },
               categoryId: filter.categoryId,
+              search: (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+              groupByNovel: filter.groupByNovel ? true : null,
+              since: filter.since,
+              until: filter.until,
             ),
           );
     return [
@@ -207,6 +212,9 @@ class NativeLibrary
   @override
   Future<void> clearHistory({int? id}) async =>
       api.clearHistory(db: await _db, id: id);
+  @override
+  Future<void> removeHistoryEntry(int id, int index) async =>
+      api.removeHistoryEntry(db: await _db, id: id, index: index);
   @override
   Future<void> clearUpdates() async => api.clearUpdates(db: await _db);
   @override

@@ -73,6 +73,27 @@ class ReadingPreferences extends ChangeNotifier {
     }
   }
 
+  static const _groupHistoryKey = 'groupHistoryByNovel.v1';
+  late bool groupHistoryByNovel = _store?.getBool(_groupHistoryKey) ?? false;
+
+  Future<void> saveGroupHistoryByNovel(bool value) async {
+    final previous = groupHistoryByNovel;
+    groupHistoryByNovel = value;
+    notifyListeners();
+    try {
+      final store = _store;
+      if (store != null && !await store.setBool(_groupHistoryKey, value)) {
+        throw StateError('Could not save history grouping.');
+      }
+    } catch (_) {
+      if (groupHistoryByNovel == value) {
+        groupHistoryByNovel = previous;
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
   late ShelfLayout browseLayout = ShelfLayout.values.firstWhere(
     (v) => v.name == _store?.get('browseLayout.v1'),
     orElse: () => ShelfLayout.compact,

@@ -336,6 +336,80 @@ fn library_activity_query_filters_by_category_before_paging_and_validates_inputs
     );
     assert_eq!(later.as_array().expect("updates array").len(), 1);
     assert_eq!(later[0]["bookId"], book_d);
+
+    // History search, groupByNovel, date bounds, and remove_history_entry over RPC.
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id": book_c, "index": 0, "progress": 0.3}),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(12));
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id": book_c, "index": 1, "progress": 0.6}),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(12));
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id": book_d, "index": 0, "progress": 0.8}),
+    );
+    let grouped = rpc_ok(
+        addr,
+        "library_activity_query",
+        json!({"query":{"history":true,"offset":0,"limit":2,"scope":"all","categoryId":null,"groupByNovel":true}}),
+    );
+    let grouped_rows = grouped.as_array().expect("grouped array");
+    assert_eq!(grouped_rows.len(), 2);
+    assert_eq!(grouped_rows[0]["bookId"], book_d);
+    assert_eq!(grouped_rows[1]["bookId"], book_c);
+    assert_eq!(grouped_rows[1]["index"], 1);
+
+    let searched = rpc_ok(
+        addr,
+        "library_activity_query",
+        json!({"query":{"history":true,"offset":0,"limit":1,"scope":"all","categoryId":null,"search":"a1"}}),
+    );
+    assert_eq!(searched[0]["bookId"], book_a);
+    assert_eq!(searched[0]["index"], 0);
+
+    assert_eq!(
+        rpc_err(
+            addr,
+            "library_activity_query",
+            json!({"query":{"history":true,"offset":0,"limit":5,"scope":"all","categoryId":null,"since":500.0,"until":100.0}}),
+        ),
+        "collection.invalid"
+    );
+    assert_eq!(
+        rpc_err(addr, "remove_history_entry", json!({"id": 0, "index": 0})),
+        "collection.invalid"
+    );
+    rpc_ok(
+        addr,
+        "remove_history_entry",
+        json!({"id": book_c, "index": 1}),
+    );
+    let after_remove = rpc_ok(
+        addr,
+        "library_activity",
+        json!({"history": true, "offset": 0, "limit": 10}),
+    );
+    assert!(
+        after_remove
+            .as_array()
+            .expect("after remove")
+            .iter()
+            .any(|row| row["bookId"] == book_c && row["index"] == 0)
+    );
+    assert!(
+        after_remove
+            .as_array()
+            .expect("after remove")
+            .iter()
+            .all(|row| !(row["bookId"] == book_c && row["index"] == 1))
+    );
 }
 
 #[test]

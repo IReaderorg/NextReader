@@ -3796,6 +3796,10 @@ void main() {
         'limit': 60,
         'scope': 'category',
         'categoryId': 3,
+        'search': null,
+        'groupByNovel': null,
+        'since': null,
+        'until': null,
       },
     });
 
@@ -3815,6 +3819,37 @@ void main() {
         'limit': 60,
         'scope': 'uncategorized',
         'categoryId': null,
+        'search': null,
+        'groupByNovel': null,
+        'since': null,
+        'until': null,
+      },
+    });
+
+    await api.libraryActivityQuery(
+      db: 'ignored',
+      query: const wire.ActivityQuery(
+        history: true,
+        offset: 0,
+        limit: 20,
+        scope: wire.ActivityScope.all,
+        search: 'harbor',
+        groupByNovel: true,
+        since: 100.0,
+        until: 200.0,
+      ),
+    );
+    expect(calls.last.params, {
+      'query': {
+        'history': true,
+        'offset': 0,
+        'limit': 20,
+        'scope': 'all',
+        'categoryId': null,
+        'search': 'harbor',
+        'groupByNovel': true,
+        'since': 100.0,
+        'until': 200.0,
       },
     });
 
@@ -3830,6 +3865,10 @@ void main() {
     await api.clearUpdates(db: 'ignored');
     expect(calls.last.method, 'clear_updates');
     expect(calls.last.params, isEmpty);
+
+    await api.removeHistoryEntry(db: 'ignored', id: 4, index: 2);
+    expect(calls.last.method, 'remove_history_entry');
+    expect(calls.last.params, {'id': 4, 'index': 2});
   });
 }
 

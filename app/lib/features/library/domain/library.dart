@@ -171,25 +171,62 @@ typedef ChapterActivity = ({
 enum ActivityFilterKind { all, uncategorized, category }
 
 class ActivityFilter {
-  const ActivityFilter.all() : kind = ActivityFilterKind.all, categoryId = null;
+  const ActivityFilter.all()
+    : kind = ActivityFilterKind.all,
+      categoryId = null,
+      search = null,
+      groupByNovel = false,
+      since = null,
+      until = null;
   const ActivityFilter.uncategorized()
     : kind = ActivityFilterKind.uncategorized,
-      categoryId = null;
+      categoryId = null,
+      search = null,
+      groupByNovel = false,
+      since = null,
+      until = null;
   const ActivityFilter.category(int id)
     : kind = ActivityFilterKind.category,
-      categoryId = id;
+      categoryId = id,
+      search = null,
+      groupByNovel = false,
+      since = null,
+      until = null;
+  const ActivityFilter.history({
+    this.search,
+    this.groupByNovel = false,
+    this.since,
+    this.until,
+  }) : kind = ActivityFilterKind.all,
+       categoryId = null;
 
   final ActivityFilterKind kind;
   final int? categoryId;
+  final String? search;
+  final bool groupByNovel;
+  final double? since;
+  final double? until;
+
+  bool get isDefault =>
+      kind == ActivityFilterKind.all &&
+      (search == null || search!.trim().isEmpty) &&
+      !groupByNovel &&
+      since == null &&
+      until == null;
 
   @override
   bool operator ==(Object other) =>
       other is ActivityFilter &&
       other.kind == kind &&
-      other.categoryId == categoryId;
+      other.categoryId == categoryId &&
+      other.search == search &&
+      other.groupByNovel == groupByNovel &&
+      other.since == since &&
+      other.until == until;
 
   @override
-  int get hashCode => Object.hash(kind, categoryId);
+  int get hashCode =>
+      Object.hash(kind, categoryId, search, groupByNovel, since, until);
 }
 
 abstract interface class ActivityRepository {
@@ -200,6 +237,7 @@ abstract interface class ActivityRepository {
     ActivityFilter filter = const ActivityFilter.all(),
   });
   Future<void> clearHistory({int? id});
+  Future<void> removeHistoryEntry(int id, int index);
   Future<void> clearUpdates();
   Future<void> markRead(int id, int index, bool value);
 }

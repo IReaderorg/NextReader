@@ -18,6 +18,29 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+History now groups entries into `Today`, `Yesterday`, `Weekly` and `Earlier`,
+adds inline search, date-range filters (`All time`, `Today`, `Yesterday`,
+`Past 7 days`), persisted `Group by novel`, direct `Resume` and long-press
+actions, and single-chapter removal via the additive `remove_history_entry`
+operation (plus CLI `history list --search/--group-by-novel/--since/--until`,
+`history remove --book [--chapter]`, and `history clear`). Filtering, Unicode
+case-insensitive search, and `group_by_novel` run before pagination in Rust
+through optional additive `ActivityQuery` fields (`search`, `groupByNovel`,
+`since`, `until`), preserving `library_activity` for default views and older
+servers. Removal clears only `visited_at`, keeping progress, read state,
+bookmarks, and offline text. Root `PopScope` in `app.dart` tracks History search
+so Back closes search with navigation visible before returning to Library.
+Affected checks passed: `cargo fmt`, strict Clippy (`-D warnings`), engine
+`activity` (4/4), server `library_activity_query` (1/1), CLI `catalog`
+(14/14), dynamic contract parity (29/29), contract audit
+(`verify --require-stamp` and `diff --base HEAD`: 0 errors, 0 warnings, 9
+strictly additive changes), catalog l10n check (31 locales, 2513 keys),
+`dart format`, `flutter analyze --no-pub`, and 101 affected Flutter tests
+(including `history_page_test.dart` with 320 dp Arabic RTL at 2× text scale).
+The combined Updates + History major milestone verification matrix (full
+automated suite, server-backed web, WebView2, native Windows, and isolated
+Android probe) is next.
+
 Updates now support multi-select (`Checkbox` per row, `Shift+Space`, Select All,
 Invert, Select Between), bulk download/bookmark/mark read/unread, toolbar
 Download All Updates, and Clear Updates via the additive `clear_updates`

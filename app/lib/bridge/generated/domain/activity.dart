@@ -52,6 +52,10 @@ class ActivityQuery {
   final int limit;
   final ActivityScope scope;
   final int? categoryId;
+  final String? search;
+  final bool? groupByNovel;
+  final double? since;
+  final double? until;
 
   const ActivityQuery({
     required this.history,
@@ -59,6 +63,10 @@ class ActivityQuery {
     required this.limit,
     required this.scope,
     this.categoryId,
+    this.search,
+    this.groupByNovel,
+    this.since,
+    this.until,
   });
 
   @override
@@ -67,7 +75,11 @@ class ActivityQuery {
       offset.hashCode ^
       limit.hashCode ^
       scope.hashCode ^
-      categoryId.hashCode;
+      categoryId.hashCode ^
+      search.hashCode ^
+      groupByNovel.hashCode ^
+      since.hashCode ^
+      until.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -78,7 +90,11 @@ class ActivityQuery {
           offset == other.offset &&
           limit == other.limit &&
           scope == other.scope &&
-          categoryId == other.categoryId;
+          categoryId == other.categoryId &&
+          search == other.search &&
+          groupByNovel == other.groupByNovel &&
+          since == other.since &&
+          until == other.until;
 }
 
 enum ActivityScope { all, uncategorized, category }

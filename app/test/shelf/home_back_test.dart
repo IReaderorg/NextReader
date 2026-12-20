@@ -236,4 +236,32 @@ void main() {
       expect(_selected(tester), ReaderTab.library);
     },
   );
+
+  testWidgets(
+    'Back from History search closes search first while keeping navigation visible, then returns to Library',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final library = PreviewLibrary(empty: true);
+      final book = await library.importBook();
+      await library.position(book.id, 0, 0.5);
+      await tester.pumpWidget(NextReader(library: library));
+      await tester.pumpAndSettle();
+
+      await _select(tester, ReaderTab.history);
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(ReaderNavigation), findsOneWidget);
+
+      await _back(tester);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(ReaderNavigation), findsOneWidget);
+      expect(_selected(tester), ReaderTab.history);
+
+      await _back(tester);
+      expect(_selected(tester), ReaderTab.library);
+    },
+  );
 }

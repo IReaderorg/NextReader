@@ -475,6 +475,66 @@
     "fa": "پاک کردن به‌روزرسانی‌ها ممکن نشد.",
     "ar": "تعذّر مسح التحديثات."
   },
+  "workflow.activitySearchHistory": {
+    "en": "Search history",
+    "es": "Buscar en el historial",
+    "fa": "جست‌وجو در تاریخچه",
+    "ar": "البحث في السجل"
+  },
+  "workflow.activityAllTime": {
+    "en": "All time",
+    "es": "Todo el tiempo",
+    "fa": "همهٔ زمان‌ها",
+    "ar": "كل الوقت"
+  },
+  "workflow.activityPast7Days": {
+    "en": "Past 7 days",
+    "es": "Últimos 7 días",
+    "fa": "۷ روز گذشته",
+    "ar": "آخر ٧ أيام"
+  },
+  "workflow.activityEarlier": {
+    "en": "Earlier",
+    "es": "Anteriormente",
+    "fa": "پیش‌تر",
+    "ar": "سابقًا"
+  },
+  "workflow.activityGroupByNovel": {
+    "en": "Group by novel",
+    "es": "Agrupar por novela",
+    "fa": "گروه‌بندی بر اساس کتاب",
+    "ar": "تجميع حسب الرواية"
+  },
+  "workflow.activityRemoveChapter": {
+    "en": "Remove chapter",
+    "es": "Quitar capítulo",
+    "fa": "حذف فصل",
+    "ar": "إزالة الفصل"
+  },
+  "workflow.activityNoHistoryMatches": {
+    "en": "No matching history",
+    "es": "Sin coincidencias en el historial",
+    "fa": "موردی در تاریخچه یافت نشد",
+    "ar": "لا توجد نتائج مطابقة في السجل"
+  },
+  "workflow.activityFilteredHistoryHint": {
+    "en": "No reading history matches your current search or date filter.",
+    "es": "Ningún elemento del historial coincide con tu búsqueda o filtro de fecha.",
+    "fa": "هیچ موردی از تاریخچهٔ مطالعه با جست‌وجو یا فیلتر تاریخ فعلی مطابقت ندارد.",
+    "ar": "لا يوجد سجل قراءة يطابق البحث أو تصفية التاريخ الحالية."
+  },
+  "workflow.activityViewDetails": {
+    "en": "View details",
+    "es": "Ver detalles",
+    "fa": "نمایش جزئیات",
+    "ar": "عرض التفاصيل"
+  },
+  "workflow.activityGoToChapter": {
+    "en": "Open chapter",
+    "es": "Abrir capítulo",
+    "fa": "باز کردن فصل",
+    "ar": "فتح الفصل"
+  },
   "workflow.readerExcerptCopied": {
     "en": "Chapter excerpt copied to share.",
     "es": "Se copió el fragmento del capítulo para compartirlo.",

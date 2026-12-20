@@ -77,6 +77,10 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         limit: 5,
         scope: ActivityScope::Uncategorized,
         category_id: None,
+        search: None,
+        group_by_novel: None,
+        since: None,
+        until: None,
     };
     checks.check(
         "library_activity_query",
@@ -90,11 +94,49 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         limit: 5,
         scope: ActivityScope::Category,
         category_id: Some(0),
+        search: None,
+        group_by_novel: None,
+        since: None,
+        until: None,
     };
     checks.check(
         "library_activity_query",
         json!({"query": invalid_updates_query}),
         api::library_activity_query(native.db(), invalid_updates_query.clone()),
+        false,
+    )?;
+    let history_query = ActivityQuery {
+        history: true,
+        offset: 0,
+        limit: 5,
+        scope: ActivityScope::All,
+        category_id: None,
+        search: Some("ch".into()),
+        group_by_novel: Some(true),
+        since: Some(0.0),
+        until: Some(4_000_000_000.0),
+    };
+    checks.check(
+        "library_activity_query",
+        json!({"query": history_query}),
+        api::library_activity_query(native.db(), history_query.clone()),
+        true,
+    )?;
+    let invalid_history_range = ActivityQuery {
+        history: true,
+        offset: 0,
+        limit: 5,
+        scope: ActivityScope::All,
+        category_id: None,
+        search: None,
+        group_by_novel: None,
+        since: Some(100.0),
+        until: Some(50.0),
+    };
+    checks.check(
+        "library_activity_query",
+        json!({"query": invalid_history_range}),
+        api::library_activity_query(native.db(), invalid_history_range.clone()),
         false,
     )?;
     checks.check(
@@ -268,6 +310,18 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         json!({}),
         api::clear_updates(native.db()),
         true,
+    )?;
+    checks.check(
+        "remove_history_entry",
+        json!({"id": 2, "index": 0}),
+        api::remove_history_entry(native.db(), 2, 0),
+        true,
+    )?;
+    checks.check(
+        "remove_history_entry",
+        json!({"id": 0, "index": 0}),
+        api::remove_history_entry(native.db(), 0, 0),
+        false,
     )?;
     Ok(
         json!({"dryRun":false,"transport":"inProcessRpc","checks":checks.passed.len(),"methods":checks.passed}),

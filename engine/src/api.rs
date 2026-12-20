@@ -234,6 +234,7 @@ pub fn backup_library_to_folder(
 
 use crate::domain::activity::{
     Activity, ActivityQuery, ActivityRepository, query_activity, recent_chapters,
+    remove_history_chapter,
 };
 pub fn library_activity(
     db: String,
@@ -248,6 +249,9 @@ pub fn library_activity_query(db: String, query: ActivityQuery) -> Result<Vec<Ac
 }
 pub fn clear_history(db: String, id: Option<u32>) -> Result<(), String> {
     SqliteLibrary::open(&db)?.clear_history(id)
+}
+pub fn remove_history_entry(db: String, id: u32, index: u32) -> Result<(), String> {
+    remove_history_chapter(&mut SqliteLibrary::open(&db)?, id, index)
 }
 pub fn clear_updates(db: String) -> Result<(), String> {
     SqliteLibrary::open(&db)?.clear_updates()

@@ -194,6 +194,7 @@ class _HomeState extends State<_Home> {
   StreamSubscription<AppDeepLink>? _deepLinkSub;
   int _linkRequest = 0;
   bool selecting = false;
+  bool _activitySearching = false;
   bool importing = false;
   bool updating = false;
   bool _stopUpdate = false;
@@ -341,6 +342,7 @@ class _HomeState extends State<_Home> {
       if (tab == ReaderTab.sources) _activity = null;
       _opening = null;
       selecting = false;
+      _activitySearching = false;
       tab = item;
     });
   }
@@ -575,6 +577,11 @@ class _HomeState extends State<_Home> {
               setState(() => selecting = value);
             }
           },
+          onSearchingChanged: (value) {
+            if (mounted && _activitySearching != value) {
+              setState(() => _activitySearching = value);
+            }
+          },
         );
       },
     );
@@ -720,9 +727,15 @@ class _HomeState extends State<_Home> {
     // Library handles its own selection and search. Other root tabs return
     // there on Back, unless the privacy gate is covering this navigator.
     var body = PopScope<Object?>(
-      canPop: tab == ReaderTab.library || selecting,
+      canPop: tab == ReaderTab.library || selecting || _activitySearching,
       onPopInvokedWithResult: (popped, _) {
-        if (popped || !mounted || tab == ReaderTab.library || selecting) return;
+        if (popped ||
+            !mounted ||
+            tab == ReaderTab.library ||
+            selecting ||
+            _activitySearching) {
+          return;
+        }
         if (SecurityScope.maybeOf(context)?.sealed == true) return;
         _select(ReaderTab.library);
       },

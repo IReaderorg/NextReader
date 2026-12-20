@@ -373,6 +373,8 @@ class PreviewLibrary
     int limit = 60,
     ActivityFilter filter = const ActivityFilter.all(),
   }) async {
+    final needle = filter.search?.trim().toLowerCase();
+    final hasNeedle = needle != null && needle.isNotEmpty;
     bool matchesBook(int bookId) => switch (filter.kind) {
       ActivityFilterKind.all => true,
       ActivityFilterKind.uncategorized => _members.values.every(
@@ -405,7 +407,24 @@ class PreviewLibrary
           if (byBook != 0) return byBook;
           return b.index.compareTo(a.index);
         });
-    return events.skip(offset).take(limit).toList();
+    final filtered = <ChapterActivity>[];
+    final seenBooks = <int>{};
+    for (final event in events) {
+      if (filter.since != null && event.time < filter.since!) continue;
+      if (filter.until != null && event.time >= filter.until!) continue;
+      if (hasNeedle) {
+        final bookTitle = (_shelf[event.bookId]?.title ?? '').toLowerCase();
+        if (!bookTitle.contains(needle) &&
+            !event.title.toLowerCase().contains(needle)) {
+          continue;
+        }
+      }
+      if (history && filter.groupByNovel && !seenBooks.add(event.bookId)) {
+        continue;
+      }
+      filtered.add(event);
+    }
+    return filtered.skip(offset).take(limit).toList();
   }
 
   double _updatesAfter = 0;
@@ -413,6 +432,9 @@ class PreviewLibrary
   @override
   Future<void> clearHistory({int? id}) async =>
       _history.removeWhere((pair, _) => id == null || pair.$1 == id);
+  @override
+  Future<void> removeHistoryEntry(int id, int index) async =>
+      _history.remove((id, index));
   @override
   Future<void> clearUpdates() async {
     var cutoff = DateTime.now().millisecondsSinceEpoch / 1000;

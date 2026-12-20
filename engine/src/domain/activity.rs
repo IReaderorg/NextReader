@@ -16,7 +16,7 @@ pub enum ActivityScope {
     Uncategorized,
     Category,
 }
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityQuery {
     pub history: bool,
@@ -26,11 +26,20 @@ pub struct ActivityQuery {
     pub scope: ActivityScope,
     #[serde(default)]
     pub category_id: Option<u32>,
+    #[serde(default)]
+    pub search: Option<String>,
+    #[serde(default)]
+    pub group_by_novel: Option<bool>,
+    #[serde(default)]
+    pub since: Option<f64>,
+    #[serde(default)]
+    pub until: Option<f64>,
 }
 pub trait ActivityRepository {
     fn page(&mut self, history: bool, offset: u32, limit: u32) -> Result<Vec<Activity>, String>;
     fn query(&mut self, query: &ActivityQuery) -> Result<Vec<Activity>, String>;
     fn clear_history(&mut self, id: Option<u32>) -> Result<(), String>;
+    fn remove_history_entry(&mut self, id: u32, index: u32) -> Result<(), String>;
     fn clear_updates(&mut self) -> Result<(), String>;
     fn mark_as_read(&mut self, id: u32, index: u32, value: bool) -> Result<(), String>;
 }
@@ -57,5 +66,38 @@ pub fn query_activity(
         | (ActivityScope::Category, None | Some(0)) => return Err("collection.invalid".into()),
         _ => {}
     }
+    if let Some(ref search) = query.search
+        && (search.len() > 256 || search.contains('\0'))
+    {
+        return Err("collection.invalid".into());
+    }
+    if !query.history && query.group_by_novel == Some(true) {
+        return Err("collection.invalid".into());
+    }
+    if let Some(since) = query.since
+        && (!since.is_finite() || since < 0.0)
+    {
+        return Err("collection.invalid".into());
+    }
+    if let Some(until) = query.until
+        && (!until.is_finite() || until < 0.0)
+    {
+        return Err("collection.invalid".into());
+    }
+    if let (Some(since), Some(until)) = (query.since, query.until)
+        && until <= since
+    {
+        return Err("collection.invalid".into());
+    }
     repo.query(query)
+}
+pub fn remove_history_chapter(
+    repo: &mut impl ActivityRepository,
+    id: u32,
+    index: u32,
+) -> Result<(), String> {
+    if id == 0 {
+        return Err("collection.invalid".into());
+    }
+    repo.remove_history_entry(id, index)
 }

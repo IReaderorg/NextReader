@@ -124,6 +124,8 @@ fn dispatch_checked(
         | "reading_statistics"
         | "library_activity"
         | "library_activity_query"
+        | "clear_history"
+        | "remove_history_entry"
         | "clear_updates"
         | "reader_position"
         | "set_position_checked"
