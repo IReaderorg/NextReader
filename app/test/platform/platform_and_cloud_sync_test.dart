@@ -21,6 +21,61 @@ import '../tracking/tracking_fixture.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('window builders reject invalid targets before opening a window', () {
+    final base = Uri.parse('https://reader.invalid/');
+    for (final (book, chapter) in [
+      (0, 0),
+      (1, -1),
+      (4294967297, 0),
+      (1, 4294967296),
+    ]) {
+      expect(
+        () =>
+            AppDeepLink.buildWebWindowUri(base, bookId: book, chapter: chapter),
+        throwsRangeError,
+      );
+      expect(
+        () => AppDeepLink.buildWindowArguments(bookId: book, chapter: chapter),
+        throwsRangeError,
+      );
+    }
+  });
+
+  test(
+    'window links cannot select a different book or chapter on bad input',
+    () {
+      for (final url in [
+        'https://reader.invalid/?book=1&chapter=4294967296',
+        'https://reader.invalid/?book=1&chapter=-1',
+        'https://reader.invalid/?book=1&chapter=oops',
+        'https://reader.invalid/?book=1&book=2',
+        'https://reader.invalid/?book=1&chapter=1&chapter=2',
+        'nextreader://book/0x2',
+        'nextreader://book/1/2',
+        'nextreader://book/1?id=2',
+        'nextreader://reader/1/0?chapter=1',
+        'nextreader://reader/2/4294967296',
+        'nextreader://reader?book=3&book=2',
+      ]) {
+        expect(AppDeepLink.parse(url).isValid, isFalse, reason: url);
+      }
+      expect(AppDeepLink.parse('nextreader://book?id=12').bookId, 12);
+      expect(AppDeepLink.parse('nextreader://reader/12').chapterIndex, 0);
+      expect(
+        AppDeepLink.parse('nextreader://reader/12?chapter=5').chapterIndex,
+        5,
+      );
+      expect(
+        AppDeepLink.parse('nextreader://reader?book=12&chapter=0').chapterIndex,
+        0,
+      );
+      expect(
+        AppDeepLink.parse('https://reader.invalid/?book=4294967295').bookId,
+        4294967295,
+      );
+    },
+  );
+
   test(
     'AppDeepLink parses nextreader:// schemes and web multi-window URIs',
     () {

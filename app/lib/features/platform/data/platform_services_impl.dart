@@ -52,8 +52,23 @@ final class PlatformDeepLinkChannel {
 
   static const _channel = MethodChannel('dev.nextreader.app/deep_links');
   final _controller = StreamController<AppDeepLink>.broadcast();
+  AppDeepLink? _windowLaunch;
 
   Stream<AppDeepLink> get links => _controller.stream;
+
+  /// The runner supplies its arguments before the home route exists. Keep
+  /// only the selected destination until onboarding and the privacy gate open.
+  void captureWindowLaunch(List<String> arguments) {
+    if (kIsWeb ||
+        !const {
+          TargetPlatform.windows,
+          TargetPlatform.linux,
+          TargetPlatform.macOS,
+        }.contains(defaultTargetPlatform)) {
+      return;
+    }
+    _windowLaunch = AppDeepLink.parseWindowArguments(arguments);
+  }
 
   Future<AppDeepLink?> initialLink() async {
     if (kIsWeb) {
@@ -69,7 +84,9 @@ final class PlatformDeepLinkChannel {
         }
       } catch (_) {}
     }
-    return null;
+    final link = _windowLaunch;
+    _windowLaunch = null;
+    return link;
   }
 
   AppDeepLink dispatchRaw(String raw) {

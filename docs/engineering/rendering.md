@@ -110,7 +110,7 @@ These are smoke samples with different rendering environments. The native run re
 
 ## Bounded paragraph layout
 
-The continuous reader can split long unmarked text at existing paragraph breaks into at most 16 editable groups. It keeps whole paragraphs adjacent to a split in left-to-right text and avoids boundaries with mixed direction or directional controls. Turning on selection or screen-reader semantics restores one continuous editable. Right-to-left layout, speech hit testing, marked text and paged reading keep the original layout. The [layout tests](../../app/test/reader/chapter_blocks_test.dart) compare tight glyph bounds, caret coordinates, actual rendered pixels across each split, exact text, restored scroll position and note selection.
+The continuous reader can split long unmarked text at existing paragraph breaks into at most 16 groups. It keeps whole paragraphs adjacent to a split in left-to-right text and avoids boundaries with mixed direction or directional controls. Turning on selection or screen-reader semantics restores one continuous editable. Right-to-left layout, speech hit testing, marked text and paged reading keep the original layout. The [layout tests](../../app/test/reader/chapter_blocks_test.dart) compare tight glyph bounds, caret coordinates, actual rendered pixels across each split, exact text, restored scroll position and note selection.
 
 The following paired runs used the profile web target in isolated headless Chrome on Windows. The reference checkout was `1bbe6e1`. Each fresh browser used the same local CanvasKit assets, 500 × 917 viewport, scale 1, 10,000 synthetic books, 420 paragraphs, 46,929 UTF-16 units, three repetitions, 1,800 ms scroll and five seconds idle. The order alternated to reduce drift.
 
@@ -122,6 +122,63 @@ The following paired runs used the profile web target in isolated headless Chrom
 | Original 2 | 63.000 | 39.600, 37.800 | 0 |
 
 The four warm observations per build give medians of 38.25 and 33.75 ms. The two first opens per build averaged 61.85 and 66.15 ms. The sample is small and the first-open cost increased. Chrome reported no pipeline timings. The Windows window and physical Samsung attempts did not meet the foreground requirement. Keep both out of this comparison. Repeat on the phone and check the [startup journey](android-startup.md) before judging the Android objective.
+
+### Read-only paragraph rendering
+
+The first grouped implementation mounted one disabled editable per group. The 420-paragraph fixture mounted 11 editors with 344 widget descendants under `ChapterBody`. Using `Text.rich` with a repaint boundary for each eligible group reduced those counts to zero editors and 39 descendants. Groups still lay out the entire chapter on the opening frame. They retain the existing line metrics and reserve the same three logical pixels as the read-only editor so enabling selection preserves wrapping and scroll position.
+
+A local Windows Flutter 3.50.3 debug widget comparison used the chapter renderer from `01ed699` with the pending reader and position patches. The isolated tester loaded bundled Lora and Roboto, the English paper theme, 1× text scale, 720 × 1436 physical pixels and 1.75 device pixel ratio. Each visit timed an in-memory chapter read, Material route push and the first pump with the complete scroll extent. It then settled the route and timed ten jump-and-pump steps of 240 logical pixels. These timings include debug framework and test harness costs.
+
+Six fresh tester processes ran in original, updated, updated, original, original, updated order. Per process, the first visit used the [standard fixture](../../app/performance_test/fixtures.dart). Twelve subsequent visits cycled through the three numbered chapters. Twelve interleaved visits each replaced the opening subject in every paragraph with a different seven-character phrase. Each chapter had 46,931 UTF-16 units including the numeric prefix and newline. Corresponding scroll extents matched across all six runs.
+
+| Debug widget observations per build | Original median | Updated median | Original p95 | Updated p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 36 repeated opens | 56.804 ms | 29.105 ms | 77.433 ms | 41.681 ms |
+| 36 distinct opens | 58.730 ms | 30.139 ms | 86.261 ms | 38.159 ms |
+| 72 warm opens combined | 57.285 ms | 29.688 ms | 80.743 ms | 39.479 ms |
+| 72 ten-step scrolls after warm opens | 4.723 ms | 3.971 ms | 9.501 ms | 6.512 ms |
+
+First visits ranged from 171.719 to 363.031 ms originally and 109.849 to 124.757 ms after the change. The shared host had variable load. These synthetic wall times cannot establish release performance, frame presentation, power use or the Android opening objective. Repeat the matched foreground profile run on the phone, test keyboard and screen-reader access, and check a stored chapter with annotations before closing those gates.
+
+### Chrome profile comparison after replacing inactive editors
+
+Using the `b21ef92` reader as the control, each run started a fresh headless
+Chrome 159 profile on Windows. The Flutter profile target used local CanvasKit
+and fonts, a 420 × 840 viewport, pixel ratio and text scale 1, 60 Hz target,
+10,000 synthetic books, 420 paragraphs (46,929 UTF-16 units), five visits,
+3,000 ms scrolls and five seconds idle. The order was original, updated,
+updated, original, original, updated. The [report validator](../../tool/render_report.py)
+accepted all 28 records in each stream and matched the measurement inputs.
+
+| Build | First opening in each session (ms) | Warm median (ms) | Warm p95 (ms) |
+| --- | --- | ---: | ---: |
+| Original | 85.100, 77.799, 62.000 | 32.001 | 34.900 |
+| Updated | 53.601, 47.100, 53.500 | 27.050 | 37.901 |
+
+The warm statistics pool 12 visits per build. The median uses the mean of
+the two central values. Nearest-rank p95 selects the slowest visit. Both
+slow updated visits above 35 ms were the first repeat in their sessions.
+Reader scroll had no observed frame gap over 25 ms and the p95 interval was
+13.5 ms in every run. The browser has no native raster timings. These figures
+do not establish the phone's frame or battery performance.
+
+Eight further sessions ran in two blocks of updated, original, original,
+updated. All streams again passed validation. In this repeat the 16 warm
+chapter opens per build had medians of 31.850 and 28.250 ms respectively
+for original and updated, with p95 of 43.399 and 38.300 ms. The table
+below combines both series using the same statistic over all visits.
+
+| Chrome profile, 7 sessions per build | Original median | Updated median | Original p95 | Updated p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 7 first chapter opens | 63.800 ms | 53.500 ms | 85.100 ms | 62.500 ms |
+| 28 warm chapter opens | 32.001 ms | 28.200 ms | 40.000 ms | 37.901 ms |
+| 28 warm shelf opens | 37.950 ms | 39.650 ms | 41.700 ms | 43.700 ms |
+
+The warm chapter median fell by 11.9%. The unchanged shelf workload
+took 1.700 ms longer at the median. Keep monitoring shelf cost separately.
+No reader scroll exceeded the 25 ms cadence threshold. The small sample,
+headless browser and variation between sessions limit conclusions about
+the tail. The phone was locked during the repeat.
 
 ## Reports and opt-in gates
 

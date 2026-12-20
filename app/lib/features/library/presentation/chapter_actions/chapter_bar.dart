@@ -20,12 +20,14 @@ AppBar chapterSelectionBar(
   BuildContext context, {
   required int count,
   required bool busy,
+  bool loading = false,
   required VoidCallback close,
   required VoidCallback selectAll,
   required VoidCallback invert,
   required VoidCallback between,
 }) {
   final strings = context.l10n;
+  final canSelect = !busy && !loading;
   return AppBar(
     leading: IconButton(
       tooltip: strings.deselectAll,
@@ -40,17 +42,17 @@ AppBar chapterSelectionBar(
       IconButton(
         tooltip: strings.selectAll,
         icon: const Icon(Icons.select_all_rounded),
-        onPressed: busy ? null : selectAll,
+        onPressed: canSelect ? selectAll : null,
       ),
       IconButton(
         tooltip: strings.invertSelection,
         icon: const Icon(Icons.flip_to_back_rounded),
-        onPressed: busy ? null : invert,
+        onPressed: canSelect ? invert : null,
       ),
       IconButton(
         tooltip: strings.selectBetween,
         icon: const Icon(Icons.unfold_more_rounded),
-        onPressed: busy || count < 2 ? null : between,
+        onPressed: canSelect && count >= 2 ? between : null,
       ),
     ],
   );

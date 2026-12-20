@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../domain/deep_links.dart';
 import '../domain/platform_settings.dart';
 
 MultiWindowOpener createMultiWindowOpener() => const _NativeMultiWindowOpener();
@@ -15,11 +16,10 @@ final class _NativeMultiWindowOpener implements MultiWindowOpener {
   Future<bool> openBookWindow({required int bookId, int? chapter}) async {
     if (!supported) return false;
     try {
-      final args = <String>[
-        '--book',
-        '$bookId',
-        if (chapter != null && chapter >= 0) ...['--chapter', '$chapter'],
-      ];
+      final args = AppDeepLink.buildWindowArguments(
+        bookId: bookId,
+        chapter: chapter,
+      );
       await Process.start(
         Platform.resolvedExecutable,
         args,

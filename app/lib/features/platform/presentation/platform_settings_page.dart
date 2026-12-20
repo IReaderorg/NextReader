@@ -104,7 +104,7 @@ class _PlatformSettingsPageState extends State<PlatformSettingsPage> {
                   SectionHeader(s.optionsDesktop, icon: Icons.devices_rounded),
                   SettingsGroup(
                     children: [
-                      if (multiWindowOpener.supported)
+                      if (AppServicesScope.bookWindowsOf(context).supported)
                         ListTile(
                           leading: const Icon(Icons.window_rounded),
                           title: Text(s.optionsNewWindow),

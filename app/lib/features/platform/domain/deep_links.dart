@@ -26,6 +26,65 @@ final class AppDeepLink {
 
   bool get isValid => kind != DeepLinkKind.unknown;
 
+  static List<String> buildWindowArguments({
+    required int bookId,
+    int? chapter,
+  }) {
+    _checkTarget(bookId, chapter);
+    return [
+      '--book',
+      '$bookId',
+      if (chapter != null) ...['--chapter', '$chapter'],
+    ];
+  }
+
+  static const _maxIndex = 0xffffffff;
+
+  static void _checkTarget(int bookId, int? chapter) {
+    RangeError.checkValueInInterval(bookId, 1, _maxIndex);
+    if (chapter != null) RangeError.checkValueInInterval(chapter, 0, _maxIndex);
+  }
+
+  /// Match only the desktop book opener's exact argument forms. Reject the
+  /// entire request on a malformed chapter or additional launch switches.
+  static AppDeepLink? parseWindowArguments(List<String> args) {
+    if (args.length != 2 && args.length != 4) return null;
+    if (args.first != '--book') return null;
+    if (args.length == 4 && args[2] != '--chapter') return null;
+    final link = _destination(args[1], args.length == 4 ? args[3] : null);
+    return link.isValid && link.bookId! <= _maxIndex ? link : null;
+  }
+
+  // Keep decimal values exact on web and native. The shelf reports a
+  // missing book for an oversized incoming ID before any native lookup.
+  static int? _decimal(String? raw) {
+    if (raw == null || raw.isEmpty || raw.length > 16) return null;
+    final value = int.tryParse(raw, radix: 10);
+    if (value == null ||
+        value < 0 ||
+        value > 0x1fffffffffffff ||
+        '$value' != raw) {
+      return null;
+    }
+    return value;
+  }
+
+  static AppDeepLink _destination(String? rawId, String? rawChapter) {
+    const invalid = AppDeepLink(kind: DeepLinkKind.unknown);
+    final book = _decimal(rawId);
+    if (book == null || book == 0) return invalid;
+    if (rawChapter == null) {
+      return AppDeepLink(kind: DeepLinkKind.book, bookId: book);
+    }
+    final chapter = _decimal(rawChapter);
+    if (chapter == null || chapter > _maxIndex) return invalid;
+    return AppDeepLink(
+      kind: DeepLinkKind.reader,
+      bookId: book,
+      chapterIndex: chapter,
+    );
+  }
+
   /// Parses `nextreader://...` deep links or web query URLs (`/?book=2&chapter=0`).
   static AppDeepLink parse(String raw) {
     final trimmed = raw.trim();
@@ -58,28 +117,21 @@ final class AppDeepLink {
     ];
     switch (host) {
       case 'book':
-        final id = segments.isNotEmpty
-            ? int.tryParse(segments.first)
-            : int.tryParse(uri.queryParameters['id'] ?? '');
-        if (id == null || id <= 0) {
-          return const AppDeepLink(kind: DeepLinkKind.unknown);
-        }
-        return AppDeepLink(kind: DeepLinkKind.book, bookId: id);
+        final ids = [...segments, ...?uri.queryParametersAll['id']];
+        return _destination(ids.singleOrNull, null);
       case 'reader':
-        final id = segments.isNotEmpty
-            ? int.tryParse(segments.first)
-            : int.tryParse(uri.queryParameters['book'] ?? '');
-        final chapter = segments.length >= 2
-            ? int.tryParse(segments[1])
-            : int.tryParse(uri.queryParameters['chapter'] ?? '0');
-        if (id == null || id <= 0 || chapter == null || chapter < 0) {
+        final ids = [
+          if (segments.isNotEmpty) segments.first,
+          ...?uri.queryParametersAll['book'],
+        ];
+        final chapters = [
+          ...segments.skip(1),
+          ...?uri.queryParametersAll['chapter'],
+        ];
+        if (chapters.length > 1) {
           return const AppDeepLink(kind: DeepLinkKind.unknown);
         }
-        return AppDeepLink(
-          kind: DeepLinkKind.reader,
-          bookId: id,
-          chapterIndex: chapter,
-        );
+        return _destination(ids.singleOrNull, chapters.firstOrNull ?? '0');
       case 'oauth':
         // Recognize legacy callbacks so the shell can explain how to sign in.
         // Never keep the URL, its error fields, or authorization credentials.
@@ -110,26 +162,19 @@ final class AppDeepLink {
     if (params.containsKey('oauth') && _isCallback(params)) {
       return const AppDeepLink(kind: DeepLinkKind.oauthCallback);
     }
-    final bookId = int.tryParse(params['book'] ?? '');
-    if (bookId != null && bookId > 0) {
-      final chapter = int.tryParse(params['chapter'] ?? '');
-      if (chapter != null && chapter >= 0) {
-        return AppDeepLink(
-          kind: DeepLinkKind.reader,
-          bookId: bookId,
-          chapterIndex: chapter,
-        );
-      }
-      return AppDeepLink(kind: DeepLinkKind.book, bookId: bookId);
+    final all = uri.queryParametersAll;
+    if ((all['chapter']?.length ?? 0) > 1) {
+      return const AppDeepLink(kind: DeepLinkKind.unknown);
     }
-    return const AppDeepLink(kind: DeepLinkKind.unknown);
+    return _destination(all['book']?.singleOrNull, params['chapter']);
   }
 
   /// Builds a multi-window web URL pointing at a specific book/chapter.
   static Uri buildWebWindowUri(Uri base, {required int bookId, int? chapter}) {
+    _checkTarget(bookId, chapter);
     final query = <String, String>{
       'book': '$bookId',
-      if (chapter != null && chapter >= 0) 'chapter': '$chapter',
+      if (chapter != null) 'chapter': '$chapter',
     };
     return base.removeFragment().replace(queryParameters: query);
   }

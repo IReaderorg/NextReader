@@ -24,11 +24,11 @@ import 'design/navigation.dart';
 import 'features/library/presentation/activity_page.dart';
 import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
-import 'features/library/domain/shelf/shelf_queries.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/storage/domain/destination.dart';
 import 'features/storage/storage_scope.dart';
 import 'features/library/presentation/open_library_book.dart';
+import 'features/library/presentation/book_lookup.dart';
 import 'features/library/presentation/epub_transfer_sheet.dart';
 import 'features/library/presentation/shelf.dart';
 import 'features/sources/domain/source.dart';
@@ -166,6 +166,7 @@ class _HomeState extends State<_Home> {
   Future<List<Book>>? _activity;
   Future<List<Book>> get _allBooks => _activity ??= widget.library.books();
   StreamSubscription<AppDeepLink>? _deepLinkSub;
+  int _linkRequest = 0;
   bool selecting = false;
   bool importing = false;
   bool updating = false;
@@ -178,15 +179,14 @@ class _HomeState extends State<_Home> {
     _deepLinkSub = deepLinkChannel.links.listen((link) {
       unawaited(_handleDeepLink(link));
     });
-    unawaited(
-      deepLinkChannel.initialLink().then((link) {
-        if (link != null && mounted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) unawaited(_handleDeepLink(link));
-          });
-        }
-      }),
-    );
+    unawaited(_openInitialLink());
+  }
+
+  Future<void> _openInitialLink() async {
+    final link = await deepLinkChannel.initialLink();
+    if (link == null || !mounted || _linkRequest != 0) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted && _linkRequest == 0) await _handleDeepLink(link);
   }
 
   @override
@@ -197,31 +197,21 @@ class _HomeState extends State<_Home> {
 
   Future<void> _handleDeepLink(AppDeepLink link) async {
     if (!mounted || !link.isValid) return;
+    final security = SecurityScope.maybeOf(context);
+    if (security?.sealed == true) return;
+    final request = ++_linkRequest;
     switch (link.kind) {
       case DeepLinkKind.book:
       case DeepLinkKind.reader:
         final id = link.bookId;
         if (id == null) return;
-        if (id < 1 || id > 0xffffffff) {
-          notify(context, context.l10n.shelfBookMissing(id));
-          return;
-        }
-        late final List<Book> books;
-        try {
-          books = await widget.library.shelfPage([id]);
-        } on StaleShelf {
-          if (mounted) notify(context, context.l10n.shelfBookMissing(id));
-          return;
-        } catch (_) {
-          if (mounted) notify(context, context.l10n.shelfLoadFailed);
-          return;
-        }
-        if (!mounted) return;
-        if (books.isEmpty) {
-          notify(context, context.l10n.shelfBookMissing(id));
-          return;
-        }
-        await _open(books.single, link.chapterIndex);
+        await openBookById(
+          context,
+          library: widget.library,
+          id: id,
+          current: () => request == _linkRequest,
+          open: (book, current) => _open(book, link.chapterIndex, current),
+        );
       case DeepLinkKind.settings:
         await showSettings(
           context,
@@ -437,6 +427,24 @@ class _HomeState extends State<_Home> {
     if (mounted && stillCurrent?.call() != false) _refresh();
   }
 
+  Future<void> _openFromShelf(Book book, int? lastChapter) async {
+    final request = ++_linkRequest;
+    if (lastChapter == null) return _open(book);
+    final shelf = _shelf.currentState;
+    final route = ModalRoute.of(context);
+    await openBookById(
+      context,
+      library: widget.library,
+      id: book.id,
+      current: () =>
+          request == _linkRequest &&
+          shelf?.mounted == true &&
+          !selecting &&
+          route?.isCurrent == true,
+      open: (latest, current) => _open(latest, latest.chapter, current),
+    );
+  }
+
   Widget _body() {
     if (tab == ReaderTab.more) {
       return MorePage(
@@ -456,7 +464,7 @@ class _HomeState extends State<_Home> {
         library: widget.library,
         revision: _shelfRevision,
         settings: widget.settings,
-        open: _open,
+        open: _openFromShelf,
         onImport: _import,
         // The mounted shelf refreshes its own edits. Invalidate only the
         // shared activity and command palette cache here.

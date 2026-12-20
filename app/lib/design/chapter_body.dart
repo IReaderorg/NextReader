@@ -496,14 +496,32 @@ class _ChapterBodyState extends State<ChapterBody> {
         ? _paragraphBlocks(spans, widget.text)
         : null;
 
-    Widget paragraph(TextSpan content) => SelectableText.rich(
-      content,
-      style: style,
-      textAlign: alignment,
-      enableInteractiveSelection: selectable,
-      onTap: widget.onTapOffset == null ? null : _tap,
-      contextMenuBuilder: blocks == null ? _menu : null,
-    );
+    Widget prose(List<TextSpan> parts) {
+      // Match the inherited strut and wrapping of the single SelectableText.
+      // Its RenderEditable reserves a 2 dp caret and 1 dp gap even when idle.
+      final strut = StrutStyle.fromTextStyle(style);
+      return SelectionContainer.disabled(
+        child: Padding(
+          padding: const EdgeInsets.only(right: 3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final part in parts)
+                RepaintBoundary(
+                  child: Text.rich(
+                    part,
+                    style: style,
+                    strutStyle: strut,
+                    textAlign: alignment,
+                    softWrap: true,
+                    overflow: TextOverflow.clip,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
 
     final child = Align(
       alignment: Alignment.topCenter,
@@ -518,11 +536,15 @@ class _ChapterBodyState extends State<ChapterBody> {
                 onTap: widget.onTapOffset == null ? null : _tap,
                 contextMenuBuilder: _menu,
               )
-            : blocks == null
-            ? paragraph(TextSpan(children: spans))
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final block in blocks) paragraph(block)],
+            : blocks != null
+            ? prose(blocks)
+            : SelectableText.rich(
+                TextSpan(children: spans),
+                style: style,
+                textAlign: alignment,
+                enableInteractiveSelection: selectable,
+                onTap: widget.onTapOffset == null ? null : _tap,
+                contextMenuBuilder: _menu,
               ),
       ),
     );

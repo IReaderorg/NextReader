@@ -377,18 +377,26 @@ class _ChapterPicker extends StatefulWidget {
 
 class _ChapterPickerState extends State<_ChapterPicker> {
   final _scroll = ScrollController();
+  final _search = TextEditingController();
   String _term = '';
   bool _reversed = false;
-  int? _anchor;
+  bool _showCurrent = true;
 
-  @override
-  void initState() {
-    super.initState();
-    _anchor = widget.index;
+  void _locate(List<int> visible) {
+    FocusScope.of(context).unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      if (!visible.contains(widget.index)) {
+        _search.clear();
+        _term = '';
+      }
+      _showCurrent = true;
+    });
   }
 
   @override
   void dispose() {
+    _search.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -405,9 +413,7 @@ class _ChapterPickerState extends State<_ChapterPicker> {
     if (_reversed) {
       visible.setAll(0, visible.reversed.toList());
     }
-    final anchorPos = _term.isEmpty && _anchor != null
-        ? visible.indexOf(_anchor!)
-        : -1;
+    final anchorPos = _showCurrent ? visible.indexOf(widget.index) : -1;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,7 +433,7 @@ class _ChapterPickerState extends State<_ChapterPicker> {
               IconButton(
                 tooltip: strings.bookJump,
                 icon: const Icon(Icons.location_on_rounded),
-                onPressed: () => setState(() => _anchor = widget.index),
+                onPressed: () => _locate(visible),
               ),
               IconButton(
                 tooltip: strings.reverseChapterOrder,
@@ -443,6 +449,7 @@ class _ChapterPickerState extends State<_ChapterPicker> {
         Padding(
           padding: Space.gutter,
           child: TextField(
+            controller: _search,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search_rounded),
               labelText: strings.searchChapters,
@@ -450,7 +457,10 @@ class _ChapterPickerState extends State<_ChapterPicker> {
             ),
             onChanged: (value) {
               if (_scroll.hasClients) _scroll.jumpTo(0);
-              setState(() => _term = value.trim().toLowerCase());
+              setState(() {
+                _term = value.trim().toLowerCase();
+                _showCurrent = _term.isEmpty;
+              });
             },
           ),
         ),
@@ -470,6 +480,7 @@ class _ChapterPickerState extends State<_ChapterPicker> {
                       final row = widget.chapters[i];
                       final active = i == widget.index;
                       return Padding(
+                        key: ValueKey(i),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 2,

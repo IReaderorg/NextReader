@@ -1,12 +1,16 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderEditable, RenderParagraph, RenderRepaintBoundary;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
+
+import '../../performance_test/fixtures.dart' show prose;
 
 String _chapter(int count) => List.generate(count, (i) {
   final marker = switch (i % 5) {
@@ -35,9 +39,10 @@ class _Page {
 
   Future<void> show(
     WidgetTester tester,
-    ChapterBody body, {
+    Widget body, {
     bool rtl = false,
     bool accessible = false,
+    double? scale,
   }) async {
     await tester.pumpWidget(
       ReadingScope(
@@ -49,7 +54,7 @@ class _Page {
             builder: (context) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 accessibleNavigation: accessible,
-                textScaler: TextScaler.linear(rtl ? 1.4 : 1),
+                textScaler: TextScaler.linear(scale ?? (rtl ? 1.4 : 1)),
               ),
               child: Directionality(
                 textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
@@ -82,24 +87,47 @@ class _Page {
 List<EditableTextState> _fields(WidgetTester tester) =>
     tester.stateList<EditableTextState>(find.byType(EditableText)).toList();
 
-Offset _caret(EditableTextState field, int offset) {
-  final render = field.renderEditable;
-  final point = render.getLocalRectForCaret(TextPosition(offset: offset));
-  return render.localToGlobal(point.topLeft);
+List<RenderParagraph> _blocks(WidgetTester tester) => tester
+    .renderObjectList<RenderParagraph>(
+      find.descendant(
+        of: find.byType(ChapterBody),
+        matching: find.byType(RichText),
+      ),
+    )
+    .toList();
+
+String _text(RenderBox render) => render is RenderParagraph
+    ? render.text.toPlainText()
+    : (render as RenderEditable).plainText;
+
+Offset _caret(RenderBox render, int offset) {
+  final position = TextPosition(offset: offset);
+  if (render is RenderParagraph) {
+    final offset = render.getOffsetForCaret(
+      position,
+      const Rect.fromLTWH(0, 0, 2, 0),
+    );
+    return render.localToGlobal(
+      offset + Offset(0, render.getFullHeightForCaret(position) / 2),
+    );
+  }
+  final point = (render as RenderEditable).getLocalRectForCaret(position);
+  return render.localToGlobal(point.centerLeft);
 }
 
-Rect _glyph(EditableTextState field, int offset) {
-  final render = field.renderEditable;
+Rect _glyph(RenderBox render, int offset) {
+  final range = TextSelection(baseOffset: offset, extentOffset: offset + 1);
+  if (render is RenderParagraph) {
+    final box = render.getBoxesForSelection(range).single;
+    return box.toRect().shift(render.localToGlobal(Offset.zero));
+  }
+  render as RenderEditable;
   // Native selection highlights include inter-line spacing except at the
   // outside edges. Compare tight glyph bounds and restore the paint policy.
   final saved = render.selectionHeightStyle;
   try {
     render.selectionHeightStyle = ui.BoxHeightStyle.tight;
-    final box = render
-        .getBoxesForSelection(
-          TextSelection(baseOffset: offset, extentOffset: offset + 1),
-        )
-        .single;
+    final box = render.getBoxesForSelection(range).single;
     return box.toRect().shift(render.localToGlobal(Offset.zero));
   } finally {
     render.selectionHeightStyle = saved;
@@ -139,6 +167,71 @@ Future<List<int>> _paint(WidgetTester tester, _Page page, double y) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    // The test font's uniform widths can hide a change to the caret reserve.
+    final lora = FontLoader('Lora')
+      ..addFont(rootBundle.load('assets/fonts/Lora.ttf'));
+    await lora.load();
+  });
+
+  testWidgets(
+    'long noninteractive prose does not mount editable fields while scrolling',
+    (tester) async {
+      final page = _Page();
+      addTearDown(page.dispose);
+      final text = '1\n${prose(420)}';
+      await page.show(tester, ChapterBody(text: text));
+      expect(find.byType(EditableText), findsNothing);
+      final extent = page.scroll.position.maxScrollExtent;
+      page.scroll.jumpTo(extent * .67);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsNothing);
+      await page.select(tester, true);
+      expect(_fields(tester).single.textEditingValue.text, text);
+      expect(page.scroll.position.maxScrollExtent, closeTo(extent, 1));
+      expect(page.scroll.offset, closeTo(extent * .67, 1));
+    },
+    semanticsEnabled: false,
+  );
+
+  for (final (width, alignment) in [
+    (320.0, ProseAlignment.justify),
+    (1024.0, ProseAlignment.center),
+  ]) {
+    testWidgets('large text keeps wrapping and selection ownership at $width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final page = _Page();
+      addTearDown(page.dispose);
+      final text = _geometryText();
+      await page.settings.saveReaderOptions(
+        ReaderOptions(alignment: alignment),
+      );
+      await page.show(
+        tester,
+        SelectionArea(
+          child: DefaultTextStyle.merge(
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            child: ChapterBody(text: text),
+          ),
+        ),
+        scale: 1.8,
+      );
+      final blocks = _blocks(tester);
+      expect(blocks.length, greaterThan(1));
+      expect(blocks.every((block) => block.registrar == null), isTrue);
+      expect(blocks.map(_text).join('\n'), text);
+      final extent = page.scroll.position.maxScrollExtent;
+      await page.select(tester, true);
+      expect(_fields(tester).single.textEditingValue.text, text);
+      expect(page.scroll.position.maxScrollExtent, closeTo(extent, 1));
+    }, semanticsEnabled: false);
+  }
+
   testWidgets(
     'bounded blocks restore one read-only chapter when semantics starts',
     (tester) async {
@@ -146,18 +239,10 @@ void main() {
       addTearDown(page.dispose);
       final text = _chapter(420);
       await page.show(tester, ChapterBody(text: text));
-      final fields = _fields(tester);
+      final fields = _blocks(tester);
       expect(fields.length, inInclusiveRange(2, 16));
-      expect(fields.map((f) => f.textEditingValue.text).join('\n'), text);
-      expect(
-        tester
-            .widgetList<SelectableText>(find.byType(SelectableText))
-            .every(
-              (view) =>
-                  !view.enableInteractiveSelection && view.textSpan != null,
-            ),
-        isTrue,
-      );
+      expect(fields.map(_text).join('\n'), text);
+      expect(find.byType(SelectableText), findsNothing);
       final semantics = tester.ensureSemantics();
       try {
         await tester.pumpAndSettle();
@@ -170,7 +255,7 @@ void main() {
         semantics.dispose();
       }
       await tester.pumpAndSettle();
-      expect(_fields(tester).length, fields.length);
+      expect(_blocks(tester).length, fields.length);
       expect(page.scroll.position.maxScrollExtent, greaterThan(0));
       expect(tester.takeException(), isNull);
     },
@@ -191,11 +276,11 @@ void main() {
       final tail = _chapter(130);
       final text = '${mixed.join('\n')}\n$tail';
       await page.show(tester, ChapterBody(text: text));
-      final fields = _fields(tester);
+      final fields = _blocks(tester);
       expect(fields.length, greaterThan(1));
-      final first = fields.first.textEditingValue.text;
+      final first = _text(fields.first);
       expect(first, startsWith('${mixed.join('\n')}\n'));
-      expect(fields.map((f) => f.textEditingValue.text).join('\n'), text);
+      expect(fields.map(_text).join('\n'), text);
 
       const directionalOverride =
           'A paragraph with \u202eoverridden\u202c punctuation.';
@@ -216,9 +301,11 @@ void main() {
         addTearDown(page.dispose);
         final text = _geometryText();
         await page.show(tester, ChapterBody(text: text), rtl: rtl);
-        final fields = _fields(tester);
+        final List<RenderBox> fields = rtl
+            ? [_fields(tester).single.renderEditable]
+            : _blocks(tester);
         if (rtl) {
-          expect(fields.single.textEditingValue.text, text);
+          expect(_text(fields.single), text);
         } else {
           expect(fields.length, greaterThan(1));
         }
@@ -226,7 +313,7 @@ void main() {
         final points = <int, Offset>{};
         int start = 0;
         for (final field in fields) {
-          final value = field.textEditingValue.text;
+          final value = _text(field);
           final length = value.length;
           for (final end in RegExp(r'\.(?:\n|$)').allMatches(value)) {
             glyphs[start + end.start] = _glyph(field, end.start);
@@ -242,13 +329,13 @@ void main() {
         expect(single.textEditingValue.text, text);
         expect(page.scroll.position.maxScrollExtent, closeTo(extent, 1));
         for (final point in points.entries) {
-          final actual = _caret(single, point.key);
+          final actual = _caret(single.renderEditable, point.key);
           expect(actual.dx, closeTo(point.value.dx, 1));
           expect(actual.dy, closeTo(point.value.dy, 1));
         }
         for (final glyph in glyphs.entries) {
           expect(
-            _glyph(single, glyph.key),
+            _glyph(single.renderEditable, glyph.key),
             rectMoreOrLessEquals(glyph.value, epsilon: 1),
             reason: 'period at UTF-16 offset ${glyph.key}',
           );
@@ -275,12 +362,12 @@ void main() {
       addTearDown(page.dispose);
       final text = _geometryText();
       await page.show(tester, ChapterBody(text: text));
-      final fields = _fields(tester);
+      final fields = _blocks(tester);
       expect(fields.length, greaterThan(1));
       final offsets = <int, double>{};
       var start = 0;
       for (final field in fields.take(fields.length - 1)) {
-        final length = field.textEditingValue.text.length;
+        final length = _text(field).length;
         final period = start + length - 1;
         expect(text.substring(period, period + 2), '.\n');
         final caret = _caret(field, length - 1);
@@ -319,9 +406,9 @@ void main() {
         tester,
         ChapterBody(text: text, onAnnotate: (value) => note = value),
       );
-      final fields = _fields(tester);
+      final fields = _blocks(tester);
       expect(fields.length, greaterThan(1));
-      final split = fields.first.textEditingValue.text.length;
+      final split = _text(fields.first).length;
       expect(text.codeUnitAt(split), 10);
       await page.select(tester, true);
       final field = _fields(tester).single;

@@ -21,16 +21,18 @@ final class AppServices {
     required this.syncConfig,
     required this.cloudSync,
     required this.platformSettings,
+    MultiWindowOpener? bookWindows,
     required this.community,
     required this.reviews,
     required this.categoryRules,
-  });
+  }) : bookWindows = bookWindows ?? multiWindowOpener;
 
   factory AppServices.create({
     SharedPreferences? preferences,
     SyncConfigStore? syncConfig,
     CloudSyncStore? cloudSync,
     PlatformSettingsStore? platformSettings,
+    MultiWindowOpener? bookWindows,
     CommunityRepository? community,
     ReviewStore? reviews,
     CategoryRulesStore? categoryRules,
@@ -41,6 +43,7 @@ final class AppServices {
       cloudSync: cloudSync ?? EngineCloudSyncStore(),
       platformSettings:
           platformSettings ?? SharedPreferencesPlatformSettingsStore(),
+      bookWindows: bookWindows,
       community: community ?? EngineCommunityRepository(settings: resolvedSync),
       reviews: reviews ?? createReviewStore(),
       categoryRules: categoryRules ?? EngineCategoryRulesStore(),
@@ -50,6 +53,7 @@ final class AppServices {
   final SyncConfigStore syncConfig;
   final CloudSyncStore cloudSync;
   final PlatformSettingsStore platformSettings;
+  final MultiWindowOpener bookWindows;
   final CommunityRepository community;
   final ReviewStore reviews;
   final CategoryRulesStore categoryRules;
@@ -77,6 +81,9 @@ class AppServicesScope extends InheritedWidget {
 
   static AppServices? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppServicesScope>()?.services;
+
+  static MultiWindowOpener bookWindowsOf(BuildContext context) =>
+      maybeOf(context)?.bookWindows ?? multiWindowOpener;
 
   @override
   bool updateShouldNotify(AppServicesScope oldWidget) =>

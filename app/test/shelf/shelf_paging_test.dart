@@ -137,10 +137,18 @@ void main() {
     await tester.pumpWidget(NextReader(library: library));
     await tester.pumpAndSettle();
     final s = tester.element(find.byType(ReaderNavigation)).l10n;
-    deepLinkChannel.dispatchRaw('nextreader://book/4294967297');
-    await tester.pumpAndSettle();
-    expect(library.pages, isEmpty);
-    expect(find.text(s.shelfBookMissing(4294967297)), findsOneWidget);
+    for (final url in [
+      'nextreader://book/4294967297',
+      'https://reader.invalid/?book=4294967297',
+    ]) {
+      deepLinkChannel.dispatchRaw(url);
+      await tester.pumpAndSettle();
+      expect(library.pages, isEmpty);
+      expect(find.text(s.shelfBookMissing(4294967297)), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text(s.shelfBookMissing(4294967297)), findsNothing);
+    }
   });
 
   testWidgets('editing membership issues a single fresh shelf query', (

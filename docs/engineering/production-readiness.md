@@ -25,6 +25,40 @@ Record whether each result came from static inspection, automated fixture, debug
 
 ## Phase 22 inventory
 
+The L3, R2 and D3 checks used a private Windows-backed library with two
+Markdown books. Five of 173 chapters in the second book shared one title.
+At 420 × 840 Chrome opened that book from its overflow menu in a second tab.
+A simulated null popup handle produced the localized failure. A missing ID
+produced the missing-book notice. Conflicting query IDs caused no lookup.
+The reader opened chapter 121 at 37%. After reversing the search, Jump
+cleared an excluding term, kept a matching term and centered the active
+chapter. Selecting chapter 8 opened its own text. The server recorded a
+bookmark only there. Selecting a range among the five matches marked only
+4, 8 and 121 as read. Reload, CLI reads and the integrity check agreed.
+
+The original tab still offered chapter 121 after the second tab saved
+chapter 8. The checked write showed a conflict and kept the second tab's
+position on request. The regression tests cover looking up one fresh book
+before resuming, including a failed lookup, Back and a superseding action.
+An explicit row still requests that chapter. The detail buttons keep the
+existing restart and first-readable fallback. The list is a searchable
+bottom sheet on the tested phone-width browser. Reference image 08 shows
+a side drawer. Screen-reader and physical gesture comparisons stay open.
+
+After the fix the second tab saved a mid-chapter position in chapter 173.
+Resume in the original tab opened the same passage. The tabs produced
+identical screenshots with controls hidden. The same check using the
+shelf shortcut matched in chapter 4. After restarting in WebView2 mode
+the CLI reported chapter 4 at 26.0874%, one bookmark on 8 and exactly
+three read chapters (4, 8 and 121). Database verification passed.
+
+A separate Windows Debug probe exercised the runner's command-line
+handoff and the book menu in two hidden processes. The child opened
+book 2 with one lookup, Back worked and closing it left the parent able
+to open book 1. An invalid ID did not launch a child. This used a
+memory-backed preview and the Flutter runtime without plugins. Packaged
+native startup, OS window management and real lock transitions stay open.
+
 On the Windows server, an existing two-chapter synthetic import reopened after migration from schema 23 to 24. A separate CLI changed the position while Chrome was reading, then changed it again during the conflict prompt. The earlier prompt could not overwrite that second edit. A new review offered the latest 83% position. Choosing the current visit saved 36.0704%. The server in WebView2 mode and the CLI agreed after restart.
 
 The compiled guest returned two pages for each of four catalog paths in Chrome. A three-chapter linked book downloaded successfully. After shortening a single synthetic chapter in the stopped test profile, the health sheet found one issue. Repair restored the 116-character text, read status and bookmark, and the next scan found three healthy chapters. Cancelling cleanup sent no write. A second client changed the selection while the next review was open. The app refused it and showed all five offline chapters. After a fresh review the app removed two read copies and retained the bookmark, progress, two protected local chapters and one unread download. The shelf reflected the counts and the CLI confirmed them after restart. The guest used private cached pages. Live source behavior remains open.
