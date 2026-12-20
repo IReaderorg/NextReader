@@ -18,6 +18,25 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Added IReader General Performance controls under Settings → Performance
+(`Max performance mode`, `Thumbnail quality` 128/256/384/512 px defaulting to
+384 px, `Disable haptic feedback`, and `Disable loading animations`), extracted
+shared `LoadingBar`, `LoadingSpinner` and `triggerHaptic` helpers into
+`app/lib/design/motion.dart` (preserving an acyclic import graph), replaced
+the shelf resume button's per-card blur shadow with a hairline border, and
+marked `MissingBookCover` `CustomPaint` as `isComplex: true, willChange: false`.
+Affected checks passed: `tool/architecture.py` (0 new violations),
+`tool/l10n/import_catalog.py --local-only --check` (31 locales, 2527 keys),
+`dart format` (667 files, 0 changed), `flutter analyze` clean on modified files,
+and 64/64 affected tests (`performance_settings_test.dart`,
+`shelf_tile_test.dart`, `shelf_cover_paint_test.dart`,
+`book_viewport_test.dart`, `long_library_perf_test.dart`, `activity_test.dart`,
+`history_page_test.dart`, `updates_download_test.dart`, and all other
+`visual_test.dart` golden scenes). Only the pre-existing `speech-large-phone.png` golden (untouched since
+`5ec8d45` before the speech bar restyle) differed. Physical Android profile
+render-probe re-measurement remains open because the host Gradle cache holds a
+truncated `arm64_v8a_profile` jar (`invalid END header`).
+
 The combined **Updates + History** major milestone (`f3d084e`, `b87fde4`)
 passed all 19/19 integrated verification checks in 608.181 s on unchanged
 inputs (`runId: c9ebf9df726c4eaa80a9e8535e45992a`), including Rust, Flutter,

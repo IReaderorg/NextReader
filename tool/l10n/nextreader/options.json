@@ -562,5 +562,89 @@
     "es": "Descargas completadas",
     "fa": "دانلودها کامل شدند",
     "ar": "اكتملت التنزيلات"
+  },
+  "options.performance": {
+    "en": "Performance",
+    "es": "Rendimiento",
+    "fa": "کارایی",
+    "ar": "الأداء"
+  },
+  "options.performanceHint": {
+    "en": "Animations, cover memory and feedback",
+    "es": "Animaciones, memoria de portadas y respuesta táctil",
+    "fa": "انیمیشن‌ها، حافظهٔ جلدها و بازخورد لمسی",
+    "ar": "الحركات وذاكرة الأغلفة والاستجابة اللمسية"
+  },
+  "options.maxPerformance": {
+    "en": "Max performance mode",
+    "es": "Modo de máximo rendimiento",
+    "fa": "حالت حداکثر کارایی",
+    "ar": "وضع الأداء الأقصى"
+  },
+  "options.maxPerformanceHint": {
+    "en": "Disable animations and visual effects for faster rendering on older devices.",
+    "es": "Desactiva animaciones y efectos visuales para un renderizado más rápido en dispositivos antiguos.",
+    "fa": "برای رندر سریع‌تر در دستگاه‌های قدیمی‌تر، انیمیشن‌ها و جلوه‌های بصری را غیرفعال کنید.",
+    "ar": "عطّل الحركات والمؤثرات البصرية لتسريع العرض على الأجهزة الأقدم."
+  },
+  "options.thumbnailQuality": {
+    "en": "Thumbnail quality",
+    "es": "Calidad de miniaturas",
+    "fa": "کیفیت تصویر بندانگشتی",
+    "ar": "جودة الصور المصغّرة"
+  },
+  "options.thumbnailQualityHint": {
+    "en": "Higher quality looks sharper but uses more memory.",
+    "es": "Mayor calidad se ve más nítida, pero usa más memoria.",
+    "fa": "کیفیت بالاتر واضح‌تر است اما حافظهٔ بیشتری مصرف می‌کند.",
+    "ar": "الجودة الأعلى تبدو أوضح لكنها تستهلك ذاكرة أكثر."
+  },
+  "options.thumbnailLow": {
+    "en": "Low (128 px)",
+    "es": "Baja (128 px)",
+    "fa": "پایین (۱۲۸ پیکسل)",
+    "ar": "منخفضة (١٢٨ بكسل)"
+  },
+  "options.thumbnailMedium": {
+    "en": "Medium (256 px)",
+    "es": "Media (256 px)",
+    "fa": "متوسط (۲۵۶ پیکسل)",
+    "ar": "متوسطة (٢٥٦ بكسل)"
+  },
+  "options.thumbnailHigh": {
+    "en": "High (384 px)",
+    "es": "Alta (384 px)",
+    "fa": "بالا (۳۸۴ پیکسل)",
+    "ar": "عالية (٣٨٤ بكسل)"
+  },
+  "options.thumbnailUltra": {
+    "en": "Ultra (512 px)",
+    "es": "Ultra (512 px)",
+    "fa": "فوق‌العاده (۵۱۲ پیکسل)",
+    "ar": "فائقة (٥١٢ بكسل)"
+  },
+  "options.disableHaptics": {
+    "en": "Disable haptic feedback",
+    "es": "Desactivar respuesta háptica",
+    "fa": "غیرفعال کردن بازخورد لمسی",
+    "ar": "تعطيل الاستجابة اللمسية"
+  },
+  "options.disableHapticsHint": {
+    "en": "Turn off vibration feedback for interactions.",
+    "es": "Desactiva la vibración al interactuar.",
+    "fa": "لرزش هنگام تعامل با برنامه را خاموش کنید.",
+    "ar": "إيقاف الاهتزاز عند التفاعل."
+  },
+  "options.disableLoadingAnimations": {
+    "en": "Disable loading animations",
+    "es": "Desactivar animaciones de carga",
+    "fa": "غیرفعال کردن انیمیشن‌های بارگذاری",
+    "ar": "تعطيل حركات التحميل"
+  },
+  "options.disableLoadingAnimationsHint": {
+    "en": "Use static progress indicators instead of animated spinners.",
+    "es": "Usa indicadores de progreso estáticos en lugar de animados.",
+    "fa": "به‌جای نشانگرهای متحرک، از نشانگرهای ثابت استفاده کنید.",
+    "ar": "استخدم مؤشرات تقدّم ثابتة بدلًا من المؤشرات المتحركة."
   }
 }

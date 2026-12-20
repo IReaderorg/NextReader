@@ -20,6 +20,7 @@ import 'features/translation/translation.dart';
 import 'design/chapter_body.dart';
 import 'design/command_palette.dart';
 import 'design/controls.dart';
+import 'design/motion.dart';
 import 'design/theme.dart';
 import 'design/navigation.dart';
 import 'features/library/presentation/activity_page.dart';
@@ -122,7 +123,7 @@ class _NextReaderState extends State<NextReader> {
               listenable: _themeChanges,
               builder: (context, _) {
                 final palette = settings.palette;
-                final ink = palette == Palette.ink;
+                final reduced = settings.reduceMotion;
                 final selected = AppStrings.localeFor(settings.languageTag);
                 final locale = selected ?? _systemLocale.locale;
                 return MaterialApp(
@@ -138,11 +139,11 @@ class _NextReaderState extends State<NextReader> {
                     MediaQuery.platformBrightnessOf(context),
                     locale: locale,
                   ),
-                  themeAnimationDuration: ink
+                  themeAnimationDuration: reduced
                       ? Duration.zero
                       : kThemeAnimationDuration,
                   builder: (context, child) {
-                    final screen = ink
+                    final screen = reduced
                         ? MediaQuery(
                             data: MediaQuery.of(context)
                                 .copyWith(disableAnimations: true),
@@ -778,7 +779,7 @@ class _HomeState extends State<_Home> {
                       ),
                       child: Column(
                         children: [
-                          if (importing) const LinearProgressIndicator(),
+                          if (importing) const LoadingBar(),
                           if (updating)
                             Padding(
                               padding: Space.gutter,

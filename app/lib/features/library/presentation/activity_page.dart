@@ -5,6 +5,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
@@ -184,6 +185,7 @@ class _ActivityPageState extends State<ActivityPage> {
 
   void _toggleSelection((int, int) row) {
     if (_busy || widget.history) return;
+    if (_selected.isEmpty) triggerHaptic(context);
     _changeSelection(() {
       if (!_selected.add(row)) _selected.remove(row);
     });
@@ -697,6 +699,7 @@ class _ActivityPageState extends State<ActivityPage> {
 
   Future<void> _showHistoryActions(Book book, ChapterActivity event) async {
     if (_busy) return;
+    triggerHaptic(context);
     final s = context.l10n;
     final action = await sheet<String>(
       context,
@@ -1067,7 +1070,7 @@ class _ActivityPageState extends State<ActivityPage> {
                   ),
               ],
             ),
-          if (loading && items.isEmpty) const LinearProgressIndicator(),
+          if (loading && items.isEmpty) const LoadingBar(),
           Expanded(
             child: items.isEmpty && !loading && !failed
                 ? EmptyPanel(
@@ -1110,9 +1113,7 @@ class _ActivityPageState extends State<ActivityPage> {
                       itemBuilder: (context, i) {
                         if (i == items.length) {
                           if (loading) {
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
+                            return const Center(child: LoadingSpinner());
                           }
                           if (!failed && !more) return const SizedBox.shrink();
                           return Center(

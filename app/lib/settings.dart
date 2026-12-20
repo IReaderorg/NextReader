@@ -14,6 +14,16 @@ import 'features/reader/fonts.dart';
 
 enum ShelfLayout { compact, comfortable, cover, list }
 
+enum ThumbnailQuality {
+  low(128),
+  medium(256),
+  high(384),
+  ultra(512);
+
+  const ThumbnailQuality(this.maxPixels);
+  final int maxPixels;
+}
+
 class ReadingPreferences extends ChangeNotifier {
   ReadingPreferences(
     this._store, {
@@ -40,7 +50,12 @@ class ReadingPreferences extends ChangeNotifier {
   ReadingPreferences.preview(ReadingPreferences parent)
     : _store = null,
       backdrop = null,
-      fonts = parent.fonts;
+      fonts = parent.fonts {
+    maxPerformanceMode = parent.maxPerformanceMode;
+    thumbnailQuality = parent.thumbnailQuality;
+    disableHapticFeedback = parent.disableHapticFeedback;
+    disableLoadingAnimations = parent.disableLoadingAnimations;
+  }
 
   static const _fontKey = 'readerFont.v1';
   late final ReaderFonts? fonts;
@@ -157,6 +172,26 @@ class ReadingPreferences extends ChangeNotifier {
   late bool serif = _store?.getBool('serif') ?? true;
   late bool bilingualMode = _store?.getBool('bilingualMode') ?? false;
   late bool autoTranslateNext = _store?.getBool('autoTranslateNext') ?? false;
+  late bool maxPerformanceMode =
+      _store?.getBool('maxPerformanceMode.v1') ?? false;
+  late ThumbnailQuality thumbnailQuality = ThumbnailQuality.values.firstWhere(
+    (v) => v.name == _store?.getString('thumbnailQuality.v1'),
+    orElse: () => ThumbnailQuality.high,
+  );
+  late bool disableHapticFeedback =
+      _store?.getBool('disableHapticFeedback.v1') ?? false;
+  late bool disableLoadingAnimations =
+      _store?.getBool('disableLoadingAnimations.v1') ?? false;
+
+  bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
+  bool get staticLoading => reduceMotion || disableLoadingAnimations;
+  bool get hapticsDisabled => maxPerformanceMode || disableHapticFeedback;
+  int coverDecodeBudget(double logicalWidth, double devicePixelRatio) =>
+      (logicalWidth * devicePixelRatio).ceil().clamp(
+        1,
+        thumbnailQuality.maxPixels,
+      );
+
   late ShelfLayout layout = ShelfLayout.values.firstWhere(
     (v) => v.name == _store?.getString('layout'),
     orElse: () => _store?.getBool('grid') == false
@@ -180,6 +215,10 @@ class ReadingPreferences extends ChangeNotifier {
     bool? incognito,
     bool? bilingualMode,
     bool? autoTranslateNext,
+    bool? maxPerformanceMode,
+    ThumbnailQuality? thumbnailQuality,
+    bool? disableHapticFeedback,
+    bool? disableLoadingAnimations,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
@@ -250,6 +289,39 @@ class ReadingPreferences extends ChangeNotifier {
       this.autoTranslateNext = autoTranslateNext;
       if (store != null) {
         writes.add(store.setBool('autoTranslateNext', autoTranslateNext));
+      }
+    }
+    if (maxPerformanceMode != null) {
+      this.maxPerformanceMode = maxPerformanceMode;
+      if (store != null) {
+        writes.add(store.setBool('maxPerformanceMode.v1', maxPerformanceMode));
+      }
+    }
+    if (thumbnailQuality != null) {
+      this.thumbnailQuality = thumbnailQuality;
+      if (store != null) {
+        writes.add(
+          store.setString('thumbnailQuality.v1', thumbnailQuality.name),
+        );
+      }
+    }
+    if (disableHapticFeedback != null) {
+      this.disableHapticFeedback = disableHapticFeedback;
+      if (store != null) {
+        writes.add(
+          store.setBool('disableHapticFeedback.v1', disableHapticFeedback),
+        );
+      }
+    }
+    if (disableLoadingAnimations != null) {
+      this.disableLoadingAnimations = disableLoadingAnimations;
+      if (store != null) {
+        writes.add(
+          store.setBool(
+            'disableLoadingAnimations.v1',
+            disableLoadingAnimations,
+          ),
+        );
       }
     }
     if (grid != null) layout = grid ? ShelfLayout.compact : ShelfLayout.list;

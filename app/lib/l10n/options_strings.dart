@@ -293,4 +293,39 @@ extension OptionsStrings on AppStrings {
     'options.backupTip',
     'Open Backup and restore under More to export a .nrb file. Keep this unencrypted copy private.',
   );
+  String get optionsPerformance => _text('options.performance', 'Performance');
+  String get optionsPerformanceHint =>
+      _text('options.performanceHint', 'Animations, cover memory and feedback');
+  String get optionsMaxPerformance =>
+      _text('options.maxPerformance', 'Max performance mode');
+  String get optionsMaxPerformanceHint => _text(
+    'options.maxPerformanceHint',
+    'Disable animations and visual effects for faster rendering on older devices.',
+  );
+  String get optionsThumbnailQuality =>
+      _text('options.thumbnailQuality', 'Thumbnail quality');
+  String get optionsThumbnailQualityHint => _text(
+    'options.thumbnailQualityHint',
+    'Higher quality looks sharper but uses more memory.',
+  );
+  String get optionsThumbnailLow =>
+      _text('options.thumbnailLow', 'Low (128 px)');
+  String get optionsThumbnailMedium =>
+      _text('options.thumbnailMedium', 'Medium (256 px)');
+  String get optionsThumbnailHigh =>
+      _text('options.thumbnailHigh', 'High (384 px)');
+  String get optionsThumbnailUltra =>
+      _text('options.thumbnailUltra', 'Ultra (512 px)');
+  String get optionsDisableHaptics =>
+      _text('options.disableHaptics', 'Disable haptic feedback');
+  String get optionsDisableHapticsHint => _text(
+    'options.disableHapticsHint',
+    'Turn off vibration feedback for interactions.',
+  );
+  String get optionsDisableLoadingAnimations =>
+      _text('options.disableLoadingAnimations', 'Disable loading animations');
+  String get optionsDisableLoadingAnimationsHint => _text(
+    'options.disableLoadingAnimationsHint',
+    'Use static progress indicators instead of animated spinners.',
+  );
 }

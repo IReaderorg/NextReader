@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
@@ -230,6 +231,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       _categories(bookId: book.id);
       return;
     }
+    if (!selection.active) triggerHaptic(context);
     _changeSelection(() => selection.toggle(book.id));
   }
 
@@ -740,7 +742,7 @@ class LibraryShelfState extends State<LibraryShelf> {
                 child: Center(
                   child: SizedBox.square(
                     dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: LoadingSpinner(strokeWidth: 2),
                   ),
                 ),
               );

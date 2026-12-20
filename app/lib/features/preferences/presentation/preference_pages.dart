@@ -96,6 +96,89 @@ Future<void> showAppearancePreferences(
   },
 );
 
+Future<void> showPerformancePreferences(
+  BuildContext context,
+  ReadingPreferences settings,
+) => openPreferencePage(
+  context,
+  settings,
+  title: (s) => s.optionsPerformance,
+  content: (context) {
+    final strings = context.l10n;
+    String qualityLabel(ThumbnailQuality q) => switch (q) {
+      ThumbnailQuality.low => strings.optionsThumbnailLow,
+      ThumbnailQuality.medium => strings.optionsThumbnailMedium,
+      ThumbnailQuality.high => strings.optionsThumbnailHigh,
+      ThumbnailQuality.ultra => strings.optionsThumbnailUltra,
+    };
+    return [
+      SettingsGroup(
+        children: [
+          SwitchListTile.adaptive(
+            title: Text(strings.optionsMaxPerformance),
+            subtitle: Text(strings.optionsMaxPerformanceHint),
+            value: settings.maxPerformanceMode,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(maxPerformanceMode: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            title: Text(strings.optionsDisableHaptics),
+            subtitle: Text(strings.optionsDisableHapticsHint),
+            value: settings.disableHapticFeedback,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(disableHapticFeedback: v),
+            ),
+          ),
+          SwitchListTile.adaptive(
+            title: Text(strings.optionsDisableLoadingAnimations),
+            subtitle: Text(strings.optionsDisableLoadingAnimationsHint),
+            value: settings.disableLoadingAnimations,
+            onChanged: (v) => savePreference(
+              context,
+              () => settings.update(disableLoadingAnimations: v),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.lg),
+      SectionHeader(strings.optionsThumbnailQuality),
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.lg,
+          vertical: Space.xs,
+        ),
+        child: Text(
+          strings.optionsThumbnailQualityHint,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ),
+      SettingsGroup(
+        children: [
+          for (final quality in ThumbnailQuality.values)
+            ListTile(
+              title: Text(qualityLabel(quality)),
+              trailing: settings.thumbnailQuality == quality
+                  ? Icon(
+                      Icons.check_rounded,
+                      color: Theme.of(context).colorScheme.primary,
+                    )
+                  : null,
+              selected: settings.thumbnailQuality == quality,
+              onTap: () => savePreference(
+                context,
+                () => settings.update(thumbnailQuality: quality),
+              ),
+            ),
+        ],
+      ),
+    ];
+  },
+);
+
 Future<void> showReaderPreferences(
   BuildContext context,
   ReadingPreferences settings,

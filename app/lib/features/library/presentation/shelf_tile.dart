@@ -78,13 +78,7 @@ class _ResumeButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surface.withValues(alpha: .94),
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .18),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: .45)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(6),

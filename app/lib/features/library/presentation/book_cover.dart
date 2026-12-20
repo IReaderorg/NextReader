@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart';
 import '../../../design/theme.dart';
+import '../../../settings.dart';
 import '../../security/presentation/covered_art.dart';
 import '../domain/library.dart';
 
@@ -109,9 +111,15 @@ class _BookArtworkState extends State<BookArtwork> {
         child: Image.memory(
           bytes,
           fit: BoxFit.cover,
-          cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
-              .ceil()
-              .clamp(1, 720),
+          cacheWidth:
+              ReadingScope.maybeOf(context)?.coverDecodeBudget(
+                width,
+                MediaQuery.devicePixelRatioOf(context),
+              ) ??
+              (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
+                1,
+                ThumbnailQuality.high.maxPixels,
+              ),
           errorBuilder: (_, _, _) => fallback,
         ),
       );
@@ -135,6 +143,8 @@ class MissingBookCover extends StatelessWidget {
       _ => Color.lerp(colors.secondary, colors.primaryContainer, .65)!,
     };
     return CustomPaint(
+      isComplex: true,
+      willChange: false,
       painter: _Horizon(sky, seed, MediaQuery.disableAnimationsOf(context)),
       child: label == null
           ? null

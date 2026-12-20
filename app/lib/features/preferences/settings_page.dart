@@ -140,6 +140,13 @@ class _SettingsPageState extends State<SettingsPage> {
             keywords: 'palette colors dark light oled sepia warm gold locale',
             onTap: () => showAppearancePreferences(context, widget.settings),
           ),
+          _SettingEntry(
+            icon: Icons.speed_rounded,
+            title: strings.optionsPerformance,
+            subtitle: strings.optionsPerformanceHint,
+            keywords: 'performance animations older devices thumbnail quality memory haptics loading',
+            onTap: () => showPerformancePreferences(context, widget.settings),
+          ),
         ],
       ),
       _SettingSection(
