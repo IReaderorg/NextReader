@@ -10,7 +10,7 @@ import sys
 import time
 
 from . import VerificationError
-from .failures import cargo_result, flutter_result
+from .failures import android_result, cargo_result, flutter_result
 from .ledger import FOCUSED
 from .resources import groups, reserve
 
@@ -37,6 +37,8 @@ def invoke(step, root: Path) -> int | tuple[int, tuple[str, ...]]:
                    shell=False, stdin=subprocess.DEVNULL)
     if step.key == "flutter.test":
         return flutter_result(argv, **options)
+    if step.key == "native.android":
+        return android_result(argv, **options)
     if (step.key.endswith(".test") or step.key == "rust.clippy") and "cargo" in groups(step.key):
         return cargo_result(argv, **options)
     return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -63,6 +65,9 @@ def _check(step, root):
         row = {"status": "passed" if code == 0 else "failed", "exitCode": code}
         if code and suites and step.key == "flutter.test":
             row["hint"] = "From app, run flutter test --no-pub " + " ".join(suites)
+        elif code and suites and step.key == "native.android":
+            row["hint"] = (f"From the project root, run ./tool/dev.ps1 native -Device <id>. "
+                           f"Android probe {suites[0]}.")
         elif code and suites:
             lint = step.key == "rust.clippy"
             command = "clippy" if lint else "test"

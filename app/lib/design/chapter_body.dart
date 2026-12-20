@@ -83,6 +83,22 @@ class ChapterBody extends StatefulWidget {
   final ValueChanged<TextRange>? onAnnotate;
   final ValueChanged<int>? onTapOffset;
 
+  static final _letter = RegExp(r'[\p{L}\u200e\u200f]', unicode: true);
+
+  /// Measure and display every page with one base direction. Leave navigation
+  /// in the interface direction and preserve the original selection offsets.
+  TextDirection directionOf(BuildContext context) {
+    final chapter = _source?.text ?? text;
+    final sample = chapter.length > 512 ? chapter.substring(0, 512) : chapter;
+    final letter = _letter.firstMatch(sample)?[0];
+    return switch (letter) {
+      null => Directionality.of(context),
+      '\u200e' => TextDirection.ltr,
+      '\u200f' => TextDirection.rtl,
+      _ => context.labelDirection(letter),
+    };
+  }
+
   /// A page uses chapter-relative UTF-16 offsets, including for note creation.
   /// The terminal line break belongs to this page but must not add an extra
   /// empty visual line below the bottom margin.
@@ -459,6 +475,7 @@ class _ChapterBodyState extends State<ChapterBody> {
   Widget build(BuildContext context) {
     final style = ChapterBody.styleOf(context);
     final alignment = ChapterBody.alignmentOf(context);
+    final direction = widget.directionOf(context);
     // The listening player uses SelectableText's gesture recognizer for
     // exact offset seeking and keeps its own long-press selection behavior.
     final options = ReadingScope.maybeOf(context)?.readerOptions;
@@ -490,6 +507,7 @@ class _ChapterBodyState extends State<ChapterBody> {
             defaults.textWidthBasis == TextWidthBasis.parent &&
             heights?.applyHeightToFirstAscent != false &&
             heights?.applyHeightToLastDescent != false &&
+            direction == TextDirection.ltr &&
             Directionality.of(context) == TextDirection.ltr &&
             !WidgetsBinding.instance.semanticsEnabled &&
             !MediaQuery.accessibleNavigationOf(context)
@@ -504,13 +522,20 @@ class _ChapterBodyState extends State<ChapterBody> {
         child: Padding(
           padding: const EdgeInsets.only(right: 3),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            // The outer Align centers the editor at the longest line's width
+            // when nothing wraps. Keep the groups in that same natural width.
+            crossAxisAlignment: switch (alignment) {
+              TextAlign.center => CrossAxisAlignment.center,
+              TextAlign.right || TextAlign.end => CrossAxisAlignment.end,
+              _ => CrossAxisAlignment.start,
+            },
             children: [
               for (final part in parts)
                 RepaintBoundary(
                   child: Text.rich(
                     part,
                     style: style,
+                    textDirection: direction,
                     strutStyle: strut,
                     textAlign: alignment,
                     softWrap: true,
@@ -531,6 +556,7 @@ class _ChapterBodyState extends State<ChapterBody> {
             ? SelectableText(
                 widget.text,
                 style: style,
+                textDirection: direction,
                 textAlign: alignment,
                 enableInteractiveSelection: selectable,
                 onTap: widget.onTapOffset == null ? null : _tap,
@@ -541,6 +567,7 @@ class _ChapterBodyState extends State<ChapterBody> {
             : SelectableText.rich(
                 TextSpan(children: spans),
                 style: style,
+                textDirection: direction,
                 textAlign: alignment,
                 enableInteractiveSelection: selectable,
                 onTap: widget.onTapOffset == null ? null : _tap,

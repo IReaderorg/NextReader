@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_licenses.dart';
 import 'app_services.dart';
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
@@ -176,6 +177,7 @@ class _HomeState extends State<_Home> {
   @override
   void initState() {
     super.initState();
+    registerAssetLicenses();
     _deepLinkSub = deepLinkChannel.links.listen((link) {
       unawaited(_handleDeepLink(link));
     });

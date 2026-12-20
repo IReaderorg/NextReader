@@ -10,13 +10,45 @@ The [two active tracks](productivity-roadmap.md#two-active-tracks) supersede ser
 | --- | --- | --- |
 | Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 24 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Keep integrated checks on the exact candidate. Verify bounded file import and reviewed recovery of missing IReader text. Keep ordinary duplicate restore unchanged. |
 | Rust source and queue | The existing compiled guest exercised Select choices and paging on the server and native probe. The signed Samsung probe completed a scheduled download after process interruption. | Check network transitions, notification refusal and live provider behavior separately. Never add a source to fill a test gap. |
-| Product parity and UI | [33 workflow comparisons](workflow-inventory.md) cover defaults and risks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | After the multiple-window and chapter identity checks, verify speech cancellation and reader appearance controls. Repeat physical rendering when an unlocked foreground is available. |
+| Product parity and UI | [33 workflow comparisons](workflow-inventory.md) cover defaults and risks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Verify speech cancellation and reader appearance controls. Continue the offline script and reader accessibility checks. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
-| Physical and release checks | ARM64 Samsung API 34 is the Android target. [Profile rendering](rendering.md#first-physical-android-measurements) on synthetic data exposed slow chapter layout and shelf frames. Reserve one device run at a time. | Repeat the same workload in a visible foreground, then measure [real startup](android-startup.md) and SQLite reading. Speech needs an available local engine. Discharge, lock-screen, lifecycle and extended tests stay open. |
+| Physical and release checks | ARM64 Samsung API 34 is the Android target. [Profile rendering](rendering.md#android-repeats-after-the-chapter-layout-change) and [app startup](android-startup.md#physical-android-measurements) missed opening and memory targets. Reserve one device run at a time. | Investigate work before the first frame and on the way to a usable shelf. Repeat the same measurements after fixes. Speech needs an available local engine. Discharge, lock-screen, lifecycle and extended tests stay open. |
 
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+The first combined import and startup run flagged one redundant foundation
+import after moving the bundled license registrations. The remaining 18
+checks passed, including the Android and Windows probes. The unused
+import was removed before the repeat. That run passed the other 18 checks
+and failed on Android without identifying the stage. A standalone rerun
+completed all 54 cases despite an activity wait timeout. Synthetic tests
+exposed an overly permissive success marker and raw log output. The
+[probe check](smart-tests.md#diagnosing-the-isolated-android-check)
+now requires the exact current result and reports only a stage or case
+number on failure. The original failure remains unattributed.
+
+The interrupted, signed startup probe first reported `startup_verify`.
+The narrower stage identified an older schema. The probe now verifies a
+private copy before upgrading the synthetic schema 23 fixture. The device
+reopened all 72 chapters, then ran five paired launches. The median time
+to a usable shelf was 2.39 seconds cold and 0.77 seconds warm. Three more
+physical rendering runs missed the 100 ms chapter target. A 101.5 dp
+selection jump on short lines failed three alignments before the layout
+fix. All 111 focused checks then passed. The Windows-backed reader kept
+identical pixels at 67.42% through selection and reload.
+
+EPUB import now walks visible headings and body text under the same depth
+limit. Six initial failures and a separate CLI regression exposed a second
+metadata limit after the engine tests passed. All 75 catalog, transfer,
+collection, EPUB, plain text and PDF tests passed together. In Chrome,
+external requests blocked, imported Persian text first rendered as boxes.
+After adding the bundled Naskh fallback it displayed correctly. Switching
+the app to Persian then moved a Latin sentence's final period to the
+beginning. Six direction tests caught the issue in scrolling and paged
+reading. All 163 focused Flutter checks passed, including the seven
+reviewed RTL images, chapter selection and HTTP. See [F1 evidence](production-readiness.md#reading-and-exporting-imported-text).
 
 The first combined chapter and window run exposed one missing pair of braces and a failing CLI integrations target. The target passed all 19 cases on its own and in 14 further workspace runs. The runner did not capture an individual assertion. Keep an eye on these tests under concurrent load. Both native probes and the full Flutter suite passed on that first run.
 
@@ -94,6 +126,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `cba1b35` | Phases 18, 23, 24 and 26. Chapter identity, manual window launches, fresh resume and read-only paragraph rendering. | All 19 checks passed in 361.738 s on unchanged inputs. Also verified 208 focused Flutter tests, the isolated native launch probe, two Chrome tabs and a WebView2 restart. The 14 profile sessions measured 28 warm chapter visits per build. Physical foreground timing remains open. |
 | `b21ef92` | Phase 16 architecture checks, CLI reports and safe Cargo failure reproduction. | All 19 checks passed in 403.080 s on unchanged inputs. Both base comparisons agreed between Python and Rust. Cargo failure output selected the checked-in checkout test without exposing private paths or raw output. |
 | `f581e24` | Phase 15 checked positions, source filters and pagination, repair and reviewed storage cleanup. Phase 18 coverage for the affected controls. | All 19 checks passed in 475.621 s on unchanged inputs. Six opt-in Rust tests, 168 focused Flutter tests and a separate 96 control and playground checks passed. Chrome, WebView2, the CLI and the isolated Samsung probe exercised schema 24. |
 | `c4bca11` | Phase 15 benchmark compatibility reporting, home shortcuts, accessible controls, typography presets and browser screen wake. | All 19 checks passed in 405.375 s on unchanged inputs. Six benchmark process tests and 197 focused Flutter checks passed. Chrome and WebView2 used an isolated Windows server profile. |

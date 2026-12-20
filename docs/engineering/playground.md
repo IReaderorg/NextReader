@@ -155,9 +155,12 @@ accessible tap targets and labels.
 | `cleanup-protected-fa` | 320 × 680, Persian, E-Ink, 160% text. Use the partial downloads scene. | Eight of 24 chapters are available offline. All eight are protected and cleanup is disabled. |
 | `cleanup-confirm-es` | 320 × 680, Spanish, 160% text. Add one linked book to the empty scene. | Escape keeps both copies. Confirming removes only the read copy. |
 
-The test loads the bundled Roboto weights, Lora and Material Icons. For RTL
-text it adds [Noto Sans Arabic](https://github.com/google/fonts/tree/main/ofl/notosansarabic)
-version 2.012 as a test-only fallback. Its SHA-256 is
+The test loads the same Roboto weights, Lora, Material Icons and
+[Noto Naskh Arabic](../../app/assets/fonts/NotoNaskhArabic-OFL.txt) regular
+face as the app. The unmodified Naskh version 1.07 from the Flutter SDK
+has SHA-256 `6B999662F669B2C9B00C10CE4A110B6F5179C20F3F77E5CCB897E3AB965CF9F5`.
+The separate [Noto Sans Arabic](https://github.com/google/fonts/tree/main/ofl/notosansarabic)
+version 2.012 remains a test-only font. Its SHA-256 is
 `63111B5B2E074DD48CC67692E0A2726D86EE94C1C37FE8598257B7B4E87E869E`.
 The [SIL Open Font License](../../app/test/playground/fonts/OFL.txt) is
 beside the test file. Do not register this font in the production assets.

@@ -27,11 +27,15 @@ extension BookStrings on AppStrings {
       _text('book.unavailable', 'Chapters unavailable');
   String get bookRetry => _text('book.retry', 'Try reading the library again.');
   String get bookLocal => _text('book.local', 'Local');
-  String bookPartial(int available, int total) => _text(
-    'book.partial',
-    '{0} of {1} chapters available offline',
-    [formatNumber(available), formatNumber(total)],
-  );
+  String bookOfflineStatus(int available, int total) {
+    if (available == 0) return bookNoOffline;
+    if (available == total) return bookOfflineCount(total);
+    return _text('book.partial', '{0} of {1} chapters available offline', [
+      formatNumber(available),
+      formatNumber(total),
+    ]);
+  }
+
   String get bookNoOffline => _text('book.noOffline', 'No offline chapters');
   String get bookAgain => _text('book.again', 'Read again');
   String get bookStart => _text('book.start', 'Start reading');

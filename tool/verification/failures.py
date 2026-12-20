@@ -55,6 +55,20 @@ def flutter_result(argv, *, cwd: Path, **options) -> tuple[int, tuple[str, ...]]
         return code, ()
 
 
+_ANDROID = re.compile(rb"NextReader Android failure "
+                      rb"(install|launch|process|log|empty|case [1-9][0-9]{0,3}|timeout (?:0|[1-9][0-9]{0,3}))")
+
+
+def android_result(argv, **options) -> tuple[int, tuple[str, ...]]:
+    reason = ()
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options) as child:
+        for line in _lines(child.stdout):
+            if match := _ANDROID.fullmatch(line):
+                reason = (match[1].decode("ascii"),)
+        code = child.wait()
+    return code, reason if code else ()
+
+
 _PACKAGES = {"nextreader_engine": "", "nextreader_server": "server/",
              "nextreader_cli": "cli/", "nextreader_source_cli": "source_cli/",
              "nextreader_source_sdk": "source_sdk/", "nextreader_source_host": "source_host/"}

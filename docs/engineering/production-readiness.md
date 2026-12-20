@@ -16,7 +16,7 @@ Record whether each result came from static inspection, automated fixture, debug
 
 | Candidate target | Existing development evidence | Missing release evidence |
 | --- | --- | --- |
-| Android | Physical Samsung, ARM64 API 34, isolated debug integration probe and [two profile UI samples](rendering.md#first-physical-android-measurements) on synthetic data. A silent [Media3 session](android-workers.md) handled synthetic commands. No enabled speech provider was visible. A fresh signed download probe completed scheduled recovery after a forced process stop and relaunch, 96 offline text checks, explicit resume and cancellation checks using local pages. Older separate API 34 emulator runs. | Chapter open missed 100 ms. Idle RSS exceeded 150 MB on the repeat. Full app startup, release memory, displayed jank, discharge, lower-end hardware, document providers, notifications, actual audio controls, background behavior, signed upgrades, stability and beta remain open. |
+| Android | Physical Samsung, ARM64 API 34, isolated debug integration probe and [profile rendering](rendering.md#first-physical-android-measurements) on synthetic data. [Five paired starts](android-startup.md#physical-android-measurements) of the real app and 24-volume synthetic SQLite fixture reached a usable shelf at 2.39 s cold and 0.77 s warm by median. A silent [Media3 session](android-workers.md) handled synthetic commands. No enabled speech provider was visible. A fresh signed download probe completed scheduled recovery after a forced process stop and relaunch, 96 offline text checks, explicit resume and cancellation checks using local pages. Older separate API 34 emulator runs. | Chapter open missed 100 ms. Idle RSS exceeded 150 MB on the repeat. Startup missed both targets. Release startup and memory, displayed jank, discharge, lower-end hardware, document providers, notifications, actual audio controls, background behavior, signed upgrades, stability and beta remain open. |
 | Windows desktop | Local native integration, engine and storage checks | Packaged install and upgrade, maintenance, system lifecycle, accessibility, long-running profiling and beta |
 | Browser backed by Windows | Chrome against the real local server, HTTP and persistence exercises | Supported browser/version matrix, production serving setup, remote behavior, keyboard and screen reader checks, upgrade and beta |
 | Windows WebView2 | Local app mode, controlled source and export workflows | Supported runtime versions, approved real verification challenges, lifecycle, packaged install/upgrade and beta |
@@ -81,6 +81,43 @@ Trace the active default route, preferences and behavior before comparing a scre
 
 ## Repeatable storage checks for phases 27 and 29
 
+### Reading and exporting imported text
+
+The Windows debug CLI and loopback server exercised a synthetic EPUB
+with a hidden heading, navigation text and one visible chapter. The
+reader showed the visible title and all three paragraphs in order.
+Export and reimport kept one book and the same chapter text. A 101-level
+heading and a truncated PDF failed without adding books. A valid text PDF
+retained both pages in order. Separate TXT and Markdown imports retained
+the English, Persian and Spanish passages. The Markdown book reopened in
+chapter two. The CLI separately exercised a 4,096-byte multibyte heading,
+longer headings of 4,097 and 8,193 bytes, and an 8,193-byte book title.
+Listing and export succeeded for all four. Correcting a formerly misread
+title can change the identity of a reimport. The original book is retained.
+
+Chrome at 420 × 840 used the Windows server with external requests
+blocked and CanvasKit supplied from the local build. Before the fix,
+Persian characters in the TXT chapter displayed as boxes although the
+CLI returned the original text. The bundled 255,280-byte Noto Naskh
+Arabic face restored the glyphs. The license page showed the font's
+copyright and OFL text offline. The seven reviewed RTL comparisons now
+load the exact production face. The bundled fonts cover all 54 Arabic
+and 52 Persian code points in the Arabic block used in those catalogs.
+The Bengali and Hindi names in the language picker still showed boxes
+in this offline environment. Other scripts, scanned PDF text and actual
+device file pickers require separate checks.
+
+The reader takes its base direction from the first letter or explicit
+direction mark within the first 512 UTF-16 units. A neutral prefix
+inherits the interface direction. The same direction applies to page
+measurement, individual pages and selection. Turning pages still follows
+the interface. Mixed paragraphs share a chapter base direction. The
+reader preserves the original text and note offsets. With Persian selected,
+the English sentence retained its final period after a browser reload.
+After a WebView2 restart against the same isolated database, the CLI
+confirmed all four books, both paragraphs and the bookmark in the mixed
+chapter, the Markdown position and a successful integrity check.
+
 Use synthetic temporary libraries. The ordinary suite forces SQLite to hit a per-database page cap during an upgrade and an import. It verifies retained text, progress, bookmarks, rollback and a clean retry. The ownership tests add a hard link to an open library, require reads and writes to fail and check that normal access recovers after removing the alias.
 
 Run the concurrent restore scenario from the engine directory when changing startup, restore, ownership or pool behavior.
@@ -90,6 +127,25 @@ cargo test --locked -p nextreader_engine --test backup -- --exact repeated_resto
 ```
 
 In two Windows development runs the ten integrity checks passed after 120 restores, 60 repeated imports and 240 progress and bookmark updates per run. The first run reported 2.738 seconds inside the test loop. The second took 2.523 seconds wall time for the test process and peaked at 13,062,144 sampled working-set bytes at 50 ms intervals. These are separate observations. Keep the exercise free of timing assertions. Actual device storage exhaustion, long sessions and physical interruption still require separate testing.
+
+### Rollback during a batch cancellation
+
+Two Windows debug CLI runs used the schema 24 Downloads recipe scaled to
+1,280 books, 25,600 chapters, 128 jobs and 2,432 pending chapters. An
+isolated test trigger raised a SQLite write error halfway through bulk
+cancellation. A rolled-back calibration verified 64 jobs and 1,216 pending
+rows remained at the failure point. Check each failure for exit 6 and
+`storage`, reopen through a new process and compare every job, pending row,
+token, owner and linked chapter. Read offline and change progress between
+rounds. Remove the trigger from the fixture, cancel one job and retry the
+batch. Check downloaded text, marks, progress and database integrity again.
+
+All 12 simulated failures rolled back exactly. All 16 integrity checks passed.
+The runs took 6.401 and 5.766 seconds, with 178 processes, no unexpected
+exits and a maximum sampled working set of 19,443,712 bytes across 617
+observations. The debug binary digest began with `48bfa1757ac0`. Each
+run used a fresh offline profile. No physical disk exhaustion, process
+termination during a write or real network outage was involved.
 
 ## Evidence for phases 23–32
 

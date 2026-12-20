@@ -470,7 +470,7 @@ pub(super) fn check_export(conn: &Connection, id: u32) -> Result<(), String> {
                 epub::MAX_HEADING as i64,
                 epub::MAX_CHAPTER as i64,
                 epub::MAX_EXPANDED as i64,
-                epub::MAX_METADATA as i64,
+                crate::domain::collection_page::MAX_BOOK_METADATA_BYTES as i64,
                 MAX_COVER as i64
             ],
             |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),

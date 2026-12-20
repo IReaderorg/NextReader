@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/theme.dart';
@@ -38,6 +39,31 @@ class _Files implements ReaderFontRepository {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'offline Arabic and Persian fallback preserves the chosen face',
+    () async {
+      final settings = ReadingPreferences(
+        null,
+        fontRepository: _Files()..gate.complete(),
+      );
+      final theme = ReaderDesign.theme(settings.palette, Brightness.light);
+      const fallback = ['NotoNaskhArabic'];
+      expect(theme.textTheme.bodyMedium!.fontFamily, 'Roboto');
+      expect(theme.textTheme.bodyMedium!.fontFamilyFallback, fallback);
+      expect(theme.primaryTextTheme.titleLarge!.fontFamilyFallback, fallback);
+      expect(theme.appBarTheme.titleTextStyle!.fontFamilyFallback, fallback);
+      expect(settings.prose.fontFamily, 'Lora');
+      expect(settings.prose.fontFamilyFallback, fallback);
+      await settings.fonts!.choose();
+      expect(settings.prose.fontFamily, settings.fonts!.active!.family);
+      expect(settings.prose.fontFamilyFallback, fallback);
+      final font = FontLoader(fallback.single)
+        ..addFont(rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
+      await font.load();
+    },
+  );
+
   testWidgets(
     'a bundled font needs confirmation before the current import is removed',
     (tester) async {

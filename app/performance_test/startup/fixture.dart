@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:nextreader/bridge/engine.dart';
 import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/bridge/platform_paths.dart';
@@ -8,6 +10,7 @@ import 'package:nextreader/platform/server_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures.dart';
+import 'upgrade.dart';
 
 const books = 24;
 const perBook = 3;
@@ -27,6 +30,12 @@ enum Step {
   save,
   reopen,
   verify,
+  upgrade,
+  newer,
+  health,
+  missing,
+  totals,
+  incomplete,
   compare,
   seal,
   launch,
@@ -43,19 +52,35 @@ enum Step {
 typedef Mark = void Function(Step);
 
 /// A previous run can resume only a verified prefix, never an unknown library.
-int fixtureSize(LibraryDiagnostics diagnostics, {required bool allowPartial}) {
+int fixtureSize(
+  LibraryDiagnostics diagnostics, {
+  required bool allowPartial,
+  Mark? mark,
+}) {
+  Never reject(Step step) {
+    mark?.call(step);
+    throw StateError('fixture');
+  }
+
+  if (diagnostics.status != LibraryHealth.healthy) {
+    reject(switch (diagnostics.status) {
+      LibraryHealth.needsUpgrade => Step.upgrade,
+      LibraryHealth.newerSchema => Step.newer,
+      LibraryHealth.missing => Step.missing,
+      _ => Step.health,
+    });
+  }
   final counts = diagnostics.counts;
-  if (diagnostics.status != LibraryHealth.healthy ||
-      counts == null ||
+  if (counts == null ||
       counts.books < 0 ||
       counts.books > books ||
-      (!allowPartial && counts.books != books) ||
       counts.chapters != counts.books * perBook ||
       counts.downloadedChapters != counts.chapters ||
       counts.linkedBooks != 0 ||
       counts.queuedDownloads != 0) {
-    throw StateError('fixture');
+    reject(Step.totals);
   }
+  if (!allowPartial && counts.books != books) reject(Step.incomplete);
   return counts.books;
 }
 
@@ -77,9 +102,9 @@ Future<void> prepareFixture({
   Chapter chapter(int id, int index) =>
       (title: passage(index), text: prefix(id, index) + content);
 
-  Future<void> verify(int size) async {
+  Future<void> verify(NativeLibrary target, int size) async {
     mark(Step.open);
-    final rows = await library.books();
+    final rows = await target.books();
     mark(Step.compare);
     if (rows.length != size ||
         rows.map((book) => book.id).toSet().length != size) {
@@ -92,27 +117,55 @@ Future<void> prepareFixture({
           book.author != author) {
         throw StateError('identity');
       }
-      final chapters = await library.contents(book.id);
+      final chapters = await target.contents(book.id);
       if (chapters.length != perBook) throw StateError('chapter count');
       for (var i = 0; i < perBook; i++) {
         if (!chapters[i].available ||
-            await library.read(book.id, i) != chapter(book.id, i)) {
+            await target.read(book.id, i) != chapter(book.id, i)) {
           throw StateError('chapter');
         }
       }
     }
   }
 
-  try {
+  Future<int> checkExisting(
+    NativeLibrary target, {
+    bool migrate = false,
+  }) async {
+    if (migrate) {
+      mark(Step.upgrade);
+      await target.books();
+    }
     mark(Step.verify);
-    final size = existing
-        ? fixtureSize(
-            await library.libraryDiagnostics(checkIntegrity: true),
-            allowPartial: seed,
-          )
-        : 0;
-    if (!existing && !seed) throw StateError('missing');
-    await verify(size);
+    final diagnostics = await target.libraryDiagnostics(checkIntegrity: true);
+    if (!migrate &&
+        diagnostics.status == LibraryHealth.needsUpgrade &&
+        diagnostics.schemaVersion == 23) {
+      mark(Step.upgrade);
+      final expected = await reviewStartupCopy(File(path), (copy) async {
+        final staged = NativeLibrary(database: copy.path);
+        try {
+          return await checkExisting(staged, migrate: true);
+        } finally {
+          await staged.releaseIdleConnections();
+        }
+      });
+      final actual = await checkExisting(target, migrate: true);
+      if (expected != actual) throw StateError('changed');
+      return actual;
+    }
+    final size = fixtureSize(diagnostics, allowPartial: seed, mark: mark);
+    await verify(target, size);
+    return size;
+  }
+
+  try {
+    if (!existing && !seed) {
+      mark(Step.missing);
+      throw StateError('missing');
+    }
+    final size = existing ? await checkExisting(library) : 0;
+    if (!existing) await verify(library, size);
     mark(Step.preferences);
     configureServerPreferences();
     final preferences = await SharedPreferences.getInstance();
@@ -139,7 +192,7 @@ Future<void> prepareFixture({
       }
       mark(Step.reopen);
       await library.releaseIdleConnections();
-      await verify(books);
+      await verify(library, books);
     }
   } finally {
     await library.releaseIdleConnections();

@@ -352,6 +352,21 @@ fn rule_previews_count_missing_memberships_across_sql_batches() {
 }
 
 #[test]
+fn shelf_accepts_the_same_combined_title_and_author_budget_as_epub() {
+    for delta in [0, 1] {
+        let lib = Library::new();
+        let title = "a".repeat(16 * 1024 - "River".len() + delta);
+        lib.add(&title, &["Opening"]);
+        let page = api::shelf_window(lib.db.clone(), shelf(), 0);
+        if delta == 0 {
+            assert_eq!(page.expect("at budget").items[0].title, title);
+        } else {
+            assert_eq!(page.expect_err("over budget"), "collection.limit");
+        }
+    }
+}
+
+#[test]
 fn oversized_headings_are_rejected_without_fetching_chapter_text() {
     let lib = Library::new();
     let id = lib.add("Bounded", &[&"A".repeat(8193)]);

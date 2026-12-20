@@ -59,6 +59,11 @@ internal class ProbeScope(private val context: Context, owner: String, mode: Str
         if (mode == "seed" || mode == "resume") {
             check(!marker.exists() && marker.canonicalFile == marker)
             check(mode == "resume" || !existing)
+        } else {
+            check(regular(marker) == stamp.size.toLong() && regular(database) > 0L)
+            check(marker.readBytes().contentEquals(stamp))
+        }
+        if (mode == "seed" || mode == "resume" || mode == "check") {
             check(database.canonicalFile == database)
             if (existing) check(regular(database) > 0L)
             for (suffix in listOf("-wal", "-shm", "-journal")) {
@@ -69,9 +74,6 @@ internal class ProbeScope(private val context: Context, owner: String, mode: Str
                     regular(sidecar)
                 }
             }
-        } else {
-            check(regular(marker) == stamp.size.toLong() && regular(database) > 0L)
-            check(marker.readBytes().contentEquals(stamp))
         }
     }
 

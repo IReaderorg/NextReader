@@ -6,6 +6,44 @@ import 'package:nextreader/features/reader/presentation/paged_chapter.dart';
 
 void main() {
   testWidgets(
+    'page layout keeps the chapter direction and the interface swipe',
+    (tester) async {
+      final text = 'The first line.\n${'از کنار رودخانه.\n' * 120}';
+      final progress = <PageProgress>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: PagedChapter(
+                content: ChapterBody(text: text),
+                initialFraction: 0,
+                transitions: false,
+                onProgress: progress.add,
+                onBoundary: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      EditableTextState field() =>
+          tester.state<EditableTextState>(find.byType(EditableText));
+      expect(field().renderEditable.textDirection, TextDirection.ltr);
+      expect(field().textEditingValue.text, startsWith('The first line.'));
+      expect(
+        Directionality.of(tester.element(find.byType(PageView))),
+        TextDirection.rtl,
+      );
+      await tester.fling(find.byType(PageView), const Offset(640, 0), 800);
+      await tester.pumpAndSettle();
+      expect(progress.last.page, 1);
+      expect(field().textEditingValue.text, startsWith('از کنار رودخانه'));
+      expect(field().renderEditable.textDirection, TextDirection.ltr);
+    },
+  );
+
+  testWidgets(
     'paging keeps focused text and chapter UTF-16 offsets across a swipe and reflow',
     (tester) async {
       final key = GlobalKey<PagedChapterState>();

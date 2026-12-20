@@ -1,6 +1,35 @@
 use super::Library;
 
 #[test]
+fn shelf_and_book_info_can_read_an_exportable_title_in_both_modes() {
+    for remote in [false, true] {
+        let lib = Library::new(remote);
+        lib.put("Evening.txt", "A small ship crossed the harbor.");
+        lib.call(&["import", "Evening.txt"], 0);
+        let title = "海".repeat(5460);
+        let update = |author: &str| {
+            rusqlite::Connection::open(lib.db())
+                .expect("fixture")
+                .execute("UPDATE books SET title=?1, author=?2", [&title, author])
+                .expect("title");
+        };
+        update("1234");
+        let page = lib.call(&["library", "list"], 0);
+        assert_eq!(page["items"][0]["title"], title);
+        assert_eq!(lib.call(&["book", "info", "1"], 0)["title"], title);
+        lib.call(&["export", "--book", "1", "--dry-run"], 0);
+        update("12345");
+        for args in [
+            &["library", "list"][..],
+            &["book", "info", "1"],
+            &["export", "--book", "1", "--dry-run"],
+        ] {
+            assert_eq!(lib.call(args, 2)["code"], "limit");
+        }
+    }
+}
+
+#[test]
 fn archive_limits_survive_the_local_and_loopback_terminal_boundaries() {
     for remote in [false, true] {
         let lib = Library::new(remote);

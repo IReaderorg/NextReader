@@ -5,26 +5,42 @@ $ErrorActionPreference = 'Stop'
 # The harness has its own application ID. Never replace or uninstall the reader.
 $package = 'dev.nextreader.app.probe'
 $nonce = [Guid]::NewGuid().ToString('N')
+$stage = 'install'
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
     & "$PSScriptRoot/install-android.ps1" -Device $Device -ProbeId $nonce
-    adb -s $Device shell am start -S -W -n "$package/dev.nextreader.app.MainActivity"
+    $stage = 'launch'
+    adb -s $Device shell am start -S -W -n "$package/dev.nextreader.app.MainActivity" | Out-Null
     if ($LASTEXITCODE) { throw 'Probe launch failed.' }
     $deadline = [DateTime]::UtcNow.AddMinutes(2)
+    $completed = 0
     do {
         Start-Sleep -Seconds 2
+        $stage = 'process'
         $process = adb -s $Device shell pidof $package
         if ($LASTEXITCODE -or $process -notmatch '^\d+$') { throw 'Probe process exited.' }
-        $lines = adb -s $Device logcat "--pid=$process" -d -s flutter AndroidRuntime |
-            Where-Object { $_ -notmatch 'VM service|Dart DevTools' }
-        $result = $lines | Select-String -SimpleMatch "NextReader probe $nonce " | Select-Object -Last 1
-        if ($result -and $result.Line.Contains(" $nonce passed (")) {
-            $lines | Select-String -SimpleMatch 'NextReader ' | ForEach-Object { $_.Line }
-            return
+        $stage = 'log'
+        $lines = adb -s $Device logcat "--pid=$process" -d -v raw -s flutter |
+            Where-Object { $_ -clike "NextReader * $nonce *" }
+        if ($LASTEXITCODE) { throw 'Probe results unavailable.' }
+        foreach ($line in $lines) {
+            if ($line -cmatch "^NextReader progress $nonce ([0-9]{1,4})$") {
+                $completed = [int]$Matches[1]
+            } elseif ($line -cmatch "^NextReader probe $nonce passed \(([1-9][0-9]{0,3}) cases\)$") {
+                Write-Output "NextReader probe passed ($($Matches[1]) cases)"
+                return
+            } elseif ($line -cmatch "^NextReader probe $nonce failed \(([0-9]{1,4}) cases\) at ([0-9]{1,4})$") {
+                $failed = [int]$Matches[2]
+                $stage = if ($failed -gt 0 -and $failed -le [int]$Matches[1]) { "case $failed" } else { 'empty' }
+                throw 'Integration test failure.'
+            }
         }
-    } until ($result -or [DateTime]::UtcNow -ge $deadline)
-    $lines | Select-Object -Last 60
-    throw 'Failed or timed out waiting for the current integration run.'
+    } until ([DateTime]::UtcNow -ge $deadline)
+    $stage = "timeout $completed"
+    throw 'Current integration run timed out.'
+} catch {
+    Write-Output "NextReader Android failure $stage"
+    throw
 } finally {
     Pop-Location
 }

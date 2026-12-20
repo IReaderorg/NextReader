@@ -11,7 +11,11 @@ use clap::{
     Args, Subcommand,
     builder::{PossibleValuesParser, TypedValueParser},
 };
-use nextreader_engine::domain::{BookSummary, shelf_query::MAX_PAGE};
+use nextreader_engine::domain::{
+    BookSummary,
+    collection_page::{MAX_BOOK_METADATA_BYTES, MAX_HEADING_BYTES},
+    shelf_query::MAX_PAGE,
+};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -141,9 +145,9 @@ fn book_summary(ctx: &Context, id: u32) -> CliResult<BookSummary> {
 
 fn present_book(book: &mut Value) -> CliResult<()> {
     let index = book["chapter"].as_u64().ok_or_else(contract)?;
-    if book["title"].as_str().is_some_and(|s| s.len() > 8192)
-        || book["author"].as_str().is_some_and(|s| s.len() > 8192)
-    {
+    let title = book["title"].as_str().ok_or_else(contract)?;
+    let author = book["author"].as_str().ok_or_else(contract)?;
+    if title.len() + author.len() > MAX_BOOK_METADATA_BYTES {
         return Err(CliError::new("limit"));
     }
     book["index"] = json!(index);
@@ -165,10 +169,15 @@ fn page(ctx: &Context, offset: u32, mut result: Value) -> CliResult<Value> {
     for item in rows.iter_mut() {
         if item.get("chapterCount").is_some() {
             present_book(item)?;
-        } else if let Some(index) = item.get("index").and_then(Value::as_u64) {
+            continue;
+        }
+        if let Some(index) = item.get("index").and_then(Value::as_u64) {
             item["chapter"] = json!(index + 1);
         }
-        if item["title"].as_str().is_some_and(|s| s.len() > 8192) {
+        if item["title"]
+            .as_str()
+            .is_some_and(|s| s.len() > MAX_HEADING_BYTES)
+        {
             return Err(CliError::new("limit"));
         }
     }

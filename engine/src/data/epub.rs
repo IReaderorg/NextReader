@@ -1,7 +1,7 @@
 //! EPUB files are read entirely in memory. Archive paths never touch the filesystem.
 use super::cover::{MAX_COVER, cover_media};
 use super::xml_text::escape;
-use crate::domain::{Chapter, EpubOptions, Manuscript};
+use crate::domain::{Chapter, EpubOptions, Manuscript, collection_page::MAX_BOOK_METADATA_BYTES};
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
@@ -16,7 +16,6 @@ const MAX_ENTRIES: usize = 25_000;
 const MAX_TAGS: usize = 100_000;
 pub(super) const MAX_CHAPTERS: usize = 10_000;
 pub(super) const MAX_HEADING: usize = 4096;
-pub(super) const MAX_METADATA: usize = 16 * 1024;
 
 struct Archive<'a> {
     zip: ZipArchive<Cursor<&'a [u8]>>,
@@ -172,6 +171,11 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
             .trim()
             .to_owned()
     };
+    let title = metadata("title");
+    let author = metadata("creator");
+    if title.len() + author.len() > MAX_BOOK_METADATA_BYTES {
+        return Err("Invalid EPUB metadata".into());
+    }
     let mut cover_id = document
         .descendants()
         .find(|n| n.has_tag_name("meta") && n.attribute("name") == Some("cover"))
@@ -240,8 +244,8 @@ pub fn parse(bytes: &[u8]) -> Result<Manuscript, String> {
         .and_then(|path| archive.read(&path, MAX_COVER).ok())
         .filter(|bytes| cover_media(bytes).is_some());
     Ok(Manuscript {
-        title: metadata("title"),
-        author: metadata("creator"),
+        title,
+        author,
         chapters,
         cover,
     })
@@ -268,20 +272,16 @@ fn read_chapter(source: &str, index: usize) -> Result<Option<Chapter>, String> {
     let Some(body) = select("body") else {
         return Ok(None);
     };
-    let heading = select("h1, h2, h3");
-    let title = heading
-        .or_else(|| select("title"))
-        .map(|tag| {
-            tag.text()
-                .collect::<String>()
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .filter(|text| !text.is_empty())
-        .unwrap_or_else(|| format!("Chapter {index}"));
+    let mut title = String::new();
     let mut out = String::new();
-    visible_text(body, heading, 0, &mut out)?;
+    visible_text(body, Some(&mut title), 0, &mut out)?;
+    if title.is_empty() || title.len() > MAX_HEADING {
+        title = select("head > title")
+            .filter(|tag| tag.attr("hidden").is_none())
+            .map(|tag| normalized_title(&tag.text().collect::<String>()))
+            .filter(|title| !title.is_empty() && title.len() <= MAX_HEADING)
+            .unwrap_or_else(|| format!("Chapter {index}"));
+    }
     let text = out.trim();
     Ok((!text.is_empty()).then(|| Chapter {
         title,
@@ -289,9 +289,20 @@ fn read_chapter(source: &str, index: usize) -> Result<Option<Chapter>, String> {
     }))
 }
 
+fn normalized_title(text: &str) -> String {
+    let mut title = String::new();
+    for word in text.split_whitespace() {
+        if !title.is_empty() {
+            title.push(' ');
+        }
+        title.push_str(word);
+    }
+    title
+}
+
 fn visible_text(
     tag: ElementRef<'_>,
-    heading: Option<ElementRef<'_>>,
+    mut heading: Option<&mut String>,
     depth: usize,
     out: &mut String,
 ) -> Result<(), String> {
@@ -299,8 +310,7 @@ fn visible_text(
         return Err("EPUB markup is too deeply nested".into());
     }
     let name = tag.value().name();
-    if Some(tag) == heading
-        || tag.attr("hidden").is_some()
+    if tag.attr("hidden").is_some()
         || matches!(
             name,
             "script" | "style" | "iframe" | "svg" | "noscript" | "nav" | "rt" | "rp"
@@ -308,7 +318,31 @@ fn visible_text(
     {
         return Ok(());
     }
-    if name == "br" {
+    let paragraph = |out: &mut String| {
+        if !out.is_empty() && !out.ends_with("\n\n") {
+            out.push_str(if out.ends_with('\n') { "\n" } else { "\n\n" });
+        }
+    };
+    // Choose the first readable heading while visiting the body. Its children
+    // use the same visibility and depth checks, with heading selection disabled.
+    if matches!(name, "h1" | "h2" | "h3")
+        && let Some(title) = heading.as_deref_mut().filter(|s| s.is_empty())
+    {
+        visible_text(tag, None, depth, title)?;
+        *title = normalized_title(title);
+        // Keep oversized headings as prose, in their original position.
+        // Leave the candidate set so later headings stay in the body too.
+        if title.len() > MAX_HEADING {
+            paragraph(out);
+            out.push_str(title);
+            paragraph(out);
+        }
+        return Ok(());
+    }
+    // Headings historically joined text nodes before collapsing whitespace.
+    // Inserting body separators there would change ordinary book identities.
+    let body = heading.is_some();
+    if body && name == "br" {
         out.push('\n');
         return Ok(());
     }
@@ -326,18 +360,13 @@ fn visible_text(
             | "h6"
             | "section"
             | "pre"
-    );
-    let paragraph = |out: &mut String| {
-        if !out.is_empty() && !out.ends_with("\n\n") {
-            out.push_str(if out.ends_with('\n') { "\n" } else { "\n\n" });
-        }
-    };
+    ) && body;
     if block {
         paragraph(out);
     }
     for child in tag.children() {
         if let Some(nested) = ElementRef::wrap(child) {
-            visible_text(nested, heading, depth + 1, out)?;
+            visible_text(nested, heading.as_deref_mut(), depth + 1, out)?;
         } else if let Some(text) = child.value().as_text() {
             for c in text.chars() {
                 if c.is_whitespace() {
@@ -497,7 +526,9 @@ pub fn export_configured_to<W: Write + Seek>(
     if book.chapters.is_empty() || book.chapters.len() > MAX_CHAPTERS {
         return Err("Invalid chapter count for EPUB".into());
     }
-    if book.title.trim().is_empty() || book.title.len() + book.author.len() > MAX_METADATA {
+    if book.title.trim().is_empty()
+        || book.title.len() + book.author.len() > MAX_BOOK_METADATA_BYTES
+    {
         return Err("Invalid EPUB metadata".into());
     }
 
@@ -554,7 +585,11 @@ pub fn export_configured_to<W: Write + Seek>(
         }
         let number = index + 1;
         let label = if options.numbered_chapters {
-            format!("{number}. {}", escape(&chapter.title))
+            let prefix = format!("{number}. ");
+            if prefix.len() + chapter.title.len() > MAX_HEADING {
+                return Err(EXPORT_LIMIT.into());
+            }
+            prefix + &escape(&chapter.title)
         } else {
             escape(&chapter.title)
         };

@@ -11,25 +11,10 @@ import 'controls.dart';
 import 'downloads.dart';
 import 'services.dart';
 
-ThemeData previewTheme(Preview sample, {bool stationary = false}) {
-  final theme = ReaderDesign.theme(
-    sample.appearance == Appearance.ink ? Palette.ink : Palette.system,
-    sample.appearance == Appearance.dark ? Brightness.dark : Brightness.light,
-  );
-  if (!stationary) return theme;
-  const fallback = ['PlaygroundArabic'];
-  return theme.copyWith(
-    textTheme: theme.textTheme.apply(fontFamilyFallback: fallback),
-    primaryTextTheme: theme.primaryTextTheme.apply(
-      fontFamilyFallback: fallback,
-    ),
-    appBarTheme: theme.appBarTheme.copyWith(
-      titleTextStyle: theme.appBarTheme.titleTextStyle?.copyWith(
-        fontFamilyFallback: fallback,
-      ),
-    ),
-  );
-}
+ThemeData previewTheme(Preview sample) => ReaderDesign.theme(
+  sample.appearance == Appearance.ink ? Palette.ink : Palette.system,
+  sample.appearance == Appearance.dark ? Brightness.dark : Brightness.light,
+);
 
 /// An independent navigator keeps dialogs, sheets and their inherited settings
 /// inside the chosen viewport. A different preview key drops all transient data.
@@ -64,7 +49,7 @@ class _StoryViewState extends State<StoryView> {
         supportedLocales: AppStrings.supportedLocales,
         localizationsDelegates: AppStrings.delegates,
         localeListResolutionCallback: AppStrings.resolve,
-        theme: previewTheme(sample, stationary: widget.stationary),
+        theme: previewTheme(sample),
         themeAnimationDuration: ink || widget.stationary
             ? Duration.zero
             : kThemeAnimationDuration,

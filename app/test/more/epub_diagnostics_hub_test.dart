@@ -17,6 +17,38 @@ import '../statistics/statistics_fixture.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  for (final (available, summary) in [
+    (0, 'No hay capítulos sin conexión'),
+    (1, '1 capítulo · Sin conexión'),
+  ]) {
+    testWidgets('a one-chapter export shows $summary', (tester) async {
+      const book = Book(id: 1, title: 'Río', author: 'A. Sol', count: 1);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showEpubExportSheet(
+                  context,
+                  book: book,
+                  availableChapters: available,
+                ),
+                child: const Text('EPUB'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('EPUB'));
+      await tester.pumpAndSettle();
+      expect(find.text(summary), findsOneWidget);
+    });
+  }
+
   testWidgets(
     'Import summary dialog and EPUB export sheet validate readiness and options',
     (tester) async {
@@ -82,6 +114,7 @@ void main() {
 
       await tester.tap(find.text('ExportIncomplete'));
       await tester.pumpAndSettle();
+      expect(find.text('7 of 10 chapters available offline'), findsOneWidget);
       expect(
         find.text(
           'Download the remaining 3 offline chapters before exporting.',
@@ -96,6 +129,7 @@ void main() {
 
       await tester.tap(find.text('ExportComplete'));
       await tester.pumpAndSettle();
+      expect(find.text('10 chapters · Offline'), findsOneWidget);
       await tester.ensureVisible(find.text('Prefix chapter numbers'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Prefix chapter numbers'));

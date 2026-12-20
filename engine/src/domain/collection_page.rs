@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub const MAX_TEXT_BYTES: u32 = 64 * 1024;
+/// A shelf row can use its full metadata budget for either field.
+pub const MAX_BOOK_METADATA_BYTES: usize = 16 * 1024;
+pub const MAX_HEADING_BYTES: usize = 8 * 1024;
 pub(crate) const INVALID: &str = "collection.invalid";
 pub(crate) const LIMIT: &str = "collection.limit";
 

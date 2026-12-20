@@ -44,7 +44,9 @@ flutter:
   assets:
     - assets/l10n/
     - assets/fonts/OFL.txt
+    - assets/fonts/NotoNaskhArabic-OFL.txt
     - assets/fonts/roboto_license.txt
+    - assets/licenses/ireader/NOTICE.txt
     - assets/licenses/iris/NOTICE.txt
     - assets/licenses/iris/LICENSE.txt
     - assets/mark.png
@@ -59,3 +61,6 @@ flutter:
     - family: Lora
       fonts:
         - asset: assets/fonts/Lora.ttf
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic-Regular.ttf

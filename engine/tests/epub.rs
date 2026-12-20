@@ -132,6 +132,120 @@ fn single_chapter(href: &str, chapter: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn hidden_headings_do_not_block_export_or_change_the_visible_chapter() {
+    use nextreader_engine::api;
+
+    let dir = tempfile::tempdir().expect("private library");
+    let db = dir.path().join("library.db").display().to_string();
+    let path = dir.path().join("book.epub").display().to_string();
+    let page = format!(
+        "<section hidden><h1>{}</h1></section>
+         <nav><h1>Contents</h1></nav>
+         <h2>Sea <em>and</em> sky</h2><p>First.</p><h3>Later</h3><p>Last.</p>",
+        "x".repeat(4097)
+    );
+    std::fs::write(&path, single_chapter("c.xhtml", page.as_bytes())).expect("fixture");
+    let book = api::import_file(db.clone(), path.clone()).expect("import");
+    let exported = api::export_book(db.clone(), book.id).expect("export visible content");
+    let chapter = api::read_chapter(db.clone(), book.id, 0).expect("read");
+    assert_eq!(chapter.title, "Sea and sky");
+    assert_eq!(chapter.text, "First.\n\nLater\n\nLast.");
+    assert_eq!(
+        epub::parse(&exported).expect("reopen export").chapters,
+        [chapter]
+    );
+    api::set_position(db.clone(), book.id, 0, 0.25).expect("position");
+    api::release_idle_library(db.clone());
+    let retry = api::import_file(db.clone(), path).expect("reimport");
+    assert_eq!(retry.id, book.id);
+    let shelf = api::list_books(db.clone()).expect("shelf");
+    assert_eq!(shelf.len(), 1);
+    assert_eq!(shelf[0].progress, 0.25);
+    api::release_idle_library(db);
+}
+
+#[test]
+fn headings_follow_the_same_visibility_rules_as_body_text() {
+    for (page, title) in [
+        ("<nav><h1>Menu</h1></nav><h2>Title</h2>", "Title"),
+        ("<h1 hidden>Banner</h1><h3>Opening</h3>", "Opening"),
+        ("<h1><span hidden>Absent</span></h1><h2>First</h2>", "First"),
+        // Keep the text-node identity used by previous imports.
+        ("<h2><em>Inter</em><br/>lude</h2>", "Interlude"),
+        (
+            "<h1>Sea <ruby>海<rt>umi</rt></ruby><script>noise</script><span hidden>ad</span></h1>",
+            "Sea 海",
+        ),
+        (
+            "<head><title>Fallback</title></head><body><h1 hidden>Absent</h1>",
+            "Fallback",
+        ),
+        (
+            "<svg><title>Artwork</title></svg><nav><h1>Menu</h1></nav>",
+            "Chapter 1",
+        ),
+    ] {
+        let page = format!("{page}<p>Story.</p>");
+        let book = epub::parse(&single_chapter("c.xhtml", page.as_bytes())).expect("fixture");
+        assert_eq!(book.chapters[0].title, title);
+        assert_eq!(book.chapters[0].text, "Story.");
+    }
+}
+
+#[test]
+fn malformed_heading_retry_preserves_an_earlier_copy_and_its_marks() {
+    use nextreader_engine::{api, domain::Chapter};
+
+    let dir = tempfile::tempdir().expect("private library");
+    let db = dir.path().join("library.db").display().to_string();
+    let path = dir.path().join("book.epub").display().to_string();
+    // The older parser took the menu as title and kept the heading in the body.
+    let previous = Chapter {
+        title: "Menu".into(),
+        text: "Opening\n\nStory.".into(),
+    };
+    let old = api::save_book(
+        db.clone(),
+        "Test".into(),
+        String::new(),
+        vec![previous.clone()],
+    )
+    .expect("earlier copy");
+    api::set_position(db.clone(), old.id, 0, 0.5).expect("position");
+    api::bookmark(db.clone(), old.id, 0, true).expect("bookmark");
+
+    let deep = format!(
+        "<h1>{}Title{}</h1><p>Story.</p>",
+        "<em>".repeat(101),
+        "</em>".repeat(101)
+    );
+    std::fs::write(&path, single_chapter("c.xhtml", deep.as_bytes())).expect("deep heading");
+    assert_eq!(
+        api::import_file(db.clone(), path.clone()).expect_err("depth limit"),
+        "EPUB markup is too deeply nested"
+    );
+    api::release_idle_library(db.clone());
+    let shelf = api::list_books(db.clone()).expect("reopen after failure");
+    assert_eq!(shelf.len(), 1);
+    assert_eq!(shelf[0].progress, 0.5);
+
+    let page = b"<nav><h1>Menu</h1></nav><h2>Opening</h2><p>Story.</p>";
+    std::fs::write(&path, single_chapter("c.xhtml", page)).expect("corrected file");
+    let new = api::import_file(db.clone(), path).expect("retry");
+    assert_ne!(new.id, old.id);
+    assert_eq!(
+        api::read_chapter(db.clone(), new.id, 0).expect("new").text,
+        "Story."
+    );
+    assert_eq!(
+        api::read_chapter(db.clone(), old.id, 0).expect("old"),
+        previous
+    );
+    assert!(api::contents(db.clone(), old.id).expect("marks")[0].bookmarked);
+    api::release_idle_library(db);
+}
+
+#[test]
 fn rejects_malformed_books_and_external_paths() {
     assert!(epub::parse(b"not a zip").is_err());
     for path in [
@@ -246,6 +360,76 @@ fn configured_export_keeps_navigation_valid_and_formats_only_the_exported_copy()
     }
     assert_eq!(book.chapters[0].title, "Bread & Butter");
     assert_eq!(book.cover.as_deref(), Some(COVER));
+}
+
+#[test]
+fn a_long_visible_heading_remains_readable_in_the_body_and_survives_export() {
+    let heading = "海".repeat(2731);
+    for (head, expected) in [
+        ("<title>Daybreak</title>".to_owned(), "Daybreak"),
+        (format!("<title>{heading}</title>"), "Chapter 1"),
+        (String::new(), "Chapter 1"),
+    ] {
+        let page =
+            format!("<head>{head}</head><body><p>Before</p><h1>{heading}</h1><p>After</p></body>");
+        let parsed = epub::parse(&single_chapter("c.xhtml", page.as_bytes())).expect("import");
+        assert_eq!(parsed.chapters[0].title, expected);
+        assert_eq!(
+            parsed.chapters[0].text,
+            format!("Before\n\n{heading}\n\nAfter")
+        );
+        let saved = epub::export(&parsed).expect("export retained text");
+        assert_eq!(
+            epub::parse(&saved).expect("reopen").chapters,
+            parsed.chapters
+        );
+    }
+
+    let at_limit = "é".repeat(2048);
+    let page = format!("<h2>{at_limit}</h2><p>After</p>");
+    let original = epub::parse(&single_chapter("c.xhtml", page.as_bytes())).expect("boundary");
+    assert_eq!(original.chapters[0].title, at_limit);
+    assert_eq!(original.chapters[0].text, "After");
+    let options = nextreader_engine::domain::EpubOptions {
+        numbered_chapters: true,
+        ..Default::default()
+    };
+    assert!(
+        epub::export_configured_to(&original, options, std::io::Cursor::new(Vec::new())).is_err()
+    );
+}
+
+#[test]
+fn title_and_author_share_the_export_budget_before_a_first_import() {
+    let dir = tempfile::tempdir().expect("private library");
+    let db = dir.path().join("book.db");
+    let path = dir.path().join("book.epub");
+    for delta in [1, 0] {
+        let title = "海".repeat(5460);
+        let author = "a".repeat(4 + delta);
+        let opf = format!(
+            r#"<package><metadata><title>{title}</title><creator>{author}</creator></metadata><manifest><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>"#
+        );
+        let bytes = archive(&[
+            ("META-INF/container.xml", CONTAINER),
+            ("OEBPS/book.opf", opf.as_bytes()),
+            ("OEBPS/c.xhtml", b"<p>Story.</p>"),
+        ]);
+        std::fs::write(&path, bytes).expect("fixture");
+        let result = nextreader_engine::api::import_file(
+            db.display().to_string(),
+            path.display().to_string(),
+        );
+        if delta > 0 {
+            assert!(result.is_err());
+            assert!(!db.exists());
+        } else {
+            let book = result.expect("title and author fit");
+            assert_eq!(book.title, title);
+            assert_eq!(book.author, author);
+            nextreader_engine::api::release_idle_library(db.display().to_string());
+        }
+    }
 }
 
 #[test]

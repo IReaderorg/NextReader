@@ -164,7 +164,7 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            context.l10n.bookPartial(
+            context.l10n.bookOfflineStatus(
               widget.availableChapters,
               widget.book.count,
             ),

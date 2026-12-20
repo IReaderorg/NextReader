@@ -1,0 +1,98 @@
+"""Android integration failures must never reveal the device or a test log."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from verification import cli
+from verification.plan import Step
+from verification.run import execute
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SHELL = shutil.which("pwsh") or shutil.which("powershell.exe")
+
+
+class AndroidFailure(unittest.TestCase):
+    def report(self, raw, code=1):
+        err = io.StringIO()
+        step = Step("native.android", ("pwsh", "tool/dev.ps1", "native", "-Device", "sensitive"))
+        with patch("verification.run.reserve", return_value=contextlib.nullcontext(True)), \
+                patch("verification.run.subprocess.run") as ordinary, \
+                patch("verification.failures.subprocess.Popen") as popen, \
+                contextlib.redirect_stderr(err):
+            ordinary.return_value.returncode = code
+            child = popen.return_value.__enter__.return_value
+            child.stdout = io.BytesIO(raw)
+            child.wait.return_value = code
+            row, = execute([step], ROOT, events=cli._progress)
+        self.assertEqual(row["exitCode"], code)
+        self.assertNotIn("sensitive", json.dumps(row) + err.getvalue())
+        self.assertNotIn("cargo", err.getvalue())
+        self.progress = err.getvalue()
+        return row.get("hint", "")
+
+    def test_only_stage_and_bounded_case_numbers_are_retained(self):
+        for reason in ("install", "launch", "process", "log", "timeout 0", "timeout 53", "case 12", "empty"):
+            with self.subTest(reason=reason):
+                raw = f"sensitive\nNextReader Android failure {reason}\r\nsensitive\n".encode()
+                hint = self.report(raw)
+                self.assertIn(f"Android probe {reason}.", hint)
+                self.assertIn(hint, self.progress)
+                self.assertIn("dev.ps1 native", hint)
+                self.assertEqual(self.report(raw, 0), "")
+
+    def test_bad_markers_do_not_supply_hints(self):
+        line = b"NextReader Android failure "
+        for raw in (line + b"case 12345\n", line + b"case 0\n", line + b"case 01\n",
+                    line + b"case 12 sensitive\n", line + b"sensitive\n", line + b"launch",
+                    b"!" * 8192 + line + b"log\n", line + b"timeout -1\n"):
+            self.assertNotIn("Android probe", self.report(raw))
+
+
+@unittest.skipUnless(SHELL, "Requires PowerShell")
+class AndroidLauncher(unittest.TestCase):
+    def test_synthetic_launcher_uses_only_the_current_run_and_keeps_raw_logs_private(self):
+        # Exercise the actual launcher without an SDK, a phone or a real clock delay.
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "app").mkdir()
+            (root / "tool").mkdir()
+            script = (ROOT / "tool/android-probe.ps1").read_text(encoding="utf-8")
+            (root / "tool/android-probe.ps1").write_text(
+                script.replace("AddMinutes(2)", "AddMinutes(0)"), encoding="utf-8")
+            (root / "tool/install-android.ps1").write_text(
+                "param($Device,$ProbeId)\n$global:ticket=$ProbeId\n", encoding="utf-8")
+            fake = r"""
+function Start-Sleep { param($Seconds) }
+function adb {
+    $global:LASTEXITCODE = 0
+    if ($args -contains 'start') { return 'Status: timeout' }
+    if ($args -contains 'pidof') { return '123' }
+    if ($args -notcontains 'logcat') { throw 'Unexpected command' }
+    'sensitive'
+    'NextReader probe old passed (99 cases)'
+    "NextReader probe $global:ticket passed (1 cases) sensitive"
+    "NextReader progress $global:ticket 4"
+    if ($mode -eq 'passed') { "NextReader probe $global:ticket passed (5 cases)" }
+    if ($mode -eq 'case') { "NextReader probe $global:ticket failed (5 cases) at 3" }
+    if ($mode -eq 'empty') { "NextReader probe $global:ticket failed (0 cases) at 0" }
+}
+foreach ($mode in 'passed','case','empty','timeout') {
+    try { & ./tool/android-probe.ps1 -Device synthetic; "success $mode" }
+    catch { "failure $mode" }
+}
+"""
+            (root / "host.ps1").write_text(fake, encoding="utf-8")
+            output = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-File", "host.ps1"],
+                                    cwd=root, capture_output=True, timeout=30, check=True)
+            self.assertNotIn(b"sensitive", output.stdout + output.stderr)
+            self.assertIn(b"success passed", output.stdout)
+            self.assertNotIn(b"success case", output.stdout)
+            for reason in (b"case 3", b"empty", b"timeout 4"):
+                self.assertIn(b"NextReader Android failure " + reason, output.stdout)

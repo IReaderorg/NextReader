@@ -92,7 +92,8 @@ class Scope(unittest.TestCase):
 
 
     def test_only_fixed_failure_stages_can_reach_a_report(self):
-        for stage in ['preferences', 'engine', 'open', 'seal', 'shelf', 'read', 'warm']:
+        for stage in ['preferences', 'engine', 'open', 'seal', 'shelf', 'read', 'warm',
+                      'upgrade', 'newer', 'health', 'totals', 'incomplete', 'missing']:
             with self.assertRaisesRegex(Invalid, '^startup_' + stage + '$'):
                 probe.events([line(dict(version=1, kind='failed', stage=stage))], NONCE)
         for value in ['private name', NONCE, 3, ['secret'], {'key': 'sensitive'}]:

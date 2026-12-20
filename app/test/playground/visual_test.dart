@@ -2,7 +2,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -61,10 +60,8 @@ void main() {
       ..addFont(rootBundle.load('assets/fonts/Lora.ttf'));
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-    final bytes = await File('test/playground/fonts/NotoSansArabic.ttf')
-        .readAsBytes();
-    final arabic = FontLoader('PlaygroundArabic')
-      ..addFont(Future.value(ByteData.sublistView(bytes)));
+    final arabic = FontLoader('NotoNaskhArabic')
+      ..addFont(rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
     await Future.wait([
       roboto.load(),
       lora.load(),

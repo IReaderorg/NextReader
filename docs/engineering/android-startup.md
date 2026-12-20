@@ -24,6 +24,17 @@ An interrupted first run before the private marker exists needs a separate revie
 
 Failures after the startup channel opens report an allowlisted stage such as `startup_preferences` or `startup_read`. Exception messages, paths, identifiers and content stay out of the report. An incomplete run cannot produce timings.
 
+The first resume stopped at `startup_verify`. Separating the failure
+stages on the probe and host identified an older schema on the same
+Samsung installation. Before timing, the signed probe may review a
+schema 23 fixture on a temporary private copy. It copies at most 32 MiB
+of database and WAL together. SQLite rebuilds the shared memory index.
+The probe refuses rollback journals, unexpected file types or changes
+to the original files during review. Only after the usual Rust migration,
+integrity check and content comparison succeed on that copy can the same
+migration and checks run on the original synthetic fixture. Other old
+and newer schemas still fail closed.
+
 ## Journey
 
 The setup process writes 24 synthetic volumes with three chapters of 420 paragraphs each via the regular engine. It completes local setup without a directory grant or sync and verifies every record after reopening. A private marker binds the fixture version to the package, APK signer, application version and private Android storage scope. A separate process checks integrity, totals, all content, setup and absence of linked books or queued downloads before timing starts. This intentionally warms the OS page cache. Application history and caches in the synthetic package persist across samples.
@@ -46,3 +57,39 @@ The version 1 JSON output includes per-sample values and nearest-rank p50, p95, 
 | `androidLaunchTotalMs` | Separate Android activity-manager TotalTime for each cold launch when available. It can stop before the shelf is usable. A system wait timeout leaves this timing unavailable. The same process and matching complete probe events are still required. |
 
 Timing uses actual engine frame numbers and raster-finish timestamps. It excludes delayed delivery of batched timings. It does not measure display presentation, physical input latency, reboot-cold disk access, resuming a retained activity, release performance or battery use. The probe injects Flutter-local taps and rejects real touches. Live Android verification requires the authorized package on hardware. Host tests and static inspection cannot establish device performance.
+
+## Physical Android measurements
+
+The interrupted, unsealed Samsung fixture passed `-ResumeSetup` and the
+independent integrity and content checks on all 72 chapters. One smoke
+pair reached the shelf in 3,539 ms cold and 2,923 ms warm. A separate
+[`-Repeats 5 -ReuseInstalled` run](baselines/android-startup-v1.json)
+kept the same build and synthetic profile. Use these five pairs for
+comparison. The device ran ARM64 Android API 34, profile mode, lab 1,
+720 × 1436 physical pixels, 1.75 device pixel ratio, normal text and 60 Hz.
+The host reconstructed the report from all ten validated samples.
+
+| Time in ms | Cold median | Cold p95 | Warm median | Warm p95 |
+| --- | ---: | ---: | ---: | ---: |
+| First Flutter frame | 1,943 | 3,486 | 512 | 586 |
+| Usable shelf | 2,388 | 3,952 | 774 | 866 |
+| Book details | 176 | 275 | 131 | 167 |
+| Visible and interactive chapter | 199 | 426 | 197 | 215 |
+| Visible and interactive reopen | 225 | 238 | 196 | 239 |
+
+Five observations per condition make p95 and p99 the maximum. All five
+cold shelves exceeded 1.5 s and every warm shelf exceeded 500 ms. The
+last two cold shelves exceeded 3.9 s. Guard costs rose from 334–355 ms
+to 785–805 ms on those launches. The reason is unresolved. The warm
+guard median was 156 ms. Median observer costs across the journey were
+83 ms cold and 72 ms warm. No overhead was subtracted. Clock uncertainty
+stayed within 1.71 ms. Median end-of-journey RSS was 245.1 MB cold and
+237.0 MB warm. Peak RSS reached 259.8 MB. These readings include the
+profile runtime and route caches. The shorter synthetic rendering test
+measures idle memory separately.
+
+Keep the 24-volume SQLite workload, ownership guards, gestures and frame
+milestones unchanged for comparisons. Investigate work preceding the first
+frame and the privacy-gated shelf separately. Repeat in release mode and
+on lower-end hardware before deciding shipping budgets. No discharge,
+temperature or long-session conclusion follows from this run.

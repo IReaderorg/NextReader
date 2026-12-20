@@ -91,6 +91,14 @@ Optional `--reuse` or `-Reuse` applies only to focused runs in a clean checkout.
 
 Exit code 0 covers successful checks, a dry run (`planned`) or an explicit empty selection (`no_changes`). A failed, blocked or unavailable check exits 1. Input and discovery errors exit 2. Interruption exits 130. In CI, require a completed milestone with status `passed` before declaring the full suite green.
 
+## Diagnosing the isolated Android check
+
+The Phase 27 run spent 152.321 seconds on a failed Android check and 395.535 seconds on the full plan. The runner retained only the exit code. A separate launch reported an Android activity wait timeout, then completed all 54 tests. The original cause is unknown. A launcher's wait status alone cannot identify a test failure.
+
+The existing probe and verification runner need one bounded failure summary to distinguish build or installation, launch, process exit, log access, timeout and failed cases. The expected benefit is avoiding an entire device replay just to locate the stage. The maintenance cost is keeping the test-only completion marker, PowerShell poller and Python allowlist in agreement. Only fixed labels and bounded case numbers belong in the report. Keep device logs and test descriptions out of it.
+
+The regression tests simulate process output and an Android launcher with no phone attached. All eight stage examples originally returned generic advice. The fake launcher also exposed unrelated log text and accepted an altered success line. With exact matching, all three tests pass. A timeout number counts completed results and a failed case number starts at one. Replay with `./tool/dev.ps1 native -Device <id>` on the designated probe. The marker cannot override a failing exit status.
+
 ## Reproducing failed Cargo checks
 
 The Phase 14 and 15 Windows runs both returned Cargo exit 101 without a target. The Phase 15 failure arrived after 172.709 seconds of workspace tests. A separate Clippy run was also necessary to identify 18 assertions in one storage suite. The existing verification runner can narrow local reproduction by extracting Cargo's final target hint. This costs a bounded scan of test output and a tracked-file check on failure. Changes in Cargo's summary wording may require updating its fixtures. An unrecognized result keeps the original exit code and generic advice.

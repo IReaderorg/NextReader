@@ -962,9 +962,9 @@ class _BookPageState extends State<BookPage> {
                   ],
                 ),
               Text(
-                available == book.count
-                    ? context.l10n.bookOfflineCount(book.count)
-                    : context.l10n.bookPartial(available, book.count),
+                available == 0
+                    ? context.l10n.bookCount(book.count)
+                    : context.l10n.bookOfflineStatus(available, book.count),
                 style: type.bodyMedium,
               ),
               const SizedBox(height: Space.md),

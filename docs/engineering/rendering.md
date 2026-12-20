@@ -97,6 +97,54 @@ Both runs provided the same 13 metrics and passed the workload and viewport comp
 
 The proposed 100 ms opening objective failed on both runs. The 150 MB idle target failed on the repeat. Preserve the differences between a slow engine frame, framework cadence and actual displayed jank. Keep these exploratory comparisons separate from CI thresholds. Investigate initial selectable text layout and shelf card painting with the same workload. Verify selection, note anchors, bidirectional text and accessibility before accepting a speed improvement. A 30-second continuation is too short to establish a leak or long-session stability. Full application startup, real SQLite and file-backed chapter open, release builds, discharge, thermal soak and lifecycle testing remain separate gates.
 
+### Android repeats after the chapter layout change
+
+Two later ARM64 profile builds repeated the lab 1 workload above with the
+same display and input checks and the original `android-render-v1.json`.
+All 13 metrics were comparable. Each run had one first visit, three warm
+visits, three-second scrolls, ten seconds idle and 30 seconds of additional
+scrolling. The table keeps these standalone rendering samples separate
+from [app and SQLite startup](android-startup.md#physical-android-measurements).
+
+| Observation | First run | Repeat |
+| --- | ---: | ---: |
+| First shelf frame with results | 261 ms | 407 ms |
+| Warm shelf open median | 140 ms | 148 ms |
+| First chapter frame | 214 ms | 181 ms |
+| Warm chapter frame median | 201 ms | 204 ms |
+| Slowest warm chapter frame | 204 ms | 205 ms |
+| Largest warm shelf share over the 60 Hz build or raster budget | 7.39% | 6.21% |
+| Largest warm shelf share of frame intervals above 25 ms | 2.29% | 1.14% |
+| Largest warm reader share over the build or raster budget | 0% | 0.56% |
+| Largest warm reader share of frame intervals above 25 ms | 0% | 0% |
+| Idle RSS | 163.8 MB | 195.9 MB |
+| Process peak RSS | 216.8 MB | 216.6 MB |
+| Idle CPU as a fraction of one core | 0.07% | 0.07% |
+
+Compared with the first recorded baseline, the slowest warm chapter took
+1.01% and 1.37% longer and the median rose from 179 ms. The share of
+slow build or raster frames on the shelf decreased, but long intervals
+still exceeded 1%. Both idle memory readings missed 150 MB. The 30-second
+sample changes were −2.3 MB and −4.6 MB. The earlier Chrome improvement
+did not establish an Android opening speedup.
+
+The short-line selection check then exposed a 101.5 dp horizontal shift
+with left, right and justified text. A 900-line chapter at 354 × 718
+now uses the longest line's natural width for both static and selectable
+text. All four alignments kept glyph positions and viewport pixels when
+switching modes at 67% in the real-font widget check. In Chrome on the
+Windows server, the before, after and reload screenshots were identical
+at 67.42% with all 900 lines present.
+
+One additional profile run after that correction reached the shelf in
+310 ms first and 136 ms warm median. Chapters took 184 ms first and
+198 ms warm median. The slowest warm chapter was 224 ms, 10.71% above
+the initial baseline. The largest warm share above the 60 Hz pipeline
+budget was 10.23% on the shelf and 0% in the reader, with 1.71% and 0%
+respectively above 25 ms between frames. Idle RSS was 151.8 MB at 0.07%
+of a core and process peak was 193.7 MB. The correction restores text
+geometry. Opening speed, tail variability and memory remain open.
+
 ### Desktop and browser profile checks
 
 The synthetic 10,000-book workload also completed in a standalone Windows profile window and a disposable Chrome tab. For each client use three visits, 420 paragraphs, 1,800 ms scrolls and five seconds idle. The first Windows trials correctly rejected inactive sessions. Activating the top-level window alone did not resume Flutter. Minimizing and restoring the probe before data collection allowed a focused run to complete. In Chrome collect the event stream directly from the isolated tab if the runner buffers the console.

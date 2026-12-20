@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show Bidi, Intl, NumberFormat;
 import 'package:material_ui/material_ui.dart';
@@ -166,7 +165,6 @@ final class AppStrings with _Messages {
   String readingRate(int wordsPerMinute) =>
       '${formatNumber(wordsPerMinute)} $readingSpeedUnit';
 
-  static bool _registered = false;
   @visibleForTesting
   static Future<String> Function(String key)? testCatalogLoader;
 
@@ -174,16 +172,6 @@ final class AppStrings with _Messages {
       testCatalogLoader?.call(key) ?? rootBundle.loadString(key, cache: false);
 
   static Future<AppStrings> load(Locale requested) async {
-    if (!_registered) {
-      _registered = true;
-      LicenseRegistry.addLicense(() async* {
-        final notice = await rootBundle.loadString('assets/l10n/NOTICE.txt');
-        final license = await rootBundle.loadString('assets/l10n/LICENSE.txt');
-        yield LicenseEntryWithLineBreaks([
-          'IReader translations',
-        ], '$notice\n$license');
-      });
-    }
     final selected = localeFor(requested.toLanguageTag());
     if (selected == null || selected == _english.locale) return _english;
     try {

@@ -5,7 +5,8 @@ use crate::domain::{
     category_rules::{CategoryEntry, CategoryRuleRecord, RuleApplication},
     collection_page::{
         AnnotationEntry, ChapterEntry, ChapterOrder, ChapterPage, ChapterQuery, ChapterText,
-        INVALID, LIMIT, MAX_TEXT_BYTES, QuoteSummary, ShelfWindow, validate_page,
+        INVALID, LIMIT, MAX_BOOK_METADATA_BYTES, MAX_HEADING_BYTES, MAX_TEXT_BYTES, QuoteSummary,
+        ShelfWindow, validate_page,
     },
     linked::MAX_CHAPTERS,
     quotes::MAX_TEXT_UNITS,
@@ -16,7 +17,6 @@ use std::time::Duration;
 
 pub(super) const MISSING: &str = "collection.missing";
 pub(super) const STORAGE: &str = "collection.storage";
-const MAX_HEADING_BYTES: usize = 8 * 1024;
 const MAX_HEADING_TOTAL: usize = 16 * 1024 * 1024;
 
 pub(super) fn storage(error: rusqlite::Error) -> String {
@@ -99,7 +99,7 @@ pub fn shelf_window(db: &str, query: ShelfQuery, offset: u32) -> Result<ShelfWin
         let items = shelf_query::hydrate(conn, &ids[..limit.min(ids.len())])?;
         if items
             .iter()
-            .any(|b| b.title.len() > MAX_HEADING_BYTES || b.author.len() > MAX_HEADING_BYTES)
+            .any(|b| b.title.len() + b.author.len() > MAX_BOOK_METADATA_BYTES)
         {
             return Err(LIMIT.into());
         }

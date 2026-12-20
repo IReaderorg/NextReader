@@ -241,7 +241,7 @@ class PagedChapterState extends State<PagedChapter> {
         bionic: ChapterBody.bionicOf(context),
         align: ChapterBody.alignmentOf(context),
         size: size,
-        direction: Directionality.of(context),
+        direction: widget.content.directionOf(context),
         scaler: MediaQuery.textScalerOf(context),
         locale: Localizations.maybeLocaleOf(context),
       ));

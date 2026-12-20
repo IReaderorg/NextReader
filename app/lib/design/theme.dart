@@ -40,6 +40,7 @@ abstract final class Space {
 /// The platform text scaler remains in control of accessibility sizing.
 abstract final class ReaderDesign {
   static const _family = 'Roboto';
+  static const fontFallback = ['NotoNaskhArabic'];
   static const TextTheme _type = TextTheme(
     headlineLarge: TextStyle(
       fontSize: 32,
@@ -152,11 +153,16 @@ abstract final class ReaderDesign {
       error: ink ? Colors.black : Color(spec.dark ? 0xfff2b8b5 : 0xffb3261e),
       onError: ink ? Colors.white : Color(spec.dark ? 0xff601410 : 0xffffffff),
     );
-    final base = ThemeData(colorScheme: scheme, fontFamily: _family);
+    final base = ThemeData(
+      colorScheme: scheme,
+      fontFamily: _family,
+      fontFamilyFallback: fontFallback,
+    );
     final type = base.textTheme
         .merge(_type)
         .apply(
           fontFamily: _family,
+          fontFamilyFallback: fontFallback,
           bodyColor: spec.foreground,
           displayColor: spec.foreground,
         );

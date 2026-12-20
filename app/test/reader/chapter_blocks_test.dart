@@ -172,8 +172,64 @@ void main() {
     // The test font's uniform widths can hide a change to the caret reserve.
     final lora = FontLoader('Lora')
       ..addFont(rootBundle.load('assets/fonts/Lora.ttf'));
-    await lora.load();
+    final arabic = FontLoader('NotoNaskhArabic')
+      ..addFont(rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
+    await Future.wait([lora.load(), arabic.load()]);
   });
+
+  for (final (name, text, rtl, direction) in [
+    (
+      'Latin first',
+      'Sunrise over the hill.\n\nدر کنار رودخانه',
+      true,
+      TextDirection.ltr,
+    ),
+    (
+      'Persian first',
+      '12. از کنار رودخانه.\n\nThe end.',
+      false,
+      TextDirection.rtl,
+    ),
+    ('emoji before Persian', '🌊 از کنار رودخانه.', false, TextDirection.rtl),
+    ('Persian numerals before Latin', '۱۲. Sunrise.', true, TextDirection.ltr),
+    ('neutral only', '123 ...', true, TextDirection.rtl),
+  ]) {
+    testWidgets('chapter punctuation follows $direction with $name', (
+      tester,
+    ) async {
+      final page = _Page();
+      addTearDown(page.dispose);
+      await page.show(tester, ChapterBody(text: text), rtl: rtl);
+      final field = _fields(tester).single;
+      final editable = field.renderEditable;
+      expect(editable.textDirection, direction);
+      expect(editable.plainText, text);
+      if (text.startsWith('Sunrise')) {
+        final dot = text.indexOf('.');
+        expect(
+          _glyph(editable, dot).left,
+          greaterThan(_glyph(editable, 0).left),
+        );
+      }
+      await page.select(tester, true);
+      expect(_fields(tester).single.textEditingValue.text, text);
+      expect(_fields(tester).single.renderEditable.textDirection, direction);
+    }, semanticsEnabled: false);
+  }
+
+  testWidgets('RTL prose keeps a single layout in a left-to-right interface', (
+    tester,
+  ) async {
+    final page = _Page();
+    addTearDown(page.dispose);
+    final text = 'فصل اول\n${prose(420)}';
+    await page.show(tester, ChapterBody(text: text));
+    expect(
+      _fields(tester).single.renderEditable.textDirection,
+      TextDirection.rtl,
+    );
+    expect(_fields(tester).single.textEditingValue.text, text);
+  }, semanticsEnabled: false);
 
   testWidgets(
     'long noninteractive prose does not mount editable fields while scrolling',
@@ -229,6 +285,56 @@ void main() {
       await page.select(tester, true);
       expect(_fields(tester).single.textEditingValue.text, text);
       expect(page.scroll.position.maxScrollExtent, closeTo(extent, 1));
+    }, semanticsEnabled: false);
+  }
+
+  for (final alignment in ProseAlignment.values) {
+    testWidgets('short lines stay in place when selecting with $alignment', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(354, 718));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final page = _Page();
+      addTearDown(page.dispose);
+      await page.settings.saveReaderOptions(
+        ReaderOptions(alignment: alignment),
+      );
+      final text = List.generate(
+        900,
+        (i) => i < 400 ? 'A short line.' : 'The water rises.',
+      ).join('\n');
+      await page.show(tester, ChapterBody(text: text));
+      final blocks = _blocks(tester);
+      expect(blocks.length, greaterThan(1));
+      expect(blocks.map(_text).join('\n'), text);
+      final extent = page.scroll.position.maxScrollExtent;
+      final restored = (extent * .67).roundToDouble();
+      final before = await _paint(tester, page, restored);
+      final starts = <int, Rect>{};
+      int offset = 0;
+      for (final block in blocks) {
+        starts[offset] = _glyph(block, 0);
+        offset += _text(block).length + 1;
+      }
+      await page.select(tester, true);
+      final field = _fields(tester).single;
+      expect(field.textEditingValue.text, text);
+      expect(page.scroll.position.maxScrollExtent, extent);
+      expect(page.scroll.offset, restored);
+      for (final start in starts.entries) {
+        expect(
+          _glyph(field.renderEditable, start.key),
+          rectMoreOrLessEquals(start.value, epsilon: 1),
+          reason: 'initial glyph at UTF-16 position ${start.key}',
+        );
+      }
+      final after = await _paint(tester, page, restored);
+      expect(after.length, before.length);
+      var differences = 0;
+      for (var i = 0; i < before.length; i++) {
+        if (before[i] != after[i]) differences++;
+      }
+      expect(differences, 0);
     }, semanticsEnabled: false);
   }
 

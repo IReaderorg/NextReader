@@ -15,6 +15,7 @@ WORK = dict(fixture=1, books=24, chapters=72, paragraphs=420)
 VIEW = 'widthPx heightPx pixelRatio textScale displayHz'.split()
 PHASES = 'firstFrameUs shelfUs bookUs chapterUs interactiveUs reopenUs reopenInteractiveUs'.split()
 STAGES = frozenset('engine path open preferences setup save reopen verify compare seal '
+                   'upgrade newer health totals incomplete missing '
                    'launch shelf book read back home timing warm visibility'.split())
 
 

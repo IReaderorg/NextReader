@@ -1,10 +1,75 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/library/domain/library_diagnostics.dart';
+import 'package:path/path.dart' as path;
 
 import 'startup/clock.dart';
 import 'startup/fixture.dart';
+import 'startup/upgrade.dart';
 
 void main() {
+  test(
+    'review a previous startup fixture only on a private copy with its WAL',
+    () async {
+      final root = await Directory.systemTemp.createTemp('startup-review-');
+      final db = File(path.join(root.path, 'library.sqlite3'));
+      final wal = File('${db.path}-wal');
+      final shm = File('${db.path}-shm');
+      addTearDown(() => root.delete(recursive: true));
+      await db.writeAsString('original');
+      await wal.writeAsString('committed');
+      await shm.writeAsString('transient');
+
+      Future<int> review(File copy) async {
+        expect(copy.parent.path, isNot(db.parent.path));
+        expect(await copy.readAsString(), 'original');
+        expect(await File('${copy.path}-wal').readAsString(), 'committed');
+        expect(await File('${copy.path}-shm').exists(), isFalse);
+        await copy.writeAsString('migrated');
+        await File('${copy.path}-wal').delete();
+        return 4;
+      }
+
+      expect(await reviewStartupCopy(db, review), 4);
+      await expectLater(
+        reviewStartupCopy(db, (file) async {
+          await review(file);
+          throw StateError('unexpected chapter');
+        }),
+        throwsStateError,
+      );
+      expect(await db.readAsString(), 'original');
+      expect(await wal.readAsString(), 'committed');
+      expect(await shm.readAsString(), 'transient');
+      expect(await root.list().length, 3);
+
+      var called = false;
+      Future<int> refused(File _) async {
+        called = true;
+        return 0;
+      }
+
+      final journal = await File('${db.path}-journal').create();
+      await expectLater(reviewStartupCopy(db, refused), throwsStateError);
+      await journal.delete();
+      final large = await wal.open(mode: FileMode.append);
+      await large.truncate(32 * 1024 * 1024);
+      await large.close();
+      await expectLater(reviewStartupCopy(db, refused), throwsStateError);
+      expect(called, isFalse);
+      await wal.delete();
+      await expectLater(
+        reviewStartupCopy(db, (file) async {
+          await wal.writeAsString('changed');
+          return 0;
+        }),
+        throwsStateError,
+      );
+      expect(await db.readAsString(), 'original');
+    },
+  );
+
   test('only an exact local prefix can be a resumable startup fixture', () {
     LibraryDiagnostics snapshot(
       int count, {
@@ -41,6 +106,27 @@ void main() {
       snapshot(1, status: LibraryHealth.needsUpgrade),
     ]) {
       expect(() => fixtureSize(invalid, allowPartial: true), throwsStateError);
+    }
+    for (final (state, reason) in [
+      (snapshot(1, status: LibraryHealth.needsUpgrade), Step.upgrade),
+      (snapshot(1, status: LibraryHealth.newerSchema), Step.newer),
+      (snapshot(1, status: LibraryHealth.damaged), Step.health),
+      (snapshot(1, status: LibraryHealth.missing), Step.missing),
+      (snapshot(books, linked: 1), Step.totals),
+      (snapshot(books, queued: 1), Step.totals),
+      (snapshot(books, missing: 1), Step.totals),
+      (snapshot(1), Step.incomplete),
+    ]) {
+      Step? stage;
+      expect(
+        () => fixtureSize(
+          state,
+          allowPartial: false,
+          mark: (step) => stage = step,
+        ),
+        throwsStateError,
+      );
+      expect(stage, reason);
     }
   });
 
