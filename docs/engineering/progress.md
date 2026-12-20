@@ -287,6 +287,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `54cb627` | Publication, shelf sorting and badges, schema 27 and portable v15 backup. | All 19 checks passed in 405.349 s on unchanged inputs, including the Samsung and Windows probes. |
 | `aa5866c` | Resume at the saved passage, offline language names, book actions and individual Updates downloads. | All 19 checks passed in 725.889 s on unchanged inputs. A CLI integration failure in the first run did not recur in five focused repeats or the combined rerun. Cause unconfirmed. |
 | `aea79aa` | Reviewed IReader text recovery and Android backup delivery. | All 19 checks passed in 467.336 s on unchanged inputs, including the Samsung and Windows probes. |
 | `a157a83` | Reader opening, appearance, speech and diagnostic test isolation. | All 19 checks passed in 445.584 s on unchanged inputs. Samsung passed 73 cases and Windows 71. |
