@@ -107,6 +107,30 @@
     "fa": "نمایش میانبرهای صفحه‌کلید",
     "ar": "عرض اختصارات لوحة المفاتيح"
   },
+  "voiceLabels.shortcutSelectionKeys": {
+    "en": "Shift + Space",
+    "es": "Mayús + Espacio",
+    "fa": "Shift + Space",
+    "ar": "Shift + Space"
+  },
+  "voiceLabels.shortcutSelection": {
+    "en": "Select or deselect the focused book or chapter",
+    "es": "Seleccionar o deseleccionar el libro o capítulo con el foco",
+    "fa": "انتخاب یا لغو انتخاب کتاب یا فصلی که در کانون توجه است",
+    "ar": "تحديد الكتاب أو الفصل ذي التركيز أو إلغاء تحديده"
+  },
+  "voiceLabels.selectionAddItem": {
+    "en": "Select item",
+    "es": "Seleccionar elemento",
+    "fa": "انتخاب مورد",
+    "ar": "تحديد العنصر"
+  },
+  "voiceLabels.selectionRemoveItem": {
+    "en": "Deselect item",
+    "es": "Deseleccionar elemento",
+    "fa": "لغو انتخاب مورد",
+    "ar": "إلغاء تحديد العنصر"
+  },
   "voiceLabels.shortcutTabs": {
     "en": "Switch tabs (Library to More)",
     "es": "Cambiar de pestaña (de Biblioteca a Más)",
@@ -238,6 +262,30 @@
     "es": "Ajustes de lectura",
     "fa": "تنظیمات آمادهٔ مطالعه",
     "ar": "إعدادات القراءة"
+  },
+  "voiceLabels.readerPresetFontKept": {
+    "en": "Presets change size and spacing. Your imported font stays active.",
+    "es": "Los ajustes predefinidos cambian el tamaño y el espaciado. La fuente importada sigue activa.",
+    "fa": "پیش‌تنظیم‌ها اندازه و فاصله‌ها را تغییر می‌دهند. قلم واردشده فعال می‌ماند.",
+    "ar": "تغيّر الإعدادات المسبقة الحجم والتباعد. يظل الخط المستورد قيد الاستخدام."
+  },
+  "voiceLabels.readerMotionInk": {
+    "en": "E-Ink limits animations. Your usual setting is saved.",
+    "es": "La tinta electrónica limita las animaciones. Se conserva tu ajuste habitual.",
+    "fa": "جوهر الکترونیکی پویانمایی‌ها را محدود می‌کند. تنظیم همیشگی شما حفظ می‌شود.",
+    "ar": "يحدّ الحبر الإلكتروني من الحركة. يبقى إعدادك المعتاد محفوظًا."
+  },
+  "voiceLabels.readerMotionDevice": {
+    "en": "Your device limits animations. Your usual setting is saved.",
+    "es": "El dispositivo limita las animaciones. Se conserva tu ajuste habitual.",
+    "fa": "دستگاه شما پویانمایی‌ها را محدود می‌کند. تنظیم همیشگی شما حفظ می‌شود.",
+    "ar": "يحدّ جهازك من الحركة. يبقى إعدادك المعتاد محفوظًا."
+  },
+  "voiceLabels.readerMotionTransitions": {
+    "en": "Page transitions are off while motion is reduced.",
+    "es": "Las transiciones de página se desactivan al reducir el movimiento.",
+    "fa": "با کاهش حرکت، پویانمایی ورق زدن صفحه خاموش می‌شود.",
+    "ar": "تتوقف تأثيرات الانتقال بين الصفحات عند تقليل الحركة."
   },
   "voiceLabels.readerPresetDefault": {
     "en": "Default",
@@ -580,5 +628,23 @@
     "es": "{0}×",
     "fa": "{0}×",
     "ar": "{0}×"
+  },
+  "voiceLabels.readerWakeUnsupported": {
+    "en": "Unavailable on this device.",
+    "es": "No disponible en este dispositivo.",
+    "fa": "در این دستگاه در دسترس نیست.",
+    "ar": "غير متاح على هذا الجهاز."
+  },
+  "voiceLabels.readerWakeSecure": {
+    "en": "Keeping the screen on requires HTTPS or localhost in this browser.",
+    "es": "Para mantener la pantalla encendida, este navegador necesita HTTPS o localhost.",
+    "fa": "برای روشن نگه داشتن صفحه در این مرورگر به HTTPS یا localhost نیاز است.",
+    "ar": "لإبقاء الشاشة مضاءة، يحتاج هذا المتصفح إلى HTTPS أو localhost."
+  },
+  "voiceLabels.readerWakeDenied": {
+    "en": "Could not keep the screen on. Power or permission settings may limit it.",
+    "es": "No se pudo mantener la pantalla encendida. Es posible que los ajustes de energía o permisos lo impidan.",
+    "fa": "صفحه روشن نماند. ممکن است تنظیمات مصرف باتری یا مجوزها مانع شوند.",
+    "ar": "تعذّر إبقاء الشاشة مضاءة. قد تمنع ذلك إعدادات الطاقة أو الأذونات."
   }
 }

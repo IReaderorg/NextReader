@@ -1,5 +1,9 @@
 # Feature migration checklist
 
+- The five main destinations now expose the original double-tap shortcuts, a repeated keyboard activation and named accessibility actions. A cleared history stays empty. An unavailable chapter opens details and search without an enabled source explains the requirement. Local shelf and chapter selection also accept Shift+Space.
+- Reader presets retain the imported typeface and saved reduced-motion preference. Ink and OLED reset custom paper and text colors. Switching back to an ordinary preset uses System because there is no stored previous palette. Browser keep-awake depends on support, a secure context, foreground visibility and permission. A browser grant alone cannot verify the display's power behavior.
+- A narrow, enlarged clear-queue dialog keeps its retention warning reachable. Chapter rows expose the bookmark and offline state once. The [playground](docs/engineering/playground.md) has reviewed Persian, Arabic and Spanish examples. Physical assistive technology still needs a pass.
+
 Use the [workflow inventory](docs/engineering/workflow-inventory.md) and [platform release gates](docs/engineering/production-readiness.md) for the full parity audit. The entries here record individual development workflows. A production decision also requires the remaining release and field evidence.
 
 ## Core release journey

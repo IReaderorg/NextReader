@@ -100,24 +100,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
 
   Future<void> _clearAll() async {
     final strings = context.l10n;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(strings.downloadClearTitle),
-        content: Text(strings.downloadClearHint),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(strings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(strings.downloadClearAll),
-          ),
-        ],
-      ),
+    final ok = await confirmReaderAction(
+      context,
+      strings.downloadClearTitle,
+      strings.downloadClearHint,
+      action: strings.downloadClearAll,
     );
-    if (ok == true && mounted) {
+    if (ok && mounted) {
       await _batch(service.queue.clearAll, (s) => s.downloadCleared);
     }
   }

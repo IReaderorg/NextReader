@@ -151,6 +151,10 @@ Future<bool> confirmReaderAction(
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        // Keep room for the 280 dp dialog when 40 dp side insets won't fit.
+        insetPadding: MediaQuery.sizeOf(context).width < 360
+            ? const EdgeInsets.all(Space.lg)
+            : null,
         title: Text(title),
         content: Text(detail),
         scrollable: true,

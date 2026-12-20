@@ -2,14 +2,42 @@
 library;
 
 import 'dart:io';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/navigation.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../playground/catalog.dart';
 import '../../playground/preview.dart';
+
+Future<AppStrings> _mount(WidgetTester tester, Preview sample) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = sample.size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: const Key('golden'),
+      child: StoryView(sample: sample, stationary: true),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  return tester.element(find.byKey(const Key('preview-surface'))).l10n;
+}
+
+Future<void> _compare(WidgetTester tester, String name) async {
+  expect(tester.takeException(), isNull);
+  await expectLater(
+    find.byKey(const Key('golden')),
+    matchesGoldenFile('goldens/$name.png'),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,20 +66,191 @@ void main() {
   const largePhone = Size(430, 932);
   const tablet = Size(800, 1024);
   const wide = Size(1280, 760);
+  testWidgets('reviewed scene navigation-phone-fa', (tester) async {
+    final labels = await _mount(
+      tester,
+      const Preview(
+        story: Story.navigation,
+        size: narrow,
+        locale: 'fa',
+        scale: 2,
+        appearance: Appearance.ink,
+      ),
+    );
+    final actions = find.semantics.byAction(SemanticsAction.customAction);
+    expect(actions, findsNWidgets(ReaderTab.values.length));
+    var previous = narrow.width;
+    for (final item in ReaderTab.values) {
+      final x = tester.getCenter(find.byIcon(item.icon)).dx;
+      expect(x, lessThan(previous));
+      previous = x;
+      final node = actions.evaluate().singleWhere(
+        (node) => node.label == item.title(labels),
+      );
+      expect(
+        node,
+        isSemantics(
+          isSelected: item == ReaderTab.library,
+          isButton: true,
+          hasTapAction: true,
+          customActions: [
+            CustomSemanticsAction(label: item.shortcutTitle(labels)),
+          ],
+        ),
+      );
+    }
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text(labels.updates), findsOneWidget);
+    expect(
+      actions.evaluate().singleWhere((node) => node.label == labels.updates),
+      isSemantics(isSelected: true, isFocused: true),
+    );
+    await _compare(tester, 'navigation-phone-fa');
+  });
+
+  testWidgets('reviewed scene chapter-selection-ar', (tester) async {
+    final labels = await _mount(
+      tester,
+      const Preview(
+        story: Story.chapterRow,
+        size: narrow,
+        locale: 'ar',
+        appearance: Appearance.dark,
+        scale: 1.6,
+      ),
+    );
+    final rows = find.semantics.byAction(SemanticsAction.longPress);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(rows.evaluate().first, isSemantics(isFocused: true));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    final selected = rows.evaluate().first;
+    expect(
+      selected,
+      isSemantics(
+        isSelected: true,
+        hasLongPressAction: true,
+        onLongPressHint: labels.selectionRemoveItem,
+      ),
+    );
+    expect(labels.offline.allMatches(selected.label), hasLength(1));
+    expect(find.byTooltip(labels.deleteContent), findsNothing);
+    await _compare(tester, 'chapter-selection-ar');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(
+      rows.evaluate().first,
+      isSemantics(isSelected: false, onLongPressHint: labels.selectionAddItem),
+    );
+    expect(find.byTooltip(labels.deleteContent), findsWidgets);
+  });
+
+  testWidgets('reviewed scene dialog-clear-es', (tester) async {
+    final labels = await _mount(
+      tester,
+      const Preview(
+        story: Story.downloads,
+        scene: Scene.offline,
+        size: narrow,
+        locale: 'es',
+        scale: 2,
+      ),
+    );
+    Future<void> clearQueue() async {
+      await tester.tap(find.byTooltip(labels.downloadActions));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.downloadClearQueue));
+      await tester.pumpAndSettle();
+    }
+
+    await clearQueue();
+    final dialog = find.byType(AlertDialog);
+    expect(dialog, findsOneWidget);
+    final warning = find.text(labels.downloadClearHint);
+    final paragraph = tester.renderObject<RenderParagraph>(warning);
+    expect(
+      paragraph.getMaxIntrinsicHeight(paragraph.size.width),
+      lessThanOrEqualTo(paragraph.size.height),
+    );
+    expect(
+      tester.getBottomLeft(warning).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.text(labels.cancel)).dy),
+    );
+    for (final label in [labels.cancel, labels.downloadClearAll]) {
+      final target = find.text(label);
+      expect(target.hitTestable(), findsOneWidget);
+      expect(
+        tester.getSemantics(target),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+    }
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await _compare(tester, 'dialog-clear-es');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(find.text(labels.downloadCleared), findsNothing);
+    expect(find.text(labels.playgroundSampleTitle), findsWidgets);
+    await clearQueue();
+    await tester.tap(find.text(labels.downloadClearAll));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(find.text(labels.downloadCleared), findsOneWidget);
+    expect(find.text(labels.downloadEmpty), findsOneWidget);
+    expect(find.text(labels.playgroundSampleTitle), findsNothing);
+  });
+
+  testWidgets('a short dialog scrolls its warning above the actions', (
+    tester,
+  ) async {
+    final labels = await _mount(
+      tester,
+      const Preview(
+        story: Story.dialog,
+        size: Size(320, 420),
+        locale: 'es',
+        scale: 2,
+      ),
+    );
+    await tester.tap(find.byKey(const Key('sample-open')));
+    await tester.pumpAndSettle();
+    final cancel = find.text(labels.cancel);
+    final detail = find.text(labels.downloadClearHint);
+    final boundary = tester.getTopLeft(cancel).dy;
+    expect(tester.getBottomLeft(detail).dy, greaterThan(boundary));
+    await tester.drag(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(detail).dy, lessThan(boundary));
+    expect(tester.getTopLeft(cancel).dy, boundary);
+    expect(find.text(labels.downloadClearAll).hitTestable(), findsOneWidget);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(labels.downloadCleared), findsNothing);
+  });
+
   testWidgets('wide rail fits translated destinations at regular size', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = wide;
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(
-      const StoryView(
-        sample: Preview(story: Story.navigation, size: wide, locale: 'es'),
-        stationary: true,
-      ),
+    await _mount(
+      tester,
+      const Preview(story: Story.navigation, size: wide, locale: 'es'),
     );
-    await tester.pump();
     final updates = find.text('Actualizaciones');
     expect(updates, findsOneWidget);
     expect(
@@ -109,18 +308,7 @@ void main() {
   for (final entry in examples.entries) {
     testWidgets('reviewed scene ${entry.key}', (tester) async {
       final sample = entry.value;
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = sample.size;
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      await tester.pumpWidget(
-        RepaintBoundary(
-          key: const Key('golden'),
-          child: StoryView(sample: sample, stationary: true),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await _mount(tester, sample);
       if (sample.story == Story.dialog || sample.story == Story.sheet) {
         await tester.tap(find.byKey(const Key('sample-open')));
         await tester.pump();
@@ -132,11 +320,7 @@ void main() {
           findsOneWidget,
         );
       }
-      expect(tester.takeException(), isNull);
-      await expectLater(
-        find.byKey(const Key('golden')),
-        matchesGoldenFile('goldens/${entry.key}.png'),
-      );
+      await _compare(tester, entry.key);
     });
   }
 }

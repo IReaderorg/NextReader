@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/reader/domain/reader_font.dart';
 import 'package:nextreader/features/reader/domain/reader_fonts.dart';
 import 'package:nextreader/features/reader/presentation/reader_font_choice.dart';
@@ -10,7 +11,7 @@ import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Files implements ReaderFontRepository {
-  final face = ReaderFont.restore({
+  ReaderFont face = ReaderFont.restore({
     'digest': '1' * 64,
     'size': 42,
     'name': 'Local family',
@@ -37,6 +38,168 @@ class _Files implements ReaderFontRepository {
 }
 
 void main() {
+  testWidgets(
+    'a bundled font needs confirmation before the current import is removed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await SharedPreferences.getInstance();
+      final files = _Files()..gate.complete();
+      final settings = ReadingPreferences(store, fontRepository: files);
+      final fonts = settings.fonts!;
+      await fonts.choose();
+      final first = files.face;
+      await tester.binding.setSurfaceSize(const Size(320, 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.delegates,
+          home: Scaffold(body: PreferencesSheet(settings: settings)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final strings = tester.element(find.byType(PreferencesSheet)).l10n;
+      await tester.tap(find.text(strings.readerFonts));
+      await tester.pumpAndSettle();
+      final builtin = find.text('Roboto');
+
+      Future<void> start() async {
+        await tester.ensureVisible(builtin);
+        await tester.pumpAndSettle();
+        await tester.tap(builtin);
+        await tester.pumpAndSettle();
+        final dialog = find.byType(AlertDialog);
+        expect(dialog, findsOneWidget);
+        expect(
+          find.descendant(of: dialog, matching: find.text(files.face.name)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining('Roboto')),
+          findsOneWidget,
+        );
+      }
+
+      await start();
+      await tester.tap(find.text(strings.cancel));
+      await tester.pumpAndSettle();
+      expect(files.retained, same(first));
+      expect(fonts.active, same(first));
+      expect(settings.serif, isTrue);
+      final cached = ReadingPreferences(store, fontRepository: files);
+      await tester.pumpAndSettle();
+      expect(cached.fonts?.active?.digest, first.digest);
+
+      // Changing the selected import invalidates the first confirmation.
+      await start();
+      final second = files.face = ReaderFont.restore({
+        'digest': '2' * 64,
+        'size': 43,
+        'name': 'New family',
+      })!;
+      await fonts.choose();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.delete));
+      await tester.pumpAndSettle();
+      expect(files.retained, same(second));
+      expect(fonts.active, same(second));
+      expect(settings.serif, isTrue);
+
+      await start();
+      await tester.tap(find.text(strings.delete));
+      await tester.pumpAndSettle();
+      expect(files.retained, isNull);
+      expect(fonts.selected, isNull);
+      final style = ReaderDesign.theme(
+        settings.palette,
+        Brightness.light,
+      ).textTheme.bodyLarge!;
+      expect(style.merge(settings.prose).fontFamily, 'Roboto');
+      final reopened = ReadingPreferences(store, fontRepository: files);
+      expect(reopened.fonts?.selected, isNull);
+      expect(reopened.serif, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('pending imports and active fonts take precedence', (
+    tester,
+  ) async {
+    final files = _Files();
+    final settings = ReadingPreferences(null, fontRepository: files);
+    final fonts = settings.fonts!;
+    final first = files.face;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: PreferencesSheet(settings: settings)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strings = tester.element(find.byType(PreferencesSheet)).l10n;
+    await tester.tap(find.text(strings.readerFonts));
+    await tester.pumpAndSettle();
+    final importing = fonts.choose();
+    await tester.pump();
+    final tile = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Roboto'),
+    );
+    expect(tile.enabled, isFalse);
+    expect(tile.onTap, isNull);
+    files.gate.complete();
+    await importing;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.reader));
+    await tester.pumpAndSettle();
+    final standard = find.byKey(const Key('reader-preset-standard'));
+    final selected = find.descendant(
+      of: standard,
+      matching: find.byIcon(Icons.check_rounded),
+    );
+    expect(selected, findsNothing);
+    await tester.tap(standard);
+    await tester.pumpAndSettle();
+    expect(selected, findsNothing);
+    expect(files.retained, same(first));
+    expect(fonts.active, same(first));
+  });
+
+  testWidgets('a failed removal retains the face and hides private errors', (
+    tester,
+  ) async {
+    final files = _Files()..gate.complete();
+    final fonts = ReaderFonts(
+      files: files,
+      persist: (value) async {
+        if (value == null) throw StateError('sensitive-fixture');
+      },
+      record: null,
+      changed: () {},
+    );
+    await fonts.choose();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: AppStrings.delegates,
+        home: Scaffold(body: ReaderFontChoice(fonts: fonts)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strings = tester.element(find.byType(ReaderFontChoice)).l10n;
+    await tester.tap(find.byTooltip(strings.deleteFont));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.delete));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No se pudo completar la eliminación de esta fuente.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('sensitive-fixture'), findsNothing);
+    expect(files.retained, same(files.face));
+    expect(fonts.active, same(files.face));
+  });
+
   testWidgets('font format and size use the current language', (tester) async {
     final fonts = ReaderFonts(
       files: _Files(),

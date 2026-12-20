@@ -40,10 +40,11 @@ Future<void> openChapter(
   required int index,
   List<ChapterInfo>? chapters,
   NotebookTarget? focus,
+  bool Function()? stillCurrent,
 }) async {
   try {
     final rows = chapters ?? await library.contents(book.id);
-    if (!context.mounted) return;
+    if (!context.mounted || stillCurrent?.call() == false) return;
     if (index < 0 || index >= rows.length) {
       notify(context, context.l10n.safeSourceBackupMissing);
       return;
@@ -52,12 +53,12 @@ Future<void> openChapter(
         (await DownloadScope.of(context).library.linkedBook(book.id))?.byIndex
                 .containsKey(index) !=
             true) {
-      if (context.mounted) {
+      if (context.mounted && stillCurrent?.call() != false) {
         notify(context, context.l10n.safeSourceBackupMissing);
       }
       return;
     }
-    if (!context.mounted) return;
+    if (!context.mounted || stillCurrent?.call() == false) return;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -72,7 +73,7 @@ Future<void> openChapter(
       ),
     );
   } catch (error) {
-    if (context.mounted) {
+    if (context.mounted && stillCurrent?.call() != false) {
       final s = context.l10n;
       notify(
         context,
@@ -126,7 +127,13 @@ class _ReaderPageState extends State<ReaderPage> {
   );
   ReadingActivity? activity;
   bool _visible = false;
-  final _display = DisplayRequest();
+  late final _display = DisplayRequest(
+    onUnavailable: () {
+      if (mounted && _visible && !closing) {
+        notify(context, context.l10n.readerWakeDenied);
+      }
+    },
+  );
   var _pager = GlobalKey<PagedChapterState>();
   var _stream = GlobalKey<InfiniteReaderState>();
   bool get _infinite =>

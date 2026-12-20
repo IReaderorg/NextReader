@@ -182,15 +182,28 @@ fn baselines_are_immutable_and_only_compatible_workloads_are_compared() {
         assert_eq!(run(root.path(), &args, 8)["code"], "incompatible");
     }
     let mut different = result;
+    different["identity"]["databaseSchema"] = Value::from(u32::MAX);
     different["identity"]["profile"] = Value::String("sensitive".into());
     fs::write(
         &path,
         serde_json::to_vec(&different).expect("changed identity"),
     )
     .expect("write fixture");
-    assert_eq!(run(root.path(), &compare, 8)["code"], "incompatible");
+    let mismatch = run(root.path(), &compare, 8);
+    assert_eq!(mismatch["code"], "incompatible");
+    assert_eq!(
+        mismatch["details"]["reasons"],
+        serde_json::json!(["databaseSchema", "profile"])
+    );
+    let preview = [&compare[..], &["--dry-run", "--iterations", "3"]].concat();
+    assert_eq!(
+        run(root.path(), &preview, 8)["details"]["reasons"],
+        serde_json::json!(["databaseSchema", "iterations", "profile"])
+    );
     fs::write(&path, b"sensitive broken snapshot").expect("corrupt fixture");
-    assert_eq!(run(root.path(), &compare, 8)["code"], "incompatible");
+    let invalid = run(root.path(), &compare, 8);
+    assert_eq!(invalid["code"], "incompatible");
+    assert!(invalid.get("details").is_none());
 }
 
 #[test]

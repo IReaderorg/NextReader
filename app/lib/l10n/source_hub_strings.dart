@@ -60,6 +60,10 @@ extension SourceHubStrings on AppStrings {
       _text('sourceHub.enable', 'Enable {0}', [name]);
   String sourceHubDisable(String name) =>
       _text('sourceHub.disable', 'Disable {0}', [name]);
+  String get sourceHubNoSearch => _text(
+    'sourceHub.noSearch',
+    'Install or enable a source that supports search.',
+  );
   String get sourceHubSearchAll =>
       _text('sourceHub.searchAll', 'Search all sources');
   String sourceHubNoMatch(String query) =>

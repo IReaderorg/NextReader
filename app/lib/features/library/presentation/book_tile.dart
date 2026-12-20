@@ -15,6 +15,7 @@ class BookTile extends StatelessWidget {
     required this.cover,
     required this.onTap,
     this.onLongPress,
+    this.focusNode,
     this.badges,
     this.trailing,
     this.selected = false,
@@ -24,6 +25,7 @@ class BookTile extends StatelessWidget {
   final Widget cover;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final FocusNode? focusNode;
   final Widget? badges, trailing;
   final bool selected;
 
@@ -40,6 +42,7 @@ class BookTile extends StatelessWidget {
       selected: selected,
       label: layout == ShelfLayout.cover ? title : null,
       child: InkWell(
+        focusNode: focusNode,
         onTap: onTap,
         onLongPress: onLongPress,
         borderRadius: Space.book,

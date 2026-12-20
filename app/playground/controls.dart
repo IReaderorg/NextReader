@@ -241,6 +241,14 @@ class NavigationExample extends StatefulWidget {
 
 class _NavigationExampleState extends State<NavigationExample> {
   ReaderTab tab = ReaderTab.library;
+  bool shortcut = false;
+
+  void _select(ReaderTab next, {bool showShortcut = false}) {
+    setState(() {
+      tab = next;
+      shortcut = showShortcut;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -248,9 +256,13 @@ class _NavigationExampleState extends State<NavigationExample> {
     final navigation = ReaderNavigation(
       selected: tab,
       rail: rail,
-      onSelect: (next) => setState(() => tab = next),
+      onSelect: _select,
+      onShortcut: (next) => _select(next, showShortcut: true),
     );
-    final body = Expanded(child: Center(child: Text(tab.title(context.l10n))));
+    final title = shortcut
+        ? tab.shortcutTitle(context.l10n)
+        : tab.title(context.l10n);
+    final body = Expanded(child: Center(child: Text(title)));
     return rail
         ? Row(children: [navigation, body])
         : Column(children: [body, navigation]);

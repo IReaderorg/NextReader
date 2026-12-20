@@ -164,9 +164,7 @@ pub(crate) fn run(ctx: &Context, command: BenchmarkCommand) -> CliResult<Value> 
             let identity = baseline
                 .options
                 .resolve(baseline.workload, Some(&previous))?;
-            if previous.identity != identity {
-                return Err(CliError::new("incompatible"));
-            }
+            identity.require_compatible(&previous.identity)?;
             if ctx.dry_run {
                 return Ok(identity.preview("compare", previous.report_version));
             }

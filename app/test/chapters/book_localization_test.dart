@@ -18,6 +18,20 @@ class _ExportLibrary extends ChapterLibrary {
 }
 
 void main() {
+  testWidgets('a local chapter announces each status once in Spanish', (
+    tester,
+  ) async {
+    final library = ChapterLibrary();
+    final book = await library.saveBook('Northwind Log', 'A. River', [
+      (title: 'Beacon', text: 'Short text.'),
+    ]);
+    await library.changeChapters(book.id, [0], bookmarked: true);
+    await openBook(tester, library, book, locale: const Locale('es'));
+    final label = tester.getSemantics(find.text('Beacon')).label;
+    expect('Marcado'.allMatches(label), hasLength(1));
+    expect('Sin conexión'.allMatches(label), hasLength(1));
+  });
+
   testWidgets(
     'the Spanish book menu sends the chosen EPUB formatting to the repository',
     (tester) async {

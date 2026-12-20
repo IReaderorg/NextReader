@@ -37,7 +37,6 @@ import 'features/sources/presentation/add_source_page.dart';
 import 'features/sources/presentation/available_sources_view.dart';
 import 'features/sources/presentation/sources_page.dart';
 import 'features/sources/repositories.dart';
-import 'features/sources/source_services.dart';
 import 'features/statistics/domain/statistics.dart';
 import 'features/statistics/reading_activity.dart';
 import 'settings.dart';
@@ -161,6 +160,8 @@ class _Home extends StatefulWidget {
 
 class _HomeState extends State<_Home> {
   ReaderTab tab = ReaderTab.library;
+  final _shelf = GlobalKey<LibraryShelfState>();
+  ({Object token, int? session})? _opening;
   int _shelfRevision = 0;
   Future<List<Book>>? _activity;
   Future<List<Book>> get _allBooks => _activity ??= widget.library.books();
@@ -283,9 +284,82 @@ class _HomeState extends State<_Home> {
     setState(() {
       // A linked book may have changed while reading from Sources.
       if (tab == ReaderTab.sources) _activity = null;
+      _opening = null;
       selecting = false;
       tab = item;
     });
+  }
+
+  Future<void> _shortcut(ReaderTab item) async {
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final route = ModalRoute.of(context);
+    if (selecting || security?.sealed == true || route?.isCurrent != true) {
+      return;
+    }
+    // A semantic action may target a tab that is not selected yet.
+    _select(item);
+    // A lookup from a previous lock session cannot navigate or block retry.
+    final pending = _opening;
+    if (pending != null && pending.session == session) return;
+    final request = (token: Object(), session: session);
+    _opening = request;
+    bool current() =>
+        mounted &&
+        _opening == request &&
+        !selecting &&
+        route?.isCurrent == true &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+
+    try {
+      switch (item) {
+        case ReaderTab.library:
+          if (_shelf.currentState == null) {
+            await WidgetsBinding.instance.endOfFrame;
+          }
+          if (current()) await _shelf.currentState?.showFilters();
+        case ReaderTab.updates:
+          await showDownloads(context);
+          if (current()) _refresh();
+        case ReaderTab.history:
+          await _resumeLast(current);
+        case ReaderTab.sources:
+          await showSourceSearch(
+            context,
+            registry: DownloadScope.of(context).registry,
+            onSave: _save,
+            stillCurrent: current,
+          );
+        case ReaderTab.more:
+          await showSettings(
+            context,
+            settings: widget.settings,
+            library: widget.library,
+            onChanged: _refresh,
+          );
+      }
+    } finally {
+      if (_opening == request) _opening = null;
+    }
+  }
+
+  Future<void> _resumeLast(bool Function() current) async {
+    try {
+      // The same engine ordering as History, independent of the visible page.
+      final events = await widget.library.activity(
+        history: true,
+        offset: 0,
+        limit: 1,
+      );
+      if (!current() || events.isEmpty) return;
+      final event = events.first;
+      final books = await widget.library.shelfPage([event.bookId]);
+      if (!current() || books.isEmpty) return;
+      await _open(books.single, event.available ? event.index : null, current);
+    } catch (_) {
+      if (mounted && current()) notify(context, context.l10n.shelfLoadFailed);
+    }
   }
 
   void _refresh() {
@@ -347,15 +421,20 @@ class _HomeState extends State<_Home> {
     if (mounted) _refresh();
   }
 
-  Future<void> _open(Book book, [int? chapter]) async {
+  Future<void> _open(
+    Book book, [
+    int? chapter,
+    bool Function()? stillCurrent,
+  ]) async {
     await openLibraryBook(
       context,
       book: book,
       library: widget.library,
       settings: widget.settings,
       chapter: chapter,
+      stillCurrent: stillCurrent,
     );
-    if (mounted) _refresh();
+    if (mounted && stillCurrent?.call() != false) _refresh();
   }
 
   Widget _body() {
@@ -373,6 +452,7 @@ class _HomeState extends State<_Home> {
     }
     if (tab == ReaderTab.library) {
       return LibraryShelf(
+        key: _shelf,
         library: widget.library,
         revision: _shelfRevision,
         settings: widget.settings,
@@ -548,6 +628,15 @@ class _HomeState extends State<_Home> {
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);
     final floatingNav = !wide && !selecting;
+    final navigation = selecting
+        ? null
+        : ReaderNavigation(
+            key: ValueKey(SecurityScope.maybeOf(context)?.coverSession),
+            selected: tab,
+            onSelect: _select,
+            onShortcut: _shortcut,
+            rail: wide,
+          );
     // Library handles its own selection and search. Other root tabs return
     // there on Back, unless the privacy gate is covering this navigator.
     var body = _body();
@@ -587,12 +676,8 @@ class _HomeState extends State<_Home> {
             bottom: !floatingNav,
             child: Row(
               children: [
-                if (wide && !selecting) ...[
-                  ReaderNavigation(
-                    selected: tab,
-                    onSelect: _select,
-                    rail: true,
-                  ),
+                if (wide && navigation != null) ...[
+                  navigation,
                   const VerticalDivider(width: 1),
                 ],
                 Expanded(
@@ -634,9 +719,7 @@ class _HomeState extends State<_Home> {
               ],
             ),
           ),
-          bottomNavigationBar: wide || selecting
-              ? null
-              : ReaderNavigation(selected: tab, onSelect: _select),
+          bottomNavigationBar: wide ? null : navigation,
         ),
       ),
     );
@@ -654,6 +737,7 @@ class _SourcesHub extends StatefulWidget {
 }
 
 class _SourcesHubState extends State<_SourcesHub> {
+  late final _registry = DownloadScope.of(context).registry;
   int _tab = 0;
   bool _searching = false;
   final _search = TextEditingController();
@@ -674,9 +758,9 @@ class _SourcesHubState extends State<_SourcesHub> {
     }
     try {
       if (refresh) {
-        await sourceRegistry.reload();
+        await _registry.reload();
       } else {
-        await sourceRegistry.load();
+        await _registry.load();
       }
       if (!mounted) return;
       setState(() {
@@ -808,11 +892,9 @@ class _SourcesHubState extends State<_SourcesHub> {
     }
 
     return StreamBuilder<void>(
-      stream: sourceRegistry.changes,
+      stream: _registry.changes,
       builder: (context, _) {
-        final installedCount = sourceRegistry.entries
-            .where((e) => e.enabled)
-            .length;
+        final installedCount = _registry.entries.where((e) => e.enabled).length;
         return Column(
           children: [
             if (_searching)
@@ -895,6 +977,7 @@ class _SourcesHubState extends State<_SourcesHub> {
                   ? SourcesPage(
                       key: const ValueKey('sources-discover'),
                       discover: true,
+                      registry: _registry,
                       refreshSignal: _refreshTick,
                       searchQuery: _search.text,
                       onSave: widget.onSave,

@@ -24,7 +24,13 @@ import 'shared.dart';
 import 'source_settings_page.dart';
 
 class BrowsePage extends StatefulWidget {
-  const BrowsePage({super.key, required this.sources, required this.onSave});
+  const BrowsePage({
+    super.key,
+    required this.sources,
+    required this.onSave,
+    this.searchOnly = false,
+  });
+  final bool searchOnly;
   final List<Source> sources;
   final SaveSelection onSave;
   @override
@@ -42,7 +48,7 @@ class _BrowsePageState extends State<BrowsePage> {
   late bool _searching;
   bool _expired = false;
   ShelfLayout? _localLayout;
-  bool get _multi => widget.sources.length > 1;
+  bool get _globalSearch => widget.searchOnly || widget.sources.length > 1;
 
   @override
   void initState() {
@@ -52,6 +58,7 @@ class _BrowsePageState extends State<BrowsePage> {
       widget.sources,
       FindBooks(_downloads.catalog),
       authorized: _allowed,
+      searchOnly: widget.searchOnly,
     );
     _searching = !_feed.canBrowse;
     _scroll.addListener(_more);
@@ -176,10 +183,10 @@ class _BrowsePageState extends State<BrowsePage> {
     final settings = ReadingScope.maybeOf(context);
     final layout =
         settings?.browseLayout ?? _localLayout ?? ShelfLayout.compact;
-    final orders = _multi
+    final orders = _globalSearch
         ? const <SourceOrder>[]
         : widget.sources.single.orders;
-    final title = _multi
+    final title = _globalSearch
         ? strings.sourceHubSearchAll
         : widget.sources.single.name;
     return PopScope(
@@ -188,7 +195,7 @@ class _BrowsePageState extends State<BrowsePage> {
         if (!didPop && mounted) _close();
       },
       child: Scaffold(
-        floatingActionButton: !_expired && !_multi && orders.isNotEmpty
+        floatingActionButton: !_expired && !_globalSearch && orders.isNotEmpty
             ? FloatingActionButton.extended(
                 onPressed: () => _showFilterSheet(orders),
                 icon: const Icon(Icons.filter_list_rounded),
@@ -215,13 +222,13 @@ class _BrowsePageState extends State<BrowsePage> {
                 actions: _expired
                     ? const []
                     : [
-                        if (_multi || widget.sources.single.canSearch)
+                        if (_globalSearch || widget.sources.single.canSearch)
                           IconButton(
                             tooltip: strings.search,
                             icon: const Icon(Icons.search_rounded),
                             onPressed: () => setState(() => _searching = true),
                           ),
-                        if (!_multi)
+                        if (!_globalSearch)
                           IconButton(
                             tooltip: strings.sourceReportSettings,
                             icon: const Icon(Icons.public_rounded),
@@ -376,7 +383,7 @@ class _BrowsePageState extends State<BrowsePage> {
     final key = (match.source.id, book.url);
     final author = [
       if (book.author.isNotEmpty) book.author,
-      if (_multi) match.source.name,
+      if (_globalSearch) match.source.name,
     ].join(' · ');
     return BookTile(
       key: ValueKey(key),

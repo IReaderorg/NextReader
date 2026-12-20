@@ -52,10 +52,10 @@ class LibraryShelf extends StatefulWidget {
   final ValueChanged<bool>? onSelectionChanged;
   final Future<void> Function() onRefresh;
   @override
-  State<LibraryShelf> createState() => _LibraryShelfState();
+  State<LibraryShelf> createState() => LibraryShelfState();
 }
 
-class _LibraryShelfState extends State<LibraryShelf> {
+class LibraryShelfState extends State<LibraryShelf> {
   String? _query;
   bool get searching => _query != null;
   late ShelfView view = ShelfView.decode(widget.settings.shelfView);
@@ -82,9 +82,10 @@ class _LibraryShelfState extends State<LibraryShelf> {
   }
 
   @override
-  void didUpdateWidget(LibraryShelf old) {
-    super.didUpdateWidget(old);
-    if (widget.library != old.library || widget.revision != old.revision) {
+  void didUpdateWidget(LibraryShelf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.library != oldWidget.library ||
+        widget.revision != oldWidget.revision) {
       _reload();
     }
   }
@@ -192,7 +193,8 @@ class _LibraryShelfState extends State<LibraryShelf> {
     }
   }
 
-  Future<void> _filter() async {
+  Future<void> showFilters() async {
+    if (selection.active || busy) return;
     final result = await sheet<ShelfView>(
       context,
       LibraryOptionsSheet(view: view, settings: widget.settings),
@@ -464,7 +466,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
                     ),
                   IconButton(
                     tooltip: strings.filter,
-                    onPressed: _filter,
+                    onPressed: showFilters,
                     icon: Icon(
                       Icons.tune_rounded,
                       color: view.filters.isEmpty
@@ -622,7 +624,7 @@ class _LibraryShelfState extends State<LibraryShelf> {
         message: filtered ? strings.shelfFilterHint : strings.shelfBrowseHint,
         action: filtered
             ? FilledButton.icon(
-                onPressed: searching ? _closeSearch : _filter,
+                onPressed: searching ? _closeSearch : showFilters,
                 icon: const Icon(Icons.filter_list_rounded),
                 label: Text(
                   searching ? strings.shelfCloseSearch : strings.filter,

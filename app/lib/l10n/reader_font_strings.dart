@@ -8,4 +8,9 @@ extension ReaderFontStrings on AppStrings {
   );
   String get readerFontDeleteFailed =>
       _text('readerFont.deleteFailed', 'Could not finish removing this font.');
+  String readerFontReplace(String family) => _text(
+    'readerFont.replace',
+    'Delete the imported font to use {0}?',
+    [family],
+  );
 }

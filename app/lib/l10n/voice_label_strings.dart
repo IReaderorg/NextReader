@@ -66,6 +66,16 @@ extension VoiceLabelStrings on AppStrings {
       _text('voiceLabels.shortcutPalette', 'Open Quick Command Palette');
   String get shortcutKeyboard =>
       _text('voiceLabels.shortcutKeyboard', 'Show Keyboard Shortcuts');
+  String get shortcutSelectionKeys =>
+      _text('voiceLabels.shortcutSelectionKeys', 'Shift + Space');
+  String get shortcutSelection => _text(
+    'voiceLabels.shortcutSelection',
+    'Select or deselect the focused book or chapter',
+  );
+  String get selectionAddItem =>
+      _text('voiceLabels.selectionAddItem', 'Select item');
+  String get selectionRemoveItem =>
+      _text('voiceLabels.selectionRemoveItem', 'Deselect item');
   String get shortcutTabs =>
       _text('voiceLabels.shortcutTabs', 'Switch tabs (Library to More)');
   String get shortcutForward =>
@@ -102,6 +112,16 @@ extension VoiceLabelStrings on AppStrings {
   );
   String get readerTypeExample => _text('voiceLabels.readerTypeExample', 'Aa');
   String get readerSerif => _text('voiceLabels.readerSerif', 'Serif typeface');
+  String get readerWakeUnsupported =>
+      _text('voiceLabels.readerWakeUnsupported', 'Unavailable on this device.');
+  String get readerWakeSecure => _text(
+    'voiceLabels.readerWakeSecure',
+    'Keeping the screen on requires HTTPS or localhost in this browser.',
+  );
+  String get readerWakeDenied => _text(
+    'voiceLabels.readerWakeDenied',
+    'Could not keep the screen on. Power or permission settings may limit it.',
+  );
   String get readerOptionFailed => _text(
     'voiceLabels.readerOptionFailed',
     'Could not save this preference. Try again.',
@@ -112,6 +132,22 @@ extension VoiceLabelStrings on AppStrings {
       _text('voiceLabels.readerOptionSemantics', '{0} {1}', [label, value]);
   String get readerPresets =>
       _text('voiceLabels.readerPresets', 'Reading Presets');
+  String get readerPresetFontKept => _text(
+    'voiceLabels.readerPresetFontKept',
+    'Presets change size and spacing. Your imported font stays active.',
+  );
+  String get readerMotionInk => _text(
+    'voiceLabels.readerMotionInk',
+    'E-Ink limits animations. Your usual setting is saved.',
+  );
+  String get readerMotionDevice => _text(
+    'voiceLabels.readerMotionDevice',
+    'Your device limits animations. Your usual setting is saved.',
+  );
+  String get readerMotionTransitions => _text(
+    'voiceLabels.readerMotionTransitions',
+    'Page transitions are off while motion is reduced.',
+  );
   String get readerPresetDefault =>
       _text('voiceLabels.readerPresetDefault', 'Default');
   String get readerDefaultDetail => _text(

@@ -27,14 +27,14 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
   Widget _toggle(
     String title,
     bool value,
-    ReaderOptions next, {
+    ReaderOptions? next, {
     String? subtitle,
   }) => SwitchListTile.adaptive(
     contentPadding: EdgeInsets.zero,
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle),
     value: value,
-    onChanged: (_) => _save(next),
+    onChanged: next == null ? null : (_) => _save(next),
   );
 
   Widget _margin(bool horizontal) {
@@ -92,6 +92,9 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
     final options = widget.settings.readerOptions;
     final heading = Theme.of(context).textTheme.titleMedium;
     final paged = options.mode == ReadingMode.paged;
+    final ink = widget.settings.palette == Palette.ink;
+    final constrained = ink || MediaQuery.disableAnimationsOf(context);
+    final reduced = constrained || options.reducedMotion;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -158,9 +161,15 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
         ),
         _toggle(
           strings.reducedAnimations,
-          options.reducedMotion,
-          options.copyWith(reducedMotion: !options.reducedMotion),
-          subtitle: strings.disableAnimationsForBetterPerformance,
+          reduced,
+          constrained
+              ? null
+              : options.copyWith(reducedMotion: !options.reducedMotion),
+          subtitle: ink
+              ? strings.readerMotionInk
+              : constrained
+              ? strings.readerMotionDevice
+              : strings.disableAnimationsForBetterPerformance,
         ),
         if (!paged) ...[
           _toggle(
@@ -193,8 +202,9 @@ class _ReaderNavigationControlsState extends State<ReaderNavigationControls> {
         Text(strings.navigationControls, style: heading),
         _toggle(
           strings.pageTransitions,
-          options.transitions,
-          options.copyWith(transitions: !options.transitions),
+          !constrained && options.animate,
+          reduced ? null : options.copyWith(transitions: !options.transitions),
+          subtitle: reduced ? strings.readerMotionTransitions : null,
         ),
         if (paged) ...[
           _toggle(

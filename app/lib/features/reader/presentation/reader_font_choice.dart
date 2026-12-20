@@ -24,44 +24,60 @@ class ReaderFontChoice extends StatelessWidget {
     }
   }
 
-  Future<void> _remove(BuildContext context, ReaderFont font) async {
-    final strings = context.l10n;
+  /// The app stores a single imported face. Choosing a bundled family also
+  /// removes that copy, so both paths must confirm the same selection.
+  static Future<bool> confirmRemoval(
+    BuildContext context,
+    ReaderFonts fonts,
+    ReaderFont font, {
+    String? replacement,
+  }) async {
+    if (fonts.busy || !identical(fonts.selected, font)) return false;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        scrollable: true,
-        title: Text(strings.deleteFont),
-        content: Text(
-          font.name,
-          textDirection: dialog.labelDirection(font.name),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(strings.cancel),
+      builder: (dialog) {
+        final strings = dialog.l10n;
+        return AlertDialog(
+          scrollable: true,
+          title: Text(
+            replacement == null
+                ? strings.deleteFont
+                : strings.readerFontReplace(replacement),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(strings.delete),
+          content: Text(
+            font.name,
+            textDirection: dialog.labelDirection(font.name),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(strings.delete),
+            ),
+          ],
+        );
+      },
     );
     if (confirm != true ||
         !context.mounted ||
         fonts.busy ||
-        fonts.selected != font) {
-      return;
+        !identical(fonts.selected, font)) {
+      return false;
     }
     try {
       await fonts.remove();
       if (context.mounted) {
         notify(context, context.l10n.fontDeletedSuccessfully);
       }
+      return true;
     } on ReaderFontFailure {
       if (context.mounted) {
         notify(context, context.l10n.readerFontDeleteFailed);
       }
+      return false;
     }
   }
 
@@ -93,7 +109,7 @@ class ReaderFontChoice extends StatelessWidget {
             )
           : IconButton(
               tooltip: strings.deleteFont,
-              onPressed: () => _remove(context, face),
+              onPressed: () => confirmRemoval(context, fonts, face),
               icon: const Icon(Icons.delete_outline_rounded),
             ),
     );

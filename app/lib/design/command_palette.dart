@@ -53,6 +53,10 @@ Future<void> showKeyboardShortcutsDialog(BuildContext context) =>
                 _ShortcutRow(labels.appHomeCtrl('K'), labels.shortcutPalette),
                 _ShortcutRow(labels.appHomeCtrl('/'), labels.shortcutKeyboard),
                 _ShortcutRow(labels.appHomeCtrl('1..5'), labels.shortcutTabs),
+                _ShortcutRow(
+                  labels.shortcutSelectionKeys,
+                  labels.shortcutSelection,
+                ),
                 const Divider(height: 20),
                 _ShortcutRow(
                   labels.shortcutForwardKeys,

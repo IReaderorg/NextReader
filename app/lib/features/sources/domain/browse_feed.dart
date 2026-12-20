@@ -4,11 +4,18 @@ import 'use_cases.dart';
 /// One active query and one request per page. A source may ignore the page
 /// number or finish after the user has already selected another listing.
 final class BrowseFeed {
-  BrowseFeed(List<Source> sources, this._find, {this.authorized})
-    : sources = List.unmodifiable(sources),
-      _order = sources.length == 1 ? sources.first.orders.firstOrNull : null;
+  BrowseFeed(
+    List<Source> sources,
+    this._find, {
+    this.authorized,
+    this.searchOnly = false,
+  }) : sources = List.unmodifiable(sources),
+       _order = !searchOnly && sources.length == 1
+           ? sources.first.orders.firstOrNull
+           : null;
 
   final List<Source> sources;
+  final bool searchOnly;
   final FindBooks _find;
   final bool Function(Source)? authorized;
   final _matches = <BookMatch>[];
@@ -25,7 +32,8 @@ final class BrowseFeed {
   bool get loading => _loading;
   String get query => _query;
   SourceOrder? get order => _order;
-  bool get canBrowse => sources.length == 1 && sources.first.canBrowse;
+  bool get canBrowse =>
+      !searchOnly && sources.length == 1 && sources.first.canBrowse;
   bool get waitingForQuery => !canBrowse && _query.isEmpty;
 
   Future<void> restart({String query = '', SourceOrder? order}) {

@@ -131,6 +131,18 @@ Keep the same Flutter tester version, host OS and font files for baseline
 comparison. Run these screenshots on the project's Windows test host.
 Investigate renderer or SDK changes separately from intended UI changes.
 
+Three phone scenes capture interaction states at 320 × 680. Use the same
+catalog settings and actions when reviewing their screenshots.
+
+| Scene | Preview and action | Check |
+| --- | --- | --- |
+| `navigation-phone-fa` | Persian navigation, E-Ink, 200% text. Press Tab twice and Enter. | Updates has focus and selection. All five icon buttons retain their labels and localized shortcuts in RTL order. |
+| `chapter-selection-ar` | Arabic chapter row, dark, 160% text. Press Tab then Shift + Space. | Selection replaces the transfer controls. The offline status appears once in the accessibility label. Space clears selection. |
+| `dialog-clear-es` | Spanish downloads, offline state, 200% text. Open the queue menu and choose Clear queue. | Read the entire removal warning. Escape keeps the paused job. Confirming clears only the synthetic queue. |
+
+The short dialog test uses a 320 × 420 viewport to check that the final
+line scrolls into view while both actions stay in place.
+
 The test loads the bundled Roboto weights, Lora and Material Icons. For RTL
 text it adds [Noto Sans Arabic](https://github.com/google/fonts/tree/main/ofl/notosansarabic)
 version 2.012 as a test-only fallback. Its SHA-256 is

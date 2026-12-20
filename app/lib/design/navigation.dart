@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/semantics.dart' as semantics show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -21,24 +24,81 @@ enum ReaderTab {
     ReaderTab.sources => strings.sources,
     ReaderTab.more => strings.more,
   };
+
+  String shortcutTitle(AppStrings strings) => switch (this) {
+    ReaderTab.library => strings.filter,
+    ReaderTab.updates => strings.downloads,
+    ReaderTab.history => strings.continueReading,
+    ReaderTab.sources => strings.sourceHubSearchAll,
+    ReaderTab.more => strings.settings,
+  };
 }
 
 /// The original five IReader destinations, shared by the tablet rail and phone bar.
 /// Adapted from IrisBottomNavPill. See assets/licenses/iris.
-class ReaderNavigation extends StatelessWidget {
+class ReaderNavigation extends StatefulWidget {
   const ReaderNavigation({
     super.key,
     required this.selected,
     required this.onSelect,
+    this.onShortcut,
     this.rail = false,
   });
   final ReaderTab selected;
   final ValueChanged<ReaderTab> onSelect;
+  final ValueChanged<ReaderTab>? onShortcut;
   final bool rail;
+
+  @override
+  State<ReaderNavigation> createState() => _ReaderNavigationState();
+}
+
+class _ReaderNavigationState extends State<ReaderNavigation> {
+  ReaderTab? _previous;
+  Timer? _window;
+
+  void _clear() {
+    _window?.cancel();
+    _window = null;
+    _previous = null;
+  }
+
+  @override
+  void didUpdateWidget(ReaderNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected != _previous || widget.onShortcut == null) _clear();
+  }
+
+  @override
+  void dispose() {
+    _clear();
+    super.dispose();
+  }
+
+  void _shortcut(ReaderTab item) {
+    _clear();
+    widget.onShortcut?.call(item);
+  }
+
+  void _activate(ReaderTab item) {
+    // Let InkWell resolve every activation immediately. Waiting for the
+    // double-tap gesture arena would also delay ordinary tab changes.
+    if (_previous == item && widget.onShortcut != null) {
+      _shortcut(item);
+      return;
+    }
+    _clear();
+    if (widget.onShortcut != null) {
+      _previous = item;
+      _window = Timer(kDoubleTapTimeout, _clear);
+    }
+    widget.onSelect(item);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    if (rail) {
+    if (widget.rail) {
       // Only the five rail buttons participate. Grow for translated labels
       // in fixed steps so a change of selection does not shift the shelf.
       return ConstrainedBox(
@@ -105,7 +165,7 @@ class ReaderNavigation extends StatelessWidget {
   }
 
   Widget _destination(BuildContext context, ReaderTab item) {
-    final active = selected == item;
+    final active = widget.selected == item;
     final name = item.title(context.l10n);
     final palette = Theme.of(context).colorScheme;
     final color = active ? palette.onPrimary : palette.onSurfaceVariant;
@@ -117,6 +177,14 @@ class ReaderNavigation extends StatelessWidget {
       selected: active,
       button: true,
       label: name,
+      customSemanticsActions: widget.onShortcut == null
+          ? null
+          : {
+              semantics.CustomSemanticsAction(
+                label: item.shortcutTitle(context.l10n),
+              ): () =>
+                  _shortcut(item),
+            },
       child: Tooltip(
         message: name,
         excludeFromSemantics: true,
@@ -132,14 +200,14 @@ class ReaderNavigation extends StatelessWidget {
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: Space.pill,
-              onTap: () => onSelect(item),
+              onTap: () => _activate(item),
               child: ExcludeSemantics(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 56),
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       vertical: 5,
-                      horizontal: rail ? Space.sm : 0,
+                      horizontal: widget.rail ? Space.sm : 0,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

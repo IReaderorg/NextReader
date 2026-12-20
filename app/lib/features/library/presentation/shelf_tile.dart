@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../settings.dart';
 import '../../../l10n/app_strings.dart';
+import '../domain/shelf/shelf_mutations.dart';
 import '../domain/shelf/shelf_view.dart';
 import '../domain/library.dart';
 import 'book_cover.dart';
 import 'book_tile.dart';
+import 'selection_shortcut.dart';
 
 class ShelfTile extends StatelessWidget {
   const ShelfTile({
@@ -59,7 +61,9 @@ class ShelfTile extends StatelessWidget {
         ),
       ),
     );
-    return BookTile(
+
+    Widget tile(FocusNode row) => BookTile(
+      focusNode: row,
       title: book.title,
       author: book.author,
       layout: layout,
@@ -75,6 +79,12 @@ class ShelfTile extends StatelessWidget {
       selected: selected,
       onTap: open,
       onLongPress: onLongPress,
+    );
+
+    return SelectionShortcut(
+      selected: selected,
+      onSelect: library is ShelfMutations ? onLongPress : null,
+      builder: tile,
     );
   }
 }

@@ -8,7 +8,7 @@ The [two active tracks](productivity-roadmap.md#two-active-tracks) supersede ser
 
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
-| Coordinator | The [contract audit](application-contracts.md), [Android workers](android-workers.md), guarded browser handoffs and sync conflict checks share a single verification run. Keep Phase 15 schema and generated changes separate. | Repeat the Windows release benchmarks on schema 23 before testing schema 24. Keep incompatible reports separate. |
+| Coordinator | Phase 14 passed its full integrated run. The schema 23 Windows release comparison passed across all 17 workloads. | Keep schema 23 history, verify the expected incompatibility after migration and measure schema 24 separately. |
 | Rust source and queue | Existing compiled guests, session revocation and scheduled ownership have focused coverage. The signed phone probe uses an authenticated private fixture. | The fresh process interruption and resume exercise passed. Check network transitions and notification refusal separately, then existing guest filters and transactional chapter repair. Never add a source to fill a test gap. |
 | Product parity and UI | [33 workflow comparisons](workflow-inventory.md) cover defaults and risks. Shelf clipping and reader retry, late completion and reopening fixes passed 20 focused tests. | Check the device workflows, then the five main navigation shortcuts, screen wake behavior, reader preset safety and concurrent progress edits. Preserve the localized control owners. |
 | Data safety | Outgoing sync metadata is rechecked before each batch and final report. A previewed storage cleanup and a repair that preserves readable originals are ready for integration. | Test sparse mappings, same-size replacements, interrupted writes, retained legacy text, stale decisions, migrations and rollback. Preserve original data and verify the exact CLI, native and HTTP results. |
@@ -17,6 +17,10 @@ The [two active tracks](productivity-roadmap.md#two-active-tracks) supersede ser
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+The benchmark process test reproduced a missing explanation when the schema and build profile both changed. All six process tests now pass, including the dry-run comparison and malformed input. Nine navigation tests failed on the earlier shell. After integrating the reader and visual changes, 197 focused Flutter checks passed, including three newly reviewed images and the existing baselines. See the [product record](production-readiness.md#phase-22-inventory) for browser results and open hardware checks.
+
+On Phase 14, the Windows x86-64 release CLI compared the version 2 baseline against 10,000 synthetic books and 100,000 chapters with 15 warm samples per operation. All 17 cases passed the two-part threshold. The warm medians were 10.875 ms for a child process, 0.182 ms to open the engine, 19.488 ms to order the shelf and hydrate its first page, 16.940 ms for local search and 18.333 ms for HTTP search. These are development host timings. They exclude Flutter rendering.
 
 On the recovered tree, the first integrated rerun passed 18 of 19 checks. Cargo exited 101 without a test name. The same workspace command with captured output passed 837 tests. The six opt-in cases also passed separately, including the two existing external guests, repository installation, the DNS-dependent retry, concurrent restore and refresh measurement. Android passed 60 JVM tests. Windows passed its muted speech, channel and vault checks.
 
@@ -74,6 +78,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `01ed699` | Phase 14 application contracts, Android scheduled recovery, guarded reading positions and sync conflicts. | All 19 checks passed in 401.620 s on unchanged inputs. A separate physical restart probe recovered 96 offline chapters. Windows server and WebView2 agreed on saved progress. |
 | `a9a7119` | Phase 13 operator commands, saved-book identity and speech privacy. | 18 integrated checks in 414.033 s. Controlled CLI, Chrome and WebView2 checks above. |
 | `5b919e9` | Execute two existing compiled modules against controlled responses. | Both compiled guests passed with an isolated transport. No remote site, account or live challenge was exercised. |
 | `e019713` | Recheck opened SQLite databases and guard recovery under storage limits. | Hard-link regression failed before the change. Disk-full migration rollback and retry passed. Ten integrity checks across 120 restores, 60 imports and 240 progress edits passed on synthetic copies. |

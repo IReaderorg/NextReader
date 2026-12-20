@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
 import 'features/preferences/presentation/reader_controls.dart';
+import 'features/reader/display.dart';
 import 'features/reader/domain/bilingual.dart';
 import 'features/reader/domain/reader_options.dart';
 import 'features/reader/fonts.dart';
@@ -238,22 +239,41 @@ class ReadingPreferences extends ChangeNotifier {
     await Future.wait(writes);
   }
 
+  Palette _presetPalette(ReaderPreset preset) {
+    if (preset.eInk) return Palette.ink;
+    if (preset.oled) return Palette.oled;
+    final current = palette;
+    return current == Palette.ink || current == Palette.oled
+        ? Palette.system
+        : current;
+  }
+
+  bool matchesPreset(ReaderPreset preset) =>
+      fonts?.active == null &&
+      serif == preset.serif &&
+      size == preset.fontSize &&
+      (leading - preset.lineHeight).abs() < .000001 &&
+      sideMargin == preset.margin &&
+      palette == _presetPalette(preset) &&
+      (!(preset.eInk || preset.oled) ||
+          (readerOptions.ink == null && readerOptions.paper == null));
+
   Future<void> applyPreset(ReaderPreset preset) async {
+    final target = _presetPalette(preset);
+    final resetColors = preset.eInk || preset.oled;
     await update(
       size: preset.fontSize,
       leading: preset.lineHeight,
       serif: preset.serif,
-      palette: preset.eInk
-          ? Palette.ink
-          : preset.oled
-          ? Palette.oled
-          : null,
+      palette: target == palette ? null : target,
     );
+    // The E-Ink theme already disables animations through MediaQuery. Preserve
+    // the reader's own motion preference for the next theme.
     await saveReaderOptions(
       readerOptions.copyWith(
         margin: preset.margin,
-        reducedMotion: preset.eInk ? true : null,
-        resetPaper: preset.eInk || preset.oled,
+        resetInk: resetColors,
+        resetPaper: resetColors,
       ),
     );
   }
@@ -279,15 +299,6 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   void dispose() {
     _fontSearch.dispose();
     super.dispose();
-  }
-
-  bool _matchesPreset(ReaderPreset preset) {
-    final s = widget.settings;
-    if ((s.size - preset.fontSize).abs() > 0.5) return false;
-    if ((s.leading - preset.lineHeight).abs() > 0.05) return false;
-    if (preset.eInk && s.palette != Palette.ink) return false;
-    if (preset.oled && s.palette != Palette.oled) return false;
-    return true;
   }
 
   Widget _tabBar(BuildContext context) {
@@ -379,7 +390,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
           itemBuilder: (context, i) {
             final preset = ReaderPreset.all[i];
-            final selected = _matchesPreset(preset);
+            final selected = settings.matchesPreset(preset);
             final (name, description) = switch (preset.id) {
               ReaderPresetId.standard => (
                 strings.readerPresetDefault,
@@ -478,6 +489,10 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ),
       ),
       const SizedBox(height: Space.sm),
+      if (settings.fonts?.active != null) ...[
+        Text(strings.readerPresetFontKept, style: theme.textTheme.bodySmall),
+        const SizedBox(height: Space.sm),
+      ],
       settings.typeControls,
       if (widget.navigation != null) ...[
         const SizedBox(height: Space.sm),
@@ -531,24 +546,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ),
       ),
       const SizedBox(height: Space.xs),
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.showPageNumber),
-        value: settings.showPageNumber,
-        onChanged: (v) => settings.update(showPageNumber: v),
-      ),
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.showCurrentTime),
-        value: settings.showCurrentTime,
-        onChanged: (v) => settings.update(showCurrentTime: v),
-      ),
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.keepScreenOn),
-        value: settings.keepScreenOn,
-        onChanged: (v) => settings.update(keepScreenOn: v),
-      ),
+      ...settings.displayControls(context, padding: EdgeInsets.zero),
     ];
   }
 
@@ -580,7 +578,25 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       for (final f in builtins)
         if (query.isEmpty || f.family.toLowerCase().contains(query)) f,
     ];
-    final activeCustom = settings.fonts?.active;
+    final fonts = settings.fonts;
+    final activeCustom = fonts?.active;
+
+    Future<void> select(String family, bool serif) async {
+      if (fonts?.busy ?? false) return;
+      final face = fonts?.active;
+      if (fonts != null && face != null) {
+        final removed = await ReaderFontChoice.confirmRemoval(
+          context,
+          fonts,
+          face,
+          replacement: family,
+        );
+        if (!removed || fonts.selected != null) return;
+      }
+      if (!context.mounted) return;
+      await savePreference(context, () => settings.update(serif: serif));
+    }
+
     return [
       TextField(
         controller: _fontSearch,
@@ -639,16 +655,14 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               trailing: activeCustom == null && settings.serif == font.serif
                   ? Icon(Icons.check_rounded, color: colors.primary)
                   : null,
-              onTap: () => savePreference(context, () async {
-                if (activeCustom != null) {
-                  await settings.fonts?.remove();
-                }
-                await settings.update(serif: font.serif);
-              }),
+              enabled: !(fonts?.busy ?? false),
+              onTap: fonts?.busy == true
+                  ? null
+                  : () => select(font.family, font.serif),
             ),
           ),
         ),
-      if (settings.fonts case final fonts?) ...[
+      if (fonts != null) ...[
         const Divider(height: 24),
         ReaderFontChoice(fonts: fonts),
       ],
@@ -697,6 +711,48 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       ],
     ),
   );
+}
+
+extension ReaderDisplayControls on ReadingPreferences {
+  List<Widget> displayControls(
+    BuildContext context, {
+    EdgeInsetsGeometry? padding,
+  }) {
+    final labels = context.l10n;
+    final hint = switch (DisplayRequest.support) {
+      ScreenWakeSupport.available => null,
+      ScreenWakeSupport.insecure => labels.readerWakeSecure,
+      ScreenWakeSupport.unsupported => labels.readerWakeUnsupported,
+    };
+    Widget toggle(
+      String label,
+      bool value,
+      Future<void> Function(bool) change, {
+      String? unavailable,
+    }) => SwitchListTile.adaptive(
+      contentPadding: padding,
+      title: Text(label),
+      subtitle: unavailable == null ? null : Text(unavailable),
+      value: unavailable == null && value,
+      onChanged: unavailable == null
+          ? (value) => savePreference(context, () => change(value))
+          : null,
+    );
+    return [
+      toggle(labels.showPageNumber, showPageNumber, (value) {
+        return update(showPageNumber: value);
+      }),
+      toggle(labels.showCurrentTime, showCurrentTime, (value) {
+        return update(showCurrentTime: value);
+      }),
+      toggle(
+        labels.keepScreenOn,
+        keepScreenOn,
+        (value) => update(keepScreenOn: value),
+        unavailable: hint,
+      ),
+    ];
+  }
 }
 
 extension ReaderTypography on ReadingPreferences {

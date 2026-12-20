@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -113,37 +112,7 @@ Future<void> showReaderPreferences(
       ),
       const SizedBox(height: Space.sm),
       SectionHeader(strings.displaySettings),
-      SettingsGroup(
-        children: [
-          SwitchListTile.adaptive(
-            title: Text(strings.showPageNumber),
-            value: settings.showPageNumber,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(showPageNumber: v),
-            ),
-          ),
-          SwitchListTile.adaptive(
-            title: Text(strings.showCurrentTime),
-            value: settings.showCurrentTime,
-            onChanged: (v) => savePreference(
-              context,
-              () => settings.update(showCurrentTime: v),
-            ),
-          ),
-          if (!kIsWeb &&
-              (defaultTargetPlatform == TargetPlatform.android ||
-                  defaultTargetPlatform == TargetPlatform.windows))
-            SwitchListTile.adaptive(
-              title: Text(strings.keepScreenOn),
-              value: settings.keepScreenOn,
-              onChanged: (v) => savePreference(
-                context,
-                () => settings.update(keepScreenOn: v),
-              ),
-            ),
-        ],
-      ),
+      SettingsGroup(children: settings.displayControls(context)),
       const SizedBox(height: Space.lg),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.lg),

@@ -3,6 +3,7 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../domain/library.dart';
+import '../selection_shortcut.dart';
 
 enum ChapterAction {
   read,
@@ -165,6 +166,7 @@ class ChapterRow extends StatelessWidget {
     final strings = context.l10n;
     final number = strings.formatNumber(index + 1);
     final colors = Theme.of(context).colorScheme;
+    // The status text also names the decorative bookmark and offline icons.
     final status = [
       if (info.bookmarked) strings.bookmarked,
       if (info.wasRead) strings.read,
@@ -177,9 +179,11 @@ class ChapterRow extends StatelessWidget {
     ];
     final label = numbersOnly ? '${strings.chapter} $number' : info.title;
     final activeCurrent = !selecting && current;
-    return Padding(
+
+    Widget tile(FocusNode row) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       child: ListTile(
+        focusNode: row,
         contentPadding: const EdgeInsetsDirectional.fromSTEB(10, 2, 4, 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         tileColor: activeCurrent
@@ -204,12 +208,7 @@ class ChapterRow extends StatelessWidget {
         subtitle: Row(
           children: [
             if (info.available) ...[
-              Icon(
-                Icons.check_circle_rounded,
-                size: 14,
-                color: colors.primary,
-                semanticLabel: strings.offline,
-              ),
+              Icon(Icons.check_circle_rounded, size: 14, color: colors.primary),
               const SizedBox(width: 5),
             ],
             Expanded(
@@ -261,15 +260,17 @@ class ChapterRow extends StatelessWidget {
                 onPressed: transfer,
               )
             : info.bookmarked
-            ? Icon(
-                Icons.bookmark_rounded,
-                color: colors.primary,
-                semanticLabel: strings.bookmarked,
-              )
+            ? Icon(Icons.bookmark_rounded, color: colors.primary)
             : null,
         onTap: selecting ? select : open,
         onLongPress: select,
       ),
+    );
+
+    return SelectionShortcut(
+      selected: selected,
+      onSelect: select,
+      builder: tile,
     );
   }
 }

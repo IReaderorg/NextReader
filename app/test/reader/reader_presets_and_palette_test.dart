@@ -38,7 +38,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(settings.palette, Palette.ink);
-      expect(settings.readerOptions.animate, isFalse);
+      // E-Ink constrains actual motion without changing the saved choice.
+      expect(settings.readerOptions.reducedMotion, isFalse);
       expect(settings.size, 21);
 
       // General tab toggles Bilingual Mode.

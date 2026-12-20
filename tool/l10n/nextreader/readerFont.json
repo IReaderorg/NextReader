@@ -10,5 +10,11 @@
     "es": "No se pudo completar la eliminación de esta fuente.",
     "fa": "حذف این قلم کامل نشد.",
     "ar": "تعذّر إكمال إزالة هذا الخط."
+  },
+  "readerFont.replace": {
+    "en": "Delete the imported font to use {0}?",
+    "es": "¿Eliminar la fuente importada para usar {0}?",
+    "fa": "برای استفاده از {0} قلم واردشده حذف شود؟",
+    "ar": "هل تريد حذف الخط المستورد لاستخدام {0}؟"
   }
 }

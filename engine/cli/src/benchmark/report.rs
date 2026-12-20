@@ -154,6 +154,24 @@ impl Identity {
         }
     }
 
+    pub fn require_compatible(&self, baseline: &Self) -> CliResult<()> {
+        if self == baseline {
+            return Ok(());
+        }
+        // Only emit keys from our typed identity. Baseline values are untrusted.
+        let current = serde_json::to_value(self)?;
+        let saved = serde_json::to_value(baseline)?;
+        let mut reasons: Vec<_> = current
+            .as_object()
+            .ok_or_else(|| CliError::new("contract"))?
+            .iter()
+            .filter(|(key, value)| saved.get(key.as_str()) != Some(*value))
+            .map(|(key, _)| key)
+            .collect();
+        reasons.sort_unstable();
+        Err(CliError::new("incompatible").with_details(json!({"reasons": reasons})))
+    }
+
     pub fn preview(&self, action: &str, version: u32) -> Value {
         json!({"dryRun":true,"action":action,"identity":self,"reportVersion":version,"cases":self.workload.cases(version)})
     }

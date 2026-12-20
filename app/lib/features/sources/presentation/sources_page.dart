@@ -15,6 +15,39 @@ import 'shared.dart';
 import 'source_report_sheet.dart';
 import 'source_settings_page.dart';
 
+List<Source> _searchable(SourceRegistry registry) => [
+  for (final entry in registry.entries)
+    if (entry.enabled && entry.source.canSearch) entry.source,
+];
+
+Future<void> showSourceSearch(
+  BuildContext context, {
+  required SourceRegistry registry,
+  required SaveSelection onSave,
+  bool Function()? stillCurrent,
+}) async {
+  try {
+    await registry.load();
+  } catch (_) {
+    if (context.mounted && stillCurrent?.call() != false) {
+      notify(context, context.l10n.sourceHubLoadFailed);
+    }
+    return;
+  }
+  if (!context.mounted || stillCurrent?.call() == false) return;
+  final sources = _searchable(registry);
+  if (sources.isEmpty) {
+    notify(context, context.l10n.sourceHubNoSearch);
+    return;
+  }
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) =>
+          BrowsePage(sources: sources, onSave: onSave, searchOnly: true),
+    ),
+  );
+}
+
 class SourcesPage extends StatefulWidget {
   const SourcesPage({
     super.key,
@@ -56,7 +89,7 @@ class _SourcesPageState extends State<SourcesPage> {
       await _registry.load();
     }
     if (!mounted) return;
-    if (widget.registry == null) {
+    if (identical(_registry, sourceRegistry)) {
       await syncInstalledRepositories();
     }
     if (!mounted) return;
@@ -81,15 +114,12 @@ class _SourcesPageState extends State<SourcesPage> {
     }
   }
 
-  void _open(List<Source> sources) {
-    if (sources.length == 1) {
-      final id = sources.first.id;
-      setState(() => _lastUsed = id);
-      _pinsStore.recordLastUsed(id);
-    }
+  void _open(Source source) {
+    setState(() => _lastUsed = source.id);
+    _pinsStore.recordLastUsed(source.id);
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => BrowsePage(sources: sources, onSave: widget.onSave),
+        builder: (_) => BrowsePage(sources: [source], onSave: widget.onSave),
       ),
     );
   }
@@ -185,7 +215,7 @@ class _SourcesPageState extends State<SourcesPage> {
       ),
     );
     if (!mounted || action == null || !_current(item)) return;
-    if (action == 'browse') _open([source]);
+    if (action == 'browse') _open(source);
     if (action == 'settings') {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => SourceSettingsPage(source: source)),
@@ -255,10 +285,6 @@ class _SourcesPageState extends State<SourcesPage> {
             item.source.base.host.toLowerCase().contains(query))
           item,
     ];
-    final searchable = [
-      for (final e in allEntries)
-        if (e.source.canSearch) e.source,
-    ];
     final addSource = FilledButton.icon(
       onPressed: () => _install(),
       icon: const Icon(Icons.add_rounded),
@@ -322,7 +348,7 @@ class _SourcesPageState extends State<SourcesPage> {
         isPinned: _pinned.contains(source.id),
         togglePin: () => _togglePin(source.id),
         setEnabled: (value) => _apply(_registry.enable(source.id, value)),
-        onTap: () => discover ? _open([source]) : _manage(item),
+        onTap: () => discover ? _open(source) : _manage(item),
         onLongPress: () => _manage(item),
       );
     }
@@ -337,9 +363,13 @@ class _SourcesPageState extends State<SourcesPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_registry.showAdult) const AdultAccessButton(),
-                    if (searchable.length > 1)
+                    if (_searchable(_registry).length > 1)
                       OutlinedButton.icon(
-                        onPressed: () => _open(searchable),
+                        onPressed: () => showSourceSearch(
+                          context,
+                          registry: _registry,
+                          onSave: widget.onSave,
+                        ),
                         icon: const Icon(Icons.search_rounded),
                         label: Text(s.sourceHubSearchAll),
                       ),

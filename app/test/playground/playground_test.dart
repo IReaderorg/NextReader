@@ -22,6 +22,32 @@ import '../../playground/preview.dart';
 import '../../playground/workbench.dart';
 
 void main() {
+  testWidgets('phone preview shows the shortcut on a second activation', (
+    tester,
+  ) async {
+    await preview(
+      tester,
+      const Preview(
+        story: Story.navigation,
+        locale: 'es',
+        scale: 1.75,
+        size: Size(320, 680),
+      ),
+    );
+    final labels = tester.element(find.byType(ReaderNavigation)).l10n;
+    final updates = find.byIcon(ReaderTab.updates.icon);
+    await tester.tap(updates);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text(labels.updates), findsOneWidget);
+    await tester.tap(updates);
+    await tester.pumpAndSettle();
+    expect(find.text(labels.downloads), findsOneWidget);
+    await tester.tap(find.byIcon(ReaderTab.more.icon));
+    await tester.pumpAndSettle();
+    expect(find.text(labels.downloads), findsNothing);
+    expect(find.text(labels.more), findsOneWidget);
+  });
+
   testWidgets('rail preserves all five touch targets at large scale', (
     tester,
   ) async {

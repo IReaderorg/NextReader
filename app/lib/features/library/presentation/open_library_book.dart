@@ -14,6 +14,7 @@ Future<void> openLibraryBook(
   required LinkedLibrary library,
   required ReadingPreferences settings,
   int? chapter,
+  bool Function()? stillCurrent,
 }) async {
   if (chapter != null) {
     await openChapter(
@@ -22,6 +23,7 @@ Future<void> openLibraryBook(
       library: library,
       settings: settings,
       index: chapter,
+      stillCurrent: stillCurrent,
     );
     return;
   }

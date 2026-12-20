@@ -185,6 +185,12 @@
     "fa": "غیرفعال کردن «{0}»",
     "ar": "تعطيل {0}"
   },
+  "sourceHub.noSearch": {
+    "en": "Install or enable a source that supports search.",
+    "es": "Instala o activa una fuente que permita buscar.",
+    "fa": "منبعی را که از جست‌وجو پشتیبانی می‌کند نصب یا فعال کنید.",
+    "ar": "ثبّت مصدرًا يدعم البحث أو فعّله."
+  },
   "sourceHub.searchAll": {
     "en": "Search all sources",
     "es": "Buscar en todas las fuentes",
