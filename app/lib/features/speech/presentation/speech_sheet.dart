@@ -8,6 +8,7 @@ import '../../../design/controls.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/domain/library.dart';
+import '../../library/presentation/chapter_drawer.dart';
 import '../../reader/domain/reader_options.dart';
 import '../../statistics/reading_activity.dart';
 import '../../translation/translation.dart';
@@ -400,10 +401,16 @@ class _SpeechSheetState extends State<SpeechSheet> {
         onEndDrawerChanged: _settingsOpened,
         drawer: book == null
             ? null
-            : ListeningChapters(
-                book: book,
-                offset: _controls.offset,
-                select: awaiting ? null : select,
+            : ChapterDrawer(
+                chapters: book.chapters,
+                current: book.index + _controls.offset,
+                canOpen: (index) => book.available(index - book.index),
+                onSelect: awaiting
+                    ? null
+                    : (index) {
+                        final offset = index - book.index;
+                        if (offset != _controls.offset) select(offset);
+                      },
               ),
         endDrawer: ListeningSettings(
           state: state,

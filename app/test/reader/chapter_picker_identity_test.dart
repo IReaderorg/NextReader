@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_list.dart';
 import 'package:nextreader/features/library/domain/library.dart';
-import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
+import 'package:nextreader/features/library/presentation/chapter_drawer.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../l10n/feature_locale.dart';
@@ -28,18 +28,15 @@ Future<({AppStrings labels, List<int?> results})> _open(
   await tester.pumpWidget(
     localizedFeature(
       Scaffold(
+        drawer: ChapterDrawer(
+          chapters: chapters,
+          current: _current,
+          marks: List.generate(chapters.length, (i) => i == 172),
+          onSelect: results.add,
+        ),
         body: Builder(
           builder: (context) => FilledButton(
-            onPressed: () async {
-              results.add(
-                await chooseReaderChapter(
-                  context,
-                  chapters,
-                  List.generate(chapters.length, (i) => i == 172),
-                  _current,
-                ),
-              );
-            },
+            onPressed: () => Scaffold.of(context).openDrawer(),
             child: const Text('Open'),
           ),
         ),
@@ -50,11 +47,10 @@ Future<({AppStrings labels, List<int?> results})> _open(
   );
   await tester.pumpAndSettle();
   await tapVisible(tester, find.text('Open'));
-  expect(find.byIcon(Icons.menu_book_rounded).hitTestable(), findsOneWidget);
-  return (
-    labels: tester.element(find.byType(TextField)).l10n,
-    results: results,
-  );
+  expect(find.byKey(const ValueKey(_current)).hitTestable(), findsOneWidget);
+  final labels = tester.element(find.byType(ChapterDrawer)).l10n;
+  await tapVisible(tester, find.byTooltip(labels.searchChapters));
+  return (labels: labels, results: results);
 }
 
 void main() {
@@ -62,7 +58,7 @@ void main() {
     tester,
   ) async {
     final picker = await _open(tester);
-    final current = find.byIcon(Icons.menu_book_rounded).hitTestable();
+    final current = find.byKey(const ValueKey(_current)).hitTestable();
     await tester.drag(find.byType(ChapterList), const Offset(0, -870));
     await tester.pumpAndSettle();
     expect(current, findsNothing);
@@ -83,7 +79,7 @@ void main() {
         tester,
         find.byTooltip(picker.labels.reverseChapterOrder),
       );
-      final current = find.byIcon(Icons.menu_book_rounded).hitTestable();
+      final current = find.byKey(const ValueKey(_current)).hitTestable();
       expect(current, findsNothing);
       await tapVisible(tester, find.byTooltip(picker.labels.bookJump));
       expect(current, findsOneWidget);
@@ -111,7 +107,7 @@ void main() {
         find.byTooltip(picker.labels.reverseChapterOrder),
       );
       await tapVisible(tester, find.byTooltip(picker.labels.bookJump));
-      final current = find.byIcon(Icons.menu_book_rounded).hitTestable();
+      final current = find.byKey(const ValueKey(_current)).hitTestable();
       expect(current, findsOneWidget);
       expect(
         tester.widget<EditableText>(find.byType(EditableText)).controller.text,

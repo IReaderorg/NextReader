@@ -30,6 +30,7 @@ import '../domain/reader_options.dart';
 import '../display.dart';
 import '../../../design/controls.dart';
 import '../../library/domain/library.dart';
+import '../../library/presentation/chapter_drawer.dart';
 import '../../library/presentation/reviews_sheet.dart';
 import '../../../settings.dart';
 
@@ -153,11 +154,13 @@ class _ReaderPageState extends State<ReaderPage> {
   final _pages = ValueNotifier<PageProgress?>(null);
   late final _keys = ReaderVolumeKeys((up) {
     final action = widget.settings.readerOptions.volume(up: up);
-    if (mounted && _visible && !closing && action != null) _move(action);
+    if (mounted && _visible && !_drawerOpen && !closing && action != null)
+      _move(action);
   });
   bool get _paged => widget.settings.readerOptions.mode == ReadingMode.paged;
 
   bool get _displayActive =>
+      !_drawerOpen &&
       _visible &&
       !closing &&
       _security?.sealed != true &&
@@ -832,14 +835,13 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
-  Future<void> _chooseChapter() async {
-    final target = await chooseReaderChapter(
-      context,
-      widget.chapters,
-      marks,
-      index,
-    );
-    if (mounted && target != null && target != index) await _open(target);
+  final _scaffold = GlobalKey<ScaffoldState>();
+  bool _drawerOpen = false;
+
+  void _drawerChanged(bool open) {
+    if (!mounted) return;
+    setState(() => _drawerOpen = open);
+    _syncDisplay();
   }
 
   Future<void> _mark() async {
@@ -885,41 +887,59 @@ class _ReaderPageState extends State<ReaderPage> {
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_leave());
+        if (didPop) return;
+        if (_drawerOpen) {
+          _scaffold.currentState?.closeDrawer();
+          return;
+        }
+        unawaited(_leave());
       },
       child: CallbackShortcuts(
-        bindings: {
-          for (final key in [
-            LogicalKeyboardKey.pageDown,
-            LogicalKeyboardKey.arrowDown,
-            LogicalKeyboardKey.space,
-          ])
-            SingleActivator(key): () => _move(ReadingAction.forward),
-          for (final key in [
-            LogicalKeyboardKey.pageUp,
-            LogicalKeyboardKey.arrowUp,
-          ])
-            SingleActivator(key): () => _move(ReadingAction.backward),
-          const SingleActivator(LogicalKeyboardKey.home): () => _seek(0),
-          const SingleActivator(LogicalKeyboardKey.end): () => _seek(1),
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-              _paged ? _move(ReadingAction.backward) : _open(index - 1),
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-              _paged ? _move(ReadingAction.forward) : _open(index + 1),
-          const SingleActivator(
-            LogicalKeyboardKey.arrowLeft,
-            control: true,
-          ): () =>
-              _open(index - 1),
-          const SingleActivator(
-            LogicalKeyboardKey.arrowRight,
-            control: true,
-          ): () =>
-              _open(index + 1),
-        },
+        bindings: _drawerOpen
+            ? const {}
+            : {
+                for (final key in [
+                  LogicalKeyboardKey.pageDown,
+                  LogicalKeyboardKey.arrowDown,
+                  LogicalKeyboardKey.space,
+                ])
+                  SingleActivator(key): () => _move(ReadingAction.forward),
+                for (final key in [
+                  LogicalKeyboardKey.pageUp,
+                  LogicalKeyboardKey.arrowUp,
+                ])
+                  SingleActivator(key): () => _move(ReadingAction.backward),
+                const SingleActivator(LogicalKeyboardKey.home): () => _seek(0),
+                const SingleActivator(LogicalKeyboardKey.end): () => _seek(1),
+                const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                    _paged ? _move(ReadingAction.backward) : _open(index - 1),
+                const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                    _paged ? _move(ReadingAction.forward) : _open(index + 1),
+                const SingleActivator(
+                  LogicalKeyboardKey.arrowLeft,
+                  control: true,
+                ): () =>
+                    _open(index - 1),
+                const SingleActivator(
+                  LogicalKeyboardKey.arrowRight,
+                  control: true,
+                ): () =>
+                    _open(index + 1),
+              },
         child: Focus(
           autofocus: true,
           child: Scaffold(
+            key: _scaffold,
+            drawerEnableOpenDragGesture: !_paged,
+            onDrawerChanged: _drawerChanged,
+            drawer: ChapterDrawer(
+              chapters: widget.chapters,
+              current: index,
+              marks: marks,
+              onSelect: (target) {
+                if (target != index) unawaited(_open(target));
+              },
+            ),
             // Keep transient notices above chapter controls without changing
             // the reading viewport when the controls appear or disappear.
             extendBody: true,
@@ -933,7 +953,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     seek: part == null ? null : _seek,
                     previous: index == 0 ? null : () => _open(index - 1),
                     next: last ? null : () => _open(index + 1),
-                    chapters: _chooseChapter,
+                    chapters: () => _scaffold.currentState?.openDrawer(),
                     onListen:
                         speechSupported && part != null && part.text.isNotEmpty
                         ? () => _listen(part)
@@ -978,7 +998,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     left: 0,
                     right: 0,
                     child: chrome
-                        ? _floatingTopBar(context, part)
+                        ? _topBar(context, part)
                         // Keep the heading reachable beyond the first viewport.
                         // A sibling leaves the text and scroll semantics intact.
                         : SafeArea(
@@ -1010,7 +1030,7 @@ class _ReaderPageState extends State<ReaderPage> {
     );
   }
 
-  Widget _floatingTopBar(BuildContext context, Chapter? part) {
+  Widget _topBar(BuildContext context, Chapter? part) {
     final s = context.l10n;
     return ReaderTopBar(
       title: widget.book.title,

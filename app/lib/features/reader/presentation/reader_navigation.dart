@@ -2,14 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nextreader/design/controls.dart';
-import 'package:nextreader/design/floating_surface.dart';
 import 'package:nextreader/design/theme.dart';
+import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/l10n/app_strings.dart';
-
-import '../../library/domain/library.dart';
-
-import 'package:nextreader/design/chapter_list.dart';
 
 import '../domain/reader_options.dart';
 import 'auto_scroll.dart';
@@ -117,62 +112,55 @@ class ReaderTopBar extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
     );
-    final pill = FloatingSurface(
-      overText: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Row(
-          children: [
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            Expanded(
-              child: counter == null
-                  ? heading
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [heading, counter!],
-                    ),
-            ),
-            IconButton(
-              onPressed: onBookmark,
-              tooltip: bookmarked
-                  ? s.readerRemoveBookmark
-                  : s.readerBookmarkChapter,
-              icon: Icon(
-                bookmarked
-                    ? Icons.bookmark_rounded
-                    : Icons.bookmark_border_rounded,
-              ),
-            ),
-            IconButton(
-              onPressed: onReload,
-              tooltip: s.readerReloadChapter,
-              icon: const Icon(Icons.sync_rounded),
-            ),
-            PopupMenuButton<String>(
-              tooltip: s.readerActions,
-              enabled: onAction != null,
-              icon: const Icon(Icons.more_horiz_rounded),
-              onSelected: onAction,
-              itemBuilder: actions,
-            ),
-          ],
-        ),
-      ),
+    final height = (MediaQuery.textScalerOf(context).scale(16) * 3 + 12).clamp(
+      kToolbarHeight,
+      104.0,
     );
-    return SafeArea(
-      bottom: false,
-      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Align(
-        alignment: Alignment.topCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: pill,
+    return Material(
+      shape: const RoundedRectangleBorder(),
+      color: theme.colorScheme.surface,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: height,
+          child: AppBar(
+            primary: false,
+            toolbarHeight: height,
+            leading: const BackButton(),
+            titleSpacing: 0,
+            title: counter == null
+                ? heading
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [heading, counter!],
+                  ),
+            actions: [
+              IconButton(
+                onPressed: onBookmark,
+                tooltip: bookmarked
+                    ? s.readerRemoveBookmark
+                    : s.readerBookmarkChapter,
+                icon: Icon(
+                  bookmarked
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                ),
+              ),
+              IconButton(
+                onPressed: onReload,
+                tooltip: s.readerReloadChapter,
+                icon: const Icon(Icons.sync_rounded),
+              ),
+              PopupMenuButton<String>(
+                tooltip: s.readerActions,
+                enabled: onAction != null,
+                icon: const Icon(Icons.more_horiz_rounded),
+                onSelected: onAction,
+                itemBuilder: actions,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -399,9 +387,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       );
     }
 
-    final card = FloatingSurface(
-      overText: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    return ReadingBottomBar(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
         child: Column(
@@ -460,232 +446,6 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
           ],
         ),
       ),
-    );
-
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: card,
-        ),
-      ),
-    );
-  }
-}
-
-Future<int?> chooseReaderChapter(
-  BuildContext context,
-  List<ChapterInfo> chapters,
-  List<bool> marks,
-  int index,
-) => sheet<int>(context, _ChapterPicker(chapters, marks, index));
-
-class _ChapterPicker extends StatefulWidget {
-  const _ChapterPicker(this.chapters, this.marks, this.index);
-  final List<ChapterInfo> chapters;
-  final List<bool> marks;
-  final int index;
-  @override
-  State<_ChapterPicker> createState() => _ChapterPickerState();
-}
-
-class _ChapterPickerState extends State<_ChapterPicker> {
-  final _scroll = ScrollController();
-  final _search = TextEditingController();
-  String _term = '';
-  bool _reversed = false;
-  bool _showCurrent = true;
-
-  void _locate(List<int> visible) {
-    FocusScope.of(context).unfocus();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() {
-      if (!visible.contains(widget.index)) {
-        _search.clear();
-        _term = '';
-      }
-      _showCurrent = true;
-    });
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = context.l10n;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final visible = [
-      for (final (i, row) in widget.chapters.indexed)
-        if (_term.isEmpty || row.title.toLowerCase().contains(_term)) i,
-    ];
-    if (_reversed) {
-      visible.setAll(0, visible.reversed.toList());
-    }
-    final anchorPos = _showCurrent ? visible.indexOf(widget.index) : -1;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  strings.content,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: strings.bookJump,
-                icon: const Icon(Icons.location_on_rounded),
-                onPressed: () => _locate(visible),
-              ),
-              IconButton(
-                tooltip: strings.reverseChapterOrder,
-                icon: Icon(
-                  Icons.sort_rounded,
-                  color: _reversed ? colors.primary : null,
-                ),
-                onPressed: () => setState(() => _reversed = !_reversed),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: Space.gutter,
-          child: TextField(
-            controller: _search,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
-              labelText: strings.searchChapters,
-              isDense: true,
-            ),
-            onChanged: (value) {
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-              setState(() {
-                _term = value.trim().toLowerCase();
-                _showCurrent = _term.isEmpty;
-              });
-            },
-          ),
-        ),
-        const SizedBox(height: Space.sm),
-        Flexible(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 460),
-            child: visible.isEmpty
-                ? Center(child: Text(strings.noMatchesFound))
-                : ChapterList(
-                    header: const SizedBox.shrink(),
-                    count: visible.length,
-                    controller: _scroll,
-                    anchor: anchorPos > 0 ? anchorPos : null,
-                    row: (context, position) {
-                      final i = visible[position];
-                      final row = widget.chapters[i];
-                      final active = i == widget.index;
-                      return Padding(
-                        key: ValueKey(i),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        child: ListTile(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          tileColor: active
-                              ? colors.primaryContainer.withValues(alpha: .42)
-                              : null,
-                          leading: active
-                              ? Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    color: colors.primary,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Icon(
-                                    Icons.menu_book_rounded,
-                                    size: 20,
-                                    color: colors.onPrimary,
-                                  ),
-                                )
-                              : Text(
-                                  strings.formatNumber(i + 1),
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                          title: Text(
-                            row.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: active
-                                ? theme.textTheme.bodyLarge?.copyWith(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.w600,
-                                  )
-                                : null,
-                          ),
-                          subtitle: row.available || row.wasRead
-                              ? Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (row.available)
-                                        Icon(
-                                          Icons.check_circle_rounded,
-                                          size: 14,
-                                          color: colors.primary,
-                                          semanticLabel: strings.offline,
-                                        ),
-                                      if (row.wasRead) ...[
-                                        if (row.available)
-                                          const SizedBox(width: 6),
-                                        Text(
-                                          strings.read,
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                )
-                              : null,
-                          selected: active,
-                          trailing: widget.marks[i]
-                              ? Icon(
-                                  Icons.bookmark_rounded,
-                                  color: colors.primary,
-                                  semanticLabel: strings.bookmarked,
-                                )
-                              : null,
-                          onTap: () => Navigator.pop(context, i),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ),
-      ],
     );
   }
 }
