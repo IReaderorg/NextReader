@@ -54,6 +54,80 @@ fn legacy(dir: &Path, entry: &TranslationRecord) -> PathBuf {
 }
 
 #[test]
+fn opening_a_chapter_binds_its_saved_text_and_keeps_prefetch_read_only() {
+    let (dir, db, id) = fixture();
+    let open = || api::open_reader_chapter(db.clone(), id, 0).expect("open");
+    let empty = open();
+    assert_eq!(empty.reading.original, ORIGINAL);
+    assert!(empty.translation.is_none() && !empty.translation_unavailable);
+    let before = empty.reading.position.expect("position");
+    let legacy_file = legacy(dir.path(), &record(id, 0));
+    api::read_prepared_chapter(db.clone(), id, 0).expect("prefetch");
+    assert!(legacy_file.exists());
+    let first = open();
+    assert!(!legacy_file.exists());
+    assert_eq!(first.translation.as_deref(), Some("🌊 à"));
+    assert!(!first.translation_unavailable);
+    assert_eq!(first.reading.position, Some(before));
+    let sql = Connection::open(&db).expect("SQL");
+    sql.execute(
+        "UPDATE chapters SET body='New harbor' WHERE book_id=? AND ordinal=0",
+        [id],
+    )
+    .expect("refresh");
+    let changed = open();
+    assert_eq!(changed.reading.original, "New harbor");
+    assert!(changed.translation.is_none() && !changed.translation_unavailable);
+    let mut next = record(id, 0);
+    next.text = "Nouveau port".into();
+    next.updated_at_ms += 1;
+    save(&db, next, Some("New harbor".into())).expect("new edition");
+    assert_eq!(open().translation.as_deref(), Some("Nouveau port"));
+    assert_eq!(first.reading.original, ORIGINAL);
+    assert_eq!(first.translation.as_deref(), Some("🌊 à"));
+    assert!(api::open_reader_chapter(db, id, 8).is_err());
+}
+
+#[test]
+fn invalid_translation_data_keeps_the_chapter_readable_without_returning_private_bytes() {
+    let (_dir, db, id) = fixture();
+    save(&db, record(id, 0), Some(ORIGINAL.into())).expect("save");
+    let sql = Connection::open(&db).expect("SQL");
+    sql.execute_batch("PRAGMA ignore_check_constraints=ON")
+        .expect("simulate damaged storage");
+    for (field, bytes) in [
+        (
+            "text",
+            nextreader_engine::domain::translations::MAX_TEXT_BYTES + 1,
+        ),
+        ("title", 2049),
+        ("source_lang", 33),
+        ("target_lang", 33),
+        ("source_hash", 129),
+        ("text", 0),
+    ] {
+        sql.execute(
+            &format!("UPDATE saved_translations SET {field}=?1 WHERE book_id=?2 AND ordinal=0"),
+            rusqlite::params!["x".repeat(bytes), id],
+        )
+        .expect("corrupt translation");
+        let opened = api::open_reader_chapter(db.clone(), id, 0).expect("offline reading");
+        assert_eq!(opened.reading.original, ORIGINAL);
+        assert!(opened.translation.is_none() && opened.translation_unavailable);
+        assert!(get(&db, id, 0, false).is_err());
+        save(&db, record(id, 0), Some(ORIGINAL.into())).expect("replace corruption");
+    }
+    sql.execute(
+        "UPDATE saved_translations SET updated_at_ms='invalid' WHERE book_id=? AND ordinal=0",
+        [id],
+    )
+    .expect("damaged timestamp");
+    let opened = api::open_reader_chapter(db, id, 0).expect("original remains available");
+    assert_eq!(opened.reading.original, ORIGINAL);
+    assert!(opened.translation.is_none() && opened.translation_unavailable);
+}
+
+#[test]
 fn persists_sha256_and_metadata_without_returning_stale_translations() {
     let (dir, db, id) = fixture();
     let other = book(&db, dir.path(), "Other", 1);

@@ -24,6 +24,19 @@ typedef PreparedReading = ({
   ChapterImages? images,
 });
 
+/// A single snapshot for explicit reader entry. Prefetch only needs the text
+/// and images in [PreparedReading].
+typedef OpenedReading = ({
+  PreparedReading reading,
+  ReaderPosition? position,
+  String? translation,
+  bool translationUnavailable,
+});
+
+abstract interface class ReaderChapterOpener {
+  Future<OpenedReading> openReading(int id, int index);
+}
+
 abstract interface class ChapterImageReader {
   Future<Uint8List> readChapterImage(
     int id,

@@ -18,6 +18,31 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+The reader now opens a saved translation with its chapter. The original
+reply could attach another edition’s translation. Eleven reader and
+speech regressions exposed stale replies, duplicate reads and exit races.
+The fixes passed 197 focused Flutter checks and 511 affected checks.
+Extracting the preferences sheet removed an import cycle. The sheet
+shares the existing preference controls. The web picker is now direct
+at the already locked version to prevent the original preload.
+See [reader checks](production-readiness.md#reader-appearance-and-opening)
+and [physical timing](rendering.md#offscreen-shelf-work).
+
+The first combined run exposed two outdated appearance images and an
+intermittent Windows HTTPS reset. The original loopback check failed
+twice in 24 repeats and a split request failed three times in 12.
+A staged close now sends the rejection before discarding a bounded
+transport tail. The repeat check requires the entire 403 response
+and verifies that a rejected request never creates a library.
+Both cases passed 24 repeats each after the fix. Reviewed only the
+Persian appearance controls and dark sheet for image replacement in
+the live catalog and reader. Android brightness remains app-only.
+
+On the next run four health checks competed for two diagnostic workers.
+The same six-test binary failed 11 of 18 parallel repeats and passed 12
+serial repeats. Reserving the pool for each health fixture passed 18 of
+18 parallel repeats. The limit, busy and timeout checks stay in place.
+
 Schema 26 and portable formats 13–14 retain pending chapter history and
 embedded illustrations. The compiled guest, checked restore and EPUB
 cases are in [release evidence](production-readiness.md#illustrated-reading).
@@ -27,8 +52,8 @@ in Chrome and a widget test. Thirty checks passed in nine seconds after
 scoping it to the shelf. The CLI stale-image regression took 1.20 s to
 reproduce and 1.96 s to verify across both modes with three transfer tests.
 The [Samsung repeats](rendering.md) still miss the chapter opening target.
-Next, keep saved translations with the exact chapter snapshot and check
-appearance, low-end rendering and reviewed missing-text recovery.
+Next, verify reviewed missing-text recovery, backup delivery, offline
+script coverage and long chapter layout on slower devices.
 
 Linked book review now shares the existing guest parser and a single
 bounded public page. The loopback test stopped its server before parsing.
@@ -219,6 +244,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `4288ec7` | Illustrated reading, EPUB round trips, portable backups and pending chapter history. | All 19 checks passed in 455.649 s on unchanged inputs. Samsung passed 72 cases and Windows 70. |
 | `07f6422` | Reviewed linked updates, read-only snapshot parser and restored Android test coverage. | All 19 checks passed in 553.600 s on unchanged inputs. Samsung passed 70 cases and Windows 69. |
 | `4dcc2c9` | Compatible guest extensions, checked source icons, paused-source recovery and fewer reader control rebuilds. | All 19 checks passed in 469.579 s on unchanged inputs, including the Samsung probe. |
 | `c620da8` | Checked category writes, settings navigation, profile controls and the SDK-first migration plan. | All 19 checks passed in 447.957 s on unchanged inputs, including the Samsung probe. |

@@ -702,6 +702,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         layout: widget.settings.layout,
         columns: widget.settings.columns,
         itemCount: pages.snapshot.ids.length,
+        canDeferBuild: (i) => pages.at(i)?.hasCover == false,
         itemBuilder: (context, i, layout) {
           Widget tile(Book b) => ShelfTile(
             key: ValueKey(b.id),

@@ -5,6 +5,7 @@ import 'package:nextreader/features/reader/domain/bilingual.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

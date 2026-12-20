@@ -30,6 +30,7 @@ class _NotebookBodyState extends State<NotebookBody> {
   List<Note> _marks = const [];
   List<TextSpan>? _spans;
   ColorScheme? _colors;
+  bool _photo = false;
   TextRange? _focus, _spanFocus;
   bool _failed = false;
   Stream<TextRange?>? _spoken;
@@ -177,13 +178,21 @@ class _NotebookBodyState extends State<NotebookBody> {
 
   Widget _body(BuildContext context, TextRange? focus) {
     final colors = Theme.of(context).colorScheme;
-    if (_colors != colors || _spanFocus != focus) {
+    final photo = ReaderPaper.hasPhoto(context);
+    if (_colors != colors || _spanFocus != focus || _photo != photo) {
       _spanFocus = focus;
       _colors = colors;
+      _photo = photo;
       _spans = null;
     }
     if (_marks.isNotEmpty || focus != null) {
-      _spans ??= highlightedSpans(widget.text, _marks, focus, colors);
+      _spans ??= highlightedSpans(
+        widget.text,
+        _marks,
+        focus,
+        colors,
+        overPhoto: photo,
+      );
     }
     final content = ChapterBody(
       text: widget.text,

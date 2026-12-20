@@ -31,17 +31,51 @@ pub(super) fn cover_media(bytes: &[u8]) -> Option<(&'static str, &'static str)> 
     }
 }
 
-fn decode(mut decoder: impl ImageDecoder, mut limits: Limits) -> Result<DynamicImage, String> {
+#[derive(Clone, Copy)]
+pub(super) enum ImageFailure {
+    Input,
+    Limit,
+    Invalid,
+    Unavailable,
+}
+
+impl ImageFailure {
+    fn cover(self) -> String {
+        match self {
+            Self::Input => "Choose a cover up to 4 MiB.",
+            Self::Limit => LIMIT,
+            Self::Invalid => INVALID,
+            Self::Unavailable => "The cover decoder is unavailable.",
+        }
+        .into()
+    }
+}
+
+fn decode(
+    mut decoder: impl ImageDecoder,
+    mut limits: Limits,
+    orient: bool,
+) -> Result<DynamicImage, ImageFailure> {
+    use ImageFailure::{Invalid, Limit};
     let (width, height) = decoder.dimensions();
-    limits.check_dimensions(width, height).map_err(|_| LIMIT)?;
+    limits.check_dimensions(width, height).map_err(|_| Limit)?;
     let pixels = u64::from(width) * u64::from(height);
     // Budget the RGBA display surface as well as the native decoder output.
     if pixels == 0 || pixels > MAX_DECODED / 4 || decoder.total_bytes() > MAX_DECODED {
-        return Err(LIMIT.into());
+        return Err(Limit);
     }
-    limits.reserve(decoder.total_bytes()).map_err(|_| LIMIT)?;
-    decoder.set_limits(limits).map_err(|_| LIMIT)?;
-    DynamicImage::from_decoder(decoder).map_err(|_| INVALID.into())
+    limits.reserve(decoder.total_bytes()).map_err(|_| Limit)?;
+    decoder.set_limits(limits).map_err(|_| Limit)?;
+    let rotation = if orient {
+        Some(decoder.orientation().map_err(|_| Invalid)?)
+    } else {
+        None
+    };
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|_| Invalid)?;
+    if let Some(rotation) = rotation {
+        image.apply_orientation(rotation);
+    }
+    Ok(image)
 }
 
 pub(super) fn validate_remote(bytes: &[u8]) -> Result<(), String> {
@@ -57,43 +91,82 @@ pub(crate) fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
         } else {
             image
         };
-        let mut encoded = Cursor::new(Vec::new());
-        let rgba = DynamicImage::ImageRgba8(reduced.into_rgba8());
-        rgba.write_to(&mut encoded, image::ImageFormat::Png)
-            .map_err(|_| INVALID)?;
-        Ok(encoded.into_inner())
+        bounded_png(reduced.into_rgba8(), MAX_RASTER_BYTES).map_err(ImageFailure::cover)
     })
 }
 
+pub(super) const MAX_RASTER_BYTES: usize = 4 * MIB;
+
+/// Keep legacy cover validation and illustrated pages unrotated. Callers
+/// can still return their own errors from the pixel consumer.
 pub(super) fn with_image<T>(
     bytes: &[u8],
     consume: impl FnOnce(DynamicImage) -> Result<T, String>,
 ) -> Result<T, String> {
-    if bytes.is_empty() || bytes.len() > 4 * MIB {
-        return Err("Choose a cover up to 4 MiB.".into());
+    with_raster(bytes, false, |image| Ok(consume(image))).map_err(ImageFailure::cover)?
+}
+
+/// Keep one decode budget through orientation, resizing and encoding.
+pub(super) fn with_raster<T>(
+    bytes: &[u8],
+    orient: bool,
+    consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
+) -> Result<T, ImageFailure> {
+    use ImageFailure::{Input, Invalid, Limit, Unavailable};
+    if bytes.is_empty() || bytes.len() > MAX_RASTER_BYTES {
+        return Err(Input);
     }
-    let _guard = DECODE
-        .lock()
-        .map_err(|_| "The cover decoder is unavailable.")?;
+    let _guard = DECODE.lock().map_err(|_| Unavailable)?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(4096);
     limits.max_image_height = Some(4096);
     limits.max_alloc = Some(MAX_DECODED * 2);
     let input = Cursor::new(bytes);
     let image = match cover_media(bytes) {
-        Some(("jpg", _)) if bytes.ends_with(&[0xff, 0xd9]) => {
-            decode(JpegDecoder::new(input).map_err(|_| INVALID)?, limits)
-        }
+        Some(("jpg", _)) if bytes.ends_with(&[0xff, 0xd9]) => decode(
+            JpegDecoder::new(input).map_err(|_| Invalid)?,
+            limits,
+            orient,
+        ),
         Some(("png", _)) if bytes.ends_with(b"\0\0\0\0IEND\xaeB\x60\x82") => {
-            let decoder = PngDecoder::with_limits(input, limits.clone()).map_err(|_| INVALID)?;
-            if decoder.is_apng().map_err(|_| INVALID)? {
-                return Err(INVALID.into());
+            let decoder = PngDecoder::with_limits(input, limits.clone()).map_err(|error| {
+                if matches!(error, image::ImageError::Limits(_)) {
+                    Limit
+                } else {
+                    Invalid
+                }
+            })?;
+            if decoder.is_apng().map_err(|_| Invalid)? {
+                return Err(Invalid);
             }
-            decode(decoder, limits)
+            decode(decoder, limits, orient)
         }
-        _ => Err(INVALID.into()),
+        _ => Err(Invalid),
     }?;
     consume(image)
+}
+
+/// Bound the encoder even for incompressible data. A small illustration
+/// should not allocate an entire page buffer.
+pub(super) fn bounded_png(
+    rgba: image::RgbaImage,
+    max_bytes: usize,
+) -> Result<Vec<u8>, ImageFailure> {
+    let pixels = u64::from(rgba.width()) * u64::from(rgba.height());
+    let estimate = usize::try_from(pixels.saturating_mul(5).saturating_add(8192))
+        .map_err(|_| ImageFailure::Limit)?;
+    let cap = estimate.min(MAX_RASTER_BYTES).min(max_bytes);
+    if cap == 0 {
+        return Err(ImageFailure::Limit);
+    }
+    let mut buffer = vec![0u8; cap];
+    let mut out = Cursor::new(buffer.as_mut_slice());
+    DynamicImage::ImageRgba8(rgba)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|_| ImageFailure::Limit)?;
+    let length = out.position() as usize;
+    buffer.truncate(length);
+    Ok(buffer)
 }
 
 fn reserve_space(conn: &Connection, id: u32, len: usize) -> Result<(), String> {

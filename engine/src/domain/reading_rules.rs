@@ -42,6 +42,14 @@ pub struct TextRule {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct OpenedChapter {
+    pub reading: PreparedChapter,
+    pub translation: Option<String>,
+    pub translation_unavailable: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PreparedChapter {
     pub title: String,
     pub original: String,

@@ -7,6 +7,7 @@ import 'package:nextreader/features/preferences/presentation/preference_pages.da
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 
 Widget _app(Widget body) => MaterialApp(

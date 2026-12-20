@@ -1235,6 +1235,18 @@ Future<List<CategoryEntry>> shelfSelectionCategories({
   required List<int> ids,
 }) => RustLib.instance.api.crateApiShelfSelectionCategories(db: db, ids: ids);
 
+/// Read the chapter, its resume position and matching translation together.
+/// Background prefetch uses read_prepared_chapter without the private translation.
+Future<OpenedChapter> openReaderChapter({
+  required String db,
+  required int id,
+  required int index,
+}) => RustLib.instance.api.crateApiOpenReaderChapter(
+  db: db,
+  id: id,
+  index: index,
+);
+
 Future<PreparedChapter> readPreparedChapter({
   required String db,
   required int id,
@@ -1434,6 +1446,34 @@ Future<DownloadQueue> downloadsVerify({
   required String db,
   required DownloadChallenge expected,
 }) => RustLib.instance.api.crateApiDownloadsVerify(db: db, expected: expected);
+
+/// Prepare the exact, bounded PNG the reader can review before publication.
+Future<Uint8List> readerPaperPrepare({required List<int> bytes}) =>
+    RustLib.instance.api.crateApiReaderPaperPrepare(bytes: bytes);
+
+Future<String?> readerPaperSelection({required String db}) =>
+    RustLib.instance.api.crateApiReaderPaperSelection(db: db);
+
+Future<Uint8List> readerPaperRead({
+  required String db,
+  required String expected,
+}) => RustLib.instance.api.crateApiReaderPaperRead(db: db, expected: expected);
+
+Future<String> readerPaperReplace({
+  required String db,
+  String? expected,
+  required List<int> bytes,
+}) => RustLib.instance.api.crateApiReaderPaperReplace(
+  db: db,
+  expected: expected,
+  bytes: bytes,
+);
+
+Future<void> readerPaperRemove({
+  required String db,
+  required String expected,
+}) =>
+    RustLib.instance.api.crateApiReaderPaperRemove(db: db, expected: expected);
 
 Future<ReaderFontInfo> readerFontSave({
   required String db,

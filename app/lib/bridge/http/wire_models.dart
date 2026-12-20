@@ -1569,6 +1569,30 @@ class ChapterImages {
   };
 }
 
+class OpenedChapter {
+  final PreparedChapter reading;
+  final String? translation;
+  final bool translationUnavailable;
+
+  const OpenedChapter({
+    required this.reading,
+    this.translation,
+    required this.translationUnavailable,
+  });
+
+  factory OpenedChapter.fromJson(Map<String, dynamic> json) => OpenedChapter(
+    reading: PreparedChapter.fromJson(json['reading'] as Map<String, dynamic>),
+    translation: json['translation'] as String?,
+    translationUnavailable: json['translationUnavailable'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'reading': reading.toJson(),
+    'translation': translation,
+    'translationUnavailable': translationUnavailable,
+  };
+}
+
 class PreparedChapter {
   final String title;
   final String original;

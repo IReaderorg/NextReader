@@ -131,6 +131,23 @@ These measurements do not establish results on older phones.
 
 A repeat with the illustrated reader and updated shelf used the same text workload and a shell-only synthetic window. The Samsung stayed locked. The two runs measured 8.18 / 8.88 ms reader build p95, 205.0 / 186.7 ms chapter entry build p95 and 29.78% / 6.21% shelf frames over budget. Reader frames over budget were 1.12% / 0%. The entrance including animation took 467.9 / 467.6 ms at p95. The wide shelf range and changed window conditions preclude a speedup claim. The rendering probe rejects loss of focus and holds only its own window awake during sampling.
 
+### Offscreen shelf work
+
+The two-column shelf defers only the second offscreen card with no stored cover during an active scroll. Visible cards, artwork, accessible navigation and reduced motion keep immediate construction. On Windows, 118 frame pairs matched pixel for pixel. Across 20 paired 10,000-book debug runs, median per-run p95 pump time fell from 4.94 to 3.41 ms. Total pump time rose by 4.5%.
+
+Two further Samsung profile runs used the same locked test window, 60 Hz target, 10,000 books, 420 paragraphs, floating bars and five repetitions as the illustrated-reader runs above. Values are the worst warm p95 or percentage in each run.
+
+| Metric | Previously | With staggered cards and reader controls |
+| --- | --- | --- |
+| Shelf build / raster p95 (ms) | 17.78 / 20.17, 16.23 / 16.70 | 8.80 / 16.91, 9.73 / 21.39 |
+| Shelf intervals over 25 ms | 1.13%, 1.14% | 0.56%, 0% |
+| Shelf pipeline over budget | 29.78%, 6.21% | 21.11%, 35.00% |
+| Reader build p95 (ms) | 8.18, 8.88 | 7.54, 6.68 |
+| Chapter build p95 (ms) | 205.0, 186.7 | 216.0, 199.5 |
+| Chapter entrance including transition (ms) | 467.9, 467.6 | 473.0, 473.7 |
+
+Keep the split for the lower shelf build peaks and fewer long intervals. Raster overruns still vary widely. Chapter builds and entrance times increased in both pairs, and the synthetic chapter bypasses storage. Measure layout separately before drawing conclusions about opening from a real library.
+
 ## First physical Android measurements
 
 The [sanitized baseline](baselines/android-render-v1.json) records the first full run on lab 1 with the probe introduced here. The Android package was the isolated test package, built using Flutter profile mode with the production UI from `5ec8d45` and this test target. Production shelf and chapter widgets used synthetic preview repositories, an English paper theme, 1× text scale, 720 × 1436 physical pixels, a 1.75 device pixel ratio and a 60 Hz display. The connected ARM64 Samsung ran Android API 34 while charging over USB. Neither a real library nor provider traffic was involved. The first small run stopped on a viewport notification. The probe now compares the actual layout, refresh rate and accessibility inputs and rejects changes during measurement.

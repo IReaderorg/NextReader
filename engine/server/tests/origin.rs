@@ -1,6 +1,8 @@
 //! Exercise the actual listener with an empty, isolated library. No browser,
 //! external provider or installed application storage participates.
-use nextreader_server::{RunningServer, ServerConfig, start};
+use nextreader_server::{
+    LanIdentity, RunningServer, ServerConfig, ServerState, rpc::dispatch, start,
+};
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::time::Duration;
@@ -60,6 +62,30 @@ fn rpc(addr: SocketAddr, host: &str, extra: &str, mime: &str) -> Reply {
             payload.len()
         ),
     )
+}
+
+#[test]
+fn private_reader_images_are_unavailable_to_lan_clients_even_at_dispatch() {
+    let root = tempfile::tempdir().expect("private profile");
+    let mut state = ServerState::new(ServerConfig::new(root.path())).expect("state");
+    // Test the handler independently of the authenticated listener.
+    state.config.lan = Some(LanIdentity {
+        certificate: root.path().join("cert"),
+        private_key: root.path().join("key"),
+        client_ca: root.path().join("ca"),
+    });
+    for action in ["prepare", "selection", "read", "replace", "remove"] {
+        assert_eq!(
+            dispatch(
+                &state,
+                &format!("reader_paper_{action}"),
+                &serde_json::Value::Null
+            )
+            .expect_err("no access"),
+            "paper.unavailable"
+        );
+    }
+    assert_eq!(std::fs::read_dir(root.path()).expect("profile").count(), 0);
 }
 
 #[test]

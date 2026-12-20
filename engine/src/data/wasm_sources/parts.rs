@@ -347,23 +347,10 @@ fn encode<T>(
     if pixels > remaining.pixels {
         return Err(Failure::Limit);
     }
-    // A fixed slice bounds the encoder even for incompressible image data.
-    // Avoid a full-page buffer for a small illustration.
-    let estimate = usize::try_from(pixels.saturating_mul(5).saturating_add(8192))
-        .map_err(|_| Failure::Limit)?;
-    let cap = estimate.min(DEFAULT_MAX_COVER_BYTES).min(remaining.bytes);
-    if cap == 0 {
-        return Err(Failure::Limit);
-    }
-    let mut buffer = vec![0u8; cap];
-    let mut out = std::io::Cursor::new(buffer.as_mut_slice());
     let rgba = image.into_rgba8();
     let result = inspect(&rgba);
-    image::DynamicImage::ImageRgba8(rgba)
-        .write_to(&mut out, image::ImageFormat::Png)
+    let buffer = cover::bounded_png(rgba, remaining.bytes.min(DEFAULT_MAX_COVER_BYTES))
         .map_err(|_| Failure::Limit)?;
-    let length = out.position() as usize;
-    buffer.truncate(length);
     Ok((
         Asset {
             png: buffer.into(),

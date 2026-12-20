@@ -45,6 +45,7 @@ Future<void> showListeningPlayer(
   required ReadingPreferences settings,
 }) async {
   if (!speechSupported) return;
+  final route = ModalRoute.of(context);
   final sessions = StatisticsScope.of(context);
   final source = ListeningBook(
     book: book,
@@ -61,12 +62,13 @@ Future<void> showListeningPlayer(
         sessions?.register(narration, (bookId: book.id, index: index)),
   );
   await listeningPreferences.load();
+  if (!context.mounted || route?.isCurrent != true) return;
   var server = speechServers.forBook(book.id);
   if (server == null && speechServersSupported) {
     try {
       server = (await audioStudioStore.load()).active?.server;
     } on SynthesisFailure catch (failure) {
-      if (!context.mounted) return;
+      if (!context.mounted || route?.isCurrent != true) return;
       final labels = context.l10n;
       final useSystem = await showDialog<bool>(
         context: context,
@@ -89,7 +91,7 @@ Future<void> showListeningPlayer(
       if (useSystem != true) return;
     }
   }
-  if (!context.mounted) return;
+  if (!context.mounted || route?.isCurrent != true) return;
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
@@ -164,6 +166,11 @@ class _SpeechSheetState extends State<SpeechSheet> {
   String? _olderFor;
   late SpeechServer? _server = widget.activeServer;
   late final StreamSubscription<void> _updates;
+  // Back can arrive after a playback event but before StreamBuilder draws it.
+  SpeechState? _latest;
+  late final Stream<SpeechState> _states = widget.repository.changes.map(
+    (state) => _latest = state,
+  );
 
   @override
   void initState() {
@@ -200,6 +207,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
     unawaited(
       _paper.saveReaderOptions(
         _settings.readerOptions.copyWith(
+          textShadow: false,
           alignment: style.alignment,
           paper: style.custom ? style.background : null,
           ink: style.custom ? style.other : null,
@@ -307,7 +315,7 @@ class _SpeechSheetState extends State<SpeechSheet> {
     child: ListenableBuilder(
       listenable: _paper,
       builder: (context, _) => StreamBuilder<SpeechState>(
-        stream: widget.repository.changes,
+        stream: _states,
         initialData: _controls.sequence.latest,
         builder: _player,
       ),
@@ -380,8 +388,12 @@ class _SpeechSheetState extends State<SpeechSheet> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped || _leaving) return;
         _leaving = true;
+        final latest = _latest ?? state;
+        _controls.update(latest);
         _controls.detach();
-        unawaited(prefs?.leave(widget.repository, state, matches: active));
+        unawaited(
+          prefs?.leave(widget.repository, latest, matches: _controls.active),
+        );
       },
       child: Scaffold(
         key: _scaffold,

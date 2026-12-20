@@ -57,6 +57,7 @@ class NativeLibrary
         LibraryDiagnosticsReader,
         ChapterImageReader,
         PreparedChapterReader,
+        ReaderChapterOpener,
         CheckedReaderPositions,
         BackupArchive,
         RestorableBackupArchive {
@@ -227,6 +228,22 @@ class NativeLibrary
   ];
 
   @override
+  Future<OpenedReading> openReading(int id, int index) async {
+    final result = await api.openReaderChapter(
+      db: await _db,
+      id: id,
+      index: index,
+    );
+    final saved = result.reading.position;
+    return (
+      reading: _prepared(result.reading),
+      position: saved == null ? null : _position(saved),
+      translation: result.translation,
+      translationUnavailable: result.translationUnavailable,
+    );
+  }
+
+  @override
   Future<PreparedReading> readPrepared(
     int id,
     int index, {
@@ -240,6 +257,10 @@ class NativeLibrary
     if (result.position case final saved?) {
       onPosition?.call(_position(saved));
     }
+    return _prepared(result);
+  }
+
+  PreparedReading _prepared(wire.PreparedChapter result) {
     final raw = (title: result.title, text: result.original);
     final display = result.display;
     final images = result.images;

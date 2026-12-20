@@ -30,6 +30,7 @@ pub mod pdf;
 pub(crate) mod quote_export;
 pub mod quotes;
 pub mod reader_fonts;
+pub mod reader_paper;
 pub(crate) mod reading;
 pub mod reading_rules;
 pub mod restore;

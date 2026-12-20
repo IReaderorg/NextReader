@@ -104,10 +104,16 @@ pub(super) fn by_digest(conn: &Connection, digest: &[u8]) -> rusqlite::Result<Bo
     conn.query_row(&format!("{FIELDS} WHERE digest=?"), [digest], summary)
 }
 
+// Bound both fields before SQLite copies them. Old local imports can exceed
+// the smaller file-format limits but never the expanded manuscript budget.
+const CHAPTER: &str =
+    "SELECT title,body FROM chapters WHERE book_id=?1 AND ordinal=?2 AND available=1
+     AND octet_length(title) + octet_length(body) <= ?3";
+
 pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapter, String> {
     conn.query_row(
-        "SELECT title,body FROM chapters WHERE book_id=? AND ordinal=? AND available=1",
-        [id, index],
+        CHAPTER,
+        [id, index, crate::domain::MAX_EXPANDED_BOOK_BYTES as u32],
         |r| {
             Ok(Chapter {
                 title: r.get(0)?,
@@ -116,6 +122,22 @@ pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapt
         },
     )
     .map_err(db_error)
+}
+
+#[test]
+fn chapter_query_counts_heading_and_body_bytes_including_embedded_zeroes() {
+    let db = Connection::open_in_memory().expect("library");
+    db.execute_batch(
+        "CREATE TABLE chapters(book_id,ordinal,title,body,available);
+         INSERT INTO chapters VALUES(1,2,'海','a'||char(0)||'b',1);",
+    )
+    .expect("test chapter");
+    let mut query = db.prepare(CHAPTER).expect("reader query");
+    assert!(!query.exists([1, 2, 5]).expect("one byte over"));
+    assert!(query.exists([1, 2, 6]).expect("exactly at limit"));
+    let chapter = chapter_in(&db, 1, 2).expect("unmodified");
+    assert_eq!(chapter.title, "海");
+    assert_eq!(chapter.text, "a\0b");
 }
 
 /// Keep both legacy and checked saves on the same history and sync triggers.

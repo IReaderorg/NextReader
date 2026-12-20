@@ -31,6 +31,7 @@ part 'translation_service_strings.dart';
 part 'source_comparison_strings.dart';
 part 'cloud_sync_strings.dart';
 part 'reader_font_strings.dart';
+part 'reader_backdrop_strings.dart';
 part 'download_strings.dart';
 part 'reading_rule_strings.dart';
 part 'app_home_strings.dart';

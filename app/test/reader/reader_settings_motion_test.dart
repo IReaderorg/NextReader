@@ -6,6 +6,7 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/reader/presentation/reader_appearance_controls.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 
 Future<AppStrings> _open(

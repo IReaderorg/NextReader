@@ -120,6 +120,18 @@ fn bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| format!("parameter '{key}' is not valid base64"))
 }
 
+fn paper_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String> {
+    use nextreader_engine::data::reader_paper::MAX_BYTES;
+    let text = params
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or("paper.invalid")?;
+    if text.len() > MAX_BYTES.div_ceil(3) * 4 {
+        return Err("paper.limit".into());
+    }
+    BASE64.decode(text).map_err(|_| "paper.invalid".into())
+}
+
 fn typed<T: DeserializeOwned>(params: &Map<String, Value>, key: &str) -> Result<T, String> {
     serde_json::from_value(value(params, key)?.clone())
         .map_err(|e| format!("invalid parameter '{key}': {e}"))
@@ -215,6 +227,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             api::release_idle_library(db());
             Ok(Value::Null)
+        }
+        "open_reader_chapter" => {
+            drop(collection_lock(state)?);
+            encode(api::open_reader_chapter(
+                db(),
+                u32_of(params, "id")?,
+                u32_of(params, "index")?,
+            )?)
         }
         "read_prepared_chapter" => {
             // Import old settings before the first read. Rust snapshots the
@@ -1136,6 +1156,26 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 &bytes(params, "data")?,
             )?;
             encode(path)
+        }
+        // A personal reader backdrop belongs to the local UI only.
+        name if name.starts_with("reader_paper_") && state.config.lan.is_some() => {
+            Err("paper.unavailable".into())
+        }
+        "reader_paper_prepare" => encode(b64(api::reader_paper_prepare(paper_bytes(
+            params, "bytes",
+        )?)?)),
+        "reader_paper_selection" => encode(api::reader_paper_selection(db())?),
+        "reader_paper_read" => encode(b64(api::reader_paper_read(
+            db(),
+            string(params, "expected")?,
+        )?)),
+        "reader_paper_replace" => encode(api::reader_paper_replace(
+            db(),
+            opt_string(params, "expected")?,
+            paper_bytes(params, "bytes")?,
+        )?),
+        "reader_paper_remove" => {
+            encode(api::reader_paper_remove(db(), string(params, "expected")?)?)
         }
         "reader_font_save" => encode(api::reader_font_save(
             db(),

@@ -15,6 +15,7 @@ import 'features/downloads/presentation/downloads_page.dart';
 import 'features/downloads/presentation/storage_cleanup_page.dart';
 import 'features/platform/platform_services.dart';
 import 'features/preferences/settings_page.dart';
+import 'features/reader/domain/reader_backdrop.dart';
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
 import 'design/chapter_body.dart';
@@ -51,6 +52,7 @@ class NextReader extends StatefulWidget {
     required this.library,
     this.preferences,
     this.fontRepository,
+    this.backdrop,
     this.downloads,
     this.statistics,
     this.storage,
@@ -64,6 +66,7 @@ class NextReader extends StatefulWidget {
   final StatisticsRepository? statistics;
   final SharedPreferences? preferences;
   final ReaderFontRepository? fontRepository;
+  final ReaderBackdropStore? backdrop;
   final AppServices? services;
   @override
   State<NextReader> createState() => _NextReaderState();
@@ -75,6 +78,7 @@ class _NextReaderState extends State<NextReader> {
   late final settings = ReadingPreferences(
     widget.preferences,
     fontRepository: widget.fontRepository,
+    backdrop: widget.backdrop,
     restoreFont: false,
   );
   late final AppServices services =

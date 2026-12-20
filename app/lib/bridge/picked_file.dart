@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 
+import '../features/reader/domain/reader_backdrop.dart';
 import 'picked_file_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart';
 
@@ -13,26 +16,41 @@ Future<T?> pickLibraryDocument<T>({
   required Future<T> Function(String path) local,
   required Future<T> Function(String name, Uint8List data) bytes,
 }) async {
-  final file = backup
-      ? await FilePicker.pickFile()
-      : await FilePicker.pickFile(
-          type: FileType.custom,
-          allowedExtensions: const ['txt', 'md', 'epub', 'pdf'],
-        );
+  final file = await pickInputFile(
+    backup ? null : const ['txt', 'md', 'epub', 'pdf'],
+  );
   if (file == null) return null;
   return withPickedFile(file, snapshot: backup, local: local, bytes: bytes);
 }
 
 Future<Stream<List<int>>?> _pickStream(List<String> extensions) async {
-  final file = await FilePicker.pickFile(
-    type: FileType.custom,
-    allowedExtensions: extensions,
-  );
+  final file = await pickInputFile(extensions);
   return file?.readAsByteStream();
 }
 
 Future<Stream<List<int>>?> pickFontStream() =>
     _pickStream(const ['ttf', 'otf']);
+
+Future<Stream<List<int>>?> pickReaderBackdropStream() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    final file = await pickInputFile(const ['png', 'jpg', 'jpeg']);
+    if (file == null) return null;
+    // Reject known oversized files before fetching even the first slice.
+    // The store still limits streamed bytes when metadata is absent or wrong.
+    if ((file.lengthSync() ?? 0) > ReaderBackdropStore.maxBytes) {
+      throw const BackdropFailure(
+        BackdropIssue.tooLarge,
+        BackdropOperation.pick,
+      );
+    }
+    return file.readAsByteStream();
+  }
+  // The Android file picker copies the entire original into cache before
+  // providing a stream. Read the selected document once with a native bound.
+  const channel = MethodChannel('dev.nextreader.app/reader_photo');
+  final bytes = await channel.invokeMethod<Uint8List>('pick');
+  return bytes == null ? null : Stream.value(bytes);
+}
 
 Future<Stream<List<int>>?> pickSourceStream() => _pickStream(const ['wasm']);
 

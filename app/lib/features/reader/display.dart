@@ -9,16 +9,22 @@ export '../../platform/display.dart' show ScreenWakeSupport;
 /// Only the foreground reader may hold the request. The platform decides
 /// whether to grant it and can revoke it at any time.
 class DisplayRequest {
-  DisplayRequest({this.onUnavailable});
+  DisplayRequest({this.onUnavailable, this.onBrightnessUnavailable});
 
   final VoidCallback? onUnavailable;
+  final VoidCallback? onBrightnessUnavailable;
   static DisplayRequest? _owner;
+  static DisplayRequest? _brightnessOwner;
+  static int _brightnessRevision = 0;
+  int? _brightness;
   bool _active = false;
   int _revision = 0;
 
   static ScreenWakeSupport get support => DeviceDisplay.screenSupport;
+  static bool get supportsBrightness => DeviceDisplay.supportsBrightness;
 
-  void update(bool enabled) {
+  void update(bool enabled, {int? brightness}) {
+    _updateBrightness(brightness);
     if (enabled == _active) return;
     _active = enabled;
     final revision = ++_revision;
@@ -31,6 +37,37 @@ class DisplayRequest {
       return;
     }
     unawaited(_apply(enabled, revision));
+  }
+
+  // Brightness and wake requests are independent. Send releases immediately,
+  // including when the preceding platform reply has not arrived yet.
+  void _updateBrightness(int? value) {
+    if (!supportsBrightness || value == _brightness) return;
+    _brightness = value;
+    if (value != null) {
+      _brightnessOwner = this;
+    } else if (identical(_brightnessOwner, this)) {
+      _brightnessOwner = null;
+    } else {
+      return;
+    }
+    unawaited(_applyBrightness(value, ++_brightnessRevision));
+  }
+
+  Future<void> _applyBrightness(int? value, int revision) async {
+    Future<bool> send(int? percent) async {
+      try {
+        return await DeviceDisplay.readerBrightness(percent);
+      } on WindowBrightnessFailure {
+        return false;
+      }
+    }
+
+    if (await send(value) || revision != _brightnessRevision) return;
+    // A failed write may have left an earlier level in force. Request the
+    // original level once, without retrying on every unrelated rebuild.
+    unawaited(send(null));
+    if (value != null) onBrightnessUnavailable?.call();
   }
 
   Future<void> _apply(bool enabled, int revision) async {

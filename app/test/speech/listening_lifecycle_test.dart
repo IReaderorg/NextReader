@@ -51,6 +51,38 @@ void main() {
     expect(speech.actions, [SpeechAction.pause]);
   });
 
+  testWidgets('Back ignores a switch to another book before the next frame', (
+    tester,
+  ) async {
+    final events = StreamController<SpeechState>.broadcast(sync: true);
+    addTearDown(events.close);
+    final speech = TestSpeech(stream: events.stream);
+    const opened = Narration(title: 'First', text: 'A.', bookId: 1);
+    const other = Narration(title: 'First', text: 'B.', bookId: 2);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final navigator = Navigator.of(tester.element(find.byType(Scaffold)));
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => SpeechSheet(
+            chapter: opened,
+            repository: speech,
+            preferences: ListeningPreferences(LocalListeningStore()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    events.add(SpeechState(chapterId: opened.id, phase: SpeechPhase.speaking));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    events.add(SpeechState(chapterId: other.id, phase: SpeechPhase.speaking));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SpeechSheet), findsNothing);
+    expect(speech.actions, isEmpty);
+  });
+
   for (final enabled in [true, false]) {
     testWidgets(
       'Home and closing controls leave active speech playing when pause-on-exit is $enabled',

@@ -4,15 +4,29 @@ use super::chapter_images::{Manifest, manifest_in};
 use super::collection_page::STORAGE;
 use super::reading_rules::rules_in;
 use super::sqlite::{SqliteLibrary, chapter_in, db_error};
+use super::translations;
 use crate::domain::reading_rules::{
-    ChapterImageLocation, ChapterImages, PreparedChapter, apply, apply_with_offsets,
+    ChapterImageLocation, ChapterImages, OpenedChapter, PreparedChapter, apply, apply_with_offsets,
 };
 
 pub(crate) mod position;
 
 pub(crate) fn chapter(db: &str, id: u32, index: u32) -> Result<PreparedChapter, String> {
-    let (raw, rules, position, manifest) = {
+    Ok(open(db, id, index, false)?.reading)
+}
+
+pub(crate) fn open(
+    db: &str,
+    id: u32,
+    index: u32,
+    include_translation: bool,
+) -> Result<OpenedChapter, String> {
+    let (raw, rules, position, manifest, saved) = {
         let mut library = SqliteLibrary::open(db)?;
+        // Legacy imports may need to write. Complete them before the read
+        // transaction and never let their failure hide the original chapter.
+        let migrated =
+            include_translation.then(|| translations::migrate_in(library.connection(), db));
         let tx = library.connection().transaction().map_err(db_error)?;
         let original = chapter_in(&tx, id, index)?;
         let manifest = manifest_in(&tx, id, index, &original.text)?;
@@ -23,9 +37,21 @@ pub(crate) fn chapter(db: &str, id: u32, index: u32) -> Result<PreparedChapter, 
         let rules = rules_in(&tx, Some(id)).unwrap_or_default();
         // Keep the text readable even if we cannot authorize a later write.
         let position = position::current(&tx, id).ok();
+        let saved = match migrated {
+            None => Ok(None),
+            Some(result) => result.and_then(|()| translations::get_in(&tx, id, index, false)),
+        };
         tx.commit().map_err(db_error)?;
-        (original, rules, position, manifest)
+        (original, rules, position, manifest, saved)
     };
+    // Hash the original after releasing the snapshot. No second read can
+    // substitute another edition between the user text and its translation.
+    let translation_unavailable = saved.is_err();
+    let translation = saved
+        .ok()
+        .flatten()
+        .filter(|entry| entry.matches(&raw.text))
+        .map(|entry| entry.text);
     let mut offsets: Vec<_> = manifest
         .as_ref()
         .map(|m| {
@@ -45,12 +71,16 @@ pub(crate) fn chapter(db: &str, id: u32, index: u32) -> Result<PreparedChapter, 
     let images = manifest
         .map(|m| prepared_images(m, &raw.text, display.as_deref(), offsets))
         .transpose()?;
-    Ok(PreparedChapter {
-        title: raw.title,
-        original: raw.text,
-        display,
-        position,
-        images,
+    Ok(OpenedChapter {
+        reading: PreparedChapter {
+            title: raw.title,
+            original: raw.text,
+            display,
+            position,
+            images,
+        },
+        translation,
+        translation_unavailable,
     })
 }
 

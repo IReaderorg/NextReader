@@ -8,6 +8,7 @@ import 'package:nextreader/features/reader/domain/reader_font.dart';
 import 'package:nextreader/features/reader/domain/reader_fonts.dart';
 import 'package:nextreader/features/reader/presentation/reader_font_choice.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

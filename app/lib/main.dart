@@ -7,6 +7,7 @@ import 'app.dart';
 import 'app_services.dart';
 import 'bridge/native_library.dart';
 import 'features/platform/platform_services.dart';
+import 'features/reader/data/reader_backdrop_store.dart';
 import 'features/sources/data/engine_book_page.dart';
 import 'features/sources/presentation/android_book_snapshot.dart';
 import 'features/sources/presentation/web_book_snapshot.dart';
@@ -32,6 +33,7 @@ Future<void> main([List<String> arguments = const []]) async {
   runApp(
     NextReader(
       library: createLibrary(),
+      backdrop: EngineReaderBackdropStore(),
       security: createSecurity(),
       preferences: preferences,
       storage: createStorage(preferences),

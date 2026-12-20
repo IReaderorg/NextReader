@@ -1635,7 +1635,20 @@ fn translation_rpc_checks_the_original_and_cascades_on_removal() {
     let entry = json!({"bookId":id,"chapterIndex":0, "title":"Pier", "sourceLang":"en", "targetLang":"fr",
         "text":"Le ferry 🛥", "sourceHash":"", "updatedAtMs":1700000001234i64});
     let save = |original: &str| json!({"entry":entry,"original":original});
+    let open = || rpc_ok(addr, "open_reader_chapter", json!({"id":id,"index":0}));
+    let first = open();
+    assert!(first["translation"].is_null());
+    assert_eq!(first["translationUnavailable"], false);
     rpc_ok(addr, "translation_save", save("The last ferry."));
+    let opened = open();
+    assert_eq!(opened["translation"], entry["text"]);
+    assert_eq!(opened["translationUnavailable"], false);
+    assert_eq!(opened["reading"], first["reading"]);
+    assert_eq!(
+        opened["reading"],
+        rpc_ok(addr, "read_prepared_chapter", json!({"id":id,"index":0}))
+    );
+    assert!(opened.get("sourceHash").is_none());
     let summaries = rpc_ok(addr, "translation_list", json!({}));
     assert_eq!(summaries[0]["charCount"], 11);
     assert!(summaries[0].get("text").is_none());
@@ -1669,6 +1682,7 @@ fn translation_rpc_checks_the_original_and_cascades_on_removal() {
     native.updated_at_ms += 1;
     nextreader_engine::api::translation_save(db, native, Some("The last ferry.".into()))
         .expect("save on native");
+    assert_eq!(open()["translation"], "Le dernier ferry.");
     assert!(!rpc_err(addr, "translation_save", save("The last ferry.")).is_empty());
     assert_eq!(
         rpc_ok(addr, "translation_get", key.clone())["text"],
@@ -1676,6 +1690,7 @@ fn translation_rpc_checks_the_original_and_cascades_on_removal() {
     );
     rpc_ok(addr, "remove_book", json!({"id":id}));
     assert_eq!(rpc_ok(addr, "translation_list", json!({})), json!([]));
+    assert!(!rpc_err(addr, "open_reader_chapter", json!({"id":id,"index":0})).is_empty());
     assert!(rpc_ok(addr, "translation_get", key).is_null());
     assert!(!rpc_err(addr, "translation_save", save("The last ferry.")).is_empty());
 }
@@ -2399,6 +2414,48 @@ fn download_worker_opens_verification_only_after_explicit_retry_and_stores_the_r
     let chapter = rpc_ok(addr, "read_chapter", json!({"id":id,"index":0}));
     assert_eq!(chapter["text"], "Late afternoon.");
     assert_eq!(solver.requests.lock().expect("verification").len(), 1);
+}
+
+#[test]
+fn reader_paper_preview_and_replacement_are_local_and_revision_bound() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let selection = || rpc_ok(addr, "reader_paper_selection", json!({}));
+    let input = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let preview = rpc_ok(addr, "reader_paper_prepare", json!({"bytes":input}));
+    assert!(selection().is_null());
+    assert_eq!(
+        rpc_err(addr, "reader_paper_prepare", json!({"bytes":"%%%"})),
+        "paper.invalid"
+    );
+    assert_eq!(
+        rpc_err(
+            addr,
+            "reader_paper_prepare",
+            json!({"bytes":BASE64.encode(b"not an image")})
+        ),
+        "paper.invalid"
+    );
+    let replace = |expected: &Value| json!({"bytes":preview,"expected":expected,"db":"ignored"});
+    let a = rpc_ok(addr, "reader_paper_replace", replace(&Value::Null));
+    assert_eq!(a.as_str().expect("opaque revision").len(), 64);
+    assert_eq!(selection(), a);
+    assert_eq!(
+        rpc_err(addr, "reader_paper_replace", replace(&Value::Null)),
+        "paper.stale"
+    );
+    let b = rpc_ok(addr, "reader_paper_replace", replace(&a));
+    assert_ne!(a, b);
+    let old = json!({"expected":a});
+    assert_eq!(
+        rpc_err(addr, "reader_paper_read", old.clone()),
+        "paper.stale"
+    );
+    assert_eq!(rpc_err(addr, "reader_paper_remove", old), "paper.stale");
+    let current = json!({"expected":b});
+    assert_eq!(rpc_ok(addr, "reader_paper_read", current.clone()), preview);
+    rpc_ok(addr, "reader_paper_remove", current);
+    assert!(selection().is_null());
 }
 
 #[test]

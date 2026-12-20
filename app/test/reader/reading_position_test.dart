@@ -6,6 +6,8 @@ import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/features/translation/domain/saved_translation.dart';
+import 'package:nextreader/features/translation/translation.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
@@ -71,6 +73,7 @@ class _Library extends PreviewLibrary implements CheckedReaderPositions {
 }
 
 class _Prepared extends _Library implements PreparedChapterReader {
+  final prepared = <int>[];
   Completer<void>? loading;
   int? failOnce;
 
@@ -80,6 +83,7 @@ class _Prepared extends _Library implements PreparedChapterReader {
     int index, {
     void Function(ReaderPosition)? onPosition,
   }) async {
+    prepared.add(index);
     final start = snapshot;
     final wait = loading;
     loading = null;
@@ -91,6 +95,25 @@ class _Prepared extends _Library implements PreparedChapterReader {
     }
     final chapter = await read(id, index);
     return (original: chapter, prepared: chapter, images: null);
+  }
+}
+
+class _Opening extends _Prepared implements ReaderChapterOpener {
+  String? translation;
+  bool unavailable = false;
+  final openings = <int>[];
+
+  @override
+  Future<OpenedReading> openReading(int id, int index) async {
+    openings.add(index);
+    final position = snapshot;
+    final reading = await super.readPrepared(id, index);
+    return (
+      reading: reading,
+      position: position,
+      translation: translation,
+      translationUnavailable: unavailable,
+    );
   }
 }
 
@@ -163,6 +186,77 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a chapter and its translation share the same opening', (
+    tester,
+  ) async {
+    final library = _Opening();
+    await _open(tester, library);
+    String body() => tester.widget<ChapterBody>(find.byType(ChapterBody)).text;
+    expect(body(), startsWith('Amanece sobre el puerto.'));
+    expect(library.attempts, ['start']);
+    expect(library.reads, 0);
+
+    // A newer edition now owns this key. An absent match on reload is final.
+    final id = tester.widget<ReaderPage>(find.byType(ReaderPage)).book.id;
+    addTearDown(() => savedTranslations.delete(id, chapterIndex: 0));
+    await savedTranslations.save(
+      SavedTranslation(
+        bookId: id,
+        chapterIndex: 0,
+        title: 'Alba',
+        sourceLang: 'es',
+        targetLang: 'en',
+        text: 'Different edition.',
+        updatedAtMs: 1,
+      ),
+      original: 'Otra edición.',
+    );
+    final labels = _labels(tester);
+    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    expect(body(), startsWith('Amanece sobre el puerto.'));
+    expect(find.text(labels.savedTranslationLoadFailed), findsNothing);
+
+    library.translation = 'Dawn at the harbour.';
+    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    expect(body(), 'Dawn at the harbour.');
+    expect(library.openings, [0, 0, 0]);
+    await _back(tester);
+  });
+
+  testWidgets('a failed translation still opens a private chapter', (
+    tester,
+  ) async {
+    final library = _Opening()..unavailable = true;
+    await _open(tester, library, incognito: true);
+    expect(
+      find.text('No se pudo cargar la traducción guardada.'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<ChapterBody>(find.byType(ChapterBody)).text,
+      startsWith('Amanece sobre el puerto.'),
+    );
+    await _back(tester);
+    expect(library.attempts, isEmpty);
+    expect(library.reads, 0);
+  });
+
+  testWidgets('scrolling ahead prepares text without opening a translation', (
+    tester,
+  ) async {
+    final library = _Opening();
+    final settings = await _open(tester, library, incognito: true);
+    await settings.saveReaderOptions(
+      const ReaderOptions(mode: ReadingMode.infinite, transitions: false),
+    );
+    await tester.pumpAndSettle();
+    await _seek(tester, .97);
+    expect(library.prepared, [0, 1]);
+    expect(library.openings, [0]);
+    await _back(tester);
+    expect(library.attempts, isEmpty);
+  });
+
   for (final viewport in [
     const Size(320, 568),
     const Size(568, 320),
@@ -382,14 +476,16 @@ void main() {
     );
   }
 
-  testWidgets('a delayed prepared read cannot save after closing', (
+  testWidgets('a delayed opening cannot save or warn after closing', (
     tester,
   ) async {
-    final library = _Prepared();
+    final library = _Opening();
     await _open(tester, library);
+    final labels = _labels(tester);
     final pending = Completer<void>();
     library.loading = pending;
-    await tester.tap(find.byTooltip(_labels(tester).nextChapter));
+    library.unavailable = true;
+    await tester.tap(find.byTooltip(labels.nextChapter));
     await tester.pump();
     expect(library.loading, isNull);
     await tester.binding.handlePopRoute();
@@ -397,6 +493,8 @@ void main() {
     pending.complete();
     await tester.pumpAndSettle();
     expect(find.byType(ReaderPage), findsNothing);
+    expect(find.text(labels.savedTranslationLoadFailed), findsNothing);
+    expect(library.openings, [0, 1]);
     expect(library.attempts, ['start']);
     expect(library.snapshot.chapter, 0);
   });

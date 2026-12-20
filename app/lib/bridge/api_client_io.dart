@@ -12,6 +12,8 @@ import 'generated/domain.dart' as wire;
 
 export 'generated/api.dart';
 
+String? get readerPaperOrigin => 'native';
+
 Future<T> _withTempFile<T>(
   String name,
   List<int> bytes,

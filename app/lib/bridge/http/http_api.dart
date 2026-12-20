@@ -8,6 +8,9 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../features/reader/domain/reader_backdrop.dart'
+    show ReaderBackdropStore;
+import '../../shared/data/bounded_bytes.dart';
 import 'wire_models.dart';
 
 /// Error returned by the engine through the RPC envelope. `toString()` yields
@@ -33,33 +36,66 @@ final class HttpApiClient {
   final String baseUrl;
   final http.Client _client;
 
+  String? get _paperOrigin {
+    final uri = Uri.tryParse(baseUrl);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        !const {'127.0.0.1', 'localhost', '::1'}.contains(uri.host) ||
+        uri.origin != baseUrl) {
+      return null;
+    }
+    return uri.origin;
+  }
+
   /// Optional developer observer. Only the server-issued ID crosses this
   /// boundary. No method parameters, transport errors or user data.
   final void Function(String)? onOperation;
   static final _operationId = RegExp(r'^[0-9a-f]{32}$');
+  // Match the engine's 4 MiB PNG budget plus the JSON response envelope.
+  static const _paperResponseLimit = ((_paperMaxBytes + 2) ~/ 3) * 4 + 1024;
 
   Future<Object?> call(
     String method, [
     Map<String, dynamic> params = const {},
   ]) async {
-    http.Response response;
+    final paper = method.startsWith('reader_paper_');
+    if (paper && _paperOrigin == null) {
+      throw const RpcFailure('paper.unavailable');
+    }
+    final int status;
+    final Uint8List body;
     try {
-      response = await _client.post(
-        Uri.parse('$baseUrl/rpc'),
-        headers: const {'content-type': 'application/json'},
-        body: jsonEncode({'method': method, 'params': params}),
-      );
+      final request = http.Request('POST', Uri.parse('$baseUrl/rpc'))
+        ..followRedirects = !paper
+        ..headers['content-type'] = 'application/json'
+        ..body = jsonEncode({'method': method, 'params': params});
+      final response = await _client.send(request);
+      status = response.statusCode;
+      if (paper && status >= 300 && status < 400) {
+        await response.stream.listen(null).cancel();
+        throw const RpcFailure('paper.unavailable');
+      }
+      body = paper
+          ? await readBoundedBytes(
+              response.stream,
+              maxBytes: _paperResponseLimit,
+              overflow: const RpcFailure('paper.limit'),
+            )
+          : await response.stream.toBytes();
+    } on RpcFailure {
+      rethrow;
     } catch (error) {
+      if (paper) throw const RpcFailure('paper.unavailable');
       throw RpcFailure(
         'Cannot reach the NextReader server at $baseUrl: $error',
       );
     }
     Object? decoded;
     try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      decoded = jsonDecode(utf8.decode(body));
     } catch (_) {
       throw RpcFailure(
-        'NextReader server returned an invalid response (HTTP ${response.statusCode}).',
+        'NextReader server returned an invalid response (HTTP $status).',
       );
     }
     if (decoded is Map) {
@@ -76,7 +112,7 @@ final class HttpApiClient {
       if (message is String && message.isNotEmpty) throw RpcFailure(message);
     }
     throw RpcFailure(
-      'NextReader server request "$method" failed (HTTP ${response.statusCode}).',
+      'NextReader server request "$method" failed (HTTP $status).',
     );
   }
 }
@@ -178,6 +214,30 @@ Future<List<CategoryEntry>> shelfSelectionCategories({
 
 Future<void> releaseIdleLibrary({required String db}) async {
   await httpApiClient.call('release_idle_library');
+}
+
+Future<OpenedChapter> openReaderChapter({
+  required String db,
+  required int id,
+  required int index,
+}) async {
+  final Object? snapshot;
+  try {
+    snapshot = await httpApiClient.call('open_reader_chapter', {
+      'id': id,
+      'index': index,
+    });
+  } on RpcFailure catch (error) {
+    // Older servers can still return the original chapter. A second lookup
+    // could attach a translation saved for an intervening replacement.
+    if (error.message != "unknown RPC method 'open_reader_chapter'") rethrow;
+    return OpenedChapter(
+      reading: await readPreparedChapter(db: db, id: id, index: index),
+      translation: null,
+      translationUnavailable: true,
+    );
+  }
+  return _one(snapshot, OpenedChapter.fromJson);
 }
 
 Future<PreparedChapter> readPreparedChapter({
@@ -714,6 +774,60 @@ Future<DownloadQueue> downloadsVerify({
   required String db,
   required DownloadChallenge expected,
 }) => _downloadQueue('downloads_verify', {'expected': expected.toJson()});
+
+String? get readerPaperOrigin => httpApiClient._paperOrigin;
+
+const _paperMaxBytes = ReaderBackdropStore.maxBytes;
+
+String _paperUpload(Uint8List bytes) {
+  if (bytes.length > _paperMaxBytes) throw const RpcFailure('paper.limit');
+  return _b64(bytes);
+}
+
+Uint8List _paperImage(Object? result) {
+  if (result is! String || result.isEmpty) {
+    throw const RpcFailure('paper.invalid');
+  }
+  if (result.length > ((_paperMaxBytes + 2) ~/ 3) * 4) {
+    throw const RpcFailure('paper.limit');
+  }
+  final bytes = _unb64(result);
+  if (bytes.length > _paperMaxBytes) throw const RpcFailure('paper.limit');
+  return bytes;
+}
+
+Future<Uint8List> readerPaperPrepare({required Uint8List bytes}) async =>
+    _paperImage(
+      await httpApiClient.call('reader_paper_prepare', {
+        'bytes': _paperUpload(bytes),
+      }),
+    );
+
+Future<String?> readerPaperSelection({required String db}) async =>
+    await httpApiClient.call('reader_paper_selection') as String?;
+
+Future<Uint8List> readerPaperRead({
+  required String db,
+  required String expected,
+}) async => _paperImage(
+  await httpApiClient.call('reader_paper_read', {'expected': expected}),
+);
+
+Future<String> readerPaperReplace({
+  required String db,
+  String? expected,
+  required Uint8List bytes,
+}) async => await httpApiClient.call('reader_paper_replace', {
+  'expected': expected,
+  'bytes': _paperUpload(bytes),
+}) as String;
+
+Future<void> readerPaperRemove({
+  required String db,
+  required String expected,
+}) async {
+  await httpApiClient.call('reader_paper_remove', {'expected': expected});
+}
 
 Future<ReaderFontInfo> readerFontSave({
   required String db,

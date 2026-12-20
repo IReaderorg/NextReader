@@ -122,6 +122,29 @@ extension VoiceLabelStrings on AppStrings {
     'voiceLabels.readerWakeDenied',
     'Could not keep the screen on. Power or permission settings may limit it.',
   );
+  String readerBrightnessHint(int minimum, int maximum, int controls) => _text(
+    'voiceLabels.readerBrightnessHint',
+    '{0}–{1} while reading. Below {2}, tap the center for controls at system brightness.',
+    [
+      readerProgressPercent(minimum),
+      readerProgressPercent(maximum),
+      readerProgressPercent(controls),
+    ],
+  );
+  String get readerBrightnessUnsupported => _text(
+    'voiceLabels.readerBrightnessUnsupported',
+    'Available only in the Android app.',
+  );
+  String get readerBrightnessDenied => _text(
+    'voiceLabels.readerBrightnessDenied',
+    'Could not change brightness in the reader window.',
+  );
+  String get readerTextShadow =>
+      _text('voiceLabels.readerTextShadow', 'Text shadow on all four sides');
+  String get readerShadowInk => _text(
+    'voiceLabels.readerShadowInk',
+    'E-Ink hides text shadows. Your choice applies to other themes.',
+  );
   String get readerOptionFailed => _text(
     'voiceLabels.readerOptionFailed',
     'Could not save this preference. Try again.',

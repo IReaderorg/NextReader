@@ -200,6 +200,8 @@ impl Illustrations {
     }
 }
 
+pub(crate) const MAX_EXPANDED_BOOK_BYTES: usize = 96 * 1024 * 1024;
+
 pub(crate) fn digest_with_illustrations<'a>(
     title: &'a str,
     author: &'a str,
@@ -215,7 +217,7 @@ pub(crate) fn digest_with_illustrations<'a>(
     let mut bytes = 0usize;
     let mut add = |value: &str| -> Result<(), String> {
         bytes = bytes.saturating_add(value.len());
-        if bytes > 96 * 1024 * 1024 {
+        if bytes > MAX_EXPANDED_BOOK_BYTES {
             return Err("The expanded book exceeds 96 MiB.".into());
         }
         hash.update((value.len() as u64).to_be_bytes());

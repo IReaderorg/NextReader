@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/speech/data/listening_store.dart';
 import 'package:nextreader/features/speech/data/web_speech_controller.dart';
 import 'package:nextreader/features/speech/data/web_speech_voices.dart';
+import 'package:nextreader/features/speech/domain/listening_preferences.dart';
 import 'package:nextreader/features/speech/domain/narration_sequence.dart';
 import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/domain/voices.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'narration_identity_test.dart' show repeatedBook;
 
@@ -479,6 +482,93 @@ void main() {
       expect(driver.calls, hasLength(1));
     },
   );
+
+  for (final pauseOnExit in [true, false]) {
+    testWidgets(
+      'Back while voices load respects pause on exit ($pauseOnExit)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final preferences = ListeningPreferences(LocalListeningStore());
+        await preferences.load();
+        if (!pauseOnExit) await preferences.update(pauseOnExit: false);
+        final ready = Completer<void>();
+        final driver = _FakeDriver(voices: sampleVoices)..ready = ready.future;
+        final controller = WebSpeechController(driver);
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: const Scaffold(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final caller = tester.element(find.byType(Scaffold));
+        final labels = caller.l10n;
+        Future<void> open() async {
+          unawaited(
+            Navigator.of(caller).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SpeechSheet(
+                  chapter: chapter1,
+                  repository: controller,
+                  preferences: preferences,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await open();
+        await tester.tap(find.byTooltip(labels.play));
+        // Back may arrive before the first preparing frame is drawn.
+        expect(driver.loads, 1);
+        expect(driver.calls, isEmpty);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(SpeechSheet), findsNothing);
+        ready.complete();
+        await tester.pumpAndSettle();
+        if (pauseOnExit) {
+          expect(driver.calls, isEmpty);
+          await open();
+          await tester.tap(find.byTooltip(labels.resume));
+          await tester.pumpAndSettle();
+        }
+        expect(driver.calls.single.text, 'First paragraph.');
+        expect(driver.calls.single.voice.online, isFalse);
+      },
+    );
+  }
+
+  test('pause and resume before the voice list arrives preserve the chosen paragraph', () async {
+    final ready = Completer<void>();
+    final driver = _FakeDriver(voices: sampleVoices)..ready = ready.future;
+    final controller = WebSpeechController(driver);
+    addTearDown(controller.dispose);
+    final states = <SpeechState>[];
+    final sub = controller.changes.listen(states.add);
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+    final offset = chapter1.text.indexOf('Second');
+    final start = controller.play(chapter1, offset: offset);
+    await pumpEventQueue();
+    expect(states.last.phase, SpeechPhase.preparing);
+    expect(states.last.offset, offset);
+    await controller.command(SpeechAction.pause);
+    await pumpEventQueue();
+    expect(states.last.phase, SpeechPhase.paused);
+    final resume = controller.command(SpeechAction.resume);
+    await pumpEventQueue();
+    expect(driver.calls, isEmpty);
+    ready.complete();
+    await Future.wait([start, resume]);
+    expect(driver.loads, 1);
+    expect(driver.calls.single.text, 'Second paragraph.');
+    expect(driver.calls.single.voice.online, isFalse);
+  });
 
   test(
     'a stop during delayed enumeration invalidates the first play',

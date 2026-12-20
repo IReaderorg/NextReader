@@ -4,7 +4,9 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 
 import '../../preferences/presentation/reader_controls.dart';
+import '../display.dart';
 import '../domain/reader_options.dart';
+import 'reader_backdrop.dart';
 
 // Pairs from IReader's ReaderThemePreferences.
 const _presets = <(int, int)>[
@@ -149,8 +151,13 @@ class ReaderColorChoice extends StatelessWidget {
 }
 
 class ReaderAppearanceControls extends StatelessWidget {
-  const ReaderAppearanceControls({super.key, required this.settings});
+  const ReaderAppearanceControls({
+    super.key,
+    required this.settings,
+    this.showBackdrop = true,
+  });
   final ReadingPreferences settings;
+  final bool showBackdrop;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -178,54 +185,18 @@ class ReaderAppearanceControls extends StatelessWidget {
           ],
         ),
         const SizedBox(height: Space.sm),
-        Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.sm,
-          children: [
-            for (final (index, pair) in _presets.indexed)
-              Semantics(
-                selected: options.paper == pair.$1 && options.ink == pair.$2,
-                button: true,
-                child: Tooltip(
-                  message: strings.readerPaperPair(
-                    _hex(Color(pair.$1)),
-                    _hex(Color(pair.$2)),
-                  ),
-                  child: Material(
-                    color: Color(pair.$1),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: Space.control,
-                      side: BorderSide(color: theme.colorScheme.outline),
-                    ),
-                    child: InkWell(
-                      key: Key('reader-paper-$index'),
-                      borderRadius: Space.control,
-                      onTap: () =>
-                          save(options.copyWith(paper: pair.$1, ink: pair.$2)),
-                      child: SizedBox.square(
-                        dimension: Space.target,
-                        child: Center(
-                          child:
-                              options.paper == pair.$1 && options.ink == pair.$2
-                              ? Icon(Icons.check_rounded, color: Color(pair.$2))
-                              : ExcludeSemantics(
-                                  child: FittedBox(
-                                    child: Text(
-                                      strings.readerTypeExample,
-                                      style: settings.prose.copyWith(
-                                        color: Color(pair.$2),
-                                        fontSize: 18,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        _ReaderBrightness(options: options, onChanged: save),
+        const SizedBox(height: Space.sm),
+        _paperChoices(context, save),
+        if (showBackdrop) ReaderBackdropChoice(settings: settings),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.readerTextShadow),
+          subtitle: settings.supportsTextShadow
+              ? null
+              : Text(strings.readerShadowInk),
+          value: options.textShadow,
+          onChanged: (value) => save(options.copyWith(textShadow: value)),
         ),
         ReaderColorChoice(
           label: strings.backgroundColor,
@@ -248,6 +219,176 @@ class ReaderAppearanceControls extends StatelessWidget {
         ),
         ReaderAlignmentControl(options: options, onChanged: save),
         const SizedBox(height: Space.lg),
+      ],
+    );
+  }
+
+  Widget _paperChoices(BuildContext context, ValueChanged<ReaderOptions> save) {
+    final theme = Theme.of(context);
+    final strings = context.l10n;
+    final options = settings.readerOptions;
+    final title = Text(
+      strings.backgroundColor,
+      style: theme.textTheme.titleMedium,
+    );
+    const diameter = 60.0;
+    final choices = SizedBox(
+      height: 80,
+      child: ListView.separated(
+        primary: false,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: 10),
+        itemCount: _presets.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+        itemBuilder: (context, index) {
+          final (paper, ink) = _presets[index];
+          final selected = options.paper == paper && options.ink == ink;
+          final label = strings.readerPaperPair(
+            _hex(Color(paper)),
+            _hex(Color(ink)),
+          );
+          return Semantics(
+            selected: selected,
+            inMutuallyExclusiveGroup: true,
+            button: true,
+            child: Tooltip(
+              message: label,
+              child: Material(
+                color: theme.colorScheme.surface,
+                shape: CircleBorder(
+                  side: BorderSide(color: theme.colorScheme.primary, width: 2),
+                ),
+                child: InkWell(
+                  key: Key('reader-paper-$index'),
+                  customBorder: const CircleBorder(),
+                  onTap: () => save(options.copyWith(paper: paper, ink: ink)),
+                  child: SizedBox.square(
+                    dimension: diameter,
+                    child: Center(
+                      child: Ink(
+                        width: Space.target,
+                        height: Space.target,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(paper),
+                        ),
+                        child: selected
+                            ? Icon(Icons.check_rounded, color: Color(ink))
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth < 320 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [title, choices],
+          );
+        }
+        return Row(
+          spacing: Space.sm,
+          children: [
+            Expanded(child: title),
+            Expanded(flex: 2, child: choices),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ReaderBrightness extends StatefulWidget {
+  const _ReaderBrightness({required this.options, required this.onChanged});
+  final ReaderOptions options;
+  final ValueChanged<ReaderOptions> onChanged;
+
+  @override
+  State<_ReaderBrightness> createState() => _ReaderBrightnessState();
+}
+
+class _ReaderBrightnessState extends State<_ReaderBrightness> {
+  double? _preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final available = DisplayRequest.supportsBrightness;
+    final options = widget.options;
+    final enabled = available && options.windowBrightness != null;
+    final level =
+        _preview ??
+        options.brightness
+            .clamp(ReaderOptions.minBrightness, ReaderOptions.maxBrightness)
+            .toDouble();
+    return Column(
+      children: [
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.customBrightness),
+          subtitle: Text(
+            available
+                ? strings.readerBrightnessHint(
+                    ReaderOptions.minBrightness,
+                    ReaderOptions.maxBrightness,
+                    ReaderOptions.minControlsBrightness,
+                  )
+                : strings.readerBrightnessUnsupported,
+          ),
+          value: enabled,
+          onChanged: available
+              ? (value) {
+                  _preview = null;
+                  widget.onChanged(options.copyWith(customBrightness: value));
+                }
+              : null,
+        ),
+        if (available)
+          Row(
+            children: [
+              const Icon(Icons.light_mode_rounded),
+              Expanded(
+                child: Slider(
+                  key: const Key('reader-brightness'),
+                  value: level,
+                  min: ReaderOptions.minBrightness.toDouble(),
+                  max: ReaderOptions.maxBrightness.toDouble(),
+                  divisions:
+                      ReaderOptions.maxBrightness - ReaderOptions.minBrightness,
+                  label: strings.readerProgressPercent(level.round()),
+                  semanticFormatterCallback: (value) =>
+                      strings.readerOptionSemantics(
+                        strings.brightness,
+                        strings.readerProgressPercent(value.round()),
+                      ),
+                  onChanged: enabled
+                      ? (value) => setState(() => _preview = value)
+                      : null,
+                  onChangeEnd: enabled
+                      ? (value) {
+                          if (!mounted ||
+                              widget.options.windowBrightness == null) {
+                            return;
+                          }
+                          setState(() => _preview = null);
+                          widget.onChanged(
+                            widget.options.copyWith(brightness: value.round()),
+                          );
+                        }
+                      : null,
+                ),
+              ),
+              const Icon(Icons.brightness_7_rounded),
+            ],
+          ),
       ],
     );
   }

@@ -1,12 +1,110 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/reader_appearance_controls.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/feature_locale.dart';
+
 void main() {
+  testWidgets(
+    'one RTL paper row scrolls to the last labeled swatch at large text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      await settings.update(palette: Palette.ink);
+      await tester.pumpWidget(
+        localizedFeature(
+          Scaffold(
+            body: SingleChildScrollView(
+              child: ListenableBuilder(
+                listenable: settings,
+                builder: (_, _) => ReaderAppearanceControls(settings: settings),
+              ),
+            ),
+          ),
+          language: 'ar',
+          scale: 1.6,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = find.byKey(const Key('reader-paper-0'));
+      final second = find.byKey(const Key('reader-paper-1'));
+      final last = find.byKey(const Key('reader-paper-13'));
+      final labels = tester.element(first).l10n;
+      final label = labels.readerPaperPair('#F8FD89', '#000000');
+      expect(tester.getSize(first), const Size.square(60));
+      expect(
+        tester.getCenter(first).dx,
+        greaterThan(tester.getCenter(second).dx),
+      );
+      final row = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.left,
+      );
+      expect(row, findsOneWidget);
+      await tester.scrollUntilVisible(last, 180, scrollable: row);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(last).dy, closeTo(tester.getCenter(row).dy, 1));
+      expect(find.byTooltip(label), findsOneWidget);
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(settings.readerOptions.paper, 0xfff8fd89);
+      expect(settings.readerOptions.ink, 0xff000000);
+      expect(settings.palette, Palette.ink);
+      expect(
+        tester.getSemantics(last),
+        isSemantics(
+          tooltip: label,
+          isSelected: true,
+          isButton: true,
+          isInMutuallyExclusiveGroup: true,
+          hasTapAction: true,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'keyboard traversal can reach and select an off-screen paper swatch',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        localizedFeature(
+          Scaffold(
+            body: SingleChildScrollView(
+              child: ReaderAppearanceControls(settings: settings),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      const last = Key('reader-paper-13');
+      bool focused() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<InkWell>()
+              ?.key ==
+          last;
+      for (var i = 0; i < 24 && !focused(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(focused(), isTrue);
+      expect(find.byKey(last).hitTestable(), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(settings.readerOptions.paper, 0xfff8fd89);
+    },
+  );
+
   testWidgets(
     'reader and listening settings share a controlled alignment row',
     (tester) async {

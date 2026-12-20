@@ -85,15 +85,22 @@ class LanTest(unittest.TestCase):
                     origin = first.split()[-1].rstrip("/")
                     port = int(origin.rsplit(":", 1)[1])
 
-                    def request(authenticated, source):
+                    def request(authenticated, source, *, split=False):
                         context = ssl.create_default_context(cafile=str(root / "ca.crt"))
                         if authenticated:
                             context.load_cert_chain(root / "client.crt", root / "client.key")
                         conn = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=6)
                         try:
-                            conn.request("POST", "/rpc", json.dumps({
+                            data = json.dumps({
                                 "method": "create_category", "params": {"name": "Private test"}
-                            }), {"Content-Type": "application/json", "Origin": source})
+                            }).encode()
+                            # A header rejection may race a body in separate TLS records.
+                            # The client must still receive the complete final response.
+                            body = (data[:1], data[1:]) if split else data
+                            conn.request("POST", "/rpc", body, {
+                                "Content-Type": "application/json", "Origin": source,
+                                "Content-Length": str(len(data)),
+                            })
                             reply = conn.getresponse()
                             return reply.status, reply.read()
                         finally:
@@ -102,7 +109,8 @@ class LanTest(unittest.TestCase):
                     with self.assertRaises((ssl.SSLError, ConnectionError)):
                         request(False, origin)
                     self.assertFalse((root / "library/library.sqlite3").exists())
-                    self.assertEqual(request(True, "https://foreign.invalid")[0], 403)
+                    self.assertEqual(request(True, "https://foreign.invalid", split=True),
+                                     (403, b"request origin is not allowed"))
                     self.assertEqual(request(True, origin.replace("https:", "http:"))[0], 403)
                     self.assertFalse((root / "library/library.sqlite3").exists())
                     status, payload = request(True, origin)

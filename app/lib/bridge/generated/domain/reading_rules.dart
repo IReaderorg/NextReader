@@ -73,6 +73,31 @@ class ChapterImages {
           items == other.items;
 }
 
+class OpenedChapter {
+  final PreparedChapter reading;
+  final String? translation;
+  final bool translationUnavailable;
+
+  const OpenedChapter({
+    required this.reading,
+    this.translation,
+    required this.translationUnavailable,
+  });
+
+  @override
+  int get hashCode =>
+      reading.hashCode ^ translation.hashCode ^ translationUnavailable.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OpenedChapter &&
+          runtimeType == other.runtimeType &&
+          reading == other.reading &&
+          translation == other.translation &&
+          translationUnavailable == other.translationUnavailable;
+}
+
 class PreparedChapter {
   final String title;
   final String original;

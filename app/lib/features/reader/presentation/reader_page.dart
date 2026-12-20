@@ -4,6 +4,7 @@ import '../../speech/presentation/speech_sheet.dart';
 import '../../translation/translation.dart';
 import '../../tracking/tracking.dart';
 import '../../statistics/reading_activity.dart';
+import '../../security/security_controller.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,8 @@ import '../../sources/domain/source.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import 'notebook/notebook.dart';
 import 'position_review.dart';
+import 'preferences_sheet.dart';
+import 'reader_backdrop.dart';
 import 'reader_chapter.dart';
 import 'chapter_illustrations.dart';
 import 'reader_navigation.dart';
@@ -26,7 +29,6 @@ import 'volume_keys.dart';
 import '../domain/reader_options.dart';
 import '../display.dart';
 import '../../../design/controls.dart';
-import '../../../design/chapter_body.dart';
 import '../../library/domain/library.dart';
 import '../../library/presentation/reviews_sheet.dart';
 import '../../../settings.dart';
@@ -126,11 +128,17 @@ class _ReaderPageState extends State<ReaderPage> {
         _infinite ? _stream.currentState?.sectionEnd ?? scroll.offset : null,
   );
   ReadingActivity? activity;
+  SecurityController? _security;
   bool _visible = false;
   late final _display = DisplayRequest(
     onUnavailable: () {
-      if (mounted && _visible && !closing) {
+      if (mounted && _displayActive) {
         notify(context, context.l10n.readerWakeDenied);
+      }
+    },
+    onBrightnessUnavailable: () {
+      if (mounted && _displayActive) {
+        notify(context, context.l10n.readerBrightnessDenied);
       }
     },
   );
@@ -147,19 +155,30 @@ class _ReaderPageState extends State<ReaderPage> {
   });
   bool get _paged => widget.settings.readerOptions.mode == ReadingMode.paged;
 
+  bool get _displayActive =>
+      _visible &&
+      !closing &&
+      _security?.sealed != true &&
+      chapter != null &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
   void _syncDisplay() {
-    final active =
-        _visible &&
-        !closing &&
-        chapter != null &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final active = _displayActive;
     if (active) {
       _session.start();
     } else {
       _session.stop();
     }
     if (!active || _paged) _auto.stop();
-    _display.update(active && widget.settings.keepScreenOn);
+    final level = active
+        ? widget.settings.readerOptions.windowBrightness
+        : null;
+    // At very low levels a center tap must reveal readable controls again.
+    final dim = level != null && level < ReaderOptions.minControlsBrightness;
+    _display.update(
+      active && widget.settings.keepScreenOn,
+      brightness: chrome && dim ? null : level,
+    );
     unawaited(_keys.update(active && widget.settings.readerOptions.volumeKeys));
   }
 
@@ -186,6 +205,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     activity = StatisticsScope.of(context);
+    _security = SecurityScope.maybeOf(context);
     _visible = ModalRoute.isCurrentOf(context) ?? true;
     _syncActivity();
   }
@@ -535,29 +555,45 @@ class _ReaderPageState extends State<ReaderPage> {
         }
         if (!mounted || revision != generation) return;
       }
+      final PreparedReading section;
       ReaderPosition? opened;
-      final section = await _readSection(
-        target,
-        onPosition: (position) => opened = position,
-      );
-      if (!mounted || revision != generation) return;
       String? cached;
-      try {
-        final saved = await savedTranslations.load(
-          widget.book.id,
+      var translationUnavailable = false;
+      if (widget.library case final ReaderChapterOpener reader) {
+        final snapshot = await reader.openReading(widget.book.id, target);
+        section = snapshot.reading;
+        opened = snapshot.position;
+        cached = snapshot.translation;
+        translationUnavailable = snapshot.translationUnavailable;
+      } else {
+        final part = await _readSection(
           target,
-          matching: true,
+          onPosition: (position) => opened = position,
         );
-        cached = saved?.text;
-      } catch (_) {
-        if (mounted && revision == generation) {
-          notify(context, context.l10n.savedTranslationLoadFailed);
+        if (!mounted || revision != generation) return;
+        section = (
+          original: part.original,
+          prepared: part.prepared,
+          images: part.images,
+        );
+        try {
+          final saved = await savedTranslations.load(
+            widget.book.id,
+            target,
+            matching: true,
+          );
+          cached = saved?.text;
+        } catch (_) {
+          translationUnavailable = true;
         }
       }
       // Leaving can be cancelled. Hold the pending result until we know
       // whether this route still owns the reader, without starting a new read.
       if (_leaving case final pending?) await pending.future;
       if (!mounted || revision != generation) return;
+      if (translationUnavailable) {
+        notify(context, context.l10n.savedTranslationLoadFailed);
+      }
       if (_lastRequested == null) _opened ??= opened;
       setState(() {
         _pages.value = null;
@@ -566,7 +602,7 @@ class _ReaderPageState extends State<ReaderPage> {
         _images = section.images;
         chapter = section.prepared;
         _setTranslation(
-          cached,
+          translationUnavailable ? null : cached,
           show: !nextChapter || widget.settings.autoTranslateNext,
         );
       });
@@ -748,8 +784,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   void _showControls() {
     if (!mounted || closing || chrome) return;
-    _auto.stop();
-    setState(() => chrome = true);
+    _move(ReadingAction.controls);
   }
 
   void _move(ReadingAction action) {
@@ -757,6 +792,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (chapter == null || closing) return;
     if (action == ReadingAction.controls) {
       setState(() => chrome = !chrome);
+      _syncDisplay();
       return;
     }
     final forward = action == ReadingAction.forward;
@@ -929,7 +965,7 @@ class _ReaderPageState extends State<ReaderPage> {
                                       child: Text(context.l10n.retry),
                                     ),
                                   )
-                          : ReaderPaper(
+                          : ReaderBackdropSurface(
                               settings: settings,
                               child: _content(part, last),
                             ),

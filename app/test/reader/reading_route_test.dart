@@ -14,6 +14,7 @@ import 'package:nextreader/features/speech/presentation/speech_sheet.dart'
     show SpeechSheet;
 import 'package:nextreader/features/speech/speech_services.dart';
 import 'package:nextreader/preview.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

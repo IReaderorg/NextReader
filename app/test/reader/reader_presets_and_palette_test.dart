@@ -7,6 +7,7 @@ import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/library/presentation/book_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,7 +55,18 @@ void main() {
       await tester.tap(find.text('Colors'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reader-paper-0')), findsOneWidget);
-      expect(find.text('Warm Gold'), findsOneWidget);
+      final gold = find.text('Warm Gold');
+      await tester.scrollUntilVisible(
+        gold,
+        160,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(gold.hitTestable(), findsOneWidget);
 
       // Fonts tab filters and selects Roboto.
       await tester.tap(find.text('Fonts'));

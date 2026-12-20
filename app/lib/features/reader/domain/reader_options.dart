@@ -18,6 +18,9 @@ final class ReaderOptions {
     this.invertTaps = false,
     this.volumeKeys = false,
     this.invertVolume = false,
+    this.customBrightness = false,
+    this.brightness = maxBrightness,
+    this.textShadow = false,
     this.transitions = true,
     this.showScrollbar = true,
     this.selectable = false,
@@ -33,6 +36,7 @@ final class ReaderOptions {
   });
 
   final bool showScrollbar, selectable, bionic, showReadingTime, reducedMotion;
+  final bool textShadow;
   final DragMode dragMode;
   bool get animate => transitions && !reducedMotion;
   final int scrollSpeed, weight;
@@ -43,6 +47,18 @@ final class ReaderOptions {
   final ProseAlignment alignment;
   final int? margin, verticalMargin;
   final bool tapZones, invertTaps, volumeKeys, invertVolume, transitions;
+  // Percent of the Android window range. Zero is a valid override.
+  static const minBrightness = 0;
+  static const minControlsBrightness = 10;
+  static const maxBrightness = 50;
+  final bool customBrightness;
+  final int brightness;
+  int? get windowBrightness =>
+      customBrightness &&
+          brightness >= minBrightness &&
+          brightness <= maxBrightness
+      ? brightness
+      : null;
 
   ReaderOptions copyWith({
     ReadingMode? mode,
@@ -54,6 +70,9 @@ final class ReaderOptions {
     bool? invertTaps,
     bool? volumeKeys,
     bool? invertVolume,
+    bool? customBrightness,
+    int? brightness,
+    bool? textShadow,
     bool? transitions,
     bool? showScrollbar,
     bool? selectable,
@@ -86,6 +105,12 @@ final class ReaderOptions {
     invertTaps: invertTaps ?? this.invertTaps,
     volumeKeys: volumeKeys ?? this.volumeKeys,
     invertVolume: invertVolume ?? this.invertVolume,
+    customBrightness: customBrightness ?? this.customBrightness,
+    brightness: (brightness ?? this.brightness).clamp(
+      minBrightness,
+      maxBrightness,
+    ),
+    textShadow: textShadow ?? this.textShadow,
     transitions: transitions ?? this.transitions,
     showScrollbar: showScrollbar ?? this.showScrollbar,
     selectable: selectable ?? this.selectable,
@@ -129,6 +154,9 @@ final class ReaderOptions {
     'invertTaps': invertTaps,
     'volumeKeys': volumeKeys,
     'invertVolume': invertVolume,
+    'customBrightness': customBrightness,
+    'brightness': brightness,
+    'textShadow': textShadow,
     'transitions': transitions,
     'showScrollbar': showScrollbar,
     'selectable': selectable,
@@ -157,7 +185,12 @@ final class ReaderOptions {
       }
 
       final speed = data['scrollSpeed'];
+      final brightness = bounded('brightness', minBrightness, maxBrightness);
       return ReaderOptions(
+        customBrightness:
+            brightness != null && data['customBrightness'] == true,
+        brightness: brightness ?? maxBrightness,
+        textShadow: data['textShadow'] == true,
         weight: bounded('weight', 1, 900) ?? 400,
         paragraphGap: bounded('paragraphGap', 0, 24),
         ink: bounded('ink', 0xff000000, 0xffffffff),

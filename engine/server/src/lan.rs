@@ -6,9 +6,10 @@ use rustls::server::WebPkiClientVerifier;
 use rustls::{RootCertStore, ServerConfig, ServerConnection, StreamOwned};
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 use zeroize::Zeroizing;
 
 const MAX_PEM_BYTES: u64 = 256 * 1024;
@@ -98,12 +99,29 @@ impl LanTls {
         Ok(Self(Arc::new(tls)))
     }
 
-    pub(super) fn serve(&self, socket: &TcpStream, state: &ServerState) -> io::Result<()> {
+    pub(super) fn serve(&self, mut socket: &TcpStream, state: &ServerState) -> io::Result<()> {
         let session = ServerConnection::new(self.0.clone()).map_err(io::Error::other)?;
         let mut stream = StreamOwned::new(session, socket);
         http::exchange(&mut stream, socket, state)?;
         stream.conn.send_close_notify();
-        stream.flush()
+        stream.flush()?;
+        // A 403 can leave a body in flight. On Windows an immediate close
+        // can reset the connection and lose the reply (RFC 9112 §9.6).
+        // Half-close first, then discard a bounded transport tail. No more
+        // TLS or HTTP input is processed, even if a peer keeps sending.
+        if socket.shutdown(Shutdown::Write).is_ok()
+            && socket
+                .set_read_timeout(Some(Duration::from_millis(50)))
+                .is_ok()
+        {
+            let mut tail = [0; 8192];
+            for _ in 0..4 {
+                if !matches!(socket.read(&mut tail), Ok(1..)) {
+                    break;
+                }
+            }
+        }
+        Ok(())
     }
 }
 

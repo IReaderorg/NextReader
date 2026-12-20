@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../design/chapter_body.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../library/domain/notebook.dart';
 
@@ -105,8 +106,9 @@ List<TextSpan> highlightedSpans(
   String text,
   List<Note> marks,
   TextRange? focus,
-  ColorScheme colors,
-) {
+  ColorScheme colors, {
+  bool overPhoto = false,
+}) {
   final changes = SplayTreeMap<int, List<Note>>();
   void at(int offset, Note? note) {
     final events = changes.putIfAbsent(offset, () => []);
@@ -138,12 +140,12 @@ List<TextSpan> highlightedSpans(
           backgroundColor: colors.primary,
         );
       } else if (active.isNotEmpty) {
-        final color = HighlightColor.values[active.last.color].color;
-        style = TextStyle(
-          backgroundColor: color.withValues(
-            alpha: colors.brightness == Brightness.dark ? .35 : .4,
-          ),
+        final tint = HighlightColor.values[active.last.color].color.withValues(
+          alpha: colors.brightness == Brightness.dark ? .35 : .4,
         );
+        style = overPhoto
+            ? ReaderPaper.photoHighlight(tint, colors)
+            : TextStyle(backgroundColor: tint);
       }
       result.add(TextSpan(text: text.substring(start, end), style: style));
     }

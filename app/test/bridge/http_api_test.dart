@@ -52,6 +52,238 @@ final class _Failure {
 }
 
 void main() {
+  test('oversized reader photos never reach the local HTTP server', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(_client((_) => 'AQ==', log: calls));
+    final bytes = Uint8List((4 << 20) + 1);
+    final rejected = throwsA(
+      isA<api.RpcFailure>().having((e) => e.message, 'error', 'paper.limit'),
+    );
+    await expectLater(api.readerPaperPrepare(bytes: bytes), rejected);
+    await expectLater(api.readerPaperReplace(db: '', bytes: bytes), rejected);
+    expect(calls, isEmpty);
+  });
+
+  test('a personal image cannot follow a server redirect', () async {
+    bool? follows;
+    api.configureHttpApi(
+      api.HttpApiClient(
+        baseUrl: 'http://localhost:8787',
+        client: MockClient((request) async {
+          follows = request.followRedirects;
+          return http.Response(
+            '{"ok":true,"result":"AQ=="}',
+            307,
+            headers: {'location': 'https://example.invalid/elsewhere'},
+          );
+        }),
+      ),
+    );
+    await expectLater(
+      api.readerPaperPrepare(bytes: Uint8List(1)),
+      throwsA(
+        isA<api.RpcFailure>().having(
+          (e) => e.message,
+          'error',
+          'paper.unavailable',
+        ),
+      ),
+    );
+    expect(follows, isFalse);
+  });
+
+  test(
+    'reader image responses stop when a chunk crosses the wire limit',
+    () async {
+      var consumed = 0;
+      Stream<List<int>> excessive() async* {
+        final chunk = Uint8List(1 << 20);
+        for (var i = 0; i < 10; i++) {
+          consumed++;
+          yield chunk;
+        }
+      }
+
+      api.configureHttpApi(
+        api.HttpApiClient(
+          baseUrl: 'http://127.0.0.1:8787',
+          client: MockClient.streaming((request, body) async {
+            await body.drain<void>();
+            return http.StreamedResponse(excessive(), 200);
+          }),
+        ),
+      );
+      await expectLater(
+        api.readerPaperRead(db: '', expected: 'r'),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (e) => e.message,
+            'error',
+            'paper.limit',
+          ),
+        ),
+      );
+      expect(consumed, 6);
+    },
+  );
+
+  test('reader paper never sends a private photo to a remote server', () async {
+    for (final url in [
+      'https://reader.example',
+      'https://localhost.example',
+      'http://127.0.0.1:8080/other',
+      'http://127.0.0.1@reader.example',
+      'http://user@localhost',
+      'file:///local',
+    ]) {
+      api.configureHttpApi(
+        api.HttpApiClient(
+          baseUrl: url,
+          client: MockClient((_) async => fail('unexpected upload')),
+        ),
+      );
+      expect(api.readerPaperOrigin, isNull);
+      for (final call in <Future<void> Function()>[
+        () async {
+          await api.readerPaperPrepare(bytes: Uint8List(3));
+        },
+        () async {
+          await api.readerPaperSelection(db: 'unused');
+        },
+        () async {
+          await api.readerPaperRead(db: 'unused', expected: 'old');
+        },
+        () async {
+          await api.readerPaperReplace(db: 'unused', bytes: Uint8List(3));
+        },
+        () async {
+          await api.readerPaperRemove(db: 'unused', expected: 'old');
+        },
+      ]) {
+        await expectLater(
+          call(),
+          throwsA(
+            isA<api.RpcFailure>().having(
+              (e) => e.message,
+              'error',
+              'paper.unavailable',
+            ),
+          ),
+        );
+      }
+    }
+  });
+
+  test(
+    'reader paper binds local preview, save and removal to one revision',
+    () async {
+      final png = Uint8List.fromList([0, 1, 128, 255]);
+      var calls = 0;
+      final revision = '9' * 64;
+      api.configureHttpApi(
+        _client((call) {
+          calls++;
+          expect(call.params.containsKey('db'), isFalse);
+          switch (call.method) {
+            case 'reader_paper_selection':
+              return null;
+            case 'reader_paper_prepare':
+              expect(call.params, {'bytes': base64Encode(png)});
+              return base64Encode(png);
+            case 'reader_paper_replace':
+              expect(call.params, {
+                'expected': null,
+                'bytes': base64Encode(png),
+              });
+              return revision;
+            case 'reader_paper_read':
+              expect(call.params['expected'], revision);
+              return base64Encode(png);
+            case 'reader_paper_remove':
+              expect(call.params['expected'], revision);
+              return null;
+            default:
+              fail('unexpected call');
+          }
+        }),
+      );
+      expect(api.readerPaperOrigin, 'http://127.0.0.1:8787');
+      expect(await api.readerPaperSelection(db: ''), isNull);
+      final ready = await api.readerPaperPrepare(bytes: png);
+      expect(ready, png);
+      final current = await api.readerPaperReplace(db: '', bytes: ready);
+      expect(await api.readerPaperRead(db: '', expected: current), png);
+      await api.readerPaperRemove(db: '', expected: current);
+      expect(calls, 5);
+    },
+  );
+
+  test(
+    'reader open carries a single coherent snapshot and no database path',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.method, 'open_reader_chapter');
+          expect(call.params.keys, unorderedEquals(['id', 'index']));
+          final index = call.params['index'] as int;
+          return {
+            'reading': {
+              'title': 'Pier',
+              'original': 'Boat',
+              'display': 'Ferry',
+            },
+            'translation': index == 0 ? 'Fähre' : null,
+            'translationUnavailable': index == 2,
+          };
+        }, log: calls),
+      );
+      for (var index = 0; index < 3; index++) {
+        final page = await api.openReaderChapter(
+          db: 'unused',
+          id: 8,
+          index: index,
+        );
+        expect(page.reading.original, 'Boat');
+        expect(page.reading.display, 'Ferry');
+        expect(page.translation, index == 0 ? 'Fähre' : null);
+        expect(page.translationUnavailable, index == 2);
+        expect(calls, hasLength(index + 1));
+      }
+    },
+  );
+
+  test(
+    'only an older server without reader open can fall back to prose',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          if (call.method == 'read_prepared_chapter') {
+            return {'title': 'Pier', 'original': 'Boat', 'display': null};
+          }
+          if (call.params['index'] == 0) {
+            return const _Failure("unknown RPC method 'open_reader_chapter'");
+          }
+          return const _Failure('collection.busy');
+        }, log: calls),
+      );
+      final first = await api.openReaderChapter(db: '', id: 8, index: 0);
+      expect(first.reading.original, 'Boat');
+      expect(first.translation, isNull);
+      expect(first.translationUnavailable, isTrue);
+      await expectLater(
+        api.openReaderChapter(db: '', id: 8, index: 1),
+        throwsA(isA<api.RpcFailure>()),
+      );
+      expect(calls.map((call) => call.method), [
+        'open_reader_chapter',
+        'read_prepared_chapter',
+        'open_reader_chapter',
+      ]);
+    },
+  );
+
   test(
     'illustrated chapters keep UTF-16 offsets and fetch only one pinned PNG',
     () async {

@@ -108,6 +108,7 @@ class _VoicePickerState extends State<_VoicePicker> {
       return;
     }
     final engine = catalog.engine;
+    final route = ModalRoute.of(context);
     if (voice.online) {
       final labels = context.l10n;
       final name = catalog.engines[engine] ?? engine;
@@ -123,6 +124,7 @@ class _VoicePickerState extends State<_VoicePicker> {
         );
         // A device installer can refresh the catalog while this dialog is open.
         if (!mounted ||
+            route?.isCurrent != true ||
             !agreed ||
             _loading ||
             _failed ||
@@ -137,11 +139,13 @@ class _VoicePickerState extends State<_VoicePicker> {
     setState(() => _choosing = true);
     try {
       await widget.repository.chooseVoice(engine, voice);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted && route?.isCurrent == true) Navigator.of(context).pop();
     } on Exception {
-      if (!mounted) return;
-      setState(() => _choosing = false);
-      notify(context, context.l10n.voiceChooseFailed);
+      if (mounted && route?.isCurrent == true) {
+        notify(context, context.l10n.voiceChooseFailed);
+      }
+    } finally {
+      if (mounted && route?.isActive == true) setState(() => _choosing = false);
     }
   }
 

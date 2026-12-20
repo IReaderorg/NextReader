@@ -14,6 +14,7 @@ class BookViewport extends StatelessWidget {
     required this.columns,
     required this.itemCount,
     required this.itemBuilder,
+    this.canDeferBuild,
     this.controller,
     this.footer,
   });
@@ -21,36 +22,66 @@ class BookViewport extends StatelessWidget {
   final int columns;
   final int itemCount;
   final Widget Function(BuildContext, int, ShelfLayout) itemBuilder;
+
+  /// Only opt in a cached book whose build starts no artwork or data request.
+  final bool Function(int index)? canDeferBuild;
   final ScrollController? controller;
   final Widget? footer;
+
+  static const _padding = EdgeInsets.fromLTRB(
+    Space.shelfMargin,
+    10,
+    Space.shelfMargin,
+    Space.md,
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final scaler = MediaQuery.textScalerOf(context);
       final effective = scaler.scale(14) > 20 ? ShelfLayout.list : layout;
-      final children = SliverChildBuilderDelegate(
-        (context, index) => itemBuilder(context, index, effective),
-        childCount: itemCount,
-      );
+      final grid = effective == ShelfLayout.list
+          ? null
+          : _grid(box.maxWidth, scaler);
+      final split =
+          grid?.crossAxisCount == 2 &&
+          !MediaQuery.accessibleNavigationOf(context) &&
+          !MediaQuery.disableAnimationsOf(context);
+      final children = SliverChildBuilderDelegate((context, index) {
+        final book = itemBuilder(context, index, effective);
+        final canDefer = canDeferBuild;
+        if (grid == null || index.isEven || canDefer == null) return book;
+        var offscreen = false;
+        if (split) {
+          final position = Scrollable.of(context).position;
+          if (position.isScrollingNotifier.value &&
+              position.hasViewportDimension) {
+            final height = grid.mainAxisExtent!;
+            final top =
+                _padding.top +
+                index ~/ 2 * (height + grid.mainAxisSpacing) -
+                position.pixels;
+            offscreen =
+                top > position.viewportDimension + Space.shelfRow ||
+                top + height < -Space.shelfRow;
+          }
+        }
+        return _GridBook(
+          key: ValueKey(book.key ?? index),
+          defer: offscreen && canDefer(index),
+          child: book,
+        );
+      }, childCount: itemCount);
       return CustomScrollView(
         controller: controller,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          if (effective == ShelfLayout.list)
+          if (grid == null)
             SliverList(delegate: children)
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.shelfMargin,
-                10,
-                Space.shelfMargin,
-                Space.md,
-              ),
-              sliver: SliverGrid(
-                gridDelegate: _grid(box.maxWidth, scaler),
-                delegate: children,
-              ),
+              padding: _padding,
+              sliver: SliverGrid(gridDelegate: grid, delegate: children),
             ),
           if (footer != null) SliverToBoxAdapter(child: footer),
           SliverToBoxAdapter(
@@ -61,7 +92,10 @@ class BookViewport extends StatelessWidget {
     },
   );
 
-  SliverGridDelegate _grid(double available, TextScaler scaler) {
+  SliverGridDelegateWithFixedCrossAxisCount _grid(
+    double available,
+    TextScaler scaler,
+  ) {
     const spacing = Space.shelfGap;
     final area = math.max(1.0, available - 2 * Space.shelfMargin);
     final auto = available < 600
@@ -82,4 +116,35 @@ class BookViewport extends StatelessWidget {
       mainAxisExtent: width * Space.coverRatio + caption,
     );
   }
+}
+
+/// A scrolling two-column grid prepares both books together. Let a fully
+/// offscreen second card mount on the next frame, keeping its exact grid slot.
+/// A card already on screen never reverts to a placeholder.
+class _GridBook extends StatefulWidget {
+  const _GridBook({super.key, required this.defer, required this.child});
+  final bool defer;
+  final Widget child;
+
+  @override
+  State<_GridBook> createState() => _GridBookState();
+}
+
+class _GridBookState extends State<_GridBook> {
+  late bool _waiting;
+
+  @override
+  void initState() {
+    super.initState();
+    _waiting = widget.defer;
+    if (_waiting) {
+      WidgetsBinding.instance.scheduleFrameCallback((_) {
+        if (mounted) setState(() => _waiting = false);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _waiting && widget.defer ? const SizedBox.shrink() : widget.child;
 }

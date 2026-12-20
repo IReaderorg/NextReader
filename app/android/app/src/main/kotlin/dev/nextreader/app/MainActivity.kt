@@ -19,8 +19,18 @@ open class MainActivity : FlutterFragmentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         downloads?.permissionResult()
     }
+    private var photos: ReaderPhotoChannel? = null
+    private val photoDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
+        photos?.selected(it)
+    }
     private var initialDeepLinkUri: String? = null
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
+    private var readerResumed = false
+    private val readerBrightness = ReaderBrightness({ window.attributes.screenBrightness }) { level ->
+        val attributes = window.attributes
+        attributes.screenBrightness = level
+        window.attributes = attributes
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -32,6 +42,11 @@ open class MainActivity : FlutterFragmentActivity() {
         flutterEngine.plugins.add(SpeechPlugin())
         folders?.close()
         folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger)
+        photos?.close()
+        photos = ReaderPhotoChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger) {
+            check(readerResumed && hasWindowFocus())
+            photoDocument.launch(arrayOf("image/png", "image/jpeg"))
+        }
         downloads?.close()
         downloads = DownloadPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger) {
             permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -42,6 +57,15 @@ open class MainActivity : FlutterFragmentActivity() {
             setMethodCallHandler { call, result ->
                 val on = call.arguments as? Boolean
                 when {
+                    call.method == "readerBrightness" -> {
+                        val level = call.arguments
+                        if (level != null && level !is Int) {
+                            result.error("argument", "Expected an integer or null.", null)
+                        } else {
+                            val active = readerResumed && hasWindowFocus()
+                            result.success(readerBrightness.update(level, active))
+                        }
+                    }
                     call.method == "volumeNavigation" && on != null -> {
                         readerKeys.enabled = on
                         result.success(true)
@@ -103,12 +127,29 @@ open class MainActivity : FlutterFragmentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    override fun onResume() {
+        super.onResume()
+        readerResumed = true
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) readerBrightness.update(null)
+        super.onWindowFocusChanged(hasFocus)
+    }
+
     override fun onPause() {
+        readerResumed = false
+        readerBrightness.update(null)
+        photos?.pause()
         readerKeys.enabled = false
         super.onPause()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        readerResumed = false
+        readerBrightness.update(null)
+        photos?.close()
+        photos = null
         readerKeys.enabled = false
         folders?.close()
         folders = null

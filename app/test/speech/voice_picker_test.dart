@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/domain/voices.dart';
+import 'package:nextreader/features/speech/presentation/speech_sheet.dart';
 import 'package:nextreader/features/speech/presentation/voice_picker.dart';
 
+import 'playback_test.dart' show TestSpeech;
+
 class _Voices implements VoiceRepository {
+  Future<void>? pending;
   final chosen = <String>[];
   final inspected = <String>[];
   @override
@@ -42,6 +49,7 @@ class _Voices implements VoiceRepository {
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) async {
     chosen.add('$engine-${voice.id}');
+    await pending;
   }
 
   @override
@@ -49,6 +57,60 @@ class _Voices implements VoiceRepository {
 }
 
 void main() {
+  for (final failed in [false, true]) {
+    testWidgets(
+      'a late voice selection leaves the settings drawer open after Back (failed: $failed)',
+      (tester) async {
+        final result = Completer<void>();
+        final voices = _Voices()..pending = result.future;
+        final events = StreamController<SpeechState>.broadcast(sync: true);
+        addTearDown(events.close);
+        final speech = TestSpeech(stream: events.stream);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: SpeechSheet(
+              chapter: const Narration(title: 'First', text: 'By sea.'),
+              repository: speech,
+              voiceManager: voices,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        events.add(const SpeechState(engine: 'a', voice: 'Local'));
+        await tester.pumpAndSettle();
+        final labels = tester.element(find.byType(SpeechSheet)).l10n;
+        await tester.tap(find.byTooltip(labels.ttsSettings));
+        await tester.pumpAndSettle();
+        final select = find.text(labels.selectVoice);
+        await tester.ensureVisible(select);
+        await tester.tap(select);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cloud'));
+        await tester.pumpAndSettle();
+        expect(voices.chosen, isEmpty);
+        await tester.tap(find.text(labels.continueAction));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(voices.chosen, ['a-Cloud']);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.text('Cloud'), findsOneWidget);
+        if (failed) {
+          result.completeError(const FormatException('private voice'));
+        } else {
+          result.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(select.hitTestable(), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(speech.starts, 0);
+      },
+    );
+  }
+
   testWidgets(
     'voice and language choices support a narrow RTL phone at double type',
     (tester) async {

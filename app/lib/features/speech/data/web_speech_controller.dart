@@ -248,13 +248,23 @@ final class WebSpeechController implements SpeechBackend {
     _emit();
   }
 
-  void _speakCurrent() {
+  Future<void> _speakCurrent() async {
     final chapter = _chapter;
     final passages = _passages;
     final range = _range;
     if (chapter == null || passages == null || range == null) return;
+    final generation = ++_generation;
+    if (!_usingServer && _available == null) {
+      // Back must be able to pause this chapter while the browser finds voices.
+      _phase = SpeechPhase.preparing;
+      _emit();
+      await _ensureVoicesLoaded();
+      if (generation != _generation) return;
+    }
+    if (_minutes > 0 && _sleepDeadline == null) {
+      _armSleepTimer(_minutes);
+    }
     if (_usingServer) {
-      final generation = ++_generation;
       _phase = SpeechPhase.preparing;
       _rememberCurrent();
       _emit();
@@ -263,10 +273,9 @@ final class WebSpeechController implements SpeechBackend {
     }
     final text = passages.text.substring(range.start, range.end).trim();
     if (text.isEmpty) {
-      _advanceAfterCurrent(_generation);
+      _advanceAfterCurrent(generation);
       return;
     }
-    final generation = ++_generation;
     _rememberCurrent();
     final selected = _chosen ?? _available?.localDefault;
     if (selected == null || _available?.indexOf(selected) == null) {
@@ -302,7 +311,7 @@ final class WebSpeechController implements SpeechBackend {
       final next = passages.neighbor(range.start, forward: true);
       if (next != null) {
         _range = next;
-        _speakCurrent();
+        unawaited(_speakCurrent());
         return;
       }
     }
@@ -316,7 +325,7 @@ final class WebSpeechController implements SpeechBackend {
         _passages = nextPassages;
         _queued = null;
         _range = first;
-        _speakCurrent();
+        unawaited(_speakCurrent());
         return;
       }
     }
@@ -354,23 +363,14 @@ final class WebSpeechController implements SpeechBackend {
       _emit();
       return;
     }
-    if (_usingServer) {
-      _server!.start(chapter);
-    } else {
-      final generation = _generation;
-      await _ensureVoicesLoaded();
-      if (generation != _generation) return;
-    }
+    if (_usingServer) _server!.start(chapter);
     final targetOffset =
         offset ??
         (chapter.remember ? _resumeOffsets[_resumeKey(chapter)] : null);
     _range = targetOffset != null
         ? passages.atOrNear(targetOffset) ?? first
         : first;
-    if (_minutes > 0 && _sleepDeadline == null) {
-      _armSleepTimer(_minutes);
-    }
-    _speakCurrent();
+    await _speakCurrent();
   }
 
   @override
@@ -383,7 +383,7 @@ final class WebSpeechController implements SpeechBackend {
     _range = target;
     _rememberCurrent();
     if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
-      _speakCurrent();
+      await _speakCurrent();
     } else {
       _emit();
     }
@@ -415,7 +415,7 @@ final class WebSpeechController implements SpeechBackend {
     _range = first;
     _error = null;
     if (wasSpeaking) {
-      _speakCurrent();
+      await _speakCurrent();
     } else {
       _rememberCurrent();
       _emit();
@@ -437,10 +437,7 @@ final class WebSpeechController implements SpeechBackend {
         if (_chapter != null &&
             _range != null &&
             _phase == SpeechPhase.paused) {
-          if (_minutes > 0 && _sleepDeadline == null) {
-            _armSleepTimer(_minutes);
-          }
-          _speakCurrent();
+          await _speakCurrent();
         }
       case SpeechAction.stop:
         _interrupt(release: true);
@@ -461,7 +458,7 @@ final class WebSpeechController implements SpeechBackend {
         _range = prev;
         _rememberCurrent();
         if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
-          _speakCurrent();
+          await _speakCurrent();
         } else {
           _emit();
         }
@@ -474,7 +471,7 @@ final class WebSpeechController implements SpeechBackend {
         _range = next;
         _rememberCurrent();
         if (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing) {
-          _speakCurrent();
+          await _speakCurrent();
         } else {
           _emit();
         }
@@ -531,7 +528,7 @@ final class WebSpeechController implements SpeechBackend {
     }
     if (restartVoice &&
         (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing)) {
-      _speakCurrent();
+      await _speakCurrent();
     } else {
       _emit();
     }
@@ -570,7 +567,7 @@ final class WebSpeechController implements SpeechBackend {
     _chosen = voice;
     if (!_usingServer &&
         (_phase == SpeechPhase.speaking || _phase == SpeechPhase.preparing)) {
-      _speakCurrent();
+      await _speakCurrent();
     } else {
       _emit();
     }

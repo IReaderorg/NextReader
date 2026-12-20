@@ -10,6 +10,7 @@ dependencies:
   characters: ^1.4.1
   crypto: ^3.0.8
   file_picker: ^13.6.3
+  file_picker_web: 4.4.0
   flutter:
     sdk: flutter
   flutter_inappwebview: 6.2.0-beta.3

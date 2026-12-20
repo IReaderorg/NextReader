@@ -128,6 +128,25 @@ cargo test --locked -p nextreader_engine --test backup -- --exact repeated_resto
 
 In two Windows development runs the ten integrity checks passed after 120 restores, 60 repeated imports and 240 progress and bookmark updates per run. The first run reported 2.738 seconds inside the test loop. The second took 2.523 seconds wall time for the test process and peaked at 13,062,144 sampled working-set bytes at 50 ms intervals. These are separate observations. Keep the exercise free of timing assertions. Actual device storage exhaustion, long sessions and physical interruption still require separate testing.
 
+### Reader appearance and opening
+
+Chrome on the Windows server restored the illustrated sample and opened
+the bookmarked text and pictures. One request now returns chapter text
+and its saved translation. Showing the original restores its illustration.
+The separate photo check runs only in an eligible foreground reader.
+Chrome cancelled selection, rejected a bad file, previewed a still PNG,
+saved it and refused a stale removal after a second client changed it.
+Chrome on the restarted WebView2 server reopened the French translation,
+photo and shadow. Confirmed removal left the embedded illustration intact.
+A 6 MiB selection originally read six chunks. The repeat read none and
+sent nothing to the server. An offline emoji still lacked a web glyph.
+
+The Android unit suite passed 75 cases. The Samsung probe passed 73
+including window-level brightness requests, an out-of-range request,
+release and the native photo round trip outside backups. The ordinary
+debug reader retained launcher and links without synthetic display flags.
+This does not measure luminance or exercise a real photo provider.
+
 ### Illustrated reading
 
 The compiled fixture preserved text, an image and more text in order.

@@ -1,10 +1,12 @@
 //! The reader and Windows server share a single saved chapter store.
 use super::sqlite::{SqliteLibrary, db_error};
-use crate::domain::translations::{TranslationRecord, TranslationSummary, source_hash};
+use crate::domain::translations::{
+    MAX_TEXT_BYTES, TranslationRecord, TranslationSummary, source_hash,
+};
 use rusqlite::{Connection, TransactionBehavior, params};
 
 mod legacy;
-pub(super) use legacy::protect_new_library;
+pub(super) use legacy::{migrate as migrate_in, protect_new_library};
 
 const MAX_ORIGINAL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_SUMMARIES: usize = 100_000;
@@ -82,7 +84,14 @@ pub fn save(
     tx.commit().map_err(db_error)
 }
 
-const GET: &str = "SELECT title,source_lang,target_lang,source_hash,text,updated_at_ms,
+// Mirror the column limits before copying potentially damaged cells into Rust.
+const GET: &str = "SELECT
+        CASE WHEN octet_length(title)<=2048 THEN title END,
+        CASE WHEN octet_length(source_lang)<=32 THEN source_lang END,
+        CASE WHEN octet_length(target_lang)<=32 THEN target_lang END,
+        CASE WHEN octet_length(source_hash)<=128 THEN source_hash END,
+        CASE WHEN octet_length(text) BETWEEN 1 AND ?5 THEN text END,
+        CASE WHEN typeof(updated_at_ms)='integer' THEN updated_at_ms END,
         CASE WHEN ?3 THEN (
             SELECT body FROM chapters WHERE book_id=?1 AND ordinal=?2
             AND available=1 AND octet_length(body)<=?4
@@ -112,7 +121,8 @@ pub(super) fn get_in(
             book_id,
             chapter_index,
             matching,
-            MAX_ORIGINAL_BYTES as u32
+            MAX_ORIGINAL_BYTES as u32,
+            MAX_TEXT_BYTES as u32
         ])
         .map_err(db_error)?;
     let Some(row) = rows.next().map_err(db_error)? else {
@@ -128,6 +138,7 @@ pub(super) fn get_in(
         text: row.get(4).map_err(db_error)?,
         updated_at_ms: row.get(5).map_err(db_error)?,
     };
+    entry.validate()?;
     if matching
         && !row
             .get_ref(6)

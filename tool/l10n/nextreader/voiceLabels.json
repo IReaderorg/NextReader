@@ -646,5 +646,35 @@
     "es": "No se pudo mantener la pantalla encendida. Es posible que los ajustes de energía o permisos lo impidan.",
     "fa": "صفحه روشن نماند. ممکن است تنظیمات مصرف باتری یا مجوزها مانع شوند.",
     "ar": "تعذّر إبقاء الشاشة مضاءة. قد تمنع ذلك إعدادات الطاقة أو الأذونات."
+  },
+  "voiceLabels.readerBrightnessHint": {
+    "en": "{0}–{1} while reading. Below {2}, tap the center for controls at system brightness.",
+    "es": "Del {0} al {1} al leer. Por debajo del {2}, toca el centro para ver los controles con el brillo del sistema.",
+    "fa": "روشنایی هنگام مطالعه از {0} تا {1} است. زیر {2}، وسط صفحه بزنید تا کنترل‌ها با روشنایی سیستم نمایش داده شوند.",
+    "ar": "من {0} إلى {1} أثناء القراءة. إذا كان السطوع أقل من {2}، انقر وسط الشاشة لعرض عناصر التحكم بسطوع النظام."
+  },
+  "voiceLabels.readerBrightnessUnsupported": {
+    "en": "Available only in the Android app.",
+    "es": "Solo disponible en la aplicación para Android.",
+    "fa": "فقط در برنامهٔ اندروید در دسترس است.",
+    "ar": "متاح في تطبيق Android فقط."
+  },
+  "voiceLabels.readerBrightnessDenied": {
+    "en": "Could not change brightness in the reader window.",
+    "es": "No se pudo cambiar el brillo de la ventana de lectura.",
+    "fa": "تغییر روشنایی پنجرهٔ مطالعه ممکن نشد.",
+    "ar": "تعذّر تغيير سطوع نافذة القراءة."
+  },
+  "voiceLabels.readerTextShadow": {
+    "en": "Text shadow on all four sides",
+    "es": "Sombra de texto en los cuatro lados",
+    "fa": "سایهٔ متن در هر چهار سمت",
+    "ar": "ظلّ النص من الجهات الأربع"
+  },
+  "voiceLabels.readerShadowInk": {
+    "en": "E-Ink hides text shadows. Your choice applies to other themes.",
+    "es": "La tinta electrónica oculta la sombra del texto. Tu elección se aplica a los demás temas.",
+    "fa": "حالت جوهر الکترونیکی سایهٔ متن را پنهان می‌کند. انتخاب شما در سایر پوسته‌ها اعمال می‌شود.",
+    "ar": "يُخفي وضع الحبر الإلكتروني ظلّ النص. يسري اختيارك على السمات الأخرى."
   }
 }

@@ -39,6 +39,26 @@ class _Fake implements SpeechSynthesis {
   void cancel() {}
 }
 
+List<String> _idleDevice() {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockStreamHandler(
+    const EventChannel('dev.nextreader.app/speech/state'),
+    MockStreamHandler.inline(
+      onListen: (_, sink) => sink.success({'phase': 'idle'}),
+    ),
+  );
+  final commands = <String>[];
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('dev.nextreader.app/speech'),
+    (call) async {
+      commands.add(call.method);
+      return null;
+    },
+  );
+  return commands;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -58,22 +78,7 @@ void main() {
         const SpeechProfiles(items: [profile], revision: 3, activeId: 'piper'),
       );
       addTearDown(() => testAudioStudioStore = oldStore);
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockStreamHandler(
-        const EventChannel('dev.nextreader.app/speech/state'),
-        MockStreamHandler.inline(
-          onListen: (_, sink) => sink.success({'phase': 'idle'}),
-        ),
-      );
-      final commands = <String>[];
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('dev.nextreader.app/speech'),
-        (call) async {
-          commands.add(call.method);
-          return null;
-        },
-      );
+      final commands = _idleDevice();
       final library = PreviewLibrary(empty: true);
       final book = await library.saveBook('A trip', 'Ada', [
         (title: 'First', text: 'By sea.'),
@@ -127,6 +132,78 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  for (final failed in [false, true]) {
+    testWidgets(
+      'a late profile load cannot reopen the reader after Back (failed: $failed)',
+      (tester) async {
+        final result = Completer<SpeechProfiles>();
+        final oldStore = testAudioStudioStore;
+        var loads = 0;
+        testAudioStudioStore = SpeechProfileFixture()
+          ..onLoad = () {
+            loads++;
+            return result.future;
+          };
+        addTearDown(() => testAudioStudioStore = oldStore);
+        final commands = _idleDevice();
+        final library = PreviewLibrary(empty: true);
+        final book = await library.saveBook('A trip', 'Ada', [
+          (title: 'First', text: 'By sea.'),
+        ]);
+        final part = await library.read(book.id, 0);
+        final chapters = await library.contents(book.id);
+        final settings = ReadingPreferences(null);
+        addTearDown(settings.dispose);
+        await tester.pumpWidget(
+          ReadingScope(
+            preferences: settings,
+            child: const MaterialApp(home: Scaffold()),
+          ),
+        );
+        final navigator = Navigator.of(tester.element(find.byType(Scaffold)));
+        const reader = Key('reader');
+        unawaited(
+          navigator.push<void>(
+            MaterialPageRoute(builder: (_) => const Scaffold(key: reader)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final caller = tester.element(find.byKey(reader));
+        unawaited(
+          showListeningPlayer(
+            caller,
+            book: book,
+            library: library,
+            chapters: chapters,
+            index: 0,
+            original: part,
+            displayed: part,
+            translated: null,
+            showOriginal: true,
+            settings: settings,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(loads, 1);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(caller.mounted, isTrue);
+        if (failed) {
+          result.completeError(
+            const SynthesisFailure('load', 'private', SpeechIssue.storage),
+          );
+        } else {
+          result.complete(const SpeechProfiles(items: [], revision: 1));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(SpeechSheet), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(navigator.canPop(), isFalse);
+        expect(commands, isEmpty);
+      },
+    );
+  }
 
   testWidgets('Full player waits for consent and binds it to this Play only', (
     tester,

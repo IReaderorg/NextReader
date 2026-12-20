@@ -5,6 +5,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+Future<PlatformFile?> pickInputFile(List<String>? extensions) =>
+    FilePicker.pickFile(
+      type: extensions == null ? FileType.any : FileType.custom,
+      allowedExtensions: extensions,
+    );
+
 /// Gives [local] a readable filesystem path for [file]. Android document
 /// provider content URIs are copied to a bounded temporary file first.
 Future<T> withPickedFile<T>(

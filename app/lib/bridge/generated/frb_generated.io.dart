@@ -789,6 +789,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModerationStatus dco_decode_moderation_status(dynamic raw);
 
   @protected
+  OpenedChapter dco_decode_opened_chapter(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -2164,6 +2167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ModerationStatus sse_decode_moderation_status(SseDeserializer deserializer);
+
+  @protected
+  OpenedChapter sse_decode_opened_chapter(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -3893,6 +3899,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ModerationStatus self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opened_chapter(OpenedChapter self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

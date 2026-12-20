@@ -9,6 +9,7 @@ import 'package:nextreader/features/reader/presentation/reader_navigation_contro
 import 'package:nextreader/features/speech/domain/listening_style.dart';
 import 'package:nextreader/features/speech/presentation/listening_appearance.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
 
 Widget _app(String language, Widget body, {double scale = 1}) => MaterialApp(
@@ -42,10 +43,10 @@ void main() {
         tester.widget<Text>(find.text('Infinito')).semanticsLabel,
         'Desplazamiento continuo por todos los capítulos',
       );
-      final margins = tester.widgetList<Slider>(find.byType(Slider)).take(2);
+      final sliders = tester.widgetList<Slider>(find.byType(Slider));
       expect(
-        margins.map((control) => control.semanticFormatterCallback?.call(10)),
-        ['Margen horizontal 10', 'Margen vertical 10'],
+        sliders.map((control) => control.semanticFormatterCallback?.call(10)),
+        containsAllInOrder(['Margen horizontal 10', 'Margen vertical 10']),
       );
       await tester.tap(find.byKey(const Key('reader-mode-infinite')));
       await tester.pumpAndSettle();
@@ -98,7 +99,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Fondo #000000, texto #FFFFFF'), findsOneWidget);
       final gold = find.text('Dorado cálido');
-      await tester.ensureVisible(gold);
+      await tester.scrollUntilVisible(
+        gold,
+        160,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(gold);
       await tester.pumpAndSettle();

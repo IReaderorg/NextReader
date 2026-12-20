@@ -11,7 +11,17 @@ use nextreader_engine::{
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use std::fs;
+use std::{
+    fs,
+    sync::{Mutex, MutexGuard},
+};
+
+// These fixtures assert database health, so don't saturate the shared pair of
+// diagnostic workers. The engine tests saturation with a separate worker pool.
+fn reserve_diagnostics() -> MutexGuard<'static, ()> {
+    static PROBES: Mutex<()> = Mutex::new(());
+    PROBES.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn library(db: &str) {
     api::save_book(
@@ -35,6 +45,7 @@ fn library(db: &str) {
 
 #[test]
 fn counts_are_distinct_from_verification_and_damaged_relationships_are_detected() {
+    let _probes = reserve_diagnostics();
     let dir = tempfile::tempdir().expect("library");
     let db = dir.path().join("private-path.sqlite").display().to_string();
     library(&db);
@@ -177,6 +188,7 @@ fn counts_are_distinct_from_verification_and_damaged_relationships_are_detected(
 
 #[test]
 fn absent_corrupt_old_and_future_libraries_are_never_created_migrated_or_repaired() {
+    let _probes = reserve_diagnostics();
     let dir = tempfile::tempdir().expect("library");
     let db = dir
         .path()
@@ -322,6 +334,7 @@ fn invalid_ids_missing_records_and_excessive_registry_data_fail_privately() {
 
 #[test]
 fn recovery_and_first_open_preserve_an_orphaned_database_journal() {
+    let _probes = reserve_diagnostics();
     for suffix in ["-wal", "-shm", "-journal"] {
         let root = tempfile::tempdir().expect("private library");
         let db_path = root.path().join("library.sqlite3");
@@ -352,6 +365,7 @@ fn recovery_and_first_open_preserve_an_orphaned_database_journal() {
 
 #[test]
 fn diagnostics_reject_aliases_to_unrelated_databases_and_journals() {
+    let _probes = reserve_diagnostics();
     let dir = tempfile::tempdir().expect("private library");
     let other = dir.path().join("external.sqlite");
     library(&other.display().to_string());

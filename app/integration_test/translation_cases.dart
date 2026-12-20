@@ -105,6 +105,11 @@ void translationTests() {
       );
       await saved.save(_entry(book.id), original: _original);
       expect((await saved.load(book.id, 0))!.text, _translated);
+      final first = await library.openReading(book.id, 0);
+      expect(first.translation, _translated);
+      expect(first.reading.original.text, _original);
+      expect(first.position, isNotNull);
+      expect(first.translationUnavailable, isFalse);
       await library.evictLinked(book.id, await revision(), [chapter.url]);
       expect(await saved.load(book.id, 0), isNull);
       await library.storeLinked(
@@ -115,6 +120,10 @@ void translationTests() {
         'Changed',
       );
       expect(await saved.load(book.id, 0), isNull);
+      final replaced = await library.openReading(book.id, 0);
+      expect(replaced.reading.original.text, 'Changed');
+      expect(replaced.translation, isNull);
+      expect(replaced.translationUnavailable, isFalse);
       await expectLater(
         saved.save(_entry(book.id, text: 'Late result'), original: _original),
         throwsA(anything),
@@ -125,6 +134,7 @@ void translationTests() {
       );
       await saved.save(_entry(book.id, text: 'Nuevo'), original: 'Changed');
       expect((await saved.load(book.id, 0))!.text, 'Nuevo');
+      expect((await library.openReading(book.id, 0)).translation, 'Nuevo');
     });
 
     testWidgets('upgrades old files once and leaves malformed files intact', (

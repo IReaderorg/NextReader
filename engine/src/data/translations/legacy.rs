@@ -266,7 +266,7 @@ fn run(conn: &mut Connection, root: &Path) -> Result<Vec<Imported>, String> {
     Ok(imported)
 }
 
-pub(super) fn migrate(conn: &mut Connection, db: &str) -> Result<(), String> {
+pub(in crate::data) fn migrate(conn: &mut Connection, db: &str) -> Result<(), String> {
     if completed(conn)? || db == ":memory:" || db.is_empty() {
         return Ok(());
     }

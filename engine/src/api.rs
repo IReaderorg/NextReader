@@ -1075,7 +1075,13 @@ pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<Categ
 
 use crate::data::reading_rules;
 use crate::domain::reading_preferences::{ReadingPreferences, ReadingServer};
-use crate::domain::reading_rules::{PreparedChapter, TextRule};
+use crate::domain::reading_rules::{OpenedChapter, PreparedChapter, TextRule};
+
+/// Read the chapter, its resume position and matching translation together.
+/// Background prefetch uses read_prepared_chapter without the private translation.
+pub fn open_reader_chapter(db: String, id: u32, index: u32) -> Result<OpenedChapter, String> {
+    crate::data::reading::open(&db, id, index, true)
+}
 
 pub fn read_prepared_chapter(db: String, id: u32, index: u32) -> Result<PreparedChapter, String> {
     crate::data::reading::chapter(&db, id, index)
@@ -1245,8 +1251,33 @@ pub fn downloads_verify(db: String, expected: DownloadChallenge) -> Result<Downl
     downloads::resume_after_challenge(&db, &expected)
 }
 
-use crate::data::reader_fonts;
+use crate::data::{reader_fonts, reader_paper};
 use crate::domain::reader_font::ReaderFontInfo;
+
+/// Prepare the exact, bounded PNG the reader can review before publication.
+pub fn reader_paper_prepare(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    reader_paper::prepare(&bytes)
+}
+
+pub fn reader_paper_selection(db: String) -> Result<Option<String>, String> {
+    reader_paper::selection(&db)
+}
+
+pub fn reader_paper_read(db: String, expected: String) -> Result<Vec<u8>, String> {
+    reader_paper::read(&db, &expected)
+}
+
+pub fn reader_paper_replace(
+    db: String,
+    expected: Option<String>,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    reader_paper::replace(&db, expected.as_deref(), &bytes)
+}
+
+pub fn reader_paper_remove(db: String, expected: String) -> Result<(), String> {
+    reader_paper::remove(&db, &expected)
+}
 
 pub fn reader_font_save(
     db: String,

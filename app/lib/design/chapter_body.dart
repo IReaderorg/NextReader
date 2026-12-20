@@ -8,13 +8,62 @@ import '../l10n/app_strings.dart';
 import '../settings.dart';
 
 class ReaderPaper extends StatelessWidget {
-  const ReaderPaper({super.key, required this.settings, required this.child});
+  const ReaderPaper({
+    super.key,
+    required this.settings,
+    this.backdrop,
+    required this.child,
+  });
   final ReadingPreferences settings;
+  final RawImage? backdrop;
   final Widget child;
+
+  static bool hasPhoto(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PhotoLayer>()?.visible ??
+      false;
+
+  // A translucent note over a photo would combine three independent colors.
+  // Flatten the same tint onto the paper and check that exact background.
+  static TextStyle photoHighlight(Color tint, ColorScheme colors) {
+    final background = Color.alphaBlend(tint, colors.onPrimary);
+    return TextStyle(
+      color: _ink(background, colors.primary, 4.5),
+      backgroundColor: background,
+    );
+  }
+
+  static Color _ink(Color paper, Color requested, double minimum) {
+    final light = paper.computeLuminance();
+    final dark = requested.computeLuminance();
+    final ratio = light > dark
+        ? (light + .05) / (dark + .05)
+        : (dark + .05) / (light + .05);
+    if (ratio >= minimum) return requested;
+    return light > .18 ? Colors.black : Colors.white;
+  }
+
+  // Every composited pixel lies between the black and white extremes.
+  // Keep the text on one side of that range with at least 4.5:1 contrast.
+  static Color _veil(Color paper, Color ink) {
+    final text = ink.computeLuminance() + .05;
+    for (final alpha in const [.55, .65, .75, .85, .92, .97]) {
+      final tint = paper.withValues(alpha: alpha);
+      final darkest =
+          Color.alphaBlend(tint, Colors.black).computeLuminance() + .05;
+      final lightest =
+          Color.alphaBlend(tint, Colors.white).computeLuminance() + .05;
+      if (darkest / text >= 4.5 || text / lightest >= 4.5) return tint;
+    }
+    return paper;
+  }
+
   @override
   Widget build(BuildContext context) {
     final options = settings.readerOptions;
-    if (options.paper == null && options.ink == null) return child;
+    final image = backdrop;
+    final visible = image?.image != null;
+    final ambient = !visible && options.paper == null && options.ink == null;
+    if (image == null && ambient) return child;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final paper = options.paper == null
@@ -23,29 +72,64 @@ class ReaderPaper extends StatelessWidget {
     final requested = options.ink == null
         ? colors.onSurface
         : Color(options.ink!);
-    final light = paper.computeLuminance();
-    final dark = requested.computeLuminance();
-    final ratio = light > dark
-        ? (light + .05) / (dark + .05)
-        : (dark + .05) / (light + .05);
-    final ink = ratio >= 1.5
-        ? requested
-        : light > .18
-        ? Colors.black
-        : Colors.white;
+    final ink = _ink(paper, requested, visible ? 4.5 : 1.5);
+    // Keep the chapter mounted through a late decode or visibility change.
+    final content = image == null
+        ? child
+        : Stack(
+            fit: StackFit.passthrough,
+            children: [
+              if (visible)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: ClipRect(
+                        child: DecoratedBox(
+                          key: const Key('reader-backdrop-veil'),
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(color: _veil(paper, ink)),
+                          child: image,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              child,
+            ],
+          );
     return ColoredBox(
-      color: paper,
+      color: ambient ? Colors.transparent : paper,
       child: Theme(
-        data: theme.copyWith(
-          textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
-        ),
+        data: ambient
+            ? theme
+            : theme.copyWith(
+                // The chapter counter and focused ranges also use this paper.
+                colorScheme: visible
+                    ? colors.copyWith(primary: ink, onPrimary: paper)
+                    : colors,
+                textTheme: theme.textTheme.apply(
+                  bodyColor: ink,
+                  displayColor: ink,
+                ),
+              ),
         child: DefaultTextStyle.merge(
-          style: TextStyle(color: ink),
-          child: child,
+          style: ambient ? const TextStyle() : TextStyle(color: ink),
+          child: image == null
+              ? content
+              : _PhotoLayer(visible: visible, child: content),
         ),
       ),
     );
   }
+}
+
+class _PhotoLayer extends InheritedWidget {
+  const _PhotoLayer({required this.visible, required super.child});
+  final bool visible;
+
+  @override
+  bool updateShouldNotify(_PhotoLayer oldWidget) =>
+      oldWidget.visible != visible;
 }
 
 class ReadingScope extends InheritedNotifier<ReadingPreferences> {
@@ -471,18 +555,20 @@ class _ChapterBodyState extends State<ChapterBody> {
 
   @override
   Widget build(BuildContext context) {
-    final style = ChapterBody.styleOf(context);
+    final settings = ReadingScope.maybeOf(context);
+    final base = ChapterBody.styleOf(context);
+    final style = settings?.withReaderShadow(base) ?? base;
     final alignment = ChapterBody.alignmentOf(context);
     final direction = widget.directionOf(context);
     // The listening player uses SelectableText's gesture recognizer for
     // exact offset seeking and keeps its own long-press selection behavior.
-    final options = ReadingScope.maybeOf(context)?.readerOptions;
+    final options = settings?.readerOptions;
     final selectable =
         widget.onTapOffset != null || (options?.selectable ?? true);
     final bionic = options?.bionic ?? false;
     final spans = ChapterBody.layoutSpans(
       widget.text,
-      style,
+      base,
       MediaQuery.textScalerOf(context),
       ChapterBody.spacingOf(context),
       marks: widget._visibleMarks,

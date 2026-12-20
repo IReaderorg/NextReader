@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/reader/display.dart' show DisplayRequest;
 import 'package:nextreader/platform/browser_wake_lock.dart';
+import 'package:nextreader/platform/display.dart';
 
 final class _Lock implements ScreenWakeHandle {
   @override
@@ -27,6 +28,83 @@ final class _Lock implements ScreenWakeHandle {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'brightness ownership survives stale releases and independent wake changes',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <(String, Object?)>[];
+      final pending = Completer<bool>();
+      messenger.setMockMethodCallHandler(DeviceDisplay.channel, (call) async {
+        calls.add((call.method, call.arguments));
+        if (call.arguments == 20) return pending.future;
+        return true;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(DeviceDisplay.channel, null),
+      );
+      var warnings = 0;
+      final old = DisplayRequest(onBrightnessUnavailable: () => warnings++);
+      final current = DisplayRequest(onBrightnessUnavailable: () => warnings++);
+      old.update(false, brightness: 20);
+      current.update(true, brightness: 40);
+      old.update(false);
+      pending.complete(false);
+      await Future<void>.delayed(Duration.zero);
+      current.update(false, brightness: 40);
+      current.update(false);
+      expect(warnings, 0);
+      expect(calls, [
+        ('readerBrightness', 20),
+        ('readerBrightness', 40),
+        ('keepScreenOn', true),
+        ('keepScreenOn', false),
+        ('readerBrightness', null),
+      ]);
+    },
+    skip: kIsWeb,
+  );
+
+  test(
+    'a failed window release is retried once and preserves the cause',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var releases = 0;
+      messenger.setMockMethodCallHandler(DeviceDisplay.channel, (call) async {
+        if (call.arguments != null) return true;
+        releases++;
+        throw PlatformException(code: 'unavailable', message: 'private error');
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(DeviceDisplay.channel, null),
+      );
+      final display = DisplayRequest();
+      display.update(false, brightness: 25);
+      display.update(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(releases, 2);
+      await expectLater(
+        DeviceDisplay.readerBrightness(null),
+        throwsA(
+          isA<WindowBrightnessFailure>()
+              .having((error) => error.operation, 'operation', 'restore')
+              .having((error) => error.cause, 'cause', isA<PlatformException>())
+              .having(
+                (error) => error.toString(),
+                'display text',
+                isNot(contains('private error')),
+              ),
+        ),
+      );
+    },
+    skip: kIsWeb,
+  );
 
   test(
     'disposing an older reader cannot release a newer native request',

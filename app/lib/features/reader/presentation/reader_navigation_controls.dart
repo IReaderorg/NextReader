@@ -16,14 +16,16 @@ class ReaderNavigationControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: sections(context, settings),
+    children: sections(context, settings, showBackdrop: true),
   );
 
   /// Let the sheet's list mount margins and switches as they come into view.
   static List<Widget> sections(
     BuildContext context,
-    ReadingPreferences settings,
-  ) {
+    ReadingPreferences settings, {
+    // The quick sheet already has one photo editor on the Colors tab.
+    bool showBackdrop = false,
+  }) {
     final strings = context.l10n;
     final options = settings.readerOptions;
     final heading = Theme.of(context).textTheme.titleMedium;
@@ -65,7 +67,10 @@ class ReaderNavigationControls extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.lg),
-          ReaderAppearanceControls(settings: settings),
+          ReaderAppearanceControls(
+            settings: settings,
+            showBackdrop: showBackdrop,
+          ),
           const SizedBox(height: Space.lg),
         ],
       ),

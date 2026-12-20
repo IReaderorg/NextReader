@@ -7,10 +7,11 @@ final class SpeechProfileFixture implements AudioStudioStore {
   ]);
   SpeechProfiles current;
   SpeechIssue? fail;
+  Future<SpeechProfiles> Function()? onLoad;
   final revisions = <int>[];
 
   @override
-  Future<SpeechProfiles> load() async => current;
+  Future<SpeechProfiles> load() => onLoad?.call() ?? Future.value(current);
 
   SpeechProfiles _update(
     int expected,

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/bridge/api_client_io.dart' as api;
 import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/features/library/domain/library.dart'
     show EpubExportOptions;
@@ -13,8 +14,54 @@ import 'package:nextreader/features/speech/data/waveform.dart';
 import 'package:nextreader/features/speech/domain/speech_server.dart';
 
 import '../test/speech/remote_checks.dart' show waveBytes;
+import 'probe_pixel.dart';
 
 void readerMediaTests() {
+  testWidgets(
+    'native backdrop changes only after review and stays outside backups',
+    (_) async {
+      final dir = await Directory.systemTemp.createTemp('reader-paper-');
+      addTearDown(() => dir.delete(recursive: true));
+      final db = '${dir.path}/library.sqlite3';
+      final library = NativeLibrary(database: db);
+      addTearDown(library.releaseIdleConnections);
+      await library.saveBook('Sail', 'River', [
+        (title: 'Pier', text: 'Water.'),
+      ]);
+      expect(api.readerPaperOrigin, 'native');
+      final png = await api.readerPaperPrepare(bytes: probePixel());
+      expect(await api.readerPaperSelection(db: db), isNull);
+      final saved = await api.readerPaperReplace(db: db, bytes: png);
+      await library.releaseIdleConnections();
+      expect(await api.readerPaperSelection(db: db), saved);
+      expect(
+        await api.readerPaperRead(db: db, expected: saved),
+        orderedEquals(png),
+      );
+      final backup = await library.backupBytes();
+      final dest = await Directory('${dir.path}/restored').create();
+      final other = '${dest.path}/library.sqlite3';
+      final restored = NativeLibrary(database: other);
+      addTearDown(restored.releaseIdleConnections);
+      await restored.restoreBytes('paper.nrb', backup, (_) async => true);
+      expect((await restored.books()).single.title, 'Sail');
+      expect(await api.readerPaperSelection(db: other), isNull);
+      final next = await api.readerPaperReplace(
+        db: db,
+        expected: saved,
+        bytes: png,
+      );
+      expect(next, isNot(saved));
+      await expectLater(
+        api.readerPaperRemove(db: db, expected: saved),
+        throwsA(anything),
+      );
+      expect(await api.readerPaperSelection(db: db), next);
+      await api.readerPaperRemove(db: db, expected: next);
+      expect(await api.readerPaperSelection(db: db), isNull);
+    },
+  );
+
   testWidgets('illustrations survive native export, backup and reopen', (
     _,
   ) async {
@@ -45,7 +92,10 @@ void readerMediaTests() {
         expect(item.progress, 0.5);
         expect((await library.contents(item.id)).first.bookmarked, isTrue);
       }
-      final mixed = await library.readPrepared(item.id, 0);
+      final opened = await library.openReading(item.id, 0);
+      final mixed = opened.reading;
+      expect(opened.translation, isNull);
+      expect(opened.translationUnavailable, isFalse);
       expect(mixed.original.text, 'Blue 🌊 sky');
       final page = mixed.images!.items.single;
       expect(page.alt, 'Sea');

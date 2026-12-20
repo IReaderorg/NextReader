@@ -1,0 +1,98 @@
+{
+  "readerBackdrop.pick": {
+    "en": "Choose photo",
+    "es": "Elegir foto",
+    "fa": "انتخاب عکس",
+    "ar": "اختيار صورة"
+  },
+  "readerBackdrop.prepare": {
+    "en": "Prepare preview",
+    "es": "Preparar vista previa",
+    "fa": "آماده‌سازی پیش‌نمایش",
+    "ar": "إعداد المعاينة"
+  },
+  "readerBackdrop.title": {
+    "en": "Background image",
+    "es": "Imagen de fondo",
+    "fa": "تصویر پس‌زمینه",
+    "ar": "صورة الخلفية"
+  },
+  "readerBackdrop.choose": {
+    "en": "Choose a photo from this device",
+    "es": "Elegir una foto de este dispositivo",
+    "fa": "انتخاب عکس از این دستگاه",
+    "ar": "اختر صورة من هذا الجهاز"
+  },
+  "readerBackdrop.replace": {
+    "en": "Replace the saved photo",
+    "es": "Reemplazar la foto guardada",
+    "fa": "جایگزینی عکس ذخیره‌شده",
+    "ar": "استبدل الصورة المحفوظة"
+  },
+  "readerBackdrop.remove": {
+    "en": "Remove background image",
+    "es": "Quitar la imagen de fondo",
+    "fa": "حذف تصویر پس‌زمینه",
+    "ar": "إزالة صورة الخلفية"
+  },
+  "readerBackdrop.confirmRemove": {
+    "en": "Remove the saved background for all books in this library? The original photo stays on your device.",
+    "es": "¿Quitar el fondo guardado de todos los libros de esta biblioteca? La foto original se conservará en tu dispositivo.",
+    "fa": "پس‌زمینهٔ ذخیره‌شده از تمام کتاب‌های این کتابخانه حذف شود؟ عکس اصلی روی دستگاه شما باقی می‌ماند.",
+    "ar": "هل تريد إزالة الخلفية المحفوظة من جميع كتب هذه المكتبة؟ ستبقى الصورة الأصلية على جهازك."
+  },
+  "readerBackdrop.damaged": {
+    "en": "The saved image cannot be displayed. Remove its copy from this library?",
+    "es": "No se puede mostrar la imagen guardada. ¿Quitar la copia de esta biblioteca?",
+    "fa": "تصویر ذخیره‌شده نمایش داده نمی‌شود. نسخهٔ آن از این کتابخانه حذف شود؟",
+    "ar": "تعذّر عرض الصورة المحفوظة. هل تريد إزالة نسختها من هذه المكتبة؟"
+  },
+  "readerBackdrop.preview": {
+    "en": "Use this image behind the text in all books in this library?",
+    "es": "¿Usar esta imagen de fondo en todos los libros de esta biblioteca?",
+    "fa": "این تصویر پس‌زمینهٔ متن تمام کتاب‌های این کتابخانه باشد؟",
+    "ar": "هل تريد استخدام هذه الصورة خلف النص في جميع كتب هذه المكتبة؟"
+  },
+  "readerBackdrop.server": {
+    "en": "To prepare a preview, NextReader sends the photo you choose and its metadata to your local server.",
+    "es": "Para preparar una vista previa, NextReader envía la foto que elijas y sus metadatos a tu servidor local.",
+    "fa": "برای آماده کردن پیش‌نمایش، NextReader عکس انتخابی و فرادادهٔ آن را به سرور محلی شما می‌فرستد.",
+    "ar": "لإعداد المعاينة، يرسل NextReader الصورة التي تختارها وبياناتها الوصفية إلى الخادم المحلي."
+  },
+  "readerBackdrop.resume": {
+    "en": "Prepare a preview of the photo you selected?",
+    "es": "¿Preparar una vista previa de la foto que elegiste?",
+    "fa": "پیش‌نمایش عکس انتخاب‌شده آماده شود؟",
+    "ar": "هل تريد إعداد معاينة للصورة التي اخترتها؟"
+  },
+  "readerBackdrop.unavailable": {
+    "en": "Available in the app or with the local NextReader server.",
+    "es": "Disponible en la aplicación o con el servidor local de NextReader.",
+    "fa": "در برنامه یا با سرور محلی NextReader در دسترس است.",
+    "ar": "متاح في التطبيق أو مع خادم NextReader المحلي."
+  },
+  "readerBackdrop.hidden": {
+    "en": "Background images are hidden in E-Ink, OLED and high contrast.",
+    "es": "Las imágenes de fondo se ocultan con tinta electrónica, OLED y alto contraste.",
+    "fa": "تصاویر پس‌زمینه در حالت‌های جوهر الکترونیکی، OLED و کنتراست بالا پنهان می‌شوند.",
+    "ar": "تُخفى صور الخلفية في أوضاع الحبر الإلكتروني وOLED والتباين العالي."
+  },
+  "readerBackdrop.limits": {
+    "en": "Choose a still PNG or JPEG up to {0} MiB, with up to {1} pixels per side and {2} pixels in total.",
+    "es": "Elige un PNG o JPEG sin animación de hasta {0} MiB, con un máximo de {1} píxeles por lado y {2} píxeles en total.",
+    "fa": "یک تصویر ثابت PNG یا JPEG تا {0} مِبی‌بایت با حداکثر {1} پیکسل در هر ضلع و در مجموع {2} پیکسل انتخاب کنید.",
+    "ar": "اختر صورة PNG أو JPEG ثابتة بحجم يصل إلى {0} ميبيبايت، وبحد أقصى {1} بكسل لكل جانب و{2} بكسل إجمالًا."
+  },
+  "readerBackdrop.conflict": {
+    "en": "The background changed. Check the latest copy before trying again.",
+    "es": "El fondo cambió. Comprueba la última copia antes de volver a intentarlo.",
+    "fa": "پس‌زمینه تغییر کرد. پیش از تلاش دوباره آخرین نسخه را بررسی کنید.",
+    "ar": "تغيّرت الخلفية. تحقّق من أحدث نسخة قبل المحاولة مجددًا."
+  },
+  "readerBackdrop.failed": {
+    "en": "Could not open or save the background. Retry to check the saved copy.",
+    "es": "No se pudo abrir o guardar el fondo. Vuelve a intentarlo para comprobar la copia guardada.",
+    "fa": "باز کردن یا ذخیرهٔ پس‌زمینه ممکن نشد. برای بررسی نسخهٔ ذخیره‌شده دوباره تلاش کنید.",
+    "ar": "تعذّر فتح الخلفية أو حفظها. حاول مجددًا للتحقق من النسخة المحفوظة."
+  }
+}

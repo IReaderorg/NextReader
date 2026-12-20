@@ -204,7 +204,18 @@ void main() {
     try {
       expect(await DisplayRequest.keepScreenOn(true), isTrue);
       expect(await DeviceDisplay.secureScreen(true), isTrue);
+      if (Platform.isAndroid) {
+        expect(await DeviceDisplay.readerBrightness(42), isTrue);
+        expect(await DeviceDisplay.readerBrightness(51), isFalse);
+        expect(await DeviceDisplay.readerBrightness(null), isTrue);
+        expect(await DeviceDisplay.readerBrightness(50), isTrue);
+      } else {
+        expect(await DeviceDisplay.readerBrightness(42), isFalse);
+      }
     } finally {
+      if (Platform.isAndroid) {
+        expect(await DeviceDisplay.readerBrightness(null), isTrue);
+      }
       expect(await DeviceDisplay.secureScreen(false), isTrue);
       expect(await DisplayRequest.keepScreenOn(false), isTrue);
     }
