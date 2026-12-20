@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -5,6 +7,9 @@ import 'app.dart';
 import 'app_services.dart';
 import 'bridge/native_library.dart';
 import 'features/platform/platform_services.dart';
+import 'features/sources/data/engine_book_page.dart';
+import 'features/sources/presentation/android_book_snapshot.dart';
+import 'features/sources/presentation/web_book_snapshot.dart';
 import 'features/security/preview_security.dart'
     if (dart.library.io) 'features/security/security_services.dart';
 import 'features/storage/data/preview_folders.dart'
@@ -16,7 +21,14 @@ Future<void> main([List<String> arguments = const []]) async {
   if (arguments.isNotEmpty) deepLinkChannel.captureWindowLaunch(arguments);
   configureServerPreferences();
   final preferences = await SharedPreferences.getInstance();
-  final services = AppServices.create(preferences: preferences);
+  final services = AppServices.create(
+    preferences: preferences,
+    openBookWebView: kIsWeb
+        ? webBookSnapshot(EngineBookPage(plain: true))
+        : defaultTargetPlatform == TargetPlatform.android
+        ? androidBookSnapshot(EngineBookPage(plain: false))
+        : null,
+  );
   runApp(
     NextReader(
       library: createLibrary(),

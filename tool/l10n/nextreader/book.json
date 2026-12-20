@@ -1,4 +1,94 @@
 {
+  "book.webOpen": {
+    "en": "Open book page",
+    "es": "Abrir página del libro",
+    "fa": "باز کردن صفحهٔ کتاب",
+    "ar": "فتح صفحة الكتاب"
+  },
+  "book.webSnapshot": {
+    "en": "Saved preview of the public book page",
+    "es": "Vista previa guardada de la página pública del libro",
+    "fa": "پیش‌نمایش ذخیره‌شدهٔ صفحهٔ عمومی کتاب",
+    "ar": "معاينة محفوظة لصفحة الكتاب العامة"
+  },
+  "book.webUnsupported": {
+    "en": "This app cannot open an embedded book page.",
+    "es": "Esta aplicación no puede mostrar una página del libro en un navegador integrado.",
+    "fa": "این برنامه نمی‌تواند صفحهٔ کتاب را در مرورگر داخلی باز کند.",
+    "ar": "لا يمكن لهذا التطبيق فتح صفحة الكتاب في متصفّح مدمج."
+  },
+  "book.webForward": {
+    "en": "Forward",
+    "es": "Adelante",
+    "fa": "جلو",
+    "ar": "للأمام"
+  },
+  "book.webActions": {
+    "en": "Fetch Actions",
+    "es": "Opciones de obtención",
+    "fa": "گزینه‌های دریافت",
+    "ar": "خيارات الجلب"
+  },
+  "book.webDetails": {
+    "en": "Fetch Book Details",
+    "es": "Obtener detalles del libro",
+    "fa": "دریافت مشخصات کتاب",
+    "ar": "جلب تفاصيل الكتاب"
+  },
+  "book.webDetailsHint": {
+    "en": "Review the details on this page before updating the book.",
+    "es": "Revisa los detalles de esta página antes de actualizar el libro.",
+    "fa": "پیش از به‌روزرسانی کتاب، مشخصات این صفحه را بررسی کنید.",
+    "ar": "راجع تفاصيل هذه الصفحة قبل تحديث الكتاب."
+  },
+  "book.webChapters": {
+    "en": "Fetch All Chapters",
+    "es": "Obtener todos los capítulos",
+    "fa": "دریافت همهٔ فصل‌ها",
+    "ar": "جلب كل الفصول"
+  },
+  "book.webChaptersHint": {
+    "en": "Review the complete chapter list. Download chapter text separately.",
+    "es": "Revisa la lista completa de capítulos. El texto se descarga por separado.",
+    "fa": "فهرست کامل فصل‌ها را بررسی کنید. متن فصل‌ها را جداگانه دانلود کنید.",
+    "ar": "راجع قائمة الفصول الكاملة. يُنزّل نص الفصول بشكل منفصل."
+  },
+  "book.webUnavailable": {
+    "en": "This source cannot update a book from the current page.",
+    "es": "Esta fuente no puede actualizar un libro desde la página actual.",
+    "fa": "این منبع نمی‌تواند از صفحهٔ فعلی کتاب را به‌روزرسانی کند.",
+    "ar": "لا يمكن لهذا المصدر تحديث كتاب من الصفحة الحالية."
+  },
+  "book.webWait": {
+    "en": "Wait for this book’s approved page to load before fetching.",
+    "es": "Espera a que se cargue la página autorizada de este libro.",
+    "fa": "برای دریافت، صبر کنید تا صفحهٔ تأییدشدهٔ این کتاب بارگیری شود.",
+    "ar": "انتظر تحميل صفحة هذا الكتاب المعتمدة قبل الجلب."
+  },
+  "book.webReviewDetails": {
+    "en": "Update this book’s details?",
+    "es": "¿Actualizar los detalles de este libro?",
+    "fa": "مشخصات این کتاب به‌روز شود؟",
+    "ar": "هل تريد تحديث تفاصيل هذا الكتاب؟"
+  },
+  "book.webReviewChapters": {
+    "en": "Update this book’s chapter list?",
+    "es": "¿Actualizar la lista de capítulos de este libro?",
+    "fa": "فهرست فصل‌های این کتاب به‌روز شود؟",
+    "ar": "هل تريد تحديث قائمة فصول هذا الكتاب؟"
+  },
+  "book.webClosed": {
+    "en": "This browser session ended. Return to the book to reopen its page.",
+    "es": "La sesión del navegador ha terminado. Vuelve al libro para abrir la página de nuevo.",
+    "fa": "این نشست مرورگر پایان یافته است. برای باز کردن دوبارهٔ صفحه به کتاب برگردید.",
+    "ar": "انتهت جلسة المتصفّح. ارجع إلى الكتاب لفتح صفحته من جديد."
+  },
+  "book.webUpdated": {
+    "en": "Book updated.",
+    "es": "Libro actualizado.",
+    "fa": "کتاب به‌روز شد.",
+    "ar": "حُدّث الكتاب."
+  },
   "book.openDownloads": {
     "en": "Could not open downloads.",
     "es": "No se pudieron abrir las descargas.",

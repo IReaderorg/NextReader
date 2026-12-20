@@ -11,14 +11,15 @@ val startupProbe = Regex("""(?:^|/)performance_test/startup_probe\.dart$""").con
 
 val speechOwner = providers.environmentVariable("NEXTREADER_SPEECH_ID").orNull.orEmpty()
 val downloadOwner = providers.environmentVariable("NEXTREADER_DOWNLOAD_ID").orNull.orEmpty()
+val integrationTarget = Regex("""(?:^|/)integration_test/android_probe\.dart$""").containsMatchIn(readerTarget)
 val downloadTarget = Regex("""(?:^|/)integration_test/android_download_probe\.dart$""").containsMatchIn(readerTarget)
 require(downloadTarget == downloadOwner.isNotEmpty() &&
     (!downloadTarget || downloadOwner.matches(Regex("[a-f0-9]{32}")))
 ) { "Invalid download probe target." }
 if (speechOwner.isNotEmpty()) {
-    require(speechOwner.matches(Regex("[a-f0-9]{32}")) &&
-        Regex("""(?:^|/)integration_test/android_probe\.dart$""").containsMatchIn(readerTarget)
-    ) { "Invalid silent speech probe target." }
+    require(speechOwner.matches(Regex("[a-f0-9]{32}")) && integrationTarget) {
+        "Invalid silent speech probe target."
+    }
 }
 
 android {
@@ -77,7 +78,7 @@ android {
             signingConfig = null
         }
     }
-    if (downloadTarget || speechOwner.isNotEmpty()) {
+    if (downloadTarget || integrationTarget) {
         // Same opt-out of cloud and device transfers as the offline startup APK.
         sourceSets.getByName("debug").res.srcDir("src/startup/res")
     }
@@ -90,6 +91,8 @@ android {
             java.srcDir("src/speechProbe/kotlin")
         }
         buildTypes.getByName("debug").manifestPlaceholders["speechOwner"] = "speech-v1-$speechOwner"
+    } else if (integrationTarget) {
+        sourceSets.getByName("debug").manifest.srcFile("src/integrationProbe/AndroidManifest.xml")
     }
     if (startupProbe) {
         sourceSets.configureEach {
@@ -108,7 +111,7 @@ android {
     }
 }
 
-if (downloadTarget || speechOwner.isNotEmpty()) {
+if (downloadTarget || integrationTarget) {
     androidComponents.beforeVariants { if (it.buildType != "debug") it.enable = false }
 } else if (startupProbe) {
     androidComponents.beforeVariants { if (it.buildType != "profile") it.enable = false }

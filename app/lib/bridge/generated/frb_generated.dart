@@ -100,7 +100,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1750307489;
+  int get rustContentHash => 1584379152;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1400,6 +1400,46 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiWasmAddRepository({
     required String dir,
     required String url,
+  });
+
+  Future<void> crateApiWasmBookPageApply({
+    required String db,
+    required String dir,
+    required String sessionId,
+    required String pageId,
+    required String action,
+    required String receipt,
+  });
+
+  Future<void> crateApiWasmBookPageClose({
+    required String db,
+    required String dir,
+    required String sessionId,
+  });
+
+  Future<void> crateApiWasmBookPageDiscard({
+    required String db,
+    required String dir,
+    required String sessionId,
+    required String receipt,
+  });
+
+  Future<WasmBookPageSnapshot> crateApiWasmBookPageOpen({
+    required String db,
+    required String dir,
+    required int bookId,
+    required int revision,
+    required String sourceId,
+    required String bookUrl,
+    required bool plain,
+  });
+
+  Future<WasmBookPageReview> crateApiWasmBookPagePrepare({
+    required String db,
+    required String dir,
+    required String sessionId,
+    required String pageId,
+    required String action,
   });
 
   Future<void> crateApiWasmCompareCancel({
@@ -10156,6 +10196,216 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiWasmBookPageApply({
+    required String db,
+    required String dir,
+    required String sessionId,
+    required String pageId,
+    required String action,
+    required String receipt,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(pageId, serializer);
+          sse_encode_String(action, serializer);
+          sse_encode_String(receipt, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 247,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmBookPageApplyConstMeta,
+        argValues: [db, dir, sessionId, pageId, action, receipt],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmBookPageApplyConstMeta => const TaskConstMeta(
+    debugName: "wasm_book_page_apply",
+    argNames: ["db", "dir", "sessionId", "pageId", "action", "receipt"],
+  );
+
+  @override
+  Future<void> crateApiWasmBookPageClose({
+    required String db,
+    required String dir,
+    required String sessionId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sessionId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 248,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmBookPageCloseConstMeta,
+        argValues: [db, dir, sessionId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmBookPageCloseConstMeta => const TaskConstMeta(
+    debugName: "wasm_book_page_close",
+    argNames: ["db", "dir", "sessionId"],
+  );
+
+  @override
+  Future<void> crateApiWasmBookPageDiscard({
+    required String db,
+    required String dir,
+    required String sessionId,
+    required String receipt,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(receipt, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 249,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmBookPageDiscardConstMeta,
+        argValues: [db, dir, sessionId, receipt],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmBookPageDiscardConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_book_page_discard",
+        argNames: ["db", "dir", "sessionId", "receipt"],
+      );
+
+  @override
+  Future<WasmBookPageSnapshot> crateApiWasmBookPageOpen({
+    required String db,
+    required String dir,
+    required int bookId,
+    required int revision,
+    required String sourceId,
+    required String bookUrl,
+    required bool plain,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(dir, serializer);
+          sse_encode_u_32(bookId, serializer);
+          sse_encode_u_32(revision, serializer);
+          sse_encode_String(sourceId, serializer);
+          sse_encode_String(bookUrl, serializer);
+          sse_encode_bool(plain, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 250,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_book_page_snapshot,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmBookPageOpenConstMeta,
+        argValues: [db, dir, bookId, revision, sourceId, bookUrl, plain],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmBookPageOpenConstMeta => const TaskConstMeta(
+    debugName: "wasm_book_page_open",
+    argNames: [
+      "db",
+      "dir",
+      "bookId",
+      "revision",
+      "sourceId",
+      "bookUrl",
+      "plain",
+    ],
+  );
+
+  @override
+  Future<WasmBookPageReview> crateApiWasmBookPagePrepare({
+    required String db,
+    required String dir,
+    required String sessionId,
+    required String pageId,
+    required String action,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(db, serializer);
+          sse_encode_String(dir, serializer);
+          sse_encode_String(sessionId, serializer);
+          sse_encode_String(pageId, serializer);
+          sse_encode_String(action, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 251,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_wasm_book_page_review,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiWasmBookPagePrepareConstMeta,
+        argValues: [db, dir, sessionId, pageId, action],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWasmBookPagePrepareConstMeta =>
+      const TaskConstMeta(
+        debugName: "wasm_book_page_prepare",
+        argNames: ["db", "dir", "sessionId", "pageId", "action"],
+      );
+
+  @override
   Future<void> crateApiWasmCompareCancel({
     required String dir,
     required String token,
@@ -10169,7 +10419,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 247,
+            funcId: 252,
             port: port_,
           );
         },
@@ -10207,7 +10457,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 248,
+            funcId: 253,
             port: port_,
           );
         },
@@ -10245,7 +10495,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 249,
+            funcId: 254,
             port: port_,
           );
         },
@@ -10277,7 +10527,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 250,
+            funcId: 255,
             port: port_,
           );
         },
@@ -10312,7 +10562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 251,
+            funcId: 256,
             port: port_,
           );
         },
@@ -10345,7 +10595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 252,
+            funcId: 257,
             port: port_,
           );
         },
@@ -10383,7 +10633,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 253,
+            funcId: 258,
             port: port_,
           );
         },
@@ -10426,7 +10676,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 254,
+            funcId: 259,
             port: port_,
           );
         },
@@ -10476,7 +10726,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 255,
+            funcId: 260,
             port: port_,
           );
         },
@@ -10507,7 +10757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 256,
+            funcId: 261,
             port: port_,
           );
         },
@@ -10540,7 +10790,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 257,
+            funcId: 262,
             port: port_,
           );
         },
@@ -10572,7 +10822,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 258,
+            funcId: 263,
             port: port_,
           );
         },
@@ -10613,7 +10863,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 259,
+            funcId: 264,
             port: port_,
           );
         },
@@ -10649,7 +10899,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 260,
+            funcId: 265,
             port: port_,
           );
         },
@@ -10686,7 +10936,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 261,
+            funcId: 266,
             port: port_,
           );
         },
@@ -10723,7 +10973,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 262,
+            funcId: 267,
             port: port_,
           );
         },
@@ -10762,7 +11012,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 263,
+            funcId: 268,
             port: port_,
           );
         },
@@ -10804,7 +11054,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 264,
+            funcId: 269,
             port: port_,
           );
         },
@@ -10849,7 +11099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 265,
+            funcId: 270,
             port: port_,
           );
         },
@@ -10896,7 +11146,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 266,
+            funcId: 271,
             port: port_,
           );
         },
@@ -10932,7 +11182,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 267,
+            funcId: 272,
             port: port_,
           );
         },
@@ -10971,7 +11221,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 268,
+            funcId: 273,
             port: port_,
           );
         },
@@ -11011,7 +11261,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 269,
+            funcId: 274,
             port: port_,
           );
         },
@@ -11048,7 +11298,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 270,
+            funcId: 275,
             port: port_,
           );
         },
@@ -11091,7 +11341,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 271,
+            funcId: 276,
             port: port_,
           );
         },
@@ -11126,7 +11376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 272,
+            funcId: 277,
             port: port_,
           );
         },
@@ -11160,7 +11410,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 273,
+            funcId: 278,
             port: port_,
           );
         },
@@ -11197,7 +11447,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 274,
+            funcId: 279,
             port: port_,
           );
         },
@@ -11231,7 +11481,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 275,
+            funcId: 280,
             port: port_,
           );
         },
@@ -11267,7 +11517,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 276,
+            funcId: 281,
             port: port_,
           );
         },
@@ -11306,7 +11556,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 277,
+            funcId: 282,
             port: port_,
           );
         },
@@ -11344,7 +11594,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 278,
+            funcId: 283,
             port: port_,
           );
         },
@@ -11374,7 +11624,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 279,
+            funcId: 284,
             port: port_,
           );
         },
@@ -11406,7 +11656,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 280,
+            funcId: 285,
             port: port_,
           );
         },
@@ -15057,6 +15307,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return WasmBookPage(
       books: dco_decode_list_wasm_book_item(arr[0]),
       hasNextPage: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
+  WasmBookPageReview dco_decode_wasm_book_page_review(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return WasmBookPageReview(
+      receipt: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      author: dco_decode_String(arr[2]),
+      chapterCount: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  WasmBookPageSnapshot dco_decode_wasm_book_page_snapshot(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return WasmBookPageSnapshot(
+      sessionId: dco_decode_String(arr[0]),
+      pageId: dco_decode_String(arr[1]),
+      origin: dco_decode_String(arr[2]),
+      actions: dco_decode_list_String(arr[3]),
+      display: dco_decode_list_prim_u_8_strict(arr[4]),
+      paragraphs: dco_decode_list_String(arr[5]),
     );
   }
 
@@ -20173,6 +20453,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WasmBookPageReview sse_decode_wasm_book_page_review(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_receipt = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_author = sse_decode_String(deserializer);
+    var var_chapterCount = sse_decode_u_32(deserializer);
+    return WasmBookPageReview(
+      receipt: var_receipt,
+      title: var_title,
+      author: var_author,
+      chapterCount: var_chapterCount,
+    );
+  }
+
+  @protected
+  WasmBookPageSnapshot sse_decode_wasm_book_page_snapshot(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sessionId = sse_decode_String(deserializer);
+    var var_pageId = sse_decode_String(deserializer);
+    var var_origin = sse_decode_String(deserializer);
+    var var_actions = sse_decode_list_String(deserializer);
+    var var_display = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_paragraphs = sse_decode_list_String(deserializer);
+    return WasmBookPageSnapshot(
+      sessionId: var_sessionId,
+      pageId: var_pageId,
+      origin: var_origin,
+      actions: var_actions,
+      display: var_display,
+      paragraphs: var_paragraphs,
+    );
+  }
+
+  @protected
   WasmChapterItem sse_decode_wasm_chapter_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_key = sse_decode_String(deserializer);
@@ -24340,6 +24658,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_wasm_book_item(self.books, serializer);
     sse_encode_bool(self.hasNextPage, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_book_page_review(
+    WasmBookPageReview self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.receipt, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.author, serializer);
+    sse_encode_u_32(self.chapterCount, serializer);
+  }
+
+  @protected
+  void sse_encode_wasm_book_page_snapshot(
+    WasmBookPageSnapshot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.sessionId, serializer);
+    sse_encode_String(self.pageId, serializer);
+    sse_encode_String(self.origin, serializer);
+    sse_encode_list_String(self.actions, serializer);
+    sse_encode_list_prim_u_8_strict(self.display, serializer);
+    sse_encode_list_String(self.paragraphs, serializer);
   }
 
   @protected

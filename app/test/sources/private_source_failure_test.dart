@@ -42,6 +42,28 @@ class _Catalog extends TestCatalog {
 }
 
 void main() {
+  test('book preview errors map once across native and HTTP without leaking page data', () {
+    final codes = {
+      'page.permission': SourceIssue.pageUnavailable,
+      'page.unsupported': SourceIssue.pageUnavailable,
+      'page.invalid': SourceIssue.catalogInvalid,
+      'page.network': SourceIssue.network,
+      'page.limit': SourceIssue.catalogLimit,
+      'page.stale': SourceIssue.changed,
+      'refresh.stale': SourceIssue.changed,
+      'refresh.storage': SourceIssue.catalogLibrary,
+      'page.stale $_private': SourceIssue.unavailable,
+    };
+    for (final entry in codes.entries) {
+      for (final cause in [entry.key, RpcFailure(entry.key)]) {
+        final failure = sourceAdapterFailure(SourceOperation.catalog, cause);
+        expect(failure.issue, entry.value);
+        expect(failure.cause, same(cause));
+        expect(failure.toString(), isNot(contains('private-')));
+      }
+    }
+  });
+
   test('diagnostics only recognize the exact public source ID error', () {
     for (final cause in <Object>[
       'diagnostics.invalidSource',

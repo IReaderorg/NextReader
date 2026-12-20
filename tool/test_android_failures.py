@@ -3,11 +3,13 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from verification import cli
 from verification.plan import Step
@@ -57,6 +59,39 @@ class AndroidFailure(unittest.TestCase):
 
 @unittest.skipUnless(SHELL, "Requires PowerShell")
 class AndroidLauncher(unittest.TestCase):
+    def test_only_the_shell_launched_synthetic_activity_can_light_the_display(self):
+        source = ROOT / "app" / "android" / "app" / "src"
+        android = "{http://schemas.android.com/apk/res/android}"
+        tools = "{http://schemas.android.com/tools}"
+        opted_in = []
+        for manifest in source.glob("*/AndroidManifest.xml"):
+            app = ElementTree.parse(manifest).find("application")
+            if app is None:
+                continue
+            for activity in app.findall("activity"):
+                flags = [activity.get(android + key) for key in ("showWhenLocked", "turnScreenOn")]
+                if not any(flags):
+                    continue
+                opted_in.append(manifest.parent.name)
+                self.assertEqual(flags, ["true", "true"])
+                self.assertEqual(app.get(android + "testOnly"), "true")
+                self.assertEqual(app.get(android + "allowBackup"), "false")
+                self.assertEqual(activity.get(android + "permission"), "android.permission.DUMP")
+                self.assertEqual(activity.find("intent-filter").get(tools + "node"), "removeAll")
+        self.assertEqual(opted_in, ["integrationProbe"])
+
+    def test_native_cases_are_visible_to_the_integration_binding(self):
+        # The probe reports IntegrationTestWidgetsFlutterBinding.results.
+        # Plain test() can fail without contributing to that result.
+        folder = ROOT / "app" / "integration_test"
+        missing = [
+            f"{path.name}:{number}"
+            for path in sorted(folder.glob("*.dart"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.match(r"^\s*test\s*\(", line)
+        ]
+        self.assertEqual(missing, [], "Use testWidgets for device integration cases")
+
     def test_synthetic_launcher_uses_only_the_current_run_and_keeps_raw_logs_private(self):
         # Exercise the actual launcher without an SDK, a phone or a real clock delay.
         with tempfile.TemporaryDirectory() as work:
@@ -73,6 +108,11 @@ function Start-Sleep { param($Seconds) }
 function adb {
     $global:LASTEXITCODE = 0
     if ($args -contains 'start') { return 'Status: timeout' }
+    if ($args -contains 'force-stop') {
+        if ($args[-1] -cne 'dev.nextreader.app.probe') { throw 'Wrong cleanup target' }
+        $global:stopped++
+        return
+    }
     if ($args -contains 'pidof') { return '123' }
     if ($args -notcontains 'logcat') { throw 'Unexpected command' }
     'sensitive'
@@ -83,15 +123,18 @@ function adb {
     if ($mode -eq 'case') { "NextReader probe $global:ticket failed (5 cases) at 3" }
     if ($mode -eq 'empty') { "NextReader probe $global:ticket failed (0 cases) at 0" }
 }
+$global:stopped=0
 foreach ($mode in 'passed','case','empty','timeout') {
     try { & ./tool/android-probe.ps1 -Device synthetic; "success $mode" }
     catch { "failure $mode" }
 }
+"stopped $global:stopped"
 """
             (root / "host.ps1").write_text(fake, encoding="utf-8")
             output = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-File", "host.ps1"],
                                     cwd=root, capture_output=True, timeout=30, check=True)
             self.assertNotIn(b"sensitive", output.stdout + output.stderr)
+            self.assertIn(b"stopped 4", output.stdout)
             self.assertIn(b"success passed", output.stdout)
             self.assertNotIn(b"success case", output.stdout)
             for reason in (b"case 3", b"empty", b"timeout 4"):

@@ -43,6 +43,8 @@ For parallel or serial verification see the [resource policy and measurements](d
 
 For Android integration tests always use `./tool/dev.ps1 native -Device <id>`. The launcher verifies the built APK with Android SDK build-tools and installs the separate `dev.nextreader.app.probe` package. A direct `flutter test -d <android-id>` can pick up the reader package from a previous build and uninstall it during cleanup, including its library.
 
+The debug integration probe can light the display to draw synthetic content over the lock screen. It has no launcher or deep links and does not unlock the device. Run it on an authorized test device. The host closes the identified test process after the run. Register integration cases with `testWidgets` so their failures count towards the Android result.
+
 `./tool/dev.ps1 app` runs `nextreader-server` as a native Windows window: it builds the Flutter web UI, hosts it in an embedded WebView2 window, and still talks to the Rust engine over loopback HTTP. In this mode Cloudflare/WAF verification opens a native verification window and retries the source call automatically. `./tool/dev.ps1 serve` starts the same server headlessly and serves the UI and API on one origin for browsers and tests using your normal data directory, so installed WASM sources and your library are visible in the browser. See [Web UI with the local engine server](docs/web-server.md) for options and API details. The in-memory preview discards its books on reload. The app builds the Rust library with a Flutter build hook. Most changes to screens need only hot reload. After changing the typed API, use `flutter_rust_bridge_codegen` 2.13.0, cargo-expand and libclang with `./tool/dev.ps1 generate`.
 
 ## Bring your library

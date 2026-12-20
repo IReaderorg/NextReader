@@ -13,9 +13,9 @@ import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/platform/secure_vault.dart';
 
 void communityServiceTests() {
-  test(
+  testWidgets(
     'native community uses a protected session and verifies the signed-in user',
-    () async {
+    (_) async {
       final directory = await Directory.systemTemp.createTemp(
         'reader-community-',
       );

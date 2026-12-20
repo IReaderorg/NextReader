@@ -20,8 +20,8 @@ import '../domain/library.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
 import '../../downloads/presentation/downloads_page.dart';
+import '../../sources/book_actions.dart';
 import '../../sources/domain/source.dart';
-import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import '../../sources/presentation/source_comparison_page.dart';
 import 'book_header.dart';
 import 'book_lookup.dart';
@@ -420,6 +420,38 @@ class _BookPageState extends State<BookPage> {
       CollectionsSheet(library: widget.library, bookId: book.id),
     );
     _refresh();
+  }
+
+  Future<void> _website(LinkedBook link) async {
+    if (busy || _selection.active) return;
+    final id = book.id;
+    final owner = service;
+    final route = ModalRoute.of(context);
+    setState(() => _applying = true);
+    try {
+      final saved = await showBookWebPage(
+        context,
+        title: book.title,
+        target: (
+          bookId: id,
+          revision: link.revision,
+          sourceId: link.sourceId,
+          bookUrl: link.details.book.url,
+        ),
+        onCommitted: () => owner.forget(id),
+      );
+      if (!mounted ||
+          !saved ||
+          route?.isCurrent != true ||
+          book.id != id ||
+          !identical(DownloadScope.of(context), owner)) {
+        return;
+      }
+      _refresh();
+      notify(context, context.l10n.bookWebUpdated);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
   }
 
   Future<void> _action(String action) async {
@@ -929,6 +961,14 @@ class _BookPageState extends State<BookPage> {
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (link != null)
+                      IconButton.filledTonal(
+                        onPressed: busy || selecting
+                            ? null
+                            : () => _website(link),
+                        tooltip: context.l10n.bookWebOpen,
+                        icon: const Icon(Icons.public_rounded),
+                      ),
                     if (current.origin != null)
                       TextButton.icon(
                         onPressed: busy ? null : () => _action('migrate'),

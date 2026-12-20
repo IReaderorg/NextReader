@@ -60,6 +60,7 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.catalogInvalid => s.sourceCatalogInvalid,
     SourceIssue.catalogVerification => s.sourceCatalogVerification,
     SourceIssue.catalogLibrary => s.shelfLoadFailed,
+    SourceIssue.pageUnavailable => s.bookWebUnavailable,
   };
 }
 

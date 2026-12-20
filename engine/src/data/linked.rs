@@ -32,7 +32,12 @@ pub(super) const INSERT_CHAPTER_LINK: &str =
 pub(super) const CHANGED_SOURCE: &str =
     "This book has changed sources. Reopen it before refreshing.";
 
-fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Result<u32, String> {
+pub(super) fn append_chapters(
+    conn: &Connection,
+    id: u32,
+    chapters: &[LinkedChapter],
+    refresh_titles: bool,
+) -> Result<u32, String> {
     let mut query = conn
         .prepare("SELECT chapter_url,ordinal FROM linked_chapters WHERE book_id=?")
         .map_err(db_error)?;
@@ -64,9 +69,11 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
     let mut next = occupied;
     for chapter in chapters {
         if let Some(ordinal) = existing.get(&chapter.url) {
-            update
-                .execute(params![chapter.title, id, ordinal])
-                .map_err(db_error)?;
+            if refresh_titles {
+                update
+                    .execute(params![chapter.title, id, ordinal])
+                    .map_err(db_error)?;
+            }
         } else {
             insert
                 .execute(params![id, next, chapter.title, "", 0, 0, 0, 0, 0])
@@ -76,11 +83,13 @@ fn append_chapters(conn: &Connection, id: u32, chapters: &[LinkedChapter]) -> Re
             next += 1;
         }
     }
-    conn.execute(
-        "UPDATE books SET chapter_count=? WHERE id=?",
-        params![next, id],
-    )
-    .map_err(db_error)?;
+    if refresh_titles || occupied != next {
+        conn.execute(
+            "UPDATE books SET chapter_count=? WHERE id=?",
+            params![next, id],
+        )
+        .map_err(db_error)?;
+    }
     Ok(next - occupied)
 }
 
@@ -137,7 +146,8 @@ fn write_link(
             .map_err(db_error)?;
             id
         };
-    let added = append_chapters(tx, id, &details.chapters)?;
+    // Ordinary catalog refresh continues to update existing headings.
+    let added = append_chapters(tx, id, &details.chapters, true)?;
     let book = by_digest(tx, &digest).map_err(db_error)?;
     Ok(RefreshResult { book, added })
 }

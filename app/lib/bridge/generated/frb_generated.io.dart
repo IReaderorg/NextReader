@@ -1153,6 +1153,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmBookPage dco_decode_wasm_book_page(dynamic raw);
 
   @protected
+  WasmBookPageReview dco_decode_wasm_book_page_review(dynamic raw);
+
+  @protected
+  WasmBookPageSnapshot dco_decode_wasm_book_page_snapshot(dynamic raw);
+
+  @protected
   WasmChapterItem dco_decode_wasm_chapter_item(dynamic raw);
 
   @protected
@@ -2573,6 +2579,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmBookPage sse_decode_wasm_book_page(SseDeserializer deserializer);
+
+  @protected
+  WasmBookPageReview sse_decode_wasm_book_page_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmBookPageSnapshot sse_decode_wasm_book_page_snapshot(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WasmChapterItem sse_decode_wasm_chapter_item(SseDeserializer deserializer);
@@ -4401,6 +4417,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_wasm_book_page(WasmBookPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_book_page_review(
+    WasmBookPageReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_book_page_snapshot(
+    WasmBookPageSnapshot self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_wasm_chapter_item(

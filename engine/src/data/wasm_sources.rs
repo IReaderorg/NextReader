@@ -12,6 +12,7 @@ use nextreader_source_sdk::protocol::ChapterPageContent;
 use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
+pub mod approved;
 mod browser;
 #[cfg(test)]
 mod browser_tests;
@@ -166,6 +167,26 @@ pub struct WasmBookItem {
 pub struct WasmBookPage {
     pub books: Vec<WasmBookItem>,
     pub has_next_page: bool,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmBookPageSnapshot {
+    pub session_id: String,
+    pub page_id: String,
+    pub origin: String,
+    pub actions: Vec<String>,
+    pub display: Vec<u8>,
+    pub paragraphs: Vec<String>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmBookPageReview {
+    pub receipt: String,
+    pub title: String,
+    pub author: String,
+    pub chapter_count: u32,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

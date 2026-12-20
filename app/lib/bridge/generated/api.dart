@@ -630,6 +630,76 @@ Future<Uint8List?> wasmSourceIcon({
   moduleSha256: moduleSha256,
 );
 
+Future<WasmBookPageSnapshot> wasmBookPageOpen({
+  required String db,
+  required String dir,
+  required int bookId,
+  required int revision,
+  required String sourceId,
+  required String bookUrl,
+  required bool plain,
+}) => RustLib.instance.api.crateApiWasmBookPageOpen(
+  db: db,
+  dir: dir,
+  bookId: bookId,
+  revision: revision,
+  sourceId: sourceId,
+  bookUrl: bookUrl,
+  plain: plain,
+);
+
+Future<WasmBookPageReview> wasmBookPagePrepare({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String pageId,
+  required String action,
+}) => RustLib.instance.api.crateApiWasmBookPagePrepare(
+  db: db,
+  dir: dir,
+  sessionId: sessionId,
+  pageId: pageId,
+  action: action,
+);
+
+Future<void> wasmBookPageApply({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String pageId,
+  required String action,
+  required String receipt,
+}) => RustLib.instance.api.crateApiWasmBookPageApply(
+  db: db,
+  dir: dir,
+  sessionId: sessionId,
+  pageId: pageId,
+  action: action,
+  receipt: receipt,
+);
+
+Future<void> wasmBookPageDiscard({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String receipt,
+}) => RustLib.instance.api.crateApiWasmBookPageDiscard(
+  db: db,
+  dir: dir,
+  sessionId: sessionId,
+  receipt: receipt,
+);
+
+Future<void> wasmBookPageClose({
+  required String db,
+  required String dir,
+  required String sessionId,
+}) => RustLib.instance.api.crateApiWasmBookPageClose(
+  db: db,
+  dir: dir,
+  sessionId: sessionId,
+);
+
 Future<List<WasmInstalledSource>> wasmListSources({required String dir}) =>
     RustLib.instance.api.crateApiWasmListSources(dir: dir);
 

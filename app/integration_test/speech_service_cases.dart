@@ -13,7 +13,9 @@ import 'package:nextreader/features/speech/domain/speech_server.dart';
 import '../test/speech/remote_checks.dart' show waveBytes;
 
 void speechServiceTests() {
-  test('native lookup distinguishes stale and duplicate titles', () async {
+  testWidgets('native lookup distinguishes stale and duplicate titles', (
+    _,
+  ) async {
     final directory = await Directory.systemTemp.createTemp('reader-audio-');
     addTearDown(() => directory.delete(recursive: true));
     final db = '${directory.path}/library.db';
@@ -35,9 +37,9 @@ void speechServiceTests() {
     expect(await matches(2, 'Lake · Same'), 0);
   });
 
-  test(
+  testWidgets(
     'native speech profiles survive reopening and reject competing updates',
-    () async {
+    (_) async {
       final directory = await Directory.systemTemp.createTemp(
         'reader-audio-studio-',
       );
@@ -91,9 +93,9 @@ void speechServiceTests() {
     },
   );
 
-  test(
+  testWidgets(
     'a native speech probe returns metadata and render returns verified audio',
-    () async {
+    (_) async {
       final endpoint = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => endpoint.close(force: true));
       final audio = waveBytes(size: 3200);
@@ -150,9 +152,9 @@ void speechServiceTests() {
     },
   );
 
-  test(
+  testWidgets(
     'an in-flight native request stops promptly and a new request can play',
-    () async {
+    (_) async {
       final endpoint = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => endpoint.close(force: true));
       final audio = waveBytes();

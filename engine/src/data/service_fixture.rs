@@ -60,6 +60,16 @@ pub(crate) fn provider<T>(
 pub(crate) fn provider_with<T>(
     origin: &str,
     responses: Vec<Reply>,
+    before_reply: impl FnMut() + Send + 'static,
+    request: impl FnOnce() -> T,
+) -> (T, Vec<Received>) {
+    provider_with_headers(origin, responses, "", before_reply, request)
+}
+
+pub(crate) fn provider_with_headers<T>(
+    origin: &str,
+    responses: Vec<Reply>,
+    headers: &'static str,
     mut before_reply: impl FnMut() + Send + 'static,
     request: impl FnOnce() -> T,
 ) -> (T, Vec<Received>) {
@@ -82,7 +92,7 @@ pub(crate) fn provider_with<T>(
             let redirect = location
                 .map(|url| format!("Location: {url}\r\n"))
                 .unwrap_or_default();
-            write!(stream,"HTTP/1.1 {status} Reply\r\nContent-Length: {}\r\n{redirect}Connection: close\r\n\r\n",bytes.len()).expect("reply");
+            write!(stream,"HTTP/1.1 {status} Reply\r\nContent-Length: {}\r\n{headers}{redirect}Connection: close\r\n\r\n",bytes.len()).expect("reply");
             stream.write_all(&bytes).expect("body");
         }
         requests

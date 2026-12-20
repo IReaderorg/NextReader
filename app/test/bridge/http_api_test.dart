@@ -2760,6 +2760,93 @@ void main() {
   });
 
   test(
+    'page actions are bound to an opaque receipt with no local paths or markup',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client(
+          (call) => switch (call.method) {
+            'wasm_book_page_open' => {
+              'sessionId': 's',
+              'pageId': 'p',
+              'origin': 'https://fixture.example.test',
+              'actions': ['book_details', 'chapters'],
+              'display': <int>[],
+              'paragraphs': ['Book & ink', 'عنوان'],
+            },
+            'wasm_book_page_prepare' => {
+              'receipt': 'r',
+              'title': 'Book & ink',
+              'author': 'Writer',
+              'chapterCount': 0,
+            },
+            _ => null,
+          },
+          log: calls,
+        ),
+      );
+      const url = 'https://fixture.example.test/book/1';
+      final document = await api.wasmBookPageOpen(
+        db: 'local',
+        dir: 'local',
+        bookId: 42,
+        revision: 7,
+        sourceId: 'fixture',
+        bookUrl: url,
+        plain: true,
+      );
+      expect(document.display, isEmpty);
+      expect(document.paragraphs, ['Book & ink', 'عنوان']);
+      expect(calls.single.params, {
+        'bookId': 42,
+        'revision': 7,
+        'sourceId': 'fixture',
+        'bookUrl': url,
+        'plain': true,
+      });
+      final review = await api.wasmBookPagePrepare(
+        db: 'local',
+        dir: 'local',
+        sessionId: document.sessionId,
+        pageId: document.pageId,
+        action: document.actions.first,
+      );
+      expect(review.title, 'Book & ink');
+      final selector = {
+        'sessionId': 's',
+        'pageId': 'p',
+        'action': 'book_details',
+      };
+      expect(calls.last.params, selector);
+      await api.wasmBookPageApply(
+        db: 'local',
+        dir: 'local',
+        sessionId: 's',
+        pageId: 'p',
+        action: 'book_details',
+        receipt: review.receipt,
+      );
+      expect(calls.last.params, {...selector, 'receipt': 'r'});
+      await api.wasmBookPageDiscard(
+        db: 'local',
+        dir: 'local',
+        sessionId: 's',
+        receipt: 'r',
+      );
+      expect(calls.last.params, {'sessionId': 's', 'receipt': 'r'});
+      await api.wasmBookPageClose(db: 'local', dir: 'local', sessionId: 's');
+      expect(calls.last.params, {'sessionId': 's'});
+      expect(calls.map((call) => call.method), [
+        'wasm_book_page_open',
+        'wasm_book_page_prepare',
+        'wasm_book_page_apply',
+        'wasm_book_page_discard',
+        'wasm_book_page_close',
+      ]);
+    },
+  );
+
+  test(
     'repository and installed icons bind the row and omit the local directory',
     () async {
       final calls = <_Call>[];

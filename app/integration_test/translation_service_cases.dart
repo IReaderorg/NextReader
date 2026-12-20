@@ -11,9 +11,9 @@ import 'package:nextreader/features/translation/domain/translation_service.dart'
 import 'package:nextreader/features/translation/domain/translation_settings.dart';
 
 void translationServiceTests() {
-  test(
+  testWidgets(
     'native adapter runs foreground and queued translation on a local provider',
-    () async {
+    (_) async {
       final directory = await Directory.systemTemp.createTemp(
         'reader-translations-',
       );

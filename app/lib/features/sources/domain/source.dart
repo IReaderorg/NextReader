@@ -50,6 +50,7 @@ enum SourceIssue {
   catalogInvalid,
   catalogVerification,
   catalogLibrary,
+  pageUnavailable,
 }
 
 enum SourceOperation {

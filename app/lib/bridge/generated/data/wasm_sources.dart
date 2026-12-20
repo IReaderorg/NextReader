@@ -97,6 +97,76 @@ class WasmBookPage {
           hasNextPage == other.hasNextPage;
 }
 
+class WasmBookPageReview {
+  final String receipt;
+  final String title;
+  final String author;
+  final int chapterCount;
+
+  const WasmBookPageReview({
+    required this.receipt,
+    required this.title,
+    required this.author,
+    required this.chapterCount,
+  });
+
+  @override
+  int get hashCode =>
+      receipt.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      chapterCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmBookPageReview &&
+          runtimeType == other.runtimeType &&
+          receipt == other.receipt &&
+          title == other.title &&
+          author == other.author &&
+          chapterCount == other.chapterCount;
+}
+
+class WasmBookPageSnapshot {
+  final String sessionId;
+  final String pageId;
+  final String origin;
+  final List<String> actions;
+  final Uint8List display;
+  final List<String> paragraphs;
+
+  const WasmBookPageSnapshot({
+    required this.sessionId,
+    required this.pageId,
+    required this.origin,
+    required this.actions,
+    required this.display,
+    required this.paragraphs,
+  });
+
+  @override
+  int get hashCode =>
+      sessionId.hashCode ^
+      pageId.hashCode ^
+      origin.hashCode ^
+      actions.hashCode ^
+      display.hashCode ^
+      paragraphs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmBookPageSnapshot &&
+          runtimeType == other.runtimeType &&
+          sessionId == other.sessionId &&
+          pageId == other.pageId &&
+          origin == other.origin &&
+          actions == other.actions &&
+          display == other.display &&
+          paragraphs == other.paragraphs;
+}
+
 class WasmChapterItem {
   final String key;
   final String title;

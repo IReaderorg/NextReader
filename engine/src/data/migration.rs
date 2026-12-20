@@ -1,4 +1,5 @@
 //! Reassign only URL mappings. Chapter rows and user data stay in place.
+pub(crate) mod page;
 pub mod update;
 
 use super::{

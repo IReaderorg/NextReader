@@ -145,8 +145,8 @@ def from_json_expr(type_name: str, access: str, indent: str, enums) -> str:
                 return f"({access} as num?)?.toDouble()"
             return f"{access} as {base}?"
         return expr
-    if base == "Uint32List":
-        expr = f"Uint32List.fromList([for (final e in {access} as List) (e as num).toInt()])"
+    if base in ("Uint8List", "Uint32List"):
+        expr = f"{base}.fromList([for (final e in {access} as List) (e as num).toInt()])"
         return expr if not optional else f"{access} == null ? null : {expr}"
     if base.startswith("List<"):
         inner = base[5:-1]
@@ -186,12 +186,12 @@ def to_json_expr(type_name: str, field: str, enums) -> str:
     if base in SCALARS:
         return field
     if optional:
-        if base in ("Uint32List", "List<int>", "List<double>", "List<String>"):
+        if base in ("Uint8List", "Uint32List", "List<int>", "List<double>", "List<String>"):
             return f"{field}?.toList()"
         if base.startswith("List<"):
             return f"{field}?.map((e) => e.toJson()).toList()"
         return f"{field}?.toJson()"
-    if base == "Uint32List" or base == "List<int>":
+    if base in ("Uint8List", "Uint32List", "List<int>"):
         return f"List<int>.from({field})"
     if base == "List<String>":
         return f"List<String>.from({field})"

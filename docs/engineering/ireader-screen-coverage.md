@@ -39,7 +39,7 @@ Continue the workflows outside the pictures, including onboarding, keyboard and 
 | 13–14 · `book_detail_overview.jpg` `book_detail_more_menu.jpg` | L3, B5, X6, F1 | Banner, cover, metadata, source, status, chapter/read/tracking progress, library actions, browser, migration, collapsible synopsis, genres, reviews, chapter count and resume. Verify share, EPUB export, information, download and archive. |
 | 15–17 · `book_detail_chapters_filter.jpg` `book_detail_chapters_sort.jpg` `book_detail_chapters_display.jpg` | L3 | Unread, downloaded, bookmarked, read, duplicate and locked filters. Exercise default, name, source, number, fetched, upload, bookmark and read ordering. Compare source title and chapter number display with repeated names. |
 | 18–19 · `book_detail_chapters_search.jpg` `book_detail_chapters_multiselect.jpg` | L3, D1, X1 | Search, clear, highlight, jump to current and download. Count, range, invert and clear selections. Download, translate, bookmark, mark read, mark previous read and remove downloads after reordering. |
-| 20–21 · `webview_fetch_actions.jpg` `webview_blank_loading.jpg` | S3–S4 | Verify loading progress and fetch button, fetch details, fetch all chapters and cancel. Resolve or reject a challenge safely after an account, grant or source change. |
+| 20–21 · `webview_fetch_actions.jpg` `webview_blank_loading.jpg` | S3–S4 | [Public preview](universal-sources.md#reader-controlled-webview-actions) has progress, supported fetch actions, approval and cancel. Controlled Chrome runs covered both actions and denied a revoked write. Keep live sign-in and challenge checks separate. |
 
 ### Reader
 

@@ -137,6 +137,28 @@ fn send_with_timeout(
     max_bytes: usize,
     timeout: Duration,
 ) -> Result<Response, String> {
+    let response = request(method, url, headers, body, max_bytes, timeout)?;
+    let location = response
+        .headers()
+        .get(LOCATION)
+        .and_then(|s| s.to_str().ok())
+        .map(str::to_owned);
+    Ok(Response {
+        status: response.status().as_u16(),
+        content_length: response.content_length(),
+        body: Box::new(Bounded::new(response, max_bytes)),
+        location,
+    })
+}
+
+fn request(
+    method: &str,
+    url: Url,
+    headers: &[(&str, &str)],
+    body: Option<(Stream, u64)>,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<reqwest::blocking::Response, String> {
     let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| INVALID)?;
     let mut request = client()?
         .request(method, url)
@@ -152,16 +174,58 @@ fn send_with_timeout(
     if content_length.is_some_and(|n| n > max_bytes as u64) {
         return Err(LIMIT.into());
     }
-    let location = response
-        .headers()
-        .get(LOCATION)
-        .and_then(|s| s.to_str().ok())
-        .map(str::to_owned);
-    Ok(Response {
-        status: response.status().as_u16(),
-        body: Box::new(Bounded::new(response, max_bytes)),
-        location,
-        content_length,
+    Ok(response)
+}
+
+/// One anonymous GET. Do not retain response cookies or expose them to the
+/// page parser. Destination resolution happens in the actual connector.
+pub(crate) fn public_document(
+    url: &str,
+    max_bytes: usize,
+) -> Result<nextreader_source_host::http::RawHttpResponse, String> {
+    let response = request(
+        "GET",
+        destination(url)?,
+        &[
+            ("Accept", "text/html"),
+            ("Accept-Encoding", "identity"),
+            (
+                "User-Agent",
+                concat!("NextReader/", env!("CARGO_PKG_VERSION")),
+            ),
+        ],
+        None,
+        max_bytes,
+        Duration::from_secs(8),
+    )?;
+    let status = response.status().as_u16();
+    let mut headers = Vec::new();
+    for (name, value) in response.headers() {
+        if matches!(
+            name.as_str(),
+            "content-type"
+                | "cache-control"
+                | "content-range"
+                | "content-disposition"
+                | "www-authenticate"
+                | "proxy-authenticate"
+        ) {
+            headers.push((
+                name.as_str().to_owned(),
+                value.to_str().map_err(|_| INVALID)?.to_owned(),
+            ));
+        }
+    }
+    let mut body = Vec::new();
+    if status == 200 {
+        Bounded::new(response, max_bytes)
+            .read_to_end(&mut body)
+            .map_err(stream_error)?;
+    }
+    Ok(nextreader_source_host::http::RawHttpResponse {
+        status,
+        headers,
+        body,
     })
 }
 

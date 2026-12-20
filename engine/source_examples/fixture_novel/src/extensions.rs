@@ -17,7 +17,21 @@ impl ExtendedSource for FixtureNovel {
     }
 
     fn page_chapters(&self, _: &str, response: &HostHttpResponse) -> Result<ChapterPage, String> {
-        super::chapters(&self.base_url(), &response.body)
+        // Unlike a partial listing, a supplied page must account for every
+        // chapter row, including rows that lost a private link on review.
+        let doc = super::Node::parse(&response.body)?;
+        let selected = doc.select("ul.chapters li")?.len();
+        let result = super::extract_chapters(
+            &doc,
+            &self.base_url(),
+            "ul.chapters li a",
+            Some("a.next-chapters"),
+            false,
+        )?;
+        if selected != result.chapters.len() {
+            return Err("page.incomplete".into());
+        }
+        Ok(result)
     }
 
     fn media_advertisement(&self) -> Option<Advertisement> {

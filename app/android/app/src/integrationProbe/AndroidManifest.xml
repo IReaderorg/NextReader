@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:testOnly="true" android:allowBackup="false"
+        android:fullBackupContent="false" android:dataExtractionRules="@xml/startup_extraction"
+        tools:replace="android:fullBackupContent,android:dataExtractionRules">
+        <!-- Only an authorized shell launch may present this synthetic test UI.
+             The keyguard remains in force. No launcher or deep links. -->
+        <activity android:name="dev.nextreader.app.MainActivity"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:turnScreenOn="true">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+    </application>
+</manifest>

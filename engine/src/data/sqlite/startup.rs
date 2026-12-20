@@ -9,13 +9,8 @@ const STORAGE: &str = "profile.storage";
 const DAMAGED: &str = "profile.damaged";
 
 fn existing(path: &Path) -> Result<Connection, String> {
-    // Resolve the containing directory on systems with a symlinked temp root
-    // without following an alias at the final database component.
     #[cfg(unix)]
-    let path = folder(path)
-        .canonicalize()
-        .map_err(|_| STORAGE)?
-        .join(path.file_name().ok_or(STORAGE)?);
+    let path = ownership::anchored_entry(path).map_err(|_| STORAGE)?;
     Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE

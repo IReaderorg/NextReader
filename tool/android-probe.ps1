@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $package = 'dev.nextreader.app.probe'
 $nonce = [Guid]::NewGuid().ToString('N')
 $stage = 'install'
+$ownedProcess = $null
 Push-Location (Join-Path $PSScriptRoot '../app')
 try {
     & "$PSScriptRoot/install-android.ps1" -Device $Device -ProbeId $nonce
@@ -26,10 +27,13 @@ try {
         foreach ($line in $lines) {
             if ($line -cmatch "^NextReader progress $nonce ([0-9]{1,4})$") {
                 $completed = [int]$Matches[1]
+                $ownedProcess = $process
             } elseif ($line -cmatch "^NextReader probe $nonce passed \(([1-9][0-9]{0,3}) cases\)$") {
+                $ownedProcess = $process
                 Write-Output "NextReader probe passed ($($Matches[1]) cases)"
                 return
             } elseif ($line -cmatch "^NextReader probe $nonce failed \(([0-9]{1,4}) cases\) at ([0-9]{1,4})$") {
+                $ownedProcess = $process
                 $failed = [int]$Matches[2]
                 $stage = if ($failed -gt 0 -and $failed -le [int]$Matches[1]) { "case $failed" } else { 'empty' }
                 throw 'Integration test failure.'
@@ -43,4 +47,12 @@ try {
     throw
 } finally {
     Pop-Location
+    # Close only this run's synthetic window, including on assertion failure.
+    if ($ownedProcess) {
+        $current = adb -s $Device shell pidof $package
+        if ($LASTEXITCODE -eq 0 -and $current -ceq $ownedProcess) {
+            adb -s $Device shell am force-stop $package | Out-Null
+            if ($LASTEXITCODE) { throw 'Test window cleanup failed.' }
+        }
+    }
 }

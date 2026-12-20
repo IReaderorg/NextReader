@@ -12,6 +12,23 @@ const INVALID: &str = "page.invalid";
 const LIMIT: &str = "page.limit";
 const DENIED: &str = "page.permission";
 
+fn restricted_label(text: impl Iterator<Item = char>) -> bool {
+    let prefix: String = text
+        .filter(|c| !c.is_whitespace())
+        .take(32)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    [
+        "justamoment",
+        "verifyyouarehuman",
+        "checkingyourbrowser",
+        "signintocontinue",
+        "accessdenied",
+    ]
+    .iter()
+    .any(|phrase| prefix.starts_with(phrase))
+}
+
 pub struct Document {
     url: String,
     markup: String,
@@ -21,6 +38,13 @@ impl Document {
     /// Only the sanitized markup is retained. The WebView receives an even
     /// narrower projection made from escaped text and fixed local tags.
     pub fn review(url: &str, input: &str) -> Result<(Self, Vec<u8>), String> {
+        let (document, lines) = Self::review_plain(url, input)?;
+        Ok((document, display(&lines)?))
+    }
+
+    /// A browser gets inert text instead of a second interactive document.
+    /// Keep chunks small enough to lay out lazily, even for one long line.
+    pub fn review_plain(url: &str, input: &str) -> Result<(Self, Vec<String>), String> {
         if input.len() > MAX_BYTES
             || input.bytes().filter(|b| *b == b'<').take(32_769).count() > 32_768
         {
@@ -73,21 +97,7 @@ impl Document {
                     }
                 }
                 Node::Comment(_) => strip.push(entry.id()),
-                Node::Text(s) => {
-                    let label = s.trim().to_ascii_lowercase();
-                    if [
-                        "just a moment",
-                        "verify you are human",
-                        "checking your browser",
-                        "sign in to continue",
-                        "access denied",
-                    ]
-                    .iter()
-                    .any(|phrase| label.starts_with(phrase))
-                    {
-                        return Err(DENIED.into());
-                    }
-                }
+                Node::Text(s) if restricted_label(s.chars()) => return Err(DENIED.into()),
                 _ => {}
             }
         }
@@ -104,41 +114,45 @@ impl Document {
                 el.attrs.retain(|(name, value)| match name.local.as_ref() {
                     "class" | "id" | "dir" | "title" | "alt" | "lang" => true,
                     "href" | "src" => {
-                        !value.contains(['?', '#', '@', '\\'])
-                            && !value.contains(char::is_control)
-                            && (value.starts_with('/') || validate_public_https_url(value).is_ok())
+                        !value.is_empty()
+                            && !value.contains(['?', '#', '@', '\\'])
+                            && !value.contains(|c: char| c.is_control() || c.is_whitespace())
+                            && !value.starts_with("//")
+                            && parsed.join(value).is_ok_and(|link| {
+                                link.scheme() == "https" && link.origin() == parsed.origin()
+                            })
                     }
                     _ => false,
                 });
             }
         }
-        let mut display = String::from(
-            "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\"><body>",
-        );
-        let mut has_text = false;
-        for text in html
+        let mut lines = Vec::new();
+        let mut bytes = 0;
+        for mut text in html
             .root_element()
             .text()
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            has_text = true;
-            display.push_str("<p dir=auto>");
-            for c in text.chars() {
-                match c {
-                    '&' => display.push_str("&amp;"),
-                    '<' => display.push_str("&lt;"),
-                    '>' => display.push_str("&gt;"),
-                    _ => display.push(c),
-                }
-            }
-            display.push_str("</p>");
-            if display.len() > 2 * MAX_BYTES {
+            bytes += text.len();
+            if bytes > MAX_BYTES {
                 return Err(LIMIT.into());
             }
+            while !text.is_empty() {
+                if lines.len() == 8192 {
+                    return Err(LIMIT.into());
+                }
+                let end = text.floor_char_boundary(4096);
+                lines.push(text[..end].to_owned());
+                text = &text[end..];
+            }
         }
-        if !has_text {
+        if lines.is_empty() {
             return Err(INVALID.into());
+        }
+        // Inline tags may split one prompt across several text nodes.
+        if restricted_label(lines.iter().flat_map(|line| line.chars())) {
+            return Err(DENIED.into());
         }
         let markup = html.html();
         if markup.len() > MAX_BYTES {
@@ -149,7 +163,7 @@ impl Document {
                 url: url.into(),
                 markup,
             },
-            display.into_bytes(),
+            lines,
         ))
     }
 
@@ -186,6 +200,28 @@ impl Document {
     }
 }
 
+fn display(lines: &[String]) -> Result<Vec<u8>, String> {
+    let mut display = String::from(
+        "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\"><body>",
+    );
+    for text in lines {
+        display.push_str("<p dir=auto>");
+        for c in text.chars() {
+            match c {
+                '&' => display.push_str("&amp;"),
+                '<' => display.push_str("&lt;"),
+                '>' => display.push_str("&gt;"),
+                _ => display.push(c),
+            }
+        }
+        display.push_str("</p>");
+        if display.len() > 2 * MAX_BYTES {
+            return Err(LIMIT.into());
+        }
+    }
+    Ok(display.into_bytes())
+}
+
 pub(crate) fn checked_response(
     bytes: &[u8],
     command: &Command,
@@ -193,7 +229,10 @@ pub(crate) fn checked_response(
 ) -> Result<SourceResponse, String> {
     let reply: SourceResponse = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
     let title_ok = |title: &str| {
-        !title.trim().is_empty() && title.len() <= 2048 && !title.contains(char::is_control)
+        !title.trim().is_empty()
+            && title.len() <= 2048
+            && !title.contains(char::is_control)
+            && !restricted_label(title.chars())
     };
     match (&reply, command.action) {
         (SourceResponse::BookDetails { details }, Action::BookDetails)
@@ -203,9 +242,10 @@ pub(crate) fn checked_response(
         {
             let mut keys = HashSet::new();
             for row in &page.chapters {
+                let key = validate_public_https_url(&row.key).map_err(|_| INVALID)?;
                 if !title_ok(&row.title)
-                    || !keys.insert(&row.key)
-                    || validate_public_https_url(&row.key).is_err()
+                    || key.query().is_some()
+                    || !keys.insert(key)
                     || policy.validate_cached_response(&row.key, "").is_err()
                 {
                     return Err(INVALID.into());
@@ -221,6 +261,23 @@ pub(crate) fn checked_response(
 mod tests {
     use super::*;
     const KEY: &str = "https://fixture.example.test/book/7";
+
+    #[test]
+    fn plain_text_is_lossless_bounded_and_excludes_controls() {
+        let run = format!("{}字{}", "a".repeat(4095), "🦋".repeat(2010));
+        let input = format!("<script>secret</script><p>A &amp; B</p><p>{run}</p>");
+        let (page, lines) = Document::review_plain(KEY, &input).expect("plain");
+        assert_eq!(lines[0], "A & B");
+        assert_eq!(lines[1..].concat(), run);
+        assert!(lines.iter().all(|l| !l.is_empty() && l.len() <= 4096));
+        assert!(!page.markup.contains("secret"));
+        assert_eq!(
+            page.markup,
+            Document::review(KEY, &input).expect("native").0.markup
+        );
+        assert!(Document::review_plain(KEY, &"<p>x</p>".repeat(8193)).is_err());
+        assert!(Document::review_plain(KEY, "<p hidden>secret</p>").is_err());
+    }
 
     #[test]
     fn public_snapshot_and_parser_share_content_but_never_controls() {
@@ -271,6 +328,15 @@ mod tests {
     }
 
     #[test]
+    fn an_inline_sign_in_prompt_is_never_book_metadata() {
+        let sign_in = "<h1 class='title'>Sign in <strong>to continue</strong></h1>";
+        assert!(Document::review_plain(KEY, sign_in).is_err());
+        assert!(Document::review(KEY, sign_in).is_err());
+        let title = "<h1 class='title'>Part <strong>two</strong></h1>";
+        assert!(Document::review_plain(KEY, title).is_ok());
+    }
+
+    #[test]
     fn chapter_list_must_be_complete_unique_and_approved() {
         let policy = NetworkPolicy::strict(vec!["https://fixture.example.test".to_owned()]);
         let command = Command {
@@ -298,6 +364,15 @@ mod tests {
         assert!(check(&[], false).is_err());
         assert!(check(&[chapter], true).is_err());
         assert!(check(&[chapter, chapter], false).is_err());
+        // Distinct strings still name one destination after URL parsing.
+        for alias in [
+            "https://fixture.example.test:443/chapter/1",
+            "https://FIXTURE.example.test/chapter/1",
+            "https://fixture.example.test/book/../chapter/1",
+        ] {
+            assert!(check(&[chapter, alias], false).is_err());
+        }
+        assert!(check(&[chapter, "https://fixture.example.test/chapter/2"], false).is_ok());
         assert!(check(&["https://unapproved.invalid/chapter/1"], false).is_err());
     }
 }

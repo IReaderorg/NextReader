@@ -88,6 +88,47 @@ fn repository_artwork_requires_a_profile_review_and_exact_install() {
 }
 
 #[test]
+fn reviewed_book_pages_use_the_server_profile_and_reject_unbound_writes() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    install_fixture_source(addr);
+    let url = "https://fixture.example.test/book/1";
+    let source = "test.fixture.novel";
+    let book = rpc_ok(
+        addr,
+        "link_source_book",
+        json!({"details":{
+            "sourceId":source,"bookUrl":url,"title":"Bound","author":"A","synopsis":"",
+            "chapters":[{"title":"One","url":"https://fixture.example.test/chapter/1"}]
+        }}),
+    );
+    let read = || rpc_ok(addr, "refresh_targets", json!({"bookIds":[book["id"]]}));
+    let before = read();
+    let mut params = json!({"db":"ignored","dir":"ignored","sourceId":source,
+        "bookId":book["id"],"revision":before[0]["revision"],"bookUrl":url,"plain":false});
+    assert_eq!(
+        rpc_err(addr, "wasm_book_page_open", params.clone()),
+        "page.permission"
+    );
+    params["plain"] = json!(true);
+    // The existing v1 fixture has no declaration. Opening cannot perform I/O.
+    assert_eq!(
+        rpc_err(addr, "wasm_book_page_open", params.clone()),
+        "page.unsupported"
+    );
+    params["bookUrl"] = json!("https://other.invalid/private");
+    assert_eq!(rpc_err(addr, "wasm_book_page_open", params), "page.stale");
+    let invalid = json!({"sessionId":"x","pageId":"y","receipt":"z","action":"chapters"});
+    for method in ["wasm_book_page_prepare", "wasm_book_page_apply"] {
+        assert_eq!(rpc_err(addr, method, invalid.clone()), "page.stale");
+    }
+    for method in ["wasm_book_page_discard", "wasm_book_page_close"] {
+        assert_eq!(rpc_ok(addr, method, invalid.clone()), json!(null));
+    }
+    assert_eq!(read(), before);
+}
+
+#[test]
 fn source_diagnostics_use_installed_metadata_and_reject_stale_cover_approvals() {
     let server = TestServer::start();
     let addr = server.addr();

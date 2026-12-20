@@ -24,6 +24,10 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            BookSnapshotFactory.TYPE,
+            BookSnapshotFactory(flutterEngine.dartExecutor.binaryMessenger),
+        )
         initialDeepLinkUri = intent?.dataString?.takeIf { it.startsWith("nextreader://") }
         flutterEngine.plugins.add(SpeechPlugin())
         folders?.close()

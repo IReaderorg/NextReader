@@ -9,6 +9,7 @@ import 'features/library/domain/category_rules.dart';
 import 'features/library/reviews_service.dart';
 import 'features/platform/data/platform_services_impl.dart';
 import 'features/platform/platform_services.dart';
+import 'features/sources/presentation/book_web_view.dart';
 import 'features/storage/data/cloud_sync_store.dart';
 import 'features/storage/data/sync_config_store.dart';
 import 'features/storage/storage_scope.dart';
@@ -22,6 +23,7 @@ final class AppServices {
     required this.cloudSync,
     required this.platformSettings,
     MultiWindowOpener? bookWindows,
+    this.openBookWebView,
     required this.community,
     required this.reviews,
     required this.categoryRules,
@@ -33,6 +35,7 @@ final class AppServices {
     CloudSyncStore? cloudSync,
     PlatformSettingsStore? platformSettings,
     MultiWindowOpener? bookWindows,
+    OpenBookWebView? openBookWebView,
     CommunityRepository? community,
     ReviewStore? reviews,
     CategoryRulesStore? categoryRules,
@@ -44,6 +47,7 @@ final class AppServices {
       platformSettings:
           platformSettings ?? SharedPreferencesPlatformSettingsStore(),
       bookWindows: bookWindows,
+      openBookWebView: openBookWebView,
       community: community ?? EngineCommunityRepository(settings: resolvedSync),
       reviews: reviews ?? createReviewStore(),
       categoryRules: categoryRules ?? EngineCategoryRulesStore(),
@@ -54,6 +58,7 @@ final class AppServices {
   final CloudSyncStore cloudSync;
   final PlatformSettingsStore platformSettings;
   final MultiWindowOpener bookWindows;
+  final OpenBookWebView? openBookWebView;
   final CommunityRepository community;
   final ReviewStore reviews;
   final CategoryRulesStore categoryRules;

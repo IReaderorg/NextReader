@@ -1182,6 +1182,76 @@ Future<Uint8List?> wasmSourceIcon({
   return raw == null ? null : _unb64(raw);
 }
 
+Future<WasmBookPageSnapshot> wasmBookPageOpen({
+  required String db,
+  required String dir,
+  required int bookId,
+  required int revision,
+  required String sourceId,
+  required String bookUrl,
+  required bool plain,
+}) async => _one(
+  await httpApiClient.call('wasm_book_page_open', {
+    'bookId': bookId,
+    'revision': revision,
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+    'plain': plain,
+  }),
+  WasmBookPageSnapshot.fromJson,
+);
+
+Future<WasmBookPageReview> wasmBookPagePrepare({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String pageId,
+  required String action,
+}) async => _one(
+  await httpApiClient.call('wasm_book_page_prepare', {
+    'sessionId': sessionId,
+    'pageId': pageId,
+    'action': action,
+  }),
+  WasmBookPageReview.fromJson,
+);
+
+Future<void> wasmBookPageApply({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String pageId,
+  required String action,
+  required String receipt,
+}) async {
+  await httpApiClient.call('wasm_book_page_apply', {
+    'sessionId': sessionId,
+    'pageId': pageId,
+    'action': action,
+    'receipt': receipt,
+  });
+}
+
+Future<void> wasmBookPageDiscard({
+  required String db,
+  required String dir,
+  required String sessionId,
+  required String receipt,
+}) async {
+  await httpApiClient.call('wasm_book_page_discard', {
+    'sessionId': sessionId,
+    'receipt': receipt,
+  });
+}
+
+Future<void> wasmBookPageClose({
+  required String db,
+  required String dir,
+  required String sessionId,
+}) async {
+  await httpApiClient.call('wasm_book_page_close', {'sessionId': sessionId});
+}
+
 Future<List<WasmInstalledSource>> wasmListSources({
   required String dir,
 }) async => _many(

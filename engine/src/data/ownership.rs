@@ -27,6 +27,18 @@ pub fn link(meta: &Metadata) -> bool {
     meta.is_symlink()
 }
 
+/// SQLite NOFOLLOW checks the entire Unix path. Resolve ancestors without
+/// following the entry the caller still needs to validate.
+#[cfg(unix)]
+pub(super) fn anchored_entry(path: &Path) -> io::Result<PathBuf> {
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    Ok(parent.canonicalize()?.join(name))
+}
+
 /// Open regular files without following a final symlink or blocking on a FIFO.
 /// The caller controls the parent directory and validates its ownership.
 pub fn open_guarded(path: &Path, options: &mut OpenOptions) -> io::Result<File> {

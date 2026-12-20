@@ -68,6 +68,7 @@ cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_en
 cargo build --offline --locked --manifest-path engine/source_examples/fixture_novel/Cargo.toml --target-dir "$Output/direct" --target wasm32-unknown-unknown --features extensions --release
 $env:NEXTREADER_TEST_EXTENDED_FIXTURE = (Resolve-Path "$Output/direct/wasm32-unknown-unknown/release/fixture_novel.wasm").Path
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_source_host --test wasm_e2e direct_sdk -- --ignored
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib data::wasm_sources::approved -- --ignored --test-threads=1
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources offline_inspection_reports -- --ignored
 ```
 

@@ -929,6 +929,53 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "wasm_compare_start" | "wasm_compare_poll" | "wasm_compare_cancel" => {
             comparison::dispatch(state, method, params)
         }
+        "wasm_book_page_open" => {
+            if !bool_of(params, "plain")? {
+                return Err("page.permission".into());
+            }
+            encode(api::wasm_book_page_open(
+                db(),
+                dir(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "revision")?,
+                string(params, "sourceId")?,
+                string(params, "bookUrl")?,
+                true,
+            )?)
+        }
+
+        "wasm_book_page_prepare" => encode(api::wasm_book_page_prepare(
+            db(),
+            dir(),
+            string(params, "sessionId")?,
+            string(params, "pageId")?,
+            string(params, "action")?,
+        )?),
+
+        "wasm_book_page_apply" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::wasm_book_page_apply(
+                db(),
+                dir(),
+                string(params, "sessionId")?,
+                string(params, "pageId")?,
+                string(params, "action")?,
+                string(params, "receipt")?,
+            )?)
+        }
+
+        "wasm_book_page_discard" => encode(api::wasm_book_page_discard(
+            db(),
+            dir(),
+            string(params, "sessionId")?,
+            string(params, "receipt")?,
+        )?),
+
+        "wasm_book_page_close" => encode(api::wasm_book_page_close(
+            db(),
+            dir(),
+            string(params, "sessionId")?,
+        )?),
         "wasm_list_sources" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_list_sources(dir())?)

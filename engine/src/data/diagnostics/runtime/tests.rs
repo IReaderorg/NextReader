@@ -238,6 +238,54 @@ fn cache_budget_counts_every_entry_and_stops_before_unbounded_work() {
 
 #[cfg(unix)]
 #[test]
+fn an_aliased_temp_ancestor_preserves_counts_but_a_linked_profile_is_rejected() {
+    use std::os::unix::fs::symlink;
+    static SLOTS: Mutex<u8> = Mutex::new(0);
+    let dir = tempfile::tempdir().expect("temporary root");
+    let root = dir.path().canonicalize().expect("real ancestor");
+    let actual = root.join("actual");
+    let profile = actual.join("profile");
+    let state = profile.join("wasm_sources/state");
+    fs::create_dir_all(&state).expect("cache directory");
+    fs::write(state.join("fixture.test.http_cache.json"), b"cache").expect("cache");
+    fs::write(state.join("fixture.test.cookies.json"), b"ignored").expect("cookie fixture");
+    let db = profile.join("library.db").display().to_string();
+    link_book(&db, 1);
+    sqlite::evict_path(&db);
+    let before = fs::read(&db).expect("closed database");
+    let expected = run(&db, BUDGET, &SLOTS).expect("direct path");
+    assert!(expected.database_bytes > 0);
+    assert_eq!(
+        (expected.source_cache_files, expected.source_cache_bytes),
+        (1, 5)
+    );
+
+    let alias = root.join("cache");
+    symlink(&actual, &alias).expect("alias an ancestor");
+    let selected = alias.join("profile/library.db").display().to_string();
+    let counts = api::library_diagnostics(selected.clone(), false).expect("counts");
+    assert_eq!(
+        counts.status,
+        crate::domain::diagnostics::LibraryHealth::Counted
+    );
+    assert_eq!(counts.counts.expect("counted").chapters, 2);
+    assert_eq!(
+        run(&selected, BUDGET, &SLOTS).expect("temporary ancestor"),
+        expected
+    );
+
+    let direct = root.join("direct");
+    symlink(&profile, &direct).expect("alias the profile itself");
+    let rejected = direct.join("library.db").display().to_string();
+    assert_eq!(
+        run(&rejected, BUDGET, &SLOTS).expect_err("profile alias"),
+        UNAVAILABLE
+    );
+    assert!(fs::read(&db).expect("unchanged") == before);
+}
+
+#[cfg(unix)]
+#[test]
 fn source_state_and_sqlite_links_never_redirect_the_probe() {
     use std::os::unix::fs::symlink;
     static SLOTS: Mutex<u8> = Mutex::new(0);

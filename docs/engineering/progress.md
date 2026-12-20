@@ -9,7 +9,7 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
 | Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 24 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Keep integrated checks on the exact candidate. Verify bounded file import and reviewed recovery of missing IReader text. Keep ordinary duplicate restore unchanged. |
-| Rust source and queue | [Both existing sources migrated](universal-sources.md#measured-migration) after direct SDK builds. ABI 1, the optional factory, scoped artwork and negotiated media have controlled checks. | Connect reader-approved pages and preserve ordered images through storage, reading and recovery. Keep the source list unchanged. Check network transitions, notification refusal and authorized providers separately. |
+| Rust source and queue | [Both existing sources migrated](universal-sources.md#measured-migration) after direct SDK builds. ABI 1, the optional factory, scoped artwork, reviewed updates and negotiated media have controlled checks. | Preserve ordered images through storage, reading and recovery. Keep the source list unchanged. Check network transitions, notification refusal and authorized providers separately. |
 | Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Measure navigation and settings paging, fix offline scripts and verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
 | Physical and release checks | ARM64 Samsung API 34 is the Android target. [Profile rendering](rendering.md#android-repeats-after-the-chapter-layout-change) and [app startup](android-startup.md#physical-android-measurements) missed opening and memory targets. Reserve one device run at a time. | Investigate work before the first frame and on the way to a usable shelf. Repeat the same measurements after fixes. Speech needs an available local engine. Discharge, lock-screen, lifecycle and extended tests stay open. |
@@ -17,6 +17,28 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+Linked book review now shares the existing guest parser and a single
+bounded public page. The loopback test stopped its server before parsing.
+With a fixed test response in the isolated server, Chrome cancelled
+details, appended a chapter, updated metadata and rejected revoked access.
+After a production Windows restart in WebView2 mode, Chrome reopened
+the original text and bookmark. The unmodified server also refused an
+unsupported guest. No authenticated document or live provider was used.
+The stale-menu regression and fix ran with 116 focused Flutter checks.
+All 19 opt-in Rust tests passed. The audit found 285 Rust operations.
+
+The Android launcher previously omitted 14 plain Dart cases. Earlier
+device counts cover only tests registered with the integration binding.
+The revised probe checks the same synthetic loopback flows as Windows.
+It presents its own shell-only test window while keeping the keyguard in
+force, then closes the matching process. The signed reader is untouched.
+The synthetic library also reproduced a failed read-only SQLite open.
+Resolving ancestor paths as at startup retains final-link rejection.
+The Samsung passed 70 cases after the fix, Windows 69. The Android-only
+case exercised actual WebView drawing, opening a review, cancellation and
+closure with synthetic content. Only the initial main frame can receive
+the local bytes. Six Kotlin tests cover that gate and invalidation.
 
 The [source migrations](universal-sources.md#measured-migration) passed all
 12 opt-in Rust tests, including independently compiled SDK actions,
@@ -185,6 +207,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `4dcc2c9` | Compatible guest extensions, checked source icons, paused-source recovery and fewer reader control rebuilds. | All 19 checks passed in 469.579 s on unchanged inputs, including the Samsung probe. |
 | `c620da8` | Checked category writes, settings navigation, profile controls and the SDK-first migration plan. | All 19 checks passed in 447.957 s on unchanged inputs, including the Samsung probe. |
 | `d5d65f2` | History and translation conflicts, privacy gates, selection checks, startup controls and the reordered reference plan. | All 19 checks passed in 490.312 s on unchanged inputs. |
 | `6f9f466` | Phases 24, 26 and 27. Bounded EPUB headings, offline Persian and Arabic rendering, reader direction, signed startup recovery and safe Android failure hints. | All 19 checks passed in 497.376 s on unchanged inputs. Five physical startup pairs and three rendering runs still missed targets. Chrome, WebView2 and the CLI exercised the isolated import profile. |

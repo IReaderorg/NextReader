@@ -49,7 +49,9 @@ The read-only `source-api` reference at `1773288d520e` splits a family of sites 
 
 ## Reader-controlled WebView actions
 
-Include this in the factory and source UI work, following reference images 20–21. Reuse the app's normal platform WebView and the existing [checked handoff](source-compatibility.md#browser-handoff-compatibility). The reader opens an approved page and personally completes any site verification. Leave the platform browser identity and the site's controls intact.
+Reference images 20–21 inform the linked-book globe and fetch menu. A tap requests the saved HTTPS address once with NextReader’s own identity. The request has no browser credentials, redirects or query parameters. Rust keeps a sanitized copy of at most 1 MiB. Android renders escaped text in a network-disabled WebView. The server UI, including WebView2, renders the same paragraphs. Interactive verification stays in the separate [checked browser flow](source-compatibility.md#browser-handoff-compatibility). A live page, protected page or sign-in form cannot be imported through this preview.
+
+The reader has three minutes to choose an advertised parser and approve one update. Preparation runs offline. The source, grant, book, local headings, document and action must still match. Cancel discards the review. Details preserve omitted fields. A complete list appends unseen chapters without overwriting existing headings or downloading chapter bodies. FreeWebNovel advertises details only. Test Source retains its original offline catalog.
 
 - Show loading progress, the current origin and a single fetch menu. Offer **Fetch Book Details**, **Fetch All Chapters** and **Cancel** for the selected book when supported. Cancellation and closing the window leave the library unchanged.
 - Only after a reader requests the operation, pass the bounded, accessible page to the existing parser for that source, book, origin and active session. Use the same selectors and ordering rules as ordinary source operations. A verification or sign-in page is never book data. Do not copy a browser profile, store page HTML in diagnostic output or grant broader access.

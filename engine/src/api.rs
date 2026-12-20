@@ -522,9 +522,10 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
-    self, WasmBookDetails, WasmBookPage, WasmChapterPage, WasmChapterPageContent, WasmCookie,
-    WasmFilterValue, WasmInstalledSource, WasmListing, WasmRepoEntry, WasmRepoIndex,
-    WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect, WasmSourceSelection,
+    self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
+    WasmChapterPageContent, WasmCookie, WasmFilterValue, WasmInstalledSource, WasmListing,
+    WasmRepoEntry, WasmRepoIndex, WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter,
+    WasmSourceInspect, WasmSourceSelection, approved,
 };
 
 pub fn wasm_list_repositories(dir: String) -> Result<Vec<String>, String> {
@@ -567,6 +568,57 @@ pub fn wasm_source_icon(
     module_sha256: String,
 ) -> Result<Option<Vec<u8>>, String> {
     wasm_sources::source_icon(&dir, &source_id, &module_sha256)
+}
+
+pub fn wasm_book_page_open(
+    db: String,
+    dir: String,
+    book_id: u32,
+    revision: u32,
+    source_id: String,
+    book_url: String,
+    plain: bool,
+) -> Result<WasmBookPageSnapshot, String> {
+    approved::open(
+        &db,
+        &dir,
+        approved::Selection::new(book_id, revision, &source_id, &book_url),
+        plain,
+    )
+}
+
+pub fn wasm_book_page_prepare(
+    db: String,
+    dir: String,
+    session_id: String,
+    page_id: String,
+    action: String,
+) -> Result<WasmBookPageReview, String> {
+    approved::prepare(&db, &dir, &session_id, &page_id, &action)
+}
+
+pub fn wasm_book_page_apply(
+    db: String,
+    dir: String,
+    session_id: String,
+    page_id: String,
+    action: String,
+    receipt: String,
+) -> Result<(), String> {
+    approved::apply(&db, &dir, &session_id, &page_id, &action, &receipt)
+}
+
+pub fn wasm_book_page_discard(
+    db: String,
+    dir: String,
+    session_id: String,
+    receipt: String,
+) -> Result<(), String> {
+    approved::discard(&db, &dir, &session_id, &receipt)
+}
+
+pub fn wasm_book_page_close(db: String, dir: String, session_id: String) -> Result<(), String> {
+    approved::close(&db, &dir, &session_id)
 }
 
 pub fn wasm_list_sources(dir: String) -> Result<Vec<WasmInstalledSource>, String> {

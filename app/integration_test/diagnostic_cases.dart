@@ -1,15 +1,16 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/bridge/api_client_io.dart' as api;
 import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/features/library/domain/library_diagnostics.dart';
 import 'package:nextreader/features/sources/data/wasm_backend_native.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 
 void diagnosticTests() {
-  test(
+  testWidgets(
     'repository installs check the declared source before downloading',
-    () async {
+    (_) async {
       final folder = await Directory.systemTemp.createTemp('reader-source-id-');
       addTearDown(() => folder.delete(recursive: true));
       final backend = NativeWasmBackend(directory: folder.path);
@@ -41,9 +42,9 @@ void diagnosticTests() {
     },
   );
 
-  test(
+  testWidgets(
     'diagnostics never create, migrate or expose a missing or damaged file',
-    () async {
+    (_) async {
       final folder = await Directory.systemTemp.createTemp(
         'reader-diagnostics-',
       );
@@ -88,9 +89,9 @@ void diagnosticTests() {
       );
     },
   );
-  test(
+  testWidgets(
     'diagnostic counts and relational checks use the same local library',
-    () async {
+    (_) async {
       final folder = await Directory.systemTemp.createTemp('reader-counts-');
       addTearDown(() => folder.delete(recursive: true));
       final library = NativeLibrary(database: '${folder.path}/library.db');
@@ -105,6 +106,12 @@ void diagnosticTests() {
           .writeAsString('cache');
       await File('${cache.path}/fixture.test.cookies.json')
           .writeAsString('ignored');
+      // Check the native operation too. The UI intentionally tolerates an
+      // unavailable runtime snapshot, which would mask its failure code here.
+      final runtime = await api.runtimeDiagnostics(
+        db: '${folder.path}/library.db',
+      );
+      expect(runtime.databaseBytes, greaterThan(0));
       final view = await library.libraryDiagnostics(checkIntegrity: false);
       expect(view.status, LibraryHealth.counted);
       expect(view.counts?.books, 1);
@@ -112,7 +119,7 @@ void diagnosticTests() {
       expect(view.counts?.chapters, 2);
       expect(view.counts?.downloadedChapters, 2);
       expect(view.counts?.unreadChapters, 2);
-      expect(view.runtime?.databaseBytes, greaterThan(0));
+      expect(view.runtime?.databaseBytes, runtime.databaseBytes);
       expect(view.runtime?.walBytes, greaterThanOrEqualTo(0));
       expect(view.runtime?.sourceCacheFiles, 1);
       expect(view.runtime?.sourceCacheBytes, 5);

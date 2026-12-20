@@ -82,6 +82,27 @@ fn inspect(
     interrupt: &OnceLock<InterruptHandle>,
 ) -> Result<RuntimeDiagnostics, &'static str> {
     check(deadline)?;
+    // Anchor above the profile so neither its directory nor the database
+    // itself can become a permitted alias. All sizes and cache reads use
+    // the same path that SQLite validates.
+    #[cfg(unix)]
+    let anchored = {
+        let file = Path::new(db);
+        let name = file.file_name().ok_or(UNAVAILABLE)?;
+        match file.parent().filter(|root| root.file_name().is_some()) {
+            Some(root) => ownership::anchored_entry(root).map(|p| p.join(name)),
+            None => ownership::anchored_entry(file),
+        }
+        .map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                MISSING
+            } else {
+                UNAVAILABLE
+            }
+        })?
+    };
+    #[cfg(unix)]
+    let db = anchored.to_str().ok_or(UNAVAILABLE)?;
     let path = Path::new(db);
     let root = path
         .parent()

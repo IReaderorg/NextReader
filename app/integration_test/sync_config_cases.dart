@@ -6,9 +6,9 @@ import 'package:nextreader/features/storage/data/sync_config_store.dart';
 import 'package:nextreader/features/storage/domain/sync_config.dart';
 
 void syncConfigTests() {
-  test(
+  testWidgets(
     'native sync settings survive reopen, stale edits, export and clear',
-    () async {
+    (_) async {
       final directory = await Directory.systemTemp.createTemp(
         'reader-settings-',
       );

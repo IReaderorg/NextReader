@@ -23,11 +23,15 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
             : SourceIssue.unavailable,
     },
     SourceOperation.catalog => switch (error.toString()) {
-      'catalog.limit' => SourceIssue.catalogLimit,
-      'catalog.stale' => SourceIssue.changed,
-      'catalog.invalid' => SourceIssue.catalogInvalid,
+      'page.permission' || 'page.unsupported' => SourceIssue.pageUnavailable,
+      'catalog.limit' || 'page.limit' => SourceIssue.catalogLimit,
+      'catalog.stale' || 'page.stale' || 'refresh.stale' => SourceIssue.changed,
+      'catalog.invalid' ||
+      'page.invalid' ||
+      'refresh.invalid' => SourceIssue.catalogInvalid,
+      'refresh.storage' => SourceIssue.catalogLibrary,
       'catalog.verification' => SourceIssue.catalogVerification,
-      'catalog.timeout' => SourceIssue.network,
+      'catalog.timeout' || 'page.network' => SourceIssue.network,
       _ => SourceIssue.unavailable,
     },
     SourceOperation.diagnostics

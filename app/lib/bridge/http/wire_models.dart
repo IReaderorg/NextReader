@@ -5426,6 +5426,74 @@ class WasmBookPage {
   };
 }
 
+class WasmBookPageReview {
+  final String receipt;
+  final String title;
+  final String author;
+  final int chapterCount;
+
+  const WasmBookPageReview({
+    required this.receipt,
+    required this.title,
+    required this.author,
+    required this.chapterCount,
+  });
+
+  factory WasmBookPageReview.fromJson(Map<String, dynamic> json) =>
+      WasmBookPageReview(
+        receipt: json['receipt'] as String,
+        title: json['title'] as String,
+        author: json['author'] as String,
+        chapterCount: (json['chapterCount'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'receipt': receipt,
+    'title': title,
+    'author': author,
+    'chapterCount': chapterCount,
+  };
+}
+
+class WasmBookPageSnapshot {
+  final String sessionId;
+  final String pageId;
+  final String origin;
+  final List<String> actions;
+  final Uint8List display;
+  final List<String> paragraphs;
+
+  const WasmBookPageSnapshot({
+    required this.sessionId,
+    required this.pageId,
+    required this.origin,
+    required this.actions,
+    required this.display,
+    required this.paragraphs,
+  });
+
+  factory WasmBookPageSnapshot.fromJson(Map<String, dynamic> json) =>
+      WasmBookPageSnapshot(
+        sessionId: json['sessionId'] as String,
+        pageId: json['pageId'] as String,
+        origin: json['origin'] as String,
+        actions: List<String>.from(json['actions'] as List),
+        display: Uint8List.fromList([
+          for (final e in json['display'] as List) (e as num).toInt(),
+        ]),
+        paragraphs: List<String>.from(json['paragraphs'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sessionId': sessionId,
+    'pageId': pageId,
+    'origin': origin,
+    'actions': List<String>.from(actions),
+    'display': List<int>.from(display),
+    'paragraphs': List<String>.from(paragraphs),
+  };
+}
+
 class WasmChapterItem {
   final String key;
   final String title;

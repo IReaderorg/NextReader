@@ -1,6 +1,43 @@
 part of 'app_strings.dart';
 
 extension BookStrings on AppStrings {
+  String get bookWebOpen => _text('book.webOpen', 'Open book page');
+  String get bookWebSnapshot =>
+      _text('book.webSnapshot', 'Saved preview of the public book page');
+  String get bookWebUnsupported => _text(
+    'book.webUnsupported',
+    'This app cannot open an embedded book page.',
+  );
+  String get bookWebForward => _text('book.webForward', 'Forward');
+  String get bookWebActions => _text('book.webActions', 'Fetch Actions');
+  String get bookWebDetails => _text('book.webDetails', 'Fetch Book Details');
+  String get bookWebDetailsHint => _text(
+    'book.webDetailsHint',
+    'Review the details on this page before updating the book.',
+  );
+  String get bookWebChapters => _text('book.webChapters', 'Fetch All Chapters');
+  String get bookWebChaptersHint => _text(
+    'book.webChaptersHint',
+    'Review the complete chapter list. Download chapter text separately.',
+  );
+  String get bookWebUnavailable => _text(
+    'book.webUnavailable',
+    'This source cannot update a book from the current page.',
+  );
+  String get bookWebWait => _text(
+    'book.webWait',
+    'Wait for this book’s approved page to load before fetching.',
+  );
+  String get bookWebReviewDetails =>
+      _text('book.webReviewDetails', 'Update this book’s details?');
+  String get bookWebReviewChapters =>
+      _text('book.webReviewChapters', 'Update this book’s chapter list?');
+  String get bookWebClosed => _text(
+    'book.webClosed',
+    'This browser session ended. Return to the book to reopen its page.',
+  );
+  String get bookWebUpdated => _text('book.webUpdated', 'Book updated.');
+
   String get bookOpenDownloads =>
       _text('book.openDownloads', 'Could not open downloads.');
   String get bookLinksUpdated =>
