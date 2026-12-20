@@ -11,6 +11,7 @@ mixin _NativeSources implements MigrationRepository {
         title: details.book.title,
         author: details.book.author,
         synopsis: details.summary,
+        publicationStatus: details.publicationStatus,
         chapters: [
           for (final chapter in details.chapters)
             wire.LinkedChapter(
@@ -93,6 +94,7 @@ mixin _NativeSources implements MigrationRepository {
           url: Uri.parse(saved.bookUrl),
         ),
         summary: saved.synopsis,
+        publicationStatus: saved.publicationStatus,
         chapters: List<RemoteChapter>.unmodifiable([
           for (final chapter in saved.chapters)
             (title: chapter.title, url: Uri.parse(chapter.url)),

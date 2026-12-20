@@ -33,5 +33,6 @@ typedef BookPageReview = ({
   String receipt,
   String title,
   String author,
+  int? publicationStatus,
   int chapterCount,
 });

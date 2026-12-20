@@ -121,31 +121,32 @@ fn write_link(
     existing: Option<u32>,
 ) -> Result<RefreshResult, String> {
     let digest = linked_digest(&details.source_id, &details.book_url);
-    let id =
-        if let Some(id) = existing {
-            tx.execute(
-                "UPDATE books SET title=?, author=? WHERE id=?",
-                params![details.title, details.author, id],
+    let id = if let Some(id) = existing {
+        tx.execute(
+                "UPDATE books SET title=?, author=?,
+                 publication_status=COALESCE(?,publication_status),last_updated=unixepoch('subsec') WHERE id=?",
+                params![details.title, details.author, details.publication_status, id],
             )
             .map_err(db_error)?;
-            tx.execute(
-                "UPDATE linked_books SET synopsis=? WHERE book_id=?",
-                params![details.synopsis, id],
-            )
-            .map_err(db_error)?;
-            id
-        } else {
-            let id:u32=tx.query_row(
-                "INSERT INTO books(digest,title,author,chapter_count) VALUES(?,?,?,?) RETURNING id",
-                params![&digest[..],details.title,details.author,details.chapters.len() as u32],
+        tx.execute(
+            "UPDATE linked_books SET synopsis=? WHERE book_id=?",
+            params![details.synopsis, id],
+        )
+        .map_err(db_error)?;
+        id
+    } else {
+        let id:u32=tx.query_row(
+                "INSERT INTO books(digest,title,author,chapter_count,publication_status,last_updated)
+                 VALUES(?,?,?,?,?,unixepoch('subsec')) RETURNING id",
+                params![&digest[..],details.title,details.author,details.chapters.len() as u32,details.publication_status.unwrap_or_default()],
                 |r|r.get(0)).map_err(db_error)?;
-            tx.execute(
-                INSERT_LINK,
-                params![id, details.source_id, details.book_url, details.synopsis],
-            )
-            .map_err(db_error)?;
-            id
-        };
+        tx.execute(
+            INSERT_LINK,
+            params![id, details.source_id, details.book_url, details.synopsis],
+        )
+        .map_err(db_error)?;
+        id
+    };
     // Ordinary catalog refresh continues to update existing headings.
     let added = append_chapters(tx, id, &details.chapters, true)?;
     if existing.is_some() && added > 0 {
@@ -212,10 +213,17 @@ impl LinkedRepository for SqliteLibrary {
 }
 
 pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
+    let publication = if super::sqlite::schema_version(txn, false)? >= 27 {
+        "NULLIF(publication_status,0)"
+    } else {
+        "NULL"
+    };
     let mut result = txn
         .query_row(
-            "SELECT source_id,book_url,title,author,synopsis FROM linked_books
-             JOIN books ON id=book_id WHERE book_id=?",
+            &format!(
+                "SELECT source_id,book_url,title,author,synopsis,{publication} FROM linked_books
+             JOIN books ON id=book_id WHERE book_id=?"
+            ),
             [id],
             |r| {
                 Ok(LinkedDetails {
@@ -224,6 +232,7 @@ pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetail
                     title: r.get(2)?,
                     author: r.get(3)?,
                     synopsis: r.get(4)?,
+                    publication_status: r.get(5)?,
                     chapters: Vec::new(),
                 })
             },

@@ -136,6 +136,7 @@ pub(super) fn lifecycle(ctx: &Context, fixture: &Fixture, module: &Module) -> Tr
         let id = api::link_source_book(
             fixture.db(),
             LinkedDetails {
+                publication_status: None,
                 source_id: ID.into(),
                 book_url: format!("{DECLARED}{BOOK}"),
                 title: details.title,

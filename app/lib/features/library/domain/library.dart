@@ -216,6 +216,12 @@ class Book {
     this.chapter = 0,
     this.progress = 0,
     this.lastRead = 0,
+    this.isLocal = false,
+    this.sourceId,
+    this.sourceLanguage,
+    this.fetchedAt = 0,
+    this.publicationStatus = 0,
+    this.lastUpdated = 0,
     this.hasCover = false,
     this.favorite = false,
   });
@@ -228,6 +234,12 @@ class Book {
   final int chapter;
   final double progress;
   final double lastRead;
+  final bool isLocal;
+  final String? sourceId;
+  final String? sourceLanguage;
+  final double fetchedAt;
+  final int publicationStatus;
+  final double lastUpdated;
   final bool hasCover;
   final bool favorite;
 

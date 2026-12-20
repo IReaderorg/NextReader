@@ -128,8 +128,12 @@ final class _FakeBackend implements WasmSourceBackend, SourceArtwork {
   ) async => const [];
 
   @override
-  Future<BookDetails> details(Source source, RemoteBook book) async =>
-      (book: book, summary: '', chapters: const <RemoteChapter>[]);
+  Future<BookDetails> details(Source source, RemoteBook book) async => (
+    book: book,
+    publicationStatus: null,
+    summary: '',
+    chapters: const <RemoteChapter>[],
+  );
 
   @override
   Future<String> read(Source source, RemoteChapter chapter) async => '';

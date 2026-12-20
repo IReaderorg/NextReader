@@ -12,8 +12,8 @@ class BookHeader extends StatelessWidget {
     required this.author,
     this.source,
     this.onSearch,
-    this.status,
-    this.statusIcon,
+    this.publicationStatus,
+    this.savedPublicationStatus,
     this.tracked = false,
     this.onTrack,
     required this.chapters,
@@ -25,8 +25,8 @@ class BookHeader extends StatelessWidget {
   final String author;
   final String? source;
   final VoidCallback? onSearch;
-  final String? status;
-  final IconData? statusIcon;
+  final int? publicationStatus;
+  final int? savedPublicationStatus;
   final bool tracked;
   final VoidCallback? onTrack;
   final int chapters;
@@ -92,6 +92,20 @@ class BookHeader extends StatelessWidget {
     final titleStyle = (large ? type.titleMedium : type.titleLarge)?.copyWith(
       fontWeight: FontWeight.bold,
     );
+    final status = switch (publicationStatus) {
+      null || 0 => savedPublicationStatus,
+      final code => code,
+    };
+    final strings = context.l10n;
+    final publication = strings.bookPublication(status);
+    final local = publication == null && source == null;
+    final statusLabel =
+        publication ?? (local ? strings.bookLocal : strings.unknown);
+    final statusIcon = switch (status) {
+      1 => Icons.schedule_rounded,
+      2 || 4 => Icons.done_all_rounded,
+      _ => local ? Icons.menu_book_rounded : Icons.info_rounded,
+    };
     final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
     Widget stat(
       String value,
@@ -208,7 +222,7 @@ class BookHeader extends StatelessWidget {
                             color: colors.primaryContainer.withValues(
                               alpha: .68,
                             ),
-                            borderRadius: Space.pill,
+                            borderRadius: large ? Space.control : Space.pill,
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -217,15 +231,17 @@ class BookHeader extends StatelessWidget {
                             ),
                             child: Wrap(
                               spacing: 5,
+                              alignment: WrapAlignment.center,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Icon(
-                                  statusIcon ?? Icons.schedule_rounded,
+                                  statusIcon,
                                   color: colors.onPrimaryContainer,
                                   size: 14,
                                 ),
                                 Text(
-                                  status ?? context.l10n.ongoing,
+                                  statusLabel,
+                                  textAlign: large ? TextAlign.center : null,
                                   style: type.labelMedium?.copyWith(
                                     color: colors.onPrimaryContainer,
                                   ),

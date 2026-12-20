@@ -14,6 +14,7 @@ fn fixture() -> (tempfile::TempDir, String) {
 
 fn book(chapters: &[u32]) -> LinkedDetails {
     LinkedDetails {
+        publication_status: None,
         source_id: "ireader:org.reader:-9223372036854775808".into(),
         book_url: "https://books.example/novel?story=4".into(),
         title: "Waters".into(),
@@ -27,6 +28,46 @@ fn book(chapters: &[u32]) -> LinkedDetails {
             })
             .collect(),
     }
+}
+
+#[test]
+fn confirmed_catalog_checks_store_status_but_keep_it_for_older_clients() {
+    let (_tmp, db) = fixture();
+    let mut repo = open(&db).expect("open library");
+    let mut details = book(&[1, 2]);
+    details.publication_status = Some(2);
+    let saved = link_book(&mut repo, details.clone()).expect("save completed title");
+    let conn = rusqlite::Connection::open(&db).expect("open metadata");
+    let updated = || {
+        conn.query_row(
+            "SELECT last_updated FROM books WHERE id=?",
+            [saved.id],
+            |r| r.get::<_, f64>(0),
+        )
+        .expect("read last successful catalog check")
+    };
+    assert!(updated() > 0.);
+    conn.execute("UPDATE books SET last_updated=1", [])
+        .expect("set a prior check");
+    let older: LinkedDetails =
+        serde_json::from_value(serde_json::to_value(book(&[1, 2])).expect("encode old details"))
+            .expect("read old client details");
+    assert_eq!(older.publication_status, None);
+    link_book(&mut repo, older).expect("old client");
+    assert!(updated() > 1.);
+    for (status, expected) in [(0, 2), (4, 4), (1, 1)] {
+        details.publication_status = Some(status);
+        link_book(&mut repo, details.clone()).expect("refresh linked title");
+        let current = repo
+            .linked_details(saved.id)
+            .expect("load saved details")
+            .expect("linked book");
+        assert_eq!(current.publication_status, Some(expected));
+    }
+    let checked = updated();
+    details.publication_status = Some(7);
+    assert!(link_book(&mut repo, details).is_err());
+    assert_eq!(updated(), checked);
 }
 
 #[test]
@@ -231,7 +272,8 @@ fn rejects_invalid_urls_malformed_metadata_and_unbounded_inputs() {
 fn portable_backups_keep_link_identity_content_and_the_ability_to_refresh() {
     let (tmp, db) = fixture();
     let mut repo = open(&db).expect("source");
-    let original = book(&[7, 2, 3]);
+    let mut original = book(&[7, 2, 3]);
+    original.publication_status = Some(2);
     let id = link_book(&mut repo, original.clone()).expect("link").id;
     let url = &original.chapters[1].url;
     save_download(&mut repo, id, url, "A downloaded first edition.").expect("offline");
@@ -239,7 +281,7 @@ fn portable_backups_keep_link_identity_content_and_the_ability_to_refresh() {
     api::bookmark(db.clone(), id, 1, true).expect("bookmark");
     let copy = tmp.path().join("copy.nrb").display().to_string();
     let data = api::backup_library(db).expect("backup");
-    assert!(data.starts_with(b"NextReader\x1a\x02"));
+    assert!(data.starts_with(b"NextReader\x1a\x0f"));
     std::fs::write(&copy, data).expect("file");
     let (_other, target) = fixture();
     // The destination already has an unrelated book with the same title and ID.

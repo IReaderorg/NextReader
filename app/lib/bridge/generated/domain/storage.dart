@@ -8,6 +8,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'shelf_query.dart';
+
 class StorageItem {
   /// Includes all offline and total chapters, even after a sparse migration.
   final BookSummary book;

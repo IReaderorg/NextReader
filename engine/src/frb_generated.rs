@@ -10852,6 +10852,8 @@ impl SseDecode for crate::domain::BookSummary {
         let mut var_hasCover = <bool>::sse_decode(deserializer);
         let mut var_favorite = <bool>::sse_decode(deserializer);
         let mut var_lastRead = <f64>::sse_decode(deserializer);
+        let mut var_shelf =
+            <Option<crate::domain::shelf_query::ShelfInfo>>::sse_decode(deserializer);
         return crate::domain::BookSummary {
             id: var_id,
             title: var_title,
@@ -10864,6 +10866,7 @@ impl SseDecode for crate::domain::BookSummary {
             has_cover: var_hasCover,
             favorite: var_favorite,
             last_read: var_lastRead,
+            shelf: var_shelf,
         };
     }
 }
@@ -12369,6 +12372,7 @@ impl SseDecode for crate::domain::linked::LinkedDetails {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_author = <String>::sse_decode(deserializer);
         let mut var_synopsis = <String>::sse_decode(deserializer);
+        let mut var_publicationStatus = <Option<u32>>::sse_decode(deserializer);
         let mut var_chapters =
             <Vec<crate::domain::linked::LinkedChapter>>::sse_decode(deserializer);
         return crate::domain::linked::LinkedDetails {
@@ -12377,6 +12381,7 @@ impl SseDecode for crate::domain::linked::LinkedDetails {
             title: var_title,
             author: var_author,
             synopsis: var_synopsis,
+            publication_status: var_publicationStatus,
             chapters: var_chapters,
         };
     }
@@ -13822,6 +13827,19 @@ impl SseDecode for Option<crate::domain::reviews::ReviewRecord> {
     }
 }
 
+impl SseDecode for Option<crate::domain::shelf_query::ShelfInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::domain::shelf_query::ShelfInfo>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::domain::sync_config::SyncDefaults> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14750,7 +14768,28 @@ impl SseDecode for crate::domain::shelf_query::ShelfFilter {
             3 => crate::domain::shelf_query::ShelfFilter::InProgress,
             4 => crate::domain::shelf_query::ShelfFilter::Favorites,
             5 => crate::domain::shelf_query::ShelfFilter::Started,
+            6 => crate::domain::shelf_query::ShelfFilter::Completed,
             _ => unreachable!("Invalid variant for ShelfFilter: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::domain::shelf_query::ShelfInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_isLocal = <bool>::sse_decode(deserializer);
+        let mut var_sourceId = <Option<String>>::sse_decode(deserializer);
+        let mut var_sourceLanguage = <Option<String>>::sse_decode(deserializer);
+        let mut var_fetchedAt = <f64>::sse_decode(deserializer);
+        let mut var_publicationStatus = <u32>::sse_decode(deserializer);
+        let mut var_lastUpdated = <f64>::sse_decode(deserializer);
+        return crate::domain::shelf_query::ShelfInfo {
+            is_local: var_isLocal,
+            source_id: var_sourceId,
+            source_language: var_sourceLanguage,
+            fetched_at: var_fetchedAt,
+            publication_status: var_publicationStatus,
+            last_updated: var_lastUpdated,
         };
     }
 }
@@ -14767,6 +14806,9 @@ impl SseDecode for crate::domain::shelf_query::ShelfOrder {
             4 => crate::domain::shelf_query::ShelfOrder::Total,
             5 => crate::domain::shelf_query::ShelfOrder::Author,
             6 => crate::domain::shelf_query::ShelfOrder::Progress,
+            7 => crate::domain::shelf_query::ShelfOrder::Source,
+            8 => crate::domain::shelf_query::ShelfOrder::DateFetched,
+            9 => crate::domain::shelf_query::ShelfOrder::LastUpdated,
             _ => unreachable!("Invalid variant for ShelfOrder: {}", inner),
         };
     }
@@ -15698,11 +15740,13 @@ impl SseDecode for crate::data::wasm_sources::WasmBookPageReview {
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_author = <String>::sse_decode(deserializer);
         let mut var_chapterCount = <u32>::sse_decode(deserializer);
+        let mut var_publicationStatus = <Option<u32>>::sse_decode(deserializer);
         return crate::data::wasm_sources::WasmBookPageReview {
             receipt: var_receipt,
             title: var_title,
             author: var_author,
             chapter_count: var_chapterCount,
+            publication_status: var_publicationStatus,
         };
     }
 }
@@ -15911,10 +15955,12 @@ impl SseDecode for crate::data::wasm_sources::WasmSourceCatalog {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_info = <crate::data::wasm_sources::WasmBookDetails>::sse_decode(deserializer);
+        let mut var_publicationStatus = <Option<u32>>::sse_decode(deserializer);
         let mut var_chapters =
             <Vec<crate::domain::linked::LinkedChapter>>::sse_decode(deserializer);
         return crate::data::wasm_sources::WasmSourceCatalog {
             info: var_info,
+            publication_status: var_publicationStatus,
             chapters: var_chapters,
         };
     }
@@ -16526,6 +16572,7 @@ impl flutter_rust_bridge::IntoDart for crate::domain::BookSummary {
             self.has_cover.into_into_dart().into_dart(),
             self.favorite.into_into_dart().into_dart(),
             self.last_read.into_into_dart().into_dart(),
+            self.shelf.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -18408,6 +18455,7 @@ impl flutter_rust_bridge::IntoDart for crate::domain::linked::LinkedDetails {
             self.title.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
             self.synopsis.into_into_dart().into_dart(),
+            self.publication_status.into_into_dart().into_dart(),
             self.chapters.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -19614,6 +19662,7 @@ impl flutter_rust_bridge::IntoDart for crate::domain::shelf_query::ShelfFilter {
             Self::InProgress => 3.into_dart(),
             Self::Favorites => 4.into_dart(),
             Self::Started => 5.into_dart(),
+            Self::Completed => 6.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -19630,6 +19679,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::shelf_query::ShelfFilter>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::shelf_query::ShelfInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.is_local.into_into_dart().into_dart(),
+            self.source_id.into_into_dart().into_dart(),
+            self.source_language.into_into_dart().into_dart(),
+            self.fetched_at.into_into_dart().into_dart(),
+            self.publication_status.into_into_dart().into_dart(),
+            self.last_updated.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::shelf_query::ShelfInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::shelf_query::ShelfInfo>
+    for crate::domain::shelf_query::ShelfInfo
+{
+    fn into_into_dart(self) -> crate::domain::shelf_query::ShelfInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::shelf_query::ShelfOrder {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -19640,6 +19714,9 @@ impl flutter_rust_bridge::IntoDart for crate::domain::shelf_query::ShelfOrder {
             Self::Total => 4.into_dart(),
             Self::Author => 5.into_dart(),
             Self::Progress => 6.into_dart(),
+            Self::Source => 7.into_dart(),
+            Self::DateFetched => 8.into_dart(),
+            Self::LastUpdated => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -20800,6 +20877,7 @@ impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmBookPageRe
             self.title.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
             self.chapter_count.into_into_dart().into_dart(),
+            self.publication_status.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -21084,6 +21162,7 @@ impl flutter_rust_bridge::IntoDart for crate::data::wasm_sources::WasmSourceCata
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.info.into_into_dart().into_dart(),
+            self.publication_status.into_into_dart().into_dart(),
             self.chapters.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -21284,6 +21363,7 @@ impl SseEncode for crate::domain::BookSummary {
         <bool>::sse_encode(self.has_cover, serializer);
         <bool>::sse_encode(self.favorite, serializer);
         <f64>::sse_encode(self.last_read, serializer);
+        <Option<crate::domain::shelf_query::ShelfInfo>>::sse_encode(self.shelf, serializer);
     }
 }
 
@@ -22354,6 +22434,7 @@ impl SseEncode for crate::domain::linked::LinkedDetails {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.author, serializer);
         <String>::sse_encode(self.synopsis, serializer);
+        <Option<u32>>::sse_encode(self.publication_status, serializer);
         <Vec<crate::domain::linked::LinkedChapter>>::sse_encode(self.chapters, serializer);
     }
 }
@@ -23438,6 +23519,16 @@ impl SseEncode for Option<crate::domain::reviews::ReviewRecord> {
     }
 }
 
+impl SseEncode for Option<crate::domain::shelf_query::ShelfInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::shelf_query::ShelfInfo>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::domain::sync_config::SyncDefaults> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -24085,12 +24176,25 @@ impl SseEncode for crate::domain::shelf_query::ShelfFilter {
                 crate::domain::shelf_query::ShelfFilter::InProgress => 3,
                 crate::domain::shelf_query::ShelfFilter::Favorites => 4,
                 crate::domain::shelf_query::ShelfFilter::Started => 5,
+                crate::domain::shelf_query::ShelfFilter::Completed => 6,
                 _ => {
                     unimplemented!("");
                 }
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::domain::shelf_query::ShelfInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_local, serializer);
+        <Option<String>>::sse_encode(self.source_id, serializer);
+        <Option<String>>::sse_encode(self.source_language, serializer);
+        <f64>::sse_encode(self.fetched_at, serializer);
+        <u32>::sse_encode(self.publication_status, serializer);
+        <f64>::sse_encode(self.last_updated, serializer);
     }
 }
 
@@ -24106,6 +24210,9 @@ impl SseEncode for crate::domain::shelf_query::ShelfOrder {
                 crate::domain::shelf_query::ShelfOrder::Total => 4,
                 crate::domain::shelf_query::ShelfOrder::Author => 5,
                 crate::domain::shelf_query::ShelfOrder::Progress => 6,
+                crate::domain::shelf_query::ShelfOrder::Source => 7,
+                crate::domain::shelf_query::ShelfOrder::DateFetched => 8,
+                crate::domain::shelf_query::ShelfOrder::LastUpdated => 9,
                 _ => {
                     unimplemented!("");
                 }
@@ -24786,6 +24893,7 @@ impl SseEncode for crate::data::wasm_sources::WasmBookPageReview {
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.author, serializer);
         <u32>::sse_encode(self.chapter_count, serializer);
+        <Option<u32>>::sse_encode(self.publication_status, serializer);
     }
 }
 
@@ -24914,6 +25022,7 @@ impl SseEncode for crate::data::wasm_sources::WasmSourceCatalog {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::data::wasm_sources::WasmBookDetails>::sse_encode(self.info, serializer);
+        <Option<u32>>::sse_encode(self.publication_status, serializer);
         <Vec<crate::domain::linked::LinkedChapter>>::sse_encode(self.chapters, serializer);
     }
 }

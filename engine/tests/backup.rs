@@ -10,6 +10,8 @@ use rusqlite::Connection;
 mod category_rules;
 #[path = "backup/folder.rs"]
 mod folder;
+#[path = "support/legacy.rs"]
+mod legacy;
 #[path = "backup/quotes.rs"]
 mod quotes;
 #[path = "backup/reviews.rs"]
@@ -345,6 +347,192 @@ fn frames(bytes: &[u8]) -> Vec<u8> {
     raw
 }
 
+#[test]
+fn publication_fields_roundtrip_without_overwriting_local_duplicates() {
+    for status in 0..=6_i64 {
+        let (_dir, db, path, target) = fixture();
+        seed(&db, "One book");
+        let conn = Connection::open(&db).expect("source");
+        let old = export(&db).expect("v1");
+        assert!(old.starts_with(MAGIC));
+        let updated = if status == 1 { 0.0 } else { 1_731_045_312.375 };
+        conn.execute(
+            "UPDATE books SET publication_status=?,last_updated=?",
+            (status, updated),
+        )
+        .expect("metadata");
+        let bytes = export(&db).expect("v15");
+        assert!(bytes.starts_with(b"NextReader\x1a\x0f"));
+        std::fs::write(&path, &bytes).expect("backup");
+        assert_eq!(restore(&target, &path, false).expect("preview").added, 1);
+        assert!(!std::path::Path::new(&target).exists());
+        assert_eq!(restore(&target, &path, true).expect("restore").added, 1);
+        let reopened = Connection::open(&target).expect("reopen");
+        let read = || {
+            reopened
+                .query_row(
+                    "SELECT publication_status,last_updated FROM books",
+                    [],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?)),
+                )
+                .expect("fields")
+        };
+        assert_eq!(read(), (status, updated));
+        assert_eq!(export(&target).expect("re-export"), bytes);
+        reopened
+            .execute("UPDATE books SET publication_status=0,last_updated=0", [])
+            .expect("local edit");
+        for apply in [false, true] {
+            assert_eq!(
+                restore(&target, &path, apply)
+                    .expect("duplicate")
+                    .duplicates,
+                1
+            );
+            assert_eq!(read(), (0, 0.0));
+        }
+        assert_eq!(export(&target).expect("legacy compatible"), old);
+    }
+}
+
+#[test]
+fn pending_publication_roundtrips_and_only_fills_missing_fields_on_promotion() {
+    let mut pending = legacy::book("/harbour");
+    pending.chapters.clear();
+    let (dir, db, path) = legacy::fixture(vec![pending]);
+    api::restore_backup(db.clone(), path.clone(), true).expect("pending IReader entry");
+    let conn = Connection::open(&db).expect("source");
+    conn.execute(
+        "UPDATE legacy_books SET publication_status=6,last_updated=83.125 WHERE book_id IS NULL",
+        [],
+    )
+    .expect("pending fields");
+    let staged = export(&db).expect("pending-only v15");
+    assert!(staged.starts_with(b"NextReader\x1a\x0f"));
+    let mut invalid = frames(&staged);
+    // SourceBook tags 8 (status) and 9 (fixed-width timestamp) in the pending frame.
+    let index = invalid
+        .windows(3)
+        .position(|w| w == [0x40, 6, 0x49])
+        .expect("pending status");
+    invalid[index + 1] = 7;
+    let mut bad = encode_frames(&invalid);
+    bad[..MAGIC.len()].copy_from_slice(&staged[..MAGIC.len()]);
+    std::fs::write(&path, bad).expect("invalid pending status");
+    for apply in [false, true] {
+        assert!(restore(&db, &path, apply).is_err());
+    }
+    std::fs::write(&path, &staged).expect("portable copy");
+
+    // A read-only preview can still match a pending key on a pre-v27 profile.
+    api::release_idle_library(db.clone());
+    conn.execute_batch(
+        "ALTER TABLE legacy_books DROP COLUMN publication_status;
+         ALTER TABLE legacy_books DROP COLUMN last_updated;
+         PRAGMA user_version=26;",
+    )
+    .expect("legacy layout");
+    assert_eq!(
+        restore(&db, &path, false).expect("old preview").duplicates,
+        1
+    );
+    assert_eq!(
+        conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
+            .expect("unchanged"),
+        26
+    );
+
+    let (_other, full, original) = legacy::fixture(vec![legacy::book("/harbour")]);
+    api::restore_backup(full.clone(), original.clone(), true).expect("IReader chapters");
+    let complete = Connection::open(&full).expect("complete source");
+    for (status, updated, expected) in [
+        (0, 0.0, (6, 83.125)),
+        (1, 0.0, (1, 83.125)),
+        (0, 51.25, (6, 51.25)),
+    ] {
+        let target = dir
+            .path()
+            .join(format!("{status}-{updated}.db"))
+            .display()
+            .to_string();
+        assert_eq!(restore(&target, &path, true).expect("pending").added, 0);
+        assert_eq!(
+            restore(&target, &path, true)
+                .expect("same pending")
+                .duplicates,
+            1
+        );
+        assert_eq!(export(&target).expect("re-export"), staged);
+        complete
+            .execute(
+                "UPDATE books SET publication_status=?,last_updated=?",
+                (status, updated),
+            )
+            .expect("incoming");
+        std::fs::write(&original, export(&full).expect("complete book")).expect("save");
+        for apply in [false, true] {
+            assert_eq!(
+                restore(&target, &original, apply).expect("promote").added,
+                1
+            );
+        }
+        let fields = Connection::open(&target)
+            .expect("reopen")
+            .query_row(
+                "SELECT b.publication_status,b.last_updated FROM books b
+                 JOIN legacy_books l ON b.id=l.book_id
+                 WHERE l.publication_status=0 AND l.last_updated=0",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?)),
+            )
+            .expect("one owner");
+        assert_eq!(fields, expected);
+    }
+}
+
+#[test]
+fn malformed_publication_metadata_or_mismatched_magic_never_open_the_target() {
+    use prost::Message;
+    #[derive(Message)]
+    struct Fields {
+        #[prost(int64, tag = "17")]
+        status: i64,
+        #[prost(double, tag = "18")]
+        updated: f64,
+    }
+    let (_dir, db, path, target) = fixture();
+    seed(&db, "One book");
+    let plain = frames(&export(&db).expect("legacy backup"));
+    // The test archive has just a header, one book and its chapters.
+    let length = |offset| u32::from_le_bytes(plain[offset..offset + 4].try_into().expect("frame"));
+    let first = 4 + length(0) as usize;
+    let size = length(first);
+    let end = first + 4 + size as usize;
+    for (version, status, updated) in [
+        (1, 1, 0.0),
+        (1, 0, 0.125),
+        (15, 0, 0.0),
+        (15, -1, 0.0),
+        (15, 7, 0.0),
+        (15, 0x1_0000_0001, 0.0),
+        (15, 1, -0.5),
+        (15, 1, f64::NAN),
+        (15, 1, f64::INFINITY),
+    ] {
+        let extra = Fields { status, updated }.encode_to_vec();
+        let mut raw = plain.clone();
+        raw[first..first + 4].copy_from_slice(&(size + extra.len() as u32).to_le_bytes());
+        raw.splice(end..end, extra);
+        let mut forged = encode_frames(&raw);
+        forged[MAGIC.len() - 1] = version;
+        std::fs::write(&path, forged).expect("save");
+        for apply in [false, true] {
+            assert!(restore(&target, &path, apply).is_err());
+            assert!(!std::path::Path::new(&target).exists());
+        }
+    }
+}
+
 fn translate(db: &str, id: u32, index: u32, text: &str, updated_at_ms: i64) {
     let chapter = api::read_chapter(db.into(), id, index).expect("original");
     api::translation_save(
@@ -557,6 +745,7 @@ fn translation_backup_merges_only_newer_records_and_rolls_back_failed_writes() {
 fn linked_book() -> nextreader_engine::domain::linked::LinkedDetails {
     use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
     LinkedDetails {
+        publication_status: None,
         title: "Seasons".into(),
         author: "Iris".into(),
         synopsis: String::new(),
@@ -989,6 +1178,21 @@ fn v1_library_upgrade_and_export_retain_known_history_without_inventing_addition
     }
 }
 
+// A new link records its first catalog check. Exercise both the current
+// archive and the same book as it would have been saved before schema 27.
+fn linked_archives(db: &str, old_version: u8) -> [(u8, Vec<u8>); 2] {
+    let current = export(db).expect("linked archive");
+    let cleared = Connection::open(db)
+        .expect("fixture")
+        .execute("UPDATE books SET last_updated=0 WHERE last_updated>0", [])
+        .expect("simulate a link with no known catalog check");
+    assert_eq!(cleared, 1);
+    [
+        (15, current),
+        (old_version, export(db).expect("older archive")),
+    ]
+}
+
 #[test]
 fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity() {
     use nextreader_engine::{
@@ -997,6 +1201,7 @@ fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity(
     };
     let (_tmp, db, path, target) = fixture();
     let book = LinkedDetails {
+        publication_status: None,
         title: "Remote".into(),
         author: "Reader".into(),
         synopsis: "Metadata only".into(),
@@ -1011,36 +1216,37 @@ fn importing_a_linked_backup_rechecks_url_origin_uniqueness_and_source_identity(
     };
     link_book(&mut open(&db).expect("open"), book).expect("link");
     seed(&db, "Local story.");
-    let valid = export(&db).expect("mixed local and remote");
-    assert_eq!(valid[MAGIC.len() - 1], 2);
-    std::fs::write(&path, &valid).expect("original");
-    let preview = restore(&target, &path, false).expect("review");
-    assert_eq!((preview.added, preview.unavailable), (2, 2));
-    let raw = frames(&valid);
-    for (before, after) in [
-        ("https://books.example/2", "https://other.example/2"),
-        ("https://books.example/2", "https://books.example/1"),
-        ("https://books.example/2", "https://books.example/#"),
-        ("source-old", "source-new"),
-    ] {
-        let mut forged = raw.clone();
-        let offset = raw
-            .windows(before.len())
-            .position(|chunk| chunk == before.as_bytes())
-            .expect("test data");
-        forged[offset..offset + before.len()].copy_from_slice(after.as_bytes());
-        // Recompute the gzip checksum so these must fail domain-level checks.
-        let mut changed = encode_frames(&forged);
-        changed[MAGIC.len() - 1] = 2;
-        std::fs::write(&path, changed).expect("tampered file");
-        for apply in [false, true] {
-            assert!(restore(&target, &path, apply).is_err());
-            assert!(!std::path::Path::new(&target).exists());
+    for (version, valid) in linked_archives(&db, 2) {
+        assert_eq!(valid[MAGIC.len() - 1], version);
+        std::fs::write(&path, &valid).expect("original");
+        let preview = restore(&target, &path, false).expect("review");
+        assert_eq!((preview.added, preview.unavailable), (2, 2));
+        let raw = frames(&valid);
+        for (before, after) in [
+            ("https://books.example/2", "https://other.example/2"),
+            ("https://books.example/2", "https://books.example/1"),
+            ("https://books.example/2", "https://books.example/#"),
+            ("source-old", "source-new"),
+        ] {
+            let mut forged = raw.clone();
+            let offset = raw
+                .windows(before.len())
+                .position(|chunk| chunk == before.as_bytes())
+                .expect("test data");
+            forged[offset..offset + before.len()].copy_from_slice(after.as_bytes());
+            // Recompute the gzip checksum so these must fail domain-level checks.
+            let mut changed = encode_frames(&forged);
+            changed[MAGIC.len() - 1] = version;
+            std::fs::write(&path, changed).expect("tampered file");
+            for apply in [false, true] {
+                assert!(restore(&target, &path, apply).is_err());
+                assert!(!std::path::Path::new(&target).exists());
+            }
         }
+        std::fs::write(&path, encode_frames(&raw)).expect("linked content disguised as v1");
+        assert!(restore(&target, &path, true).is_err());
+        assert!(!std::path::Path::new(&target).exists());
     }
-    std::fs::write(&path, encode_frames(&raw)).expect("v2 content disguised as v1");
-    assert!(restore(&target, &path, true).is_err());
-    assert!(!std::path::Path::new(&target).exists());
 }
 
 #[test]

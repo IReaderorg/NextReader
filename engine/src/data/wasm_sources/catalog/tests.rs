@@ -1,6 +1,30 @@
 use super::*;
 use nextreader_source_sdk::protocol::{ChapterItem, ChapterPage};
 
+#[test]
+fn publication_labels_preserve_known_states_and_ignore_other_source_text() {
+    for (label, code) in [
+        ("Ongoing", 1),
+        (" completed ", 2),
+        ("Licensed", 3),
+        ("Publishing Finished", 4),
+        ("Cancelled", 5),
+        ("Hiatus", 6),
+        ("On hiatus", 6),
+    ] {
+        assert_eq!(publication_status(Some(label)), Some(code));
+    }
+    for label in [
+        None,
+        Some(""),
+        Some("not completed"),
+        Some("unlicensed"),
+        Some("Unknown"),
+    ] {
+        assert_eq!(publication_status(label), None);
+    }
+}
+
 fn row(key: &str, title: &str) -> ChapterItem {
     ChapterItem {
         key: key.into(),

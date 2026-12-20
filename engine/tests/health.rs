@@ -10,6 +10,7 @@ fn fixture(count: u32) -> (tempfile::TempDir, String, u32) {
     let dir = tempfile::tempdir().expect("isolated library");
     let db = dir.path().join("library.db").display().to_string();
     let details = LinkedDetails {
+        publication_status: None,
         source_id: "health-test".into(),
         book_url: "https://books.example/book".into(),
         title: "Harbor".into(),

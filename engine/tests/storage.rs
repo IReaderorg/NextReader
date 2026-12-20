@@ -36,6 +36,7 @@ impl Fixture {
         let id = link_book(
             &mut linked::open(&self.db).expect("library"),
             LinkedDetails {
+                publication_status: None,
                 source_id: "synthetic.external".into(),
                 book_url,
                 title: name.to_string(),
@@ -390,6 +391,7 @@ fn restored_text_stays_protected_through_relink_undo_and_backup() {
             book_id: id,
             choices: Vec::new(),
             target: LinkedDetails {
+                publication_status: None,
                 source_id: format!("synthetic.{edition}"),
                 book_url: book_url.clone(),
                 title: "The Harbour".into(),

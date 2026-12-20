@@ -92,6 +92,7 @@ class _ChapterExampleState extends State<ChapterExample> {
           BookHeader(
             title: widget.title ?? sample.title(s),
             author: s.playgroundSampleAuthor,
+            publicationStatus: 1,
             chapters: 12,
             read: active,
             cover: (width) => SizedBox(

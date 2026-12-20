@@ -14,6 +14,7 @@ const _details = BookPageAction.details;
 const _chapters = BookPageAction.chapters;
 const _review = (
   receipt: 'approval',
+  publicationStatus: null,
   title: 'Book',
   author: 'Writer',
   chapterCount: 4,

@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'domain/shelf_query.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -20,6 +21,9 @@ class BookSummary {
   final bool favorite;
   final double lastRead;
 
+  /// Only batched shelf reads carry source and chapter discovery metadata.
+  final ShelfInfo? shelf;
+
   const BookSummary({
     required this.id,
     required this.title,
@@ -32,6 +36,7 @@ class BookSummary {
     required this.hasCover,
     required this.favorite,
     required this.lastRead,
+    this.shelf,
   });
 
   @override
@@ -46,7 +51,8 @@ class BookSummary {
       progress.hashCode ^
       hasCover.hashCode ^
       favorite.hashCode ^
-      lastRead.hashCode;
+      lastRead.hashCode ^
+      shelf.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -63,7 +69,8 @@ class BookSummary {
           progress == other.progress &&
           hasCover == other.hasCover &&
           favorite == other.favorite &&
-          lastRead == other.lastRead;
+          lastRead == other.lastRead &&
+          shelf == other.shelf;
 }
 
 class Category {

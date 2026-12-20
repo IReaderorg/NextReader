@@ -881,9 +881,10 @@ void main() {
               'author': null,
               'description': 'Summary',
               'coverUrl': null,
-              'status': null,
+              'status': 'Ongoing',
               'genres': <String>[],
             },
+            'publicationStatus': 1,
             'chapters': [
               {'title': 'One', 'url': '$book/1'},
             ],
@@ -902,6 +903,7 @@ void main() {
     final catalog = await load();
     expect(calls, hasLength(1));
     expect(catalog.info.title, 'Harbor');
+    expect(catalog.publicationStatus, 1);
     expect(catalog.chapters.single.url, '$book/1');
     await expectLater(
       load(),
@@ -1888,7 +1890,20 @@ void main() {
         'favorite': false,
         'lastRead': 0,
       };
-      final second = {...book, 'id': 7, 'title': 'Pier', 'lastRead': 124};
+      final second = {
+        ...book,
+        'id': 7,
+        'title': 'Pier',
+        'lastRead': 124,
+        'shelf': {
+          'isLocal': false,
+          'sourceId': 'org.nextreader.testsource',
+          'sourceLanguage': 'EN',
+          'fetchedAt': 44,
+          'lastUpdated': 22.75,
+          'publicationStatus': 2,
+        },
+      };
       api.configureHttpApi(
         _client((call) {
           switch (call.method) {
@@ -1935,15 +1950,23 @@ void main() {
       final scope = await api.shelfQuery(db: db, query: query);
       expect(scope.ids, [9, 7]);
       expect(scope.items.single.id, 9);
+      expect(scope.items.single.shelf, isNull);
       expect(scope.resume?.id, 7);
+      expect(scope.resume?.shelf?.sourceLanguage, 'EN');
       expect(scope.tabs.single.id, -2);
       expect(scope.libraryCount, 12);
       final window = await api.shelfWindow(db: db, query: query, offset: 1);
       expect(window.total, 2);
       expect(window.items.single.id, 7);
       expect(window.items.single.lastRead, 124);
+      expect(window.items.single.shelf?.fetchedAt, 44);
+      expect(window.items.single.shelf?.lastUpdated, 22.75);
+      expect(window.items.single.shelf?.publicationStatus, 2);
       final page = await api.shelfPage(db: db, ids: [7, 9]);
       expect(page.map((b) => b.id), [7, 9]);
+      expect(page.first.shelf?.sourceId, 'org.nextreader.testsource');
+      expect(page.first.shelf?.isLocal, isFalse);
+      expect(page.last.shelf, isNull);
       expect(await api.shelfRandom(db: db), isNull);
       final categories = await api.shelfSelectionCategories(
         db: db,
@@ -3137,6 +3160,7 @@ void main() {
             'wasm_book_page_prepare' => {
               'receipt': 'r',
               'title': 'Book & ink',
+              'publicationStatus': 2,
               'author': 'Writer',
               'chapterCount': 0,
             },
@@ -3172,6 +3196,7 @@ void main() {
         action: document.actions.first,
       );
       expect(review.title, 'Book & ink');
+      expect(review.publicationStatus, 2);
       final selector = {
         'sessionId': 's',
         'pageId': 'p',

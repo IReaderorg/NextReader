@@ -27,6 +27,24 @@ const MAX_PAGES: u32 = 100;
 const MAX_TEXT: usize = 16 * 1024 * 1024;
 const MAX_DURATION: Duration = Duration::from_secs(120);
 
+// The v1 SDK permits a free-form publication label. Keep the original label
+// on WasmBookDetails. Only known states should replace saved metadata.
+pub(super) fn publication_status(label: Option<&str>) -> Option<u32> {
+    let label = label?.trim();
+    if label.len() > 32 {
+        return None;
+    }
+    match label.to_ascii_lowercase().as_str() {
+        "ongoing" => Some(1),
+        "completed" => Some(2),
+        "licensed" => Some(3),
+        "publishing finished" => Some(4),
+        "cancelled" | "canceled" => Some(5),
+        "hiatus" | "on hiatus" => Some(6),
+        _ => None,
+    }
+}
+
 impl From<BookDetails> for WasmBookDetails {
     fn from(details: BookDetails) -> Self {
         Self {
@@ -128,6 +146,7 @@ fn fetch(
         }
     })?;
     Ok(WasmSourceCatalog {
+        publication_status: publication_status(details.status.as_deref()),
         info: details.into(),
         chapters,
     })
@@ -318,6 +337,7 @@ pub(in crate::data) fn refresh_target_checked(
             let stored = current(&mut repo, &target)?;
             let info = catalog.info;
             let details = LinkedDetails {
+                publication_status: catalog.publication_status,
                 source_id: stored.source_id,
                 book_url: stored.book_url,
                 title: if info.title.is_empty() {

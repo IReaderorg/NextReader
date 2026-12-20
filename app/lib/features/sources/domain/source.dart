@@ -248,6 +248,7 @@ typedef RemoteChapter = ({String title, Uri url});
 typedef BookDetails = ({
   RemoteBook book,
   String summary,
+  int? publicationStatus,
   List<RemoteChapter> chapters,
 });
 typedef CatalogTarget = ({int bookId, int revision});

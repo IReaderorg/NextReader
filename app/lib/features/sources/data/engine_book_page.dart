@@ -70,6 +70,7 @@ final class EngineBookPage implements PublicBookPagePort {
       receipt: result.receipt,
       title: result.title,
       author: result.author,
+      publicationStatus: result.publicationStatus,
       chapterCount: result.chapterCount,
     );
   });

@@ -30,8 +30,12 @@ class TestCatalog implements Catalog {
     for (final name in ['Spring', 'Summer'])
       (title: name, url: Uri.parse('https://novels.example.org/tide/$name')),
   ];
-  BookDetails get current =>
-      (book: book, summary: 'Salt.', chapters: chapters.toList());
+  BookDetails get current => (
+    book: book,
+    publicationStatus: null,
+    summary: 'Salt.',
+    chapters: chapters.toList(),
+  );
   final started = Completer<void>();
   final release = Completer<void>();
   final calls = <String>[];
@@ -69,6 +73,7 @@ class _RefreshCatalog extends TestCatalog {
         author: book.author,
         url: changedUrl ?? book.url,
       ),
+      publicationStatus: current.publicationStatus,
       summary: current.summary,
       chapters: current.chapters,
     );
@@ -166,6 +171,7 @@ void main() {
         final url = testSource.base.resolve('/title/$index');
         final saved = await library.linkSource(testSource.id, (
           book: (title: 'Title $index', author: 'Writer', url: url),
+          publicationStatus: null,
           summary: '',
           chapters: catalog.chapters,
         ));
@@ -283,6 +289,7 @@ void main() {
             author: 'Writer',
             url: Uri.parse('https://other.example.org/book'),
           ),
+          publicationStatus: null,
           summary: '',
           chapters: catalog.chapters,
         ));

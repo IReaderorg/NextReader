@@ -25,6 +25,7 @@ fn illustrated(db: &str, texts: &[&str]) -> u32 {
     let id = link_book(
         &mut linked::open(db).expect("open"),
         LinkedDetails {
+            publication_status: None,
             source_id: "org.nextreader.testsource".into(),
             book_url: "https://books.example/story".into(),
             title: "Illustrations".into(),

@@ -188,6 +188,7 @@ pub struct WasmBookPageReview {
     pub title: String,
     pub author: String,
     pub chapter_count: u32,
+    pub publication_status: Option<u32>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -206,6 +207,7 @@ pub struct WasmBookDetails {
 #[serde(rename_all = "camelCase")]
 pub struct WasmSourceCatalog {
     pub info: WasmBookDetails,
+    pub publication_status: Option<u32>,
     pub chapters: Vec<crate::domain::linked::LinkedChapter>,
 }
 

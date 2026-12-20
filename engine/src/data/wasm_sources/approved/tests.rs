@@ -84,6 +84,7 @@ impl Fixture {
         let id = linked::link_book(
             &mut store::open(&db).expect("library"),
             LinkedDetails {
+                publication_status: None,
                 source_id: ID.into(),
                 book_url: BOOK.into(),
                 title: "Local".into(),

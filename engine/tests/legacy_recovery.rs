@@ -34,6 +34,85 @@ fn input(path: &str) -> PreparedRestore {
 }
 
 #[test]
+fn publication_and_discovery_survive_metadata_only_restore_duplicates_and_recovery() {
+    let mut metadata = book("/harbour");
+    metadata.status = 2;
+    metadata.last_update = 1_702_000_000_125;
+    metadata.chapters[1].date_fetch = 1_600_000_000_250;
+    metadata.chapters[1].content.clear();
+    let (_old, db, path) = fixture(vec![metadata]);
+    let report = restore(&db, &path, true).expect("metadata");
+    assert_eq!(report.unavailable, 2);
+    let mut newer = richer("/harbour");
+    newer.status = 5;
+    newer.last_update = 1_800_000_000_000;
+    for chapter in &mut newer.chapters {
+        chapter.date_fetch = 5000;
+    }
+    let (_new, _, copy) = fixture(vec![newer]);
+    assert_eq!(restore(&db, &copy, true).expect("duplicate").duplicates, 1);
+    let review = input(&copy).preview_missing(&db).expect("review");
+    assert_eq!(review.chapters, 2);
+    input(&copy)
+        .confirm_missing(&db, &review.preview_id)
+        .expect("approve")
+        .apply()
+        .expect("recover");
+    let conn = Connection::open(&db).expect("reopen");
+    let dates: (i64, f64, f64, f64, f64) = conn
+        .query_row(
+            "SELECT b.publication_status,b.last_updated,c.added_at,c.visited_at,
+                    (SELECT added_at FROM chapters WHERE ordinal=0)
+             FROM books b JOIN chapters c ON b.id=c.book_id WHERE c.ordinal=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .expect("activity");
+    assert_eq!(
+        dates,
+        (2, 1_702_000_000.125, 1_600_000_000.25, 1_700_000_000.0, 0.0)
+    );
+}
+
+#[test]
+fn publication_promotes_missing_fields_once_without_replacing_known_values() {
+    for (status, updated, expected) in [
+        (0, 0, (4, 12.5)),
+        (1, 0, (1, 12.5)),
+        (0, 23_000, (4, 23.0)),
+        (7, -1, (4, 12.5)),
+    ] {
+        let mut pending = book("/harbour");
+        pending.chapters.clear();
+        pending.status = 4;
+        pending.last_update = 12_500;
+        let (_old, db, path) = fixture(vec![pending]);
+        assert_eq!(restore(&db, &path, true).expect("pending").added, 0);
+        let mut full = book("/harbour");
+        full.status = status;
+        full.last_update = updated;
+        let (_new, _, copy) = fixture(vec![full]);
+        let review = input(&copy).preview(&db).expect("review");
+        assert_eq!(review.report.added, 1);
+        input(&copy)
+            .confirm(&db, &review.preview_id)
+            .expect("approve")
+            .apply()
+            .expect("promote");
+        let conn = Connection::open(&db).expect("reopen");
+        let publication: (i64, f64, i64, f64) = conn
+            .query_row(
+                "SELECT b.publication_status,b.last_updated,l.publication_status,l.last_updated
+                 FROM books b JOIN legacy_books l ON b.id=l.book_id",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .expect("promoted");
+        assert_eq!(publication, (expected.0, expected.1, 0, 0.0));
+    }
+}
+
+#[test]
 fn legacy_preview_distinguishes_an_oversized_file_from_invalid_input() {
     let dir = tempfile::tempdir().expect("private fixture");
     let file = dir.path().join("input.pb");
@@ -583,6 +662,7 @@ fn a_simultaneous_download_and_undo_both_invalidate_original_approval() {
         book_id: id,
         choices: vec![],
         target: LinkedDetails {
+            publication_status: None,
             source_id: "-21".into(),
             book_url: "https://original.example/harbour".into(),
             title: "The Harbour".into(),

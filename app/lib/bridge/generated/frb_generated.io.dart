@@ -228,6 +228,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReviewRecord dco_decode_box_autoadd_review_record(dynamic raw);
 
   @protected
+  ShelfInfo dco_decode_box_autoadd_shelf_info(dynamic raw);
+
+  @protected
   ShelfQuery dco_decode_box_autoadd_shelf_query(dynamic raw);
 
   @protected
@@ -882,6 +885,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReviewRecord? dco_decode_opt_box_autoadd_review_record(dynamic raw);
 
   @protected
+  ShelfInfo? dco_decode_opt_box_autoadd_shelf_info(dynamic raw);
+
+  @protected
   SyncDefaults? dco_decode_opt_box_autoadd_sync_defaults(dynamic raw);
 
   @protected
@@ -1027,6 +1033,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfFilter dco_decode_shelf_filter(dynamic raw);
+
+  @protected
+  ShelfInfo dco_decode_shelf_info(dynamic raw);
 
   @protected
   ShelfOrder dco_decode_shelf_order(dynamic raw);
@@ -1451,6 +1460,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReviewRecord sse_decode_box_autoadd_review_record(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ShelfInfo sse_decode_box_autoadd_shelf_info(SseDeserializer deserializer);
 
   @protected
   ShelfQuery sse_decode_box_autoadd_shelf_query(SseDeserializer deserializer);
@@ -2301,6 +2313,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ShelfInfo? sse_decode_opt_box_autoadd_shelf_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SyncDefaults? sse_decode_opt_box_autoadd_sync_defaults(
     SseDeserializer deserializer,
   );
@@ -2472,6 +2489,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfFilter sse_decode_shelf_filter(SseDeserializer deserializer);
+
+  @protected
+  ShelfInfo sse_decode_shelf_info(SseDeserializer deserializer);
 
   @protected
   ShelfOrder sse_decode_shelf_order(SseDeserializer deserializer);
@@ -2984,6 +3004,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_review_record(
     ReviewRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_shelf_info(
+    ShelfInfo self,
     SseSerializer serializer,
   );
 
@@ -4065,6 +4091,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_shelf_info(
+    ShelfInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_sync_defaults(
     SyncDefaults? self,
     SseSerializer serializer,
@@ -4288,6 +4320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_shelf_filter(ShelfFilter self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shelf_info(ShelfInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_shelf_order(ShelfOrder self, SseSerializer serializer);

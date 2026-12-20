@@ -44,6 +44,9 @@ const SORT: &[(&str, ShelfOrder)] = &[
     ("unread", ShelfOrder::Unread),
     ("total", ShelfOrder::Total),
     ("progress", ShelfOrder::Progress),
+    ("source", ShelfOrder::Source),
+    ("date-fetched", ShelfOrder::DateFetched),
+    ("last-updated", ShelfOrder::LastUpdated),
 ];
 const FILTERS: &[(&str, ShelfFilter)] = &[
     ("unread", ShelfFilter::Unread),
@@ -52,6 +55,7 @@ const FILTERS: &[(&str, ShelfFilter)] = &[
     ("in-progress", ShelfFilter::InProgress),
     ("favorites", ShelfFilter::Favorites),
     ("started", ShelfFilter::Started),
+    ("completed", ShelfFilter::Completed),
 ];
 
 #[derive(Args)]

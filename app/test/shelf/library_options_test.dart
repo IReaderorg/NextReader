@@ -40,13 +40,40 @@ void main() {
       );
       await tap('Options');
       await tap('Unread');
+      await tap('Completed');
+      expect(find.text('Finished reading'), findsOneWidget);
+      await tap('Completed');
+      await tap('Completed');
       await tap('Downloaded');
       await tap('Downloaded');
       await tap('Sort');
+      await tap('Last Updated');
+      await tap('Date Fetched');
+      await tap('Date Fetched');
+      expect(find.text('Descending'), findsOneWidget);
+      await tap('Source');
       await tap('Total Chapters');
       await tap('Total Chapters');
       await tap('Display');
       await tap('Read chapters');
+      final vertical = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Language'),
+        140,
+        scrollable: vertical,
+      );
+      await tap('Local');
+      await tap('Language');
+      expect(
+        ShelfView.decode(settings.shelfView).show(ShelfDisplay.local),
+        isFalse,
+      );
+      expect(
+        ShelfView.decode(settings.shelfView).show(ShelfDisplay.language),
+        isFalse,
+      );
       await tap('Apply');
       final saved = ShelfView.decode(settings.shelfView);
       expect(saved.filters, {
@@ -57,6 +84,8 @@ void main() {
       expect(saved.ascending, isFalse);
       expect(saved.show(ShelfDisplay.read), isFalse);
       expect(saved.show(ShelfDisplay.unread), isTrue);
+      expect(saved.show(ShelfDisplay.local), isTrue);
+      expect(saved.show(ShelfDisplay.language), isTrue);
       await tap('Options');
       await tap('Reset');
       await tester.binding.handlePopRoute();

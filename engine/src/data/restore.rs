@@ -340,10 +340,11 @@ fn plan(
 
 pub(super) const INSERT_SOURCE_BOOK: &str =
     "INSERT INTO legacy_books(source_id,book_key,book_id,title,author,
-                              description,cover_url,category_names)
-             VALUES(?,?,?,?,?,?,?,?)
-             ON CONFLICT(source_id,book_key) DO UPDATE SET book_id=excluded.book_id
-             WHERE legacy_books.book_id IS NULL";
+                              description,cover_url,category_names,publication_status,last_updated)
+             VALUES(?,?,?,?,?,?,?,?,?,?)
+             ON CONFLICT(source_id,book_key) DO UPDATE SET book_id=excluded.book_id,
+                 publication_status=0,last_updated=0
+             WHERE legacy_books.book_id IS NULL AND excluded.book_id IS NOT NULL";
 pub(super) const INSERT_SOURCE_CHAPTER: &str =
     "INSERT INTO legacy_chapters(book_id,ordinal,chapter_key,source_order,chapter_number,
          last_page_read,last_read_ms,progress) VALUES(?,?,?,?,?,?,?,?)";
@@ -365,6 +366,8 @@ CREATE TABLE IF NOT EXISTS legacy_books (
     description TEXT NOT NULL,
     cover_url TEXT NOT NULL,
     category_names TEXT NOT NULL,
+    publication_status INTEGER NOT NULL DEFAULT 0,
+    last_updated REAL NOT NULL DEFAULT 0,
     PRIMARY KEY(source_id,book_key)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS legacy_chapters (
@@ -391,6 +394,44 @@ pub(super) fn legacy_digest(source_id: i64, key: &str) -> [u8; 32] {
         .into()
 }
 
+pub(super) fn valid_publication(status: i64, updated: f64) -> bool {
+    (0..=6).contains(&status) && updated.is_finite() && updated >= 0.0
+}
+
+// A pending book has no shelf row until chapters arrive. Both backup
+// formats promote it here, preferring each known value from the new archive.
+pub(super) fn publication_on_promotion(
+    conn: &Connection,
+    source_id: i64,
+    key: &str,
+    status: i64,
+    last_updated: f64,
+) -> rusqlite::Result<(i64, f64)> {
+    let pending = conn
+        .prepare_cached(
+            "SELECT publication_status,last_updated FROM legacy_books
+             WHERE source_id=? AND book_key=? AND book_id IS NULL",
+        )?
+        .query_row(params![source_id, key], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?))
+        })
+        .optional()?;
+    let Some((old_status, old_updated)) = pending else {
+        return Ok((status, last_updated));
+    };
+    if !valid_publication(old_status, old_updated) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok((
+        if status == 0 { old_status } else { status },
+        if last_updated == 0.0 {
+            old_updated
+        } else {
+            last_updated
+        },
+    ))
+}
+
 fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
     let digest = legacy_digest(book.source_id, &book.key);
     let current = book
@@ -404,9 +445,18 @@ fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
             |(i, _)| i,
         );
     let chapter = &book.chapters[current];
+    let last_read = chapter.last_read as f64 / 1000.0;
+    let (status, last_updated) = publication_on_promotion(
+        txn,
+        book.source_id,
+        &book.key,
+        book.publication_status,
+        book.last_updated,
+    )?;
     txn.execute(
-        "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,favorite,last_read)
-         VALUES(?,?,?,?,?,?,1,?)",
+        "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,favorite,last_read,
+                           publication_status,last_updated)
+         VALUES(?,?,?,?,?,?,1,?,?,?)",
         params![
             &digest[..],
             book.title,
@@ -414,11 +464,15 @@ fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
             book.chapters.len() as i64,
             current as i64,
             chapter.progress,
-            chapter.last_read as f64 / 1000.0
+            last_read,
+            status,
+            last_updated
         ],
     )?;
     let book_id = txn.last_insert_rowid();
     let mut add = txn.prepare_cached(INSERT_CHAPTER)?;
+    let mut clear_added =
+        txn.prepare_cached("UPDATE chapters SET added_at=0 WHERE book_id=? AND ordinal=?")?;
     let mut source = txn.prepare_cached(INSERT_SOURCE_CHAPTER)?;
     for (ordinal, c) in book.chapters.iter().enumerate() {
         add.execute(params![
@@ -429,9 +483,13 @@ fn add_book(txn: &Transaction<'_>, book: &LegacyBook) -> rusqlite::Result<i64> {
             c.bookmark,
             c.text.is_some(),
             c.read,
-            0,
-            0
+            c.added_at,
+            if current == ordinal { last_read } else { 0.0 }
         ])?;
+        // The insertion trigger dates newly discovered chapters. Leave unknown dates unset.
+        if c.added_at == 0.0 {
+            clear_added.execute(params![book_id, ordinal as i64])?;
+        }
         source.execute(params![
             book_id,
             ordinal as i64,
@@ -467,10 +525,10 @@ fn merge_legacy(
         txn.execute_batch(LEGACY_SCHEMA).map_err(db_error)?;
         let mut source = txn.prepare(INSERT_SOURCE_BOOK).map_err(db_error)?;
         for book in additions {
-            let id = if book.chapters.is_empty() {
-                None
+            let (id, status, updated) = if book.chapters.is_empty() {
+                (None, book.publication_status, book.last_updated)
             } else {
-                Some(add_book(txn, &book).map_err(db_error)?)
+                (Some(add_book(txn, &book).map_err(db_error)?), 0, 0.0)
             };
             let categories =
                 serde_json::to_string(&book.categories).map_err(|_| "Cannot encode categories.")?;
@@ -483,7 +541,9 @@ fn merge_legacy(
                     book.author,
                     book.description,
                     book.cover,
-                    categories
+                    categories,
+                    status,
+                    updated
                 ])
                 .map_err(db_error)?;
         }

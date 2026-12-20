@@ -159,6 +159,81 @@ fn content(source_id: i64, key: &str, content: &str) -> Vec<u8> {
 }
 
 #[test]
+fn publication_tags_only_warn_about_discarded_values() {
+    let category = field(2, [field(1, "Travel"), number(2, 12)].concat());
+    let archive = |status, updated, fetched| {
+        let chapter = [field(1, "/ch/1"), number(6, fetched)].concat();
+        let entry = [book(chapter), number(7, status), number(10, updated)].concat();
+        [field(1, entry), category.clone()].concat()
+    };
+    let unsupported = |bytes: Vec<u8>| {
+        decode(&bytes)
+            .expect("permissive metadata")
+            .warnings
+            .iter()
+            .any(|w| w.kind == RestoreNoticeKind::UnsupportedFields)
+    };
+    for status in 0..=6 {
+        assert!(!unsupported(archive(status, 1234, 5678)));
+    }
+    assert!(!unsupported(archive(0, 0, 0)));
+    for status in [-1, 7, (1 << 32) + 2] {
+        assert!(unsupported(archive(status, 0, 0)));
+    }
+    assert!(unsupported(archive(2, -1, 0)));
+    assert!(unsupported(archive(2, 0, -1)));
+    assert!(unsupported([archive(2, 1, 1), number(99, 1)].concat()));
+}
+
+#[test]
+fn publication_first_seen_uses_the_earliest_known_zip_date_by_key() {
+    use nextreader_engine::data::restore::restore;
+    for (metadata, content, expected) in [
+        (0, 0, 0.0),
+        (0, 1250, 1.25),
+        (1250, 0, 1.25),
+        (2450, 1250, 1.25),
+        (1250, 2450, 1.25),
+    ] {
+        let chapter = |date| [field(1, "/ch/1"), number(6, date)].concat();
+        let records = [
+            field(1, "/book"),
+            number(2, -42),
+            field(
+                3,
+                [
+                    chapter(content),
+                    field(10, r#"[{"type":"Text","text":"Here."}]"#),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat();
+        let bytes = zip(&[
+            ("chapters/0.pb", records),
+            ("metadata.pb", gzip(&field(3, book(chapter(metadata))))),
+        ]);
+        let dir = tempfile::tempdir().expect("profile");
+        let archive = dir.path().join("backup.zip");
+        let db = dir.path().join("reader.db");
+        std::fs::write(&archive, bytes).expect("fixture");
+        restore(
+            &db.display().to_string(),
+            &archive.display().to_string(),
+            true,
+        )
+        .expect("ZIP");
+        let actual: (f64, String) = rusqlite::Connection::open(db)
+            .expect("reopen")
+            .query_row("SELECT added_at,body FROM chapters", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .expect("date");
+        assert_eq!(actual, (expected, "Here.".into()));
+    }
+}
+
+#[test]
 fn legacy_text_pages_require_objects_even_if_an_array_has_two_strings() {
     let bad = field(
         3,

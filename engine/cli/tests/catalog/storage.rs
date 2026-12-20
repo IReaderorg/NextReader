@@ -8,6 +8,7 @@ impl Library {
         let id = api::link_source_book(
             self.db(),
             LinkedDetails {
+                publication_status: None,
                 source_id: "synthetic.external".into(),
                 book_url: book_url.into(),
                 title: "Harbor".to_owned(),

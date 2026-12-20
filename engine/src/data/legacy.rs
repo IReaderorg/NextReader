@@ -29,6 +29,8 @@ pub struct LegacyBook {
     pub author: String,
     pub description: String,
     pub cover: String,
+    pub publication_status: i64,
+    pub last_updated: f64,
     pub categories: Vec<String>,
     pub chapters: Vec<LegacyChapter>,
 }
@@ -40,6 +42,7 @@ pub struct LegacyChapter {
     pub text: Option<String>,
     pub read: bool,
     pub bookmark: bool,
+    pub added_at: f64,
     pub last_page_read: i64,
     pub last_read: i64,
     pub progress: f64,
@@ -133,6 +136,12 @@ impl Import {
         }
         Ok(())
     }
+    // IReader stores epoch milliseconds. Zero is unknown, never the import time.
+    fn seconds(&mut self, field: Field<'_>) -> Result<f64, String> {
+        let ms = field.int()?;
+        self.unsupported |= ms < 0;
+        Ok(ms.max(0) as f64 / 1000.0)
+    }
     fn chapter(&mut self, bytes: &[u8]) -> Result<LegacyChapter, String> {
         let mut chapter = LegacyChapter::default();
         let mut pages = 0;
@@ -142,6 +151,7 @@ impl Import {
                 2 => chapter.title = f.string()?,
                 4 => chapter.read = f.int()? != 0,
                 5 => chapter.bookmark = f.int()? != 0,
+                6 => chapter.added_at = self.seconds(f)?,
                 8 => chapter.number = f.float()?,
                 9 => chapter.source_order = f.int()?,
                 10 => {
@@ -195,7 +205,17 @@ impl Import {
                 3 => book.title = f.string()?,
                 4 => book.author = f.string()?,
                 5 => book.description = f.string()?,
+                7 => {
+                    book.publication_status = match f.int()? {
+                        status @ 0..=6 => status,
+                        _ => {
+                            self.unsupported = true;
+                            0
+                        }
+                    }
+                }
                 8 => book.cover = f.string()?,
+                10 => book.last_updated = self.seconds(f)?,
                 15 => {
                     self.record_chapter()?;
                     let chapter = self.chapter(f.bytes()?)?;
@@ -659,6 +679,12 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
                     return Err("Duplicate chapter content in ZIP.".into());
                 }
                 let dest = &mut import.backup.books[book].chapters[idx];
+                // Either ZIP record may carry the first discovery time.
+                if chapter.added_at > 0.0
+                    && (dest.added_at == 0.0 || chapter.added_at < dest.added_at)
+                {
+                    dest.added_at = chapter.added_at;
+                }
                 if let Some(text) = chapter.text {
                     if dest.text.as_ref().is_some_and(|old| old != &text) {
                         return Err("Conflicting chapter content in ZIP.".into());

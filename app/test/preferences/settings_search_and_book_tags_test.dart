@@ -48,7 +48,7 @@ void main() {
     expect(find.text('Audio & Voice Studio'), findsOneWidget);
   });
 
-  testWidgets('BookHeader shows custom status and BookTagChips expands +N', (
+  testWidgets('BookHeader shows saved status and BookTagChips expands +N', (
     tester,
   ) async {
     var managed = false;
@@ -61,8 +61,7 @@ void main() {
                 title: 'Chronicles of the Dawn',
                 author: 'A. Writer',
                 source: 'FreeWebNovel',
-                status: 'Reading',
-                statusIcon: Icons.auto_stories_rounded,
+                savedPublicationStatus: 3,
                 chapters: 42,
                 read: 12,
                 cover: (w) => SizedBox(width: w, height: w * 1.5),
@@ -84,7 +83,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Reading'), findsOneWidget);
+    expect(find.text('Licensed'), findsOneWidget);
     expect(find.text('Unknown'), findsNothing);
     expect(find.text('Fantasy'), findsOneWidget);
     expect(find.text('System'), findsOneWidget);

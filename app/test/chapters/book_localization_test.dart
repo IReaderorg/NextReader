@@ -5,6 +5,7 @@ import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/chapter_actions/chapter_options.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../downloads/source_library_test.dart' show TestCatalog;
 import 'fixtures.dart';
 
 class _ExportLibrary extends ChapterLibrary {
@@ -21,6 +22,51 @@ class _ExportLibrary extends ChapterLibrary {
 }
 
 void main() {
+  for (final status in [null, 0, 6]) {
+    testWidgets('finishing a book keeps its publication status ($status)', (
+      tester,
+    ) async {
+      final library = ChapterLibrary();
+      final catalog = TestCatalog();
+      final saved = await library.linkSource('test', (
+        book: catalog.book,
+        summary: '',
+        publicationStatus: status,
+        chapters: catalog.chapters,
+      ));
+      await library.changeChapters(saved.id, [0, 1], read: true);
+      final book = Book(
+        id: saved.id,
+        title: saved.title,
+        author: saved.author,
+        count: saved.count,
+        lastRead: 1,
+        chapter: 1,
+        progress: 1,
+        publicationStatus: 4,
+      );
+      await openBook(
+        tester,
+        library,
+        book,
+        locale: const Locale('ar'),
+        rtl: true,
+        scale: 2,
+        size: const Size(320, 720),
+      );
+      final labels = tester.element(find.byType(ChapterTools)).l10n;
+      expect(
+        find.text(status == 6 ? labels.hiatus : labels.finished),
+        findsOneWidget,
+      );
+      expect(find.text(labels.completed), findsNothing);
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(bar.value, 1);
+    });
+  }
+
   for (final language in ['es', 'ar']) {
     testWidgets(
       'a large $language chapter hint fits without changing search input',
@@ -114,6 +160,7 @@ void main() {
     ]);
     await openBook(tester, library, book, locale: const Locale('es'));
     expect(find.text('Northwind Log'), findsWidgets);
+    expect(find.text('Local'), findsOneWidget);
     expect(find.text('2 capítulos · Sin conexión'), findsOneWidget);
     expect(find.text('Sin seguimiento'), findsOneWidget);
     expect(find.text('Seguimiento'), findsOneWidget);

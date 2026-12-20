@@ -52,18 +52,22 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
     final s = context.l10n;
     final filters = {
       ShelfRule.unread: s.unread,
-      ShelfRule.finished: s.shelfFinished,
+      ShelfRule.completed: s.completed,
       ShelfRule.downloaded: s.downloaded,
       ShelfRule.inProgress: s.inProgress,
+      ShelfRule.finished: s.shelfFinished,
       ShelfRule.started: s.shelfStarted,
       ShelfRule.favorites: s.favorite,
     };
     final orders = {
       ShelfOrder.title: s.title,
       ShelfOrder.lastRead: s.lastRead,
-      ShelfOrder.dateAdded: s.dateAdded,
+      ShelfOrder.lastUpdated: s.lastUpdated,
       ShelfOrder.unread: s.unread,
+      ShelfOrder.dateAdded: s.dateAdded,
+      ShelfOrder.dateFetched: s.shelfDateFetched,
       ShelfOrder.total: s.totalChapters,
+      ShelfOrder.source: s.source,
       ShelfOrder.author: s.author,
       ShelfOrder.progress: s.progress,
     };
@@ -113,6 +117,8 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           toggle(ShelfDisplay.unread, s.unreadChapters),
           toggle(ShelfDisplay.downloaded, s.downloadedChapters),
           toggle(ShelfDisplay.shortcut, s.goToLastChapter),
+          toggle(ShelfDisplay.local, s.bookLocal),
+          toggle(ShelfDisplay.language, s.language),
           SectionHeader(s.tabs),
           toggle(ShelfDisplay.tabs, s.showCategoryTabs),
           toggle(ShelfDisplay.all, s.showAllCategoryTab),

@@ -6,10 +6,15 @@ use crate::domain::{
     BookSummary,
     category_rules::CategoryEntry,
     shelf,
-    shelf_query::{MAX_PAGE, ShelfQuery, ShelfScope, ShelfSnapshot},
+    shelf_query::{
+        LOCAL_SOURCE, MAX_PAGE, ShelfFilter, ShelfInfo, ShelfOrder, ShelfQuery, ShelfScope,
+        ShelfSnapshot,
+    },
 };
-use rusqlite::{Connection, OptionalExtension, Rows, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, Rows, params_from_iter};
+use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::path::Path;
 
 pub(super) const STALE: &str = "shelf.stale";
 
@@ -19,11 +24,76 @@ fn next_pair(rows: &mut Rows<'_>) -> Result<Option<(u32, u32)>, String> {
         .map_err(db_error)
 }
 
+// Keep the full-library scan cheap for the existing sorts. Resolve metadata
+// only for the requested page or when it actually determines the order.
+fn with_info(conn: &Connection, sql: &str) -> Result<String, String> {
+    let legacy = if super::restore::table_exists(conn, "legacy_books").map_err(db_error)? {
+        "(SELECT source_id FROM legacy_books WHERE book_id=b.id)"
+    } else {
+        "NULL"
+    };
+    Ok(format!(
+        "SELECT b.*, metadata.publication_status, metadata.last_updated,
+        (SELECT source_id FROM linked_books WHERE book_id=b.id) AS linked_source,
+        {legacy} AS legacy_source,
+        COALESCE((SELECT MAX(added_at) FROM chapters WHERE book_id=b.id),0) AS fetched_at
+        FROM ({sql}) b JOIN books metadata USING(id)"
+    ))
+}
+
+fn shelf_summary(
+    row: &Row<'_>,
+    language: impl FnOnce(&str) -> Option<String>,
+) -> rusqlite::Result<BookSummary> {
+    let mut book = summary(row)?;
+    let link: Option<String> = row.get("linked_source")?;
+    let old: Option<i64> = row.get("legacy_source")?;
+    book.shelf = Some(ShelfInfo {
+        is_local: link.is_none() && old.is_none_or(|id| id == LOCAL_SOURCE),
+        source_language: link.as_deref().and_then(language),
+        source_id: link.or_else(|| old.map(|id| id.to_string())),
+        fetched_at: row.get("fetched_at")?,
+        publication_status: row.get("publication_status")?,
+        last_updated: row.get("last_updated")?,
+    });
+    Ok(book)
+}
+
+// Missing, stale or corrupt optional catalog metadata never blocks reading.
+// Consult one bounded registry per page, without loading or running modules.
+fn languages(db: &str) -> HashMap<String, String> {
+    let Some(dir) = Path::new(db).parent().map(|root| root.join("wasm_sources")) else {
+        return HashMap::new();
+    };
+    let Some(sources) = dir
+        .to_str()
+        .and_then(|path| super::wasm_sources::list_sources(path).ok())
+    else {
+        return HashMap::new();
+    };
+    sources
+        .into_iter()
+        .filter_map(|s| {
+            let code = s.lang.get(..2)?;
+            code.bytes()
+                .all(|c| c.is_ascii_alphabetic())
+                .then(|| (s.id, code.to_ascii_uppercase()))
+        })
+        .collect()
+}
+
 pub(super) fn scan(
     conn: &Connection,
     query: ShelfQuery,
 ) -> Result<(ShelfSnapshot, Option<u32>), String> {
     let grouped = query.search.is_none();
+    let needs_info = matches!(
+        query.order,
+        ShelfOrder::Source | ShelfOrder::DateFetched | ShelfOrder::LastUpdated
+    ) || query
+        .filters
+        .iter()
+        .any(|constraint| constraint.filter == ShelfFilter::Completed);
     let categories = if grouped {
         categories::list_in(conn)?
     } else {
@@ -38,10 +108,23 @@ pub(super) fn scan(
     let mut pairs = groups.query([grouped]).map_err(db_error)?;
     let mut next = next_pair(&mut pairs)?;
     let mut ids = Vec::new();
+    let projection = if needs_info {
+        with_info(conn, FIELDS)?
+    } else {
+        FIELDS.to_owned()
+    };
     let mut books = conn
-        .prepare(&format!("{FIELDS} ORDER BY id"))
+        .prepare(&format!("{projection} ORDER BY id"))
         .map_err(db_error)?;
-    let rows = books.query_map([], summary).map_err(db_error)?;
+    let rows = books
+        .query_map([], |row| {
+            if needs_info {
+                shelf_summary(row, |_| None)
+            } else {
+                summary(row)
+            }
+        })
+        .map_err(db_error)?;
     for row in rows {
         let book = row.map_err(db_error)?;
         ids.clear();
@@ -58,15 +141,31 @@ pub(super) fn scan(
     Ok(scope.finish())
 }
 
-pub(super) fn hydrate(conn: &Connection, ids: &[u32]) -> Result<Vec<BookSummary>, String> {
+pub(super) fn hydrate(
+    conn: &Connection,
+    ids: &[u32],
+    shelf_db: Option<&str>,
+) -> Result<Vec<BookSummary>, String> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let sql = format!("{FIELDS} WHERE id IN ({})", placeholders(ids.len()));
+    let mut sql = format!("{FIELDS} WHERE id IN ({})", placeholders(ids.len()));
+    if shelf_db.is_some() {
+        sql = with_info(conn, &sql)?;
+    }
+    let registry = OnceCell::new();
     let mut by_id = conn
         .prepare_cached(&sql)
         .map_err(db_error)?
-        .query_map(params_from_iter(ids), |r| summary(r).map(|b| (b.id, b)))
+        .query_map(params_from_iter(ids), |row| {
+            let b = match shelf_db {
+                Some(db) => shelf_summary(row, |id| {
+                    registry.get_or_init(|| languages(db)).get(id).cloned()
+                })?,
+                None => summary(row)?,
+            };
+            Ok((b.id, b))
+        })
         .map_err(db_error)?
         .collect::<rusqlite::Result<HashMap<_, _>>>()
         .map_err(db_error)?;
@@ -87,14 +186,15 @@ pub fn query(db: &str, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
     let mut library = SqliteLibrary::open(db)?;
     let tx = library.connection().transaction().map_err(db_error)?;
     let (mut snapshot, recent) = scan(&tx, query)?;
-    snapshot.items = hydrate(&tx, &snapshot.ids[..limit.min(snapshot.ids.len())])?;
-    if let Some(id) = recent {
-        snapshot.resume = if let Some(book) = snapshot.items.iter().find(|b| b.id == id) {
-            Some(book.clone())
-        } else {
-            hydrate(&tx, &[id])?.pop()
-        };
-    }
+    let mut ids = snapshot.ids[..limit.min(snapshot.ids.len())].to_vec();
+    let extra = recent.filter(|id| !ids.contains(id));
+    ids.extend(extra);
+    snapshot.items = hydrate(&tx, &ids, Some(db))?;
+    snapshot.resume = if extra.is_some() {
+        snapshot.items.pop()
+    } else {
+        recent.and_then(|id| snapshot.items.iter().find(|b| b.id == id).cloned())
+    };
     tx.commit().map_err(db_error)?;
     Ok(snapshot)
 }
@@ -104,7 +204,7 @@ pub fn page(db: &str, ids: Vec<u32>) -> Result<Vec<BookSummary>, String> {
         return Err("Shelf page too large.".into());
     }
     shelf::validate(&ids)?;
-    hydrate(SqliteLibrary::open(db)?.connection(), &ids)
+    hydrate(SqliteLibrary::open(db)?.connection(), &ids, Some(db))
 }
 
 /// Pick a global random book independently of the current search and filters.

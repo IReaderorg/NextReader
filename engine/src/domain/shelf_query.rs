@@ -15,7 +15,30 @@ pub enum ShelfOrder {
     Total,
     Author,
     Progress,
+    Source,
+    DateFetched,
+    LastUpdated,
 }
+
+/// Catalog metadata never decides whether a book can be read offline.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfInfo {
+    pub is_local: bool,
+    pub source_id: Option<String>,
+    pub source_language: Option<String>,
+    /// Last chapter addition, in seconds since the epoch. Zero means unknown.
+    pub fetched_at: f64,
+    /// IReader publication status, independent of the reader's progress.
+    #[serde(default)]
+    pub publication_status: u32,
+    /// Last successful catalog check in epoch seconds. Zero means unknown.
+    #[serde(default)]
+    pub last_updated: f64,
+}
+
+/// IReader's LocalSource identifier. Plain file imports sort with it.
+pub(crate) const LOCAL_SOURCE: i64 = -200;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +49,7 @@ pub enum ShelfFilter {
     InProgress,
     Favorites,
     Started,
+    Completed,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -83,6 +107,10 @@ impl ShelfFilter {
             Self::InProgress => book.unread > 0 && book.unread < book.chapter_count,
             Self::Favorites => book.favorite,
             Self::Started => book.last_read > 0.0,
+            Self::Completed => book
+                .shelf
+                .as_ref()
+                .is_some_and(|s| s.publication_status == 2),
         }
     }
 }
@@ -91,7 +119,7 @@ impl ShelfQuery {
     pub(crate) fn validate(&self) -> Result<(), String> {
         if !(1..=MAX_PAGE).contains(&(self.limit as usize))
             || !(-6..=i64::from(u32::MAX)).contains(&self.category)
-            || self.filters.len() > 6
+            || self.filters.len() > 7
             || self.search.as_ref().is_some_and(|q| q.len() > 16 * 1024)
         {
             return Err("Invalid shelf query.".into());
@@ -108,11 +136,30 @@ impl ShelfQuery {
     }
 }
 
-/// Only retain one primary sort key per matching book. Compare UTF-16 code
-/// units to preserve Dart's ordering across supplementary and BMP characters.
+/// Signed IReader IDs compare numerically, without losing 64-bit precision.
+/// Named sources and book labels retain the existing UTF-16 order.
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+enum SortLabel {
+    None,
+    SourceId(i64),
+    Text(Vec<u16>),
+}
+
+impl SortLabel {
+    fn source(info: Option<&ShelfInfo>) -> Self {
+        let Some(id) = info.and_then(|s| s.source_id.as_deref()) else {
+            return Self::SourceId(LOCAL_SOURCE);
+        };
+        match id.parse() {
+            Ok(value) => Self::SourceId(value),
+            Err(_) => Self::Text(id.encode_utf16().collect()),
+        }
+    }
+}
+
 struct Candidate {
     id: u32,
-    text: Vec<u16>,
+    text: SortLabel,
     number: f64,
     resume_time: f64,
 }
@@ -230,13 +277,22 @@ impl ShelfScope {
             (f64::from(book.chapter) + book.progress) / f64::from(book.chapter_count)
         };
         let (text, number) = match query.order {
-            ShelfOrder::Title => (title.encode_utf16().collect(), 0.0),
-            ShelfOrder::Author => (author.encode_utf16().collect(), 0.0),
-            ShelfOrder::Unread => (Vec::new(), f64::from(book.unread)),
-            ShelfOrder::Total => (Vec::new(), f64::from(book.chapter_count)),
-            ShelfOrder::LastRead => (Vec::new(), book.last_read),
-            ShelfOrder::Progress => (Vec::new(), progress),
-            ShelfOrder::DateAdded => (Vec::new(), f64::from(book.id)),
+            ShelfOrder::Title => (SortLabel::Text(title.encode_utf16().collect()), 0.0),
+            ShelfOrder::Author => (SortLabel::Text(author.encode_utf16().collect()), 0.0),
+            ShelfOrder::Unread => (SortLabel::None, f64::from(book.unread)),
+            ShelfOrder::Total => (SortLabel::None, f64::from(book.chapter_count)),
+            ShelfOrder::LastRead => (SortLabel::None, book.last_read),
+            ShelfOrder::Progress => (SortLabel::None, progress),
+            ShelfOrder::DateAdded => (SortLabel::None, f64::from(book.id)),
+            ShelfOrder::Source => (SortLabel::source(book.shelf.as_ref()), 0.0),
+            ShelfOrder::DateFetched => (
+                SortLabel::None,
+                book.shelf.as_ref().map_or(0.0, |info| info.fetched_at),
+            ),
+            ShelfOrder::LastUpdated => (
+                SortLabel::None,
+                book.shelf.as_ref().map_or(0.0, |info| info.last_updated),
+            ),
         };
         // Resume uses the saved position even when individual read flags differ.
         let resume_time = if query.search.is_none() && progress < 1.0 {
@@ -322,6 +378,7 @@ mod tests {
                     has_cover: false,
                     favorite: false,
                     last_read: 0.0,
+                    shelf: None,
                 },
                 &[],
             );

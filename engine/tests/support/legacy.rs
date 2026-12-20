@@ -21,8 +21,12 @@ pub struct Book {
     pub title: String,
     #[prost(string, tag = "4")]
     author: String,
+    #[prost(int64, tag = "7")]
+    pub status: i64,
     #[prost(string, tag = "8")]
     cover: String,
+    #[prost(int64, tag = "10")]
+    pub last_update: i64,
     #[prost(message, repeated, tag = "15")]
     pub chapters: Vec<Chapter>,
     #[prost(int64, repeated, packed = "false", tag = "16")]
@@ -39,6 +43,8 @@ pub struct Chapter {
     read: bool,
     #[prost(bool, tag = "5")]
     bookmark: bool,
+    #[prost(int64, tag = "6")]
+    pub date_fetch: i64,
     #[prost(string, tag = "10")]
     pub(crate) content: String,
     #[prost(int64, tag = "12")]
@@ -73,7 +79,9 @@ pub fn book(key: &str) -> Book {
         key: key.into(),
         title: "The Harbour".into(),
         author: "E. Rivers".into(),
+        status: 0,
         cover: "https://example.invalid/art.png".into(),
+        last_update: 0,
         chapters: vec![
             Chapter {
                 key: "/one".into(),

@@ -124,6 +124,9 @@ class PreviewLibrary
       details: (
         book: details.book,
         summary: details.summary,
+        publicationStatus:
+            details.publicationStatus ??
+            existing?.value.details.publicationStatus,
         chapters: chapters,
       ),
     );
@@ -253,6 +256,8 @@ class PreviewLibrary
       author: author,
       count: chapters.length,
       downloaded: _availableCount(id),
+      isLocal: true,
+      fetchedAt: _added[id]!,
     );
   }
 
@@ -336,6 +341,13 @@ class PreviewLibrary
       author: b.author,
       count: count,
       hasCover: _covers.containsKey(id),
+      isLocal: !_links.containsKey(id),
+      sourceId: _links[id]?.sourceId,
+      sourceLanguage: b.sourceLanguage,
+      fetchedAt: b.fetchedAt,
+      publicationStatus:
+          _links[id]?.details.publicationStatus ?? b.publicationStatus,
+      lastUpdated: b.lastUpdated,
       unread: count - _read.where((e) => e.$1 == id).length,
       downloaded: _availableCount(id),
       chapter: chapter ?? b.chapter,

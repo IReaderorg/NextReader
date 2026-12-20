@@ -75,6 +75,16 @@ impl Library {
 #[test]
 fn shelf_selection_and_pages_preserve_stable_book_and_chapter_numbers() {
     let lib = Library::new();
+    let local = lib.ok(&["library", "list", "--sort", "source"]);
+    assert_eq!(local["items"][0]["shelf"]["isLocal"], true);
+    assert!(local["items"][0]["shelf"]["sourceLanguage"].is_null());
+    let fetched = lib.ok(&["library", "list", "--sort", "date-fetched", "--descending"]);
+    assert_eq!(fetched["total"], 2);
+    assert!(
+        fetched["items"][0]["shelf"]["fetchedAt"]
+            .as_f64()
+            .is_some_and(|t| t > 0.0)
+    );
     assert_eq!(lib.call(&["book", "info", "999"], 3)["code"], "not_found");
     let page = lib.ok(&[
         "--page-size",

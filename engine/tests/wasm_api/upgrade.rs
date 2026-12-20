@@ -134,6 +134,7 @@ fn catalog(host: &WasmSourceHost, guest: Guest, bytes: &[u8], origin: &str) -> L
         assert!(row.url == format!("{origin}{path}"));
     }
     LinkedDetails {
+        publication_status: None,
         source_id: guest.id.into(),
         book_url: key,
         title: book.title,

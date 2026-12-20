@@ -10,6 +10,7 @@ mixin _PreviewShelfQueries on _PreviewShelf implements ShelfQueries {
   bool _matches(Book book, ShelfRule rule) => switch (rule) {
     ShelfRule.unread => _unread(book) > 0,
     ShelfRule.finished => book.count > 0 && _unread(book) == 0,
+    ShelfRule.completed => book.publicationStatus == 2,
     ShelfRule.downloaded => (book.downloaded ?? 0) > 0,
     ShelfRule.inProgress => _unread(book) > 0 && _unread(book) < book.count,
     ShelfRule.favorites => book.favorite,
@@ -48,6 +49,9 @@ mixin _PreviewShelfQueries on _PreviewShelf implements ShelfQueries {
           b.author.toLowerCase(),
         ),
         ShelfOrder.progress => a.fraction.compareTo(b.fraction),
+        ShelfOrder.source => (a.sourceId ?? '').compareTo(b.sourceId ?? ''),
+        ShelfOrder.dateFetched => a.fetchedAt.compareTo(b.fetchedAt),
+        ShelfOrder.lastUpdated => a.lastUpdated.compareTo(b.lastUpdated),
       };
       if (order == 0) return a.id.compareTo(b.id);
       return view.ascending ? order : -order;

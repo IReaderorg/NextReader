@@ -92,6 +92,7 @@ pub(super) fn summary(row: &Row<'_>) -> rusqlite::Result<BookSummary> {
         last_read: row.get(8)?,
         unread: row.get(9)?,
         downloaded: row.get(10)?,
+        shelf: None,
     })
 }
 
@@ -162,7 +163,36 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 26;
+pub const SCHEMA_VERSION: u32 = 27;
+
+fn upgrade_publication(conn: &Connection) -> Result<(), String> {
+    // Older recovery fixtures can retain columns from a later schema.
+    // Only the canonical, empty defaults are compatible with an upgrade.
+    for table in ["books", "migration_undo", "legacy_books"] {
+        if table == "legacy_books"
+            && !super::restore::table_exists(conn, table).map_err(db_error)?
+        {
+            continue;
+        }
+        for (column, kind) in [("publication_status", "INTEGER"), ("last_updated", "REAL")] {
+            let present = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name=?2
+                    AND upper(type)=?3 AND [notnull]=1 AND dflt_value='0')",
+                    params![table, column, kind],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(db_error)?;
+            if !present {
+                conn.execute_batch(&format!(
+                    "ALTER TABLE {table} ADD COLUMN {column} {kind} NOT NULL DEFAULT 0;"
+                ))
+                .map_err(db_error)?;
+            }
+        }
+    }
+    Ok(())
+}
 
 pub(super) fn schema_version(conn: &Connection, allow_initial_schema: bool) -> Result<u32, String> {
     let version: u32 = conn
@@ -478,6 +508,11 @@ impl SqliteLibrary {
             if current < 26 {
                 super::chapter_images::upgrade(&txn)?;
                 txn.pragma_update(None, "user_version", 26)
+                    .map_err(db_error)?;
+            }
+            if current < 27 {
+                upgrade_publication(&txn)?;
+                txn.pragma_update(None, "user_version", 27)
                     .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;

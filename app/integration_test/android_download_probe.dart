@@ -296,6 +296,7 @@ final class _Probe {
   Future<int> _link(int first, int count) async {
     final book = await library.linkSource(_source, (
       book: (title: 'Probe $first', author: 'Fixture', url: _book(first)),
+      publicationStatus: null,
       summary: '',
       chapters: [
         for (var i = first; i < first + count; i++)

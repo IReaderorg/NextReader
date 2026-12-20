@@ -1955,6 +1955,7 @@
   "savedTranslation.characters": {
     "other": "{0} نویسه"
   },
+  "shelf.dateFetched": "تاریخ دریافت",
   "shelf.revealCover": "نمایش جلد",
   "shelf.refreshBookFailed": "به‌روزرسانی این کتاب انجام نشد.",
   "shelf.undoExpired": "فصل‌ها تغییر کرده‌اند و دیگر نمی‌توان تغییر را برگرداند.",

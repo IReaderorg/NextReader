@@ -12142,8 +12142,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BookSummary dco_decode_book_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BookSummary(
       id: dco_decode_u_32(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -12156,6 +12156,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hasCover: dco_decode_bool(arr[8]),
       favorite: dco_decode_bool(arr[9]),
       lastRead: dco_decode_f_64(arr[10]),
+      shelf: dco_decode_opt_box_autoadd_shelf_info(arr[11]),
     );
   }
 
@@ -12446,6 +12447,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReviewRecord dco_decode_box_autoadd_review_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_review_record(raw);
+  }
+
+  @protected
+  ShelfInfo dco_decode_box_autoadd_shelf_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_shelf_info(raw);
   }
 
   @protected
@@ -13663,15 +13670,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LinkedDetails dco_decode_linked_details(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return LinkedDetails(
       sourceId: dco_decode_String(arr[0]),
       bookUrl: dco_decode_String(arr[1]),
       title: dco_decode_String(arr[2]),
       author: dco_decode_String(arr[3]),
       synopsis: dco_decode_String(arr[4]),
-      chapters: dco_decode_list_linked_chapter(arr[5]),
+      publicationStatus: dco_decode_opt_box_autoadd_u_32(arr[5]),
+      chapters: dco_decode_list_linked_chapter(arr[6]),
     );
   }
 
@@ -14449,6 +14457,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ShelfInfo? dco_decode_opt_box_autoadd_shelf_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_shelf_info(raw);
+  }
+
+  @protected
   SyncDefaults? dco_decode_opt_box_autoadd_sync_defaults(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_sync_defaults(raw);
@@ -15091,6 +15105,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ShelfFilter dco_decode_shelf_filter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ShelfFilter.values[raw as int];
+  }
+
+  @protected
+  ShelfInfo dco_decode_shelf_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ShelfInfo(
+      isLocal: dco_decode_bool(arr[0]),
+      sourceId: dco_decode_opt_String(arr[1]),
+      sourceLanguage: dco_decode_opt_String(arr[2]),
+      fetchedAt: dco_decode_f_64(arr[3]),
+      publicationStatus: dco_decode_u_32(arr[4]),
+      lastUpdated: dco_decode_f_64(arr[5]),
+    );
   }
 
   @protected
@@ -15750,13 +15780,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WasmBookPageReview dco_decode_wasm_book_page_review(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return WasmBookPageReview(
       receipt: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
       author: dco_decode_String(arr[2]),
       chapterCount: dco_decode_u_32(arr[3]),
+      publicationStatus: dco_decode_opt_box_autoadd_u_32(arr[4]),
     );
   }
 
@@ -15929,11 +15960,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WasmSourceCatalog dco_decode_wasm_source_catalog(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return WasmSourceCatalog(
       info: dco_decode_wasm_book_details(arr[0]),
-      chapters: dco_decode_list_linked_chapter(arr[1]),
+      publicationStatus: dco_decode_opt_box_autoadd_u_32(arr[1]),
+      chapters: dco_decode_list_linked_chapter(arr[2]),
     );
   }
 
@@ -16128,6 +16160,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_hasCover = sse_decode_bool(deserializer);
     var var_favorite = sse_decode_bool(deserializer);
     var var_lastRead = sse_decode_f_64(deserializer);
+    var var_shelf = sse_decode_opt_box_autoadd_shelf_info(deserializer);
     return BookSummary(
       id: var_id,
       title: var_title,
@@ -16140,6 +16173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hasCover: var_hasCover,
       favorite: var_favorite,
       lastRead: var_lastRead,
+      shelf: var_shelf,
     );
   }
 
@@ -16496,6 +16530,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_review_record(deserializer));
+  }
+
+  @protected
+  ShelfInfo sse_decode_box_autoadd_shelf_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_shelf_info(deserializer));
   }
 
   @protected
@@ -17961,6 +18001,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_author = sse_decode_String(deserializer);
     var var_synopsis = sse_decode_String(deserializer);
+    var var_publicationStatus = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_chapters = sse_decode_list_linked_chapter(deserializer);
     return LinkedDetails(
       sourceId: var_sourceId,
@@ -17968,6 +18009,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       title: var_title,
       author: var_author,
       synopsis: var_synopsis,
+      publicationStatus: var_publicationStatus,
       chapters: var_chapters,
     );
   }
@@ -19391,6 +19433,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ShelfInfo? sse_decode_opt_box_autoadd_shelf_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_shelf_info(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   SyncDefaults? sse_decode_opt_box_autoadd_sync_defaults(
     SseDeserializer deserializer,
   ) {
@@ -20207,6 +20262,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ShelfInfo sse_decode_shelf_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_isLocal = sse_decode_bool(deserializer);
+    var var_sourceId = sse_decode_opt_String(deserializer);
+    var var_sourceLanguage = sse_decode_opt_String(deserializer);
+    var var_fetchedAt = sse_decode_f_64(deserializer);
+    var var_publicationStatus = sse_decode_u_32(deserializer);
+    var var_lastUpdated = sse_decode_f_64(deserializer);
+    return ShelfInfo(
+      isLocal: var_isLocal,
+      sourceId: var_sourceId,
+      sourceLanguage: var_sourceLanguage,
+      fetchedAt: var_fetchedAt,
+      publicationStatus: var_publicationStatus,
+      lastUpdated: var_lastUpdated,
+    );
+  }
+
+  @protected
   ShelfOrder sse_decode_shelf_order(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -20993,11 +21067,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_title = sse_decode_String(deserializer);
     var var_author = sse_decode_String(deserializer);
     var var_chapterCount = sse_decode_u_32(deserializer);
+    var var_publicationStatus = sse_decode_opt_box_autoadd_u_32(deserializer);
     return WasmBookPageReview(
       receipt: var_receipt,
       title: var_title,
       author: var_author,
       chapterCount: var_chapterCount,
+      publicationStatus: var_publicationStatus,
     );
   }
 
@@ -21191,8 +21267,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_info = sse_decode_wasm_book_details(deserializer);
+    var var_publicationStatus = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_chapters = sse_decode_list_linked_chapter(deserializer);
-    return WasmSourceCatalog(info: var_info, chapters: var_chapters);
+    return WasmSourceCatalog(
+      info: var_info,
+      publicationStatus: var_publicationStatus,
+      chapters: var_chapters,
+    );
   }
 
   @protected
@@ -21352,6 +21433,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.hasCover, serializer);
     sse_encode_bool(self.favorite, serializer);
     sse_encode_f_64(self.lastRead, serializer);
+    sse_encode_opt_box_autoadd_shelf_info(self.shelf, serializer);
   }
 
   @protected
@@ -21748,6 +21830,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_review_record(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_shelf_info(
+    ShelfInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_shelf_info(self, serializer);
   }
 
   @protected
@@ -22831,6 +22922,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_String(self.author, serializer);
     sse_encode_String(self.synopsis, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.publicationStatus, serializer);
     sse_encode_list_linked_chapter(self.chapters, serializer);
   }
 
@@ -24122,6 +24214,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_shelf_info(
+    ShelfInfo? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_shelf_info(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_sync_defaults(
     SyncDefaults? self,
     SseSerializer serializer,
@@ -24717,6 +24822,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_shelf_info(ShelfInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.isLocal, serializer);
+    sse_encode_opt_String(self.sourceId, serializer);
+    sse_encode_opt_String(self.sourceLanguage, serializer);
+    sse_encode_f_64(self.fetchedAt, serializer);
+    sse_encode_u_32(self.publicationStatus, serializer);
+    sse_encode_f_64(self.lastUpdated, serializer);
+  }
+
+  @protected
   void sse_encode_shelf_order(ShelfOrder self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -25278,6 +25394,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.title, serializer);
     sse_encode_String(self.author, serializer);
     sse_encode_u_32(self.chapterCount, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.publicationStatus, serializer);
   }
 
   @protected
@@ -25424,6 +25541,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_wasm_book_details(self.info, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.publicationStatus, serializer);
     sse_encode_list_linked_chapter(self.chapters, serializer);
   }
 

@@ -27,12 +27,17 @@ fn review(conn: &Connection, id: u32) -> Result<(RefreshTarget, [u8; 32], u32), 
         .pop()
         .ok_or(STALE)?;
     let key = linked_digest(&target.source_id, &target.book_url);
-    let (count, synopsis) = conn
+    let fields = if super::super::sqlite::schema_version(conn, false).map_err(|_| STORAGE)? >= 27 {
+        "b.publication_status,b.last_updated"
+    } else {
+        "0,0"
+    };
+    let (count, synopsis, status, updated) = conn
         .query_row(
-            "SELECT b.chapter_count,l.synopsis FROM books b JOIN linked_books l ON b.id=l.book_id
-         WHERE b.id=? AND b.digest=? AND octet_length(l.synopsis)<=65536",
+            &format!("SELECT b.chapter_count,l.synopsis,{fields} FROM books b JOIN linked_books l ON b.id=l.book_id
+         WHERE b.id=? AND b.digest=? AND octet_length(l.synopsis)<=65536"),
             params![id, &key[..]],
-            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)),
+            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?,r.get::<_,u32>(2)?,r.get::<_,f64>(3)?)),
         )
         .optional()
         .map_err(|_| STORAGE)?
@@ -53,6 +58,8 @@ fn review(conn: &Connection, id: u32) -> Result<(RefreshTarget, [u8; 32], u32), 
         .chain_update(b"nextreader/reviewed-page/v1\0")
         .chain_update(id.to_be_bytes())
         .chain_update(target.revision.to_be_bytes())
+        .chain_update(status.to_be_bytes())
+        .chain_update(updated.to_be_bytes())
         .chain_update(key)
         .chain_update(count.to_be_bytes());
     for value in [&target.title, &target.author, &synopsis] {
@@ -145,6 +152,7 @@ pub(crate) fn details(
     title: &str,
     author: Option<&str>,
     synopsis: Option<&str>,
+    publication_status: Option<u32>,
 ) -> Result<RefreshResult, String> {
     commit(db, target, expected, |conn, count| {
         validate_book(
@@ -156,6 +164,16 @@ pub(crate) fn details(
             count as usize,
         )
         .map_err(|_| INVALID)?;
+        if let Some(value) = publication_status {
+            if !(1..=6).contains(&value) {
+                return Err(INVALID.into());
+            }
+            conn.execute(
+                "UPDATE books SET publication_status=?1 WHERE id=?2 AND publication_status<>?1",
+                params![value, target.book_id],
+            )
+            .map_err(|_| STORAGE)?;
+        }
         if title != target.title {
             conn.execute(
                 "UPDATE books SET title=? WHERE id=?",
@@ -193,6 +211,7 @@ pub(crate) fn chapters(
     // Normalize the complete page before taking the write lock. Canonical
     // duplicates keep the first heading, as on ordinary catalog refresh.
     let incoming = canonical_book(LinkedDetails {
+        publication_status: None,
         source_id: target.source_id.clone(),
         book_url: target.book_url.clone(),
         title: target.title.clone(),
@@ -203,6 +222,11 @@ pub(crate) fn chapters(
     .map_err(|_| INVALID)?;
     commit(db, target, expected, |conn, _| {
         // A manually supplied list never retitles known chapters.
+        conn.execute(
+            "UPDATE books SET last_updated=unixepoch('subsec') WHERE id=?",
+            [target.book_id],
+        )
+        .map_err(|_| STORAGE)?;
         let added =
             super::super::linked::append_chapters(conn, target.book_id, &incoming.chapters, false)
                 .map_err(|cause| {

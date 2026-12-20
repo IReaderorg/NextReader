@@ -48,6 +48,7 @@ impl Library {
         let id = link_book(
             &mut linked::open(&self.db).expect("library"),
             LinkedDetails {
+                publication_status: None,
                 source_id: "sample.example".into(),
                 book_url: format!("https://books.example/{name}"),
                 title: name.into(),

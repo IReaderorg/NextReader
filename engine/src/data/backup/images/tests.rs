@@ -14,9 +14,10 @@ fn library(dir: &tempfile::TempDir, name: &str) -> String {
 }
 
 fn link(db: &str) -> u32 {
-    link_book(
+    let id = link_book(
         &mut linked::open(db).expect("open"),
         LinkedDetails {
+            publication_status: None,
             source_id: "org.nextreader.testsource".into(),
             book_url: "https://books.example/story".into(),
             title: "Illustrations".into(),
@@ -31,7 +32,14 @@ fn link(db: &str) -> u32 {
         },
     )
     .expect("link")
-    .id
+    .id;
+    // These fixtures exercise v2, v13 and v14 before explicitly adding
+    // publication metadata for v15. Older links have no catalog check time.
+    Connection::open(db)
+        .expect("fixture")
+        .execute("UPDATE books SET last_updated=0 WHERE id=?", [id])
+        .expect("simulate a pre-27 source link");
+    id
 }
 
 fn png(value: u8) -> Vec<u8> {
@@ -389,7 +397,7 @@ fn late_insert_abort_has_no_partial_book_or_pages_and_retry_works() {
 #[test]
 fn pending_history_coexists_with_pages_and_image_free_books_keep_their_format() {
     let dir = tempfile::tempdir().expect("scratch");
-    let db = library(&dir, "source.db");
+    let db = library(&dir, "library.sqlite3");
     let target = library(&dir, "target.db");
     let id = link(&db);
     let linked = export(&db).expect("plain");
@@ -424,6 +432,29 @@ fn pending_history_coexists_with_pages_and_image_free_books_keep_their_format() 
             .expect("pending"),
         1
     );
+    conn.execute(
+        "UPDATE books SET publication_status=3,last_updated=123.25",
+        [],
+    )
+    .expect("publication fields");
+    let enriched = export(&db).expect("v15");
+    assert_eq!(&enriched[..12], b"NextReader\x1a\x0f");
+    let mut automatic = Vec::new();
+    scheduled::snapshot(dir.path(), false, || true)
+        .expect("scheduled")
+        .read_to_end(&mut automatic)
+        .expect("archive");
+    assert_eq!(automatic, enriched);
+    let restored = library(&dir, "enriched.db");
+    let mut downgraded = enriched.clone();
+    downgraded[..12].copy_from_slice(IMAGES_MAGIC);
+    assert!(restore_file(&restored, file(&downgraded), false).is_err());
+    restore_file(&restored, file(&automatic), true).expect("combined restore");
+    verify(&restored, 25);
+    assert_eq!(export(&restored).expect("combined re-export"), enriched);
+    conn.execute("UPDATE books SET publication_status=0,last_updated=0", [])
+        .expect("clear publication fields");
+    assert_eq!(export(&db).expect("unchanged v14"), mixed);
     conn.execute(
         "UPDATE chapters SET available=0,body='',bookmarked=0,was_read=0 WHERE book_id=?",
         [id],

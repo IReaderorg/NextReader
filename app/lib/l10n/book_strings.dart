@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension BookStrings on AppStrings {
+  String? bookPublication(int? status) => switch (status) {
+    1 => ongoing,
+    2 => completed,
+    3 => licensed,
+    4 => finished,
+    5 => cancelled,
+    6 => hiatus,
+    _ => null,
+  };
+
   String chapterIllustration(int number) => _text(
     'book.chapterIllustration',
     'Illustration {0}',

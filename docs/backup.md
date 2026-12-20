@@ -78,6 +78,12 @@ grant a desktop server or the browser access to Android storage.
 
 The exporter reads one committed SQLite snapshot. Reading or editing the library later leaves the backup unchanged. It omits account credentials, extension code, source installations, app settings and the database file. Stored URLs stay inert during import. A chapter missing its offline text remains unavailable. Cleared history stays cleared, even when a book has a saved resume position. Libraries upgraded from v1 or v2 keep the known visit for each book. Older chapters without an addition date stay out of recent additions.
 
+Version 15 carries a known publication status or last catalog update for a
+book, including pending IReader books. If both values are unknown throughout
+the library, export keeps the earlier format. A pending book keeps each known
+value when a later import supplies its chapters without that information.
+Earlier readers need an upgrade to open version 15 archives.
+
 ## Reviewing and merging
 
 Preview verifies the entire file and reads the destination without writing to it. It reports new shelf books, duplicate entries and the number of newly imported chapters without offline content. Collections and pending IReader metadata are reported separately. Preview works before the first launch of a library.

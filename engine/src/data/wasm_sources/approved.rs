@@ -96,6 +96,7 @@ enum Change {
         title: String,
         author: Option<String>,
         synopsis: Option<String>,
+        publication_status: Option<u32>,
     },
     Chapters(Vec<LinkedChapter>),
 }
@@ -143,6 +144,7 @@ impl Session {
             title: target.title.clone(),
             author: target.author.clone(),
             chapter_count: 0,
+            publication_status: None,
         };
         let change = match result {
             SourceResponse::BookDetails { details } => {
@@ -158,6 +160,8 @@ impl Session {
                 )
                 .map_err(|_| INVALID)?;
                 review.title = details.title.clone();
+                review.publication_status =
+                    super::catalog::publication_status(details.status.as_deref());
                 if let Some(name) = &author {
                     review.author.clone_from(name);
                 }
@@ -165,10 +169,12 @@ impl Session {
                     title: details.title,
                     author,
                     synopsis,
+                    publication_status: review.publication_status,
                 }
             }
             SourceResponse::ChapterPage { page } => {
                 let book = linked::canonical_book(LinkedDetails {
+                    publication_status: None,
                     source_id: target.source_id.clone(),
                     book_url: target.book_url.clone(),
                     title: target.title.clone(),
@@ -444,6 +450,7 @@ pub fn apply(
             title,
             author,
             synopsis,
+            publication_status,
         } if action == action_name(Action::BookDetails) => {
             page::details(
                 db,
@@ -452,6 +459,7 @@ pub fn apply(
                 &title,
                 author.as_deref(),
                 synopsis.as_deref(),
+                publication_status,
             )?;
         }
         Change::Chapters(rows) if action == action_name(Action::Chapters) => {

@@ -334,6 +334,7 @@ void main() {
       final fresh = Uri.parse('https://new.example.org/fresh/');
       final original = (
         book: (title: 'Light', author: 'E.', url: old),
+        publicationStatus: 1,
         summary: 'Original',
         chapters: [
           for (final title in ['Autumn', 'Rain'])
@@ -342,6 +343,7 @@ void main() {
       );
       final target = (
         book: (title: 'New Light', author: 'E.', url: fresh),
+        publicationStatus: 2,
         summary: 'Updated',
         chapters: [
           for (final title in ['Rain', 'Summer'])
@@ -367,6 +369,13 @@ void main() {
       await library.applyMove(id, 'fresh', target, {}, plan.token);
       final moved = (await library.linkedBook(id))!;
       expect(moved.sourceId, 'fresh');
+      expect(moved.details.publicationStatus, 2);
+      final metadata = (await library.shelfPage([id])).single;
+      expect(metadata.isLocal, isFalse);
+      expect(metadata.sourceId, 'fresh');
+      expect(metadata.publicationStatus, 2);
+      expect(metadata.lastUpdated, greaterThan(0));
+      expect(metadata.fetchedAt, greaterThan(0));
       expect(moved.revision, greaterThan(current.revision));
       expect(moved.byIndex.keys, [1, 2]);
       expect(moved.byIndex[1]!.url, fresh.resolve('Rain'));
@@ -385,6 +394,7 @@ void main() {
       expect((await library.migrationOrigin(id))!.canUndo, isTrue);
       await library.undoMove(id, moved.revision);
       expect((await library.linkedBook(id))!.sourceId, 'old');
+      expect((await library.shelfPage([id])).single.publicationStatus, 1);
       expect((await library.read(id, 0)).text, 'Old text.');
     },
   );
@@ -540,6 +550,7 @@ void main() {
     final source = '-8910629616352283624';
     final saved = await native.linkSource(source, (
       book: book,
+      publicationStatus: 4,
       summary: 'Seasons',
       chapters: [first],
     ));
@@ -552,7 +563,12 @@ void main() {
     expect(target.sourceId, source);
     expect(target.bookId, saved.id);
     expect(target.book, book);
-    final update = (book: book, summary: 'Seasons', chapters: [second, first]);
+    final update = (
+      book: book,
+      publicationStatus: null,
+      summary: 'Seasons',
+      chapters: [second, first],
+    );
     final result = await reopened.refreshLinked(
       saved.id,
       target.revision,
@@ -575,6 +591,7 @@ void main() {
     final linked = (await reopened.linkedBook(saved.id))!;
     expect(linked.sourceId, source);
     expect(linked.details.book, book);
+    expect(linked.details.publicationStatus, 4);
     expect(linked.details.chapters, [first, second]);
     expect(refreshed.progress, 0.6);
     expect((await reopened.read(saved.id, 0)).text, 'Rain and clouds.');

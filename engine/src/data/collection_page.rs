@@ -96,7 +96,7 @@ pub fn shelf_window(db: &str, query: ShelfQuery, offset: u32) -> Result<ShelfWin
         }
         let total = u32::try_from(snapshot.ids.len()).map_err(|_| LIMIT)?;
         let ids = snapshot.ids.get(offset as usize..).unwrap_or_default();
-        let items = shelf_query::hydrate(conn, &ids[..limit.min(ids.len())])?;
+        let items = shelf_query::hydrate(conn, &ids[..limit.min(ids.len())], Some(db))?;
         if items
             .iter()
             .any(|b| b.title.len() + b.author.len() > MAX_BOOK_METADATA_BYTES)

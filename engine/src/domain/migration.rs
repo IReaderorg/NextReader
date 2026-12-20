@@ -355,6 +355,7 @@ pub(crate) fn plan(
     draft: &MigrationDraft,
     origin: &MigrationOrigin,
     revision: u32,
+    publication: (i64, f64),
     mut chapters: Vec<ChapterIdentity>,
 ) -> Result<MigrationPlan, String> {
     let target = &draft.target;
@@ -455,7 +456,7 @@ pub(crate) fn plan(
         .filter(|i| !assigned.contains(i))
         .collect();
     linked::check_count(chapters.len() + append.len())?;
-    let token = fingerprint(draft, origin, revision, &chapters);
+    let token = fingerprint(draft, origin, revision, publication, &chapters);
     let matched = assigned.len() as u32;
     let unmatched = chapters.len() as u32 - matched;
     Ok(MigrationPlan {
@@ -473,12 +474,15 @@ fn fingerprint(
     draft: &MigrationDraft,
     origin: &MigrationOrigin,
     revision: u32,
+    publication: (i64, f64),
     chapters: &[ChapterIdentity],
 ) -> String {
     let mut hash = Sha256::new();
-    hash.update(b"nextreader/migration/v1\0");
+    hash.update(b"nextreader/migration/v2\0");
     hash.update(draft.book_id.to_be_bytes());
     hash.update(revision.to_be_bytes());
+    hash.update(publication.0.to_be_bytes());
+    hash.update(publication.1.to_be_bytes());
     fn field(hash: &mut Sha256, s: &str) {
         hash.update((s.len() as u64).to_be_bytes());
         hash.update(s.as_bytes());
@@ -492,6 +496,7 @@ fn fingerprint(
         field(&mut hash, value.as_deref().unwrap_or_default());
     }
     let target = &draft.target;
+    hash.update(target.publication_status.unwrap_or_default().to_be_bytes());
     for value in [
         &target.source_id,
         &target.book_url,

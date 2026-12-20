@@ -153,6 +153,12 @@ class NativeLibrary
     hasCover: value.hasCover,
     favorite: value.favorite,
     lastRead: value.lastRead,
+    isLocal: value.shelf?.isLocal ?? false,
+    sourceId: value.shelf?.sourceId,
+    sourceLanguage: value.shelf?.sourceLanguage,
+    fetchedAt: value.shelf?.fetchedAt ?? 0,
+    publicationStatus: value.shelf?.publicationStatus ?? 0,
+    lastUpdated: value.shelf?.lastUpdated ?? 0,
   );
 
   @override

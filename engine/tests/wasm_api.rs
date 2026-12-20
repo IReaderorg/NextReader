@@ -153,6 +153,22 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
         first_book.key.clone(),
     )
     .expect("book details");
+    let catalog = api::wasm_source_catalog(
+        sources_dir.clone(),
+        installed.id.clone(),
+        entry.sha256.clone(),
+        first_book.key.clone(),
+    )
+    .expect("first status");
+    assert_eq!(catalog.publication_status, Some(1));
+    let other = api::wasm_source_catalog(
+        sources_dir.clone(),
+        installed.id.clone(),
+        entry.sha256.clone(),
+        page1.books[1].key.clone(),
+    )
+    .expect("second status");
+    assert_eq!(other.publication_status, Some(2));
     let ch_p1 = api::wasm_source_chapters(
         sources_dir.clone(),
         installed.id.clone(),
@@ -188,6 +204,7 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     let saved_book = api::link_source_book(
         db.clone(),
         LinkedDetails {
+            publication_status: catalog.publication_status,
             source_id: installed.id.clone(),
             book_url: details.key.clone(),
             title: details.title.clone(),
@@ -212,7 +229,26 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     )
     .expect("store offline chapter");
 
+    let shelf = || {
+        api::shelf_page(db.clone(), vec![saved_book.id])
+            .expect("shelf")
+            .pop()
+            .expect("linked row")
+            .shelf
+            .expect("metadata")
+    };
+    let before = shelf();
+    assert_eq!(before.publication_status, 1);
+    assert!(before.last_updated > 0.0);
+    assert!(!before.is_local);
+    assert_eq!(before.source_id.as_deref(), Some(installed.id.as_str()));
+    assert_eq!(before.source_language.as_deref(), Some("EN"));
     api::wasm_uninstall_source(sources_dir.clone(), installed.id.clone()).expect("uninstall");
+    let after = shelf();
+    assert_eq!(after.publication_status, before.publication_status);
+    assert!(!after.is_local);
+    assert_eq!(after.source_id, before.source_id);
+    assert_eq!(after.source_language, None);
     assert!(
         api::wasm_list_sources(sources_dir)
             .expect("empty")

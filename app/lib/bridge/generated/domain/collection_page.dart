@@ -9,6 +9,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'quotes.dart';
+import 'shelf_query.dart';
 
 /// A metadata list does not relocate highlights or load chapter bodies.
 /// The reader's full annotation operation owns anchor resolution.

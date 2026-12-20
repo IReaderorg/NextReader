@@ -63,6 +63,7 @@ extension ShelfStrings on AppStrings {
     'Could not save your library settings. Try again.',
   );
   String get shelfFinished => _text('shelf.finished', 'Finished reading');
+  String get shelfDateFetched => _text('shelf.dateFetched', 'Date Fetched');
   String get shelfStarted => _text('shelf.started', 'Started reading');
   String get shelfAutomatic =>
       _text('shelf.automatic', 'Show automatic categories');

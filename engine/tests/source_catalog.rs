@@ -75,6 +75,7 @@ impl Fixture {
         let book = api::link_source_book(
             db.clone(),
             LinkedDetails {
+                publication_status: None,
                 source_id: ID.into(),
                 book_url: BOOK.into(),
                 title: "Old title".into(),

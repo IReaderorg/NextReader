@@ -29,6 +29,7 @@ final _linked = (
     author: 'Writer',
     url: Uri.parse('$_origin/fixture'),
   ),
+  publicationStatus: null,
   summary: 'Synthetic synopsis',
   chapters: [(title: 'Part one', url: Uri.parse('$_origin/part'))],
 );
@@ -37,6 +38,7 @@ const _preview = (
   receipt: 'private-test-receipt',
   title: 'Reviewed fixture',
   author: 'Other writer',
+  publicationStatus: 2,
   chapterCount: 34,
 );
 
@@ -225,6 +227,7 @@ void main() {
         ..pending = (Completer<BookPageReview>()
           ..complete((
             receipt: 'review',
+            publicationStatus: null,
             title: _linked.book.title,
             author: 'Writer',
             chapterCount: 2,
@@ -567,6 +570,7 @@ void main() {
       expect(find.text('جلب كل الفصول'), findsNothing);
       await press(tester, find.text('جلب تفاصيل الكتاب'));
       expect(find.text(_preview.title), findsOneWidget);
+      expect(find.text('مكتمل'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(web.discarded, [_preview.receipt]);

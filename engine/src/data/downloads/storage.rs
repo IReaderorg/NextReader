@@ -131,7 +131,7 @@ pub fn list(db: &str, cursor: Option<&str>, limit: u32) -> Result<StoragePage, S
             result.next_cursor = Some(format!("1.{end}.{current}"));
         }
         // Reuse shelf hydration under the same read transaction, once per page.
-        result.items = hydrate(tx, &ids)?
+        result.items = hydrate(tx, &ids, None)?
             .into_iter()
             .zip(counts)
             .map(|(book, (linked, removable, read_removable))| StorageItem {

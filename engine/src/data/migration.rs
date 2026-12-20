@@ -1,10 +1,10 @@
-//! Reassign only URL mappings. Chapter rows and user data stay in place.
+//! Reassign source links and publication metadata. Keep chapter rows and user data in place.
 pub(crate) mod page;
 pub mod update;
 
 use super::{
     linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest, read_link},
-    restore::{INSERT_CHAPTER, preview_library, table_exists},
+    restore::{INSERT_CHAPTER, preview_library, table_exists, valid_publication},
     sqlite::{FIELDS, SqliteLibrary, by_digest, db_error, summary},
 };
 use crate::domain::{
@@ -286,13 +286,33 @@ fn review(conn: &Connection, draft: &MigrationDraft) -> Result<MigrationPlan, St
     {
         return Err(STALE.into());
     }
-    plan(draft, &info, revision(conn, id)?, chapters)
+    // Reviewing a pre-v27 profile is read-only. The upgrade creates these
+    // same defaults before apply checks the token again.
+    let publication = if super::sqlite::schema_version(conn, false)? < 27 {
+        (0, 0.0)
+    } else {
+        conn.query_row(
+            "SELECT publication_status,last_updated FROM books WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(db_error)?
+    };
+    if !valid_publication(publication.0, publication.1) {
+        return Err("profile.damaged".into());
+    }
+    plan(draft, &info, revision(conn, id)?, publication, chapters)
 }
 
 fn remember(conn: &Connection, id: u32) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM migration_undo WHERE book_id=?", [id])?;
-    conn.execute("INSERT INTO migration_undo(book_id,digest,source_id,book_url,synopsis)
-        SELECT id,digest,source_id,book_url,synopsis FROM books LEFT JOIN linked_books ON id=book_id WHERE id=?",[id])?;
+    conn.execute(
+        "INSERT INTO migration_undo(book_id,digest,source_id,book_url,synopsis,
+                                    publication_status,last_updated)
+         SELECT id,digest,source_id,book_url,synopsis,publication_status,last_updated
+         FROM books LEFT JOIN linked_books ON id=book_id WHERE id=?",
+        [id],
+    )?;
     conn.execute("INSERT INTO migration_undo_chapters SELECT book_id,ordinal,chapter_url FROM linked_chapters WHERE book_id=?",[id])?;
     Ok(())
 }
@@ -324,8 +344,19 @@ fn assign(
     } else {
         &target.author
     };
-    conn.execute("UPDATE books SET digest=?,chapter_count=?,title=?,author=?,link_revision=link_revision+1 WHERE id=?",
-        params![&digest[..],count as u32,title,author,id])?;
+    conn.execute(
+        "UPDATE books SET digest=?,chapter_count=?,title=?,author=?,
+            publication_status=COALESCE(?,publication_status),last_updated=unixepoch('subsec'),
+            link_revision=link_revision+1 WHERE id=?",
+        params![
+            &digest[..],
+            count as u32,
+            title,
+            author,
+            target.publication_status,
+            id
+        ],
+    )?;
     conn.execute(
         INSERT_LINK,
         params![id, target.source_id, target.book_url, target.synopsis],
@@ -354,21 +385,25 @@ fn assign(
 
 fn undo(conn: &Connection, id: u32, expected: u32) -> Result<BookSummary, String> {
     require_revision(conn, id, expected)?;
-    let digest: Vec<u8> = conn
+    let (digest, status, updated): (Vec<u8>, i64, f64) = conn
         .query_row(
-            "SELECT digest FROM migration_undo WHERE book_id=?",
+            "SELECT digest,publication_status,last_updated FROM migration_undo WHERE book_id=?",
             [id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
         .map_err(db_error)?
         .ok_or("There is no migration to undo.")?;
+    if !valid_publication(status, updated) {
+        return Err("profile.damaged".into());
+    }
     no_conflict(conn, id, &digest)?;
     conn.execute("DELETE FROM linked_books WHERE book_id=?", [id])
         .map_err(db_error)?;
     conn.execute(
-        "UPDATE books SET digest=?,link_revision=link_revision+1 WHERE id=?",
-        params![digest, id],
+        "UPDATE books SET digest=?,publication_status=?,last_updated=?,
+            link_revision=link_revision+1 WHERE id=?",
+        params![digest, status, updated, id],
     )
     .map_err(db_error)?;
     conn.execute("INSERT INTO linked_books(book_id,source_id,book_url,synopsis)

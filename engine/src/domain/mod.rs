@@ -18,6 +18,7 @@ pub mod reading_rules;
 pub mod reviews;
 pub mod shelf;
 pub mod shelf_query;
+use shelf_query::ShelfInfo;
 pub mod source_comparison;
 pub mod speech_profiles;
 pub mod speech_service;
@@ -91,6 +92,9 @@ pub struct BookSummary {
     pub has_cover: bool,
     pub favorite: bool,
     pub last_read: f64,
+    /// Only batched shelf reads carry source and chapter discovery metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shelf: Option<ShelfInfo>,
 }
 
 /// A point-in-time resume position. The revision is for equality checks only.

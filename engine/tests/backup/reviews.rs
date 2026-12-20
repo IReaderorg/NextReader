@@ -179,17 +179,19 @@ fn linked_reviews_follow_urls_even_when_unavailable_and_ignore_removed_chapters(
         .id;
     save(&db, id, Some(0), "Removed", 15);
     save(&db, id, Some(1), "Keep", 20);
-    let bytes = export(&db).expect("chapter reviews only");
-    assert_eq!(bytes[MAGIC.len() - 1], 7);
-    std::fs::write(&path, bytes).expect("archive");
     book.chapters.reverse();
     book.chapters[1].url = "https://fiction.example/river/replacement".into();
-    let local = api::link_source_book(target.clone(), book)
-        .expect("link target")
-        .id;
-    restore(&target, &path, true).expect("reorder");
-    assert_eq!(body(&target, local, Some(0)).as_deref(), Some("Keep"));
-    assert!(body(&target, local, Some(1)).is_none());
+    for (version, bytes) in super::linked_archives(&db, 7) {
+        assert_eq!(bytes[MAGIC.len() - 1], version);
+        std::fs::write(&path, bytes).expect("archive");
+        let target = format!("{target}-{version}");
+        let local = api::link_source_book(target.clone(), book.clone())
+            .expect("link target")
+            .id;
+        restore(&target, &path, true).expect("reorder");
+        assert_eq!(body(&target, local, Some(0)).as_deref(), Some("Keep"));
+        assert!(body(&target, local, Some(1)).is_none());
+    }
 }
 
 #[test]

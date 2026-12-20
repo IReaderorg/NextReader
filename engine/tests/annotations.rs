@@ -107,6 +107,7 @@ fn linked(db: &str) -> (u32, String, String) {
     let book = api::link_source_book(
         db.into(),
         LinkedDetails {
+            publication_status: None,
             source_id: "test".into(),
             book_url: "https://book.example/".into(),
             title: "Remote".into(),
@@ -354,6 +355,11 @@ fn batch_read_bookmark_and_eviction_are_atomic_and_preserve_independent_state() 
 
 #[test]
 fn portable_backup_remaps_book_ids_and_keeps_annotations_even_when_text_is_missing() {
+    portable_annotations_round_trip(true);
+    portable_annotations_round_trip(false);
+}
+
+fn portable_annotations_round_trip(legacy: bool) {
     use nextreader_engine::data::backup::{export, restore};
     let (dir, db) = fixture();
     let target = dir.path().join("target.db").display().to_string();
@@ -376,8 +382,19 @@ fn portable_backup_remaps_book_ids_and_keeps_annotations_even_when_text_is_missi
     }
     api::evict_download(db.clone(), remote, one.clone()).expect("remove download");
     api::store_download(db.clone(), remote, two, "Changed text.".into()).expect("change");
+    if legacy {
+        rusqlite::Connection::open(&db)
+            .expect("test library")
+            .execute("UPDATE books SET last_updated=0 WHERE id=?", [remote])
+            .expect("simulate a pre-27 source link");
+    }
     let bytes = export(&db).expect("snapshot");
-    assert_eq!(&bytes[..12], b"NextReader\x1a\x03");
+    let expected = if legacy {
+        b"NextReader\x1a\x03"
+    } else {
+        b"NextReader\x1a\x0f"
+    };
+    assert_eq!(&bytes[..12], expected);
     std::fs::write(&path, &bytes).expect("write");
     let preview = restore(&target, &path, false).expect("preview");
     assert_eq!(preview.added, 2);

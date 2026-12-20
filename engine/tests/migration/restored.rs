@@ -21,6 +21,7 @@ fn same_source(id: u32) -> MigrationDraft {
             title: "The Harbour".into(),
             author: "E. Rivers".into(),
             synopsis: "Original location.".into(),
+            publication_status: None,
             chapters: [("two", "New title"), ("one", "Opening"), ("three", "Added")]
                 .map(|(key, title)| LinkedChapter {
                     url: format!("https://original.example/{key}"),
@@ -148,7 +149,8 @@ fn archives_keep_sparse_links_legacy_provenance_and_duplicate_protection_across_
     .expect("added chapter");
     let backup = tmp.path().join("portable.nrb").display().to_string();
     let bytes = api::backup_library(db.clone()).expect("after migration");
-    assert_eq!(&bytes[..12], b"NextReader\x1a\x04");
+    // The successful source check supplies a publication timestamp.
+    assert_eq!(&bytes[..12], b"NextReader\x1a\x0f");
     std::fs::write(&backup, &bytes).expect("archive");
     let target = tmp.path().join("target.db").display().to_string();
     assert_eq!(

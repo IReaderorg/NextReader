@@ -263,6 +263,8 @@ class _DetailsPageState extends State<DetailsPage> {
                             ),
                       author: book.author,
                       source: widget.match.source.name,
+                      publicationStatus: detail.publicationStatus,
+                      savedPublicationStatus: link?.book.publicationStatus,
                       chapters: link?.book.count ?? chapters.length,
                       chapterLabel: link == null ? null : s.inLibrary,
                       read: link?.read ?? 0,

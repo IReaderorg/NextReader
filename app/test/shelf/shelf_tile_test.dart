@@ -310,4 +310,128 @@ void main() {
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'optional provenance badges use shelf metadata and keep resume reachable',
+    (tester) async {
+      final library = _Covers();
+      const local = Book(
+        id: 1,
+        title: 'قمر',
+        author: 'A',
+        count: 8,
+        unread: 2,
+        downloaded: 0,
+        isLocal: true,
+      );
+      const linked = Book(
+        id: 2,
+        title: 'نور',
+        author: 'B',
+        count: 8,
+        unread: 2,
+        downloaded: 8,
+        sourceId: 'private.provider',
+        sourceLanguage: 'EN',
+      );
+      final defaults = ShelfView();
+      final both = defaults
+          .toggleDisplay(ShelfDisplay.local)
+          .toggleDisplay(ShelfDisplay.language);
+      var resumed = 0;
+      Future<AppStrings> mount(
+        Book book,
+        ShelfLayout layout,
+        ShelfView view,
+      ) async {
+        final list = layout == ShelfLayout.list;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ar'),
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            theme: ReaderDesign.theme(Palette.night, Brightness.dark),
+            home: Scaffold(
+              body: Center(
+                child: MediaQuery(
+                  data: MediaQueryData(
+                    textScaler: TextScaler.linear(list ? 2 : 1),
+                  ),
+                  child: SizedBox(
+                    width: list ? 320 : 140,
+                    height: 300,
+                    child: ShelfTile(
+                      book: book,
+                      library: library,
+                      layout: layout,
+                      view: view,
+                      open: () => fail('The resume button must own its tap'),
+                      resume: () => resumed++,
+                      onLongPress: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(ShelfTile));
+        expect(Directionality.of(context), TextDirection.rtl);
+        return context.l10n;
+      }
+
+      final labels = await mount(local, ShelfLayout.compact, defaults);
+      final localBadge = find.text(labels.bookLocal);
+      final language = find.text('EN');
+      final resume = find.byTooltip(labels.shelfOpenLast);
+      expect(localBadge, findsNothing);
+      await mount(linked, ShelfLayout.compact, defaults);
+      expect(language, findsNothing);
+      await mount(
+        local,
+        ShelfLayout.compact,
+        defaults.toggleDisplay(ShelfDisplay.language),
+      );
+      expect(localBadge, findsNothing);
+      await mount(
+        linked,
+        ShelfLayout.compact,
+        defaults.toggleDisplay(ShelfDisplay.local),
+      );
+      expect(language, findsNothing);
+      for (final layout in ShelfLayout.values) {
+        await mount(local, layout, both);
+        expect(localBadge, findsOneWidget);
+        expect(
+          tester.getRect(localBadge).overlaps(tester.getRect(resume)),
+          isFalse,
+        );
+        expect(language, findsNothing);
+        await mount(linked, layout, both);
+        expect(localBadge, findsNothing);
+        expect(language, findsOneWidget);
+        expect(find.text(linked.sourceId!), findsNothing);
+        expect(
+          tester.getSemantics(language).label,
+          contains(labels.sourceReportLanguage('EN')),
+        );
+        expect(
+          tester.getRect(language).overlaps(tester.getRect(resume)),
+          isFalse,
+        );
+        await tester.tap(resume);
+        expect(resumed, layout.index + 1);
+      }
+      await mount(
+        const Book(id: 3, title: 'Unknown', author: '', count: 1),
+        ShelfLayout.compact,
+        both,
+      );
+      expect(localBadge, findsNothing);
+      expect(language, findsNothing);
+      expect(library.reads, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

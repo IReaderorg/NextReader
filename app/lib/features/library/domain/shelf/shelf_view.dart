@@ -1,6 +1,25 @@
-enum ShelfRule { unread, finished, downloaded, inProgress, favorites, started }
+enum ShelfRule {
+  unread,
+  finished,
+  downloaded,
+  inProgress,
+  favorites,
+  started,
+  completed,
+}
 
-enum ShelfOrder { title, lastRead, dateAdded, unread, total, author, progress }
+enum ShelfOrder {
+  title,
+  lastRead,
+  dateAdded,
+  unread,
+  total,
+  author,
+  progress,
+  source,
+  dateFetched,
+  lastUpdated,
+}
 
 enum ShelfDisplay {
   read,
@@ -12,7 +31,9 @@ enum ShelfDisplay {
   hideCategorized(false),
   smartCategories(false),
   counts,
-  resume(false);
+  resume(false),
+  local(false),
+  language(false);
 
   const ShelfDisplay([this.initial = true]);
   final bool initial;

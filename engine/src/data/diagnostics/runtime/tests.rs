@@ -10,6 +10,7 @@ fn link_book(db: &str, n: u32) -> u32 {
     api::link_source_book(
         db.to_owned(),
         LinkedDetails {
+            publication_status: None,
             source_id: "private-source".into(),
             book_url: format!("https://example.invalid/private/{n}"),
             title: "Private title".into(),

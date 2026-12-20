@@ -923,21 +923,11 @@ class _BookPageState extends State<BookPage> {
               FutureBuilder<bool>(
                 future: tracked,
                 builder: (_, status) {
-                  final (statusLabel, statusIcon) = book.finished
-                      ? (
-                          context.l10n.completed,
-                          Icons.check_circle_outline_rounded,
-                        )
-                      : book.started
-                      ? (context.l10n.reading, Icons.auto_stories_rounded)
-                      : link != null
-                      ? (context.l10n.ongoing, Icons.schedule_rounded)
-                      : (context.l10n.bookLocal, Icons.menu_book_rounded);
                   return BookHeader(
                     title: book.title,
                     onSearch: busy ? null : () => _action('titleSearch'),
-                    status: statusLabel,
-                    statusIcon: statusIcon,
+                    publicationStatus: link?.details.publicationStatus,
+                    savedPublicationStatus: book.publicationStatus,
                     tracked: status.data ?? false,
                     onTrack: trackingSupported
                         ? () => showBookTracking(

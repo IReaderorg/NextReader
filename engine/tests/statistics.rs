@@ -567,6 +567,7 @@ fn unavailable_chapters_are_excluded_and_source_replacement_keeps_completion_cre
     let folder = tempfile::tempdir().expect("workspace");
     let db = folder.path().join("linked.db").display().to_string();
     let details = |name: &str| LinkedDetails {
+        publication_status: None,
         source_id: format!("provider-{name}"),
         book_url: format!("https://{name}.example/book"),
         title: "Book".into(),
@@ -712,6 +713,7 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
     let db = path("source.db");
     let dst = path("earlier.db");
     let book = |count: u32| LinkedDetails {
+        publication_status: None,
         source_id: "library".into(),
         book_url: "https://online.example/book".into(),
         title: "Novel".into(),
@@ -755,6 +757,7 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
 fn linked_reading(db: &str, order: [&str; 3], index: u32, key: u32, elapsed: u32) -> u32 {
     use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
     let details = LinkedDetails {
+        publication_status: None,
         source_id: "fixture".into(),
         book_url: "https://first.example/book".into(),
         title: "Repeated".into(),
@@ -1169,7 +1172,7 @@ fn detached_history_explicit_removal_drops_pending_identity_and_keeps_numeric_ac
     merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));
     assert_eq!(
         &api::backup_library(dst.clone()).expect("pending")[..12],
-        b"NextReader\x1a\x0d"
+        b"NextReader\x1a\x0f"
     );
     api::remove_book(dst.clone(), id).expect("forget identity");
     let removed = backup_file(&folder, &dst, "removed.nrb");
@@ -1203,6 +1206,14 @@ fn detached_history_requires_its_version_and_bounded_scoped_identity() {
     linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
     let src = path("source.db");
     linked_reading(&src, ["d", "a", "c"], 0, 2, 60_000);
+    // Keep this corruption test on the original v5/v13 boundary. A
+    // post-upgrade catalog timestamp would require v15 in both archives.
+    for db in [&src, &dst] {
+        rusqlite::Connection::open(db)
+            .expect("test library")
+            .execute("UPDATE books SET last_updated=0", [])
+            .expect("simulate a pre-27 source link");
+    }
     let mut plain = api::backup_library(src.clone()).expect("linked");
     assert_eq!(&plain[..12], b"NextReader\x1a\x05");
     merge_history(&dst, &backup_file(&folder, &src, "incoming.nrb"));

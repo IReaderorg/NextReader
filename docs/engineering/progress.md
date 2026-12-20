@@ -8,7 +8,7 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
-| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 26 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Prioritize shelf metadata, Updates and History alongside [older-device performance](rendering.md#continuous-reader-resume). |
+| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema baselines](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Prioritize Updates and History alongside [older-device performance](rendering.md#continuous-reader-resume). |
 | Rust source and queue | [Both existing sources migrated](universal-sources.md#measured-migration) after direct SDK builds. ABI 1, the optional factory, scoped artwork, reviewed updates, negotiated media and ordered images have controlled checks. | Keep the source list unchanged. Check network transitions, notification refusal, playback and authorized providers separately. |
 | Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
@@ -17,6 +17,33 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+Schema 27 retains publication status and catalog timestamps through IReader
+import, shelf pages, source replacement, undo and [portable backup](../backup.md).
+The [contract audit](application-contracts.md) passed 22 checks. All eight
+changes were additive. Four compatibility warnings cover request options
+that require an updated engine. The original options and v1 defaults remain.
+The 304 affected Rust, CLI and server tests, 19 opt-in tests and 64 UI
+rechecks passed. Earlier archive tests now exercise pre-upgrade links
+without timestamps as well as v15. The book preview explicitly selects
+Ongoing and the existing golden still matches.
+
+The first full run exposed five image fixtures with a new link timestamp
+and one repair fixture using a positional insert. Explicit missing dates and
+named columns restored the intended tests. Both the older image formats
+and combined v15 image and history round trip remain covered. A subsequent
+server assertion compared a shelf item directly to the smaller save result.
+All 80 active server and terminal source tests passed after checking the
+extra shelf fields across page, query and window and retaining the original
+save response.
+
+On Windows a copy of the three-book schema 26 fixture upgraded in place.
+Chrome on the real server showed Unknown until refresh and then Ongoing.
+After adding a completed book and restarting in window mode, the shelf
+retained the filter, descending sort and badges. All three new orders
+matched the CLI. The saved passage and single offline chapter screenshots
+matched their pre-upgrade files byte for byte. Both databases passed
+integrity and foreign key checks. See [schema 27 timings](benchmarking.md).
 
 Ten focused failures preceded 189 passing Flutter tests. A second 114-case
 run passed after reviewing the 48 dp title target in the book golden. The
@@ -260,6 +287,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `aa5866c` | Resume at the saved passage, offline language names, book actions and individual Updates downloads. | All 19 checks passed in 725.889 s on unchanged inputs. A CLI integration failure in the first run did not recur in five focused repeats or the combined rerun. Cause unconfirmed. |
 | `aea79aa` | Reviewed IReader text recovery and Android backup delivery. | All 19 checks passed in 467.336 s on unchanged inputs, including the Samsung and Windows probes. |
 | `a157a83` | Reader opening, appearance, speech and diagnostic test isolation. | All 19 checks passed in 445.584 s on unchanged inputs. Samsung passed 73 cases and Windows 71. |
 | `4288ec7` | Illustrated reading, EPUB round trips, portable backups and pending chapter history. | All 19 checks passed in 455.649 s on unchanged inputs. Samsung passed 72 cases and Windows 70. |

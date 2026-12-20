@@ -9,6 +9,8 @@ import 'linked.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'shelf_query.dart';
+
 /// Current library state for one source identity. A missing ordinal means
 /// that the requested chapter has no active local mapping.
 class CatalogLink {

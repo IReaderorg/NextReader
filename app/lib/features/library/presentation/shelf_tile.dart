@@ -133,49 +133,77 @@ class _BookBadges extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final strings = context.l10n;
-    Widget badge(String label, int value, Color fill, Color foreground) =>
-        Semantics(
-          label: strings.shelfBadge(label, value),
-          excludeSemantics: true,
-          child: Container(
-            decoration: BoxDecoration(
-              color: inline ? fill.withValues(alpha: .12) : fill,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            child: Text(
-              inline
-                  ? strings.shelfBadge(label, value)
-                  : strings.formatNumber(value),
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: inline ? fill : foreground,
-              ),
-              maxLines: 1,
-            ),
+    Widget badge(
+      String text,
+      Color fill,
+      Color foreground, {
+      String? label,
+      bool tinted = false,
+    }) => Semantics(
+      label: label ?? text,
+      excludeSemantics: true,
+      child: Container(
+        decoration: BoxDecoration(
+          color: tinted ? fill.withValues(alpha: .12) : fill,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        child: Text(
+          text,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: tinted ? fill : foreground,
           ),
-        );
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+
+    Widget count(String name, int value, Color fill, Color foreground) {
+      final label = strings.shelfBadge(name, value);
+      return badge(
+        inline ? label : strings.formatNumber(value),
+        fill,
+        foreground,
+        label: label,
+        tinted: inline,
+      );
+    }
+
     final unread = book.unread ?? book.count;
     final available = book.downloaded ?? book.count;
+    final language = book.sourceLanguage;
     return Wrap(
       spacing: 4,
       runSpacing: 4,
       children: [
+        if (options.show(ShelfDisplay.unread) && unread > 0)
+          count(strings.unread, unread, colors.primary, colors.onPrimary),
         if (options.show(ShelfDisplay.read) && book.count > unread)
-          badge(
+          count(
             strings.read,
             book.count - unread,
             colors.secondary,
             colors.onSecondary,
           ),
-        if (options.show(ShelfDisplay.unread) && unread > 0)
-          badge(strings.unread, unread, colors.primary, colors.onPrimary),
         if (options.show(ShelfDisplay.downloaded) && available > 0)
-          badge(
+          count(
             strings.downloaded,
             available,
             colors.tertiary,
             colors.onTertiary,
+          ),
+        if (book.isLocal && options.show(ShelfDisplay.local))
+          badge(strings.bookLocal, colors.secondary, colors.onSecondary),
+        if (language != null &&
+            language.isNotEmpty &&
+            options.show(ShelfDisplay.language))
+          badge(
+            language,
+            colors.surfaceContainerHighest,
+            colors.onSurfaceVariant,
+            label: strings.sourceReportLanguage(language),
           ),
         if (book.favorite)
           Icon(

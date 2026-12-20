@@ -21,7 +21,7 @@ use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
     LINK_COLLECTION, PreparedRestore, RestoreNotice, RestoreNoticeKind, RestoreReport,
-    legacy_digest, table_exists,
+    legacy_digest, publication_on_promotion, table_exists, valid_publication,
 };
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::category_rules::{CategoryRuleRecord, MAX_RULES};
@@ -54,6 +54,7 @@ const DOWNLOADS_MAGIC: &[u8] = b"NextReader\x1a\x0b";
 const CLOUD_MAGIC: &[u8] = b"NextReader\x1a\x0c";
 const PENDING_MAGIC: &[u8] = b"NextReader\x1a\x0d";
 const IMAGES_MAGIC: &[u8] = b"NextReader\x1a\x0e";
+const PUBLICATION_MAGIC: &[u8] = b"NextReader\x1a\x0f";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE: usize = 128 * MIB;
@@ -167,6 +168,10 @@ struct BackupBook {
     translation_count: u32,
     #[prost(uint32, tag = "16")]
     review_count: u32,
+    #[prost(int64, tag = "17")]
+    publication_status: i64,
+    #[prost(double, tag = "18")]
+    last_updated: f64,
 }
 
 #[derive(Message)]
@@ -263,6 +268,11 @@ struct SourceBook {
     cover_url: String,
     #[prost(string, tag = "7")]
     categories: String,
+    // Only staged books carry these fields here. A complete book owns them itself.
+    #[prost(int64, tag = "8")]
+    publication_status: i64,
+    #[prost(double, tag = "9")]
+    last_updated: f64,
 }
 impl SourceBook {
     fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
@@ -274,11 +284,17 @@ impl SourceBook {
             description: r.get(4)?,
             cover_url: r.get(5)?,
             categories: r.get(6)?,
+            publication_status: r.get(7)?,
+            last_updated: r.get(8)?,
         })
+    }
+    fn has_publication(&self) -> bool {
+        self.publication_status != 0 || self.last_updated != 0.0
     }
     fn validate(&self) -> Result<(), String> {
         if self.key.is_empty()
             || self.title.trim().is_empty()
+            || !valid_publication(self.publication_status, self.last_updated)
             || self.categories.len() > MIB
             || serde_json::from_str::<Vec<String>>(&self.categories).is_err()
         {
@@ -287,6 +303,11 @@ impl SourceBook {
         Ok(())
     }
     fn save(&self, conn: &Connection, book_id: Option<i64>) -> rusqlite::Result<()> {
+        let (status, updated) = if book_id.is_some() {
+            (0, 0.0)
+        } else {
+            (self.publication_status, self.last_updated)
+        };
         conn.prepare_cached(INSERT_SOURCE_BOOK)?.execute(params![
             self.id,
             self.key,
@@ -295,7 +316,9 @@ impl SourceBook {
             self.author,
             self.description,
             self.cover_url,
-            self.categories
+            self.categories,
+            status,
+            updated,
         ])?;
         Ok(())
     }
@@ -339,6 +362,7 @@ impl BackupBook {
             || !(0.0..=1.0).contains(&self.progress)
             || !self.last_read.is_finite()
             || self.last_read < 0.0
+            || !valid_publication(self.publication_status, self.last_updated)
             || self
                 .cover
                 .as_ref()
@@ -362,6 +386,9 @@ impl BackupBook {
         }
         if let Some(source) = &self.source {
             source.validate()?;
+            if source.has_publication() {
+                return Err(INVALID.into());
+            }
             let mut keys = HashSet::new();
             // Legacy records remain a contiguous prefix. Later additions from
             // a replacement source have no historical key or page position.
@@ -644,7 +671,26 @@ fn write_archive<W: Write>(
     };
     // Old readers must reject features they cannot preserve.
     let mut images = images::Writer::inspect(&txn)?;
-    let magic = if images.has_sets() {
+    let legacy = table_exists(&txn, "legacy_books").map_err(db_error)?;
+    let publication = txn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM books WHERE publication_status<>0 OR last_updated<>0)",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(db_error)?
+        || legacy
+            && txn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM legacy_books WHERE book_id IS NULL
+                       AND (publication_status<>0 OR last_updated<>0))",
+                    [],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(db_error)?;
+    let magic = if publication {
+        PUBLICATION_MAGIC
+    } else if images.has_sets() {
         IMAGES_MAGIC
     } else {
         txn
@@ -674,7 +720,7 @@ fn write_archive<W: Write>(
         stream: GzEncoder::new(writer, Compression::fast()),
         remaining: MAX_EXPANDED,
     };
-    write_snapshot(&txn, &mut out, counts, include_covers, &mut images)?;
+    write_snapshot(&txn, &mut out, counts, legacy, include_covers, &mut images)?;
     if images.has_sets() {
         return Err(INVALID.into());
     }
@@ -689,8 +735,8 @@ fn write_archive<W: Write>(
     Ok(data.inner)
 }
 
-const SOURCES: &str =
-    "SELECT source_id,book_key,title,author,description,cover_url,category_names FROM legacy_books";
+const SOURCES: &str = "SELECT source_id,book_key,title,author,description,cover_url,category_names,
+            publication_status,last_updated FROM legacy_books";
 
 fn write_catalog(
     conn: &Connection,
@@ -764,10 +810,10 @@ fn write_snapshot(
     conn: &Connection,
     out: &mut Frames<impl Write>,
     counts: LibraryCounts,
+    legacy: bool,
     include_covers: bool,
     images: &mut images::Writer,
 ) -> Result<(), String> {
-    let legacy = table_exists(conn, "legacy_books").map_err(db_error)?;
     write_catalog(conn, out, legacy, counts)?;
     let mut memberships = conn
         .prepare("SELECT category_id FROM membership WHERE book_id=? ORDER BY category_id")
@@ -794,7 +840,8 @@ fn write_snapshot(
                     (SELECT count(*) FROM saved_translations WHERE book_id=books.id),
                     (SELECT count(*) FROM book_reviews WHERE book_id=books.id)
                     + (SELECT count(*) FROM chapter_reviews WHERE book_id=books.id),
-                    ?1 AND coalesce(octet_length(cover)>?2,0) FROM books
+                    ?1 AND coalesce(octet_length(cover)>?2,0),
+                    books.publication_status,books.last_updated FROM books
              LEFT JOIN linked_books ON books.id=linked_books.book_id ORDER BY id",
         )
         .map_err(db_error)?;
@@ -838,6 +885,8 @@ fn write_snapshot(
                         migrated: r.get(14)?,
                         translation_count: r.get(15)?,
                         review_count: r.get(16)?,
+                        publication_status: r.get(18)?,
+                        last_updated: r.get(19)?,
                         link: match r.get(10)? {
                             Some(source_id) => Some(BackupLink {
                                 source_id,
@@ -976,6 +1025,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         && magic != CLOUD_MAGIC
         && magic != PENDING_MAGIC
         && magic != IMAGES_MAGIC
+        && magic != PUBLICATION_MAGIC
     {
         return Err("Choose a supported NextReader .nrb backup.".into());
     }
@@ -1030,7 +1080,9 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         for index in 0..book.count {
             let chapter: BackupChapter = frames.get()?;
             if chapter.image_count > 0 {
-                if magic != IMAGES_MAGIC || !book.migrated && book.source.is_some() {
+                if (magic != IMAGES_MAGIC && magic != PUBLICATION_MAGIC)
+                    || !book.migrated && book.source.is_some()
+                {
                     return Err(INVALID.into());
                 }
                 chapter.validate_download()?;
@@ -1086,25 +1138,30 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         downloads: header.downloads,
         cloud: header.cloud,
     };
-    if magic != IMAGES_MAGIC
-        && magic != PENDING_MAGIC
-        && magic
-            != version(
-                books.iter().any(|e| e.book.link.is_some()),
-                remaining_marks != MAX_MARKS,
-                books.iter().any(|e| e.book.migrated),
-                header.sessions > 0 || header.goals.is_some(),
-                books.iter().any(|e| !e.saved.translations.is_empty()),
-                books.iter().any(|e| !e.saved.reviews.is_empty()),
-                counts,
-            )
-    {
-        return Err(INVALID.into());
-    }
+    let reading = header.sessions > 0 || header.goals.is_some();
     let log = statistics::read(&mut frames, header, &books)?;
-    if (magic == IMAGES_MAGIC) != image_budget.any()
-        || magic != IMAGES_MAGIC && (magic == PENDING_MAGIC) != log.has_pending()
+    let expected = if pending.iter().any(SourceBook::has_publication)
+        || books
+            .iter()
+            .any(|e| e.book.publication_status != 0 || e.book.last_updated != 0.0)
     {
+        PUBLICATION_MAGIC
+    } else if image_budget.any() {
+        IMAGES_MAGIC
+    } else if log.has_pending() {
+        PENDING_MAGIC
+    } else {
+        version(
+            books.iter().any(|e| e.book.link.is_some()),
+            remaining_marks != MAX_MARKS,
+            books.iter().any(|e| e.book.migrated),
+            reading,
+            books.iter().any(|e| !e.saved.translations.is_empty()),
+            books.iter().any(|e| !e.saved.reviews.is_empty()),
+            counts,
+        )
+    };
+    if magic != expected {
         return Err(INVALID.into());
     }
     let quotes = quotes::read(&mut frames, counts.quotes)?;
@@ -1146,9 +1203,20 @@ fn insert(
     marks: &[BackupAnnotation],
     collections: &HashMap<u32, String>,
 ) -> rusqlite::Result<u32> {
+    let (status, updated) = match &book.source {
+        Some(source) => publication_on_promotion(
+            conn,
+            source.id,
+            &source.key,
+            book.publication_status,
+            book.last_updated,
+        )?,
+        None => (book.publication_status, book.last_updated),
+    };
     conn.prepare_cached(
         "INSERT INTO books(digest,title,author,chapter_count,chapter,progress,
-                          last_read,favorite,cover,link_revision) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                          last_read,favorite,cover,link_revision,publication_status,last_updated)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
     )?
     .execute(params![
         book.digest,
@@ -1161,6 +1229,8 @@ fn insert(
         book.favorite,
         book.cover,
         book.migrated,
+        status,
+        updated,
     ])?;
     let id = conn.last_insert_rowid();
     if let Some(source) = &book.source {

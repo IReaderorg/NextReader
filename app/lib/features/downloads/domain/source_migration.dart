@@ -81,6 +81,7 @@ extension SourceMigration on SourceLibrary {
     return _review(id, entry, (
       book: details.book,
       summary: details.summary,
+      publicationStatus: details.publicationStatus,
       chapters: List<RemoteChapter>.unmodifiable(details.chapters),
     ), const {});
   }

@@ -121,7 +121,23 @@ fn shelf_and_chapter_pages_keep_source_ordinals_and_read_utf8_without_a_visit() 
     };
     let window = rpc_ok(addr, "shelf_window", shelf(1));
     assert_eq!(window["total"], 2);
-    assert_eq!(window["items"], json!([book]));
+    // Saving keeps the original response shape. Shelf reads additionally
+    // expose catalog metadata and the chapter addition timestamp.
+    assert!(book.get("shelf").is_none());
+    let fetched = &window["items"][0]["shelf"]["fetchedAt"];
+    assert!(fetched.as_f64().is_some_and(|time| time > 0.0));
+    let mut expected = book.clone();
+    expected["shelf"] = json!({
+        "isLocal":true,"sourceId":null,"sourceLanguage":null,
+        "publicationStatus":0,"lastUpdated":0.0,"fetchedAt":fetched
+    });
+    assert_eq!(window["items"], json!([expected]));
+    assert_eq!(
+        rpc_ok(addr, "shelf_page", json!({"ids":[id]})),
+        window["items"]
+    );
+    let snapshot = rpc_ok(addr, "shelf_query", json!({"query":shelf(2)["query"]}));
+    assert_eq!(snapshot["items"][1], expected);
     assert!(window.get("ids").is_none());
     assert_eq!(
         rpc_err(addr, "shelf_window", shelf(129)),

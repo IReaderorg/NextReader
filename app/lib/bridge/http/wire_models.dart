@@ -164,9 +164,21 @@ enum ShelfFilter {
   inProgress,
   favorites,
   started,
+  completed,
 }
 
-enum ShelfOrder { title, lastRead, dateAdded, unread, total, author, progress }
+enum ShelfOrder {
+  title,
+  lastRead,
+  dateAdded,
+  unread,
+  total,
+  author,
+  progress,
+  source,
+  dateFetched,
+  lastUpdated,
+}
 
 enum RestoreNoticeKind {
   unmatchedHistory,
@@ -203,6 +215,7 @@ class BookSummary {
   final bool hasCover;
   final bool favorite;
   final double lastRead;
+  final ShelfInfo? shelf;
 
   const BookSummary({
     required this.id,
@@ -216,6 +229,7 @@ class BookSummary {
     required this.hasCover,
     required this.favorite,
     required this.lastRead,
+    this.shelf,
   });
 
   factory BookSummary.fromJson(Map<String, dynamic> json) => BookSummary(
@@ -230,6 +244,9 @@ class BookSummary {
     hasCover: json['hasCover'] as bool,
     favorite: json['favorite'] as bool,
     lastRead: (json['lastRead'] as num).toDouble(),
+    shelf: json['shelf'] == null
+        ? null
+        : ShelfInfo.fromJson(json['shelf'] as Map<String, dynamic>),
   );
 
   Map<String, dynamic> toJson() => {
@@ -244,6 +261,7 @@ class BookSummary {
     'hasCover': hasCover,
     'favorite': favorite,
     'lastRead': lastRead,
+    'shelf': shelf?.toJson(),
   };
 }
 
@@ -668,6 +686,7 @@ class LinkedDetails {
   final String title;
   final String author;
   final String synopsis;
+  final int? publicationStatus;
   final List<LinkedChapter> chapters;
 
   const LinkedDetails({
@@ -676,6 +695,7 @@ class LinkedDetails {
     required this.title,
     required this.author,
     required this.synopsis,
+    this.publicationStatus,
     required this.chapters,
   });
 
@@ -685,6 +705,7 @@ class LinkedDetails {
     title: json['title'] as String,
     author: json['author'] as String,
     synopsis: json['synopsis'] as String,
+    publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
     chapters: [
       for (final e in json['chapters'] as List)
         LinkedChapter.fromJson(e as Map<String, dynamic>),
@@ -697,6 +718,7 @@ class LinkedDetails {
     'title': title,
     'author': author,
     'synopsis': synopsis,
+    'publicationStatus': publicationStatus,
     'chapters': [for (final e in chapters) e.toJson()],
   };
 }
@@ -5241,6 +5263,42 @@ class ShelfConstraint {
   Map<String, dynamic> toJson() => {'filter': filter.name, 'include': include};
 }
 
+class ShelfInfo {
+  final bool isLocal;
+  final String? sourceId;
+  final String? sourceLanguage;
+  final double fetchedAt;
+  final int publicationStatus;
+  final double lastUpdated;
+
+  const ShelfInfo({
+    required this.isLocal,
+    this.sourceId,
+    this.sourceLanguage,
+    required this.fetchedAt,
+    required this.publicationStatus,
+    required this.lastUpdated,
+  });
+
+  factory ShelfInfo.fromJson(Map<String, dynamic> json) => ShelfInfo(
+    isLocal: json['isLocal'] as bool,
+    sourceId: json['sourceId'] as String?,
+    sourceLanguage: json['sourceLanguage'] as String?,
+    fetchedAt: (json['fetchedAt'] as num).toDouble(),
+    publicationStatus: (json['publicationStatus'] as num).toInt(),
+    lastUpdated: (json['lastUpdated'] as num).toDouble(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'isLocal': isLocal,
+    'sourceId': sourceId,
+    'sourceLanguage': sourceLanguage,
+    'fetchedAt': fetchedAt,
+    'publicationStatus': publicationStatus,
+    'lastUpdated': lastUpdated,
+  };
+}
+
 class ShelfQuery {
   final ShelfOrder order;
   final bool ascending;
@@ -5547,12 +5605,14 @@ class WasmBookPageReview {
   final String title;
   final String author;
   final int chapterCount;
+  final int? publicationStatus;
 
   const WasmBookPageReview({
     required this.receipt,
     required this.title,
     required this.author,
     required this.chapterCount,
+    this.publicationStatus,
   });
 
   factory WasmBookPageReview.fromJson(Map<String, dynamic> json) =>
@@ -5561,6 +5621,7 @@ class WasmBookPageReview {
         title: json['title'] as String,
         author: json['author'] as String,
         chapterCount: (json['chapterCount'] as num).toInt(),
+        publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -5568,6 +5629,7 @@ class WasmBookPageReview {
     'title': title,
     'author': author,
     'chapterCount': chapterCount,
+    'publicationStatus': publicationStatus,
   };
 }
 
@@ -5914,13 +5976,19 @@ class WasmSettingEntry {
 
 class WasmSourceCatalog {
   final WasmBookDetails info;
+  final int? publicationStatus;
   final List<LinkedChapter> chapters;
 
-  const WasmSourceCatalog({required this.info, required this.chapters});
+  const WasmSourceCatalog({
+    required this.info,
+    this.publicationStatus,
+    required this.chapters,
+  });
 
   factory WasmSourceCatalog.fromJson(Map<String, dynamic> json) =>
       WasmSourceCatalog(
         info: WasmBookDetails.fromJson(json['info'] as Map<String, dynamic>),
+        publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
         chapters: [
           for (final e in json['chapters'] as List)
             LinkedChapter.fromJson(e as Map<String, dynamic>),
@@ -5929,6 +5997,7 @@ class WasmSourceCatalog {
 
   Map<String, dynamic> toJson() => {
     'info': info.toJson(),
+    'publicationStatus': publicationStatus,
     'chapters': [for (final e in chapters) e.toJson()],
   };
 }

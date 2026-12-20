@@ -29,6 +29,7 @@ import '../security/session_case.dart' show TestVault, TestVerifier;
 import 'fixtures.dart';
 
 class _Catalog extends TestCatalog implements OrderedCatalog {
+  int? publicationStatus;
   int visits = 0;
   final queries = <(String, String)>[];
 
@@ -63,6 +64,7 @@ class _Catalog extends TestCatalog implements OrderedCatalog {
     }
     return (
       book: book,
+      publicationStatus: publicationStatus,
       summary: 'Salt.',
       chapters: [
         (title: 'Summer', url: book.url.resolve('/new')),
@@ -211,6 +213,31 @@ Future<SourceLibrary> _show(
 }
 
 void main() {
+  for (final (code, label, icon) in const [
+    (null, 'Desconocido', Icons.info_rounded),
+    (0, 'Desconocido', Icons.info_rounded),
+    (1, 'En curso', Icons.schedule_rounded),
+    (2, 'Completado', Icons.done_all_rounded),
+    (3, 'Con licencia', Icons.info_rounded),
+    (4, 'Publicación finalizada', Icons.done_all_rounded),
+    (5, 'Cancelado', Icons.info_rounded),
+    (6, 'En pausa', Icons.info_rounded),
+    (99, 'Desconocido', Icons.info_rounded),
+  ]) {
+    testWidgets('catalog status $code is announced in Spanish', (tester) async {
+      final catalog = _Catalog()..publicationStatus = code;
+      await _show(tester, _Local(), catalog);
+      final header = find.byType(BookHeader);
+      final status = find.descendant(of: header, matching: find.text(label));
+      expect(tester.getSemantics(status).label, contains(label));
+      expect(
+        find.descendant(of: header, matching: find.byIcon(icon)),
+        findsOneWidget,
+      );
+      expect(catalog.visits, 1);
+    });
+  }
+
   testWidgets(
     'a title search waits for confirmation and respects enabled sources',
     (tester) async {

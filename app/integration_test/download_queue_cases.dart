@@ -36,6 +36,7 @@ void downloadQueueTests() {
       queue = store(library);
       book = (await library.linkSource('test.missing', (
         book: (title: 'The canal', author: 'Ada', url: url),
+        publicationStatus: null,
         summary: 'Test',
         chapters: [first, second],
       ))).id;
@@ -70,6 +71,7 @@ void downloadQueueTests() {
         expect(
           await library.addSource('test.missing', (
             book: (title: 'Changed', author: 'Other', url: url),
+            publicationStatus: null,
             summary: 'Changed',
             chapters: [(title: 'Extra', url: url.resolve('third'))],
           )),

@@ -8,6 +8,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('shelf preferences retain every option with a large category ID', () {
+    final old = ShelfView.decode('v1/dateAdded/asc/~unread');
+    expect(old.show(ShelfDisplay.local), isFalse);
+    expect(old.show(ShelfDisplay.language), isFalse);
+    expect(old.encode(), 'v1/dateAdded/asc/~unread');
+    for (final order in ShelfOrder.values) {
+      final full = ShelfView(
+        category: 0xffffffff,
+        ascending: false,
+        order: order,
+        filters: {for (final rule in ShelfRule.values) rule: false},
+        overrides: ShelfDisplay.values.toSet(),
+      ).encode();
+      expect(full.length, lessThanOrEqualTo(256));
+      expect(ShelfView.decode(full).encode(), full);
+    }
+  });
+
   test('preserves signed smart IDs and tri-state shelf preferences', () {
     const encoded =
         'v1/lastRead/desc/@-4/~all/~smartCategories/+finished/-favorites';

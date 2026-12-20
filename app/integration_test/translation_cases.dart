@@ -91,6 +91,7 @@ void translationTests() {
       final chapter = (title: 'Tide', url: page.resolve('tide'));
       final book = await library.linkSource('-8910629616352283624', (
         book: (title: 'Sea', author: 'Ada', url: page),
+        publicationStatus: null,
         summary: 'Seasons',
         chapters: [chapter],
       ));

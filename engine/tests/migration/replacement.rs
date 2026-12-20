@@ -17,6 +17,7 @@ fn details(host: &str, rows: &[(&str, &str)]) -> LinkedDetails {
         title: "Sea".into(),
         author: "River".into(),
         synopsis: "Notes".into(),
+        publication_status: None,
         chapters: rows
             .iter()
             .map(|(path, title)| LinkedChapter {
@@ -63,6 +64,126 @@ fn replacement(book_id: u32) -> MigrationDraft {
         ),
         choices: vec![],
     }
+}
+
+fn publication(db: &str, id: u32) -> (u32, f64) {
+    rusqlite::Connection::open(db)
+        .expect("reopen")
+        .query_row(
+            "SELECT publication_status,last_updated FROM books WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("publication")
+}
+
+#[test]
+fn publication_changes_only_on_acceptance_and_undo_restores_both_values() {
+    for (incoming, expected) in [
+        (None, 5),
+        (Some(0), 5),
+        (Some(2), 2),
+        (Some(4), 4),
+        (Some(6), 6),
+    ] {
+        let (_tmp, db, id) = seed();
+        let conn = rusqlite::Connection::open(&db).expect("database");
+        conn.execute(
+            "UPDATE books SET publication_status=5,last_updated=42.125 WHERE id=?",
+            [id],
+        )
+        .expect("saved data");
+        let mut draft = replacement(id);
+        draft.target.publication_status = incoming;
+        let review = api::preview_migration(db.clone(), draft.clone()).expect("review");
+        assert_eq!(publication(&db, id), (5, 42.125));
+        let now = || {
+            conn.query_row("SELECT unixepoch('subsec')", [], |row| row.get::<_, f64>(0))
+                .expect("clock")
+        };
+        let before = now();
+        api::apply_migration(db.clone(), draft, review.token).expect("replace");
+        let (status, checked) = publication(&db, id);
+        assert_eq!(status, expected);
+        assert!((before..=now()).contains(&checked));
+        let active = api::linked_state(db.clone(), id)
+            .expect("read")
+            .expect("linked");
+        assert_eq!(active.details.publication_status, Some(expected));
+        api::release_idle_library(db.clone());
+        api::undo_migration(db.clone(), id, active.revision).expect("undo");
+        assert_eq!(publication(&db, id), (5, 42.125));
+    }
+}
+
+#[test]
+fn publication_review_covers_the_target_and_current_source_metadata() {
+    let (_tmp, db, id) = seed();
+    let mut repo = open(&db).expect("migration");
+    let mut draft = replacement(id);
+    draft.target.publication_status = Some(7);
+    assert!(preview_migration(&mut repo, draft.clone()).is_err());
+    draft.target.publication_status = Some(2);
+    let review = preview_migration(&mut repo, draft.clone()).expect("review");
+    let mut changed = draft.clone();
+    changed.target.publication_status = Some(4);
+    assert!(apply_migration(&mut repo, changed, &review.token).is_err());
+    let conn = rusqlite::Connection::open(&db).expect("database");
+    for update in [
+        "UPDATE books SET publication_status=6 WHERE id=?",
+        "UPDATE books SET last_updated=123.25 WHERE id=?",
+    ] {
+        let review = preview_migration(&mut repo, draft.clone()).expect("current review");
+        conn.execute(update, [id]).expect("another source check");
+        assert!(apply_migration(&mut repo, draft.clone(), &review.token).is_err());
+    }
+    assert_eq!(publication(&db, id), (6, 123.25));
+    assert!(
+        !migration_origin(&mut repo, id)
+            .expect("origin")
+            .expect("linked")
+            .can_undo
+    );
+}
+
+#[test]
+fn publication_upgrade_keeps_a_pending_v26_undo() {
+    let (_tmp, db, id) = seed();
+    let draft = replacement(id);
+    let review = api::preview_migration(db.clone(), draft.clone()).expect("preview");
+    api::apply_migration(db.clone(), draft, review.token).expect("migrate");
+    let active = api::linked_state(db.clone(), id)
+        .expect("source")
+        .expect("linked");
+    api::release_idle_library(db.clone());
+    let conn = rusqlite::Connection::open(&db).expect("database");
+    conn.execute_batch(
+        "ALTER TABLE migration_undo DROP COLUMN publication_status;
+         ALTER TABLE migration_undo DROP COLUMN last_updated;
+         ALTER TABLE books DROP COLUMN publication_status;
+         ALTER TABLE books DROP COLUMN last_updated;
+         PRAGMA user_version=26;",
+    )
+    .expect("v26");
+    let mut repo = open(&db).expect("repo");
+    assert!(
+        migration_origin(&mut repo, id)
+            .expect("origin")
+            .expect("linked")
+            .can_undo
+    );
+    assert_eq!(
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .expect("version"),
+        26
+    );
+    undo_migration(&mut repo, id, active.revision).expect("undo after upgrade");
+    assert_eq!(publication(&db, id), (0, 0.0));
+    let prior = linked_state(&mut repo, id)
+        .expect("source")
+        .expect("restored");
+    assert_eq!(prior.details.source_id, "reader:first");
+    assert_eq!(prior.details.publication_status, None);
 }
 
 #[test]
@@ -439,6 +560,7 @@ fn failed_inspection_creates_no_file_and_failed_apply_rolls_back_every_mapping()
     assert!(!missing.exists());
     let mut repo = open(&db).expect("repo");
     let old = linked_state(&mut repo, id).expect("before");
+    let previous = publication(&db, id);
     let preview = preview_migration(&mut repo, draft.clone()).expect("review");
     let conn = rusqlite::Connection::open(&db).expect("database");
     conn.execute_batch(
@@ -448,6 +570,7 @@ fn failed_inspection_creates_no_file_and_failed_apply_rolls_back_every_mapping()
     .expect("abort");
     assert!(apply_migration(&mut repo, draft.clone(), &preview.token).is_err());
     assert_eq!(linked_state(&mut repo, id).expect("untouched"), old);
+    assert_eq!(publication(&db, id), previous);
     assert_eq!(api::contents(db.clone(), id).expect("toc").len(), 3);
     assert!(
         !migration_origin(&mut repo, id)

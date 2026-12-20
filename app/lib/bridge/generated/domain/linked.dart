@@ -31,6 +31,9 @@ class LinkedDetails {
   final String title;
   final String author;
   final String synopsis;
+
+  /// IReader publication status. Omitted or unknown values leave saved data intact.
+  final int? publicationStatus;
   final List<LinkedChapter> chapters;
 
   const LinkedDetails({
@@ -39,6 +42,7 @@ class LinkedDetails {
     required this.title,
     required this.author,
     required this.synopsis,
+    this.publicationStatus,
     required this.chapters,
   });
 
@@ -49,6 +53,7 @@ class LinkedDetails {
       title.hashCode ^
       author.hashCode ^
       synopsis.hashCode ^
+      publicationStatus.hashCode ^
       chapters.hashCode;
 
   @override
@@ -61,5 +66,6 @@ class LinkedDetails {
           title == other.title &&
           author == other.author &&
           synopsis == other.synopsis &&
+          publicationStatus == other.publicationStatus &&
           chapters == other.chapters;
 }

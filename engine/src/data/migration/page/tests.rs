@@ -17,6 +17,7 @@ fn chapter(key: &str, title: &str) -> LinkedChapter {
 
 fn original() -> LinkedDetails {
     LinkedDetails {
+        publication_status: None,
         source_id: "org.nextreader.testsource".into(),
         book_url: "https://books.example/story".into(),
         title: "Original".into(),
@@ -86,7 +87,7 @@ fn details_change_only_present_fields_and_keep_reading_and_chapter_data() {
     assert_eq!(lib.review().1, token, "reading does not alter review");
     lib.connection().execute_batch("CREATE TRIGGER forbid_chapter_edit BEFORE UPDATE ON chapters BEGIN SELECT RAISE(ABORT,'chapter edit'); END;").expect("protect");
     let result =
-        details(&lib.db, &target, &token, "Updated", None, Some("  ")).expect("title only");
+        details(&lib.db, &target, &token, "Updated", None, Some("  "), None).expect("title only");
     assert_eq!((result.added, result.book.chapter_count), (0, 2));
     assert_eq!(
         lib.metadata(),
@@ -101,8 +102,16 @@ fn details_change_only_present_fields_and_keep_reading_and_chapter_data() {
         "Updated",
         Some("New author"),
         Some("New description"),
+        Some(2),
     )
     .expect("remaining fields");
+    assert_eq!(
+        lib.connection()
+            .query_row("SELECT publication_status FROM books", [], |row| row
+                .get::<_, u32>(0))
+            .expect("read the reviewed publication status"),
+        2
+    );
     assert_eq!(
         lib.metadata(),
         (
@@ -120,14 +129,23 @@ fn omitted_fields_never_receive_an_update_or_bypass_size_checks() {
     let (target, token) = lib.review();
     let oversized = " ".repeat(4097);
     assert_eq!(
-        details(&lib.db, &target, &token, "Updated", Some(&oversized), None).expect_err("oversize"),
+        details(
+            &lib.db,
+            &target,
+            &token,
+            "Updated",
+            Some(&oversized),
+            None,
+            None
+        )
+        .expect_err("oversize"),
         "refresh.invalid"
     );
     lib.connection().execute_batch(
         "CREATE TRIGGER forbid_author BEFORE UPDATE OF author ON books BEGIN SELECT RAISE(ABORT,'author'); END;
          CREATE TRIGGER forbid_synopsis BEFORE UPDATE OF synopsis ON linked_books BEGIN SELECT RAISE(ABORT,'synopsis'); END;"
     ).expect("absent fields are protected");
-    details(&lib.db, &target, &token, "Updated", None, Some("\n ")).expect("title only");
+    details(&lib.db, &target, &token, "Updated", None, Some("\n "), None).expect("title only");
     assert_eq!(
         lib.metadata(),
         ("Updated".into(), "Author".into(), "Description".into())
@@ -190,6 +208,8 @@ fn review_rejects_changed_metadata_links_revision_and_same_count_edits() {
     for statement in [
         "UPDATE linked_books SET synopsis='Replacement'",
         "UPDATE books SET author='Different'",
+        "UPDATE books SET publication_status=5",
+        "UPDATE books SET last_updated=last_updated+1",
         "UPDATE linked_chapters SET chapter_url='https://books.example/revised' WHERE ordinal=1",
         "UPDATE chapters SET title='New heading' WHERE ordinal=1",
         "UPDATE books SET link_revision=link_revision+1",
@@ -203,7 +223,8 @@ fn review_rejects_changed_metadata_links_revision_and_same_count_edits() {
             .execute_batch(statement)
             .expect("concurrent change");
         assert_eq!(
-            details(&lib.db, &target, &token, "Stale", None, None).expect_err("stale details"),
+            details(&lib.db, &target, &token, "Stale", None, None, None)
+                .expect_err("stale details"),
             "refresh.stale"
         );
         assert_eq!(
@@ -216,7 +237,7 @@ fn review_rejects_changed_metadata_links_revision_and_same_count_edits() {
     let (mut target, token) = lib.review();
     target.book_url = "https://books.example/other".into();
     assert_eq!(
-        details(&lib.db, &target, &token, "Wrong", None, None).expect_err("wrong key"),
+        details(&lib.db, &target, &token, "Wrong", None, None, None).expect_err("wrong key"),
         "refresh.stale"
     );
 }
@@ -248,7 +269,7 @@ fn malformed_input_has_no_effect_and_a_missing_library_is_never_created() {
         ("Name", None, Some("X\0")),
     ] {
         assert_eq!(
-            details(&lib.db, &target, &token, title, author, synopsis)
+            details(&lib.db, &target, &token, title, author, synopsis, None)
                 .expect_err("invalid metadata"),
             "refresh.invalid"
         );
@@ -257,7 +278,7 @@ fn malformed_input_has_no_effect_and_a_missing_library_is_never_created() {
     let missing = lib._root.path().join("missing.db");
     let db = missing.to_str().expect("path");
     assert!(snapshot(db, lib.id).is_err());
-    assert!(details(db, &target, &token, "Wrong", None, None).is_err());
+    assert!(details(db, &target, &token, "Wrong", None, None, None).is_err());
     assert!(!missing.exists());
 }
 
@@ -285,7 +306,8 @@ fn late_insert_and_synopsis_failures_roll_back_each_action() {
             &token,
             "Partial",
             Some("Other"),
-            Some("Other")
+            Some("Other"),
+            Some(3)
         )
         .expect_err("rollback"),
         "refresh.storage"

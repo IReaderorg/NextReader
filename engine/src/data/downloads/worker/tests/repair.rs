@@ -386,7 +386,9 @@ fn restoration_during_dispatch_blocks_both_commit_and_stale_admission() {
         db.execute_batch(crate::data::restore::LEGACY_SCHEMA)
             .expect("restore tables");
         db.execute(
-            "INSERT INTO legacy_books VALUES(7,'legacy',?1,'','','','','')",
+            "INSERT INTO legacy_books(source_id,book_key,book_id,title,author,
+                                      description,cover_url,category_names)
+             VALUES(7,'legacy',?1,'','','','','')",
             [id],
         )
         .expect("historical book");

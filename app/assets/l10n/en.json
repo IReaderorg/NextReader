@@ -2000,6 +2000,7 @@
     "one": "{0} char",
     "other": "{0} chars"
   },
+  "shelf.dateFetched": "Date Fetched",
   "shelf.revealCover": "Reveal cover",
   "shelf.refreshBookFailed": "Could not refresh this book.",
   "shelf.undoExpired": "The chapters changed. Undo is no longer available.",

@@ -33,9 +33,67 @@ enum ShelfFilter {
   inProgress,
   favorites,
   started,
+  completed,
 }
 
-enum ShelfOrder { title, lastRead, dateAdded, unread, total, author, progress }
+/// Catalog metadata never decides whether a book can be read offline.
+class ShelfInfo {
+  final bool isLocal;
+  final String? sourceId;
+  final String? sourceLanguage;
+
+  /// Last chapter addition, in seconds since the epoch. Zero means unknown.
+  final double fetchedAt;
+
+  /// IReader publication status, independent of the reader's progress.
+  final int publicationStatus;
+
+  /// Last successful catalog check in epoch seconds. Zero means unknown.
+  final double lastUpdated;
+
+  const ShelfInfo({
+    required this.isLocal,
+    this.sourceId,
+    this.sourceLanguage,
+    required this.fetchedAt,
+    required this.publicationStatus,
+    required this.lastUpdated,
+  });
+
+  @override
+  int get hashCode =>
+      isLocal.hashCode ^
+      sourceId.hashCode ^
+      sourceLanguage.hashCode ^
+      fetchedAt.hashCode ^
+      publicationStatus.hashCode ^
+      lastUpdated.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShelfInfo &&
+          runtimeType == other.runtimeType &&
+          isLocal == other.isLocal &&
+          sourceId == other.sourceId &&
+          sourceLanguage == other.sourceLanguage &&
+          fetchedAt == other.fetchedAt &&
+          publicationStatus == other.publicationStatus &&
+          lastUpdated == other.lastUpdated;
+}
+
+enum ShelfOrder {
+  title,
+  lastRead,
+  dateAdded,
+  unread,
+  total,
+  author,
+  progress,
+  source,
+  dateFetched,
+  lastUpdated,
+}
 
 class ShelfQuery {
   final ShelfOrder order;

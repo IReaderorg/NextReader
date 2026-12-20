@@ -13,7 +13,9 @@ nextreader --profile demo library stats
 nextreader --profile demo book info 2
 ```
 
-Select a book by its stable `id`. Search matches literal text in titles and authors across the library. Filtering and Unicode comparisons use the same Rust shelf query as the reader. Sort by `title`, `author`, `date-added`, `last-read`, `unread`, `total` or `progress`. Ties use ascending book ID. Filters are `unread`, `finished`, `downloaded`, `in-progress`, `favorites` and `started`. Repeat `--include` or `--exclude` to combine distinct filters.
+Select a book by its stable `id`. Search matches literal text in titles and authors across the library. Filtering and Unicode comparisons use the same Rust shelf query as the reader. Sort by `title`, `author`, `date-added`, `last-read`, `unread`, `total`, `progress`, `source`, `date-fetched` or `last-updated`. Ties use ascending book ID. Filters are `unread`, `finished`, `downloaded`, `in-progress`, `favorites`, `started` and `completed`. Repeat `--include` or `--exclude` to combine distinct filters.
+
+`completed` selects a catalog marked Completed. `finished` measures reading progress. `date-fetched` uses the latest chapter addition and `last-updated` uses the last successful catalog check. Unknown dates sort as zero. Numeric IReader source IDs sort numerically before named sources.
 
 `--category` accepts a saved category ID, 0 for all books, or a built-in ID. The built-ins are -1 for in progress, -2 for unread, -3 for downloaded, -4 for finished, -5 for favorites and -6 for uncategorized.
 

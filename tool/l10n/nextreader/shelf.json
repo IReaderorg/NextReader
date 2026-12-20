@@ -1,4 +1,10 @@
 {
+  "shelf.dateFetched": {
+    "en": "Date Fetched",
+    "es": "Fecha de obtención",
+    "fa": "تاریخ دریافت",
+    "ar": "تاريخ الجلب"
+  },
   "shelf.revealCover": {
     "en": "Reveal cover",
     "es": "Mostrar portada",

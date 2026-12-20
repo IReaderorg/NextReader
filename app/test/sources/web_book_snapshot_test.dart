@@ -54,6 +54,7 @@ class _Page implements PublicBookPagePort {
     calls.add('prepare $sessionId $pageId ${action.name}');
     return (
       receipt: 'review',
+      publicationStatus: null,
       title: 'Reviewed',
       author: 'Writer',
       chapterCount: 0,

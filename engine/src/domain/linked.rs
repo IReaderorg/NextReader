@@ -23,6 +23,9 @@ pub struct LinkedDetails {
     pub title: String,
     pub author: String,
     pub synopsis: String,
+    /// IReader publication status. Omitted or unknown values leave saved data intact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publication_status: Option<u32>,
     pub chapters: Vec<LinkedChapter>,
 }
 
@@ -142,6 +145,11 @@ pub(crate) fn chapter_key(book: &Url, title: &str, raw: &str) -> Result<String, 
 }
 
 pub(crate) fn normalize_details(details: &mut LinkedDetails) -> Result<(), String> {
+    match details.publication_status {
+        Some(0) => details.publication_status = None,
+        Some(7..) => return Err("Invalid publication status.".into()),
+        _ => {}
+    }
     let book = validate_book(
         &details.source_id,
         &details.book_url,

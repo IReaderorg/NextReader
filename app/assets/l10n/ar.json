@@ -2064,6 +2064,7 @@
     "many": "{0} حرفًا",
     "other": "{0} حرف"
   },
+  "shelf.dateFetched": "تاريخ الجلب",
   "shelf.revealCover": "إظهار الغلاف",
   "shelf.refreshBookFailed": "تعذّر تحديث هذا الكتاب.",
   "shelf.undoExpired": "تغيّرت الفصول. لم يعد التراجع متاحًا.",

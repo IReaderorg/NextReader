@@ -49,6 +49,7 @@ class _Page implements PublicBookPagePort {
       receipt: 'review',
       title: 'Example & Writer',
       author: 'Example',
+      publicationStatus: null,
       chapterCount: 0,
     );
   }

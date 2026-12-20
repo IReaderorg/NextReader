@@ -22,6 +22,7 @@ fn library() -> (tempfile::TempDir, String) {
 
 fn details(name: &str, chapters: &[u32]) -> LinkedDetails {
     LinkedDetails {
+        publication_status: None,
         source_id: "sample.external".into(),
         book_url: format!("https://books.example/{name}"),
         title: name.into(),
@@ -414,8 +415,19 @@ fn shelf_download_rejects_an_unreadable_snapshot_before_commit() {
 
 #[test]
 fn portable_downloads_are_remapped_by_chapter_key_and_wait_for_explicit_resume() {
+    portable_downloads_round_trip(true);
+    portable_downloads_round_trip(false);
+}
+
+fn portable_downloads_round_trip(legacy: bool) {
     let (storage, db) = library();
     let id = book(&db, "Book");
+    if legacy {
+        Connection::open(&db)
+            .expect("test library")
+            .execute("UPDATE books SET last_updated=0", [])
+            .expect("simulate a pre-27 source link");
+    }
     queue::add(&db, id, vec![2, 1, 0]).expect("queue");
     save_download(
         &mut linked::open(&db).expect("library"),
@@ -426,7 +438,12 @@ fn portable_downloads_are_remapped_by_chapter_key_and_wait_for_explicit_resume()
     .expect("checkpoint");
     let path = storage.path().join("queue.nrb").display().to_string();
     let bytes = backup::export(&db).expect("export");
-    assert!(bytes.starts_with(b"NextReader\x1a\x0b"));
+    let current = b"NextReader\x1a\x0f";
+    assert!(bytes.starts_with(if legacy {
+        b"NextReader\x1a\x0b"
+    } else {
+        current
+    }));
     std::fs::write(&path, bytes).expect("save");
     let (_target, dest) = library();
     let preview = backup::restore(&dest, &path, false).expect("preview");
@@ -455,11 +472,12 @@ fn portable_downloads_are_remapped_by_chapter_key_and_wait_for_explicit_resume()
     backup::restore(&dest, &path, true).expect("idempotent");
     assert_eq!(queue::load(&dest).expect("unchanged"), running);
     queue::control(&db, Action::Cancel, None).expect("cancel");
-    assert!(
-        backup::export(&db)
-            .expect("export")
-            .starts_with(b"NextReader\x1a\x02")
-    );
+    let after_cancel = backup::export(&db).expect("export");
+    assert!(after_cancel.starts_with(if legacy {
+        b"NextReader\x1a\x02"
+    } else {
+        current
+    }));
 }
 
 #[test]

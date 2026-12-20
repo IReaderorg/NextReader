@@ -530,6 +530,7 @@ final class NativeWasmBackend
         url: book.url,
       ),
       summary: info.description ?? '',
+      publicationStatus: result.publicationStatus,
       chapters: <RemoteChapter>[
         for (final chapter in result.chapters)
           (

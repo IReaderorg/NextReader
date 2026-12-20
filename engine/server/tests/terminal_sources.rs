@@ -203,6 +203,7 @@ fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start
     let book = api::link_source_book(
         state.db_path(),
         LinkedDetails {
+            publication_status: None,
             source_id: ID.into(),
             book_url: BOOK.into(),
             title: "Private title".into(),

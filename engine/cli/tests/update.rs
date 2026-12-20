@@ -77,6 +77,7 @@ impl Profile {
         let book = api::link_source_book(
             self.db(),
             LinkedDetails {
+                publication_status: None,
                 source_id: source.into(),
                 book_url: format!("{origin}/book/1"),
                 title: "sensitive-example".into(),

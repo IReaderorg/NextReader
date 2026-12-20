@@ -2000,6 +2000,7 @@
     "one": "{0} carácter",
     "other": "{0} caracteres"
   },
+  "shelf.dateFetched": "Fecha de obtención",
   "shelf.revealCover": "Mostrar portada",
   "shelf.refreshBookFailed": "No se pudo actualizar este libro.",
   "shelf.undoExpired": "Los capítulos han cambiado. Ya no se puede deshacer.",

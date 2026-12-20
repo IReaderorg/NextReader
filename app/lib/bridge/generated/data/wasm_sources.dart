@@ -102,12 +102,14 @@ class WasmBookPageReview {
   final String title;
   final String author;
   final int chapterCount;
+  final int? publicationStatus;
 
   const WasmBookPageReview({
     required this.receipt,
     required this.title,
     required this.author,
     required this.chapterCount,
+    this.publicationStatus,
   });
 
   @override
@@ -115,7 +117,8 @@ class WasmBookPageReview {
       receipt.hashCode ^
       title.hashCode ^
       author.hashCode ^
-      chapterCount.hashCode;
+      chapterCount.hashCode ^
+      publicationStatus.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -125,7 +128,8 @@ class WasmBookPageReview {
           receipt == other.receipt &&
           title == other.title &&
           author == other.author &&
-          chapterCount == other.chapterCount;
+          chapterCount == other.chapterCount &&
+          publicationStatus == other.publicationStatus;
 }
 
 class WasmBookPageSnapshot {
@@ -489,12 +493,18 @@ class WasmSettingEntry {
 
 class WasmSourceCatalog {
   final WasmBookDetails info;
+  final int? publicationStatus;
   final List<LinkedChapter> chapters;
 
-  const WasmSourceCatalog({required this.info, required this.chapters});
+  const WasmSourceCatalog({
+    required this.info,
+    this.publicationStatus,
+    required this.chapters,
+  });
 
   @override
-  int get hashCode => info.hashCode ^ chapters.hashCode;
+  int get hashCode =>
+      info.hashCode ^ publicationStatus.hashCode ^ chapters.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -502,6 +512,7 @@ class WasmSourceCatalog {
       other is WasmSourceCatalog &&
           runtimeType == other.runtimeType &&
           info == other.info &&
+          publicationStatus == other.publicationStatus &&
           chapters == other.chapters;
 }
 

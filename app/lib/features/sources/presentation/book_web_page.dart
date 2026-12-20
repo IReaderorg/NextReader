@@ -588,6 +588,10 @@ class _FetchCard extends StatelessWidget {
                 ),
               if (details && preview.author.isNotEmpty)
                 MetadataLabel(preview.author, maxLines: 3),
+              if (details)
+                if (labels.bookPublication(preview.publicationStatus)
+                    case final state?)
+                  MetadataLabel(state, maxLines: 3),
               if (!details) Text(labels.bookCount(preview.chapterCount)),
               const SizedBox(height: Space.md),
               FilledButton(onPressed: apply, child: Text(labels.apply)),

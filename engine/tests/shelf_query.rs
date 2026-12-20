@@ -7,6 +7,145 @@ use nextreader_engine::{
     },
 };
 
+#[path = "support/legacy.rs"]
+mod legacy;
+
+#[test]
+fn shelf_keeps_ireader_local_and_signed_source_ids_without_rounding() {
+    let mut books = Vec::new();
+    for (i, id) in [i64::MAX, i64::MAX - 1, -200, -21].into_iter().enumerate() {
+        let mut book = legacy::book(&format!("/item-{i}"));
+        book.source_id = id;
+        books.push(book);
+    }
+    let (_dir, db, path) = legacy::fixture(books);
+    api::restore_backup(db.clone(), path, true).expect("import");
+    let sorted = ids(&db, ShelfOrder::Source, true);
+    let pages = page(&db, sorted).expect("metadata");
+    let info = pages
+        .iter()
+        .map(|b| b.shelf.as_ref().expect("origin"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        info.iter().map(|m| m.is_local).collect::<Vec<_>>(),
+        [true, false, false, false]
+    );
+    assert_eq!(
+        info.iter()
+            .map(|m| m.source_id.as_deref().expect("ID"))
+            .collect::<Vec<_>>(),
+        ["-200", "-21", "9223372036854775806", "9223372036854775807"]
+    );
+    assert!(info.iter().all(|m| m.source_language.is_none()));
+}
+
+#[test]
+fn shelf_metadata_upgrades_v26_preserving_legacy_books_and_rolls_back_bad_shapes() {
+    use rusqlite::Connection;
+    for conflict in [true, false] {
+        let (_dir, db, path) = legacy::fixture(vec![legacy::book("/upgrade")]);
+        api::restore_backup(db.clone(), path, true).expect("import");
+        api::release_idle_library(db.clone());
+        let conn = Connection::open(&db).expect("library");
+        let count = |table: &str| {
+            conn.query_row(
+            "SELECT count(*) FROM pragma_table_info(?) WHERE name IN ('publication_status','last_updated')",
+            [table], |row| row.get::<_,u32>(0)).expect("columns")
+        };
+        for table in ["books", "legacy_books", "migration_undo"] {
+            if count(table) != 0 {
+                conn.execute_batch(&format!(
+                    "ALTER TABLE {table} DROP COLUMN publication_status;
+                    ALTER TABLE {table} DROP COLUMN last_updated;"
+                ))
+                .expect("v26");
+            }
+        }
+        if conflict {
+            conn.execute_batch("ALTER TABLE legacy_books ADD COLUMN last_updated TEXT")
+                .expect("insert conflicting column");
+        }
+        conn.pragma_update(None, "user_version", 26)
+            .expect("old schema");
+        let result = query(&db, view());
+        if conflict {
+            assert!(result.is_err());
+            assert_eq!(count("books"), 0);
+            assert_eq!(
+                conn.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+                    .expect("read schema after failed upgrade"),
+                26
+            );
+            conn.execute_batch("ALTER TABLE legacy_books DROP COLUMN last_updated")
+                .expect("repair");
+        }
+        assert_eq!(query(&db, view()).expect("upgrade").ids.len(), 1);
+        for table in ["books", "legacy_books", "migration_undo"] {
+            assert_eq!(count(table), 2);
+        }
+        conn.execute_batch("UPDATE books SET publication_status=2,last_updated=10.5")
+            .expect("save publication metadata");
+        api::release_idle_library(db.clone());
+        assert_eq!(query(&db, view()).expect("reopen").ids.len(), 1);
+        assert_eq!(
+            conn.query_row(
+                "SELECT publication_status,last_updated FROM books",
+                [],
+                |r| Ok((r.get::<_, u32>(0)?, r.get::<_, f64>(1)?))
+            )
+            .expect("read saved metadata"),
+            (2, 10.5)
+        );
+        api::release_idle_library(db.clone());
+    }
+}
+
+#[test]
+fn publication_completion_and_last_update_are_independent_of_reading_and_fetch_dates() {
+    let (_dir, db) = database();
+    let a = book(&db, "A", "A", 2);
+    let b = book(&db, "B", "B", 2);
+    let c = book(&db, "C", "C", 2);
+    set_flags(&db, b, 2, 2, true, 100., (1, 1.));
+    let conn = rusqlite::Connection::open(&db).expect("open test library");
+    for (id, status, updated, fetched) in [(a, 2, 23.5, 12.), (b, 4, 0., 20.), (c, 1, 16., 8.)] {
+        conn.execute(
+            "UPDATE books SET publication_status=?2,last_updated=?3 WHERE id=?1",
+            rusqlite::params![id, status, updated],
+        )
+        .expect("set publication dates");
+        conn.execute(
+            "UPDATE chapters SET added_at=? WHERE book_id=?",
+            rusqlite::params![fetched, id],
+        )
+        .expect("set chapter addition dates");
+    }
+    let matching = |rule, include| {
+        query(
+            &db,
+            ShelfQuery {
+                filters: vec![filter(rule, include)],
+                limit: 1,
+                ..view()
+            },
+        )
+        .expect("query by publication or progress")
+        .ids
+    };
+    assert_eq!(matching(ShelfFilter::Completed, true), [a]);
+    assert_eq!(matching(ShelfFilter::Completed, false), [b, c]);
+    assert_eq!(matching(ShelfFilter::Finished, true), [b]);
+    assert_eq!(ids(&db, ShelfOrder::LastUpdated, false), [a, c, b]);
+    assert_eq!(ids(&db, ShelfOrder::LastUpdated, true), [b, c, a]);
+    assert_eq!(ids(&db, ShelfOrder::DateFetched, false), [b, a, c]);
+    let books = page(&db, vec![a, c, b]).expect("publication page");
+    let info = books[0].shelf.as_ref().expect("shelf metadata");
+    assert_eq!(
+        (info.publication_status, info.last_updated, info.fetched_at),
+        (2, 23.5, 12.)
+    );
+}
+
 fn database() -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().expect("library");
     let db = dir.path().join("library.sqlite3").display().to_string();
@@ -60,6 +199,81 @@ fn page_follows_the_captured_order_across_additions_and_rejects_disappearing_boo
     api::remove_book(db.clone(), c).expect("removed");
     assert!(page(&db, first.ids[2..].to_owned()).is_err());
     assert!(!query(&db, view()).expect("refresh").ids.contains(&c));
+}
+
+#[test]
+fn shelf_keeps_local_and_source_identity_separate_from_downloads_and_reading() {
+    let (dir, db) = database();
+    let local = book(&db, "A", "A", 2);
+    let linked = book(&db, "B", "B", 2);
+    let earlier = book(&db, "Z", "C", 2);
+    set_flags(&db, linked, 1, 2, false, 8.0, (0, 0.3));
+    set_flags(&db, local, 0, 0, false, 1.0, (0, 0.0));
+    let conn = rusqlite::Connection::open(&db).expect("snapshot fixture");
+    for (id, source) in [
+        (linked, "org.nextreader.testsource"),
+        (earlier, "org.nextreader.en.freewebnovel"),
+    ] {
+        conn.execute(
+            "INSERT INTO linked_books(book_id,source_id,book_url,synopsis) VALUES(?1,?2,'https://example.org/books/1','')",
+            rusqlite::params![id,source],
+        ).expect("existing link metadata");
+    }
+    // The latest addition need not have the largest ordinal or the most recent visit.
+    conn.execute(
+        "UPDATE chapters SET added_at=CASE
+        WHEN book_id=?1 AND ordinal=0 THEN 33 WHEN book_id=?2 THEN 0 ELSE 22 END",
+        [linked, earlier],
+    )
+    .expect("chapter times");
+    drop(conn);
+    let mut request = view();
+    request.limit = 1;
+    let first = query(&db, request).expect("first");
+    let filed = first.items[0].shelf.as_ref().expect("local metadata");
+    assert!(filed.is_local);
+    assert_eq!(filed.source_id, None);
+    let recent = first.resume.expect("resume outside page");
+    assert_eq!(recent.id, linked);
+    let info = recent.shelf.expect("source metadata");
+    assert!(!info.is_local);
+    assert_eq!(info.source_id.as_deref(), Some("org.nextreader.testsource"));
+    assert_eq!(info.source_language, None);
+    assert_eq!(info.fetched_at, 33.0);
+    assert!(!dir.path().join("wasm_sources").exists());
+    assert_eq!(ids(&db, ShelfOrder::Source, true), [local, earlier, linked]);
+    assert_eq!(
+        ids(&db, ShelfOrder::Source, false),
+        [linked, earlier, local]
+    );
+    assert_eq!(
+        ids(&db, ShelfOrder::DateFetched, true),
+        [earlier, local, linked]
+    );
+    assert_eq!(
+        ids(&db, ShelfOrder::DateFetched, false),
+        [linked, local, earlier]
+    );
+    // A missing or unreadable optional installation cannot break offline paging.
+    let catalog = dir.path().join("wasm_sources");
+    std::fs::create_dir(&catalog).expect("profile");
+    std::fs::write(catalog.join("registry.json"), b"{").expect("incomplete metadata");
+    api::release_idle_library(db.clone());
+    let other = api::shelf_page(db.clone(), vec![linked, local]).expect("reopen");
+    assert_eq!(other[0].shelf.as_ref(), Some(&info));
+    assert_eq!(other[1].shelf.as_ref(), Some(filed));
+    let window = api::shelf_window(
+        db,
+        ShelfQuery {
+            order: ShelfOrder::Source,
+            ..view()
+        },
+        1,
+    )
+    .expect("window");
+    assert_eq!(window.total, 3);
+    assert_eq!(window.items[0].id, earlier);
+    assert_eq!(window.items[1].shelf.as_ref(), Some(&info));
 }
 
 fn ids(db: &str, order: ShelfOrder, ascending: bool) -> Vec<u32> {
