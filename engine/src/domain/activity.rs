@@ -8,8 +8,28 @@ pub struct Activity {
     pub available: bool,
     pub was_read: bool,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActivityScope {
+    #[default]
+    All,
+    Uncategorized,
+    Category,
+}
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityQuery {
+    pub history: bool,
+    pub offset: u32,
+    pub limit: u32,
+    #[serde(default)]
+    pub scope: ActivityScope,
+    #[serde(default)]
+    pub category_id: Option<u32>,
+}
 pub trait ActivityRepository {
     fn page(&mut self, history: bool, offset: u32, limit: u32) -> Result<Vec<Activity>, String>;
+    fn query(&mut self, query: &ActivityQuery) -> Result<Vec<Activity>, String>;
     fn clear_history(&mut self, id: Option<u32>) -> Result<(), String>;
     fn mark_as_read(&mut self, id: u32, index: u32, value: bool) -> Result<(), String>;
 }
@@ -23,4 +43,18 @@ pub fn recent_chapters(
         return Err("Select between 1 and 250 chapters at a time.".into());
     }
     repo.page(history, offset, limit)
+}
+pub fn query_activity(
+    repo: &mut impl ActivityRepository,
+    query: &ActivityQuery,
+) -> Result<Vec<Activity>, String> {
+    if !(1..=250).contains(&query.limit) || query.offset.checked_add(query.limit).is_none() {
+        return Err("collection.invalid".into());
+    }
+    match (query.scope, query.category_id) {
+        (ActivityScope::All | ActivityScope::Uncategorized, Some(_))
+        | (ActivityScope::Category, None | Some(0)) => return Err("collection.invalid".into()),
+        _ => {}
+    }
+    repo.query(query)
 }

@@ -33,10 +33,18 @@ class _Updates extends PreviewLibrary {
   final marks = <(int, int, bool)>[];
   final requests = <int>[];
   final offsets = <int>[];
+  final filters = <ActivityFilter>[];
+  List<Collection> categories = const [];
+  Map<ActivityFilter, List<ChapterActivity>>? customPages;
+  Completer<List<ChapterActivity>>? pendingActivity;
   bool failLoad = false;
   int changes = 0;
+  int refreshes = 0;
   bool mapped = true;
   Completer<void>? wait;
+
+  @override
+  Future<List<Collection>> collections() async => categories;
 
   @override
   Future<LinkedBook?> linkedBook(int id) async {
@@ -54,9 +62,18 @@ class _Updates extends PreviewLibrary {
     required bool history,
     required int offset,
     int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
   }) async {
     offsets.add(offset);
+    filters.add(filter);
+    if (pendingActivity != null) return pendingActivity!.future;
     if (failLoad) throw StateError('failed refresh');
+    if (customPages != null) {
+      return (customPages![filter] ?? const [])
+          .skip(offset)
+          .take(limit)
+          .toList();
+    }
     return [
       for (final index in [7, 2])
         (
@@ -106,10 +123,11 @@ class _Updates extends PreviewLibrary {
                 history: history,
                 books: [
                   const Book(id: 2, title: 'Tide', author: 'Artist', count: 8),
+                  const Book(id: 5, title: 'Vale', author: 'Writer', count: 4),
                 ],
                 open: (_, index) async => opened.add(index),
                 onChanged: () => changes++,
-                onRefresh: () async {},
+                onRefresh: () async => refreshes++,
               ),
             ),
           ),
@@ -260,4 +278,210 @@ void main() {
     expect(find.text(s.retry), findsNothing);
     expect(find.text('Echo'), findsNWidgets(2));
   });
+
+  testWidgets(
+    'Updates category menu filters before paging, preserves on refresh, resets on delete, and hides on History',
+    (tester) async {
+      final now = DateTime.now();
+      final today = now.millisecondsSinceEpoch / 1000;
+      final yesterday =
+          DateTime(now.year, now.month, now.day - 1).millisecondsSinceEpoch /
+          1000;
+      library.categories = const [
+        Collection(1, 'Fantasy'),
+        Collection(2, 'Empty Shelf'),
+      ];
+      library.customPages = {
+        const ActivityFilter.all(): [
+          for (var i = 0; i < 60; i++)
+            (
+              bookId: 5,
+              index: i,
+              time: today,
+              title: 'Filler $i',
+              available: true,
+              wasRead: false,
+            ),
+        ],
+        const ActivityFilter.category(1): [
+          for (var i = 0; i < 61; i++)
+            (
+              bookId: 2,
+              index: i == 0 ? 7 : i,
+              time: i == 0 ? today : yesterday,
+              title: i == 0 ? 'BeyondPageOne' : 'Archived $i',
+              available: false,
+              wasRead: false,
+            ),
+        ],
+        const ActivityFilter.uncategorized(): [
+          (
+            bookId: 5,
+            index: 1,
+            time: yesterday,
+            title: 'Loose Chapter',
+            available: true,
+            wasRead: false,
+          ),
+        ],
+        const ActivityFilter.category(2): const [],
+      };
+      final s = await library.show(tester);
+      expect(find.text('BeyondPageOne'), findsNothing);
+
+      // Select Fantasy: match beyond unfiltered page 1 appears immediately with day headers.
+      await tester.tap(find.byTooltip(s.activityFilterCategory));
+      await tester.pumpAndSettle();
+      expect(find.text(s.activityAllCategories), findsOneWidget);
+      expect(find.text(s.categoryRuleUncategorized), findsOneWidget);
+      expect(find.text('Fantasy'), findsOneWidget);
+      await tester.tap(find.text('Fantasy'));
+      await tester.pumpAndSettle();
+      expect(library.filters.last, const ActivityFilter.category(1));
+      expect(library.offsets.last, 0);
+      expect(find.text('BeyondPageOne'), findsOneWidget);
+      expect(find.text(s.today), findsOneWidget);
+      expect(find.text(s.yesterday), findsOneWidget);
+
+      // Load more paginates inside the active category filter.
+      final moreButton = find.text(s.activityMore);
+      await tester.scrollUntilVisible(
+        moreButton,
+        600,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(moreButton);
+      await tester.pumpAndSettle();
+      expect(library.filters.last, const ActivityFilter.category(1));
+      expect(library.offsets.last, 60);
+
+      // Refresh preserves the active category filter.
+      await tester.tap(find.byTooltip(s.refresh));
+      await tester.pumpAndSettle();
+      expect(library.refreshes, 1);
+      expect(library.filters.last, const ActivityFilter.category(1));
+      expect(library.offsets.last, 0);
+
+      // Empty filtered category offers a reset button back to All categories.
+      await tester.tap(find.byTooltip(s.activityFilterCategory));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Empty Shelf'));
+      await tester.pumpAndSettle();
+      expect(find.text(s.activityFilteredUpdatesHint), findsOneWidget);
+      await tester.tap(find.text(s.activityAllCategories));
+      await tester.pumpAndSettle();
+      expect(library.filters.last, const ActivityFilter.all());
+
+      // Uncategorized filter works.
+      await tester.tap(find.byTooltip(s.activityFilterCategory));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(s.categoryRuleUncategorized));
+      await tester.pumpAndSettle();
+      expect(library.filters.last, const ActivityFilter.uncategorized());
+      expect(find.text('Loose Chapter'), findsOneWidget);
+
+      // Deleting the active category resets cleanly to All categories.
+      await tester.tap(find.byTooltip(s.activityFilterCategory));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fantasy'));
+      await tester.pumpAndSettle();
+      library.categories = const [Collection(2, 'Empty Shelf')];
+      await tester.tap(find.byTooltip(s.refresh));
+      await tester.pumpAndSettle();
+      expect(library.filters.last, const ActivityFilter.all());
+
+      // History does not show the Updates category filter button.
+      await library.show(tester, history: true);
+      expect(find.byTooltip(s.activityFilterCategory), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'switching category cancels stale activity loads and pending row downloads',
+    (tester) async {
+      library.categories = const [Collection(1, 'Fantasy')];
+      library.wait = Completer<void>();
+      final s = await library.show(tester);
+
+      // Start download on row 7, then switch category before linkedBook completes.
+      await tester.tap(find.byTooltip(s.download));
+      await tester.pump();
+      expect(library.requests, [2]);
+
+      final staleFetch = Completer<List<ChapterActivity>>();
+      library.pendingActivity = staleFetch;
+      await tester.tap(find.byTooltip(s.activityFilterCategory));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fantasy'));
+      await tester.pump();
+
+      // Finish the old download lookup: must NOT queue.
+      library.wait!.complete();
+      await tester.pump();
+      expect(library.store.adds, isEmpty);
+
+      // Switch to Uncategorized with a fresh response, then complete stale Fantasy fetch.
+      library.pendingActivity = null;
+      library.customPages = {
+        const ActivityFilter.uncategorized(): [
+          (
+            bookId: 5,
+            index: 0,
+            time: 1000.0,
+            title: 'FreshUncat',
+            available: true,
+            wasRead: false,
+          ),
+        ],
+      };
+      await tester.tap(find.byTooltip(s.activityFilterCategory));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(s.categoryRuleUncategorized));
+      await tester.pumpAndSettle();
+      staleFetch.complete([
+        (
+          bookId: 2,
+          index: 0,
+          time: 1000.0,
+          title: 'StaleFantasy',
+          available: false,
+          wasRead: false,
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('FreshUncat'), findsOneWidget);
+      expect(find.text('StaleFantasy'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'narrow Arabic RTL Updates filter menu handles long category names at 2x',
+    (tester) async {
+      library.categories = const [
+        Collection(
+          1,
+          'تصنيف طويل جداً لاختبار التوافق مع الشاشات الضيقة والنص العربي',
+        ),
+      ];
+      final s = await library.show(tester, narrow: true);
+      final filterButton = find.byTooltip(s.activityFilterCategory);
+      expect(filterButton, findsOneWidget);
+      expect(
+        Directionality.of(tester.element(filterButton)),
+        TextDirection.rtl,
+      );
+      expect(
+        tester.getSize(filterButton).shortestSide,
+        greaterThanOrEqualTo(Space.target),
+      );
+      await tester.tap(filterButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(s.categoryRuleUncategorized));
+      await tester.pumpAndSettle();
+      expect(library.filters.last, const ActivityFilter.uncategorized());
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

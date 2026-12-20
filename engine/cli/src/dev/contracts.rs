@@ -5,7 +5,13 @@ use crate::{
     CliError, CliResult, Context,
     fixture::{Preset, Recipe, legacy},
 };
-use nextreader_engine::{api, domain::shelf::FilingPurpose};
+use nextreader_engine::{
+    api,
+    domain::{
+        activity::{ActivityQuery, ActivityScope},
+        shelf::FilingPurpose,
+    },
+};
 use nextreader_server::{ServerConfig, ServerState, rpc};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -64,6 +70,32 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         json!({"ids":[2,1]}),
         api::shelf_page(native.db(), vec![2, 1]),
         true,
+    )?;
+    let updates_query = ActivityQuery {
+        history: false,
+        offset: 0,
+        limit: 5,
+        scope: ActivityScope::Uncategorized,
+        category_id: None,
+    };
+    checks.check(
+        "library_activity_query",
+        json!({"query": updates_query}),
+        api::library_activity_query(native.db(), updates_query.clone()),
+        true,
+    )?;
+    let invalid_updates_query = ActivityQuery {
+        history: false,
+        offset: 0,
+        limit: 5,
+        scope: ActivityScope::Category,
+        category_id: Some(0),
+    };
+    checks.check(
+        "library_activity_query",
+        json!({"query": invalid_updates_query}),
+        api::library_activity_query(native.db(), invalid_updates_query.clone()),
+        false,
     )?;
     checks.check(
         "linked_state",

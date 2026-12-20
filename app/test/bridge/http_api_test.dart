@@ -3757,6 +3757,76 @@ void main() {
       ),
     );
   });
+
+  test('libraryActivityQuery encodes category scope and preserves legacy libraryActivity', () async {
+    final calls = <_Call>[];
+    api.configureHttpApi(
+      _client(
+        (call) => [
+          {
+            'bookId': 4,
+            'index': 2,
+            'title': 'Chapter 3',
+            'time': 1234.5,
+            'available': false,
+            'wasRead': false,
+          },
+        ],
+        log: calls,
+      ),
+    );
+    final filtered = await api.libraryActivityQuery(
+      db: 'ignored',
+      query: const wire.ActivityQuery(
+        history: false,
+        offset: 10,
+        limit: 60,
+        scope: wire.ActivityScope.category,
+        categoryId: 3,
+      ),
+    );
+    expect(filtered.single.bookId, 4);
+    expect(filtered.single.index, 2);
+    expect(filtered.single.title, 'Chapter 3');
+    expect(calls.single.method, 'library_activity_query');
+    expect(calls.single.params, {
+      'query': {
+        'history': false,
+        'offset': 10,
+        'limit': 60,
+        'scope': 'category',
+        'categoryId': 3,
+      },
+    });
+
+    await api.libraryActivityQuery(
+      db: 'ignored',
+      query: const wire.ActivityQuery(
+        history: false,
+        offset: 0,
+        limit: 60,
+        scope: wire.ActivityScope.uncategorized,
+      ),
+    );
+    expect(calls.last.params, {
+      'query': {
+        'history': false,
+        'offset': 0,
+        'limit': 60,
+        'scope': 'uncategorized',
+        'categoryId': null,
+      },
+    });
+
+    await api.libraryActivity(
+      db: 'ignored',
+      history: true,
+      offset: 0,
+      limit: 5,
+    );
+    expect(calls.last.method, 'library_activity');
+    expect(calls.last.params, {'history': true, 'offset': 0, 'limit': 5});
+  });
 }
 
 final class SocketFailure implements Exception {

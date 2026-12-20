@@ -371,20 +371,39 @@ class PreviewLibrary
     required bool history,
     required int offset,
     int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
   }) async {
-    final events = <ChapterActivity>[
-      for (final item in _text.entries)
-        for (final (i, ch) in item.value.indexed)
-          if (!history || _history.containsKey((item.key, i)))
-            (
-              bookId: item.key,
-              index: i,
-              title: ch.title,
-              time: history ? _history[(item.key, i)]! : _added[item.key]!,
-              available: ch.text.isNotEmpty,
-              wasRead: _read.contains((item.key, i)),
-            ),
-    ]..sort((a, b) => b.time.compareTo(a.time));
+    bool matchesBook(int bookId) => switch (filter.kind) {
+      ActivityFilterKind.all => true,
+      ActivityFilterKind.uncategorized => _members.values.every(
+        (set) => !set.contains(bookId),
+      ),
+      ActivityFilterKind.category =>
+        _members[filter.categoryId]?.contains(bookId) == true,
+    };
+    final events =
+        <ChapterActivity>[
+          for (final item in _text.entries)
+            if (matchesBook(item.key))
+              for (final (i, ch) in item.value.indexed)
+                if (!history || _history.containsKey((item.key, i)))
+                  (
+                    bookId: item.key,
+                    index: i,
+                    title: ch.title,
+                    time: history
+                        ? _history[(item.key, i)]!
+                        : _added[item.key]!,
+                    available: ch.text.isNotEmpty,
+                    wasRead: _read.contains((item.key, i)),
+                  ),
+        ]..sort((a, b) {
+          final byTime = b.time.compareTo(a.time);
+          if (byTime != 0) return byTime;
+          final byBook = b.bookId.compareTo(a.bookId);
+          if (byBook != 0) return byBook;
+          return b.index.compareTo(a.index);
+        });
     return events.skip(offset).take(limit).toList();
   }
 

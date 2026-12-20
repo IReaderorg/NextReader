@@ -166,22 +166,44 @@ class NativeLibrary
     required bool history,
     required int offset,
     int limit = 60,
-  }) async => [
-    for (final row in await api.libraryActivity(
-      db: await _db,
-      history: history,
-      offset: offset,
-      limit: limit,
-    ))
-      (
-        bookId: row.bookId,
-        index: row.index,
-        title: row.title,
-        time: row.time,
-        available: row.available,
-        wasRead: row.wasRead,
-      ),
-  ];
+    ActivityFilter filter = const ActivityFilter.all(),
+  }) async {
+    final db = await _db;
+    final rows = filter.kind == ActivityFilterKind.all
+        ? await api.libraryActivity(
+            db: db,
+            history: history,
+            offset: offset,
+            limit: limit,
+          )
+        : await api.libraryActivityQuery(
+            db: db,
+            query: wire.ActivityQuery(
+              history: history,
+              offset: offset,
+              limit: limit,
+              scope: switch (filter.kind) {
+                ActivityFilterKind.all => wire.ActivityScope.all,
+                ActivityFilterKind.uncategorized =>
+                  wire.ActivityScope.uncategorized,
+                ActivityFilterKind.category => wire.ActivityScope.category,
+              },
+              categoryId: filter.categoryId,
+            ),
+          );
+    return [
+      for (final row in rows)
+        (
+          bookId: row.bookId,
+          index: row.index,
+          title: row.title,
+          time: row.time,
+          available: row.available,
+          wasRead: row.wasRead,
+        ),
+    ];
+  }
+
   @override
   Future<void> clearHistory({int? id}) async =>
       api.clearHistory(db: await _db, id: id);

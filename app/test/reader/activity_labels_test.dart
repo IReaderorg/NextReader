@@ -17,6 +17,7 @@ class _History extends PreviewLibrary {
     required bool history,
     required int offset,
     int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
   }) async {
     if (cleared.isNotEmpty) return [];
     return [

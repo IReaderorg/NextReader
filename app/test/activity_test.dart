@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
 import 'package:nextreader/preview.dart';
 
@@ -57,4 +58,40 @@ void main() {
       expect((await library.books()).single.chapter, 1);
     },
   );
+
+  test('PreviewLibrary filters Updates by category before paging and matches tie ordering', () async {
+    final library = PreviewLibrary(empty: true);
+    final older = await library.saveBook('Older', 'A', [
+      (title: 'O1', text: 'text'),
+      (title: 'O2', text: 'text'),
+    ]);
+    final uncat = await library.saveBook('Uncat', 'B', [
+      (title: 'U1', text: 'text'),
+    ]);
+    final newer = await library.saveBook('Newer', 'C', [
+      (title: 'N1', text: 'text'),
+      (title: 'N2', text: 'text'),
+    ]);
+    final fantasy = await library.createCollection('Fantasy', bookId: older.id);
+    await library.createCollection('Sci-Fi', bookId: newer.id);
+
+    final filtered = await library.activity(
+      history: false,
+      offset: 0,
+      limit: 2,
+      filter: ActivityFilter.category(fantasy),
+    );
+    expect(filtered.map((e) => (e.bookId, e.index)), [
+      (older.id, 1),
+      (older.id, 0),
+    ]);
+
+    final uncategorized = await library.activity(
+      history: false,
+      offset: 0,
+      limit: 10,
+      filter: const ActivityFilter.uncategorized(),
+    );
+    expect(uncategorized.map((e) => e.bookId), [uncat.id]);
+  });
 }

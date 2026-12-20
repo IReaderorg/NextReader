@@ -1,10 +1,26 @@
 use super::{book, chapter_index, invalid, page};
 use crate::{CliResult, Context};
 use clap::{Args, Subcommand};
+use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope};
 use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterQuery,
 };
 use serde_json::{Value, json};
+
+#[derive(Subcommand)]
+pub(crate) enum UpdatesCommand {
+    /// Most recently added chapters first, optionally filtered before paging.
+    List {
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+        /// Restrict to books in one category ID.
+        #[arg(long, conflicts_with = "uncategorized")]
+        category: Option<u32>,
+        /// Restrict to books without any category.
+        #[arg(long)]
+        uncategorized: bool,
+    },
+}
 
 #[derive(Subcommand)]
 pub(crate) enum HistoryCommand {
@@ -76,6 +92,36 @@ pub(super) fn stats(ctx: &Context, args: StatsArgs) -> CliResult<Value> {
         }
     };
     ctx.rpc("reading_statistics", json!({"today":today}))
+}
+
+pub(super) fn updates(
+    ctx: &Context,
+    UpdatesCommand::List {
+        offset,
+        category,
+        uncategorized,
+    }: UpdatesCommand,
+) -> CliResult<Value> {
+    if category == Some(0) {
+        return Err(invalid());
+    }
+    let scope = match (category, uncategorized) {
+        (Some(_), _) => ActivityScope::Category,
+        (None, true) => ActivityScope::Uncategorized,
+        (None, false) => ActivityScope::All,
+    };
+    let query = ActivityQuery {
+        history: false,
+        offset,
+        limit: ctx.page_size,
+        scope,
+        category_id: category,
+    };
+    page(
+        ctx,
+        offset,
+        ctx.rpc("library_activity_query", json!({ "query": query }))?,
+    )
 }
 
 pub(super) fn history(

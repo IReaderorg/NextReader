@@ -21,6 +21,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nextreader_engine::api;
 use nextreader_engine::data::wasm_sources::WasmCookie;
 use nextreader_engine::domain::Chapter;
+use nextreader_engine::domain::activity::ActivityQuery;
 use nextreader_engine::domain::annotations::AnnotationDraft;
 use nextreader_engine::domain::linked::LinkedDetails;
 use nextreader_engine::domain::migration::MigrationDraft;
@@ -518,6 +519,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "history")?,
                 u32_of(params, "offset")?,
                 u32_of(params, "limit")?,
+            )?)
+        }
+        "library_activity_query" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::library_activity_query(
+                db(),
+                typed::<ActivityQuery>(params, "query")?,
             )?)
         }
         "clear_history" => {

@@ -123,6 +123,7 @@ fn dispatch_checked(
         | "apply_category_rules"
         | "reading_statistics"
         | "library_activity"
+        | "library_activity_query"
         | "reader_position"
         | "set_position_checked"
         | "set_position"

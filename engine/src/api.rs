@@ -232,7 +232,9 @@ pub fn backup_library_to_folder(
     crate::data::backup::export_to_folder(&db, &directory, &name, stage_for_android)
 }
 
-use crate::domain::activity::{Activity, ActivityRepository, recent_chapters};
+use crate::domain::activity::{
+    Activity, ActivityQuery, ActivityRepository, query_activity, recent_chapters,
+};
 pub fn library_activity(
     db: String,
     history: bool,
@@ -240,6 +242,9 @@ pub fn library_activity(
     limit: u32,
 ) -> Result<Vec<Activity>, String> {
     recent_chapters(&mut SqliteLibrary::open(&db)?, history, offset, limit)
+}
+pub fn library_activity_query(db: String, query: ActivityQuery) -> Result<Vec<Activity>, String> {
+    query_activity(&mut SqliteLibrary::open(&db)?, &query)
 }
 pub fn clear_history(db: String, id: Option<u32>) -> Result<(), String> {
     SqliteLibrary::open(&db)?.clear_history(id)

@@ -180,6 +180,14 @@ extension WorkflowStrings on AppStrings {
       _text('workflow.activityRemove', 'Remove from history');
   String get activityChapterFailed =>
       _text('workflow.activityChapterFailed', 'Could not update this chapter.');
+  String get activityFilterCategory =>
+      _text('workflow.activityFilterCategory', 'Filter by category');
+  String get activityAllCategories =>
+      _text('workflow.activityAllCategories', 'All categories');
+  String get activityFilteredUpdatesHint => _text(
+    'workflow.activityFilteredUpdatesHint',
+    'No recent chapter updates match this category.',
+  );
 
   String get readerExcerptCopied =>
       _text('workflow.readerExcerptCopied', 'Chapter excerpt copied to share.');

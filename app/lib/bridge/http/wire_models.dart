@@ -4,6 +4,8 @@
 
 import 'dart:typed_data';
 
+enum ActivityScope { all, uncategorized, category }
+
 enum ChapterHealthReason {
   empty,
   unreadable,
@@ -427,6 +429,38 @@ class Activity {
     'time': time,
     'available': available,
     'wasRead': wasRead,
+  };
+}
+
+class ActivityQuery {
+  final bool history;
+  final int offset;
+  final int limit;
+  final ActivityScope scope;
+  final int? categoryId;
+
+  const ActivityQuery({
+    required this.history,
+    required this.offset,
+    required this.limit,
+    required this.scope,
+    this.categoryId,
+  });
+
+  factory ActivityQuery.fromJson(Map<String, dynamic> json) => ActivityQuery(
+    history: json['history'] as bool,
+    offset: (json['offset'] as num).toInt(),
+    limit: (json['limit'] as num).toInt(),
+    scope: ActivityScope.values.byName(json['scope'] as String),
+    categoryId: (json['categoryId'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'history': history,
+    'offset': offset,
+    'limit': limit,
+    'scope': scope.name,
+    'categoryId': categoryId,
   };
 }
 

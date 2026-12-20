@@ -572,3 +572,100 @@ fn local_writer_cannot_migrate_while_native_pool_or_damaged_library_owns_data() 
     );
     assert_eq!(std::fs::read(path).expect("unchanged"), b"damaged");
 }
+
+#[test]
+fn updates_list_filters_categories_before_paging_and_validates_flags() {
+    let lib = Library::new();
+    // Fixture creates Book 1 ("West", 2 ch) and Book 2 ("East", 2 ch).
+    // Place Book 1 in a category so it can be found past page 1 of unfiltered updates.
+    let cat = lib.ok(&["category", "create", "Alpha", "--book", "1"]);
+    let cat_id = cat["id"].as_u64().expect("category id").to_string();
+    let empty_cat = lib.ok(&["category", "create", "Empty"]);
+    let empty_id = empty_cat["id"].as_u64().expect("empty id").to_string();
+
+    let all_p1 = lib.ok(&["--page-size", "1", "updates", "list"]);
+    let first_book = all_p1["items"][0]["bookId"].as_u64().expect("bookId");
+    // Ensure the match we filter for is NOT the first item on unfiltered page 1.
+    let target_book = if first_book == 1 { 2 } else { 1 };
+    let target_cat = if target_book == 1 {
+        cat_id.clone()
+    } else {
+        let created = lib.ok(&["category", "create", "Beta", "--book", "2"]);
+        created["id"].as_u64().expect("beta id").to_string()
+    };
+
+    let filtered = lib.ok(&[
+        "--page-size",
+        "1",
+        "updates",
+        "list",
+        "--category",
+        &target_cat,
+    ]);
+    assert_eq!(filtered["items"].as_array().expect("items").len(), 1);
+    assert_eq!(filtered["items"][0]["bookId"], target_book);
+    assert!(filtered["nextOffset"].is_number());
+    assert_eq!(filtered["items"][0]["chapter"], 2);
+
+    let dry = lib.ok(&[
+        "--dry-run",
+        "--page-size",
+        "1",
+        "updates",
+        "list",
+        "--category",
+        &target_cat,
+    ]);
+    assert_eq!(dry["items"][0]["bookId"], target_book);
+
+    let filtered_p2 = lib.ok(&[
+        "--page-size",
+        "1",
+        "updates",
+        "list",
+        "--category",
+        &target_cat,
+        "--offset",
+        "1",
+    ]);
+    assert_eq!(filtered_p2["items"][0]["bookId"], target_book);
+    assert_eq!(filtered_p2["items"][0]["chapter"], 1);
+    assert_eq!(filtered_p2["nextOffset"], 2);
+    let filtered_p3 = lib.ok(&[
+        "--page-size",
+        "1",
+        "updates",
+        "list",
+        "--category",
+        &target_cat,
+        "--offset",
+        "2",
+    ]);
+    assert!(filtered_p3["items"].as_array().expect("items").is_empty());
+    assert!(filtered_p3["nextOffset"].is_null());
+
+    // Uncategorized excludes books assigned to a category.
+    let uncat = lib.ok(&["updates", "list", "--uncategorized"]);
+    let uncat_items = uncat["items"].as_array().expect("items");
+    assert!(uncat_items.iter().all(|row| row["bookId"] != target_book));
+    if target_book == 1 {
+        assert_eq!(uncat_items.len(), 2);
+        assert!(uncat_items.iter().all(|row| row["bookId"] == 2));
+    } else {
+        assert!(uncat_items.is_empty());
+    }
+
+    // Empty category returns no items.
+    let empty = lib.ok(&["updates", "list", "--category", &empty_id]);
+    assert!(empty["items"].as_array().expect("items").is_empty());
+
+    // Invalid and conflicting flags fail with exit 2.
+    assert_eq!(
+        lib.call(&["updates", "list", "--category", "0"], 2)["code"],
+        "invalid_input"
+    );
+    lib.call(
+        &["updates", "list", "--category", &cat_id, "--uncategorized"],
+        2,
+    );
+}

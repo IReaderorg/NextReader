@@ -193,6 +193,102 @@ fn shelf_and_chapter_pages_keep_source_ordinals_and_read_utf8_without_a_visit() 
 }
 
 #[test]
+fn library_activity_query_filters_by_category_before_paging_and_validates_inputs() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let save = |title: &str, chs: &[&str]| {
+        let chapters: Vec<_> = chs
+            .iter()
+            .map(|c| json!({"title": c, "text": "body"}))
+            .collect();
+        let value = rpc_ok(
+            addr,
+            "save_book",
+            json!({"title": title, "author": "", "chapters": chapters}),
+        );
+        value["id"].as_u64().expect("book id")
+    };
+    let book_a = save("Older", &["A1"]);
+    let book_b = save("Uncat", &["B1"]);
+    let book_c = save("Newer", &["C1", "C2"]);
+    let cat_a = rpc_ok(
+        addr,
+        "create_category",
+        json!({"name": "CatA", "bookId": book_a}),
+    )
+    .as_u64()
+    .expect("cat A");
+    let cat_empty = rpc_ok(
+        addr,
+        "create_category",
+        json!({"name": "Empty", "bookId": null}),
+    )
+    .as_u64()
+    .expect("cat empty");
+    let cat_c = rpc_ok(
+        addr,
+        "create_category",
+        json!({"name": "CatC", "bookId": book_c}),
+    )
+    .as_u64()
+    .expect("cat C");
+    assert_ne!(cat_c, cat_a);
+
+    // Unfiltered page 1 contains only Newer's chapters.
+    let all_p1 = rpc_ok(
+        addr,
+        "library_activity_query",
+        json!({"query":{"history":false,"offset":0,"limit":2,"scope":"all","categoryId":null}}),
+    );
+    assert!(
+        all_p1
+            .as_array()
+            .expect("array")
+            .iter()
+            .all(|row| row["bookId"] == book_c)
+    );
+
+    // Category filter runs before LIMIT so Older appears on page 1.
+    let filtered = rpc_ok(
+        addr,
+        "library_activity_query",
+        json!({"query":{"history":false,"offset":0,"limit":2,"scope":"category","categoryId":cat_a}}),
+    );
+    let rows = filtered.as_array().expect("array");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["bookId"], book_a);
+
+    let uncat = rpc_ok(
+        addr,
+        "library_activity_query",
+        json!({"query":{"history":false,"offset":0,"limit":2,"scope":"uncategorized","categoryId":null}}),
+    );
+    let rows = uncat.as_array().expect("array");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["bookId"], book_b);
+
+    let empty = rpc_ok(
+        addr,
+        "library_activity_query",
+        json!({"query":{"history":false,"offset":0,"limit":2,"scope":"category","categoryId":cat_empty}}),
+    );
+    assert_eq!(empty, json!([]));
+
+    for bad in [
+        json!({"history":false,"offset":0,"limit":0,"scope":"all","categoryId":null}),
+        json!({"history":false,"offset":0,"limit":2,"scope":"all","categoryId":cat_a}),
+        json!({"history":false,"offset":0,"limit":2,"scope":"uncategorized","categoryId":cat_a}),
+        json!({"history":false,"offset":0,"limit":2,"scope":"category","categoryId":null}),
+        json!({"history":false,"offset":0,"limit":2,"scope":"category","categoryId":0}),
+    ] {
+        assert_eq!(
+            rpc_err(addr, "library_activity_query", json!({"query": bad})),
+            "collection.invalid"
+        );
+    }
+}
+
+#[test]
 fn quote_and_annotation_pages_require_explicit_permission_for_private_text() {
     let server = TestServer::start();
     let addr = server.addr();

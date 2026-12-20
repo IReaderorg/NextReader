@@ -270,6 +270,11 @@ Future<List<Activity>> libraryActivity({
   limit: limit,
 );
 
+Future<List<Activity>> libraryActivityQuery({
+  required String db,
+  required ActivityQuery query,
+}) => RustLib.instance.api.crateApiLibraryActivityQuery(db: db, query: query);
+
 Future<void> clearHistory({required String db, int? id}) =>
     RustLib.instance.api.crateApiClearHistory(db: db, id: id);
 

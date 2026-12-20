@@ -43,11 +43,15 @@ class _ActivityPageState extends State<ActivityPage> {
   StreamSubscription<void>? _changes;
   SourceLibrary? _downloads;
   bool _replacing = false;
+  ActivityFilter _filter = const ActivityFilter.all();
+  List<Collection> _categories = const [];
+  int _categoriesGeneration = 0;
   int generation = 0;
   bool loading = false, more = true, failed = false;
   @override
   void initState() {
     super.initState();
+    if (!widget.history) unawaited(_loadCategories());
     _load(reset: true);
   }
 
@@ -67,10 +71,14 @@ class _ActivityPageState extends State<ActivityPage> {
     final replaced =
         old.history != widget.history || old.library != widget.library;
     if (replaced) {
+      _filter = const ActivityFilter.all();
+      _categories = const [];
+      _categoriesGeneration++;
       _stopWatching();
       items.clear();
     }
     if (replaced || old.books != widget.books) {
+      if (!widget.history) unawaited(_loadCategories());
       _load(reset: true);
     }
   }
@@ -147,9 +155,43 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  Future<void> _loadCategories({bool reloadOnReset = true}) async {
+    if (widget.history) return;
+    final ticket = ++_categoriesGeneration;
+    try {
+      final loaded = await widget.library.collections();
+      if (!mounted || ticket != _categoriesGeneration || widget.history) return;
+      final missingSelected =
+          _filter.kind == ActivityFilterKind.category &&
+          !loaded.any((c) => c.id == _filter.categoryId);
+      setState(() {
+        _categories = loaded;
+        if (missingSelected) {
+          _filter = const ActivityFilter.all();
+          items.clear();
+        }
+      });
+      if (missingSelected && reloadOnReset) {
+        await _load(reset: true);
+      }
+    } catch (_) {
+      // Keep the last known category list so Updates stays usable.
+    }
+  }
+
+  void _selectFilter(ActivityFilter next) {
+    if (next == _filter) return;
+    setState(() {
+      _filter = next;
+      items.clear();
+    });
+    _load(reset: true);
+  }
+
   Future<void> _load({bool reset = false}) async {
     if (!reset && (loading || !more)) return;
     final ticket = reset ? ++generation : generation;
+    final filter = widget.history ? const ActivityFilter.all() : _filter;
     setState(() {
       _replacing = reset;
       loading = true;
@@ -160,6 +202,7 @@ class _ActivityPageState extends State<ActivityPage> {
         history: widget.history,
         offset: reset ? 0 : items.length,
         limit: pageSize,
+        filter: filter,
       );
       if (!mounted || ticket != generation) return;
       setState(() {
@@ -185,8 +228,17 @@ class _ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  Future<void> _refresh() =>
-      widget.history ? _load(reset: true) : widget.onRefresh();
+  Future<void> _refresh() async {
+    if (widget.history) {
+      await _load(reset: true);
+      return;
+    }
+    await widget.onRefresh();
+    if (!mounted) return;
+    await _loadCategories(reloadOnReset: false);
+    if (!mounted) return;
+    await _load(reset: true);
+  }
 
   Future<void> _clear([Book? book]) async {
     final s = context.l10n;
@@ -219,10 +271,36 @@ class _ActivityPageState extends State<ActivityPage> {
     return MaterialLocalizations.of(context).formatMediumDate(stamp);
   }
 
+  Widget _filterOption(
+    BuildContext context,
+    String label,
+    bool selected, {
+    bool bidi = false,
+  }) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: bidi ? context.labelDirection(label) : null,
+        ),
+      ),
+      const SizedBox(width: Space.sm),
+      if (selected)
+        Icon(
+          Icons.check_rounded,
+          size: 18,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final history = widget.history;
+    final filtered = !history && _filter.kind != ActivityFilterKind.all;
     final canDownload = !history && _downloads?.library == widget.library;
     final books = {for (final b in widget.books) b.id: b};
     final type = Theme.of(context).textTheme;
@@ -237,6 +315,45 @@ class _ActivityPageState extends State<ActivityPage> {
                 onPressed: () => _clear(),
                 icon: const Icon(Icons.delete_outline_rounded),
               ),
+            if (!history)
+              PopupMenuButton<ActivityFilter>(
+                tooltip: s.activityFilterCategory,
+                icon: Icon(
+                  Icons.filter_list_rounded,
+                  color: filtered
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+                onSelected: _selectFilter,
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: const ActivityFilter.all(),
+                    child: _filterOption(
+                      context,
+                      s.activityAllCategories,
+                      _filter.kind == ActivityFilterKind.all,
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: const ActivityFilter.uncategorized(),
+                    child: _filterOption(
+                      context,
+                      s.categoryRuleUncategorized,
+                      _filter.kind == ActivityFilterKind.uncategorized,
+                    ),
+                  ),
+                  for (final c in _categories)
+                    PopupMenuItem(
+                      value: ActivityFilter.category(c.id),
+                      child: _filterOption(
+                        context,
+                        c.name,
+                        _filter == ActivityFilter.category(c.id),
+                        bidi: true,
+                      ),
+                    ),
+                ],
+              ),
             IconButton(
               tooltip: s.refresh,
               onPressed: loading ? null : _refresh,
@@ -249,10 +366,21 @@ class _ActivityPageState extends State<ActivityPage> {
           child: items.isEmpty && !loading && !failed
               ? EmptyPanel(
                   title: history ? s.activityNoHistory : s.activityNoUpdates,
-                  message: history ? s.emptyHistoryHint : s.activityUpdatesHint,
+                  message: history
+                      ? s.emptyHistoryHint
+                      : filtered
+                      ? s.activityFilteredUpdatesHint
+                      : s.activityUpdatesHint,
                   icon: history
                       ? Icons.history_rounded
                       : Icons.notifications_none_rounded,
+                  action: filtered
+                      ? TextButton(
+                          onPressed: () =>
+                              _selectFilter(const ActivityFilter.all()),
+                          child: Text(s.activityAllCategories),
+                        )
+                      : null,
                 )
               : RefreshIndicator(
                   onRefresh: _refresh,

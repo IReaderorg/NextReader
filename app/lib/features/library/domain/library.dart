@@ -168,11 +168,36 @@ typedef ChapterActivity = ({
   bool wasRead,
 });
 
+enum ActivityFilterKind { all, uncategorized, category }
+
+class ActivityFilter {
+  const ActivityFilter.all() : kind = ActivityFilterKind.all, categoryId = null;
+  const ActivityFilter.uncategorized()
+    : kind = ActivityFilterKind.uncategorized,
+      categoryId = null;
+  const ActivityFilter.category(int id)
+    : kind = ActivityFilterKind.category,
+      categoryId = id;
+
+  final ActivityFilterKind kind;
+  final int? categoryId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ActivityFilter &&
+      other.kind == kind &&
+      other.categoryId == categoryId;
+
+  @override
+  int get hashCode => Object.hash(kind, categoryId);
+}
+
 abstract interface class ActivityRepository {
   Future<List<ChapterActivity>> activity({
     required bool history,
     required int offset,
     int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
   });
   Future<void> clearHistory({int? id});
   Future<void> markRead(int id, int index, bool value);

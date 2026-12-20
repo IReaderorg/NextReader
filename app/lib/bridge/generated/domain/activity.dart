@@ -45,3 +45,40 @@ class Activity {
           available == other.available &&
           wasRead == other.wasRead;
 }
+
+class ActivityQuery {
+  final bool history;
+  final int offset;
+  final int limit;
+  final ActivityScope scope;
+  final int? categoryId;
+
+  const ActivityQuery({
+    required this.history,
+    required this.offset,
+    required this.limit,
+    required this.scope,
+    this.categoryId,
+  });
+
+  @override
+  int get hashCode =>
+      history.hashCode ^
+      offset.hashCode ^
+      limit.hashCode ^
+      scope.hashCode ^
+      categoryId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActivityQuery &&
+          runtimeType == other.runtimeType &&
+          history == other.history &&
+          offset == other.offset &&
+          limit == other.limit &&
+          scope == other.scope &&
+          categoryId == other.categoryId;
+}
+
+enum ActivityScope { all, uncategorized, category }

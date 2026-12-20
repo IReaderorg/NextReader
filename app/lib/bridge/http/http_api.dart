@@ -667,6 +667,14 @@ Future<List<Activity>> libraryActivity({
   Activity.fromJson,
 );
 
+Future<List<Activity>> libraryActivityQuery({
+  required String db,
+  required ActivityQuery query,
+}) async => _many(
+  await httpApiClient.call('library_activity_query', {'query': query.toJson()}),
+  Activity.fromJson,
+);
+
 Future<void> clearHistory({required String db, int? id}) async {
   await httpApiClient.call('clear_history', {'id': id});
 }

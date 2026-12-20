@@ -21,7 +21,9 @@ use std::collections::HashSet;
 
 use book::BookCommand;
 use category::CategoryCommand;
-use records::{AnnotationsCommand, BookmarksCommand, HistoryCommand, QuotesCommand, StatsArgs};
+use records::{
+    AnnotationsCommand, BookmarksCommand, HistoryCommand, QuotesCommand, StatsArgs, UpdatesCommand,
+};
 use shelf::LibraryCommand;
 
 #[derive(Subcommand)]
@@ -44,6 +46,9 @@ pub(crate) enum CatalogCommand {
     /// Manage collections and apply saved rules.
     #[command(subcommand)]
     Category(CategoryCommand),
+    /// Inspect recently added chapters, optionally filtered by category.
+    #[command(subcommand)]
+    Updates(UpdatesCommand),
     /// Inspect recently visited chapters.
     #[command(subcommand)]
     History(HistoryCommand),
@@ -74,6 +79,7 @@ pub(crate) fn run(ctx: &Context, command: CatalogCommand) -> CliResult<Value> {
         Storage(cmd) => storage::run(ctx, cmd),
         Book(cmd) => book::run(ctx, cmd),
         Category(cmd) => category::run(ctx, cmd),
+        Updates(cmd) => records::updates(ctx, cmd),
         History(cmd) => records::history(ctx, cmd),
         Stats(args) => records::stats(ctx, args),
         Quotes(cmd) => records::quotes(ctx, cmd),

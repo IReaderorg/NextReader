@@ -95,9 +95,15 @@ class _Unavailable extends PreviewLibrary {
     required bool history,
     required int offset,
     int limit = 60,
+    ActivityFilter filter = const ActivityFilter.all(),
   }) async {
     if (history && limit == 1) throw StateError('sensitive-fixture');
-    return super.activity(history: history, offset: offset, limit: limit);
+    return super.activity(
+      history: history,
+      offset: offset,
+      limit: limit,
+      filter: filter,
+    );
   }
 }
 

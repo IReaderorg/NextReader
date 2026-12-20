@@ -61,6 +61,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity dco_decode_activity(dynamic raw);
 
   @protected
+  ActivityQuery dco_decode_activity_query(dynamic raw);
+
+  @protected
+  ActivityScope dco_decode_activity_scope(dynamic raw);
+
+  @protected
   AdminUserItem dco_decode_admin_user_item(dynamic raw);
 
   @protected
@@ -80,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  ActivityQuery dco_decode_box_autoadd_activity_query(dynamic raw);
 
   @protected
   AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw);
@@ -1239,6 +1248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity sse_decode_activity(SseDeserializer deserializer);
 
   @protected
+  ActivityQuery sse_decode_activity_query(SseDeserializer deserializer);
+
+  @protected
+  ActivityScope sse_decode_activity_scope(SseDeserializer deserializer);
+
+  @protected
   AdminUserItem sse_decode_admin_user_item(SseDeserializer deserializer);
 
   @protected
@@ -1258,6 +1273,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ActivityQuery sse_decode_box_autoadd_activity_query(
+    SseDeserializer deserializer,
+  );
 
   @protected
   AnnotationDraft sse_decode_box_autoadd_annotation_draft(
@@ -2723,6 +2743,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_activity(Activity self, SseSerializer serializer);
 
   @protected
+  void sse_encode_activity_query(ActivityQuery self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_activity_scope(ActivityScope self, SseSerializer serializer);
+
+  @protected
   void sse_encode_admin_user_item(AdminUserItem self, SseSerializer serializer);
 
   @protected
@@ -2751,6 +2777,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_activity_query(
+    ActivityQuery self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_annotation_draft(

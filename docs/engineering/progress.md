@@ -18,6 +18,27 @@ Continue automated checks on frozen inputs while independent work stays in separ
 
 ## Recent evidence
 
+Updates now filter by `All categories`, `Uncategorized` or a named category in
+SQLite before `LIMIT`/`OFFSET` pagination through the additive
+`library_activity_query` operation (`ActivityScope` and `ActivityQuery`).
+Legacy `library_activity` and History behavior remain unchanged, and Flutter
+continues calling `library_activity` for unfiltered `All` scopes. The
+[contract audit](application-contracts.md) passed with 295 Rust operations,
+283 HTTP operations, 282 web adapters, 300 routes, 77 terminal allowlist
+entries, 4 strictly additive non-breaking changes, 0 errors and 0 warnings.
+Dynamic native-vs-server contract parity passed 24/24 checks including valid
+and invalid `library_activity_query` calls. Focused Rust (`activity`), server
+(`library_activity_query`), CLI (`updates list`), HTTP adapter, preview, and
+Flutter widget tests (including matches beyond page 1, day headers, refresh
+preservation, missing-category reset, stale fetch/download cancellation,
+History omitting the filter control, and 320 dp Arabic RTL at 2× text scale)
+passed. On an isolated Windows-backed `nextreader-server` profile seeded with
+64 chapters across 3 books and 3 categories, Chrome verified that `"Hidden
+Match Ch 1"` in `Fantasy` (beyond unfiltered page 1) appeared immediately
+when filtered, `Empty` offered reset to `All categories`, `Uncategorized`
+isolated the standalone book, and History hid the filter button. CLI `updates
+list` agreed across `server`, `auto`, and post-stop `local` modes.
+
 Schema 27 retains publication status and catalog timestamps through IReader
 import, shelf pages, source replacement, undo and [portable backup](../backup.md).
 The [contract audit](application-contracts.md) passed 22 checks. All eight
