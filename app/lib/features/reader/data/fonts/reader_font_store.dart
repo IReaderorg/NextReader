@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show FontLoader;
 
 import '../../../../bridge/api_client.dart' as api;
 import '../../../../bridge/engine.dart' show EngineDatabase;
+import '../../../../bridge/wire.dart' as wire;
 import '../../../../bridge/picked_file.dart' show pickFontStream;
 import '../../../../shared/data/bounded_bytes.dart';
 import '../../domain/reader_font.dart';
@@ -20,7 +21,7 @@ Future<void> _registerSystemFont(ReaderFont font, Uint8List bytes) async {
 
 /// Native and web use the same Rust library. Only picking a source and
 /// registering the verified face with the renderer depend on Flutter.
-final class ReaderFontStore implements ReaderFontRepository {
+final class ReaderFontStore implements ReaderFontRepository, FontCatalog {
   ReaderFontStore({
     String? database,
     this._pick = pickFontStream,
@@ -111,5 +112,114 @@ final class ReaderFontStore implements ReaderFontRepository {
       db: await _database.path,
       keep: [if (selected != null) selected.digest],
     ),
+  );
+
+  ReaderFont _saved(wire.ReaderFontInfo info) =>
+      ReaderFont.restore({
+        'digest': info.digest,
+        'name': info.name,
+        'size': info.size,
+        'saved': true,
+      }) ??
+      (throw const ReaderFontFailure(ReaderFontOperation.read));
+
+  @override
+  Future<FontCatalogPage> browse({
+    required String search,
+    required String category,
+    required String script,
+    required String order,
+    required bool favoritesOnly,
+    required int offset,
+  }) => _run(ReaderFontOperation.read, () async {
+    final page = await api.readerFontCatalog(
+      db: await _database.path,
+      query: wire.ReaderFontQuery(
+        search: search,
+        category: category,
+        script: script,
+        order: order,
+        favoritesOnly: favoritesOnly,
+        offset: offset,
+      ),
+    );
+    return (
+      total: page.total,
+      scripts: page.scripts,
+      families: [
+        for (final family in page.families)
+          (
+            name: family.name,
+            category: family.category,
+            variants: family.variants,
+            favorite: family.favorite,
+          ),
+      ],
+      downloads: [
+        for (final row in page.downloads)
+          (family: row.family, variant: row.variant, font: _saved(row.info)),
+      ],
+    );
+  });
+
+  // At most one preview in flight. Drop intervening style choices before
+  // they can start a request, without delaying explicit downloads.
+  Future<void> _previewTail = Future.value();
+  int _previewTicket = 0;
+
+  @override
+  Future<Uint8List> preview(String family, String variant, String script) {
+    final ticket = ++_previewTicket;
+    final result = _previewTail.then(
+      (_) => _run(ReaderFontOperation.read, () async {
+        if (ticket != _previewTicket) {
+          throw const ReaderFontFailure(ReaderFontOperation.read);
+        }
+        return api.readerFontPreview(
+          db: await _database.path,
+          family: family,
+          variant: variant,
+          script: script,
+        );
+      }),
+    );
+    _previewTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  @override
+  Future<ReaderFont> download(String family, String variant) => _run(
+    ReaderFontOperation.save,
+    () async => _saved(
+      await api.readerFontDownload(
+        db: await _database.path,
+        family: family,
+        variant: variant,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> favorite(String family, bool value) => _run(
+    ReaderFontOperation.save,
+    () async => api.readerFontFavorite(
+      db: await _database.path,
+      family: family,
+      value: value,
+    ),
+  );
+
+  @override
+  Future<void> keep(ReaderFont font) => _run(
+    ReaderFontOperation.save,
+    () async =>
+        api.readerFontKeep(db: await _database.path, digest: font.digest),
+  );
+
+  @override
+  Future<void> forget(ReaderFont font) => _run(
+    ReaderFontOperation.collect,
+    () async =>
+        api.readerFontForget(db: await _database.path, digest: font.digest),
   );
 }

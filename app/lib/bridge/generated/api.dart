@@ -1510,6 +1510,49 @@ Future<void> readerPaperRemove({
 }) =>
     RustLib.instance.api.crateApiReaderPaperRemove(db: db, expected: expected);
 
+Future<ReaderFontPage> readerFontCatalog({
+  required String db,
+  required ReaderFontQuery query,
+}) => RustLib.instance.api.crateApiReaderFontCatalog(db: db, query: query);
+
+Future<Uint8List> readerFontPreview({
+  required String db,
+  required String family,
+  required String variant,
+  required String script,
+}) => RustLib.instance.api.crateApiReaderFontPreview(
+  db: db,
+  family: family,
+  variant: variant,
+  script: script,
+);
+
+Future<ReaderFontInfo> readerFontDownload({
+  required String db,
+  required String family,
+  required String variant,
+}) => RustLib.instance.api.crateApiReaderFontDownload(
+  db: db,
+  family: family,
+  variant: variant,
+);
+
+Future<void> readerFontFavorite({
+  required String db,
+  required String family,
+  required bool value,
+}) => RustLib.instance.api.crateApiReaderFontFavorite(
+  db: db,
+  family: family,
+  value: value,
+);
+
+Future<void> readerFontForget({required String db, required String digest}) =>
+    RustLib.instance.api.crateApiReaderFontForget(db: db, digest: digest);
+
+Future<void> readerFontKeep({required String db, required String digest}) =>
+    RustLib.instance.api.crateApiReaderFontKeep(db: db, digest: digest);
+
 Future<ReaderFontInfo> readerFontSave({
   required String db,
   required List<int> data,

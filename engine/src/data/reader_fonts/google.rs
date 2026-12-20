@@ -1,0 +1,316 @@
+//! Catalog snapshot from https://fonts.google.com/metadata/fonts. Only open
+//! families, script tags and static style metadata are bundled. Never send
+//! local search strings, book text, user samples or credentials to a provider.
+use super::{INVALID, IO, LIMIT, MAX_BYTES, MAX_RECORDS, SqliteLibrary};
+use crate::data::service_http::send_bytes_timeout;
+use crate::domain::reader_font::{
+    ReaderFontDownload, ReaderFontFamily, ReaderFontInfo, ReaderFontPage, ReaderFontQuery,
+};
+use flate2::read::GzDecoder;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashSet};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+use url::Url;
+
+mod specimen;
+
+const KEY: &str = "nextreader.fontShelf.v1";
+const NETWORK: &str = "font.network";
+const PAGE: usize = 40;
+// The preview and the explicit download can run together, but a burst of
+// scrolling or variant changes must never occupy the whole engine pool.
+static DOWNLOAD: Mutex<()> = Mutex::new(());
+static PREVIEW: Mutex<()> = Mutex::new(());
+
+#[derive(Deserialize)]
+struct Family {
+    name: String,
+    category: String,
+    variants: Vec<String>,
+    scripts: Vec<String>,
+    rank: i32,
+    added: Option<String>,
+}
+
+fn index() -> Result<&'static [Family], String> {
+    static DATA: OnceLock<Option<Vec<Family>>> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let bytes = include_bytes!("../google_fonts.json.gz");
+        serde_json::from_reader(GzDecoder::new(&bytes[..])).ok()
+    })
+    .as_deref()
+    .ok_or_else(|| INVALID.into())
+}
+
+fn find(name: &str, variant: Option<&str>) -> Result<&'static Family, String> {
+    index()?
+        .iter()
+        .find(|f| f.name == name && variant.is_none_or(|v| f.variants.iter().any(|s| s == v)))
+        .ok_or_else(|| INVALID.into())
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Shelf {
+    downloads: Vec<ReaderFontDownload>,
+    favorites: BTreeSet<String>,
+}
+
+fn shelf(conn: &Connection) -> Result<Shelf, String> {
+    let raw: Option<String> = conn.query_row(
+        "SELECT CASE WHEN octet_length(value_json)<=262144 THEN value_json END FROM app_kv WHERE key=?1",
+        [KEY], |row| row.get(0)).optional().map_err(|_| IO)?;
+    let Some(raw) = raw else {
+        return Ok(Shelf::default());
+    };
+    let text: String = serde_json::from_str(&raw).map_err(|_| INVALID)?;
+    let stored: Shelf = serde_json::from_str(&text).map_err(|_| INVALID)?;
+    if stored.downloads.len() > MAX_RECORDS
+        || stored.downloads.iter().any(|item| {
+            !super::valid_digest(&item.info.digest)
+                || item.family.len() > 384
+                || item.variant.len() > 8
+        })
+    {
+        return Err(INVALID.into());
+    }
+    Ok(stored)
+}
+
+pub(super) fn retain_downloads(
+    conn: &Connection,
+    keep: &mut HashSet<String>,
+) -> Result<(), String> {
+    keep.extend(shelf(conn)?.downloads.into_iter().map(|d| d.info.digest));
+    Ok(())
+}
+
+fn edit(db: &str, change: impl FnOnce(&mut Shelf) -> Result<(), String>) -> Result<(), String> {
+    let mut lib = SqliteLibrary::open(db)?;
+    let tx = lib
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| IO)?;
+    let mut state = shelf(&tx)?;
+    change(&mut state)?;
+    let text = serde_json::to_string(&state).map_err(|_| INVALID)?;
+    let json = serde_json::to_string(&text).map_err(|_| INVALID)?;
+    if json.len() > 262144 || state.downloads.len() > MAX_RECORDS {
+        return Err(LIMIT.into());
+    }
+    tx.execute("INSERT INTO app_kv(key,value_type,value_json) VALUES(?1,'String',?2)
+        ON CONFLICT(key) DO UPDATE SET value_type=excluded.value_type,value_json=excluded.value_json,updated_at=unixepoch('subsec')",
+        [KEY,&json]).map_err(|_|IO)?;
+    tx.commit().map_err(|_| IO.into())
+}
+
+pub(crate) fn catalog(db: &str, query: ReaderFontQuery) -> Result<ReaderFontPage, String> {
+    if query.search.len() > 512 || query.category.len() > 64 || query.script.len() > 64 {
+        return Err(INVALID.into());
+    }
+    let state = shelf(SqliteLibrary::open(db)?.connection())?;
+    if query.order == "saved" {
+        return Ok(ReaderFontPage {
+            families: Vec::new(),
+            scripts: Vec::new(),
+            total: 0,
+            downloads: state.downloads,
+        });
+    }
+    let data = index()?;
+    let needle = query.search.trim().to_lowercase();
+    let mut matched: Vec<_> = data
+        .iter()
+        .filter(|f| {
+            (!query.favorites_only || state.favorites.contains(&f.name))
+                && (query.category.is_empty() || f.category == query.category)
+                && (query.script.is_empty() || f.scripts.contains(&query.script))
+                && (needle.is_empty() || f.name.to_lowercase().contains(&needle))
+        })
+        .collect();
+    match query.order.as_str() {
+        "popular" => matched.sort_by_key(|f| f.rank),
+        "newest" => matched.sort_by(|a, b| b.added.cmp(&a.added)),
+        "name" => {} // Snapshot is ordered by family name.
+        _ => return Err(INVALID.into()),
+    }
+    let total = matched.len() as u32;
+    static SCRIPTS: OnceLock<Vec<String>> = OnceLock::new();
+    let scripts = if query.offset == 0 {
+        SCRIPTS
+            .get_or_init(|| {
+                data.iter()
+                    .flat_map(|f| f.scripts.iter().cloned())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect()
+            })
+            .clone()
+    } else {
+        Vec::new()
+    };
+    let families = matched
+        .into_iter()
+        .skip(query.offset as usize)
+        .take(PAGE)
+        .map(|f| ReaderFontFamily {
+            name: f.name.clone(),
+            category: f.category.clone(),
+            favorite: state.favorites.contains(&f.name),
+            variants: f.variants.clone(),
+        })
+        .collect();
+    Ok(ReaderFontPage {
+        families,
+        total,
+        scripts,
+        downloads: state.downloads,
+    })
+}
+
+pub(crate) fn favorite(db: &str, family: &str, value: bool) -> Result<(), String> {
+    find(family, None)?;
+    edit(db, |s| {
+        if value {
+            s.favorites.insert(family.to_owned());
+        } else {
+            s.favorites.remove(family);
+        }
+        Ok(())
+    })
+}
+
+pub(crate) fn forget(db: &str, digest: &str) -> Result<(), String> {
+    if !super::valid_digest(digest) {
+        return Err(INVALID.into());
+    }
+    edit(db, |s| {
+        let count = s.downloads.len();
+        s.downloads.retain(|d| d.info.digest != digest);
+        if count == s.downloads.len() {
+            return Err(INVALID.into());
+        }
+        Ok(())
+    })?;
+    super::collect_matching(db, &[], Some(digest))
+}
+
+pub(crate) fn keep_import(db: &str, digest: &str) -> Result<(), String> {
+    let data = super::read(db, digest, None, None)?.ok_or(INVALID)?;
+    super::save_with(db, &data, Some(digest), |info| {
+        edit(db, |s| {
+            if !s.downloads.iter().any(|d| d.info.digest == digest) {
+                s.downloads.push(ReaderFontDownload {
+                    family: info.name.clone(),
+                    variant: String::new(),
+                    info: info.clone(),
+                });
+            }
+            Ok(())
+        })
+    })?;
+    Ok(())
+}
+
+fn get(url: &Url, limit: usize, seconds: u64) -> Result<Vec<u8>, String> {
+    let (status, bytes) = send_bytes_timeout(
+        "GET",
+        url.as_str(),
+        &[],
+        None,
+        limit,
+        Duration::from_secs(seconds),
+    )?;
+    if status != 200 || bytes.is_empty() {
+        return Err(NETWORK.into());
+    }
+    Ok(bytes)
+}
+
+fn fetch(family: &Family, variant: &str, sample: Option<&str>) -> Result<Vec<u8>, String> {
+    let mut css = Url::parse("https://fonts.googleapis.com/css2").map_err(|_| INVALID)?;
+    let style = match variant.strip_suffix('i') {
+        Some(weight) => format!("ital,wght@1,{weight}"),
+        None => format!("wght@{variant}"),
+    };
+    css.query_pairs_mut()
+        .append_pair("family", &format!("{}:{style}", family.name));
+    if let Some(text) = sample {
+        css.query_pairs_mut().append_pair("text", text);
+    }
+    let response = get(&css, 64 * 1024, 10)?;
+    let css = std::str::from_utf8(&response).map_err(|_| INVALID)?;
+    let mut sources = css.split("url(").skip(1);
+    let (raw, format) = sources
+        .next()
+        .and_then(|s| s.split_once(')'))
+        .ok_or(INVALID)?;
+    if sources.next().is_some() || !format.contains("truetype") {
+        return Err(INVALID.into());
+    }
+    let target = Url::parse(raw.trim_matches(['\'', '"'])).map_err(|_| INVALID)?;
+    if target.origin().ascii_serialization() != "https://fonts.gstatic.com"
+        || !target.username().is_empty()
+        || target.password().is_some()
+        || if sample.is_some() {
+            target.path() != "/l/font"
+        } else {
+            !target.path().starts_with("/s/")
+        }
+    {
+        return Err(INVALID.into());
+    }
+    if sample.is_some() {
+        get(&target, 512 * 1024, 12)
+    } else {
+        get(&target, MAX_BYTES, 40)
+    }
+}
+
+pub(crate) fn download(db: &str, name: &str, variant: &str) -> Result<ReaderFontInfo, String> {
+    let family = find(name, Some(variant))?;
+    let _slot = DOWNLOAD.try_lock().map_err(|_| "font.busy")?;
+    let bytes = fetch(family, variant, None)?;
+    super::save_with(db, &bytes, None, |info| {
+        edit(db, |s| {
+            s.downloads.retain(|d| {
+                d.info.digest != info.digest && (d.family != name || d.variant != variant)
+            });
+            s.downloads.push(ReaderFontDownload {
+                family: name.into(),
+                variant: variant.into(),
+                info: info.clone(),
+            });
+            Ok(())
+        })
+    })
+}
+
+pub(crate) fn preview(
+    db: &str,
+    name: &str,
+    variant: &str,
+    script: &str,
+) -> Result<Vec<u8>, String> {
+    let family = find(name, Some(variant))?;
+    let state = shelf(SqliteLibrary::open(db)?.connection())?;
+    let _slot = PREVIEW.try_lock().map_err(|_| "font.busy")?;
+    let sample = specimen::sample(script, &family.scripts);
+    let data = if let Some(row) = state
+        .downloads
+        .iter()
+        .find(|d| d.family == name && d.variant == variant)
+    {
+        super::read(
+            db,
+            &row.info.digest,
+            Some(&row.info.name),
+            Some(row.info.size),
+        )?
+        .ok_or(INVALID)?
+    } else {
+        fetch(family, variant, Some(sample))?
+    };
+    specimen::render(&data, sample)
+}

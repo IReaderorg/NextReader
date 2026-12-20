@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart' show notify;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/settings.dart';
@@ -6,8 +7,10 @@ import 'package:nextreader/settings.dart';
 import '../../preferences/presentation/reader_controls.dart';
 import '../../translation/translation.dart';
 import '../domain/bilingual.dart';
+import '../domain/reader_font.dart';
 import 'reader_appearance_controls.dart';
 import 'reader_font_choice.dart';
+import 'font_browser.dart';
 
 /// IReader 4-tab Reader Settings bottom sheet (`Reader | General | Colors | Fonts`)
 /// with horizontal Reading Presets, Bilingual translation toggles, circular
@@ -366,8 +369,15 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
 
     Future<void> select(String family, bool serif) async {
       if (fonts?.busy ?? false) return;
-      final face = fonts?.active;
-      if (fonts != null && face != null) {
+      final face = fonts?.selected;
+      if (fonts != null && face != null && face.saved) {
+        try {
+          await fonts.remove();
+        } on ReaderFontFailure {
+          if (context.mounted) notify(context, context.l10n.fontApplyError);
+          return;
+        }
+      } else if (fonts != null && face != null) {
         final removed = await ReaderFontChoice.confirmRemoval(
           context,
           fonts,
@@ -453,24 +463,31 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
   }
 
-  Widget _page(BuildContext context, int tab, StateSetter refresh) => ListView(
-    key: PageStorageKey(('reader-settings', tab)),
-    primary: false,
-    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.xl),
-    children: [
-      ...switch (tab) {
-        0 => _readerTab(context),
-        1 => _generalTab(context),
-        2 => _colorsTab(context),
-        _ => _fontsTab(context, refresh),
-      },
-      const SizedBox(height: Space.lg),
-      FilledButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.l10n.done),
-      ),
-    ],
-  );
+  Widget _page(BuildContext context, int tab, StateSetter refresh) {
+    final fonts = widget.settings.fonts;
+    final page = ListView(
+      key: PageStorageKey(('reader-settings', tab)),
+      primary: false,
+      padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.xl),
+      children: [
+        ...switch (tab) {
+          0 => _readerTab(context),
+          1 => _generalTab(context),
+          2 => _colorsTab(context),
+          _ => _fontsTab(context, refresh),
+        },
+        const SizedBox(height: Space.lg),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.l10n.done),
+        ),
+      ],
+    );
+    if (tab == 3 && fonts != null && fonts.catalog != null) {
+      return FontBrowser(fonts: fonts, catalog: fonts.catalog!, builtins: page);
+    }
+    return page;
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

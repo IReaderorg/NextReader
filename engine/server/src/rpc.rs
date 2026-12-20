@@ -25,6 +25,7 @@ use nextreader_engine::domain::activity::ActivityQuery;
 use nextreader_engine::domain::annotations::AnnotationDraft;
 use nextreader_engine::domain::linked::LinkedDetails;
 use nextreader_engine::domain::migration::MigrationDraft;
+use nextreader_engine::domain::reader_font::ReaderFontQuery;
 use nextreader_engine::domain::statistics::{ReadingGoals, ReadingSession};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1215,6 +1216,28 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "reader_paper_remove" => {
             encode(api::reader_paper_remove(db(), string(params, "expected")?)?)
         }
+        "reader_font_catalog" => encode(api::reader_font_catalog(
+            db(),
+            typed::<ReaderFontQuery>(params, "query")?,
+        )?),
+        "reader_font_preview" => encode(b64(api::reader_font_preview(
+            db(),
+            string(params, "family")?,
+            string(params, "variant")?,
+            string(params, "script")?,
+        )?)),
+        "reader_font_download" => encode(api::reader_font_download(
+            db(),
+            string(params, "family")?,
+            string(params, "variant")?,
+        )?),
+        "reader_font_favorite" => encode(api::reader_font_favorite(
+            db(),
+            string(params, "family")?,
+            bool_of(params, "value")?,
+        )?),
+        "reader_font_forget" => encode(api::reader_font_forget(db(), string(params, "digest")?)?),
+        "reader_font_keep" => encode(api::reader_font_keep(db(), string(params, "digest")?)?),
         "reader_font_save" => encode(api::reader_font_save(
             db(),
             bytes(params, "data")?,

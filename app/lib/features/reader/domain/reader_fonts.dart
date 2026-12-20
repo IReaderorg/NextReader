@@ -18,6 +18,9 @@ final class ReaderFonts {
   ReaderFont? _selected, _active;
   bool _busy = false;
 
+  FontCatalog? get catalog =>
+      _files is FontCatalog ? _files as FontCatalog : null;
+
   ReaderFont? get selected => _selected;
   ReaderFont? get active => _active;
   bool get busy => _busy;
@@ -75,13 +78,42 @@ final class ReaderFonts {
       rethrow;
     }
     if (face == null) return false;
-    await _commit(face);
+    final store = catalog;
+    if (store != null) {
+      await _preserveImport(face);
+      await store.keep(face);
+      await _commit(face.asSaved());
+    } else {
+      await _commit(face);
+    }
     return true;
+  });
+
+  Future<void> _preserveImport(ReaderFont face) async {
+    final prior = _selected;
+    if (prior != null &&
+        !prior.saved &&
+        prior.digest != face.digest &&
+        _active != null) {
+      await catalog?.keep(prior);
+    }
+  }
+
+  Future<void> use(ReaderFont face) => _run(() async {
+    await _preserveImport(face);
+    await _files.activate(face);
+    await _commit(face);
+  });
+
+  Future<void> forget(ReaderFont face) => _run(() async {
+    if (_selected?.digest == face.digest) await _commit(null);
+    if (face.saved) await catalog?.forget(face);
   });
 
   Future<void> remove() => _run(() => _commit(null));
 
   Future<void> _commit(ReaderFont? next) async {
+    final prior = _selected;
     try {
       await _persist(next == null ? null : jsonEncode(next.encode()));
       _selected = next;
@@ -89,7 +121,9 @@ final class ReaderFonts {
     } finally {
       // On failure the old pointer stays live. On success a crash before
       // cleanup can leave an unused file, never a dangling preference.
-      await _files.collect(_selected);
+      if (prior?.saved == false || next?.saved == false || catalog == null) {
+        await _files.collect(_selected);
+      }
     }
   }
 }

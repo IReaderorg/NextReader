@@ -16,5 +16,143 @@
     "es": "¿Eliminar la fuente importada para usar {0}?",
     "fa": "برای استفاده از {0} قلم واردشده حذف شود؟",
     "ar": "هل تريد حذف الخط المستورد لاستخدام {0}؟"
+  },
+  "readerFont.builtIn": {
+    "en": "Built-in",
+    "es": "Incluidas",
+    "fa": "داخلی",
+    "ar": "مدمجة"
+  },
+  "readerFont.google": {
+    "en": "Google Fonts",
+    "es": "Google Fonts",
+    "fa": "فونت‌های گوگل",
+    "ar": "خطوط Google"
+  },
+  "readerFont.mine": {
+    "en": "My fonts",
+    "es": "Mis fuentes",
+    "fa": "قلم‌های من",
+    "ar": "خطوطي"
+  },
+  "readerFont.privacy": {
+    "en": "Tap a family for a small sample from Google. Your book text stays on this device.",
+    "es": "Toca una familia para ver una muestra de Google. El texto del libro se queda en el dispositivo.",
+    "fa": "برای دریافت نمونه‌ای کوچک از گوگل، روی یک قلم بزنید. متن کتاب در دستگاه می‌ماند.",
+    "ar": "انقر على عائلة خطوط لجلب عينة صغيرة من Google. يبقى نص كتابك على جهازك."
+  },
+  "readerFont.script": {
+    "en": "Writing system",
+    "es": "Sistema de escritura",
+    "fa": "خط",
+    "ar": "نظام الكتابة"
+  },
+  "readerFont.style": {
+    "en": "Style",
+    "es": "Estilo",
+    "fa": "سبک",
+    "ar": "النمط"
+  },
+  "readerFont.popular": {
+    "en": "Most popular",
+    "es": "Más populares",
+    "fa": "محبوب‌ترین",
+    "ar": "الأكثر شيوعًا"
+  },
+  "readerFont.newest": {
+    "en": "Newest",
+    "es": "Más recientes",
+    "fa": "جدیدترین",
+    "ar": "الأحدث"
+  },
+  "readerFont.alpha": {
+    "en": "Alphabetical",
+    "es": "Alfabético",
+    "fa": "الفبایی",
+    "ar": "أبجديًا"
+  },
+  "readerFont.italic": {
+    "en": "Italic",
+    "es": "Cursiva",
+    "fa": "مورب",
+    "ar": "مائل"
+  },
+  "readerFont.previewError": {
+    "en": "Preview unavailable",
+    "es": "Vista previa no disponible",
+    "fa": "پیش‌نمایش در دسترس نیست",
+    "ar": "المعاينة غير متاحة"
+  },
+  "readerFont.downloadError": {
+    "en": "Could not save this style. Check the connection and available font storage.",
+    "es": "No se pudo guardar este estilo. Revisa la conexión y el espacio disponible.",
+    "fa": "ذخیرهٔ این سبک ممکن نشد. اتصال و فضای ذخیره‌سازی را بررسی کنید.",
+    "ar": "تعذّر حفظ هذا النمط. تحقق من الاتصال ومساحة التخزين."
+  },
+  "readerFont.applyError": {
+    "en": "Cannot load this font. Try reopening the app or downloading the style again.",
+    "es": "No se pudo cargar la fuente. Vuelve a abrir la aplicación o descarga el estilo de nuevo.",
+    "fa": "بارگذاری قلم ممکن نشد. برنامه را دوباره باز کنید یا سبک را دوباره بگیرید.",
+    "ar": "تعذّر تحميل الخط. أعد فتح التطبيق أو نزّل النمط مجددًا."
+  },
+  "readerFont.empty": {
+    "en": "Downloaded and imported fonts will appear here for offline reading.",
+    "es": "Las fuentes descargadas e importadas aparecerán aquí para leer sin conexión.",
+    "fa": "قلم‌های دانلودشده و واردشده برای مطالعهٔ آفلاین اینجا نمایش داده می‌شوند.",
+    "ar": "تظهر الخطوط المنزّلة والمستوردة هنا للقراءة دون اتصال."
+  },
+  "readerFont.catalogError": {
+    "en": "Could not load the font library.",
+    "es": "No se pudo cargar la biblioteca de fuentes.",
+    "fa": "بارگذاری کتابخانهٔ قلم‌ها ممکن نشد.",
+    "ar": "تعذّر تحميل مكتبة الخطوط."
+  },
+  "readerFont.serif": {
+    "en": "Serif",
+    "es": "Con serifa",
+    "fa": "سریف",
+    "ar": "بزوائد"
+  },
+  "readerFont.sans": {
+    "en": "Sans serif",
+    "es": "Sin serifa",
+    "fa": "بدون سریف",
+    "ar": "بلا زوائد"
+  },
+  "readerFont.mono": {
+    "en": "Monospace",
+    "es": "Monoespaciada",
+    "fa": "تک‌فاصله",
+    "ar": "ثابت العرض"
+  },
+  "readerFont.hand": {
+    "en": "Handwriting",
+    "es": "Manuscrita",
+    "fa": "دست‌نویس",
+    "ar": "خط اليد"
+  },
+  "readerFont.display": {
+    "en": "Display",
+    "es": "Decorativa",
+    "fa": "نمایشی",
+    "ar": "زخرفي"
+  },
+  "readerFont.limits": {
+    "en": "Up to 32 fonts, 16 MiB per file and 64 MiB total.",
+    "es": "Hasta 32 fuentes, 16 MiB por archivo y 64 MiB en total.",
+    "fa": "حداکثر ۳۲ قلم، هر فایل ۱۶ و در مجموع ۶۴ مِبی‌بایت.",
+    "ar": "حتى ٣٢ خطًا، و١٦ ميبيبايت للملف و٦٤ ميبيبايت إجمالاً."
+  },
+  "readerFont.preview": {
+    "en": "Font preview",
+    "es": "Vista previa de la fuente",
+    "fa": "پیش‌نمایش قلم",
+    "ar": "معاينة الخط"
+  },
+  "readerFont.favorites": {
+    "en": "Favorites",
+    "es": "Favoritas",
+    "fa": "برگزیده‌ها",
+    "ar": "المفضلة"
   }
 }

@@ -28,6 +28,7 @@ import 'features/more/presentation/more_page.dart';
 import 'features/library/domain/library.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/storage/domain/destination.dart';
+import 'features/storage/presentation/sync_backup_page.dart';
 import 'features/storage/storage_scope.dart';
 import 'features/library/presentation/open_library_book.dart';
 import 'features/library/presentation/book_lookup.dart';
@@ -545,6 +546,11 @@ class _HomeState extends State<_Home> {
           }
         },
         onRefresh: _checkSources,
+        onSync: () => showSyncAndBackupConfig(
+          context,
+          library: widget.library,
+          onChanged: _refresh,
+        ),
         onSources: () => _select(ReaderTab.sources),
       );
     }

@@ -7,6 +7,58 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class ReaderFontDownload {
+  final String family;
+  final String variant;
+  final ReaderFontInfo info;
+
+  const ReaderFontDownload({
+    required this.family,
+    required this.variant,
+    required this.info,
+  });
+
+  @override
+  int get hashCode => family.hashCode ^ variant.hashCode ^ info.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderFontDownload &&
+          runtimeType == other.runtimeType &&
+          family == other.family &&
+          variant == other.variant &&
+          info == other.info;
+}
+
+class ReaderFontFamily {
+  final String name;
+  final String category;
+  final List<String> variants;
+  final bool favorite;
+
+  const ReaderFontFamily({
+    required this.name,
+    required this.category,
+    required this.variants,
+    required this.favorite,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ category.hashCode ^ variants.hashCode ^ favorite.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderFontFamily &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          category == other.category &&
+          variants == other.variants &&
+          favorite == other.favorite;
+}
+
 class ReaderFontInfo {
   final String digest;
   final String name;
@@ -29,4 +81,74 @@ class ReaderFontInfo {
           digest == other.digest &&
           name == other.name &&
           size == other.size;
+}
+
+class ReaderFontPage {
+  final List<ReaderFontFamily> families;
+  final int total;
+  final List<String> scripts;
+  final List<ReaderFontDownload> downloads;
+
+  const ReaderFontPage({
+    required this.families,
+    required this.total,
+    required this.scripts,
+    required this.downloads,
+  });
+
+  @override
+  int get hashCode =>
+      families.hashCode ^
+      total.hashCode ^
+      scripts.hashCode ^
+      downloads.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderFontPage &&
+          runtimeType == other.runtimeType &&
+          families == other.families &&
+          total == other.total &&
+          scripts == other.scripts &&
+          downloads == other.downloads;
+}
+
+class ReaderFontQuery {
+  final String search;
+  final String category;
+  final String script;
+  final String order;
+  final bool favoritesOnly;
+  final int offset;
+
+  const ReaderFontQuery({
+    required this.search,
+    required this.category,
+    required this.script,
+    required this.order,
+    required this.favoritesOnly,
+    required this.offset,
+  });
+
+  @override
+  int get hashCode =>
+      search.hashCode ^
+      category.hashCode ^
+      script.hashCode ^
+      order.hashCode ^
+      favoritesOnly.hashCode ^
+      offset.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderFontQuery &&
+          runtimeType == other.runtimeType &&
+          search == other.search &&
+          category == other.category &&
+          script == other.script &&
+          order == other.order &&
+          favoritesOnly == other.favoritesOnly &&
+          offset == other.offset;
 }

@@ -216,6 +216,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw);
 
   @protected
+  ReaderFontQuery dco_decode_box_autoadd_reader_font_query(dynamic raw);
+
+  @protected
   ReaderPosition dco_decode_box_autoadd_reader_position(dynamic raw);
 
   @protected
@@ -678,6 +681,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReaderAnnotation> dco_decode_list_reader_annotation(dynamic raw);
 
   @protected
+  List<ReaderFontDownload> dco_decode_list_reader_font_download(dynamic raw);
+
+  @protected
+  List<ReaderFontFamily> dco_decode_list_reader_font_family(dynamic raw);
+
+  @protected
   List<ReadingBadge> dco_decode_list_reading_badge(dynamic raw);
 
   @protected
@@ -948,7 +957,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
 
   @protected
+  ReaderFontDownload dco_decode_reader_font_download(dynamic raw);
+
+  @protected
+  ReaderFontFamily dco_decode_reader_font_family(dynamic raw);
+
+  @protected
   ReaderFontInfo dco_decode_reader_font_info(dynamic raw);
+
+  @protected
+  ReaderFontPage dco_decode_reader_font_page(dynamic raw);
+
+  @protected
+  ReaderFontQuery dco_decode_reader_font_query(dynamic raw);
 
   @protected
   ReaderPosition dco_decode_reader_position(dynamic raw);
@@ -1447,6 +1468,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   QuoteRecord sse_decode_box_autoadd_quote_record(SseDeserializer deserializer);
+
+  @protected
+  ReaderFontQuery sse_decode_box_autoadd_reader_font_query(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReaderPosition sse_decode_box_autoadd_reader_position(
@@ -2047,6 +2073,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReaderFontDownload> sse_decode_list_reader_font_download(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ReaderFontFamily> sse_decode_list_reader_font_family(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReadingBadge> sse_decode_list_reading_badge(
     SseDeserializer deserializer,
   );
@@ -2401,7 +2437,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
 
   @protected
+  ReaderFontDownload sse_decode_reader_font_download(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReaderFontFamily sse_decode_reader_font_family(SseDeserializer deserializer);
+
+  @protected
   ReaderFontInfo sse_decode_reader_font_info(SseDeserializer deserializer);
+
+  @protected
+  ReaderFontPage sse_decode_reader_font_page(SseDeserializer deserializer);
+
+  @protected
+  ReaderFontQuery sse_decode_reader_font_query(SseDeserializer deserializer);
 
   @protected
   ReaderPosition sse_decode_reader_position(SseDeserializer deserializer);
@@ -2997,6 +3047,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_quote_record(
     QuoteRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reader_font_query(
+    ReaderFontQuery self,
     SseSerializer serializer,
   );
 
@@ -3757,6 +3813,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reader_font_download(
+    List<ReaderFontDownload> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_reader_font_family(
+    List<ReaderFontFamily> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reading_badge(
     List<ReadingBadge> self,
     SseSerializer serializer,
@@ -4213,8 +4281,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_reader_font_download(
+    ReaderFontDownload self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_font_family(
+    ReaderFontFamily self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_reader_font_info(
     ReaderFontInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_font_page(
+    ReaderFontPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_font_query(
+    ReaderFontQuery self,
     SseSerializer serializer,
   );
 

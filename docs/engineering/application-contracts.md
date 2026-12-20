@@ -2,6 +2,8 @@
 
 Rust owns the public operation signatures in `engine/src/api.rs` and the serializable application types they reference. The reader chooses how to expose each capability. Server routes, the terminal allowlist, and the web adapter are explicit. The checks never generate or authorize an endpoint.
 
+The reader font catalog, preview, download, favorite, keep and forget operations are additive native and web calls. Ship the matching server and UI together. The terminal has no remote font actions. Earlier clients can read the selected face but cannot protect additional downloads during cleanup. Avoid opening a multi-font profile with an older client.
+
 ## Run the checks
 
 Run `nextreader dev contracts verify` anywhere. It compares native calls and in-process server RPC responses on two temporary synthetic libraries. Each case checks an expected success or failure. This command works without Python, a checkout or an account.

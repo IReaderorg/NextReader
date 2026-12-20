@@ -384,7 +384,6 @@ class _BookTagChipsState extends State<BookTagChips> {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final hasOverflow = !_expanded && widget.tags.length > widget.maxCollapsed;
     final shown = hasOverflow
         ? widget.tags.take(widget.maxCollapsed).toList()
@@ -392,36 +391,11 @@ class _BookTagChipsState extends State<BookTagChips> {
     final hiddenCount = widget.tags.length - shown.length;
 
     Widget chip(String label, {IconData? icon, VoidCallback? onTap}) =>
-        Material(
-          color: colors.primaryContainer.withValues(alpha: .55),
-          borderRadius: BorderRadius.circular(10),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 15, color: colors.onPrimaryContainer),
-                    const SizedBox(width: 5),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onPrimaryContainer,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        ActionChip(
+          visualDensity: VisualDensity.compact,
+          avatar: icon == null ? null : Icon(icon, size: 16),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          onPressed: onTap,
         );
 
     return Padding(

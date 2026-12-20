@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2029750306;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1427247676;
 
 // Section: executor
 
@@ -5731,6 +5731,41 @@ fn wire__crate__api__read_prepared_chapter_impl(
         },
     )
 }
+fn wire__crate__api__reader_font_catalog_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "reader_font_catalog",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_query =
+                <crate::domain::reader_font::ReaderFontQuery>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::reader_font_catalog(api_db, api_query)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__reader_font_collect_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -5759,6 +5794,187 @@ fn wire__crate__api__reader_font_collect_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::reader_font_collect(api_db, api_keep)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__reader_font_download_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "reader_font_download",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_family = <String>::sse_decode(&mut deserializer);
+            let api_variant = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::reader_font_download(api_db, api_family, api_variant)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__reader_font_favorite_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "reader_font_favorite",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_family = <String>::sse_decode(&mut deserializer);
+            let api_value = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok =
+                        crate::api::reader_font_favorite(api_db, api_family, api_value)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__reader_font_forget_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "reader_font_forget",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_digest = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::reader_font_forget(api_db, api_digest)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__reader_font_keep_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "reader_font_keep",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_digest = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::reader_font_keep(api_db, api_digest)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__reader_font_preview_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "reader_font_preview",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_db = <String>::sse_decode(&mut deserializer);
+            let api_family = <String>::sse_decode(&mut deserializer);
+            let api_variant = <String>::sse_decode(&mut deserializer);
+            let api_script = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::reader_font_preview(
+                        api_db,
+                        api_family,
+                        api_variant,
+                        api_script,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -13080,6 +13296,32 @@ impl SseDecode for Vec<crate::domain::annotations::ReaderAnnotation> {
     }
 }
 
+impl SseDecode for Vec<crate::domain::reader_font::ReaderFontDownload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::reader_font::ReaderFontDownload>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::domain::reader_font::ReaderFontFamily> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::reader_font::ReaderFontFamily>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::domain::statistics::ReadingBadge> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14258,6 +14500,36 @@ impl SseDecode for crate::domain::annotations::ReaderAnnotation {
     }
 }
 
+impl SseDecode for crate::domain::reader_font::ReaderFontDownload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_family = <String>::sse_decode(deserializer);
+        let mut var_variant = <String>::sse_decode(deserializer);
+        let mut var_info = <crate::domain::reader_font::ReaderFontInfo>::sse_decode(deserializer);
+        return crate::domain::reader_font::ReaderFontDownload {
+            family: var_family,
+            variant: var_variant,
+            info: var_info,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::reader_font::ReaderFontFamily {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_category = <String>::sse_decode(deserializer);
+        let mut var_variants = <Vec<String>>::sse_decode(deserializer);
+        let mut var_favorite = <bool>::sse_decode(deserializer);
+        return crate::domain::reader_font::ReaderFontFamily {
+            name: var_name,
+            category: var_category,
+            variants: var_variants,
+            favorite: var_favorite,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::reader_font::ReaderFontInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -14268,6 +14540,44 @@ impl SseDecode for crate::domain::reader_font::ReaderFontInfo {
             digest: var_digest,
             name: var_name,
             size: var_size,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::reader_font::ReaderFontPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_families =
+            <Vec<crate::domain::reader_font::ReaderFontFamily>>::sse_decode(deserializer);
+        let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_scripts = <Vec<String>>::sse_decode(deserializer);
+        let mut var_downloads =
+            <Vec<crate::domain::reader_font::ReaderFontDownload>>::sse_decode(deserializer);
+        return crate::domain::reader_font::ReaderFontPage {
+            families: var_families,
+            total: var_total,
+            scripts: var_scripts,
+            downloads: var_downloads,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::reader_font::ReaderFontQuery {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_search = <String>::sse_decode(deserializer);
+        let mut var_category = <String>::sse_decode(deserializer);
+        let mut var_script = <String>::sse_decode(deserializer);
+        let mut var_order = <String>::sse_decode(deserializer);
+        let mut var_favoritesOnly = <bool>::sse_decode(deserializer);
+        let mut var_offset = <u32>::sse_decode(deserializer);
+        return crate::domain::reader_font::ReaderFontQuery {
+            search: var_search,
+            category: var_category,
+            script: var_script,
+            order: var_order,
+            favorites_only: var_favoritesOnly,
+            offset: var_offset,
         };
     }
 }
@@ -16364,166 +16674,172 @@ fn pde_ffi_dispatcher_primary_impl(
         158 => wire__crate__api__read_chapter_impl(port, ptr, rust_vec_len, data_len),
         159 => wire__crate__api__read_chapter_image_impl(port, ptr, rust_vec_len, data_len),
         160 => wire__crate__api__read_prepared_chapter_impl(port, ptr, rust_vec_len, data_len),
-        161 => wire__crate__api__reader_font_collect_impl(port, ptr, rust_vec_len, data_len),
-        162 => wire__crate__api__reader_font_read_impl(port, ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__reader_font_save_impl(port, ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__reader_paper_prepare_impl(port, ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__reader_paper_read_impl(port, ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__reader_paper_remove_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__reader_paper_replace_impl(port, ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__reader_paper_selection_impl(port, ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__reader_position_impl(port, ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__reading_preferences_impl(port, ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__reading_reset_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__reading_rule_move_impl(port, ptr, rust_vec_len, data_len),
-        173 => wire__crate__api__reading_rule_put_impl(port, ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__reading_rule_remove_impl(port, ptr, rust_vec_len, data_len),
-        175 => wire__crate__api__reading_rules_revision_impl(port, ptr, rust_vec_len, data_len),
-        176 => wire__crate__api__reading_server_set_impl(port, ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__reading_statistics_impl(port, ptr, rust_vec_len, data_len),
-        178 => wire__crate__api__record_reading_impl(port, ptr, rust_vec_len, data_len),
-        179 => wire__crate__api__recover_legacy_checked_impl(port, ptr, rust_vec_len, data_len),
-        180 => wire__crate__api__recover_legacy_preview_impl(port, ptr, rust_vec_len, data_len),
-        181 => wire__crate__api__refresh_linked_book_impl(port, ptr, rust_vec_len, data_len),
-        182 => {
+        161 => wire__crate__api__reader_font_catalog_impl(port, ptr, rust_vec_len, data_len),
+        162 => wire__crate__api__reader_font_collect_impl(port, ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__reader_font_download_impl(port, ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__reader_font_favorite_impl(port, ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__reader_font_forget_impl(port, ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__reader_font_keep_impl(port, ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__reader_font_preview_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__reader_font_read_impl(port, ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__reader_font_save_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__reader_paper_prepare_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__reader_paper_read_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__reader_paper_remove_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__reader_paper_replace_impl(port, ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__reader_paper_selection_impl(port, ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__reader_position_impl(port, ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__reading_preferences_impl(port, ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__reading_reset_impl(port, ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__reading_rule_move_impl(port, ptr, rust_vec_len, data_len),
+        179 => wire__crate__api__reading_rule_put_impl(port, ptr, rust_vec_len, data_len),
+        180 => wire__crate__api__reading_rule_remove_impl(port, ptr, rust_vec_len, data_len),
+        181 => wire__crate__api__reading_rules_revision_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__reading_server_set_impl(port, ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__reading_statistics_impl(port, ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__record_reading_impl(port, ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__recover_legacy_checked_impl(port, ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__recover_legacy_preview_impl(port, ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__refresh_linked_book_impl(port, ptr, rust_vec_len, data_len),
+        188 => {
             wire__crate__api__refresh_linked_book_counted_impl(port, ptr, rust_vec_len, data_len)
         }
-        183 => wire__crate__api__refresh_targets_impl(port, ptr, rust_vec_len, data_len),
-        184 => wire__crate__api__release_idle_library_impl(port, ptr, rust_vec_len, data_len),
-        185 => wire__crate__api__remove_book_impl(port, ptr, rust_vec_len, data_len),
-        186 => wire__crate__api__remove_history_entry_impl(port, ptr, rust_vec_len, data_len),
-        187 => wire__crate__api__restore_backup_impl(port, ptr, rust_vec_len, data_len),
-        188 => wire__crate__api__restore_backup_checked_impl(port, ptr, rust_vec_len, data_len),
-        189 => wire__crate__api__restore_backup_preview_impl(port, ptr, rust_vec_len, data_len),
-        190 => wire__crate__api__restore_shelf_read_impl(port, ptr, rust_vec_len, data_len),
-        191 => wire__crate__api__review_delete_impl(port, ptr, rust_vec_len, data_len),
-        192 => wire__crate__api__review_get_impl(port, ptr, rust_vec_len, data_len),
-        193 => wire__crate__api__review_save_impl(port, ptr, rust_vec_len, data_len),
-        194 => wire__crate__api__review_shelf_filing_impl(port, ptr, rust_vec_len, data_len),
-        195 => wire__crate__api__runtime_diagnostics_impl(port, ptr, rust_vec_len, data_len),
-        196 => wire__crate__api__save_book_impl(port, ptr, rust_vec_len, data_len),
-        197 => wire__crate__api__save_linked_cover_impl(port, ptr, rust_vec_len, data_len),
-        198 => wire__crate__api__search_book_impl(port, ptr, rust_vec_len, data_len),
-        199 => wire__crate__api__set_favorite_impl(port, ptr, rust_vec_len, data_len),
-        200 => wire__crate__api__set_membership_impl(port, ptr, rust_vec_len, data_len),
-        201 => wire__crate__api__set_position_impl(port, ptr, rust_vec_len, data_len),
-        202 => wire__crate__api__set_position_checked_impl(port, ptr, rust_vec_len, data_len),
-        203 => wire__crate__api__set_reading_goals_impl(port, ptr, rust_vec_len, data_len),
-        204 => wire__crate__api__shelf_page_impl(port, ptr, rust_vec_len, data_len),
-        205 => wire__crate__api__shelf_query_impl(port, ptr, rust_vec_len, data_len),
-        206 => wire__crate__api__shelf_random_impl(port, ptr, rust_vec_len, data_len),
-        207 => wire__crate__api__shelf_selection_categories_impl(port, ptr, rust_vec_len, data_len),
-        208 => wire__crate__api__shelf_window_impl(port, ptr, rust_vec_len, data_len),
-        209 => wire__crate__api__source_diagnostics_impl(port, ptr, rust_vec_len, data_len),
-        210 => wire__crate__api__speech_cancel_impl(port, ptr, rust_vec_len, data_len),
-        211 => wire__crate__api__speech_legacy_matches_impl(port, ptr, rust_vec_len, data_len),
-        212 => wire__crate__api__speech_passage_ends_impl(port, ptr, rust_vec_len, data_len),
-        213 => wire__crate__api__speech_probe_impl(port, ptr, rust_vec_len, data_len),
-        214 => wire__crate__api__speech_profile_delete_impl(port, ptr, rust_vec_len, data_len),
-        215 => wire__crate__api__speech_profile_save_impl(port, ptr, rust_vec_len, data_len),
-        216 => wire__crate__api__speech_profile_select_impl(port, ptr, rust_vec_len, data_len),
-        217 => wire__crate__api__speech_profiles_load_impl(port, ptr, rust_vec_len, data_len),
-        218 => wire__crate__api__speech_render_impl(port, ptr, rust_vec_len, data_len),
-        219 => wire__crate__api__speech_validate_impl(port, ptr, rust_vec_len, data_len),
-        220 => wire__crate__api__storage_cleanup_impl(port, ptr, rust_vec_len, data_len),
-        221 => wire__crate__api__storage_list_impl(port, ptr, rust_vec_len, data_len),
-        222 => wire__crate__api__storage_preview_impl(port, ptr, rust_vec_len, data_len),
-        223 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
-        224 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
-        225 => wire__crate__api__sync_config_clear_impl(port, ptr, rust_vec_len, data_len),
-        226 => wire__crate__api__sync_config_export_impl(port, ptr, rust_vec_len, data_len),
-        227 => wire__crate__api__sync_config_import_impl(port, ptr, rust_vec_len, data_len),
-        228 => wire__crate__api__sync_config_load_impl(port, ptr, rust_vec_len, data_len),
-        229 => wire__crate__api__sync_config_project_impl(port, ptr, rust_vec_len, data_len),
-        230 => wire__crate__api__sync_config_update_impl(port, ptr, rust_vec_len, data_len),
-        231 => wire__crate__api__tracking_accounts_impl(port, ptr, rust_vec_len, data_len),
-        232 => wire__crate__api__tracking_authorize_impl(port, ptr, rust_vec_len, data_len),
-        233 => wire__crate__api__tracking_cancel_impl(port, ptr, rust_vec_len, data_len),
-        234 => wire__crate__api__tracking_change_impl(port, ptr, rust_vec_len, data_len),
-        235 => wire__crate__api__tracking_connect_impl(port, ptr, rust_vec_len, data_len),
-        236 => wire__crate__api__tracking_finish_impl(port, ptr, rust_vec_len, data_len),
-        237 => wire__crate__api__tracking_import_impl(port, ptr, rust_vec_len, data_len),
-        238 => wire__crate__api__tracking_origin_impl(port, ptr, rust_vec_len, data_len),
-        239 => wire__crate__api__tracking_record_impl(port, ptr, rust_vec_len, data_len),
-        240 => wire__crate__api__tracking_search_impl(port, ptr, rust_vec_len, data_len),
-        241 => wire__crate__api__translation_bilingual_impl(port, ptr, rust_vec_len, data_len),
-        242 => wire__crate__api__translation_control_impl(port, ptr, rust_vec_len, data_len),
-        243 => wire__crate__api__translation_delete_impl(port, ptr, rust_vec_len, data_len),
-        244 => wire__crate__api__translation_get_impl(port, ptr, rust_vec_len, data_len),
-        245 => wire__crate__api__translation_inspect_impl(port, ptr, rust_vec_len, data_len),
-        246 => wire__crate__api__translation_list_impl(port, ptr, rust_vec_len, data_len),
-        247 => wire__crate__api__translation_page_impl(port, ptr, rust_vec_len, data_len),
-        248 => wire__crate__api__translation_result_impl(port, ptr, rust_vec_len, data_len),
-        249 => wire__crate__api__translation_save_impl(port, ptr, rust_vec_len, data_len),
-        250 => wire__crate__api__translation_start_impl(port, ptr, rust_vec_len, data_len),
-        251 => {
+        189 => wire__crate__api__refresh_targets_impl(port, ptr, rust_vec_len, data_len),
+        190 => wire__crate__api__release_idle_library_impl(port, ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__remove_book_impl(port, ptr, rust_vec_len, data_len),
+        192 => wire__crate__api__remove_history_entry_impl(port, ptr, rust_vec_len, data_len),
+        193 => wire__crate__api__restore_backup_impl(port, ptr, rust_vec_len, data_len),
+        194 => wire__crate__api__restore_backup_checked_impl(port, ptr, rust_vec_len, data_len),
+        195 => wire__crate__api__restore_backup_preview_impl(port, ptr, rust_vec_len, data_len),
+        196 => wire__crate__api__restore_shelf_read_impl(port, ptr, rust_vec_len, data_len),
+        197 => wire__crate__api__review_delete_impl(port, ptr, rust_vec_len, data_len),
+        198 => wire__crate__api__review_get_impl(port, ptr, rust_vec_len, data_len),
+        199 => wire__crate__api__review_save_impl(port, ptr, rust_vec_len, data_len),
+        200 => wire__crate__api__review_shelf_filing_impl(port, ptr, rust_vec_len, data_len),
+        201 => wire__crate__api__runtime_diagnostics_impl(port, ptr, rust_vec_len, data_len),
+        202 => wire__crate__api__save_book_impl(port, ptr, rust_vec_len, data_len),
+        203 => wire__crate__api__save_linked_cover_impl(port, ptr, rust_vec_len, data_len),
+        204 => wire__crate__api__search_book_impl(port, ptr, rust_vec_len, data_len),
+        205 => wire__crate__api__set_favorite_impl(port, ptr, rust_vec_len, data_len),
+        206 => wire__crate__api__set_membership_impl(port, ptr, rust_vec_len, data_len),
+        207 => wire__crate__api__set_position_impl(port, ptr, rust_vec_len, data_len),
+        208 => wire__crate__api__set_position_checked_impl(port, ptr, rust_vec_len, data_len),
+        209 => wire__crate__api__set_reading_goals_impl(port, ptr, rust_vec_len, data_len),
+        210 => wire__crate__api__shelf_page_impl(port, ptr, rust_vec_len, data_len),
+        211 => wire__crate__api__shelf_query_impl(port, ptr, rust_vec_len, data_len),
+        212 => wire__crate__api__shelf_random_impl(port, ptr, rust_vec_len, data_len),
+        213 => wire__crate__api__shelf_selection_categories_impl(port, ptr, rust_vec_len, data_len),
+        214 => wire__crate__api__shelf_window_impl(port, ptr, rust_vec_len, data_len),
+        215 => wire__crate__api__source_diagnostics_impl(port, ptr, rust_vec_len, data_len),
+        216 => wire__crate__api__speech_cancel_impl(port, ptr, rust_vec_len, data_len),
+        217 => wire__crate__api__speech_legacy_matches_impl(port, ptr, rust_vec_len, data_len),
+        218 => wire__crate__api__speech_passage_ends_impl(port, ptr, rust_vec_len, data_len),
+        219 => wire__crate__api__speech_probe_impl(port, ptr, rust_vec_len, data_len),
+        220 => wire__crate__api__speech_profile_delete_impl(port, ptr, rust_vec_len, data_len),
+        221 => wire__crate__api__speech_profile_save_impl(port, ptr, rust_vec_len, data_len),
+        222 => wire__crate__api__speech_profile_select_impl(port, ptr, rust_vec_len, data_len),
+        223 => wire__crate__api__speech_profiles_load_impl(port, ptr, rust_vec_len, data_len),
+        224 => wire__crate__api__speech_render_impl(port, ptr, rust_vec_len, data_len),
+        225 => wire__crate__api__speech_validate_impl(port, ptr, rust_vec_len, data_len),
+        226 => wire__crate__api__storage_cleanup_impl(port, ptr, rust_vec_len, data_len),
+        227 => wire__crate__api__storage_list_impl(port, ptr, rust_vec_len, data_len),
+        228 => wire__crate__api__storage_preview_impl(port, ptr, rust_vec_len, data_len),
+        229 => wire__crate__api__store_download_impl(port, ptr, rust_vec_len, data_len),
+        230 => wire__crate__api__store_linked_download_impl(port, ptr, rust_vec_len, data_len),
+        231 => wire__crate__api__sync_config_clear_impl(port, ptr, rust_vec_len, data_len),
+        232 => wire__crate__api__sync_config_export_impl(port, ptr, rust_vec_len, data_len),
+        233 => wire__crate__api__sync_config_import_impl(port, ptr, rust_vec_len, data_len),
+        234 => wire__crate__api__sync_config_load_impl(port, ptr, rust_vec_len, data_len),
+        235 => wire__crate__api__sync_config_project_impl(port, ptr, rust_vec_len, data_len),
+        236 => wire__crate__api__sync_config_update_impl(port, ptr, rust_vec_len, data_len),
+        237 => wire__crate__api__tracking_accounts_impl(port, ptr, rust_vec_len, data_len),
+        238 => wire__crate__api__tracking_authorize_impl(port, ptr, rust_vec_len, data_len),
+        239 => wire__crate__api__tracking_cancel_impl(port, ptr, rust_vec_len, data_len),
+        240 => wire__crate__api__tracking_change_impl(port, ptr, rust_vec_len, data_len),
+        241 => wire__crate__api__tracking_connect_impl(port, ptr, rust_vec_len, data_len),
+        242 => wire__crate__api__tracking_finish_impl(port, ptr, rust_vec_len, data_len),
+        243 => wire__crate__api__tracking_import_impl(port, ptr, rust_vec_len, data_len),
+        244 => wire__crate__api__tracking_origin_impl(port, ptr, rust_vec_len, data_len),
+        245 => wire__crate__api__tracking_record_impl(port, ptr, rust_vec_len, data_len),
+        246 => wire__crate__api__tracking_search_impl(port, ptr, rust_vec_len, data_len),
+        247 => wire__crate__api__translation_bilingual_impl(port, ptr, rust_vec_len, data_len),
+        248 => wire__crate__api__translation_control_impl(port, ptr, rust_vec_len, data_len),
+        249 => wire__crate__api__translation_delete_impl(port, ptr, rust_vec_len, data_len),
+        250 => wire__crate__api__translation_get_impl(port, ptr, rust_vec_len, data_len),
+        251 => wire__crate__api__translation_inspect_impl(port, ptr, rust_vec_len, data_len),
+        252 => wire__crate__api__translation_list_impl(port, ptr, rust_vec_len, data_len),
+        253 => wire__crate__api__translation_page_impl(port, ptr, rust_vec_len, data_len),
+        254 => wire__crate__api__translation_result_impl(port, ptr, rust_vec_len, data_len),
+        255 => wire__crate__api__translation_save_impl(port, ptr, rust_vec_len, data_len),
+        256 => wire__crate__api__translation_start_impl(port, ptr, rust_vec_len, data_len),
+        257 => {
             wire__crate__api__translation_start_exclusive_impl(port, ptr, rust_vec_len, data_len)
         }
-        252 => wire__crate__api__translation_state_impl(port, ptr, rust_vec_len, data_len),
-        253 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
-        254 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
-        255 => wire__crate__api__unfile_shelf_checked_impl(port, ptr, rust_vec_len, data_len),
-        256 => wire__crate__api__validate_wave_impl(port, ptr, rust_vec_len, data_len),
-        257 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
-        258 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
-        259 => wire__crate__api__wasm_book_page_apply_impl(port, ptr, rust_vec_len, data_len),
-        260 => wire__crate__api__wasm_book_page_close_impl(port, ptr, rust_vec_len, data_len),
-        261 => wire__crate__api__wasm_book_page_discard_impl(port, ptr, rust_vec_len, data_len),
-        262 => wire__crate__api__wasm_book_page_open_impl(port, ptr, rust_vec_len, data_len),
-        263 => wire__crate__api__wasm_book_page_prepare_impl(port, ptr, rust_vec_len, data_len),
-        264 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
-        265 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
-        266 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
-        267 => {
+        258 => wire__crate__api__translation_state_impl(port, ptr, rust_vec_len, data_len),
+        259 => wire__crate__api__undo_migration_impl(port, ptr, rust_vec_len, data_len),
+        260 => wire__crate__api__unfile_shelf_impl(port, ptr, rust_vec_len, data_len),
+        261 => wire__crate__api__unfile_shelf_checked_impl(port, ptr, rust_vec_len, data_len),
+        262 => wire__crate__api__validate_wave_impl(port, ptr, rust_vec_len, data_len),
+        263 => wire__crate__api__verify_lock_secret_impl(port, ptr, rust_vec_len, data_len),
+        264 => wire__crate__api__wasm_add_repository_impl(port, ptr, rust_vec_len, data_len),
+        265 => wire__crate__api__wasm_book_page_apply_impl(port, ptr, rust_vec_len, data_len),
+        266 => wire__crate__api__wasm_book_page_close_impl(port, ptr, rust_vec_len, data_len),
+        267 => wire__crate__api__wasm_book_page_discard_impl(port, ptr, rust_vec_len, data_len),
+        268 => wire__crate__api__wasm_book_page_open_impl(port, ptr, rust_vec_len, data_len),
+        269 => wire__crate__api__wasm_book_page_prepare_impl(port, ptr, rust_vec_len, data_len),
+        270 => wire__crate__api__wasm_compare_cancel_impl(port, ptr, rust_vec_len, data_len),
+        271 => wire__crate__api__wasm_compare_poll_impl(port, ptr, rust_vec_len, data_len),
+        272 => wire__crate__api__wasm_compare_start_impl(port, ptr, rust_vec_len, data_len),
+        273 => {
             wire__crate__api__wasm_fetch_repository_index_impl(port, ptr, rust_vec_len, data_len)
         }
-        268 => wire__crate__api__wasm_fetch_repository_index_for_preview_impl(
+        274 => wire__crate__api__wasm_fetch_repository_index_for_preview_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        269 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
-        270 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
-        271 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
-        272 => wire__crate__api__wasm_install_from_url_for_source_impl(
+        275 => wire__crate__api__wasm_inspect_bytes_impl(port, ptr, rust_vec_len, data_len),
+        276 => wire__crate__api__wasm_install_from_bytes_impl(port, ptr, rust_vec_len, data_len),
+        277 => wire__crate__api__wasm_install_from_url_impl(port, ptr, rust_vec_len, data_len),
+        278 => wire__crate__api__wasm_install_from_url_for_source_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        273 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
-        274 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        275 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
-        276 => wire__crate__api__wasm_repository_icon_impl(port, ptr, rust_vec_len, data_len),
-        277 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
-        278 => wire__crate__api__wasm_source_begin_webview_impl(port, ptr, rust_vec_len, data_len),
-        279 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
-        280 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
-        281 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
-        282 => wire__crate__api__wasm_source_cache_webview_checked_impl(
+        279 => wire__crate__api__wasm_list_repositories_impl(port, ptr, rust_vec_len, data_len),
+        280 => wire__crate__api__wasm_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        281 => wire__crate__api__wasm_remove_repository_impl(port, ptr, rust_vec_len, data_len),
+        282 => wire__crate__api__wasm_repository_icon_impl(port, ptr, rust_vec_len, data_len),
+        283 => wire__crate__api__wasm_set_source_enabled_impl(port, ptr, rust_vec_len, data_len),
+        284 => wire__crate__api__wasm_source_begin_webview_impl(port, ptr, rust_vec_len, data_len),
+        285 => wire__crate__api__wasm_source_book_details_impl(port, ptr, rust_vec_len, data_len),
+        286 => wire__crate__api__wasm_source_book_list_impl(port, ptr, rust_vec_len, data_len),
+        287 => wire__crate__api__wasm_source_cache_webview_impl(port, ptr, rust_vec_len, data_len),
+        288 => wire__crate__api__wasm_source_cache_webview_checked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        283 => wire__crate__api__wasm_source_catalog_impl(port, ptr, rust_vec_len, data_len),
-        284 => {
+        289 => wire__crate__api__wasm_source_catalog_impl(port, ptr, rust_vec_len, data_len),
+        290 => {
             wire__crate__api__wasm_source_chapter_content_impl(port, ptr, rust_vec_len, data_len)
         }
-        285 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
-        286 => wire__crate__api__wasm_source_cover_preview_impl(port, ptr, rust_vec_len, data_len),
-        287 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
-        288 => wire__crate__api__wasm_source_filtered_books_impl(port, ptr, rust_vec_len, data_len),
-        289 => wire__crate__api__wasm_source_filters_impl(port, ptr, rust_vec_len, data_len),
-        290 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
-        291 => wire__crate__api__wasm_source_icon_impl(port, ptr, rust_vec_len, data_len),
-        292 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
-        293 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
-        294 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
-        295 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
-        296 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
-        297 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
+        291 => wire__crate__api__wasm_source_chapters_impl(port, ptr, rust_vec_len, data_len),
+        292 => wire__crate__api__wasm_source_cover_preview_impl(port, ptr, rust_vec_len, data_len),
+        293 => wire__crate__api__wasm_source_fetch_cover_impl(port, ptr, rust_vec_len, data_len),
+        294 => wire__crate__api__wasm_source_filtered_books_impl(port, ptr, rust_vec_len, data_len),
+        295 => wire__crate__api__wasm_source_filters_impl(port, ptr, rust_vec_len, data_len),
+        296 => wire__crate__api__wasm_source_get_settings_impl(port, ptr, rust_vec_len, data_len),
+        297 => wire__crate__api__wasm_source_icon_impl(port, ptr, rust_vec_len, data_len),
+        298 => wire__crate__api__wasm_source_listings_impl(port, ptr, rust_vec_len, data_len),
+        299 => wire__crate__api__wasm_source_merge_cookies_impl(port, ptr, rust_vec_len, data_len),
+        300 => wire__crate__api__wasm_source_search_impl(port, ptr, rust_vec_len, data_len),
+        301 => wire__crate__api__wasm_source_set_setting_impl(port, ptr, rust_vec_len, data_len),
+        302 => wire__crate__api__wasm_source_user_agent_impl(port, ptr, rust_vec_len, data_len),
+        303 => wire__crate__api__wasm_uninstall_source_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -19052,6 +19368,51 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::annotations::ReaderAnnotat
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::reader_font::ReaderFontDownload {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.family.into_into_dart().into_dart(),
+            self.variant.into_into_dart().into_dart(),
+            self.info.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::reader_font::ReaderFontDownload
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::reader_font::ReaderFontDownload>
+    for crate::domain::reader_font::ReaderFontDownload
+{
+    fn into_into_dart(self) -> crate::domain::reader_font::ReaderFontDownload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::reader_font::ReaderFontFamily {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.category.into_into_dart().into_dart(),
+            self.variants.into_into_dart().into_dart(),
+            self.favorite.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::reader_font::ReaderFontFamily
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::reader_font::ReaderFontFamily>
+    for crate::domain::reader_font::ReaderFontFamily
+{
+    fn into_into_dart(self) -> crate::domain::reader_font::ReaderFontFamily {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::reader_font::ReaderFontInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -19070,6 +19431,54 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::reader_font::ReaderFontInf
     for crate::domain::reader_font::ReaderFontInfo
 {
     fn into_into_dart(self) -> crate::domain::reader_font::ReaderFontInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::reader_font::ReaderFontPage {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.families.into_into_dart().into_dart(),
+            self.total.into_into_dart().into_dart(),
+            self.scripts.into_into_dart().into_dart(),
+            self.downloads.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::reader_font::ReaderFontPage
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::reader_font::ReaderFontPage>
+    for crate::domain::reader_font::ReaderFontPage
+{
+    fn into_into_dart(self) -> crate::domain::reader_font::ReaderFontPage {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::reader_font::ReaderFontQuery {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.search.into_into_dart().into_dart(),
+            self.category.into_into_dart().into_dart(),
+            self.script.into_into_dart().into_dart(),
+            self.order.into_into_dart().into_dart(),
+            self.favorites_only.into_into_dart().into_dart(),
+            self.offset.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::reader_font::ReaderFontQuery
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::reader_font::ReaderFontQuery>
+    for crate::domain::reader_font::ReaderFontQuery
+{
+    fn into_into_dart(self) -> crate::domain::reader_font::ReaderFontQuery {
         self
     }
 }
@@ -23074,6 +23483,26 @@ impl SseEncode for Vec<crate::domain::annotations::ReaderAnnotation> {
     }
 }
 
+impl SseEncode for Vec<crate::domain::reader_font::ReaderFontDownload> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::reader_font::ReaderFontDownload>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::domain::reader_font::ReaderFontFamily> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::reader_font::ReaderFontFamily>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::domain::statistics::ReadingBadge> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -23953,12 +24382,56 @@ impl SseEncode for crate::domain::annotations::ReaderAnnotation {
     }
 }
 
+impl SseEncode for crate::domain::reader_font::ReaderFontDownload {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.family, serializer);
+        <String>::sse_encode(self.variant, serializer);
+        <crate::domain::reader_font::ReaderFontInfo>::sse_encode(self.info, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::reader_font::ReaderFontFamily {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.category, serializer);
+        <Vec<String>>::sse_encode(self.variants, serializer);
+        <bool>::sse_encode(self.favorite, serializer);
+    }
+}
+
 impl SseEncode for crate::domain::reader_font::ReaderFontInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.digest, serializer);
         <String>::sse_encode(self.name, serializer);
         <u32>::sse_encode(self.size, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::reader_font::ReaderFontPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::domain::reader_font::ReaderFontFamily>>::sse_encode(self.families, serializer);
+        <u32>::sse_encode(self.total, serializer);
+        <Vec<String>>::sse_encode(self.scripts, serializer);
+        <Vec<crate::domain::reader_font::ReaderFontDownload>>::sse_encode(
+            self.downloads,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::domain::reader_font::ReaderFontQuery {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.search, serializer);
+        <String>::sse_encode(self.category, serializer);
+        <String>::sse_encode(self.script, serializer);
+        <String>::sse_encode(self.order, serializer);
+        <bool>::sse_encode(self.favorites_only, serializer);
+        <u32>::sse_encode(self.offset, serializer);
     }
 }
 

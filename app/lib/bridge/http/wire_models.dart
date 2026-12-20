@@ -2318,6 +2318,60 @@ class DrivePreview {
   Map<String, dynamic> toJson() => {'token': token, 'report': report.toJson()};
 }
 
+class ReaderFontDownload {
+  final String family;
+  final String variant;
+  final ReaderFontInfo info;
+
+  const ReaderFontDownload({
+    required this.family,
+    required this.variant,
+    required this.info,
+  });
+
+  factory ReaderFontDownload.fromJson(Map<String, dynamic> json) =>
+      ReaderFontDownload(
+        family: json['family'] as String,
+        variant: json['variant'] as String,
+        info: ReaderFontInfo.fromJson(json['info'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'family': family,
+    'variant': variant,
+    'info': info.toJson(),
+  };
+}
+
+class ReaderFontFamily {
+  final String name;
+  final String category;
+  final List<String> variants;
+  final bool favorite;
+
+  const ReaderFontFamily({
+    required this.name,
+    required this.category,
+    required this.variants,
+    required this.favorite,
+  });
+
+  factory ReaderFontFamily.fromJson(Map<String, dynamic> json) =>
+      ReaderFontFamily(
+        name: json['name'] as String,
+        category: json['category'] as String,
+        variants: List<String>.from(json['variants'] as List),
+        favorite: json['favorite'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'category': category,
+    'variants': List<String>.from(variants),
+    'favorite': favorite,
+  };
+}
+
 class ReaderFontInfo {
   final String digest;
   final String name;
@@ -2339,6 +2393,77 @@ class ReaderFontInfo {
     'digest': digest,
     'name': name,
     'size': size,
+  };
+}
+
+class ReaderFontPage {
+  final List<ReaderFontFamily> families;
+  final int total;
+  final List<String> scripts;
+  final List<ReaderFontDownload> downloads;
+
+  const ReaderFontPage({
+    required this.families,
+    required this.total,
+    required this.scripts,
+    required this.downloads,
+  });
+
+  factory ReaderFontPage.fromJson(Map<String, dynamic> json) => ReaderFontPage(
+    families: [
+      for (final e in json['families'] as List)
+        ReaderFontFamily.fromJson(e as Map<String, dynamic>),
+    ],
+    total: (json['total'] as num).toInt(),
+    scripts: List<String>.from(json['scripts'] as List),
+    downloads: [
+      for (final e in json['downloads'] as List)
+        ReaderFontDownload.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'families': [for (final e in families) e.toJson()],
+    'total': total,
+    'scripts': List<String>.from(scripts),
+    'downloads': [for (final e in downloads) e.toJson()],
+  };
+}
+
+class ReaderFontQuery {
+  final String search;
+  final String category;
+  final String script;
+  final String order;
+  final bool favoritesOnly;
+  final int offset;
+
+  const ReaderFontQuery({
+    required this.search,
+    required this.category,
+    required this.script,
+    required this.order,
+    required this.favoritesOnly,
+    required this.offset,
+  });
+
+  factory ReaderFontQuery.fromJson(Map<String, dynamic> json) =>
+      ReaderFontQuery(
+        search: json['search'] as String,
+        category: json['category'] as String,
+        script: json['script'] as String,
+        order: json['order'] as String,
+        favoritesOnly: json['favoritesOnly'] as bool,
+        offset: (json['offset'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'search': search,
+    'category': category,
+    'script': script,
+    'order': order,
+    'favoritesOnly': favoritesOnly,
+    'offset': offset,
   };
 }
 

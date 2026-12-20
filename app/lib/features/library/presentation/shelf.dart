@@ -30,7 +30,15 @@ import 'collections_sheet.dart';
 import 'library_options.dart';
 import 'shelf_tile.dart';
 
-enum _Action { importFile, random, refresh, categories, updateCategory }
+enum _Action {
+  updateLibrary,
+  updateCategory,
+  importFile,
+  categories,
+  random,
+  sync,
+  refresh,
+}
 
 class LibraryShelf extends StatefulWidget {
   const LibraryShelf({
@@ -42,6 +50,7 @@ class LibraryShelf extends StatefulWidget {
     required this.onImport,
     required this.onRefresh,
     required this.onSources,
+    this.onSync,
     this.onChanged,
     this.onSelectionChanged,
   });
@@ -50,6 +59,7 @@ class LibraryShelf extends StatefulWidget {
   final ReadingPreferences settings;
   final OpenChapter open;
   final VoidCallback onImport, onSources;
+  final VoidCallback? onSync;
   final VoidCallback? onChanged;
   final ValueChanged<bool>? onSelectionChanged;
   final Future<void> Function() onRefresh;
@@ -435,16 +445,20 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   void _action(_Action action) {
     switch (action) {
+      case _Action.updateLibrary:
+        widget.onRefresh();
+      case _Action.updateCategory:
+        _updateCategory();
       case _Action.importFile:
         widget.onImport();
       case _Action.categories:
         _categories();
-      case _Action.refresh:
-        widget.onRefresh();
-      case _Action.updateCategory:
-        _updateCategory();
       case _Action.random:
         unawaited(_randomBook());
+      case _Action.sync:
+        widget.onSync?.call();
+      case _Action.refresh:
+        setState(_reload);
     }
   }
 
@@ -527,30 +541,64 @@ class LibraryShelfState extends State<LibraryShelf> {
                   PopupMenuButton<_Action>(
                     tooltip: strings.moreOptions,
                     onSelected: _action,
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: _Action.importFile,
-                        child: Text(strings.importFile),
-                      ),
-                      if (downloads != null)
-                        PopupMenuItem(
-                          value: _Action.updateCategory,
-                          child: Text(strings.updateCategory),
+                    itemBuilder: (_) {
+                      PopupMenuItem<_Action> item(
+                        _Action value,
+                        IconData icon,
+                        String label,
+                      ) => PopupMenuItem(
+                        value: value,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 20),
+                            const SizedBox(width: Space.md),
+                            Flexible(child: Text(label)),
+                          ],
                         ),
-                      PopupMenuItem(
-                        value: _Action.categories,
-                        child: Text(context.l10n.categories),
-                      ),
-                      if ((_pages?.snapshot.libraryCount ?? 0) > 0)
-                        PopupMenuItem(
-                          value: _Action.random,
-                          child: Text(strings.openRandom),
+                      );
+                      return [
+                        if (downloads != null) ...[
+                          item(
+                            _Action.updateLibrary,
+                            Icons.update_rounded,
+                            strings.updateLibrary,
+                          ),
+                          item(
+                            _Action.updateCategory,
+                            Icons.category_outlined,
+                            strings.updateCategory,
+                          ),
+                        ],
+                        item(
+                          _Action.importFile,
+                          Icons.upload_file_outlined,
+                          strings.importFile,
                         ),
-                      PopupMenuItem(
-                        value: _Action.refresh,
-                        child: Text(context.l10n.refresh),
-                      ),
-                    ],
+                        item(
+                          _Action.categories,
+                          Icons.label_outline_rounded,
+                          strings.categories,
+                        ),
+                        if ((_pages?.snapshot.libraryCount ?? 0) > 0)
+                          item(
+                            _Action.random,
+                            Icons.shuffle_rounded,
+                            strings.openRandom,
+                          ),
+                        if (widget.onSync != null)
+                          item(
+                            _Action.sync,
+                            Icons.cloud_sync_outlined,
+                            strings.cloudTitle,
+                          ),
+                        item(
+                          _Action.refresh,
+                          Icons.refresh_rounded,
+                          strings.refresh,
+                        ),
+                      ];
+                    },
                   ),
                 ],
               ),
@@ -559,7 +607,7 @@ class LibraryShelfState extends State<LibraryShelf> {
           if (transferring)
             Row(
               children: [
-                const Expanded(child: LinearProgressIndicator()),
+                const Expanded(child: LoadingBar()),
                 TextButton(
                   onPressed: () => stopped = true,
                   child: Text(strings.stop),
@@ -604,7 +652,7 @@ class LibraryShelfState extends State<LibraryShelf> {
             ),
           )
         : pages == null
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(child: LoadingSpinner())
         : _books(pages);
     if (searching || !_tabs.any((tab) => tab.id == view.category)) return page;
     return ShelfTabs(

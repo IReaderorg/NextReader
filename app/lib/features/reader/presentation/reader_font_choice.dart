@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/reader_font.dart';
 import '../domain/reader_fonts.dart';
 
 class ReaderFontChoice extends StatelessWidget {
-  const ReaderFontChoice({super.key, required this.fonts});
+  const ReaderFontChoice({super.key, required this.fonts, this.onImported});
+  final VoidCallback? onImported;
   final ReaderFonts fonts;
 
   String _limits(BuildContext context) =>
@@ -15,6 +17,7 @@ class ReaderFontChoice extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     try {
       if (await fonts.choose() && context.mounted) {
+        onImported?.call();
         notify(context, context.l10n.fontImportedSuccessfully);
       }
     } on ReaderFontFailure {
@@ -24,15 +27,18 @@ class ReaderFontChoice extends StatelessWidget {
     }
   }
 
-  /// The app stores a single imported face. Choosing a bundled family also
-  /// removes that copy, so both paths must confirm the same selection.
+  /// Older single-file selections require confirmation before replacement.
   static Future<bool> confirmRemoval(
     BuildContext context,
     ReaderFonts fonts,
     ReaderFont font, {
     String? replacement,
+    bool fromLibrary = false,
   }) async {
-    if (fonts.busy || !identical(fonts.selected, font)) return false;
+    final previous = fonts.selected;
+    if (fonts.busy || (!fromLibrary && !identical(previous, font))) {
+      return false;
+    }
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialog) {
@@ -64,11 +70,11 @@ class ReaderFontChoice extends StatelessWidget {
     if (confirm != true ||
         !context.mounted ||
         fonts.busy ||
-        !identical(fonts.selected, font)) {
+        !identical(fonts.selected, previous)) {
       return false;
     }
     try {
-      await fonts.remove();
+      await fonts.forget(font);
       if (context.mounted) {
         notify(context, context.l10n.fontDeletedSuccessfully);
       }
@@ -93,16 +99,15 @@ class ReaderFontChoice extends StatelessWidget {
       subtitle: Text(
         broken
             ? strings.failedToLoadFont(face.name)
-            : face?.name ?? _limits(context),
+            : face == null || face.saved
+            ? _limits(context)
+            : face.name,
       ),
       enabled: !fonts.busy,
       onTap: fonts.busy ? null : () => _pick(context),
       trailing: fonts.busy
-          ? SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
-            )
-          : face == null
+          ? const SizedBox.square(dimension: 24, child: LoadingSpinner())
+          : face == null || face.saved
           ? Tooltip(
               message: strings.selectFontFile,
               child: const Icon(Icons.file_open_outlined),

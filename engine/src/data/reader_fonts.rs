@@ -10,6 +10,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
+pub(crate) mod google;
+
 const INVALID: &str = "font.invalid";
 const MISMATCH: &str = "font.mismatch";
 const IO: &str = "font.storage";
@@ -185,6 +187,16 @@ fn check_quota(folder: &Path, digest: &str, bytes: usize) -> Result<(), String> 
 }
 
 pub fn save(db: &str, data: &[u8], digest: Option<&str>) -> Result<ReaderFontInfo, String> {
+    save_with(db, data, digest, |_| Ok(()))
+}
+
+// Publish the shelf entry while holding the same cross-process lock as collection.
+fn save_with(
+    db: &str,
+    data: &[u8],
+    digest: Option<&str>,
+    remember: impl FnOnce(&ReaderFontInfo) -> Result<(), String>,
+) -> Result<ReaderFontInfo, String> {
     if data.is_empty() || data.len() > MAX_BYTES || digest.is_some_and(|id| !valid_digest(id)) {
         return Err(INVALID.into());
     }
@@ -204,6 +216,7 @@ pub fn save(db: &str, data: &[u8], digest: Option<&str>) -> Result<ReaderFontInf
     let path = folder.join(format!("{}.nrf", face.digest));
     let replace = if let Some(old) = record(&path, &face.digest)? {
         if old.marked && old.data == data {
+            remember(&face)?;
             return Ok(face);
         }
         // Explicit reimport can repair a damaged marked record. Unmarked
@@ -217,6 +230,7 @@ pub fn save(db: &str, data: &[u8], digest: Option<&str>) -> Result<ReaderFontInf
     };
     check_quota(&folder, &face.digest, data.len())?;
     publish(&path, &face.digest, data, replace)?;
+    remember(&face)?;
     Ok(face)
 }
 
@@ -281,6 +295,10 @@ fn active(conn: &Connection, keep: &mut HashSet<String>) -> Result<(), String> {
 }
 
 pub fn collect(db: &str, keep: &[String]) -> Result<(), String> {
+    collect_matching(db, keep, None)
+}
+
+fn collect_matching(db: &str, keep: &[String], target: Option<&str>) -> Result<(), String> {
     if keep.len() > MAX_RECORDS || keep.iter().any(|d| !valid_digest(d)) {
         return Err(INVALID.into());
     }
@@ -290,10 +308,18 @@ pub fn collect(db: &str, keep: &[String]) -> Result<(), String> {
         return Ok(());
     };
     let _lock = lock(&folder)?;
+    let mut library = if metadata(Path::new(db))?.is_some() {
+        Some(SqliteLibrary::open(db).map_err(|_| IO)?)
+    } else {
+        None
+    };
+    if let Some(lib) = library.as_mut() {
+        google::retain_downloads(lib.connection(), &mut retained)?;
+    }
     let mut candidates = Vec::new();
     let mut budget = 2 * MAX_TOTAL;
     for (id, info) in inventory(&folder)? {
-        if retained.contains(&id) {
+        if target.is_some_and(|wanted| wanted != id) || retained.contains(&id) {
             continue;
         }
         budget = budget.checked_sub(info.len()).ok_or(LIMIT)?;
@@ -309,11 +335,6 @@ pub fn collect(db: &str, keep: &[String]) -> Result<(), String> {
     if candidates.is_empty() {
         return Ok(());
     }
-    let mut library = if metadata(Path::new(db))?.is_some() {
-        Some(SqliteLibrary::open(db).map_err(|_| IO)?)
-    } else {
-        None
-    };
     let transaction = library
         .as_mut()
         .map(|lib| {

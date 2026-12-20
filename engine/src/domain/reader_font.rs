@@ -16,6 +16,43 @@ pub struct ReaderFontInfo {
     pub size: u32,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderFontQuery {
+    pub search: String,
+    pub category: String,
+    pub script: String,
+    pub order: String,
+    pub favorites_only: bool,
+    pub offset: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderFontFamily {
+    pub name: String,
+    pub category: String,
+    pub variants: Vec<String>,
+    pub favorite: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderFontDownload {
+    pub family: String,
+    pub variant: String,
+    pub info: ReaderFontInfo,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderFontPage {
+    pub families: Vec<ReaderFontFamily>,
+    pub total: u32,
+    pub scripts: Vec<String>,
+    pub downloads: Vec<ReaderFontDownload>,
+}
+
 fn word(bytes: &[u8], offset: usize) -> Option<usize> {
     Some(usize::from(u16::from_be_bytes(
         *bytes.get(offset..)?.first_chunk()?,

@@ -1294,7 +1294,7 @@ pub fn downloads_verify(db: String, expected: DownloadChallenge) -> Result<Downl
 }
 
 use crate::data::{reader_fonts, reader_paper};
-use crate::domain::reader_font::ReaderFontInfo;
+use crate::domain::reader_font::{ReaderFontInfo, ReaderFontPage, ReaderFontQuery};
 
 /// Prepare the exact, bounded PNG the reader can review before publication.
 pub fn reader_paper_prepare(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
@@ -1319,6 +1319,39 @@ pub fn reader_paper_replace(
 
 pub fn reader_paper_remove(db: String, expected: String) -> Result<(), String> {
     reader_paper::remove(&db, &expected)
+}
+
+pub fn reader_font_catalog(db: String, query: ReaderFontQuery) -> Result<ReaderFontPage, String> {
+    reader_fonts::google::catalog(&db, query)
+}
+
+pub fn reader_font_preview(
+    db: String,
+    family: String,
+    variant: String,
+    script: String,
+) -> Result<Vec<u8>, String> {
+    reader_fonts::google::preview(&db, &family, &variant, &script)
+}
+
+pub fn reader_font_download(
+    db: String,
+    family: String,
+    variant: String,
+) -> Result<ReaderFontInfo, String> {
+    reader_fonts::google::download(&db, &family, &variant)
+}
+
+pub fn reader_font_favorite(db: String, family: String, value: bool) -> Result<(), String> {
+    reader_fonts::google::favorite(&db, &family, value)
+}
+
+pub fn reader_font_forget(db: String, digest: String) -> Result<(), String> {
+    reader_fonts::google::forget(&db, &digest)
+}
+
+pub fn reader_font_keep(db: String, digest: String) -> Result<(), String> {
+    reader_fonts::google::keep_import(&db, &digest)
 }
 
 pub fn reader_font_save(

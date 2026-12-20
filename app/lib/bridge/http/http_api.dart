@@ -895,6 +895,64 @@ Future<void> readerPaperRemove({
   await httpApiClient.call('reader_paper_remove', {'expected': expected});
 }
 
+Future<ReaderFontPage> readerFontCatalog({
+  required String db,
+  required ReaderFontQuery query,
+}) async => _one(
+  await httpApiClient.call('reader_font_catalog', {'query': query.toJson()}),
+  ReaderFontPage.fromJson,
+);
+
+Future<Uint8List> readerFontPreview({
+  required String db,
+  required String family,
+  required String variant,
+  required String script,
+}) async => _unb64(
+  await httpApiClient.call('reader_font_preview', {
+    'family': family,
+    'variant': variant,
+    'script': script,
+  }),
+);
+
+Future<ReaderFontInfo> readerFontDownload({
+  required String db,
+  required String family,
+  required String variant,
+}) async => _one(
+  await httpApiClient.call('reader_font_download', {
+    'family': family,
+    'variant': variant,
+  }),
+  ReaderFontInfo.fromJson,
+);
+
+Future<void> readerFontFavorite({
+  required String db,
+  required String family,
+  required bool value,
+}) async {
+  await httpApiClient.call('reader_font_favorite', {
+    'family': family,
+    'value': value,
+  });
+}
+
+Future<void> readerFontForget({
+  required String db,
+  required String digest,
+}) async {
+  await httpApiClient.call('reader_font_forget', {'digest': digest});
+}
+
+Future<void> readerFontKeep({
+  required String db,
+  required String digest,
+}) async {
+  await httpApiClient.call('reader_font_keep', {'digest': digest});
+}
+
 Future<ReaderFontInfo> readerFontSave({
   required String db,
   required Uint8List data,
