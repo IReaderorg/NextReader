@@ -36,6 +36,7 @@ import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
+import 'domain/storage.dart';
 import 'domain/sync_config.dart';
 import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
@@ -202,6 +203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw);
 
   @protected
+  ReaderPosition dco_decode_box_autoadd_reader_position(dynamic raw);
+
+  @protected
   Reading dco_decode_box_autoadd_reading(dynamic raw);
 
   @protected
@@ -266,6 +270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmRepoEntry dco_decode_box_autoadd_wasm_repo_entry(dynamic raw);
+
+  @protected
+  WasmSourceSelection dco_decode_box_autoadd_wasm_source_selection(dynamic raw);
 
   @protected
   CatalogLink dco_decode_catalog_link(dynamic raw);
@@ -685,6 +692,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<StorageItem> dco_decode_list_storage_item(dynamic raw);
+
+  @protected
   List<SyncProjectInput> dco_decode_list_sync_project_input(dynamic raw);
 
   @protected
@@ -722,6 +732,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmCookie> dco_decode_list_wasm_cookie(dynamic raw);
 
   @protected
+  List<WasmFilterValue> dco_decode_list_wasm_filter_value(dynamic raw);
+
+  @protected
   List<WasmInstalledSource> dco_decode_list_wasm_installed_source(dynamic raw);
 
   @protected
@@ -732,6 +745,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WasmSettingEntry> dco_decode_list_wasm_setting_entry(dynamic raw);
+
+  @protected
+  List<WasmSourceFilter> dco_decode_list_wasm_source_filter(dynamic raw);
 
   @protected
   MigrationChoice dco_decode_migration_choice(dynamic raw);
@@ -821,6 +837,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MigrationOrigin? dco_decode_opt_box_autoadd_migration_origin(dynamic raw);
 
   @protected
+  ReaderPosition? dco_decode_opt_box_autoadd_reader_position(dynamic raw);
+
+  @protected
   Reading? dco_decode_opt_box_autoadd_reading(dynamic raw);
 
   @protected
@@ -863,6 +882,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaymentProofItem dco_decode_payment_proof_item(dynamic raw);
 
   @protected
+  PositionUpdate dco_decode_position_update(dynamic raw);
+
+  @protected
   PreparedChapter dco_decode_prepared_chapter(dynamic raw);
 
   @protected
@@ -882,6 +904,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderFontInfo dco_decode_reader_font_info(dynamic raw);
+
+  @protected
+  ReaderPosition dco_decode_reader_position(dynamic raw);
 
   @protected
   Reading dco_decode_reading(dynamic raw);
@@ -1016,6 +1041,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpiritStoneTransaction dco_decode_spirit_stone_transaction(dynamic raw);
 
   @protected
+  StorageItem dco_decode_storage_item(dynamic raw);
+
+  @protected
+  StoragePage dco_decode_storage_page(dynamic raw);
+
+  @protected
+  StoragePreview dco_decode_storage_preview(dynamic raw);
+
+  @protected
   SyncConfigView dco_decode_sync_config_view(dynamic raw);
 
   @protected
@@ -1124,6 +1158,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmCookie dco_decode_wasm_cookie(dynamic raw);
 
   @protected
+  WasmFilterValue dco_decode_wasm_filter_value(dynamic raw);
+
+  @protected
   WasmInstalledSource dco_decode_wasm_installed_source(dynamic raw);
 
   @protected
@@ -1142,7 +1179,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmSourceCatalog dco_decode_wasm_source_catalog(dynamic raw);
 
   @protected
+  WasmSourceFilter dco_decode_wasm_source_filter(dynamic raw);
+
+  @protected
   WasmSourceInspect dco_decode_wasm_source_inspect(dynamic raw);
+
+  @protected
+  WasmSourceSelection dco_decode_wasm_source_selection(dynamic raw);
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
@@ -1336,6 +1379,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuoteRecord sse_decode_box_autoadd_quote_record(SseDeserializer deserializer);
 
   @protected
+  ReaderPosition sse_decode_box_autoadd_reader_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Reading sse_decode_box_autoadd_reading(SseDeserializer deserializer);
 
   @protected
@@ -1432,6 +1480,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmRepoEntry sse_decode_box_autoadd_wasm_repo_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSourceSelection sse_decode_box_autoadd_wasm_source_selection(
     SseDeserializer deserializer,
   );
 
@@ -1961,6 +2014,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<StorageItem> sse_decode_list_storage_item(SseDeserializer deserializer);
+
+  @protected
   List<SyncProjectInput> sse_decode_list_sync_project_input(
     SseDeserializer deserializer,
   );
@@ -2010,6 +2066,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmCookie> sse_decode_list_wasm_cookie(SseDeserializer deserializer);
 
   @protected
+  List<WasmFilterValue> sse_decode_list_wasm_filter_value(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmInstalledSource> sse_decode_list_wasm_installed_source(
     SseDeserializer deserializer,
   );
@@ -2024,6 +2085,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WasmSettingEntry> sse_decode_list_wasm_setting_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmSourceFilter> sse_decode_list_wasm_source_filter(
     SseDeserializer deserializer,
   );
 
@@ -2139,6 +2205,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReaderPosition? sse_decode_opt_box_autoadd_reader_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Reading? sse_decode_opt_box_autoadd_reading(SseDeserializer deserializer);
 
   @protected
@@ -2199,6 +2270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaymentProofItem sse_decode_payment_proof_item(SseDeserializer deserializer);
 
   @protected
+  PositionUpdate sse_decode_position_update(SseDeserializer deserializer);
+
+  @protected
   PreparedChapter sse_decode_prepared_chapter(SseDeserializer deserializer);
 
   @protected
@@ -2218,6 +2292,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderFontInfo sse_decode_reader_font_info(SseDeserializer deserializer);
+
+  @protected
+  ReaderPosition sse_decode_reader_position(SseDeserializer deserializer);
 
   @protected
   Reading sse_decode_reading(SseDeserializer deserializer);
@@ -2368,6 +2445,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  StorageItem sse_decode_storage_item(SseDeserializer deserializer);
+
+  @protected
+  StoragePage sse_decode_storage_page(SseDeserializer deserializer);
+
+  @protected
+  StoragePreview sse_decode_storage_preview(SseDeserializer deserializer);
+
+  @protected
   SyncConfigView sse_decode_sync_config_view(SseDeserializer deserializer);
 
   @protected
@@ -2490,6 +2576,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmCookie sse_decode_wasm_cookie(SseDeserializer deserializer);
 
   @protected
+  WasmFilterValue sse_decode_wasm_filter_value(SseDeserializer deserializer);
+
+  @protected
   WasmInstalledSource sse_decode_wasm_installed_source(
     SseDeserializer deserializer,
   );
@@ -2512,7 +2601,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WasmSourceFilter sse_decode_wasm_source_filter(SseDeserializer deserializer);
+
+  @protected
   WasmSourceInspect sse_decode_wasm_source_inspect(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSourceSelection sse_decode_wasm_source_selection(
     SseDeserializer deserializer,
   );
 
@@ -2763,6 +2860,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_reader_position(
+    ReaderPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reading(Reading self, SseSerializer serializer);
 
   @protected
@@ -2885,6 +2988,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_wasm_repo_entry(
     WasmRepoEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_source_selection(
+    WasmSourceSelection self,
     SseSerializer serializer,
   );
 
@@ -3555,6 +3664,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_storage_item(
+    List<StorageItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_sync_project_input(
     List<SyncProjectInput> self,
     SseSerializer serializer,
@@ -3618,6 +3733,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wasm_filter_value(
+    List<WasmFilterValue> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_installed_source(
     List<WasmInstalledSource> self,
     SseSerializer serializer,
@@ -3638,6 +3759,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_wasm_setting_entry(
     List<WasmSettingEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_source_filter(
+    List<WasmSourceFilter> self,
     SseSerializer serializer,
   );
 
@@ -3783,6 +3910,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_reader_position(
+    ReaderPosition? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reading(
     Reading? self,
     SseSerializer serializer,
@@ -3861,6 +3994,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_position_update(
+    PositionUpdate self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_prepared_chapter(
     PreparedChapter self,
     SseSerializer serializer,
@@ -3887,6 +4026,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reader_font_info(
     ReaderFontInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_position(
+    ReaderPosition self,
     SseSerializer serializer,
   );
 
@@ -4080,6 +4225,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_storage_item(StorageItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_storage_page(StoragePage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_storage_preview(
+    StoragePreview self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_sync_config_view(
     SyncConfigView self,
     SseSerializer serializer,
@@ -4248,6 +4405,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_wasm_cookie(WasmCookie self, SseSerializer serializer);
 
   @protected
+  void sse_encode_wasm_filter_value(
+    WasmFilterValue self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wasm_installed_source(
     WasmInstalledSource self,
     SseSerializer serializer,
@@ -4275,8 +4438,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_wasm_source_filter(
+    WasmSourceFilter self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wasm_source_inspect(
     WasmSourceInspect self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_source_selection(
+    WasmSourceSelection self,
     SseSerializer serializer,
   );
 }

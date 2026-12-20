@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart'
+    show DownloadException, DownloadIssue;
 import 'package:nextreader/features/library/domain/library.dart'
     show EpubExportOptions;
 import 'package:nextreader/bridge/api_client_io.dart' as api;
@@ -471,7 +473,35 @@ void main() {
     final health = await reopened.scanChapterHealth(saved.id);
     expect(health.scannedChapters, 1);
     expect(health.missingOffline, 1);
-    expect(health.repairableIndices, [0]);
+    final repair = health.repairs.single;
+    expect(repair.index, 0);
+    expect(repair.token, hasLength(64));
+    final beforeRepair = await reopened.storagePreview(
+      bookId: saved.id,
+      onlyReadChapters: false,
+    );
+    expect(beforeRepair.chapters, 1);
+    final queue = await api.downloadsRepair(
+      db: db,
+      bookId: saved.id,
+      chapters: [repair.index],
+      tokens: [repair.token],
+    );
+    expect(queue.jobs.single.total, 1);
+    final protected = await reopened.storagePage();
+    expect(protected.items.single.removable, 0);
+    expect(protected.protectedChapters, 1);
+    await expectLater(
+      reopened.storageCleanup(beforeRepair),
+      throwsA(
+        isA<DownloadException>().having(
+          (e) => e.issue,
+          'issue',
+          DownloadIssue.stale,
+        ),
+      ),
+    );
+    expect((await reopened.read(saved.id, 0)).text, 'Rain and clouds.');
     expect(health.issues.single.title, first.title);
     final archive = File('${dir.path}/linked.nrb');
     await archive.writeAsBytes(await reopened.backupBytes());
@@ -491,6 +521,17 @@ void main() {
     expect(unavailable.missingOffline, 2);
     expect(unavailable.scannedChapters, 0);
     expect(unavailable.issues, isEmpty);
+    expect((await restored.books()).single.progress, 0.6);
+    final revision = (await restored.linkedBook(id))!.revision;
+    await restored.storeLinked(id, revision, 0, first.url, 'Fresh copy.');
+    final review = await restored.storagePreview(
+      bookId: id,
+      onlyReadChapters: false,
+    );
+    expect(review.chapters, 1);
+    expect(await restored.storageCleanup(review), 1);
+    expect((await restored.storagePage()).offline, 0);
+    expect((await restored.contents(id)).first.bookmarked, isTrue);
     expect((await restored.books()).single.progress, 0.6);
     await restored.remove(id);
     expect(await restored.linkedIds(), isEmpty);

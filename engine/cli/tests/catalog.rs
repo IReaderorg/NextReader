@@ -12,6 +12,9 @@ use nextreader_engine::{
 use serde_json::Value;
 use std::process::Command;
 
+#[path = "catalog/storage.rs"]
+mod storage;
+
 struct Library(tempfile::TempDir);
 
 impl Library {
@@ -120,6 +123,55 @@ fn shelf_selection_and_pages_preserve_stable_book_and_chapter_numbers() {
         ],
         2,
     );
+}
+
+#[test]
+fn progress_can_be_saved_conditionally_and_stale_retries_keep_the_newer_position() {
+    let lib = Library::new();
+    assert_eq!(
+        lib.call(&["book", "progress", "0"], 2)["code"],
+        "invalid_input"
+    );
+    let get = ["book", "progress", "1"];
+    let initial = lib.ok(&get);
+    let revision = initial["revision"].as_str().expect("reviewed position");
+    let save = [
+        "book",
+        "progress",
+        "1",
+        "--chapter",
+        "2",
+        "--progress",
+        "0.5",
+        "--if-position",
+        revision,
+    ];
+    let dry = [&save[..], &["--dry-run"]].concat();
+    assert_eq!(lib.ok(&dry)["dryRun"], true);
+    let mut missing = save;
+    missing[4] = "3";
+    let dry_missing = [&missing[..], &["--dry-run"]].concat();
+    for args in [&missing[..], &dry_missing[..]] {
+        assert_eq!(lib.call(args, 2)["code"], "invalid_input");
+    }
+    assert_eq!(lib.ok(&get), initial);
+    let saved = lib.ok(&save);
+    assert_ne!(saved["revision"], revision);
+    let current = lib.ok(&get);
+    assert_eq!(current["chapter"], 2);
+    assert_eq!(current["progress"], 0.5);
+    assert_eq!(current["revision"], saved["revision"]);
+    // Never reveal a newly changed chapter range before rejecting stale input.
+    for args in [&save[..], &dry[..], &missing[..], &dry_missing[..]] {
+        let error = lib.call(args, 5);
+        assert_eq!(error["code"], "conflict");
+        assert!(!error.to_string().contains(revision));
+    }
+    assert_eq!(lib.ok(&get), current);
+    let mut invalid = save;
+    invalid[8] = "not-a-revision";
+    assert_eq!(lib.call(&invalid, 2)["code"], "invalid_input");
+    assert_eq!(lib.ok(&get), current);
 }
 
 #[test]

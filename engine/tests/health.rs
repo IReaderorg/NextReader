@@ -70,11 +70,17 @@ fn scans_only_offline_text_and_reports_compact_repairable_findings() {
         .expect("download");
     }
     let page = api::chapter_health(db.clone(), id, 0).expect("scan");
+    let token = page.issues[0]
+        .repair_token
+        .as_ref()
+        .expect("opaque identity");
+    assert_eq!(token.len(), 64);
     assert_eq!(
         serde_json::to_value(&page).expect("wire"),
         serde_json::json!({
             "totalChapters":3,"missingOffline":1,"scannedChapters":2,"nextIndex":null,
-            "issues":[{"index":1,"reason":"errorPage","title":"Chapter 2","canRepair":true}]
+            "issues":[{"index":1,"reason":"errorPage","title":"Chapter 2",
+                       "canRepair":true,"repairToken":token}]
         })
     );
     assert!(api::read_chapter(db.clone(), id, 2).is_err());
@@ -137,6 +143,7 @@ fn real_local_import_reports_known_error_and_html_markers_without_offering_repai
             }
         );
         assert!(!issue.can_repair);
+        assert!(issue.repair_token.is_none());
         assert_eq!(
             api::read_chapter(db.clone(), book.id, issue.index)
                 .expect("unchanged")

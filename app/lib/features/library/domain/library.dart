@@ -6,13 +6,34 @@ import 'shelf/shelf_queries.dart';
 
 typedef Chapter = ({String title, String text});
 
+typedef ReaderPosition = ({
+  int chapter,
+  double progress,
+  double lastRead,
+  String revision,
+});
+
+typedef PositionUpdate = ({bool saved, ReaderPosition current});
+
+/// A checked reader must never fall back to an unconditional write.
+abstract interface class CheckedReaderPositions {
+  Future<ReaderPosition> readerPosition(int id);
+  Future<PositionUpdate> savePosition(
+    int id,
+    int chapter,
+    double progress, {
+    required String expectedRevision,
+  });
+}
+
 /// Engine readers can return the optional transformed version in the same
 /// call as the original used for annotations and saved translation matching.
 abstract interface class PreparedChapterReader {
   Future<({Chapter original, Chapter prepared})> readPrepared(
     int id,
-    int index,
-  );
+    int index, {
+    void Function(ReaderPosition)? onPosition,
+  });
 }
 
 typedef ChapterInfo = ({

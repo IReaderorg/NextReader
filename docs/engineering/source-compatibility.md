@@ -13,8 +13,16 @@ The SDK defines manifest, listings, filters, book list, search, details, chapter
 | In-tree Fixture Novel | Real loopback HTTP, gzip, redirect, two chapter pages, embedded JSON, text and illustration, cookie handshake, authenticated Persian text, logout and another handshake | The fixture advertises Genre and ignores the selected value. Its WebView is simulated. |
 | External Test Source | No host imports. Four books over two pages, a Historical genre selection, search, details and five chapters of the first book over two pages. The explicit repository test installs and removes it and reopens saved text. | Its search ignores filters. The test index exercises local parsing and digest checks. |
 | External FreeWebNovel | Fixed socket-free responses drive the existing guest. Region changes the latest listing URL and filters search results. The guest encodes a Persian query, parses HTML and two JSON chapter pages, handles a 429 retry, requests verification after 403 and uses the returned synthetic cookie to read Arabic text. | This exercises guest selectors and host behavior on invented data. Live service markup, real authentication and device WebView behavior remain unverified. |
-| Native engine, terminal and server | Installation identity and grants, stale overview or challenge rejection, pagination, cancellation and scoped retries. The same source installation and cache rules apply to both transports. | The Flutter filter sheet chooses a listing order. Public book list, search and comparison send empty guest filter lists. Neither CLI exposes guest filter inputs. |
+| Native engine, terminal and server | Installation identity and grants, stale overview or challenge rejection, pagination, cancellation and scoped retries. The same source installation and cache rules apply to both transports. | Single-source browsing supports guest Select choices. Global search, comparison and the unfiltered endpoints pass no filter values. |
 | Flutter text direction | Host tests preserve Arabic and Persian Unicode and query encoding. | Actual right-to-left layout, line wrapping and accessibility require a rendered client check. |
+
+## Guest choices
+
+The source browser requests choices when its filter sheet opens. It preserves the listing order controls and stages guest options until Apply. Reset removes the guest choices while preserving the previous listing order. Dismissing the sheet discards the draft. Search within the same source, paging and refresh keep the applied choices. The guest receives each choice as the exact string from its options. The engine does not infer a provider default or remove books from a guest response. A guest may honor a choice for browsing and ignore it for search.
+
+`wasm_source_filters` asks the existing compiled module for metadata with no network grants, account cookies, settings or response cache. `wasm_source_filtered_books` verifies the reviewed module digest and both origin lists. It validates choices against that module, checks the session again, then asks the guest for one page. Query and listing requests are mutually exclusive. Older clients can continue using their existing unfiltered operations. See [the CLI examples](source-cli.md#browse-approved-sources).
+
+The current controls support Select only. The ABI also defines Text and Toggle. Neither reviewed guest exercises those fields, so they are omitted from the selectable controls. There are limits of 16 fields, 128 choices per field, 256 UTF-8 bytes per label or choice and 64 KiB for the combined Select metadata. Identifiers accept up to 64 ASCII letters, digits, underscores and hyphens. Duplicate identifiers and option text within a field are rejected. A filtered page supports at most 512 books and 2 MiB of book fields, with a 4096-byte cap per field.
 
 ## Sessions and retry
 
@@ -55,6 +63,8 @@ cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_en
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --lib source_comparison
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_catalog
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_comparison
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_engine --test source_filters
+cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test server web_source_filters
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test terminal_sources
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_server --test server webview_receipts
 cargo test --manifest-path engine/Cargo.toml --offline --locked -p nextreader_cli --test sources

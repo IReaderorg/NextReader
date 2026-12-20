@@ -22,6 +22,7 @@ pub mod source_comparison;
 pub mod speech_profiles;
 pub mod speech_service;
 pub mod statistics;
+pub mod storage;
 pub mod sync_config;
 pub mod tracking;
 pub mod translation_service;
@@ -90,6 +91,32 @@ pub struct BookSummary {
     pub has_cover: bool,
     pub favorite: bool,
     pub last_read: f64,
+}
+
+/// A point-in-time resume position. The revision is for equality checks only.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderPosition {
+    pub chapter: u32,
+    pub chapter_count: u32,
+    pub progress: f64,
+    pub last_read: f64,
+    pub revision: String,
+}
+
+pub fn valid_position_revision(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// When saved is false the caller must review the newer position before retrying.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PositionUpdate {
+    pub saved: bool,
+    pub current: ReaderPosition,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

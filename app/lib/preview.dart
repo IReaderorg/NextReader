@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import 'features/downloads/domain/downloads.dart';
 import 'features/downloads/domain/linked_library.dart';
+import 'features/downloads/domain/storage_cleanup.dart';
 import 'features/sources/domain/source.dart';
 import 'features/library/domain/chapter_health.dart';
 import 'features/library/domain/library.dart';
@@ -14,12 +16,13 @@ import 'features/library/domain/shelf/shelf_view.dart';
 part 'preview_notebook.dart';
 part 'preview_shelf.dart';
 part 'preview_shelf_queries.dart';
+part 'preview_storage.dart';
 
 LinkedLibrary createLibrary() => PreviewLibrary();
 
 /// Only reachable through the browser preview and tests.
 class PreviewLibrary
-    with _PreviewNotebook, _PreviewShelf, _PreviewShelfQueries
+    with _PreviewNotebook, _PreviewShelf, _PreviewShelfQueries, _PreviewStorage
     implements LinkedLibrary, LibraryDiagnosticsReader {
   PreviewLibrary({bool empty = false}) {
     if (!empty) {
@@ -46,6 +49,7 @@ class PreviewLibrary
     }
   }
 
+  @override
   final _links = <int, LinkedBook>{};
 
   @override
@@ -236,6 +240,9 @@ class PreviewLibrary
     ],
   );
 
+  int _availableCount(int id) =>
+      _text[id]!.where((e) => e.text.isNotEmpty).length;
+
   Book _insert(String title, String author, List<Chapter> chapters) {
     final id = ++_next;
     _text[id] = chapters;
@@ -245,6 +252,7 @@ class PreviewLibrary
       title: title,
       author: author,
       count: chapters.length,
+      downloaded: _availableCount(id),
     );
   }
 
@@ -329,7 +337,7 @@ class PreviewLibrary
       count: count,
       hasCover: _covers.containsKey(id),
       unread: count - _read.where((e) => e.$1 == id).length,
-      downloaded: _text[id]!.where((e) => e.text.isNotEmpty).length,
+      downloaded: _availableCount(id),
       chapter: chapter ?? b.chapter,
       progress: progress ?? b.progress,
       lastRead: chapter == null

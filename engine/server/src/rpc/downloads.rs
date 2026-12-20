@@ -40,6 +40,12 @@ pub(super) fn dispatch(
             redact_challenge(&mut selection.queue);
             encode(selection)
         }
+        "downloads_repair" => snapshot(api::downloads_repair(
+            db,
+            u32_of(params, "bookId")?,
+            u32_list(params, "chapters")?,
+            typed(params, "tokens").map_err(|_| invalid("tokens"))?,
+        )?),
         "downloads_add" | "downloads_exclude" => {
             let id = u32_of(params, "bookId")?;
             let chapters = u32_list(params, "chapters")?;
@@ -115,6 +121,15 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
         consent: bool,
     }
 
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Repair {
+        book_id: u32,
+        chapters: [u32; 1],
+        tokens: [String; 1],
+        confirmed: bool,
+    }
+
     const INVALID: &str = "downloads.invalid";
     let args = params.as_object().ok_or(INVALID)?;
     let db = state.db_path();
@@ -142,6 +157,20 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
                 request.book_ids[0],
                 request.unread_only,
                 request.enqueue_only,
+            )?)
+        }
+        "downloads_repair" => {
+            let request = Repair::deserialize(params).map_err(|_| INVALID)?;
+            if !request.confirmed {
+                return Err("downloads.confirmation".into());
+            }
+            let [token] = request.tokens;
+            encode(queue::repair(
+                &db,
+                &dir,
+                request.book_id,
+                request.chapters[0],
+                token,
             )?)
         }
         "downloads_control" => {

@@ -352,7 +352,7 @@ class _MigrateState extends State<_Migrate> {
                     onPressed: () => _search(page - 1),
                     child: Text(context.l10n.optionsPrevious),
                   ),
-                if (found.hasNext)
+                if (found.nextSources.isNotEmpty)
                   TextButton(
                     onPressed: () => _search(page + 1),
                     child: Text(context.l10n.next),

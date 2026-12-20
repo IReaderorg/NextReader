@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
+import '../features/downloads/data/download_errors.dart';
 import '../features/downloads/domain/linked_library.dart';
+import '../features/downloads/domain/storage_cleanup.dart';
 import '../features/library/domain/chapter_health.dart';
 import '../features/library/domain/library.dart';
 import '../features/library/domain/library_diagnostics.dart';
@@ -22,6 +24,7 @@ part 'native_statistics.dart';
 part 'native_notebook.dart';
 part 'native_sources.dart';
 part 'native_shelf.dart';
+part 'native_storage.dart';
 
 LinkedLibrary createLibrary() => NativeLibrary();
 
@@ -43,11 +46,17 @@ BackupReport mapBackupReport(wire.RestoreReport result) => (
 );
 
 class NativeLibrary
-    with _NativeNotebook, _NativeSources, _NativeStatistics, _NativeShelf
+    with
+        _NativeNotebook,
+        _NativeSources,
+        _NativeStatistics,
+        _NativeShelf,
+        _NativeStorage
     implements
         LinkedLibrary,
         LibraryDiagnosticsReader,
         PreparedChapterReader,
+        CheckedReaderPositions,
         BackupArchive,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
@@ -219,13 +228,17 @@ class NativeLibrary
   @override
   Future<({Chapter original, Chapter prepared})> readPrepared(
     int id,
-    int index,
-  ) async {
+    int index, {
+    void Function(ReaderPosition)? onPosition,
+  }) async {
     final result = await api.readPreparedChapter(
       db: await _db,
       id: id,
       index: index,
     );
+    if (result.position case final saved?) {
+      onPosition?.call(_position(saved));
+    }
     final raw = (title: result.title, text: result.original);
     final display = result.display;
     return (
@@ -276,6 +289,7 @@ class NativeLibrary
             characterCount: issue.characterCount ?? 0,
             replacementCount: issue.replacementCount ?? 0,
             canRepair: issue.canRepair,
+            repairToken: issue.repairToken,
           ),
         );
       }
@@ -289,6 +303,34 @@ class NativeLibrary
       missingOffline: missing,
       issues: List.unmodifiable(issues),
     );
+  }
+
+  ReaderPosition _position(wire.ReaderPosition value) => (
+    chapter: value.chapter,
+    progress: value.progress,
+    lastRead: value.lastRead,
+    revision: value.revision,
+  );
+
+  @override
+  Future<ReaderPosition> readerPosition(int id) async =>
+      _position(await api.readerPosition(db: await _db, id: id));
+
+  @override
+  Future<PositionUpdate> savePosition(
+    int id,
+    int chapter,
+    double progress, {
+    required String expectedRevision,
+  }) async {
+    final update = await api.setPositionChecked(
+      db: await _db,
+      id: id,
+      index: chapter,
+      progress: progress,
+      expectedRevision: expectedRevision,
+    );
+    return (saved: update.saved, current: _position(update.current));
   }
 
   @override

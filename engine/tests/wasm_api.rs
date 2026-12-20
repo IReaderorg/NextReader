@@ -1,4 +1,5 @@
 use nextreader_engine::api;
+use nextreader_engine::data::wasm_sources::{WasmFilterValue, WasmSourceSelection};
 use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
 use nextreader_source_host::{
     repository::{parse_repository_index, read_module},
@@ -99,6 +100,48 @@ fn installs_executes_and_uninstalls_external_testsource_end_to_end() {
     .expect("search clockwork");
     assert_eq!(search.books.len(), 1);
     assert_eq!(search.books[0].title, "The Clockwork Orchard");
+
+    let selected = WasmSourceSelection::from(&installed);
+    let offered =
+        api::wasm_source_filters(sources_dir.clone(), selected.clone()).expect("metadata");
+    assert_eq!(offered[0].id, "genre");
+    assert!(offered[0].options.iter().any(|name| name == "Historical"));
+    let historical = || {
+        vec![WasmFilterValue {
+            id: "genre".into(),
+            value: "Historical".into(),
+        }]
+    };
+    let subset = api::wasm_source_filtered_books(
+        sources_dir.clone(),
+        selected.clone(),
+        Some("popular".into()),
+        None,
+        1,
+        historical(),
+    )
+    .expect("the existing guest filters its own list");
+    assert_eq!(subset.books.len(), 1);
+    assert!(!subset.has_next_page);
+    let page2 = api::wasm_source_book_list(
+        sources_dir.clone(),
+        installed.id.clone(),
+        "popular".into(),
+        2,
+    )
+    .expect("reference page two");
+    assert_eq!(subset.books[0].key, page2.books[0].key);
+    // This guest advertises Genre but deliberately ignores it for search.
+    let unfiltered = api::wasm_source_filtered_books(
+        sources_dir.clone(),
+        selected,
+        None,
+        Some("clockwork".into()),
+        1,
+        historical(),
+    )
+    .expect("guest search semantics");
+    assert_eq!(unfiltered.books[0].key, search.books[0].key);
 
     let first_book = &page1.books[0];
     let details = api::wasm_source_book_details(

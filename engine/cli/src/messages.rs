@@ -15,11 +15,11 @@ pub(crate) fn failure(code: &str, es: bool) -> (&'static str, &'static str) {
         "limit" => (
             (
                 "The requested workload exceeds a limit.",
-                "Reduce the page, file or fixture size and retry.",
+                "Reduce the selection, page, file or fixture size and retry.",
             ),
             (
                 "La solicitud supera el límite.",
-                "Reduce el tamaño de la página, archivo o colección.",
+                "Reduce la selección o el tamaño de la página, archivo o colección.",
             ),
         ),
         "not_found" => (
@@ -211,6 +211,7 @@ pub(crate) fn label(key: &str, es: bool) -> String {
         "selected" => ("Selected", "Seleccionados"),
         "state" => ("State", "Estado"),
         "unreadOnly" => ("Unread only", "Solo sin leer"),
+        "chapter" => ("Chapter", "Capítulo"),
         "chapterCount" => ("Chapters", "Capítulos"),
         "dateUpload" => ("Upload date", "Fecha de publicación"),
         "genres" => ("Genres", "Géneros"),
@@ -236,6 +237,18 @@ pub(crate) fn label(key: &str, es: bool) -> String {
         "schemaVersion" => ("Schema", "Esquema"),
         "targetSchema" => ("Supported schema", "Esquema compatible"),
         "developmentProfile" => ("Developer profile", "Perfil de desarrollo"),
+        "linked" => ("Linked", "Vinculados"),
+        "protectedChapters" => ("Protected chapters", "Capítulos protegidos"),
+        "reclaimable" => ("Read downloads", "Descargas leídas"),
+        "removable" => ("Removable downloads", "Descargas que se pueden eliminar"),
+        "readRemovable" => (
+            "Removable read downloads",
+            "Descargas leídas que se pueden eliminar",
+        ),
+        "onlyReadChapters" => ("Read chapters only", "Solo capítulos leídos"),
+        "nextCursor" => ("Next page cursor", "Cursor de la página siguiente"),
+        "previewId" => ("Preview ID", "ID de vista previa"),
+        "bookTitle" => ("Book title", "Título del libro"),
         "offline" => ("Offline", "Sin conexión"),
         "runtime" => ("Runtime", "Entorno de ejecución"),
         "profile" => ("Profile", "Perfil"),

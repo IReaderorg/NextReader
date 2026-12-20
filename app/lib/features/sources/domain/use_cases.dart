@@ -7,7 +7,7 @@ typedef SourceProblem = ({String? name, SourceIssue issue});
 typedef Results = ({
   List<BookMatch> matches,
   List<SourceProblem> errors,
-  bool hasNext,
+  Set<String> nextSources,
 });
 
 class FindBooks {
@@ -20,11 +20,12 @@ class FindBooks {
     int page, {
     bool Function()? cancelled,
     SourceOrder? order,
+    Map<String, String> filters = const {},
     bool Function(Source)? authorized,
   }) async {
     final matches = <BookMatch>[];
     final errors = <SourceProblem>[];
-    var next = false;
+    final next = <String>{};
     final queue = sources.iterator;
     Future<void> worker() async {
       while (cancelled?.call() != true && queue.moveNext()) {
@@ -41,8 +42,31 @@ class FindBooks {
           check();
           final adapter = catalog;
           final List<RemoteBook> books;
-          if (order != null && query.isEmpty && sources.length == 1) {
-            if (!source.orders.contains(order) || adapter is! OrderedCatalog) {
+          bool? hasNext;
+          if (filters.isNotEmpty &&
+              (sources.length != 1 || adapter is! FilteredCatalog)) {
+            throw const SourceFailure(SourceIssue.listUnavailable);
+          }
+          if (query.isEmpty &&
+              order != null &&
+              !source.orders.contains(order)) {
+            throw const SourceFailure(SourceIssue.listUnavailable);
+          }
+          if (adapter is FilteredCatalog) {
+            final result = await adapter.browsePage(
+              source,
+              query,
+              page,
+              order: order,
+              choices: filters,
+              cancelled: () =>
+                  cancelled?.call() == true ||
+                  authorized?.call(source) == false,
+            );
+            books = result.books;
+            hasNext = result.hasNext;
+          } else if (order != null && query.isEmpty && sources.length == 1) {
+            if (adapter is! OrderedCatalog) {
               throw const SourceFailure(SourceIssue.listUnavailable);
             }
             books = await adapter.browseOrdered(source, order, page);
@@ -51,7 +75,7 @@ class FindBooks {
           }
           if (cancelled?.call() == true) return;
           check();
-          next = next || books.isNotEmpty;
+          if (hasNext ?? books.isNotEmpty) next.add(source.id);
           matches.addAll(books.map((book) => (source: source, book: book)));
         } catch (error) {
           if (cancelled?.call() == true) return;
@@ -65,7 +89,7 @@ class FindBooks {
     }
 
     await Future.wait([for (var i = 0; i < 3; i++) worker()]);
-    return (matches: matches, errors: errors, hasNext: next);
+    return (matches: matches, errors: errors, nextSources: next);
   }
 }
 

@@ -3,7 +3,9 @@ use super::{
     safe_text, selected,
 };
 use nextreader_engine::{
-    data::wasm_sources::{WasmBookDetails, WasmBookPage, WasmChapterPage},
+    data::wasm_sources::{
+        WasmBookDetails, WasmBookPage, WasmChapterPage, WasmFilterValue, WasmSourceFilter,
+    },
     domain::source_comparison::SourceComparison,
 };
 use nextreader_source_host::repository::manifest_origins;
@@ -81,14 +83,36 @@ fn author(value: &Option<String>) -> Option<String> {
     value.as_deref().map(|name| safe_text(name, 160))
 }
 
+pub(super) fn filters(ctx: &Context, id: &str, offset: u32) -> CliResult<Value> {
+    let row = selected(ctx, id)?;
+    let offered: Vec<WasmSourceFilter> = serde_json::from_value(
+        ctx.rpc("wasm_source_filters", json!({"selection":reviewed(&row)}))?,
+    )?;
+    let mut report = page(ctx, &offered, offset, |field| {
+        json!({
+            "id":safe_text(&field.id,64),
+            "label":safe_text(&field.label,256),
+            "options":field.options.iter().map(|value|safe_text(value,256)).collect::<Vec<_>>(),
+        })
+    });
+    report["sourceId"] = row.id.into();
+    Ok(report)
+}
+
 pub(super) fn books(
     ctx: &Context,
     id: &str,
     query: Option<&str>,
     request: ProviderPage,
+    filters: &[WasmFilterValue],
 ) -> CliResult<Value> {
     let row = active(ctx, id)?;
-    let mut args = reviewed(&row);
+    let selection = reviewed(&row);
+    let mut args = if filters.is_empty() {
+        selection
+    } else {
+        json!({"selection":selection,"filters":filters})
+    };
     args["consent"] = true.into();
     args["page"] = request.page.into();
     let method = if let Some(query) = query {
@@ -97,6 +121,11 @@ pub(super) fn books(
     } else {
         args["listingId"] = json!("popular");
         "wasm_source_book_list"
+    };
+    let method = if filters.is_empty() {
+        method
+    } else {
+        "wasm_source_filtered_books"
     };
     let reply: WasmBookPage = serde_json::from_value(ctx.rpc(method, args)?)?;
     let report = page(ctx, &reply.books, request.offset, |book| {

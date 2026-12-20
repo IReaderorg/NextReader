@@ -1,9 +1,11 @@
 import 'package:nextreader/features/downloads/domain/downloads.dart';
+import 'package:nextreader/features/library/domain/chapter_health.dart';
 
 /// Scripted bridge replies. The real Rust tests own chapter selection,
 /// checkpointing, retries, and cancellation while a transfer is in flight.
 class QueueProbe implements DownloadStore {
   DownloadSnapshot response = const DownloadSnapshot(revision: 0);
+  final repairs = <(int, List<ChapterHealthRepair>)>[];
   final adds = <(int, List<int>)>[];
   final selections = <(List<int>, bool)>[];
   final excludes = <(int, List<int>)>[];
@@ -11,6 +13,7 @@ class QueueProbe implements DownloadStore {
   final polls = <int>[];
   int starts = 0;
   Future<DownloadSnapshot?> Function()? onPoll;
+  Future<DownloadSnapshot> Function()? onRepair;
   Future<DownloadSnapshot> Function()? onAdd;
   Future<DownloadSelection> Function()? onAddBooks;
   Future<DownloadSnapshot> Function()? onWork;
@@ -30,6 +33,15 @@ class QueueProbe implements DownloadStore {
   Future<DownloadSnapshot> add(int bookId, List<int> chapters) async {
     adds.add((bookId, chapters));
     return onAdd == null ? response : await onAdd!();
+  }
+
+  @override
+  Future<DownloadSnapshot> repair(
+    int bookId,
+    List<ChapterHealthRepair> chapters,
+  ) async {
+    repairs.add((bookId, chapters));
+    return onRepair == null ? response : await onRepair!();
   }
 
   @override

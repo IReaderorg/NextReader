@@ -224,7 +224,8 @@ final class _Probe {
     }
     _check(!policy.backgroundSchedulingApproved);
     if (!fresh) {
-      await _empty();
+      host.stage = _Stage.reopen;
+      await _empty(upgradeOwnedProfile: true);
     } else {
       await marker.create(exclusive: true);
     }
@@ -232,8 +233,15 @@ final class _Probe {
     return _seed();
   }
 
-  Future<void> _empty() async {
-    final view = await library.libraryDiagnostics(checkIntegrity: true);
+  Future<void> _empty({bool upgradeOwnedProfile = false}) async {
+    var view = await library.libraryDiagnostics(checkIntegrity: true);
+    if (upgradeOwnedProfile && view.status == LibraryHealth.needsUpgrade) {
+      // Only a signed, previously completed probe can reach this branch.
+      // Diagnostics are read-only. Use the normal engine open to migrate,
+      // then require the same empty, consistent profile as on a fresh run.
+      _check((await library.books()).isEmpty);
+      view = await library.libraryDiagnostics(checkIntegrity: true);
+    }
     _check(
       view.status == LibraryHealth.healthy &&
           view.counts?.books == 0 &&
@@ -359,10 +367,7 @@ final class _Probe {
     await _checkSource();
     host.stage = _Stage.handoff;
     final dir = await backend.sourceDirectory;
-    for (var i = 0; i < _chapters + 2; i++) {
-      final body =
-          '<html><body><div id="chapter-body"><p>Fixture page $i</p></div></body></html>';
-      final url = _chapter(i).toString();
+    Future<void> cachePage(String url, String body) async {
       final receipt = await api.wasmSourceBeginWebview(
         dir: dir,
         sourceId: _source,
@@ -376,6 +381,36 @@ final class _Probe {
         body: body,
         cookies: const [],
         receipt: receipt,
+      );
+    }
+
+    // Exercise both native filter calls on the installed guest. Its listing
+    // accepts choices without narrowing results and uses only this local page.
+    final source = (await backend.load()).single.source;
+    final genre = (await backend.filterChoices(source)).single;
+    _check(genre.id == 'genre' && genre.options.contains('Fantasy'));
+    await cachePage(
+      '$_origin/popular?page=1',
+      '<article class="book"><a class="link" href="/book/fixture"></a>'
+          '<h2>Fixture listing</h2></article>',
+    );
+    final listing = await backend.browsePage(
+      source,
+      '',
+      1,
+      order: null,
+      choices: {genre.id: 'Fantasy'},
+      cancelled: () => false,
+    );
+    _check(!listing.hasNext && listing.books.single.title == 'Fixture listing');
+    final unfiltered = await backend.browsePage(source, '', 1);
+    _check(
+      !unfiltered.hasNext && unfiltered.books.single == listing.books.single,
+    );
+    for (var i = 0; i < _chapters + 2; i++) {
+      await cachePage(
+        _chapter(i).toString(),
+        '<html><body><div id="chapter-body"><p>Fixture page $i</p></div></body></html>',
       );
     }
     host.stage = _Stage.library;

@@ -1,3 +1,4 @@
+import '../../library/domain/chapter_health.dart';
 import '../domain/downloads.dart';
 import '../domain/linked_library.dart';
 
@@ -16,6 +17,12 @@ final class PreviewDownloads implements DownloadStore {
   @override
   Future<DownloadSnapshot> add(int bookId, List<int> chapters) async =>
       throw const DownloadException(DownloadIssue.unavailable);
+
+  @override
+  Future<DownloadSnapshot> repair(
+    int bookId,
+    List<ChapterHealthRepair> chapters,
+  ) async => throw const DownloadException(DownloadIssue.unavailable);
 
   @override
   Future<DownloadSelection> addBooks(

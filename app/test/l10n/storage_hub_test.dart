@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/domain/storage_cleanup.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/downloads/presentation/storage_cleanup_page.dart';
 import 'package:nextreader/features/library/domain/library.dart';
@@ -18,9 +22,52 @@ class _RetryLibrary extends PreviewLibrary {
   bool failScan = true;
 
   @override
-  Future<List<Book>> books() async {
+  Future<StoragePage> storagePage({String? cursor, int limit = 128}) async {
     if (failScan) throw StateError('private-path?token=hidden');
-    return super.books();
+    return super.storagePage(cursor: cursor, limit: limit);
+  }
+}
+
+class _StorageProbe extends PreviewLibrary {
+  _StorageProbe() : super(empty: true);
+
+  final cursors = <String?>[];
+  int previews = 0;
+  int commits = 0;
+  DownloadIssue? issue;
+  Future<void>? pendingReview;
+
+  @override
+  Future<List<Book>> books() => throw StateError('Unexpected shelf scan');
+
+  @override
+  Future<List<ChapterInfo>> contents(int id) =>
+      throw StateError('Unexpected per-book scan');
+
+  @override
+  Future<StoragePage> storagePage({String? cursor, int limit = 128}) {
+    cursors.add(cursor);
+    return super.storagePage(cursor: cursor, limit: 1);
+  }
+
+  @override
+  Future<StoragePreview> storagePreview({
+    int? bookId,
+    required bool onlyReadChapters,
+  }) async {
+    previews++;
+    await pendingReview;
+    return super.storagePreview(
+      bookId: bookId,
+      onlyReadChapters: onlyReadChapters,
+    );
+  }
+
+  @override
+  Future<int> storageCleanup(StoragePreview preview) async {
+    commits++;
+    if (issue case final failure?) throw DownloadException(failure);
+    return super.storageCleanup(preview);
   }
 }
 
@@ -168,5 +215,101 @@ void main() {
     expect(find.text('Tu biblioteca está vacía'), findsOneWidget);
     await _press(tester, find.byTooltip('Volver a analizar la biblioteca'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('one page call at a time without the per-book fallback', (
+    tester,
+  ) async {
+    final library = _StorageProbe();
+    await _seed(library);
+    await library.saveBook('Local', 'Autor', [
+      (title: 'Capítulo', text: 'Local'),
+    ]);
+    await _mount(tester, library);
+    expect(library.cursors, [null]);
+    final strings = tester.element(find.byType(StorageCleanupPage)).l10n;
+    await _press(tester, find.text(strings.nextPage));
+    expect(library.cursors.length, 2);
+    expect(library.cursors.last, isNotNull);
+    expect(find.text('Local'), findsOneWidget);
+    expect(find.text(strings.nextPage), findsNothing);
+    expect(find.byTooltip(strings.storageHubBookActions), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a protected library explains why cleanup is disabled', (
+    tester,
+  ) async {
+    final library = PreviewLibrary(empty: true);
+    await library.saveBook('Local', 'Autor', [
+      (title: 'Capítulo', text: 'Personal'),
+    ]);
+    await _mount(tester, library);
+    expect(
+      find.textContaining('Las copias locales y sin verificar'),
+      findsOneWidget,
+    );
+    final strings = tester.element(find.byType(StorageCleanupPage)).l10n;
+    expect(find.byTooltip(strings.storageHubBookActions), findsNothing);
+    final clean = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text(strings.storageHubNoRead),
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      ),
+    );
+    expect(clean.onPressed, isNull);
+  });
+
+  testWidgets('a late preview cannot reopen cleanup after Back', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    final library = _StorageProbe()..pendingReview = pending.future;
+    await _seed(library);
+    await _mount(tester, library, more: true);
+    await _press(tester, find.text('Almacenamiento y limpieza'));
+    await tester.tap(find.text('Eliminar 1 descarga leída'));
+    await tester.pump();
+    expect(library.previews, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('¿Eliminar las descargas leídas?'), findsNothing);
+    expect(find.byType(StorageCleanupPage), findsNothing);
+    expect(library.commits, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cancel and stale approval never report success', (tester) async {
+    final library = _StorageProbe();
+    final id = await _seed(library);
+    await _mount(tester, library);
+    final clean = find.text('Eliminar 1 descarga leída');
+    await _press(tester, clean);
+    expect(library.previews, 1);
+    expect(library.commits, 0);
+    // Reviewing a finished preview is idle, but must not permit a second scan.
+    expect(
+      find.byType(LinearProgressIndicator, skipOffstage: false),
+      findsNothing,
+    );
+    final rescan = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byType(IconButton),
+    );
+    expect(tester.widget<IconButton>(rescan).onPressed, isNull);
+    await _press(tester, find.text('Cancelar'));
+    expect(tester.widget<IconButton>(rescan).onPressed, isNotNull);
+    expect(library.commits, 0);
+    library.issue = DownloadIssue.stale;
+    await _press(tester, clean);
+    await _press(tester, find.text('Eliminar'));
+    expect(library.previews, 2);
+    expect(library.commits, 1);
+    expect(find.textContaining('Han cambiado las descargas'), findsOneWidget);
+    expect(find.text('Se eliminó 1 capítulo descargado.'), findsNothing);
+    expect((await library.read(id, 0)).text, 'Saved');
+    expect(library.cursors, [null, null]);
   });
 }

@@ -228,7 +228,7 @@ _GROUPS = {
     "security": ("device_vault_", "create_lock_", "verify_lock_", "import_cloud_credential"),
     "preferences": ("kv_",),
     "backup": ("backup_", "restore_backup", "restore_preview"),
-    "downloads": ("downloads_", "store_download", "evict_download", "store_linked_download", "evict_linked"),
+    "downloads": ("storage_", "downloads_", "store_download", "evict_download", "store_linked_download", "evict_linked"),
     "sources": ("wasm_", "source_"),
     "translation": ("translation_",),
     "rules": ("reading_pref", "reading_rule", "reading_server", "reading_reset", "prepare_text", "read_prepared"),
@@ -245,7 +245,7 @@ _GROUPS = {
                 "shelf_", "mark_", "restore_shelf_", "change_shelf_", "unfile_", "categories", "category_",
                 "create_category", "delete_category", "set_", "apply_category", "preview_category",
                 "read_chapter", "cover", "contents", "chapter_", "reader_font_", "search_", "bookmark",
-                "batch_", "evict_", "clear_history"),
+                "batch_", "evict_", "clear_history", "reader_position"),
 }
 
 

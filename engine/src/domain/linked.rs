@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use url::Url;
 
 pub(crate) const MAX_CHAPTERS: usize = 10_000;
+pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const BAD_URL: &str =
     "Use a public HTTPS link on the same source without credentials or fragments.";
 
@@ -183,7 +184,7 @@ pub(crate) fn canonical_book(mut details: LinkedDetails) -> Result<LinkedDetails
     Ok(details)
 }
 pub(crate) fn validate_text(text: &str) -> Result<(), String> {
-    if text.len() > 8 * 1024 * 1024 || text.trim().is_empty() || text.contains('\0') {
+    if text.len() > MAX_DOWNLOAD_BYTES || text.trim().is_empty() || text.contains('\0') {
         return Err("A downloaded chapter must contain readable text up to 8 MiB.".into());
     }
     Ok(())

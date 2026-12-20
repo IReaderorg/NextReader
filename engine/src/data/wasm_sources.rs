@@ -17,10 +17,12 @@ mod browser;
 mod browser_tests;
 mod catalog;
 mod cover_preview;
+mod filters;
 
 pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
 pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
+pub use filters::{check_filter_values, source_filtered_books, source_filters};
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -110,6 +112,42 @@ pub struct WasmSourceInspect {
 pub struct WasmListing {
     pub id: String,
     pub label: String,
+}
+
+/// A filter choice belongs to the reviewed guest and its exact grants.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmSourceSelection {
+    pub source_id: String,
+    pub expected_sha256: String,
+    pub expected_origins: Vec<String>,
+    pub expected_cover_origins: Vec<String>,
+}
+
+impl From<&WasmInstalledSource> for WasmSourceSelection {
+    fn from(row: &WasmInstalledSource) -> Self {
+        Self {
+            source_id: row.id.clone(),
+            expected_sha256: row.sha256.clone(),
+            expected_origins: row.approved_origins.clone(),
+            expected_cover_origins: row.cover_origins.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmSourceFilter {
+    pub id: String,
+    pub label: String,
+    pub options: Vec<String>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmFilterValue {
+    pub id: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

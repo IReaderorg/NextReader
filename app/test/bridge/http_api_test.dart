@@ -53,6 +53,68 @@ final class _Failure {
 
 void main() {
   test(
+    'position saves carry only the approved checkpoint and target',
+    () async {
+      final approved = 'a' * 64;
+      final newer = 'b' * 64;
+      final snapshot = {
+        'chapter': 1,
+        'chapterCount': 3,
+        'lastRead': 123.25,
+        'progress': .5,
+        'revision': approved,
+      };
+      api.configureHttpApi(
+        _client((call) {
+          expect(call.params.containsKey('db'), isFalse);
+          switch (call.method) {
+            case 'read_prepared_chapter':
+              return {
+                'title': 'First',
+                'original': 'Paragraph',
+                'display': null,
+                if (call.params['index'] == 0) 'position': snapshot,
+              };
+            case 'reader_position':
+              expect(call.params, {'id': 12});
+              return snapshot;
+            case 'set_position_checked':
+              expect(call.params, {
+                'id': 12,
+                'index': 0,
+                'progress': .75,
+                'expectedRevision': approved,
+              });
+              return {
+                'saved': false,
+                'current': {...snapshot, 'revision': newer, 'progress': .875},
+              };
+            default:
+              fail('unexpected operation');
+          }
+        }),
+      );
+      const db = 'private-test-library';
+      final chapter = await api.readPreparedChapter(db: db, id: 12, index: 0);
+      expect(chapter.position?.revision, approved);
+      final legacy = await api.readPreparedChapter(db: db, id: 12, index: 1);
+      expect(legacy.position, isNull);
+      final saved = await api.readerPosition(db: db, id: 12);
+      expect(saved.lastRead, 123.25);
+      final update = await api.setPositionChecked(
+        db: db,
+        id: 12,
+        index: 0,
+        progress: .75,
+        expectedRevision: saved.revision,
+      );
+      expect(update.saved, isFalse);
+      expect(update.current.revision, newer);
+      expect(update.current.progress, .875);
+    },
+  );
+
+  test(
     'only opaque server IDs reach an optional observer, even on failure',
     () async {
       final seen = <String>[];
@@ -86,6 +148,86 @@ void main() {
         throwsA(isA<api.RpcFailure>()),
       );
       expect(seen, [code, code]);
+    },
+  );
+
+  test('filter errors keep stable display reasons without provider data', () {
+    for (final (code, expected) in [
+      ('source.conflict', SourceIssue.changed),
+      ('catalog.stale', SourceIssue.changed),
+      ('source.invalid', SourceIssue.listUnavailable),
+      ('catalog.limit', SourceIssue.catalogLimit),
+      ('private fixture source.invalid', SourceIssue.unavailable),
+    ]) {
+      final failure = sourceAdapterFailure(SourceOperation.browse, code);
+      expect(failure.issue, expected);
+      expect(failure.toString(), isNot(contains('private fixture')));
+    }
+  });
+
+  test(
+    'filtered browsing sends the exact reviewed choice to the server',
+    () async {
+      final calls = <_Call>[];
+      api.configureHttpApi(
+        _client((call) {
+          if (call.method == 'wasm_source_filters') {
+            return [
+              {
+                'id': 'region',
+                'label': 'Región',
+                'options': ['Todos', 'تاریخی'],
+              },
+            ];
+          }
+          return {'books': <Object?>[], 'hasNextPage': true};
+        }, log: calls),
+      );
+      final selection = wire.WasmSourceSelection(
+        sourceId: 'fixture',
+        expectedSha256: 'digest',
+        expectedOrigins: const ['https://fixture.example.test'],
+        expectedCoverOrigins: const [],
+      );
+      final fields = await api.wasmSourceFilters(
+        dir: 'private',
+        selection: selection,
+      );
+      expect(fields.single.label, 'Región');
+      final result = await api.wasmSourceFilteredBooks(
+        dir: 'private',
+        selection: selection,
+        listingId: null,
+        query: 'Libro',
+        page: 2,
+        filters: [
+          wire.WasmFilterValue(
+            id: fields.single.id,
+            value: fields.single.options.last,
+          ),
+        ],
+      );
+      expect(result.hasNextPage, isTrue);
+      expect(calls.map((call) => call.method), [
+        'wasm_source_filters',
+        'wasm_source_filtered_books',
+      ]);
+      const reviewed = {
+        'sourceId': 'fixture',
+        'expectedSha256': 'digest',
+        'expectedOrigins': ['https://fixture.example.test'],
+        'expectedCoverOrigins': <String>[],
+      };
+      expect(calls.first.params, {'selection': reviewed});
+      expect(calls.last.params, {
+        'selection': reviewed,
+        'listingId': null,
+        'query': 'Libro',
+        'page': 2,
+        'filters': [
+          {'id': 'region', 'value': 'تاریخی'},
+        ],
+      });
     },
   );
 
@@ -152,6 +294,12 @@ void main() {
       expect(issue.replacementCount, isNull);
       expect(issue.toJson()['reason'], 'tooShort');
       expect(issue.canRepair, isTrue);
+      expect(issue.repairToken, isNull);
+      final verified = wire.ChapterHealthFinding.fromJson({
+        ...issue.toJson(),
+        'repairToken': 'opaque',
+      });
+      expect(verified.repairToken, 'opaque');
     },
   );
 
@@ -1490,6 +1638,85 @@ void main() {
     },
   );
 
+  test(
+    'storage uses explicit scopes and sends no local paths or content',
+    () async {
+      const db = 'private database';
+      const book = {
+        'id': 42,
+        'title': 'Harbor',
+        'author': 'A',
+        'chapterCount': 4,
+        'unread': 1,
+        'downloaded': 3,
+        'chapter': 0,
+        'progress': 0,
+        'hasCover': false,
+        'favorite': true,
+        'lastRead': 0,
+      };
+      api.configureHttpApi(
+        _client((call) {
+          switch (call.method) {
+            case 'storage_list':
+              expect(call.params, {'cursor': 'next', 'limit': 1});
+              return {
+                'books': 2,
+                'chapters': 5,
+                'offline': 4,
+                'linked': 1,
+                'reclaimable': 1,
+                'protectedChapters': 2,
+                'items': [
+                  {
+                    'book': book,
+                    'linked': true,
+                    'removable': 2,
+                    'readRemovable': 1,
+                  },
+                ],
+                'nextCursor': null,
+              };
+            case 'storage_preview':
+              expect(call.params, {'bookId': null, 'onlyReadChapters': true});
+              return {
+                'bookTitle': null,
+                'books': 1,
+                'chapters': 1,
+                'previewId': 'selection',
+              };
+            case 'storage_cleanup':
+              expect(call.params, {
+                'bookId': null,
+                'onlyReadChapters': true,
+                'previewId': 'selection',
+              });
+              return 1;
+            default:
+              fail(call.method);
+          }
+        }),
+      );
+      final page = await api.storageList(db: db, cursor: 'next', limit: 1);
+      expect(page.items.single.book.id, 42);
+      expect(page.items.single.removable, 2);
+      expect(page.items.single.readRemovable, 1);
+      expect(page.protectedChapters, 2);
+      expect(page.nextCursor, isNull);
+      final preview = await api.storagePreview(db: db, onlyReadChapters: true);
+      expect(preview.bookTitle, isNull);
+      expect(preview.chapters, 1);
+      expect(
+        await api.storageCleanup(
+          db: db,
+          onlyReadChapters: true,
+          previewId: preview.previewId,
+        ),
+        1,
+      );
+    },
+  );
+
   test('download polling transfers changes and carries a scoped verification token', () async {
     const db = 'private database';
     final jobs = [
@@ -1520,6 +1747,12 @@ void main() {
         switch (call.method) {
           case 'downloads_load' || 'downloads_work':
             expect(call.params, isEmpty);
+          case 'downloads_repair':
+            expect(call.params, {
+              'bookId': 3,
+              'chapters': [7, 2],
+              'tokens': ['first', 'second'],
+            });
           case 'downloads_add' || 'downloads_exclude':
             expect(call.params, {
               'bookId': 3,
@@ -1541,6 +1774,13 @@ void main() {
     expect(queue.jobs.single.failure, wire.DownloadFailure.verification);
     expect(queue.jobs.single.state, wire.DownloadState.failed);
     await api.downloadsAdd(db: db, bookId: 3, chapters: [7, 2]);
+    final repair = await api.downloadsRepair(
+      db: db,
+      bookId: 3,
+      chapters: [7, 2],
+      tokens: ['first', 'second'],
+    );
+    expect(repair.revision, 44);
     await api.downloadsExclude(db: db, bookId: 3, chapters: [7, 2]);
     await api.downloadsControl(
       db: db,
@@ -2386,7 +2626,7 @@ void main() {
             'sourceCacheTruncated': true,
           },
           'library_diagnostics' => {
-            'schemaVersion': 23,
+            'schemaVersion': 24,
             'status': 'healthy',
             'counts': {
               'books': 7,

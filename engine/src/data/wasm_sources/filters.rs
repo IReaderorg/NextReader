@@ -1,0 +1,297 @@
+//! Guest choices are immutable metadata. Only an authenticated book request
+//! receives the source's approved origins, settings, browser state and cache.
+use super::{
+    NetworkPolicy, SourceContext, SourceInstaller, WasmBookPage, WasmFilterValue, WasmSourceFilter,
+    WasmSourceSelection, host, map_book_page, source_guard, source_write_guard, verified_marker,
+};
+use crate::data::{telemetry::Layer, trace_scope};
+use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
+use nextreader_source_sdk::protocol::{
+    ABI_VERSION, FilterDef, FilterValue, SourceRequest, SourceResponse,
+};
+use std::collections::HashSet;
+
+#[cfg(test)]
+mod tests;
+
+const INVALID: &str = "source.invalid";
+const LIMIT: &str = "catalog.limit";
+const STALE: &str = "source.conflict";
+const MAX_FILTERS: usize = 16;
+const MAX_OPTIONS: usize = 128;
+const MAX_BYTES: usize = 64 * 1024;
+
+fn identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn visible(text: &str) -> bool {
+    !text.trim().is_empty()
+        && !text
+            .chars()
+            // A terminal would replace line separators and direction controls,
+            // making the displayed choice differ from the value the guest accepts.
+            .any(|c| c.is_control() || matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+}
+
+fn choices(definitions: Vec<FilterDef>) -> Result<Vec<WasmSourceFilter>, String> {
+    if definitions.len() > MAX_FILTERS {
+        return Err(LIMIT.into());
+    }
+    let mut ids = HashSet::new();
+    let mut remaining = MAX_BYTES;
+    let mut result = Vec::new();
+    for definition in definitions {
+        let id = match &definition {
+            FilterDef::Select { id, .. }
+            | FilterDef::Text { id, .. }
+            | FilterDef::Toggle { id, .. } => id,
+        };
+        if !identifier(id) || !ids.insert(id.clone()) {
+            return Err(INVALID.into());
+        }
+        // No reviewed guest defines free text or toggle semantics. Do not
+        // suggest that a field can be used if we cannot send it faithfully.
+        let FilterDef::Select { id, label, options } = definition else {
+            continue;
+        };
+        if options.len() > MAX_OPTIONS || label.len() > 256 {
+            return Err(LIMIT.into());
+        }
+        if options.is_empty() || !visible(&label) {
+            return Err(INVALID.into());
+        }
+        remaining = remaining.checked_sub(id.len() + label.len()).ok_or(LIMIT)?;
+        let mut unique = HashSet::new();
+        for value in &options {
+            if value.len() > 256 {
+                return Err(LIMIT.into());
+            }
+            if !visible(value) || !unique.insert(value) {
+                return Err(INVALID.into());
+            }
+            remaining = remaining.checked_sub(value.len()).ok_or(LIMIT)?;
+        }
+        result.push(WasmSourceFilter { id, label, options });
+    }
+    Ok(result)
+}
+
+/// Also used by the CLI to reject malformed dry runs without executing a guest.
+pub fn check_filter_values(requested: &[WasmFilterValue]) -> Result<(), String> {
+    if requested.len() > MAX_FILTERS {
+        return Err(LIMIT.into());
+    }
+    if requested.is_empty() {
+        return Err(INVALID.into());
+    }
+    let mut ids = HashSet::new();
+    for field in requested {
+        if field.value.len() > 256 {
+            return Err(LIMIT.into());
+        }
+        if !identifier(&field.id) || !visible(&field.value) || !ids.insert(&field.id) {
+            return Err(INVALID.into());
+        }
+    }
+    Ok(())
+}
+
+fn validate(
+    offered: &[WasmSourceFilter],
+    requested: Vec<WasmFilterValue>,
+) -> Result<Vec<FilterValue>, String> {
+    let mut result = Vec::new();
+    for filter in offered {
+        if let Some(input) = requested.iter().find(|input| input.id == filter.id) {
+            if !filter.options.contains(&input.value) {
+                return Err(INVALID.into());
+            }
+            result.push(FilterValue {
+                id: filter.id.clone(),
+                value: input.value.clone(),
+            });
+        }
+    }
+    // Reject fields that are absent from this guest's current choices.
+    if result.is_empty() || result.len() != requested.len() {
+        return Err(INVALID.into());
+    }
+    Ok(result)
+}
+
+fn review(installer: &SourceInstaller, selected: &WasmSourceSelection) -> Result<(), String> {
+    if !super::is_valid_source_id(&selected.source_id) || selected.expected_sha256.len() != 64 {
+        return Err(INVALID.into());
+    }
+    if installer
+        .list_sources()
+        .map_err(|_| STALE)?
+        .iter()
+        .any(|row| {
+            row.enabled
+                && row.abi == ABI_VERSION
+                && row.id == selected.source_id
+                && row.sha256 == selected.expected_sha256
+                && !row.approved_origins.is_empty()
+                && row.approved_origins == selected.expected_origins
+                && row.cover_origins == selected.expected_cover_origins
+        })
+    {
+        Ok(())
+    } else {
+        Err(STALE.into())
+    }
+}
+
+pub fn source_filters(
+    dir: &str,
+    selection: &WasmSourceSelection,
+) -> Result<Vec<WasmSourceFilter>, String> {
+    let installer = SourceInstaller::new(dir);
+    let bytes = {
+        let _guard = source_guard();
+        review(&installer, selection)?;
+        installer
+            .read_wasm(&selection.source_id)
+            .map_err(|_| STALE)?
+    };
+    let result = trace_scope::measure(dir, Layer::Source, "source_filters", || {
+        let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+        let offered = host().filters(&bytes, &mut isolated).map_err(|_| INVALID)?;
+        choices(offered)
+    });
+    let _guard = source_guard();
+    review(&installer, selection)?;
+    result
+}
+
+fn request(
+    listing_id: Option<String>,
+    query: Option<String>,
+    page: u32,
+    requested: Vec<WasmFilterValue>,
+    mut inspect: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
+) -> Result<SourceRequest, String> {
+    if page == 0 {
+        return Err(INVALID.into());
+    }
+    let SourceResponse::Filters {
+        filters: definitions,
+    } = inspect(SourceRequest::Filters)?
+    else {
+        return Err(INVALID.into());
+    };
+    let filters = validate(&choices(definitions)?, requested)?;
+    match (listing_id, query) {
+        (Some(listing_id), None) if identifier(&listing_id) => {
+            let SourceResponse::Listings { listings } = inspect(SourceRequest::Listings)? else {
+                return Err(INVALID.into());
+            };
+            if listings.len() > 64 {
+                return Err(LIMIT.into());
+            }
+            if !listings.iter().any(|listing| listing.id == listing_id) {
+                return Err(INVALID.into());
+            }
+            Ok(SourceRequest::BookList {
+                listing_id,
+                page,
+                filters,
+            })
+        }
+        (None, Some(query))
+            if query.len() <= 2048
+                && !query.trim().is_empty()
+                && !query.chars().any(char::is_control) =>
+        {
+            Ok(SourceRequest::Search {
+                query,
+                page,
+                filters,
+            })
+        }
+        _ => Err(INVALID.into()),
+    }
+}
+
+fn page_result(response: SourceResponse) -> Result<WasmBookPage, String> {
+    let SourceResponse::BookPage { page } = response else {
+        return Err(INVALID.into());
+    };
+    if page.books.len() > 512 {
+        return Err(LIMIT.into());
+    }
+    let mut remaining = 2 * 1024 * 1024usize;
+    for book in &page.books {
+        for field in [
+            Some(&book.key),
+            Some(&book.title),
+            book.author.as_ref(),
+            book.cover_url.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if field.len() > 4096 {
+                return Err(LIMIT.into());
+            }
+            remaining = remaining.checked_sub(field.len()).ok_or(LIMIT)?;
+        }
+    }
+    Ok(map_book_page(page))
+}
+
+pub fn source_filtered_books(
+    dir: &str,
+    selection: &WasmSourceSelection,
+    listing_id: Option<String>,
+    query: Option<String>,
+    page: u32,
+    filters: Vec<WasmFilterValue>,
+) -> Result<WasmBookPage, String> {
+    check_filter_values(&filters)?;
+    let installer = SourceInstaller::new(dir);
+    let (mut session, bytes, mut context) = {
+        let _guard = source_guard();
+        review(&installer, selection)?;
+        installer.catalog_session(&selection.source_id, Some(&selection.expected_sha256), true)?
+    };
+    let (digest, module) = host().compile_cached(&bytes).map_err(|_| INVALID)?;
+    if digest != selection.expected_sha256 {
+        return Err(STALE.into());
+    }
+    drop(bytes);
+    let request = request(listing_id, query, page, filters, |input| {
+        let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+        host()
+            .execute_module(&module, &input, &mut isolated)
+            .map_err(|_| INVALID.into())
+    })?;
+    {
+        let _guard = source_guard();
+        session.verify(&installer, false)?;
+    }
+    let result = trace_scope::measure(dir, Layer::Source, "source_filtered_books", || {
+        host()
+            .execute_module(&module, &request, &mut context)
+            .map_err(|error| {
+                verified_marker(&error, session.origins().iter().map(String::as_str))
+                    .unwrap_or_else(|| "source.unavailable".to_owned())
+            })
+            .and_then(page_result)
+    });
+    let _guard = source_write_guard();
+    if result.is_ok()
+        || result
+            .as_ref()
+            .is_err_and(|e| e.starts_with(WEBVIEW_REQUIRED_MARKER))
+    {
+        session.finish(&installer, &context)?;
+    }
+    result
+}

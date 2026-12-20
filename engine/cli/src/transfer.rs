@@ -80,6 +80,17 @@ pub(crate) enum BackupCommand {
 
 #[derive(Subcommand)]
 pub(crate) enum HealthCommand {
+    /// Review one flagged chapter with --dry-run. Confirm to queue it paused.
+    Repair {
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        book: u32,
+        /// One-based chapter number.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        chapter: u32,
+        /// ID returned by --dry-run for this exact offline copy. Requires --yes.
+        #[arg(long)]
+        preview_id: Option<String>,
+    },
     /// Scan available chapter text and count missing offline chapters.
     Scan {
         #[arg(long, required_unless_present = "all", conflicts_with = "all")]
@@ -267,6 +278,11 @@ fn archive(
 pub(crate) fn health(ctx: &Context, command: HealthCommand) -> CliResult<Value> {
     match command {
         HealthCommand::Scan { book, all } => health::scan(ctx, book, all),
+        HealthCommand::Repair {
+            book,
+            chapter,
+            preview_id,
+        } => health::repair(ctx, book, chapter, preview_id),
     }
 }
 

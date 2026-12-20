@@ -13,6 +13,15 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
       'source.metadata_mismatch' => SourceIssue.metadataMismatch,
       _ => SourceIssue.unavailable,
     },
+    SourceOperation.browse => switch (error.toString()) {
+      'source.conflict' || 'catalog.stale' => SourceIssue.changed,
+      'source.invalid' => SourceIssue.listUnavailable,
+      'catalog.limit' => SourceIssue.catalogLimit,
+      _ =>
+        error is TimeoutException
+            ? SourceIssue.network
+            : SourceIssue.unavailable,
+    },
     SourceOperation.catalog => switch (error.toString()) {
       'catalog.limit' => SourceIssue.catalogLimit,
       'catalog.stale' => SourceIssue.changed,

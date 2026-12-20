@@ -115,3 +115,51 @@ pub(super) fn scan(ctx: &Context, book: Option<u32>, all: bool) -> CliResult<Val
     ctx.progress("health", report.books, total);
     Ok(serde_json::to_value(report)?)
 }
+
+/// The ordinary health report stays aggregate-only. Show a review ID only on
+/// an explicit single-chapter preview. Never start or approve network work here.
+pub(super) fn repair(
+    ctx: &Context,
+    book: u32,
+    chapter: u32,
+    preview_id: Option<String>,
+) -> CliResult<Value> {
+    use nextreader_engine::domain::downloads::{DownloadQueue, DownloadState};
+
+    let index = chapter
+        .checked_sub(1)
+        .ok_or_else(|| CliError::new("invalid_input"))?;
+    if ctx.dry_run {
+        ctx.read_only()?;
+        let report = page(ctx, book, index)?;
+        if index >= report.total_chapters {
+            return Err(CliError::new("not_found"));
+        }
+        let (reason, token) = report
+            .issues
+            .into_iter()
+            .find(|issue| issue.index == index && issue.can_repair)
+            .and_then(|issue| issue.repair_token.map(|id| (issue.reason, id)))
+            .ok_or_else(|| CliError::new("unavailable"))?;
+        if preview_id.is_some_and(|id| id != token) {
+            return Err(CliError::new("conflict"));
+        }
+        return Ok(json!({
+            "dryRun":true,"bookId":book,"chapter":chapter,"reason":reason,
+            "previewId":token,"requiresConfirmation":true,"enqueueOnly":true
+        }));
+    }
+    ctx.confirm()?;
+    let token = preview_id.ok_or_else(|| CliError::new("invalid_input"))?;
+    ctx.library()?;
+    let queue: DownloadQueue = serde_json::from_value(ctx.rpc(
+        "downloads_repair",
+        json!({"bookId":book,"chapters":[index],"tokens":[token],"confirmed":true}),
+    )?)?;
+    let job = queue
+        .jobs
+        .iter()
+        .find(|job| job.book_id == book && job.state == DownloadState::Paused && job.total == 1)
+        .ok_or_else(|| CliError::new("contract"))?;
+    Ok(json!({"dryRun":false,"bookId":book,"chapter":chapter,"state":job.state}))
+}

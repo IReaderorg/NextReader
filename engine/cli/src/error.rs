@@ -84,7 +84,8 @@ impl CliError {
             "profile.damaged" => "damaged",
             "transfer.invalid" | "restore.invalid" => "invalid_input",
             "transfer.storage" => "storage",
-            "transfer.confirmation" => "confirmation_required",
+            "transfer.confirmation" | "downloads.confirmation" => "confirmation_required",
+            "downloads.paused" => "conflict",
             "EPUB export is too large" => "limit",
             "Cannot export a book with unavailable chapters." => "conflict",
             "collection.invalid"

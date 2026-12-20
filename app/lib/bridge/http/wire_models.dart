@@ -325,6 +325,55 @@ class EpubOptions {
   };
 }
 
+class PositionUpdate {
+  final bool saved;
+  final ReaderPosition current;
+
+  const PositionUpdate({required this.saved, required this.current});
+
+  factory PositionUpdate.fromJson(Map<String, dynamic> json) => PositionUpdate(
+    saved: json['saved'] as bool,
+    current: ReaderPosition.fromJson(json['current'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'saved': saved,
+    'current': current.toJson(),
+  };
+}
+
+class ReaderPosition {
+  final int chapter;
+  final int chapterCount;
+  final double progress;
+  final double lastRead;
+  final String revision;
+
+  const ReaderPosition({
+    required this.chapter,
+    required this.chapterCount,
+    required this.progress,
+    required this.lastRead,
+    required this.revision,
+  });
+
+  factory ReaderPosition.fromJson(Map<String, dynamic> json) => ReaderPosition(
+    chapter: (json['chapter'] as num).toInt(),
+    chapterCount: (json['chapterCount'] as num).toInt(),
+    progress: (json['progress'] as num).toDouble(),
+    lastRead: (json['lastRead'] as num).toDouble(),
+    revision: json['revision'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'chapter': chapter,
+    'chapterCount': chapterCount,
+    'progress': progress,
+    'lastRead': lastRead,
+    'revision': revision,
+  };
+}
+
 class Activity {
   final int bookId;
   final int index;
@@ -526,6 +575,7 @@ class ChapterHealthFinding {
   final int? characterCount;
   final int? replacementCount;
   final bool canRepair;
+  final String? repairToken;
 
   const ChapterHealthFinding({
     required this.index,
@@ -535,6 +585,7 @@ class ChapterHealthFinding {
     this.characterCount,
     this.replacementCount,
     required this.canRepair,
+    this.repairToken,
   });
 
   factory ChapterHealthFinding.fromJson(Map<String, dynamic> json) =>
@@ -546,6 +597,7 @@ class ChapterHealthFinding {
         characterCount: (json['characterCount'] as num?)?.toInt(),
         replacementCount: (json['replacementCount'] as num?)?.toInt(),
         canRepair: json['canRepair'] as bool,
+        repairToken: json['repairToken'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -556,6 +608,7 @@ class ChapterHealthFinding {
     'characterCount': characterCount,
     'replacementCount': replacementCount,
     'canRepair': canRepair,
+    'repairToken': repairToken,
   };
 }
 
@@ -1457,11 +1510,13 @@ class PreparedChapter {
   final String title;
   final String original;
   final String? display;
+  final ReaderPosition? position;
 
   const PreparedChapter({
     required this.title,
     required this.original,
     this.display,
+    this.position,
   });
 
   factory PreparedChapter.fromJson(Map<String, dynamic> json) =>
@@ -1469,12 +1524,16 @@ class PreparedChapter {
         title: json['title'] as String,
         original: json['original'] as String,
         display: json['display'] as String?,
+        position: json['position'] == null
+            ? null
+            : ReaderPosition.fromJson(json['position'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
     'title': title,
     'original': original,
     'display': display,
+    'position': position?.toJson(),
   };
 }
 
@@ -1652,6 +1711,109 @@ class DownloadSelection {
     'queue': queue.toJson(),
     'selected': selected,
     'failed': failed,
+  };
+}
+
+class StorageItem {
+  final BookSummary book;
+  final bool linked;
+  final int removable;
+  final int readRemovable;
+
+  const StorageItem({
+    required this.book,
+    required this.linked,
+    required this.removable,
+    required this.readRemovable,
+  });
+
+  factory StorageItem.fromJson(Map<String, dynamic> json) => StorageItem(
+    book: BookSummary.fromJson(json['book'] as Map<String, dynamic>),
+    linked: json['linked'] as bool,
+    removable: (json['removable'] as num).toInt(),
+    readRemovable: (json['readRemovable'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'book': book.toJson(),
+    'linked': linked,
+    'removable': removable,
+    'readRemovable': readRemovable,
+  };
+}
+
+class StoragePage {
+  final int books;
+  final int chapters;
+  final int linked;
+  final int offline;
+  final int reclaimable;
+  final int protectedChapters;
+  final List<StorageItem> items;
+  final String? nextCursor;
+
+  const StoragePage({
+    required this.books,
+    required this.chapters,
+    required this.linked,
+    required this.offline,
+    required this.reclaimable,
+    required this.protectedChapters,
+    required this.items,
+    this.nextCursor,
+  });
+
+  factory StoragePage.fromJson(Map<String, dynamic> json) => StoragePage(
+    books: (json['books'] as num).toInt(),
+    chapters: (json['chapters'] as num).toInt(),
+    linked: (json['linked'] as num).toInt(),
+    offline: (json['offline'] as num).toInt(),
+    reclaimable: (json['reclaimable'] as num).toInt(),
+    protectedChapters: (json['protectedChapters'] as num).toInt(),
+    items: [
+      for (final e in json['items'] as List)
+        StorageItem.fromJson(e as Map<String, dynamic>),
+    ],
+    nextCursor: json['nextCursor'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'books': books,
+    'chapters': chapters,
+    'linked': linked,
+    'offline': offline,
+    'reclaimable': reclaimable,
+    'protectedChapters': protectedChapters,
+    'items': [for (final e in items) e.toJson()],
+    'nextCursor': nextCursor,
+  };
+}
+
+class StoragePreview {
+  final String? bookTitle;
+  final int books;
+  final int chapters;
+  final String previewId;
+
+  const StoragePreview({
+    this.bookTitle,
+    required this.books,
+    required this.chapters,
+    required this.previewId,
+  });
+
+  factory StoragePreview.fromJson(Map<String, dynamic> json) => StoragePreview(
+    bookTitle: json['bookTitle'] as String?,
+    books: (json['books'] as num).toInt(),
+    chapters: (json['chapters'] as num).toInt(),
+    previewId: json['previewId'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookTitle': bookTitle,
+    'books': books,
+    'chapters': chapters,
+    'previewId': previewId,
   };
 }
 
@@ -5357,6 +5519,18 @@ class WasmCookie {
   };
 }
 
+class WasmFilterValue {
+  final String id;
+  final String value;
+
+  const WasmFilterValue({required this.id, required this.value});
+
+  factory WasmFilterValue.fromJson(Map<String, dynamic> json) =>
+      WasmFilterValue(id: json['id'] as String, value: json['value'] as String);
+
+  Map<String, dynamic> toJson() => {'id': id, 'value': value};
+}
+
 class WasmInstalledSource {
   final String id;
   final String name;
@@ -5553,6 +5727,31 @@ class WasmSourceCatalog {
   };
 }
 
+class WasmSourceFilter {
+  final String id;
+  final String label;
+  final List<String> options;
+
+  const WasmSourceFilter({
+    required this.id,
+    required this.label,
+    required this.options,
+  });
+
+  factory WasmSourceFilter.fromJson(Map<String, dynamic> json) =>
+      WasmSourceFilter(
+        id: json['id'] as String,
+        label: json['label'] as String,
+        options: List<String>.from(json['options'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'options': List<String>.from(options),
+  };
+}
+
 class WasmSourceInspect {
   final String id;
   final String name;
@@ -5599,5 +5798,36 @@ class WasmSourceInspect {
     'supportsLatest': supportsLatest,
     'description': description,
     'sha256': sha256,
+  };
+}
+
+class WasmSourceSelection {
+  final String sourceId;
+  final String expectedSha256;
+  final List<String> expectedOrigins;
+  final List<String> expectedCoverOrigins;
+
+  const WasmSourceSelection({
+    required this.sourceId,
+    required this.expectedSha256,
+    required this.expectedOrigins,
+    required this.expectedCoverOrigins,
+  });
+
+  factory WasmSourceSelection.fromJson(Map<String, dynamic> json) =>
+      WasmSourceSelection(
+        sourceId: json['sourceId'] as String,
+        expectedSha256: json['expectedSha256'] as String,
+        expectedOrigins: List<String>.from(json['expectedOrigins'] as List),
+        expectedCoverOrigins: List<String>.from(
+          json['expectedCoverOrigins'] as List,
+        ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sourceId': sourceId,
+    'expectedSha256': expectedSha256,
+    'expectedOrigins': List<String>.from(expectedOrigins),
+    'expectedCoverOrigins': List<String>.from(expectedCoverOrigins),
   };
 }

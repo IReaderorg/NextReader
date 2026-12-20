@@ -52,6 +52,8 @@ fn dispatch_checked(
         | "wasm_install_from_bytes"
         | "wasm_set_source_enabled"
         | "source_diagnostics"
+        | "wasm_source_filters"
+        | "wasm_source_filtered_books"
         | "wasm_source_book_list"
         | "wasm_source_search"
         | "wasm_source_book_details"
@@ -60,9 +62,11 @@ fn dispatch_checked(
         | "wasm_compare_poll"
         | "wasm_compare_cancel" => super::sources::terminal(state, method, params),
         _ if !existing => Err("profile.missing".into()),
-        "downloads_load" | "downloads_poll" | "downloads_add_books" | "downloads_control" => {
-            super::downloads::terminal(state, method, params)
-        }
+        "downloads_load"
+        | "downloads_poll"
+        | "downloads_add_books"
+        | "downloads_repair"
+        | "downloads_control" => super::downloads::terminal(state, method, params),
         "terminal_update_plan" | "terminal_update_book" => {
             update::dispatch(state, method, params, cancelled)
         }
@@ -94,6 +98,9 @@ fn dispatch_checked(
         | "quote_page"
         | "annotation_page"
         | "shelf_page"
+        | "storage_list"
+        | "storage_preview"
+        | "storage_cleanup"
         | "mark_shelf_read"
         | "unfile_shelf"
         | "create_category"
@@ -101,6 +108,8 @@ fn dispatch_checked(
         | "apply_category_rules"
         | "reading_statistics"
         | "library_activity"
+        | "reader_position"
+        | "set_position_checked"
         | "set_position"
         | "batch_chapters"
         | "remove_book" => dispatch(state, method, params),

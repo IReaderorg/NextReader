@@ -1,6 +1,7 @@
 @Tags(['golden'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show SemanticsAction;
 
@@ -9,11 +10,21 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/navigation.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/downloads/presentation/downloads_page.dart';
+import 'package:nextreader/features/downloads/presentation/storage_cleanup_page.dart';
+import 'package:nextreader/features/library/domain/chapter_health.dart';
+import 'package:nextreader/features/library/presentation/chapter_health_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
 
 import '../../playground/catalog.dart';
 import '../../playground/preview.dart';
+import '../downloads/source_library_test.dart' show TestCatalog;
+
+part 'review_scenes.dart';
 
 Future<AppStrings> _mount(WidgetTester tester, Preview sample) async {
   tester.view.devicePixelRatio = 1;
@@ -66,6 +77,7 @@ void main() {
   const largePhone = Size(430, 932);
   const tablet = Size(800, 1024);
   const wide = Size(1280, 760);
+  _reviewScenes(narrow);
   testWidgets('reviewed scene navigation-phone-fa', (tester) async {
     final labels = await _mount(
       tester,

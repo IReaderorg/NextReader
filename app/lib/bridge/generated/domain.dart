@@ -165,3 +165,58 @@ class EpubOptions {
           numberedChapters == other.numberedChapters &&
           relaxedSpacing == other.relaxedSpacing;
 }
+
+/// When saved is false the caller must review the newer position before retrying.
+class PositionUpdate {
+  final bool saved;
+  final ReaderPosition current;
+
+  const PositionUpdate({required this.saved, required this.current});
+
+  @override
+  int get hashCode => saved.hashCode ^ current.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PositionUpdate &&
+          runtimeType == other.runtimeType &&
+          saved == other.saved &&
+          current == other.current;
+}
+
+/// A point-in-time resume position. The revision is for equality checks only.
+class ReaderPosition {
+  final int chapter;
+  final int chapterCount;
+  final double progress;
+  final double lastRead;
+  final String revision;
+
+  const ReaderPosition({
+    required this.chapter,
+    required this.chapterCount,
+    required this.progress,
+    required this.lastRead,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode =>
+      chapter.hashCode ^
+      chapterCount.hashCode ^
+      progress.hashCode ^
+      lastRead.hashCode ^
+      revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderPosition &&
+          runtimeType == other.runtimeType &&
+          chapter == other.chapter &&
+          chapterCount == other.chapterCount &&
+          progress == other.progress &&
+          lastRead == other.lastRead &&
+          revision == other.revision;
+}

@@ -21,31 +21,39 @@ final class BrowseFeed {
   final _matches = <BookMatch>[];
   final _seen = <(String, Uri)>{};
   SourceOrder? _order;
+  Map<String, String> _filters = const {};
   String _query = '';
   int _generation = 0, _next = 1;
-  bool _closed = false, _loading = false, _more = true;
+  bool _closed = false, _loading = false;
+  late List<Source> _active = sources;
   List<SourceProblem> _errors = const [];
 
   List<BookMatch> get matches => _matches;
   List<SourceProblem> get errors => _errors;
-  bool get more => _more && !_closed;
+  bool get more => _active.isNotEmpty && !_closed;
   bool get loading => _loading;
   String get query => _query;
+  Map<String, String> get filters => _filters;
   SourceOrder? get order => _order;
   bool get canBrowse =>
       !searchOnly && sources.length == 1 && sources.first.canBrowse;
   bool get waitingForQuery => !canBrowse && _query.isEmpty;
 
-  Future<void> restart({String query = '', SourceOrder? order}) {
+  Future<void> restart({
+    String query = '',
+    SourceOrder? order,
+    Map<String, String>? filters,
+  }) {
     if (_closed) return Future.value();
     _generation++;
     _query = query.trim();
+    if (filters != null) _filters = Map.unmodifiable(filters);
     if (order != null) _order = order;
     _matches.clear();
     _seen.clear();
     _errors = const [];
     _next = 1;
-    _more = true;
+    _active = sources;
     _loading = false;
     return load();
   }
@@ -58,22 +66,30 @@ final class BrowseFeed {
     bool obsolete() => _closed || request != _generation;
     try {
       final result = await _find(
-        sources,
+        _active,
         _query,
         _next,
         cancelled: obsolete,
         order: _order,
+        filters: _filters,
         authorized: authorized,
       );
       if (obsolete()) return;
-      final previous = _matches.length;
+      final added = <String>{};
       for (final match in result.matches) {
-        if (_seen.add((match.source.id, match.book.url))) _matches.add(match);
+        if (_seen.add((match.source.id, match.book.url))) {
+          _matches.add(match);
+          added.add(match.source.id);
+        }
       }
       _errors = result.errors;
-      final added = _matches.length > previous;
-      if (added || _errors.isEmpty) {
-        _more = added && result.hasNext;
+      if (added.isNotEmpty || _errors.isEmpty) {
+        _active = [
+          for (final source in _active)
+            if (added.contains(source.id) &&
+                result.nextSources.contains(source.id))
+              source,
+        ];
         _next++;
       }
     } finally {

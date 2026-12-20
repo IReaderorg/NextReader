@@ -15,6 +15,7 @@ import '../../downloads/download_services.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
 import 'notebook/notebook.dart';
+import 'position_review.dart';
 import 'reader_chapter.dart';
 import 'reader_navigation.dart';
 import 'auto_scroll.dart';
@@ -361,18 +362,61 @@ class _ReaderPageState extends State<ReaderPage> {
   SourceIssue? error;
   int generation = 0;
   bool chrome = true;
-  bool closing = false;
-  (int, double)? saved;
+  Completer<void>? _leaving;
+  bool get closing => _leaving != null;
+  ReaderPosition? _opened;
+  String? _acknowledged;
+  ReaderPosition? _conflict;
+  bool _saveFailed = false;
+  bool get _needsReview => _conflict != null || _saveFailed;
+  (int, double)? _lastRequested;
   late final AppLifecycleListener lifecycle;
+
   Future<void> _leave() async {
     if (closing) return;
-    closing = true;
-    generation++; // Ignore a pending read during the route exit animation.
-    activity?.clock.progress(fraction);
-    _syncActivity();
-    _debounce?.cancel();
-    await _save();
-    if (mounted) Navigator.of(context).pop();
+    final route = ModalRoute.of(context);
+    final leaving = Completer<void>();
+    _leaving = leaving;
+    var leavingReader = false;
+    var retry = false;
+    try {
+      activity?.clock.progress(fraction);
+      _syncActivity();
+      _debounce?.cancel();
+      await _save();
+      // Another surface may have opened while the engine saved the visit.
+      if (!mounted || route?.isCurrent != true) return;
+      final target = _lastRequested;
+      if (_needsReview && target != null && !widget.settings.incognito) {
+        final reviewed = _conflict;
+        final decision = await reviewPosition(
+          context,
+          other: reviewed,
+          index: target.$1,
+          fraction: target.$2,
+        );
+        if (!mounted || route?.isCurrent != true || decision == null) return;
+        if (decision == PositionDecision.save) {
+          if (widget.settings.incognito) return;
+          retry = true;
+          if (reviewed != null) _acknowledged = reviewed.revision;
+          _conflict = null;
+          _saveFailed = false;
+          await _queueSave(target.$1, target.$2);
+          if (!mounted || route?.isCurrent != true || _needsReview) return;
+        }
+      }
+      leavingReader = true;
+      generation++; // Ignore a pending read during the route exit animation.
+      Navigator.of(context).pop();
+    } finally {
+      if (!leavingReader && mounted) {
+        _leaving = null;
+        _syncActivity();
+        if (retry && route?.isCurrent == true) _reportPositionIssue();
+      }
+      leaving.complete();
+    }
   }
 
   ((Chapter, int, bool), Stream<TextRange?>)? _spoken;
@@ -475,7 +519,11 @@ class _ReaderPageState extends State<ReaderPage> {
         }
         if (!mounted || revision != generation) return;
       }
-      final section = await _readSection(target);
+      ReaderPosition? opened;
+      final section = await _readSection(
+        target,
+        onPosition: (position) => opened = position,
+      );
       if (!mounted || revision != generation) return;
       String? cached;
       try {
@@ -490,7 +538,11 @@ class _ReaderPageState extends State<ReaderPage> {
           notify(context, context.l10n.savedTranslationLoadFailed);
         }
       }
+      // Leaving can be cancelled. Hold the pending result until we know
+      // whether this route still owns the reader, without starting a new read.
+      if (_leaving case final pending?) await pending.future;
       if (!mounted || revision != generation) return;
+      if (_lastRequested == null) _opened ??= opened;
       setState(() {
         _pages.value = null;
         _position.value = fraction;
@@ -520,10 +572,17 @@ class _ReaderPageState extends State<ReaderPage> {
     }
   }
 
-  Future<ReaderSection> _readSection(int target) async {
+  Future<ReaderSection> _readSection(
+    int target, {
+    void Function(ReaderPosition)? onPosition,
+  }) async {
     final book = widget.book.id;
     if (widget.library case final PreparedChapterReader reader) {
-      final part = await reader.readPrepared(book, target);
+      final part = await reader.readPrepared(
+        book,
+        target,
+        onPosition: onPosition,
+      );
       return (index: target, original: part.original, prepared: part.prepared);
     }
     final raw = await widget.library.read(book, target);
@@ -560,20 +619,66 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _save() {
     if (chapter == null ||
         widget.settings.incognito ||
-        saved == (index, fraction)) {
+        _lastRequested == (index, fraction)) {
       return _writing;
     }
-    saved = (index, fraction);
-    final current = index;
-    final value = fraction;
+    _lastRequested = (index, fraction);
+    return _needsReview ? _writing : _queueSave(index, fraction);
+  }
+
+  void _reportPositionIssue() {
+    if (!mounted || closing || widget.settings.incognito) return;
+    final labels = context.l10n;
+    notify(
+      context,
+      _conflict != null
+          ? labels.readerPositionChanged
+          : labels.readerSaveProgressFailed,
+      behavior: SnackBarBehavior.fixed,
+    );
+  }
+
+  Future<void> _queueSave(int current, double value) {
     final repo = widget.library;
-    final id = widget.book.id;
+    final book = widget.book;
+    final id = book.id;
     final total = widget.chapters.length;
     final preferences = widget.settings;
     return _writing = _writing
         .then((_) async {
-          if (preferences.incognito) return;
-          await repo.position(id, current, value);
+          if (preferences.incognito || _needsReview) return;
+          if (repo case final CheckedReaderPositions checked) {
+            // Only the first displayed read may establish a baseline. Never
+            // adopt a later chapter's snapshot or a prefetch as approval.
+            var expected = _acknowledged;
+            if (expected == null) {
+              final opening = _opened ?? await checked.readerPosition(id);
+              if (preferences.incognito) return;
+              if (opening.chapter != book.chapter ||
+                  opening.progress != book.progress ||
+                  opening.lastRead != book.lastRead) {
+                _conflict = opening;
+                _reportPositionIssue();
+                return;
+              }
+              expected = opening.revision;
+              _acknowledged = expected;
+            }
+            final result = await checked.savePosition(
+              id,
+              current,
+              value,
+              expectedRevision: expected,
+            );
+            if (!result.saved) {
+              _conflict = result.current;
+              _reportPositionIssue();
+              return;
+            }
+            _acknowledged = result.current.revision;
+          } else {
+            await repo.position(id, current, value);
+          }
           if (value >= 1 && trackingSupported && !preferences.incognito) {
             unawaited(
               recordTrackingProgress(
@@ -585,9 +690,9 @@ class _ReaderPageState extends State<ReaderPage> {
             );
           }
         })
-        .catchError((Object e) {
-          if (saved == (current, value)) saved = null;
-          if (mounted) notify(context, context.l10n.readerSaveProgressFailed);
+        .catchError((Object _) {
+          _saveFailed = true;
+          _reportPositionIssue();
         });
   }
 
@@ -753,85 +858,89 @@ class _ReaderPageState extends State<ReaderPage> {
         child: Focus(
           autofocus: true,
           child: Scaffold(
-            body: Stack(
-              children: [
-                Positioned.fill(
-                  child: SafeArea(
-                    child: part == null
-                        ? error == null
-                              ? const Center(child: CircularProgressIndicator())
-                              : EmptyPanel(
-                                  title: context.l10n.safeSourceReadTitle,
-                                  message: error!.label(context.l10n),
-                                  action: FilledButton(
-                                    onPressed: () =>
-                                        _open(index, focus: _focus),
-                                    child: Text(context.l10n.retry),
-                                  ),
-                                )
-                        : ReaderPaper(
-                            settings: settings,
-                            child: _content(part, last),
-                          ),
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: chrome
-                      ? _floatingTopBar(context, part)
-                      // Keep the heading reachable beyond the first viewport.
-                      // A sibling leaves the text and scroll semantics intact.
-                      : SafeArea(
-                          bottom: false,
-                          child: Semantics(
-                            container: true,
-                            header: true,
-                            button: true,
-                            label: strings.readerShowControls(
-                              title.isEmpty
-                                  ? strings.bookOrdinal(
-                                      strings.formatNumber(index + 1),
-                                    )
-                                  : title,
-                            ),
-                            onTap: _showControls,
-                            child: const SizedBox(
-                              height: kMinInteractiveDimension,
-                            ),
-                          ),
-                        ),
-                ),
-                if (chrome)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ReaderNavigationBar(
-                      index: index,
-                      count: marks.length,
-                      chapterTitle: title,
-                      progress: _position,
-                      autoScroll: _paged ? null : _auto,
-                      seek: part == null ? null : _seek,
-                      previous: index == 0 ? null : () => _open(index - 1),
-                      next: last ? null : () => _open(index + 1),
-                      chapters: _chooseChapter,
-                      onListen: speechSupported && part != null
-                          ? () => _listen(part)
-                          : null,
-                      onSettings: () => sheet<void>(
-                        context,
-                        PreferencesSheet(
-                          settings: settings,
-                          navigation: (_) =>
-                              ReaderNavigationControls(settings: settings),
-                        ),
+            // Keep transient notices above chapter controls without changing
+            // the reading viewport when the controls appear or disappear.
+            extendBody: true,
+            bottomNavigationBar: chrome
+                ? ReaderNavigationBar(
+                    index: index,
+                    count: marks.length,
+                    chapterTitle: title,
+                    progress: _position,
+                    autoScroll: _paged ? null : _auto,
+                    seek: part == null ? null : _seek,
+                    previous: index == 0 ? null : () => _open(index - 1),
+                    next: last ? null : () => _open(index + 1),
+                    chapters: _chooseChapter,
+                    onListen: speechSupported && part != null
+                        ? () => _listen(part)
+                        : null,
+                    onSettings: () => sheet<void>(
+                      context,
+                      PreferencesSheet(
+                        settings: settings,
+                        navigation: (_) =>
+                            ReaderNavigationControls(settings: settings),
                       ),
                     ),
+                  )
+                : null,
+            body: MediaQuery(
+              data: MediaQuery.of(context),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: SafeArea(
+                      child: part == null
+                          ? error == null
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : EmptyPanel(
+                                    title: context.l10n.safeSourceReadTitle,
+                                    message: error!.label(context.l10n),
+                                    action: FilledButton(
+                                      onPressed: () =>
+                                          _open(index, focus: _focus),
+                                      child: Text(context.l10n.retry),
+                                    ),
+                                  )
+                          : ReaderPaper(
+                              settings: settings,
+                              child: _content(part, last),
+                            ),
+                    ),
                   ),
-              ],
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: chrome
+                        ? _floatingTopBar(context, part)
+                        // Keep the heading reachable beyond the first viewport.
+                        // A sibling leaves the text and scroll semantics intact.
+                        : SafeArea(
+                            bottom: false,
+                            child: Semantics(
+                              container: true,
+                              header: true,
+                              button: true,
+                              label: strings.readerShowControls(
+                                title.isEmpty
+                                    ? strings.bookOrdinal(
+                                        strings.formatNumber(index + 1),
+                                      )
+                                    : title,
+                              ),
+                              onTap: _showControls,
+                              child: const SizedBox(
+                                height: kMinInteractiveDimension,
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

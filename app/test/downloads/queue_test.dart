@@ -47,6 +47,29 @@ void main() {
     },
   );
 
+  test('repair starts only accepted work, even after disposal', () async {
+    const report = [(index: 2, token: 'opaque')];
+    store.onRepair = () async =>
+        throw const DownloadException(DownloadIssue.stale);
+    await expectLater(
+      queue.repair(2, report),
+      throwsA(isA<DownloadException>()),
+    );
+    expect(store.starts, 0);
+    final pending = Completer<DownloadSnapshot>();
+    store.onRepair = () => pending.future;
+    final command = queue.repair(2, report);
+    queue.dispose();
+    pending.complete(
+      const DownloadSnapshot(revision: 1, jobs: [active], wakeAfterMs: 300),
+    );
+    await command;
+    expect(store.starts, 1);
+    expect(store.adds, isEmpty);
+    expect(store.excludes, isEmpty);
+    expect(store.repairs.last.$2, report);
+  });
+
   test(
     'a shelf batch publishes one snapshot and starts at most one worker',
     () async {

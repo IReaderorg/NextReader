@@ -36,6 +36,8 @@ The speech probe opens its own Media3 session. It sends play, pause, paragraph n
 
 Use validated Wi-Fi without VPN for the download exercise. Build the project's existing test WASM module first. The host stages the exact compiled fixture under the signed package’s private cache. Bounded, one-use receipts bind each reply to the launch and expected phase without forwarding a network port. The app supplies synthetic challenge pages through the verified WebView handoff for 96 active chapters, a paused chapter and a cancelled chapter. This exercises the real WASM guest and scheduler using local pages. Verify HTTP and live provider behavior separately. After a confirmed partial checkpoint it stops only that authenticated test process. A successful second launch must complete the original selection, check the text offline and handle explicit resume while leaving the cancelled chapter unavailable. Only the exact synthetic records can be removed.
 
+The signed probe also reads the installed guest's Select choices. It checks the filtered and unfiltered versions of the same single-page listing, including the end-of-list signal. The fixture accepts the choice without narrowing its result. A previously completed, authenticated probe can advance an older database through the normal engine open. It must pass integrity and empty-library checks before creating any new work. The Samsung debug exercise verified the upgrade from schema 23 to 24 and a subsequent clean run at schema 24.
+
 If the host lost its connection **after recording the stop checkpoint**, resume from the same checkout.
 
 ```powershell

@@ -27,6 +27,8 @@ pub struct ChapterHealthFinding {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replacement_count: Option<u32>,
     pub can_repair: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair_token: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -104,12 +106,11 @@ fn inspect(text: &str, counts: &mut Counts) -> Option<ChapterHealthReason> {
     None
 }
 
-pub(crate) fn finding(
-    index: u32,
-    title: &str,
-    text: Option<&str>,
-    can_repair: bool,
-) -> Option<ChapterHealthFinding> {
+pub(crate) fn suspicious(text: &str) -> bool {
+    inspect(text, &mut Counts::default()).is_some()
+}
+
+pub(crate) fn finding(index: u32, title: &str, text: Option<&str>) -> Option<ChapterHealthFinding> {
     let mut counts = Counts::default();
     let reason = match text {
         Some(text) => inspect(text, &mut counts)?,
@@ -124,6 +125,7 @@ pub(crate) fn finding(
         character_count: short.then_some(counts.compact),
         replacement_count: (reason == ChapterHealthReason::Replacements)
             .then_some(counts.replacements),
-        can_repair,
+        can_repair: false,
+        repair_token: None,
     })
 }

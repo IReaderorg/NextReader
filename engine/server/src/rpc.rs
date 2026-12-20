@@ -201,6 +201,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "downloads_load"
         | "downloads_poll"
         | "downloads_add"
+        | "downloads_repair"
         | "downloads_add_books"
         | "downloads_control"
         | "downloads_exclude"
@@ -285,6 +286,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 db(),
                 u32_of(params, "id")?,
                 u32_of(params, "index")?,
+            )?)
+        }
+        "reader_position" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::reader_position(db(), u32_of(params, "id")?)?)
+        }
+        "set_position_checked" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::set_position_checked(
+                db(),
+                u32_of(params, "id")?,
+                u32_of(params, "index")?,
+                f64_of(params, "progress")?,
+                string(params, "expectedRevision")?,
             )?)
         }
         "set_position" => {
@@ -783,6 +798,33 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::shelf_page(db(), u32_list(params, "ids")?)?)
         }
+        "storage_list" => {
+            let _guard = collection_lock(state)?;
+            encode(api::storage_list(
+                db(),
+                opt_string(params, "cursor")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
+        "storage_preview" => {
+            let _guard = collection_lock(state)?;
+            encode(api::storage_preview(
+                db(),
+                opt_u32(params, "bookId")?,
+                bool_of(params, "onlyReadChapters")?,
+            )?)
+        }
+        "storage_cleanup" => {
+            // Bulk cleanup is explicit. Never widen a missing book selection.
+            value(params, "bookId")?;
+            let _guard = collection_lock(state)?;
+            encode(api::storage_cleanup(
+                db(),
+                opt_u32(params, "bookId")?,
+                bool_of(params, "onlyReadChapters")?,
+                string(params, "previewId")?,
+            )?)
+        }
         "shelf_random" => {
             let _guard = lock(&state.db_lock);
             encode(api::shelf_random(db())?)
@@ -892,6 +934,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         "wasm_source_listings"
+        | "wasm_source_filters"
+        | "wasm_source_filtered_books"
         | "wasm_source_book_list"
         | "wasm_source_search"
         | "wasm_source_book_details"
@@ -1252,6 +1296,7 @@ fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Resu
         && matches!(
             method,
             "wasm_source_listings"
+                | "wasm_source_filtered_books"
                 | "wasm_source_book_list"
                 | "wasm_source_search"
                 | "wasm_source_book_details"
@@ -1368,6 +1413,38 @@ mod tests {
         let params = json!({"db": "ignored.sqlite3"});
         dispatch(&state, "release_idle_library", &params).expect("release handles");
         dir.close().expect("the database must not be held open");
+    }
+
+    #[test]
+    fn storage_cleanup_never_widens_a_missing_or_malformed_book_choice() {
+        let dir = tempfile::tempdir().expect("private fixture");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        let page =
+            dispatch(&state, "storage_list", &json!({"cursor": null,"limit":1})).expect("page");
+        assert_eq!(page["protectedChapters"], 0);
+        assert!(page["nextCursor"].is_null());
+        let preview = dispatch(
+            &state,
+            "storage_preview",
+            &json!({"bookId":null,"onlyReadChapters":true}),
+        )
+        .expect("preview");
+        let mut request = json!({"onlyReadChapters":true,"previewId":preview["previewId"]});
+        assert!(dispatch(&state, "storage_cleanup", &request).is_err());
+        request["bookId"] = json!("0");
+        assert!(dispatch(&state, "storage_cleanup", &request).is_err());
+        request["bookId"] = Value::Null;
+        request["onlyReadChapters"] = json!(false);
+        assert_eq!(
+            dispatch(&state, "storage_cleanup", &request).unwrap_err(),
+            "downloads.invalid"
+        );
+        request["onlyReadChapters"] = json!(true);
+        assert_eq!(
+            dispatch(&state, "storage_cleanup", &request).expect("empty cleanup"),
+            0
+        );
+        api::release_idle_library(state.db_path());
     }
 
     fn marker_error(url: &str) -> String {

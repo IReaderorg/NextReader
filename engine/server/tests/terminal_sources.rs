@@ -78,6 +78,24 @@ fn terminal_registry_needs_no_db_and_only_installs_reviewed_public_modules() {
 }
 
 #[test]
+fn source_filter_discovery_is_offline_but_filtering_requires_consent_and_the_reviewed_grants() {
+    let (_temp, state, selected) = setup();
+    let mut args = json!({"selection":selected});
+    let schema = rpc::terminal(&state, "wasm_source_filters", &args).expect("offline discovery");
+    assert_eq!(schema[0]["id"], "genre");
+    args["filters"] = json!([{"id":"genre","value":"sensitive-example"}]);
+    args["listingId"] = json!("popular");
+    args["page"] = json!(1);
+    let filtered = |args: &Value| rpc::terminal(&state, "wasm_source_filtered_books", args);
+    assert_eq!(filtered(&args).unwrap_err(), "source.consent");
+    args["consent"] = json!(true);
+    assert_eq!(filtered(&args).unwrap_err(), "source.invalid");
+    args["selection"]["expectedOrigins"] = json!([]);
+    assert_eq!(filtered(&args).unwrap_err(), "source.conflict");
+    assert!(!Path::new(&state.db_path()).exists());
+}
+
+#[test]
 fn same_digest_different_origins_invalidate_terminal_review_and_comparison() {
     let (_temp, state, mut args) = setup();
     rpc::terminal(&state, "source_diagnostics", &args).expect("offline diagnostic");
@@ -245,6 +263,35 @@ fn terminal_queue_uses_the_owned_database_and_requires_explicit_consent_to_start
         assert!(rpc::terminal(&state, method, &json!({})).is_err());
     }
     assert_eq!(control("cancel").expect("cancel")["jobs"], json!([]));
+    api::store_download(
+        state.db_path(),
+        book,
+        format!("{ORIGIN}/1"),
+        "Brief.".into(),
+    )
+    .expect("original");
+    let report = api::chapter_health(state.db_path(), book, 0).expect("health");
+    let token = report.issues[0].repair_token.as_ref().expect("review");
+    let repair = |request: &Value| rpc::terminal(&state, "downloads_repair", request);
+    let mut args = json!({"bookId":book,"chapters":[0],"tokens":[token]});
+    assert_eq!(repair(&args).unwrap_err(), "downloads.invalid");
+    args["confirmed"] = false.into();
+    assert_eq!(repair(&args).unwrap_err(), "downloads.confirmation");
+    args["confirmed"] = true.into();
+    args["consent"] = true.into();
+    assert_eq!(repair(&args).unwrap_err(), "downloads.invalid");
+    args.as_object_mut().expect("arguments").remove("consent");
+    let reviewed = repair(&args).expect("paused repair");
+    assert_eq!(reviewed["jobs"][0]["state"], "paused");
+    assert_eq!(reviewed["jobs"][0]["title"], "");
+    assert!(!reviewed.to_string().contains(token));
+    assert_eq!(control("resume").unwrap_err(), "downloads.consent");
+    assert_eq!(
+        api::read_chapter(state.db_path(), book, 0)
+            .expect("retained")
+            .text,
+        "Brief."
+    );
 }
 
 // The fixture's csr-challenge path invokes only the host WebView import. An

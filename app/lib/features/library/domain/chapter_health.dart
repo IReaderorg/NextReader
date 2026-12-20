@@ -9,12 +9,16 @@ enum ChapterIssueReason {
   tooShort,
 }
 
+/// Only the runtime can verify the exact local copy behind this choice.
+typedef ChapterHealthRepair = ({int index, String token});
+
 final class ChapterHealthIssue {
   const ChapterHealthIssue({
     required this.index,
     required this.title,
     required this.reason,
     required this.canRepair,
+    this.repairToken,
     this.wordCount = 0,
     this.characterCount = 0,
     this.replacementCount = 0,
@@ -24,6 +28,7 @@ final class ChapterHealthIssue {
   final String title;
   final ChapterIssueReason reason;
   final bool canRepair;
+  final String? repairToken;
   final int wordCount;
   final int characterCount;
   final int replacementCount;
@@ -56,8 +61,10 @@ final class ChapterHealthReport {
 
   bool get isHealthy => issues.isEmpty;
 
-  List<int> get repairableIndices => [
+  List<ChapterHealthRepair> get repairs => [
     for (final issue in issues)
-      if (issue.canRepair) issue.index,
+      if (issue.repairToken case final token?
+          when issue.canRepair && token.isNotEmpty)
+        (index: issue.index, token: token),
   ];
 }

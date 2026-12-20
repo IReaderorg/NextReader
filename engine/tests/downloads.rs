@@ -619,7 +619,8 @@ fn v17_queue_upgrade_rolls_back_and_can_be_retried() {
         entry(json!([{"id":id,"title":"Upgrade","state":"queued","completed":0,"chapters":[1,2]}]));
     let conn = Connection::open(&db).expect("library");
     conn.execute_batch(
-        "DROP TRIGGER download_checkpoint; DROP TABLE download_pending; DROP TABLE download_jobs;
+        "DROP TRIGGER download_repair_replaced; DROP TRIGGER download_checkpoint;
+       DROP TABLE download_pending; DROP TABLE download_jobs;
        DROP TABLE download_clock; PRAGMA user_version=17;
        CREATE TRIGGER interrupted BEFORE DELETE ON app_kv BEGIN SELECT RAISE(ABORT,'failed'); END;",
     )

@@ -52,6 +52,6 @@ void healthTests() {
     expect(full.issues[1].reason, ChapterIssueReason.errorPage);
     expect(full.issues.last.wordCount, 2);
     expect(full.issues.last.characterCount, 6);
-    expect(full.repairableIndices, isEmpty);
+    expect(full.repairs, isEmpty);
   });
 }

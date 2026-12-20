@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../library/domain/chapter_health.dart';
+
 enum DownloadState { queued, paused, failed }
 
 enum DownloadAction { pause, resume, cancel, retryFailed }
@@ -82,6 +84,10 @@ abstract interface class DownloadStore {
   Future<DownloadSnapshot> load();
   Future<DownloadSnapshot?> poll(int revision);
   Future<DownloadSnapshot> add(int bookId, List<int> chapters);
+  Future<DownloadSnapshot> repair(
+    int bookId,
+    List<ChapterHealthRepair> chapters,
+  );
   Future<DownloadSelection> addBooks(
     List<int> bookIds, {
     required bool unreadOnly,
@@ -193,6 +199,9 @@ final class DownloadQueue {
 
   Future<void> add(int bookId, List<int> chapters) =>
       _apply(_store.add(bookId, chapters), start: true);
+
+  Future<void> repair(int bookId, List<ChapterHealthRepair> chapters) =>
+      _apply(_store.repair(bookId, chapters), start: true);
 
   Future<DownloadTotals> addBooks(
     List<int> bookIds, {

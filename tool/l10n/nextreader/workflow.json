@@ -164,6 +164,18 @@
     "fa": "فیلتر مرور",
     "ar": "تصفية التصفّح"
   },
+  "workflow.catalogFilterDefault": {
+    "en": "Source default",
+    "es": "Opción predeterminada de la fuente",
+    "fa": "پیش‌فرض منبع",
+    "ar": "الإعداد التلقائي للمصدر"
+  },
+  "workflow.catalogFilterHint": {
+    "en": "The source may ignore some choices when browsing or searching.",
+    "es": "La fuente puede ignorar algunas opciones al explorar o buscar.",
+    "fa": "ممکن است منبع هنگام مرور یا جست‌وجو برخی گزینه‌ها را نادیده بگیرد.",
+    "ar": "قد يتجاهل المصدر بعض الخيارات عند التصفّح أو البحث."
+  },
   "workflow.catalogSearchHint": {
     "en": "Enter a book title to search.",
     "es": "Introduce el título de un libro para buscarlo.",
@@ -426,6 +438,48 @@
     "es": "No se pudo guardar el progreso de lectura.",
     "fa": "ذخیرهٔ پیشرفت مطالعه ممکن نشد.",
     "ar": "تعذّر حفظ تقدّم القراءة."
+  },
+  "workflow.readerPositionChanged": {
+    "en": "Your saved position changed. Review it when leaving the reader.",
+    "es": "Tu posición guardada ha cambiado. Revísala al salir del lector.",
+    "fa": "موقعیت ذخیره‌شده تغییر کرد. هنگام خروج از کتاب‌خوان آن را بررسی کنید.",
+    "ar": "تغيّر موضع القراءة المحفوظ. راجعه عند مغادرة القارئ."
+  },
+  "workflow.readerChoosePosition": {
+    "en": "Which position do you want to save?",
+    "es": "¿Qué posición quieres guardar?",
+    "fa": "کدام موقعیت را می‌خواهید ذخیره کنید؟",
+    "ar": "أي موضع تريد حفظه؟"
+  },
+  "workflow.readerComparePosition": {
+    "en": "The library has chapter {0} at {1}. You are at chapter {2}, {3}.",
+    "es": "La biblioteca tiene guardado el capítulo {0} al {1}. Estás en el capítulo {2} al {3}.",
+    "fa": "در کتابخانه فصل {0} در {1} ذخیره شده است. اکنون در فصل {2} در {3} هستید.",
+    "ar": "المحفوظ في المكتبة هو الفصل {0} عند {1}. أنت الآن في الفصل {2} عند {3}."
+  },
+  "workflow.readerRetryPosition": {
+    "en": "Try saving chapter {0} at {1} again, or leave without saving.",
+    "es": "Vuelve a intentar guardar el capítulo {0} al {1} o sal sin guardar.",
+    "fa": "ذخیرهٔ فصل {0} در {1} را دوباره امتحان کنید یا بدون ذخیره خارج شوید.",
+    "ar": "أعِد محاولة حفظ موضعك في الفصل {0} عند {1} أو غادر دون حفظ."
+  },
+  "workflow.readerKeepSaved": {
+    "en": "Keep saved position",
+    "es": "Conservar la posición guardada",
+    "fa": "حفظ موقعیت ذخیره‌شده",
+    "ar": "الاحتفاظ بالموضع المحفوظ"
+  },
+  "workflow.readerUseCurrent": {
+    "en": "Use current position",
+    "es": "Usar la posición actual",
+    "fa": "استفاده از موقعیت فعلی",
+    "ar": "استخدام الموضع الحالي"
+  },
+  "workflow.readerLeaveUnsaved": {
+    "en": "Leave without saving",
+    "es": "Salir sin guardar",
+    "fa": "خروج بدون ذخیره",
+    "ar": "المغادرة دون حفظ"
   },
   "workflow.readerBookmarkFailed": {
     "en": "Could not update bookmark.",

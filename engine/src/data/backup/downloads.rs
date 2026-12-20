@@ -26,9 +26,21 @@ impl Record for BackupDownload {
     const MAX_BYTES: usize = 64 * 1024;
 }
 
+// A repair authorizes replacing this exact local copy. The archive already
+// carries that copy. Restore only missing-chapter intents, never replacement
+// authority or fingerprints. Leave empty (invalid) jobs visible to validation.
+const PORTABLE: &str = "
+    NOT EXISTS(SELECT 1 FROM download_pending p WHERE p.book_id=j.book_id)
+    OR EXISTS(SELECT 1 FROM download_pending p
+              WHERE p.book_id=j.book_id AND p.repair_token IS NULL)";
+
 pub(super) fn count(conn: &Connection) -> Result<u32, String> {
     let n: u32 = conn
-        .query_row("SELECT count(*) FROM download_jobs", [], |r| r.get(0))
+        .query_row(
+            &format!("SELECT count(*) FROM download_jobs j WHERE {PORTABLE}"),
+            [],
+            |r| r.get(0),
+        )
         .map_err(db_error)?;
     if n as usize > MAX_JOBS {
         return Err(LIMIT.into());
@@ -45,14 +57,18 @@ pub(super) fn write(
         return Ok(());
     }
     queue::check_capacity(conn, 0, 0)?;
-    let mut jobs=conn.prepare(
-        "WITH ordered AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM books)
-         SELECT book_id,n FROM download_jobs j JOIN ordered b ON b.id=j.book_id ORDER BY j.position"
-    ).map_err(db_error)?;
+    let mut jobs = conn
+        .prepare(&format!(
+            "WITH ordered AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM books)
+             SELECT book_id,n FROM download_jobs j JOIN ordered b ON b.id=j.book_id
+             WHERE {PORTABLE} ORDER BY j.position"
+        ))
+        .map_err(db_error)?;
     let mut pending = conn
         .prepare(
             "SELECT p.ordinal,c.available FROM download_pending p
-        JOIN chapters c USING(book_id,ordinal) WHERE book_id=?1 ORDER BY p.position",
+        JOIN chapters c USING(book_id,ordinal)
+        WHERE book_id=?1 AND p.repair_token IS NULL ORDER BY p.position",
         )
         .map_err(db_error)?;
     let mut rows = jobs.query([]).map_err(db_error)?;

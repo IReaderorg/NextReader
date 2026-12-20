@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../domain.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -11,15 +12,18 @@ class PreparedChapter {
   final String title;
   final String original;
   final String? display;
+  final ReaderPosition? position;
 
   const PreparedChapter({
     required this.title,
     required this.original,
     this.display,
+    this.position,
   });
 
   @override
-  int get hashCode => title.hashCode ^ original.hashCode ^ display.hashCode;
+  int get hashCode =>
+      title.hashCode ^ original.hashCode ^ display.hashCode ^ position.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -28,7 +32,8 @@ class PreparedChapter {
           runtimeType == other.runtimeType &&
           title == other.title &&
           original == other.original &&
-          display == other.display;
+          display == other.display &&
+          position == other.position;
 }
 
 enum RuleKind { replacement, glossary, filter }

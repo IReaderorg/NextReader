@@ -365,13 +365,12 @@ class _BookPageState extends State<BookPage> {
               onOpenChapter: (index) => openIndex = index,
               onRepair: current.mapped.isEmpty
                   ? null
-                  : (indices) async {
-                      await service.evictMany(book.id, indices.toSet());
-                      await service.download(book, indices);
+                  : (repairs) async {
+                      await service.queue.repair(book.id, repairs);
                       if (mounted) {
                         notify(
                           context,
-                          context.l10n.healthQueued(indices.length),
+                          context.l10n.healthQueued(repairs.length),
                         );
                       }
                     },

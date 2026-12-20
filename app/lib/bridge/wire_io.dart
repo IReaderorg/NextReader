@@ -7,6 +7,7 @@ export 'generated/domain/migration.dart';
 export 'generated/domain/category_rules.dart';
 export 'generated/domain/collection_page.dart';
 export 'generated/domain/downloads.dart';
+export 'generated/domain/storage.dart';
 export 'generated/domain/cloud_sync.dart';
 export 'generated/domain/drive.dart';
 export 'generated/data/drive.dart';

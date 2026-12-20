@@ -261,6 +261,30 @@ Future<Chapter> readChapter({
   Chapter.fromJson,
 );
 
+Future<ReaderPosition> readerPosition({
+  required String db,
+  required int id,
+}) async => _one(
+  await httpApiClient.call('reader_position', {'id': id}),
+  ReaderPosition.fromJson,
+);
+
+Future<PositionUpdate> setPositionChecked({
+  required String db,
+  required int id,
+  required int index,
+  required double progress,
+  required String expectedRevision,
+}) async => _one(
+  await httpApiClient.call('set_position_checked', {
+    'id': id,
+    'index': index,
+    'progress': progress,
+    'expectedRevision': expectedRevision,
+  }),
+  PositionUpdate.fromJson,
+);
+
 Future<void> setPosition({
   required String db,
   required int id,
@@ -568,6 +592,38 @@ Future<Uint32List> linkedIds({required String db}) async =>
         (value as num).toInt(),
     ]);
 
+Future<StoragePage> storageList({
+  required String db,
+  String? cursor,
+  required int limit,
+}) async => _one(
+  await httpApiClient.call('storage_list', {'cursor': cursor, 'limit': limit}),
+  StoragePage.fromJson,
+);
+
+Future<StoragePreview> storagePreview({
+  required String db,
+  int? bookId,
+  required bool onlyReadChapters,
+}) async => _one(
+  await httpApiClient.call('storage_preview', {
+    'bookId': bookId,
+    'onlyReadChapters': onlyReadChapters,
+  }),
+  StoragePreview.fromJson,
+);
+
+Future<int> storageCleanup({
+  required String db,
+  int? bookId,
+  required bool onlyReadChapters,
+  required String previewId,
+}) async => (await httpApiClient.call('storage_cleanup', {
+  'bookId': bookId,
+  'onlyReadChapters': onlyReadChapters,
+  'previewId': previewId,
+})) as int;
+
 Future<DownloadQueue> _downloadQueue(
   String method, [
   Map<String, dynamic> params = const {},
@@ -592,6 +648,17 @@ Future<DownloadQueue> downloadsAdd({
   required int bookId,
   required List<int> chapters,
 }) => _downloadQueue('downloads_add', {'bookId': bookId, 'chapters': chapters});
+
+Future<DownloadQueue> downloadsRepair({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+  required List<String> tokens,
+}) => _downloadQueue('downloads_repair', {
+  'bookId': bookId,
+  'chapters': chapters,
+  'tokens': tokens,
+});
 
 Future<DownloadSelection> downloadsAddBooks({
   required String db,
@@ -1105,6 +1172,34 @@ Future<List<WasmListing>> wasmSourceListings({
 }) async => _many(
   await httpApiClient.call('wasm_source_listings', {'sourceId': sourceId}),
   WasmListing.fromJson,
+);
+
+Future<List<WasmSourceFilter>> wasmSourceFilters({
+  required String dir,
+  required WasmSourceSelection selection,
+}) async => _many(
+  await httpApiClient.call('wasm_source_filters', {
+    'selection': selection.toJson(),
+  }),
+  WasmSourceFilter.fromJson,
+);
+
+Future<WasmBookPage> wasmSourceFilteredBooks({
+  required String dir,
+  required WasmSourceSelection selection,
+  String? listingId,
+  String? query,
+  required int page,
+  required List<WasmFilterValue> filters,
+}) async => _one(
+  await httpApiClient.call('wasm_source_filtered_books', {
+    'selection': selection.toJson(),
+    'listingId': listingId,
+    'query': query,
+    'page': page,
+    'filters': [for (final filter in filters) filter.toJson()],
+  }),
+  WasmBookPage.fromJson,
 );
 
 Future<WasmBookPage> wasmSourceBookList({

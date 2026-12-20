@@ -1,0 +1,431 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
+
+import '../l10n/feature_locale.dart';
+
+class _Library extends PreviewLibrary implements CheckedReaderPositions {
+  _Library() : super(empty: true);
+
+  ReaderPosition snapshot = (
+    chapter: 0,
+    progress: 0,
+    lastRead: 0,
+    revision: 'start',
+  );
+  int reads = 0;
+  int legacy = 0;
+  int _revision = 0;
+  final attempts = <String>[];
+  Completer<void>? blocked;
+  bool fail = false;
+
+  void change(int chapter, double progress) {
+    final revision = ++_revision;
+    snapshot = (
+      chapter: chapter,
+      progress: progress,
+      lastRead: revision.toDouble(),
+      revision: 'step$revision',
+    );
+  }
+
+  @override
+  Future<ReaderPosition> readerPosition(int id) async {
+    reads++;
+    return snapshot;
+  }
+
+  @override
+  Future<void> position(int id, int chapter, double progress) async {
+    legacy++;
+    throw StateError('unexpected unconditional save');
+  }
+
+  @override
+  Future<PositionUpdate> savePosition(
+    int id,
+    int chapter,
+    double progress, {
+    required String expectedRevision,
+  }) async {
+    attempts.add(expectedRevision);
+    final wait = blocked;
+    blocked = null;
+    if (wait != null) await wait.future;
+    if (fail) throw StateError('private write detail');
+    if (expectedRevision != snapshot.revision) {
+      return (saved: false, current: snapshot);
+    }
+    change(chapter, progress);
+    return (saved: true, current: snapshot);
+  }
+}
+
+class _Prepared extends _Library implements PreparedChapterReader {
+  Completer<void>? loading;
+  int? failOnce;
+
+  @override
+  Future<({Chapter original, Chapter prepared})> readPrepared(
+    int id,
+    int index, {
+    void Function(ReaderPosition)? onPosition,
+  }) async {
+    final start = snapshot;
+    final wait = loading;
+    loading = null;
+    if (wait != null) await wait.future;
+    onPosition?.call(start);
+    if (failOnce == index) {
+      failOnce = null;
+      throw StateError('private chapter detail');
+    }
+    final chapter = await read(id, index);
+    return (original: chapter, prepared: chapter);
+  }
+}
+
+Future<ReadingPreferences> _open(
+  WidgetTester tester,
+  _Library library, {
+  bool incognito = false,
+  String language = 'es',
+  double scale = 1,
+  Size viewport = const Size(360, 740),
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.binding.setSurfaceSize(viewport);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  addTearDown(() => expect(library.legacy, 0));
+  final settings = ReadingPreferences(null);
+  addTearDown(settings.dispose);
+  await settings.saveReaderOptions(const ReaderOptions(transitions: false));
+  await settings.update(incognito: incognito);
+  final book = await library.saveBook('El faro', 'Luz', [
+    (title: 'Alba', text: 'Amanece sobre el puerto.\n' * 120),
+    (title: 'Ocaso', text: 'Cae la noche.\n' * 100),
+  ]);
+  await tester.pumpWidget(
+    ReadingScope(
+      preferences: settings,
+      child: localizedFeature(
+        Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => openChapter(
+                context,
+                book: book,
+                library: library,
+                settings: settings,
+                index: 0,
+              ),
+              child: const Text('Leer'),
+            ),
+          ),
+        ),
+        language: language,
+        scale: scale,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tapVisible(tester, find.text('Leer'));
+  return settings;
+}
+
+AppStrings _labels(WidgetTester tester) =>
+    tester.element(find.byType(ReaderPage)).l10n;
+
+Slider _progress(WidgetTester tester) =>
+    tester.widget<Slider>(find.byKey(const Key('reader-progress')));
+
+Future<void> _seek(WidgetTester tester, double next) async {
+  final slider = _progress(tester);
+  slider.onChanged!(next);
+  slider.onChangeEnd!(next);
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _back(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final viewport in [
+    const Size(320, 568),
+    const Size(568, 320),
+    const Size(700, 320),
+  ]) {
+    testWidgets(
+      'a large RTL position notice keeps the controls reachable at $viewport',
+      (tester) async {
+        final library = _Prepared()..change(1, .84);
+        await _open(
+          tester,
+          library,
+          language: 'ar',
+          scale: 1.8,
+          viewport: viewport,
+        );
+        final labels = _labels(tester);
+        expect(tester.takeException(), isNull);
+        final scroll = find.byKey(const Key('reader-scroll'));
+        expect(tester.getSize(scroll).height, viewport.height);
+        final next = find.byTooltip(labels.nextChapter);
+        expect(
+          tester.getTopLeft(find.text(labels.readerPositionChanged)).dy,
+          greaterThanOrEqualTo(0),
+        );
+        expect(
+          tester.getBottomLeft(find.text(labels.readerPositionChanged)).dy,
+          lessThan(tester.getTopLeft(next).dy),
+        );
+        await tapVisible(tester, next);
+        await _back(tester);
+        expect(find.text(labels.readerChoosePosition), findsOneWidget);
+        await tapVisible(tester, find.text(labels.readerKeepSaved));
+        expect(library.attempts, isEmpty);
+        expect(library.snapshot.progress, .84);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'a prepared opening and queued writes use acknowledged revisions',
+    (tester) async {
+      final wait = Completer<void>();
+      final library = _Prepared()..blocked = wait;
+      await _open(tester, library);
+      await _seek(tester, .43);
+      expect(library.attempts, ['start']);
+      wait.complete();
+      await tester.pumpAndSettle();
+      expect(library.attempts, ['start', 'step1']);
+      expect(library.snapshot.progress, closeTo(_progress(tester).value, .001));
+      await _back(tester);
+      expect(library.reads, 0);
+      expect(find.byType(ReaderPage), findsNothing);
+    },
+  );
+
+  testWidgets('a shelf change during opening requires an explicit decision', (
+    tester,
+  ) async {
+    // Only the visit time changed. The displayed chapter and offset still match.
+    final library = _Prepared()..change(0, 0);
+    await _open(tester, library);
+    final labels = _labels(tester);
+    await _seek(tester, .67);
+    final here = _progress(tester).value;
+    expect(library.attempts, isEmpty);
+    await _back(tester);
+    expect(find.text('¿Qué posición quieres guardar?'), findsOneWidget);
+    await tapVisible(tester, find.text(labels.cancel));
+    expect(_progress(tester).value, closeTo(here, .001));
+    await _back(tester);
+    // A second writer intervenes while the first decision is visible.
+    library.change(1, .25);
+    await tapVisible(tester, find.text(labels.readerUseCurrent));
+    expect(library.attempts, ['step1']);
+    expect(library.snapshot.progress, .25);
+    expect(_progress(tester).value, closeTo(here, .001));
+    await _back(tester);
+    expect(
+      find.textContaining(labels.readerProgressPercent(25)),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.text(labels.readerUseCurrent));
+    expect(library.attempts, ['step1', 'step2']);
+    expect(library.snapshot.progress, closeTo(here, .001));
+    expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('a conflict blocks subsequent saves including chapter reload', (
+    tester,
+  ) async {
+    final library = _Prepared();
+    await _open(tester, library, language: 'ar');
+    final labels = _labels(tester);
+    library.change(1, .33);
+    final other = library.snapshot;
+    await _seek(tester, .44);
+    await _seek(tester, .72);
+    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    expect(library.attempts, ['start', 'step1']);
+    await _back(tester);
+    expect(find.text('أي موضع تريد حفظه؟'), findsOneWidget);
+    await tapVisible(tester, find.text(labels.readerKeepSaved));
+    expect(library.snapshot, other);
+    expect(library.attempts, ['start', 'step1']);
+    expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('a failed switch reviews only the last displayed position', (
+    tester,
+  ) async {
+    final library = _Prepared();
+    await _open(tester, library);
+    final labels = _labels(tester);
+    library.change(1, .86);
+    await _seek(tester, .63);
+    final here = _progress(tester).value;
+    expect(tester.getSize(find.byKey(const Key('reader-scroll'))).height, 740);
+    expect(
+      tester.getBottomLeft(find.text(labels.readerPositionChanged)).dy,
+      lessThan(tester.getTopLeft(find.byTooltip(labels.nextChapter)).dy),
+    );
+    library.failOnce = 1;
+    await tapVisible(tester, find.byTooltip(labels.nextChapter));
+    expect(find.text(labels.retry), findsOneWidget);
+    expect(find.textContaining('private chapter detail'), findsNothing);
+    await _back(tester);
+    expect(
+      find.text(labels.readerComparePosition(2, 86, 1, (here * 100).round())),
+      findsOneWidget,
+    );
+    expect(library.snapshot.progress, .86);
+    await tapVisible(tester, find.text(labels.readerUseCurrent));
+    expect(library.snapshot.chapter, 0);
+    expect(library.snapshot.progress, closeTo(here, .001));
+    expect(library.attempts, ['start', 'step1', 'step2']);
+    expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('a failed short read can retry without a new baseline', (
+    tester,
+  ) async {
+    final library = _Library()..fail = true;
+    await _open(tester, library);
+    final labels = _labels(tester);
+    expect(library.attempts, ['start']);
+    await _back(tester);
+    expect(find.textContaining('private write detail'), findsNothing);
+    expect(find.text(labels.readerSaveProgressFailed), findsWidgets);
+    library.fail = false;
+    await tapVisible(tester, find.text(labels.retry));
+    expect(library.attempts, ['start', 'start']);
+    expect(library.reads, 1);
+    expect(library.snapshot.lastRead, greaterThan(0));
+    expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('a private session neither fetches a checkpoint nor reviews', (
+    tester,
+  ) async {
+    final library = _Library()..change(1, .9);
+    await _open(tester, library, incognito: true);
+    await _seek(tester, .45);
+    await _back(tester);
+    expect(library.reads, 0);
+    expect(library.attempts, isEmpty);
+    expect(find.byType(ReaderPage), findsNothing);
+  });
+
+  testWidgets('turning on privacy drops a queued write', (tester) async {
+    final wait = Completer<void>();
+    final library = _Prepared()..blocked = wait;
+    final settings = await _open(tester, library);
+    await _seek(tester, .7);
+    await settings.update(incognito: true);
+    wait.complete();
+    await tester.pumpAndSettle();
+    await _back(tester);
+    expect(library.attempts, ['start']);
+    expect(library.snapshot.progress, 0);
+  });
+
+  for (final changed in [false, true]) {
+    testWidgets(
+      'a pending exit never replaces a newer route (changed $changed)',
+      (tester) async {
+        final wait = Completer<void>();
+        final library = _Prepared()..blocked = wait;
+        await _open(tester, library);
+        final labels = _labels(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        final reader = tester.element(find.byType(ReaderPage));
+        const cover = Key('new-route');
+        unawaited(
+          Navigator.of(reader).push<void>(
+            MaterialPageRoute(builder: (_) => const Scaffold(key: cover)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (changed) library.change(1, .9);
+        wait.complete();
+        await tester.pumpAndSettle();
+        expect(find.byKey(cover), findsOneWidget);
+        expect(find.text(labels.readerChoosePosition), findsNothing);
+        await _back(tester);
+        expect(find.byType(ReaderPage), findsOneWidget);
+        await _back(tester);
+        if (changed) {
+          await tapVisible(tester, find.text(labels.readerKeepSaved));
+          expect(library.snapshot.progress, .9);
+        }
+        expect(find.byType(ReaderPage), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('a delayed prepared read cannot save after closing', (
+    tester,
+  ) async {
+    final library = _Prepared();
+    await _open(tester, library);
+    final pending = Completer<void>();
+    library.loading = pending;
+    await tester.tap(find.byTooltip(_labels(tester).nextChapter));
+    await tester.pump();
+    expect(library.loading, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderPage), findsNothing);
+    expect(library.attempts, ['start']);
+    expect(library.snapshot.chapter, 0);
+  });
+
+  testWidgets(
+    'cancelling exit releases a pending read without accepting a change',
+    (tester) async {
+      final library = _Prepared()..change(1, .6);
+      await _open(tester, library);
+      final labels = _labels(tester);
+      final pending = Completer<void>();
+      library.loading = pending;
+      await tester.tap(find.byTooltip(labels.nextChapter));
+      await tester.pump();
+      expect(library.loading, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      pending.complete();
+      await tester.pump();
+      expect(find.text(labels.readerChoosePosition), findsOneWidget);
+      await tester.tap(find.text(labels.cancel));
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byTooltip(labels.previousChapter), findsOneWidget);
+      expect(library.attempts, isEmpty);
+      await _back(tester);
+      await tapVisible(tester, find.text(labels.readerKeepSaved));
+      expect(library.snapshot.progress, .6);
+    },
+  );
+}

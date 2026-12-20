@@ -150,7 +150,7 @@ fn registry_permissions_and_adult_visibility_are_rechecked_before_use() {
     data["sources"][0]["name"] = "sensitive-example".into();
     fs::write(registry, serde_json::to_vec(&data).expect("registry")).expect("replace");
     assert_eq!(run(root, &["source", "list"], 0)["total"], 0);
-    for command in ["popular", "diagnose", "enable", "disable"] {
+    for command in ["popular", "filters", "diagnose", "enable", "disable"] {
         run(root, &["source", command, ID, "--consent", "--yes"], 3);
     }
 }
@@ -176,6 +176,100 @@ fn compiled_source_browsing_and_comparison_use_the_existing_runtime() {
             ),
         ],
     );
+    let available = run(root, &["source", "filters", ID], 0);
+    assert_eq!(
+        available["items"][0],
+        serde_json::json!({"id":"genre","label":"Genre","options":["All","Fantasy","Sci-Fi"]})
+    );
+    assert_eq!(
+        run(root, &["source", "filters", ID, "--dry-run"], 0)["requiresConsent"],
+        false
+    );
+    assert_eq!(
+        run(
+            root,
+            &[
+                "source",
+                "popular",
+                ID,
+                "--filter",
+                "genre=Fantasy",
+                "--dry-run"
+            ],
+            0
+        )["requiresConsent"],
+        true
+    );
+    run(
+        root,
+        &["source", "popular", ID, "--filter", "genre=Fantasy"],
+        4,
+    );
+    run(
+        root,
+        &[
+            "source",
+            "popular",
+            ID,
+            "--filter",
+            "genre=sensitive-example",
+            "--consent",
+        ],
+        2,
+    );
+    run(
+        root,
+        &[
+            "source",
+            "popular",
+            ID,
+            "--filter",
+            "genre=All",
+            "--filter",
+            "genre=Fantasy",
+            "--dry-run",
+        ],
+        2,
+    );
+    run(
+        root,
+        &[
+            "source",
+            "popular",
+            ID,
+            "--filter",
+            "sensitive-example",
+            "--dry-run",
+        ],
+        2,
+    );
+    let filtered = run(
+        root,
+        &[
+            "source",
+            "popular",
+            ID,
+            "--filter",
+            "genre=Fantasy",
+            "--consent",
+        ],
+        0,
+    );
+    assert_eq!(filtered["items"][0]["title"], "Fixture");
+    let filtered = run(
+        root,
+        &[
+            "source",
+            "search",
+            ID,
+            "Fixture",
+            "--filter",
+            "genre=Sci-Fi",
+            "--consent",
+        ],
+        0,
+    );
+    assert_eq!(filtered["items"][0]["title"], "Fixture");
     let popular = run(root, &["source", "popular", ID, "--consent"], 0);
     let key = popular["items"][0]["key"].as_str().expect("key");
     assert_eq!(

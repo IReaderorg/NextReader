@@ -41,6 +41,22 @@ Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`.
 
 Saving `--progress` accepts a fraction from 0 to 1 within the selected chapter and updates visit history. Completing a chapter marks it read. Use `stats --day N` to specify a date as days since 1970-01-01. The default comes from the CLI calendar. `library stats` shows inventory counts and `stats` shows reading activity and goals.
 
+### Protect another reader's progress
+
+`nextreader --profile demo --json book progress 2` returns the saved chapter, fraction, visit time and an opaque `result.revision`. When another reader can edit this book, pass the revision you reviewed to both the preview and the save. Without `--if-position`, the existing command saves unconditionally.
+
+```powershell
+$saved = nextreader --profile demo --json book progress 2 | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw $saved.error.code }
+$revision = $saved.result.revision
+nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --if-position $revision --dry-run
+if ($LASTEXITCODE -eq 0) {
+    nextreader --profile demo book progress 2 --chapter 2 --progress 0.5 --if-position $revision
+}
+```
+
+The preview leaves the position and history untouched. The save checks the revision again inside the write transaction and returns the new revision. If another reader moved, a source mapping changed or the visit was cleared, a stale revision returns `conflict` with exit code 5. Read the updated position and decide which one to keep before retrying. An invalid revision returns `invalid_input` with exit code 2.
+
 ## Organize and review
 
 ```sh

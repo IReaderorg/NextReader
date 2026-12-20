@@ -45,6 +45,22 @@ impl Sources {
         self.0.get(id).copied().unwrap_or(Access::Disabled)
     }
 
+    fn require_book(&self, conn: &Connection, book_id: u32) -> Result<(), String> {
+        let source: String = conn
+            .query_row(
+                "SELECT source_id FROM linked_books WHERE book_id=?1",
+                [book_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| STORAGE)?
+            .ok_or(MISSING)?;
+        if self.access(&source) != Access::Allowed {
+            return Err(PERMISSION.into());
+        }
+        Ok(())
+    }
+
     // Read the same link identities as the snapshot and operation. A missing
     // or disabled module may still have a visible job that needs cancellation.
     fn jobs(
@@ -117,18 +133,7 @@ pub fn add(
     let guard = wasm_sources::source_guard();
     let sources = Sources::load(dir)?;
     let (queue, ((selected, failed), hidden)) = edit_with_result(db, |tx| {
-        let source: String = tx
-            .query_row(
-                "SELECT source_id FROM linked_books WHERE book_id=?1",
-                [book_id],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|_| STORAGE)?
-            .ok_or(MISSING)?;
-        if sources.access(&source) != Access::Allowed {
-            return Err(PERMISSION.into());
-        }
+        sources.require_book(tx, book_id)?;
         if enqueue_only
             && tx
                 .query_row(
@@ -162,6 +167,31 @@ pub fn add(
         selected,
         failed,
     })
+}
+
+/// A terminal repair never starts a download. Admit and pause in the same
+/// transaction so a running worker cannot see an unconfirmed network request.
+pub fn repair(
+    db: &str,
+    dir: &str,
+    book_id: u32,
+    chapter: u32,
+    token: String,
+) -> Result<DownloadQueue, String> {
+    if book_id == 0 {
+        return Err(INVALID.into());
+    }
+    let _claim = registry::database(db)?;
+    let _guard = wasm_sources::source_guard();
+    let sources = Sources::load(dir)?;
+    let (queue, hidden) = edit_with_result(db, |tx| {
+        sources.require_book(tx, book_id)?;
+        let owner = terminal_session()?;
+        queue::repair(tx, book_id, &[chapter], &[token], owner)?;
+        queue::control(tx, DownloadAction::Pause, Some(book_id), owner)?;
+        sources.jobs(tx, |_, _, _| Ok(()))
+    })?;
+    Ok(visible(queue, &hidden))
 }
 
 pub fn control(

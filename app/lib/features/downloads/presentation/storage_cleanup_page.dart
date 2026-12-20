@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
-import '../../library/domain/library.dart';
 import '../../library/presentation/book_cover.dart';
+import '../domain/downloads.dart';
 import '../domain/source_library.dart';
+import '../domain/storage_cleanup.dart';
 import '../download_services.dart';
 
 Future<void> showStorageCleanup(BuildContext context) => Navigator.push<void>(
@@ -14,24 +17,9 @@ Future<void> showStorageCleanup(BuildContext context) => Navigator.push<void>(
   MaterialPageRoute(builder: (_) => const StorageCleanupPage()),
 );
 
-final class BookStorageSummary {
-  const BookStorageSummary({
-    required this.book,
-    required this.linked,
-    required this.totalChapters,
-    required this.downloadedIndices,
-    required this.readDownloadedIndices,
-  });
+enum _Selection { read, all }
 
-  final Book book;
-  final bool linked;
-  final int totalChapters;
-  final Set<int> downloadedIndices;
-  final Set<int> readDownloadedIndices;
-
-  int get downloadedCount => downloadedIndices.length;
-  int get readDownloadedCount => readDownloadedIndices.length;
-}
+enum _CleanupStep { previewing, confirming, applying }
 
 class StorageCleanupPage extends StatefulWidget {
   const StorageCleanupPage({super.key, this.service});
@@ -44,115 +32,111 @@ class StorageCleanupPage extends StatefulWidget {
 class _StorageCleanupPageState extends State<StorageCleanupPage> {
   late final SourceLibrary _service =
       widget.service ?? DownloadScope.of(context);
-  late Future<List<BookStorageSummary>> _report = _scan();
-  bool _busy = false;
+  late final StorageCleanup _storage = _service.library;
+  final _items = <StorageItem>[];
+  StoragePage? _page;
+  _CleanupStep? _step;
+  bool _loading = false;
+  bool _failed = false;
+  bool get _locked => _step != null || _loading;
 
-  Future<List<BookStorageSummary>> _scan() async {
-    final books = await _service.library.books();
-    final linkedIds = (await _service.library.linkedIds()).toSet();
-    final rows = <BookStorageSummary>[];
-    for (final book in books) {
-      final chapters = await _service.library.contents(book.id);
-      final downloaded = <int>{};
-      final readDownloaded = <int>{};
-      for (var i = 0; i < chapters.length; i++) {
-        final c = chapters[i];
-        if (c.available) {
-          downloaded.add(i);
-          if (c.wasRead) readDownloaded.add(i);
-        }
-      }
-      rows.add(
-        BookStorageSummary(
-          book: book,
-          linked: linkedIds.contains(book.id),
-          totalChapters: chapters.length,
-          downloadedIndices: downloaded,
-          readDownloadedIndices: readDownloaded,
-        ),
-      );
-    }
-    rows.sort((a, b) => b.downloadedCount.compareTo(a.downloadedCount));
-    return rows;
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_scan());
   }
 
-  void _rescan() {
+  Future<void> _scan([String? cursor]) async {
+    if (_loading) return;
     setState(() {
-      _report = _scan();
+      _loading = true;
+      _failed = false;
+      if (cursor == null) {
+        _page = null;
+        _items.clear();
+      }
     });
-  }
-
-  Future<void> _cleanReadAcrossLibrary(List<BookStorageSummary> rows) async {
-    final targets = [
-      for (final row in rows)
-        if (row.linked && row.readDownloadedCount > 0) row,
-    ];
-    if (targets.isEmpty) return;
-    final total = targets.fold<int>(0, (sum, r) => sum + r.readDownloadedCount);
-    final strings = context.l10n;
-    final ok = await confirmReaderAction(
-      context,
-      strings.storageHubCleanTitle,
-      strings.storageHubCleanDetail(total, targets.length),
-      action: strings.storageHubClean,
-    );
-    if (!ok || !mounted) return;
-    setState(() => _busy = true);
-    var cleaned = 0;
     try {
-      for (final row in targets) {
-        await _service.evictMany(row.book.id, row.readDownloadedIndices);
-        cleaned += row.readDownloadedCount;
-      }
-      if (mounted) {
-        notify(context, context.l10n.storageHubRemoved(cleaned));
-        _rescan();
-      }
-    } catch (_) {
-      if (mounted) {
-        notify(context, context.l10n.storageHubPartial);
-        _rescan();
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      final result = await _storage.storagePage(cursor: cursor);
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(result.items);
+        _page = result;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final stale =
+          error is DownloadException && error.issue == DownloadIssue.stale;
+      setState(() {
+        _loading = false;
+        _failed = true;
+        if (stale) {
+          _page = null;
+          _items.clear();
+        }
+      });
+      if (stale) notify(context, context.l10n.storageHubChanged);
     }
   }
 
-  Future<void> _evictBook(
-    BookStorageSummary row, {
-    required bool readOnly,
-  }) async {
-    final indices = readOnly
-        ? row.readDownloadedIndices
-        : row.downloadedIndices;
-    if (indices.isEmpty) return;
-    final strings = context.l10n;
-    final ok = await confirmReaderAction(
-      context,
-      readOnly
-          ? strings.storageHubReadTitle
-          : strings.storageHubRemoveTitle(row.book.title),
-      strings.storageHubRemoveDetail(indices.length),
-    );
-    if (!ok || !mounted) return;
-    setState(() => _busy = true);
+  Future<void> _clean({int? bookId, required bool onlyReadChapters}) async {
+    if (_locked) return;
+    final route = ModalRoute.of(context);
+    setState(() => _step = _CleanupStep.previewing);
     try {
-      await _service.evictMany(row.book.id, indices);
-      if (mounted) {
-        notify(context, context.l10n.storageHubRemoved(indices.length));
-        _rescan();
+      final preview = await _storage.storagePreview(
+        bookId: bookId,
+        onlyReadChapters: onlyReadChapters,
+      );
+      // Back starts a transition before Flutter disposes this page.
+      if (!mounted || route?.isCurrent != true) return;
+      final strings = context.l10n;
+      if (preview.chapters == 0) {
+        notify(context, strings.storageHubChanged);
+        await _scan();
+        return;
       }
-    } catch (_) {
-      if (mounted) notify(context, context.l10n.storageHubFailed);
+      setState(() => _step = _CleanupStep.confirming);
+      final accepted = await confirmReaderAction(
+        context,
+        bookId == null
+            ? strings.storageHubCleanTitle
+            : onlyReadChapters
+            ? strings.storageHubReadTitle
+            : strings.storageHubRemoveTitle(preview.bookTitle!),
+        bookId == null
+            ? strings.storageHubCleanDetail(preview.chapters, preview.books)
+            : strings.storageHubRemoveDetail(preview.chapters),
+        action: bookId == null ? strings.storageHubClean : null,
+      );
+      if (!accepted || !mounted || route?.isCurrent != true) return;
+      setState(() => _step = _CleanupStep.applying);
+      final removed = await _storage.storageCleanup(preview);
+      if (!mounted || route?.isActive != true) return;
+      notify(context, context.l10n.storageHubRemoved(removed));
+      await _scan();
+    } catch (error) {
+      if (!mounted || route?.isActive != true) return;
+      final strings = context.l10n;
+      notify(context, switch (error) {
+        DownloadException(
+          issue: DownloadIssue.stale || DownloadIssue.unavailable,
+        ) =>
+          strings.storageHubChanged,
+        DownloadException(issue: DownloadIssue.limit) =>
+          strings.storageHubLimit,
+        DownloadException(issue: DownloadIssue.busy) => strings.downloadBusy,
+        _ => strings.storageHubFailed,
+      });
+      await _scan();
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _step = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final strings = context.l10n;
     return Scaffold(
       appBar: AppBar(
@@ -161,7 +145,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           IconButton(
             tooltip: strings.storageHubRescan,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _busy ? null : _rescan,
+            onPressed: _locked ? null : () => _scan(),
           ),
         ],
       ),
@@ -169,170 +153,172 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: FutureBuilder<List<BookStorageSummary>>(
-              future: _report,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return EmptyPanel(
-                    title: strings.storageHubScanFailed,
-                    message: strings.storageHubScanHint,
-                    action: FilledButton(
-                      onPressed: _rescan,
-                      child: Text(strings.retry),
-                    ),
-                  );
-                }
-                final rows = snapshot.data;
-                if (rows == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final totalOffline = rows.fold<int>(
-                  0,
-                  (sum, r) => sum + r.downloadedCount,
-                );
-                final reclaimable = rows.fold<int>(
-                  0,
-                  (sum, r) => sum + (r.linked ? r.readDownloadedCount : 0),
-                );
-                final linkedCount = rows.where((r) => r.linked).length;
-
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    if (_busy) const LinearProgressIndicator(),
-                    Card(
-                      color: colors.surfaceContainerLow,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              strings.storageHubSummary,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: Space.md),
-                            Wrap(
-                              spacing: Space.lg,
-                              runSpacing: Space.sm,
-                              children: [
-                                _Metric(
-                                  strings.books,
-                                  strings.formatNumber(rows.length),
-                                ),
-                                _Metric(
-                                  strings.downloadedChapters,
-                                  strings.formatNumber(totalOffline),
-                                ),
-                                _Metric(
-                                  strings.storageHubLinked,
-                                  strings.formatNumber(linkedCount),
-                                ),
-                                _Metric(
-                                  strings.storageHubReclaimable,
-                                  strings.formatNumber(reclaimable),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: Space.md),
-                            FilledButton.tonalIcon(
-                              onPressed: _busy || reclaimable == 0
-                                  ? null
-                                  : () => _cleanReadAcrossLibrary(rows),
-                              icon: const Icon(Icons.cleaning_services_rounded),
-                              label: Text(
-                                reclaimable == 0
-                                    ? strings.storageHubNoRead
-                                    : strings.storageHubCleanRead(reclaimable),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: Space.lg),
-                    SectionHeader(strings.storageHubBooksHere),
-                    if (rows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Center(child: Text(strings.shelfEmpty)),
-                      )
-                    else
-                      for (final row in rows)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: Space.sm),
-                          child: Material(
-                            color: colors.surfaceContainerLow,
-                            borderRadius: Space.control,
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              leading: BookCover(
-                                book: row.book,
-                                library: _service.library,
-                                width: 40,
-                              ),
-                              title: Text(
-                                row.book.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                row.linked
-                                    ? strings.storageHubOnlineRow(
-                                        row.downloadedCount,
-                                        row.totalChapters,
-                                      )
-                                    : strings.storageHubLocalRow(
-                                        row.downloadedCount,
-                                        row.totalChapters,
-                                      ),
-                              ),
-                              trailing: !row.linked || row.downloadedCount == 0
-                                  ? null
-                                  : PopupMenuButton<String>(
-                                      tooltip: strings.storageHubBookActions,
-                                      enabled: !_busy,
-                                      onSelected: (value) => _evictBook(
-                                        row,
-                                        readOnly: value == 'read',
-                                      ),
-                                      itemBuilder: (_) => [
-                                        if (row.readDownloadedCount > 0)
-                                          PopupMenuItem(
-                                            value: 'read',
-                                            child: Text(
-                                              strings.storageHubCleanRead(
-                                                row.readDownloadedCount,
-                                              ),
-                                            ),
-                                          ),
-                                        PopupMenuItem(
-                                          value: 'all',
-                                          child: Text(
-                                            strings.storageHubRemoveAll(
-                                              row.downloadedCount,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ),
-                        ),
-                  ],
-                );
-              },
-            ),
+            child: _body(strings),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(AppStrings strings) {
+    final page = _page;
+    if (page == null) {
+      if (!_failed) return const Center(child: CircularProgressIndicator());
+      return EmptyPanel(
+        title: strings.storageHubScanFailed,
+        message: strings.storageHubScanHint,
+        action: FilledButton(
+          onPressed: () => _scan(),
+          child: Text(strings.retry),
+        ),
+      );
+    }
+    final next = page.nextCursor;
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      itemCount: 1 + _items.length + (next == null ? 0 : 1),
+      itemBuilder: (_, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_locked && _step != _CleanupStep.confirming)
+                const LinearProgressIndicator(),
+              _summary(strings, page),
+              const SizedBox(height: Space.lg),
+              SectionHeader(strings.storageHubBooksHere),
+              if (_items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(child: Text(strings.shelfEmpty)),
+                ),
+            ],
+          );
+        }
+        if (index <= _items.length) return _row(strings, _items[index - 1]);
+        return _loading
+            ? const Center(child: CircularProgressIndicator())
+            : TextButton(
+                onPressed: _locked ? null : () => _scan(next),
+                child: Text(_failed ? strings.retry : strings.nextPage),
+              );
+      },
+    );
+  }
+
+  Widget _summary(AppStrings strings, StoragePage page) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      color: colors.surfaceContainerLow,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              strings.storageHubSummary,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: Space.md),
+            Wrap(
+              spacing: Space.lg,
+              runSpacing: Space.sm,
+              children: [
+                _Metric(strings.books, strings.formatNumber(page.books)),
+                _Metric(
+                  strings.downloadedChapters,
+                  strings.storageHubOfflineRatio(page.offline, page.chapters),
+                ),
+                _Metric(
+                  strings.storageHubLinked,
+                  strings.formatNumber(page.linked),
+                ),
+                _Metric(
+                  strings.storageHubReclaimable,
+                  strings.formatNumber(page.reclaimable),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.md),
+            if (page.protectedChapters > 0) ...[
+              Text(
+                strings.storageHubProtected(page.protectedChapters),
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: Space.md),
+            ],
+            FilledButton.tonalIcon(
+              onPressed: _locked || page.reclaimable == 0
+                  ? null
+                  : () => _clean(onlyReadChapters: true),
+              icon: const Icon(Icons.cleaning_services_rounded),
+              label: Text(
+                page.reclaimable == 0
+                    ? strings.storageHubNoRead
+                    : strings.storageHubCleanRead(page.reclaimable),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(AppStrings strings, StorageItem row) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.sm),
+      child: Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: Space.control,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 6,
+          ),
+          leading: BookCover(
+            book: row.book,
+            library: _service.library,
+            width: 40,
+          ),
+          title: Text(
+            row.book.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            row.linked
+                ? strings.storageHubOnlineRow(row.offline, row.book.count)
+                : strings.storageHubLocalRow(row.offline, row.book.count),
+          ),
+          trailing: row.removable == 0
+              ? null
+              : PopupMenuButton<_Selection>(
+                  tooltip: strings.storageHubBookActions,
+                  enabled: !_locked,
+                  onSelected: (value) => _clean(
+                    bookId: row.book.id,
+                    onlyReadChapters: value == _Selection.read,
+                  ),
+                  itemBuilder: (_) => [
+                    if (row.readRemovable > 0)
+                      PopupMenuItem(
+                        value: _Selection.read,
+                        child: Text(
+                          strings.storageHubCleanRead(row.readRemovable),
+                        ),
+                      ),
+                    PopupMenuItem(
+                      value: _Selection.all,
+                      child: Text(strings.storageHubRemoveAll(row.removable)),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

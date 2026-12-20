@@ -4,6 +4,7 @@ use clap::{Args, Subcommand};
 use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterPage, ChapterQuery, MAX_TEXT_BYTES,
 };
+use nextreader_engine::domain::{PositionUpdate, ReaderPosition, valid_position_revision};
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]
@@ -36,6 +37,9 @@ pub(crate) enum BookCommand {
         chapter: Option<u32>,
         #[arg(long, requires = "chapter")]
         progress: Option<f64>,
+        /// Save only if this revision from book progress still matches.
+        #[arg(long, requires = "progress")]
+        if_position: Option<String>,
     },
     /// Set chapter flags atomically. Removing bookmarks requires --yes.
     Flags {
@@ -96,19 +100,49 @@ fn progress(
     id: u32,
     chapter: Option<u32>,
     progress: Option<f64>,
+    if_position: Option<String>,
 ) -> CliResult<Value> {
+    let position = || -> CliResult<ReaderPosition> {
+        Ok(serde_json::from_value(
+            ctx.rpc("reader_position", json!({"id":id}))?,
+        )?)
+    };
     let (chapter, fraction) = match (chapter, progress) {
         (None, None) => {
-            let saved = book_summary(ctx, id)?;
+            let saved = position()?;
             return Ok(json!({
                 "id":id,"chapterCount":saved.chapter_count,"chapter":saved.chapter+1,"index":saved.chapter,
-                "progress":saved.progress,"lastRead":saved.last_read,
+                "progress":saved.progress,"lastRead":saved.last_read,"revision":saved.revision,
             }));
         }
         (Some(n), Some(fraction)) if (0.0..=1.0).contains(&fraction) => (n, fraction),
         _ => return Err(invalid()),
     };
     let index = chapter_index(chapter)?;
+    if let Some(expected) = if_position {
+        if !valid_position_revision(&expected) {
+            return Err(invalid());
+        }
+        if !ctx.dry_run {
+            // Check the revision and the target together. A separate chapter
+            // lookup could report an invalid target from a different revision.
+            let update: PositionUpdate = serde_json::from_value(ctx.rpc(
+                "set_position_checked",
+                json!({"id":id,"index":index,"progress":fraction,"expectedRevision":expected}),
+            )?)?;
+            if !update.saved {
+                return Err(CliError::new("conflict"));
+            }
+            let saved = update.current;
+            return Ok(json!({
+                "id":id,"chapter":saved.chapter+1,"index":saved.chapter,"progress":saved.progress,
+                "chapterCount":saved.chapter_count,"revision":saved.revision,"dryRun":false,
+            }));
+        }
+        if position()?.revision != expected {
+            return Err(CliError::new("conflict"));
+        }
+    }
     let query = ChapterQuery {
         book_id: Some(id),
         order: ChapterOrder::Source,
@@ -199,7 +233,8 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             id,
             chapter,
             progress: fraction,
-        } => progress(ctx, id, chapter, fraction),
+            if_position,
+        } => progress(ctx, id, chapter, fraction, if_position),
         Flags {
             id,
             chapters,

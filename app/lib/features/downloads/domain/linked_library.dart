@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../library/domain/library.dart';
 import '../../sources/domain/source.dart';
+import 'storage_cleanup.dart';
 
 typedef RefreshTarget = ({
   int bookId,
@@ -34,7 +35,8 @@ class LinkedBook {
   final Map<int, RemoteChapter> byIndex;
 }
 
-abstract interface class LinkedLibrary implements LibraryRepository {
+abstract interface class LinkedLibrary
+    implements LibraryRepository, StorageCleanup {
   /// A concurrent add leaves the other book unchanged and returns null.
   Future<Book?> addSource(String sourceId, BookDetails details);
   Future<Book> linkSource(String sourceId, BookDetails details);

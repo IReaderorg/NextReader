@@ -10,6 +10,8 @@ use std::cell::{Cell, RefCell};
 use std::sync::{Mutex, MutexGuard, mpsc};
 use std::thread;
 
+mod repair;
+
 // These tests deliberately occupy the process-wide worker budget.
 struct Library {
     _guard: MutexGuard<'static, ()>,

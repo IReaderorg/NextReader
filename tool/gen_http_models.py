@@ -31,6 +31,7 @@ SOURCES = [
     GENERATED / "domain" / "reading_preferences.dart",
     GENERATED / "domain" / "reading_rules.dart",
     GENERATED / "domain" / "downloads.dart",
+    GENERATED / "domain" / "storage.dart",
     GENERATED / "domain" / "cloud_sync.dart",
     GENERATED / "domain" / "drive.dart",
     GENERATED / "data" / "drive.dart",

@@ -56,6 +56,19 @@ Treat a zero as an absence of recognized references. Dynamic dispatch, indirect 
 
 The scanner follows the project's regular public Rust declarations, named fields, unit enums, hand-written Dart HTTP functions and explicit Rust match arms. For checked backup restore it follows the chosen upload mode through preview validation, confirmation and apply on the shared restore operation. A new macro, generic wire shape or dispatch pattern needs its own parser test. The tool checks structural consistency. Compiler checks, request-level tests and the release generation job establish behavior.
 
+## Reader, source and storage operations
+
+The native bridge, web adapter, server and explicit terminal allowlist expose eight additional operations. The Phase 15 audit found 274 Rust operations, 277 server routes, 262 HTTP bindings, 187 referenced models and 70 terminal operations. The 34 additive changes include two optional fields. Earlier readers can continue to use their existing unguarded position and catalog calls.
+
+| Workflow | Operations | Compatibility and evidence |
+| --- | --- | --- |
+| [Reading progress](library-cli.md) | `reader_position`, `set_position_checked` | `PreparedChapter.position` is optional. Conflicts return the current position without writing. The CLI reports a conflict with exit 5. |
+| [Guest filters](source-cli.md) | `wasm_source_filters`, `wasm_source_filtered_books` | Discovery has no network access. A query binds the current guest, approved origins and choices. Filtering is optional and guest-specific. |
+| [Storage](storage-cleanup.md) | `storage_list`, `storage_preview`, `storage_cleanup` | A reviewed scope and current selection are required for writes. The server requires an explicit book ID or null for a library-wide read cleanup. |
+| [Repair](storage-cleanup.md#repair-an-offline-chapter) | `downloads_repair` | `ChapterHealthFinding.repairToken` is optional. Only flagged, replaceable text has a token. The terminal takes one confirmed choice and queues it paused. |
+
+The standalone verification runs 16 comparisons, including a stale save reply, storage review and cleanup in isolated profiles, and a rejected repair with a missing token. Compiled guests, successful replacement, real HTTP transport and Flutter rendering require their separate workflow checks.
+
 ## Generation metadata
 
 Run `./tool/dev.ps1 generate` to regenerate the pinned native bindings and HTTP models together. The script formats them and records the input stamp on success. Use `python -B tool/contracts.py stamp --write` only as the final step of that same process. A read-only `stamp --json` prints the proposed input metadata. The fixed `tool/contract_inputs.json` file records stable SHA-256 digests of the API declarations, reachable model shapes and module names, bridge configuration, Flutter/Rust version pins and HTTP generator source. Body-only edits do not invalidate the stamp. The tool refuses to replace an unrecognized metadata file.

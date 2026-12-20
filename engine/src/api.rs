@@ -1,5 +1,8 @@
 use crate::data::{local, sqlite::SqliteLibrary};
-use crate::domain::{BookSummary, Chapter, LibraryRepository, import_book, save_position};
+use crate::domain::{
+    BookSummary, Chapter, LibraryRepository, PositionUpdate, ReaderPosition, import_book,
+    save_position,
+};
 
 pub fn create_lock_verifier(secret: String) -> Result<String, String> {
     crate::data::lock::create(secret)
@@ -41,6 +44,22 @@ pub fn release_idle_library(db: String) {
 pub fn read_chapter(db: String, id: u32, index: u32) -> Result<Chapter, String> {
     measured_query(&db, "read_chapter", || {
         SqliteLibrary::open(&db)?.chapter(id, index)
+    })
+}
+
+pub fn reader_position(db: String, id: u32) -> Result<ReaderPosition, String> {
+    crate::data::reading::position::load(&db, id)
+}
+
+pub fn set_position_checked(
+    db: String,
+    id: u32,
+    index: u32,
+    progress: f64,
+    expected_revision: String,
+) -> Result<PositionUpdate, String> {
+    measured_query(&db, "set_position_checked", || {
+        crate::data::reading::position::save(&db, id, index, progress, &expected_revision)
     })
 }
 
@@ -466,8 +485,8 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmChapterPage, WasmChapterPageContent, WasmCookie,
-    WasmInstalledSource, WasmListing, WasmRepoEntry, WasmRepoIndex, WasmSettingEntry,
-    WasmSourceCatalog, WasmSourceInspect,
+    WasmFilterValue, WasmInstalledSource, WasmListing, WasmRepoEntry, WasmRepoIndex,
+    WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect, WasmSourceSelection,
 };
 
 pub fn wasm_list_repositories(dir: String) -> Result<Vec<String>, String> {
@@ -544,6 +563,26 @@ pub fn wasm_uninstall_source(dir: String, source_id: String) -> Result<(), Strin
 
 pub fn wasm_source_listings(dir: String, source_id: String) -> Result<Vec<WasmListing>, String> {
     wasm_sources::source_listings(&dir, &source_id)
+}
+
+/// Discover guest-owned choices without granting network or account access.
+pub fn wasm_source_filters(
+    dir: String,
+    selection: WasmSourceSelection,
+) -> Result<Vec<WasmSourceFilter>, String> {
+    wasm_sources::source_filters(&dir, &selection)
+}
+
+/// Request one filtered guest page. Supply a listing or a search query.
+pub fn wasm_source_filtered_books(
+    dir: String,
+    selection: WasmSourceSelection,
+    listing_id: Option<String>,
+    query: Option<String>,
+    page: u32,
+    filters: Vec<WasmFilterValue>,
+) -> Result<WasmBookPage, String> {
+    wasm_sources::source_filtered_books(&dir, &selection, listing_id, query, page, filters)
 }
 
 pub fn wasm_source_book_list(
@@ -986,6 +1025,35 @@ use crate::domain::downloads::{
     DownloadAction, DownloadChallenge, DownloadQueue, DownloadSelection,
 };
 
+use crate::domain::storage::{StoragePage, StoragePreview};
+
+pub fn storage_list(db: String, cursor: Option<String>, limit: u32) -> Result<StoragePage, String> {
+    measured_query(&db, "storage_list", || {
+        downloads::storage::list(&db, cursor.as_deref(), limit)
+    })
+}
+
+pub fn storage_preview(
+    db: String,
+    book_id: Option<u32>,
+    only_read_chapters: bool,
+) -> Result<StoragePreview, String> {
+    measured_query(&db, "storage_preview", || {
+        downloads::storage::preview(&db, book_id, only_read_chapters)
+    })
+}
+
+pub fn storage_cleanup(
+    db: String,
+    book_id: Option<u32>,
+    only_read_chapters: bool,
+    preview_id: String,
+) -> Result<u32, String> {
+    measured_query(&db, "storage_cleanup", || {
+        downloads::storage::cleanup(&db, book_id, only_read_chapters, &preview_id)
+    })
+}
+
 pub fn downloads_load(db: String) -> Result<DownloadQueue, String> {
     downloads::load(&db)
 }
@@ -996,6 +1064,17 @@ pub fn downloads_add(
     chapters: Vec<u32>,
 ) -> Result<DownloadQueue, String> {
     downloads::add(&db, book_id, chapters)
+}
+
+/// Pair each ordinal with the opaque token from the same health finding.
+/// Queue replacements without evicting any locally readable text.
+pub fn downloads_repair(
+    db: String,
+    book_id: u32,
+    chapters: Vec<u32>,
+    tokens: Vec<String>,
+) -> Result<DownloadQueue, String> {
+    downloads::repair(&db, book_id, chapters, tokens)
 }
 
 /// Select missing chapters from at most one page of shelf IDs in SQLite.

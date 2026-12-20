@@ -25,7 +25,7 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
 final class NativeWasmBackend
-    implements WasmSourceBackend, SourceDiagnosticsReader {
+    implements WasmSourceBackend, SourceDiagnosticsReader, FilteredCatalog {
   NativeWasmBackend({
     this.directory,
     this.onCover,
@@ -86,16 +86,23 @@ final class NativeWasmBackend
   Future<T> _withChallenge<T>(
     SourceOperation operation,
     String sourceId,
-    Future<T> Function() run,
-  ) async {
+    Future<T> Function() run, {
+    bool Function()? cancelled,
+  }) async {
     for (var attempt = 0; ; attempt++) {
+      if (cancelled?.call() == true) {
+        throw const SourceFailure(SourceIssue.cancelled);
+      }
       try {
         return await run();
       } catch (error, stack) {
         final request = WebViewChallengeRequest.tryParse(error);
         if (request == null) _fail(operation, error, stack);
         if (attempt >= 3) _fail(SourceOperation.verify, error, stack);
-        await _solveAndCache(sourceId, request);
+        if (cancelled?.call() == true) {
+          throw const SourceFailure(SourceIssue.cancelled);
+        }
+        await _solveAndCache(sourceId, request, cancelled: cancelled);
       }
     }
   }
@@ -370,43 +377,97 @@ final class NativeWasmBackend
       ),
   ];
 
+  wire.WasmSourceSelection _selection(Source source) =>
+      wire.WasmSourceSelection(
+        sourceId: source.id,
+        expectedSha256: source.sha256,
+        expectedOrigins: source.effectiveOrigins,
+        expectedCoverOrigins: source.coverOrigins,
+      );
+
+  String _listingId(SourceOrder order) => switch (order) {
+    SourceOrder.popular => 'popular',
+    SourceOrder.latest => 'latest',
+  };
+
   @override
-  Future<List<RemoteBook>> browse(Source source, String query, int page) =>
-      _withChallenge(SourceOperation.browse, source.id, () async {
-        final result = query.trim().isEmpty
-            ? await api.wasmSourceBookList(
-                dir: await _dir(),
-                sourceId: source.id,
-                listingId: 'popular',
-                page: page,
-              )
-            : await api.wasmSourceSearch(
-                dir: await _dir(),
-                sourceId: source.id,
-                query: query.trim(),
-                page: page,
-              );
-        return _mapBooks(source, result);
-      });
+  Future<List<SourceFilterChoice>> filterChoices(Source source) async {
+    try {
+      final offered = await api.wasmSourceFilters(
+        dir: await _dir(),
+        selection: _selection(source),
+      );
+      return [
+        for (final choice in offered)
+          (id: choice.id, label: choice.label, options: choice.options),
+      ];
+    } catch (error, stack) {
+      _fail(SourceOperation.browse, error, stack);
+    }
+  }
+
+  @override
+  Future<CatalogPage> browsePage(
+    Source source,
+    String query,
+    int page, {
+    SourceOrder? order,
+    Map<String, String> choices = const {},
+    bool Function()? cancelled,
+  }) => _withChallenge(SourceOperation.browse, source.id, () async {
+    final dir = await _dir();
+    if (cancelled?.call() == true) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
+    final search = query.trim();
+    final listing = _listingId(order ?? SourceOrder.popular);
+    final wire.WasmBookPage result;
+    if (choices.isNotEmpty) {
+      result = await api.wasmSourceFilteredBooks(
+        dir: dir,
+        selection: _selection(source),
+        listingId: search.isEmpty ? listing : null,
+        query: search.isEmpty ? null : search,
+        page: page,
+        filters: [
+          for (final entry in choices.entries)
+            wire.WasmFilterValue(id: entry.key, value: entry.value),
+        ],
+      );
+    } else if (search.isEmpty) {
+      result = await api.wasmSourceBookList(
+        dir: dir,
+        sourceId: source.id,
+        listingId: listing,
+        page: page,
+      );
+    } else {
+      result = await api.wasmSourceSearch(
+        dir: dir,
+        sourceId: source.id,
+        query: search,
+        page: page,
+      );
+    }
+    if (cancelled?.call() == true) {
+      throw const SourceFailure(SourceIssue.cancelled);
+    }
+    return (books: _mapBooks(source, result), hasNext: result.hasNextPage);
+  }, cancelled: cancelled);
+
+  @override
+  Future<List<RemoteBook>> browse(
+    Source source,
+    String query,
+    int page,
+  ) async => (await browsePage(source, query, page)).books;
 
   @override
   Future<List<RemoteBook>> browseOrdered(
     Source source,
     SourceOrder order,
     int page,
-  ) => _withChallenge(SourceOperation.browse, source.id, () async {
-    final listingId = switch (order) {
-      SourceOrder.popular => 'popular',
-      SourceOrder.latest => 'latest',
-    };
-    final result = await api.wasmSourceBookList(
-      dir: await _dir(),
-      sourceId: source.id,
-      listingId: listingId,
-      page: page,
-    );
-    return _mapBooks(source, result);
-  });
+  ) async => (await browsePage(source, '', page, order: order)).books;
 
   @override
   Future<BookDetails> details(

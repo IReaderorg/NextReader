@@ -4,6 +4,8 @@
 
 The terminal program runs the Rust engine directly or uses the local NextReader server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
 
+Use [checked reading progress](library-cli.md) when another reader can edit the same book. Review available guest choices with [source filters](source-cli.md). For [storage cleanup and health repair](storage-cleanup.md), keep the review ID with its selection, confirm explicitly and start a fresh review after a conflict. Repair queues a paused replacement. Network work needs a separate consented resume.
+
 ## Build and install
 
 Use the Rust version in `engine/rust-toolchain.toml`, Cargo and your platform's native compiler and linker. On Windows use the MSVC C++ build tools. Linux needs a C toolchain and macOS needs the Xcode command line tools. SQLite is bundled. Run these commands from the repository root.

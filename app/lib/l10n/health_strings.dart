@@ -6,6 +6,15 @@ extension HealthStrings on AppStrings {
   String get healthCopy => _text('health.copy', 'Copy report');
   String get healthQueueFailed =>
       _text('health.queueFailed', 'Could not queue chapter re-downloads.');
+  String get healthRepairChanged => _text(
+    'health.repairChanged',
+    'The offline copy or its source changed. Checking the chapters again.',
+  );
+  String get healthRepairLimit => _text(
+    'health.repairLimit',
+    'The queue is full or these chapters are too large to repair together. '
+        'Your offline copies are unchanged.',
+  );
   String get healthScanFailed =>
       _text('health.scanFailed', 'Could not check downloaded chapters.');
   String get healthChecking => _text('health.checking', 'Checking chapters…');

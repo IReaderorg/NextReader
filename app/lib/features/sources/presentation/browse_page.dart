@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart' show sheet;
 import '../../../design/navigation.dart';
 import '../../../design/reader_tabs.dart';
-import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/source_library.dart';
@@ -18,6 +18,7 @@ import '../../preferences/presentation/library_display.dart';
 import '../domain/browse_feed.dart';
 import '../domain/source.dart';
 import '../domain/use_cases.dart';
+import 'browse_filters.dart';
 import 'details_page.dart';
 import 'catalog_cover.dart';
 import 'shared.dart';
@@ -102,10 +103,11 @@ class _BrowsePageState extends State<BrowsePage> {
     bool initial = false,
     String? query,
     SourceOrder? order,
+    Map<String, String>? filters,
   }) async {
-    final replacing = query != null || order != null;
+    final replacing = query != null || order != null || filters != null;
     final task = replacing
-        ? _feed.restart(query: query ?? '', order: order)
+        ? _feed.restart(query: query ?? '', order: order, filters: filters)
         : _feed.load();
     if (replacing && _scroll.hasClients) _scroll.jumpTo(0);
     if (!initial) setState(() {});
@@ -197,8 +199,12 @@ class _BrowsePageState extends State<BrowsePage> {
       child: Scaffold(
         floatingActionButton: !_expired && !_globalSearch && orders.isNotEmpty
             ? FloatingActionButton.extended(
-                onPressed: () => _showFilterSheet(orders),
-                icon: const Icon(Icons.filter_list_rounded),
+                onPressed: _showFilterSheet,
+                icon: Icon(
+                  _feed.filters.isEmpty
+                      ? Icons.filter_list_rounded
+                      : Icons.filter_alt_rounded,
+                ),
                 label: Text(strings.filter),
               )
             : null,
@@ -262,12 +268,13 @@ class _BrowsePageState extends State<BrowsePage> {
               ),
               if (!_expired && !_searching && orders.length > 1)
                 DefaultTabController(
+                  key: ValueKey(_feed.order),
                   length: orders.length,
                   initialIndex: orders.indexOf(_feed.order!),
                   child: ReaderTabs(
                     tabs: [
                       for (final order in orders)
-                        Tab(text: _title(order, strings)),
+                        Tab(text: sourceOrderTitle(order, strings)),
                     ],
                     onTap: (index) {
                       if (_feed.order != orders[index]) {
@@ -288,42 +295,30 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 
-  Future<void> _showFilterSheet(List<SourceOrder> orders) async {
-    final chosen = await sheet<SourceOrder>(
+  Future<void> _showFilterSheet() async {
+    final source = widget.sources.single;
+    bool current() => mounted && !_expired && _allowed(source);
+    if (!current()) return;
+    final chosen = await sheet<BrowseSelection>(
       context,
-      Builder(
-        builder: (dialog) {
-          final strings = dialog.l10n;
-          return SingleChildScrollView(
-            padding: Space.sheet,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  strings.catalogFilter,
-                  style: Theme.of(dialog).textTheme.titleLarge,
-                ),
-                const SizedBox(height: Space.md),
-                for (final order in orders)
-                  ListTile(
-                    leading: Icon(
-                      _feed.order == order
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                    ),
-                    title: Text(_title(order, strings)),
-                    onTap: () => Navigator.pop(dialog, order),
-                  ),
-              ],
-            ),
-          );
-        },
+      BrowseFilterSheet(
+        source: source,
+        catalog: _downloads.catalog,
+        selection: (order: _feed.order, filters: _feed.filters),
+        changes: _downloads.registry.changes,
+        authorized: current,
       ),
     );
-    if (mounted && chosen != null && _feed.order != chosen) {
-      unawaited(_load(order: chosen));
+    if (!current() || chosen == null) return;
+    if (_feed.order == chosen.order &&
+        mapEquals(_feed.filters, chosen.filters)) {
+      return;
     }
+    await _load(
+      query: _feed.query,
+      order: chosen.order,
+      filters: chosen.filters,
+    );
   }
 
   Widget _content(ShelfLayout layout, int columns) {
@@ -367,7 +362,7 @@ class _BrowsePageState extends State<BrowsePage> {
     return RefreshIndicator(
       onRefresh: () => _load(query: _feed.query),
       child: BookViewport(
-        key: ValueKey((_feed.query, _feed.order, layout)),
+        key: ValueKey((_feed.query, _feed.order, _feed.filters, layout)),
         controller: _scroll,
         layout: layout,
         columns: columns,
@@ -436,8 +431,3 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 }
-
-String _title(SourceOrder order, AppStrings strings) => switch (order) {
-  SourceOrder.latest => strings.latest,
-  SourceOrder.popular => strings.popularBook,
-};

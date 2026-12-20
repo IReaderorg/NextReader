@@ -101,6 +101,50 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         api::downloads_load(native.db()),
         true,
     )?;
+    // Compare the stale reply without introducing two different wall-clock
+    // visit times into the independently seeded profiles.
+    checks.check(
+        "reader_position",
+        json!({"id":2}),
+        api::reader_position(native.db(), 2),
+        true,
+    )?;
+    let stale = "0".repeat(64);
+    let position = api::set_position_checked(native.db(), 2, 0, 0.5, stale.clone());
+    if position.as_ref().is_ok_and(|reply| reply.saved) {
+        return Err(CliError::new("contract"));
+    }
+    checks.check(
+        "set_position_checked",
+        json!({"id":2,"index":0,"progress":0.5,"expectedRevision":stale}),
+        position,
+        true,
+    )?;
+    checks.check(
+        "storage_list",
+        json!({"cursor":null,"limit":2}),
+        api::storage_list(native.db(), None, 2),
+        true,
+    )?;
+    let preview = api::storage_preview(native.db(), None, true).map_err(CliError::engine)?;
+    checks.check(
+        "storage_preview",
+        json!({"bookId":null,"onlyReadChapters":true}),
+        Ok(&preview),
+        true,
+    )?;
+    checks.check(
+        "storage_cleanup",
+        json!({"bookId":null,"onlyReadChapters":true,"previewId":preview.preview_id}),
+        api::storage_cleanup(native.db(), None, true, preview.preview_id),
+        true,
+    )?;
+    checks.check(
+        "downloads_repair",
+        json!({"bookId":1,"chapters":[0],"tokens":[]}),
+        api::downloads_repair(native.db(), 1, vec![0], vec![]),
+        false,
+    )?;
     checks.check(
         "read_chapter",
         json!({"id":1,"index":9}),

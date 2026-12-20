@@ -118,7 +118,29 @@ pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapt
     .map_err(db_error)
 }
 
-pub const SCHEMA_VERSION: u32 = 23;
+/// Keep both legacy and checked saves on the same history and sync triggers.
+pub(super) fn write_position(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    progress: f64,
+) -> rusqlite::Result<usize> {
+    // A rapid A -> B -> A within one SQLite tick must not revive the first
+    // position revision. Order ties by a microsecond, without carrying forward
+    // a future timestamp from a different clock or restored library.
+    conn.execute(
+        "UPDATE books SET chapter=?1, progress=?2,
+         last_read=CASE
+             WHEN last_read BETWEEN unixepoch('subsec') AND unixepoch('subsec') + 0.001
+             THEN last_read + 0.000001
+             ELSE unixepoch('subsec') END
+         WHERE id=?3 AND EXISTS(
+           SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=?1 AND available=1)",
+        params![index, progress, id],
+    )
+}
+
+pub const SCHEMA_VERSION: u32 = 24;
 
 pub(super) fn schema_version(conn: &Connection, allow_initial_schema: bool) -> Result<u32, String> {
     let version: u32 = conn
@@ -158,7 +180,18 @@ fn enable_wal(conn: &Connection) -> rusqlite::Result<()> {
 
 impl SqliteLibrary {
     pub fn open(path: &str) -> Result<Self, String> {
+        Self::acquire(path, true)
+    }
+
+    pub(super) fn open_existing(path: &str) -> Result<Self, String> {
+        Self::acquire(path, false)
+    }
+
+    fn acquire(path: &str, allow_create: bool) -> Result<Self, String> {
         let key = pool_key(path);
+        if !allow_create && key.is_none() {
+            return Err("profile.storage".into());
+        }
         if let Some(ref lookup) = key
             // A second name can appear while a connection is idle. Match
             // cold admission without opening another file descriptor on Unix.
@@ -186,10 +219,15 @@ impl SqliteLibrary {
         // even when a separate process lease is not required.
         let in_memory = key.is_none();
         let mut conn = if !in_memory {
-            startup::profile(path)?
+            startup::profile(path, allow_create)?
         } else {
             Connection::open(path).map_err(db_error)?
         };
+        // A delayed write is authorized only against an already-openable
+        // current library. Foreground startup still owns schema upgrades.
+        if !allow_create && schema_version(&conn, false)? != SCHEMA_VERSION {
+            return Err("profile.storage".into());
+        }
         Self::configure(&mut conn, path, in_memory)?;
         // Recompute canonical key now that the file exists on disk.
         let key = pool_key(path);
@@ -350,6 +388,48 @@ impl SqliteLibrary {
                 txn.pragma_update(None, "user_version", 23)
                     .map_err(db_error)?;
             }
+            if current < 24 {
+                // Older recovery fixtures may already contain the column.
+                // A conflicting shape must fail the transaction, not be reset.
+                let present: bool = txn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('download_pending')
+                         WHERE name='repair_token' AND lower(type)='text' AND [notnull]=0 AND dflt_value IS NULL)",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(db_error)?;
+                if present {
+                    let foreign: bool = txn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM download_pending WHERE repair_token IS NOT NULL)",
+                        [], |row| row.get(0),
+                    ).map_err(db_error)?;
+                    if foreign {
+                        return Err("profile.damaged".into());
+                    }
+                } else {
+                    txn.execute_batch(include_str!("downloads/repair_column.sql"))
+                        .map_err(db_error)?;
+                }
+                // Recovery fixtures can retain the real trigger. A different trigger
+                // with the same name must not suppress the replacement checkpoint.
+                let schema = include_str!("downloads/repair_checkpoint.sql");
+                let expected = schema.trim().trim_end_matches(';');
+                let installed: bool = txn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger'
+                         AND name='download_repair_replaced' AND tbl_name='chapters'
+                         AND replace(sql,char(13),'')=?1)",
+                        [expected.replace('\r', "")],
+                        |row| row.get(0),
+                    )
+                    .map_err(db_error)?;
+                if !installed {
+                    txn.execute_batch(schema).map_err(db_error)?;
+                }
+                txn.pragma_update(None, "user_version", 24)
+                    .map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -442,8 +522,7 @@ impl LibraryRepository for SqliteLibrary {
         chapter_in(self.conn(), id, index)
     }
     fn position(&self, id: u32, index: u32, progress: f64) -> Result<(), String> {
-        let changed=self.conn().execute("UPDATE books SET chapter=?, progress=?, last_read=unixepoch('subsec') WHERE id=? AND EXISTS(SELECT 1 FROM chapters WHERE book_id=books.id AND ordinal=? AND available=1)",
-             params![index,progress,id,index]).map_err(db_error)?;
+        let changed = write_position(self.conn(), id, index, progress).map_err(db_error)?;
         if changed == 0 {
             return Err("No such book or chapter.".into());
         }

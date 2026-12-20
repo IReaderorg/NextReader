@@ -2,6 +2,7 @@
 mod queue;
 mod registry;
 mod source;
+pub mod storage;
 pub mod terminal;
 mod worker;
 
@@ -105,6 +106,44 @@ pub(super) fn coordinated_edit<T>(
     Ok(result)
 }
 
+fn valid_review_id(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+// Ordinary file imports cannot be linked. Restored IReader books can be
+// relinked while keeping their original bodies, so a URL alone is insufficient.
+pub(super) fn replaceable_links(
+    tx: &Connection,
+    book: Option<u32>,
+) -> Result<&'static str, String> {
+    use crate::data::restore::table_exists;
+    match (
+        table_exists(tx, "legacy_books").map_err(db_error)?,
+        table_exists(tx, "legacy_chapters").map_err(db_error)?,
+    ) {
+        (false, false) => Ok("linked_chapters"),
+        (true, true) => {
+            let incomplete: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM legacy_books l
+                WHERE l.book_id BETWEEN coalesce(?1,1) AND coalesce(?1,4294967295) AND NOT EXISTS(
+                  SELECT 1 FROM legacy_chapters c WHERE c.book_id=l.book_id AND c.ordinal=0))",
+                    [book],
+                    |row| row.get(0),
+                )
+                .map_err(db_error)?;
+            if incomplete {
+                return Err(STORAGE.into());
+            }
+            Ok(include_str!("downloads/storage/mapped.sql"))
+        }
+        _ => Err(STORAGE.into()),
+    }
+}
+
 pub fn load(db: &str) -> Result<DownloadQueue, String> {
     poll(db, -1)?.ok_or_else(|| STORAGE.into())
 }
@@ -157,6 +196,19 @@ pub fn resume_after_challenge(
 
 pub fn add(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, String> {
     edit(db, |tx| queue::add(tx, book_id, chapters))
+}
+
+/// Re-download only still-flagged copies confirmed by the health report.
+/// Admission, capacity, revision and queue snapshot are one transaction.
+pub fn repair(
+    db: &str,
+    book_id: u32,
+    chapters: Vec<u32>,
+    tokens: Vec<String>,
+) -> Result<DownloadQueue, String> {
+    edit(db, |tx| {
+        queue::repair(tx, book_id, &chapters, &tokens, session()?)
+    })
 }
 
 pub fn add_books(

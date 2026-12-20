@@ -367,6 +367,39 @@ fn chapter_health_skips_missing_downloads_and_marks_mapped_issues_for_repair() {
     assert_eq!(report["issues"][0]["reason"], "html");
     assert_eq!(report["issues"][0]["canRepair"], true);
     assert!(!report.to_string().contains("<html>Leak"));
+    let token = report["issues"][0]["repairToken"]
+        .as_str()
+        .expect("opaque identity");
+    assert_eq!(token.len(), 64);
+    let params = json!({"bookId":id, "chapters":[1], "tokens":[token]});
+    let missing = json!({"bookId":id, "chapters":[1], "tokens":[]});
+    assert_eq!(
+        rpc_err(addr, "downloads_repair", missing),
+        "downloads.invalid"
+    );
+    let queued = rpc_ok(addr, "downloads_repair", params.clone());
+    assert_eq!(queued["jobs"][0]["total"], 1);
+    assert!(!queued.to_string().contains(token));
+    assert!(!queued.to_string().contains("<html>Leak"));
+    let chapter = || rpc_ok(addr, "read_chapter", json!({"id":id, "index":1}));
+    assert_eq!(chapter()["text"], "<html>Leak");
+    assert_eq!(
+        rpc_err(addr, "downloads_repair", params.clone()),
+        "downloads.paused"
+    );
+    rpc_ok(
+        addr,
+        "downloads_control",
+        json!({"operation":"cancel","bookId":id}),
+    );
+    assert_eq!(chapter()["text"], "<html>Leak");
+    rpc_ok(
+        addr,
+        "store_download",
+        json!({"id":id, "url":url, "text":"New offline text"}),
+    );
+    assert_eq!(rpc_err(addr, "downloads_repair", params), "downloads.stale");
+    assert_eq!(chapter()["text"], "New offline text");
 }
 
 #[test]
@@ -1918,9 +1951,13 @@ fn reading_rules_apply_to_prepared_chapters_without_editing_the_original() {
     )
     .expect("legacy");
     let read = || rpc_ok(addr, "read_prepared_chapter", json!({"id":book,"index":0}));
+    let position = rpc_ok(addr, "reader_position", json!({"id":book}));
     assert_eq!(
         read(),
-        json!({"title":"Pier","original":"The last ferry.","display":"The last ship."})
+        json!({
+            "title":"Pier","original":"The last ferry.","display":"The last ship.",
+            "position":position
+        })
     );
     let prefs = || rpc_ok(addr, "reading_preferences", json!({}));
     let first = prefs();

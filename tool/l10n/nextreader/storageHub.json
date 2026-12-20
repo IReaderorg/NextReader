@@ -73,11 +73,23 @@
       "other": "حُذف {0} فصل من التنزيلات."
     }
   },
-  "storageHub.partial": {
-    "en": "Some downloaded chapters could not be removed.",
-    "es": "No se pudieron eliminar algunos capítulos descargados.",
-    "fa": "حذف برخی از فصل‌های بارگیری‌شده ممکن نبود.",
-    "ar": "تعذّر حذف بعض الفصول التي تم تنزيلها."
+  "storageHub.changed": {
+    "en": "Downloads changed. Review the library and try again.",
+    "es": "Han cambiado las descargas. Revisa la biblioteca e inténtalo de nuevo.",
+    "fa": "بارگیری‌ها تغییر کرده‌اند. کتابخانه را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تغيّرت التنزيلات. راجع المكتبة وحاول مرة أخرى."
+  },
+  "storageHub.limit": {
+    "en": "This selection is too large. Remove downloads from one book or individual chapters.",
+    "es": "La selección es demasiado grande. Elimina las descargas de un solo libro o de capítulos individuales.",
+    "fa": "حجم موارد انتخابی زیاد است. بارگیری‌های یک کتاب یا چند فصل را جداگانه حذف کنید.",
+    "ar": "حجم العناصر المحدّدة كبير جدًا. احذف تنزيلات كتاب واحد أو فصول منفردة."
+  },
+  "storageHub.offlineRatio": {
+    "en": "{0}/{1}",
+    "es": "{0}/{1}",
+    "fa": "{0}/{1}",
+    "ar": "{0}/{1}"
   },
   "storageHub.failed": {
     "en": "Could not remove downloaded chapters.",
@@ -222,5 +234,11 @@
       "many": "حذف التنزيلات كلها ({0})",
       "other": "حذف التنزيلات كلها ({0})"
     }
+  },
+  "storageHub.protected": {
+    "en": "Local and unverified copies stay on this device, as do chapters awaiting repair ({0} protected).",
+    "es": "Las copias locales y sin verificar se conservan junto con los capítulos pendientes de reparación ({0} protegidos).",
+    "fa": "نسخه‌های محلی و تأییدنشده و فصل‌های در انتظار ترمیم در این دستگاه باقی می‌مانند ({0} نسخهٔ محافظت‌شده).",
+    "ar": "تبقى النسخ المحلية وغير المؤكدة والفصول التي تنتظر الإصلاح على هذا الجهاز (النسخ المحمية {0})."
   }
 }

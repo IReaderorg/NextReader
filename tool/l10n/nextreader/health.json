@@ -23,6 +23,18 @@
     "fa": "افزودن فصل‌ها به صف دانلود مجدد ممکن نشد.",
     "ar": "تعذّرت إضافة الفصول إلى قائمة انتظار إعادة التنزيل."
   },
+  "health.repairChanged": {
+    "en": "The offline copy or its source changed. Checking the chapters again.",
+    "es": "La copia local ha cambiado o su fuente es distinta. Se volverán a comprobar los capítulos.",
+    "fa": "نسخهٔ آفلاین یا منبع آن تغییر کرده است. فصل‌ها دوباره بررسی می‌شوند.",
+    "ar": "تغيّرت النسخة المحفوظة أو مصدرها. سنفحص الفصول مجددًا."
+  },
+  "health.repairLimit": {
+    "en": "The queue is full or these chapters are too large to repair together. Your offline copies are unchanged.",
+    "es": "La cola está llena o los capítulos son demasiado grandes para repararlos juntos. Se conservan las copias locales.",
+    "fa": "صف پر است یا حجم فصل‌ها برای ترمیم هم‌زمان بیش از حد مجاز است. نسخه‌های آفلاین تغییری نکرده‌اند.",
+    "ar": "قائمة الانتظار ممتلئة أو حجم الفصول كبير جدًا لإصلاحها معًا. لم تتغيّر النُسخ المحفوظة."
+  },
   "health.scanFailed": {
     "en": "Could not check downloaded chapters.",
     "es": "No se pudieron comprobar los capítulos descargados.",

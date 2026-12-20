@@ -14,12 +14,12 @@ use crate::domain::{
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::time::Duration;
 
-const MISSING: &str = "collection.missing";
-const STORAGE: &str = "collection.storage";
+pub(super) const MISSING: &str = "collection.missing";
+pub(super) const STORAGE: &str = "collection.storage";
 const MAX_HEADING_BYTES: usize = 8 * 1024;
 const MAX_HEADING_TOTAL: usize = 16 * 1024 * 1024;
 
-fn storage(error: rusqlite::Error) -> String {
+pub(super) fn storage(error: rusqlite::Error) -> String {
     use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
     match error.sqlite_error_code() {
         Some(DatabaseBusy | DatabaseLocked) => "collection.busy",

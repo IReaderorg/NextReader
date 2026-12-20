@@ -25,12 +25,17 @@ An approved installation may initialize a missing library. A damaged or locked l
 ```sh
 nextreader source search "$ID" "$TITLE" --consent
 nextreader source popular "$ID" --page 1 --page-size 20 --consent
+nextreader source filters "$ID"
+nextreader source popular "$ID" --filter "$FIELD=$OPTION" --consent
+nextreader source search "$ID" "$TITLE" --filter "$FIELD=$OPTION" --consent
 nextreader source details "$ID" "$BOOK_KEY" --consent
 nextreader source chapters "$ID" "$BOOK_KEY" --page 1 --consent
 nextreader source compare "$TITLE" --source "$ID" --source "$OTHER_ID" --consent
 ```
 
-Choose `--consent` only when willing to send the requested query or key to the approved service. Comparison uses the engine's existing ranked search and chapter counts. Omitting `--source` selects all enabled visible sources with grants, up to 128. A comparison reports unavailable sources by count and stops on a required verification. Complete the challenge in the app before retrying.
+Use `source filters` to read the installed module's public Select choices offline. Choose a returned field ID and its exact option text. Repeat `--filter` for different fields. The module decides which choices affect browsing and search, and may ignore a choice. Omit the flag for the original unfiltered operation. The dry run checks the command and input shape without invoking a guest. An actual request also checks the current module, approved origins and offered options. Filter inputs are for public choices only. Never pass account details or secrets through your shell.
+
+Choose `--consent` only when willing to send the requested query, key or choices to the approved service. Comparison uses the engine's existing ranked search and chapter counts. Omitting `--source` selects all enabled visible sources with grants, up to 128. A comparison reports unavailable sources by count and stops on a required verification. Complete the challenge in the app before retrying.
 
 Module pages start at 1. Within each provider page, pass the returned `nextOffset` as `--offset` before advancing to `nextPage`. Each command requests its provider page again, so results can change. List and comparison results also accept `--offset`. Public keys that cannot be safely printed, including signed query URLs and unapproved origins, appear as null. Use the app for those books. The unified command omits cookies, settings, challenge tokens, raw errors, chapter text and long descriptions. Treat your shell history and returned titles as private.
 
@@ -59,6 +64,8 @@ Use `--mode server` to require an existing registered server. Auto mode can dele
 `delegated` and `waited` distinguish acceptance from a completed wait. A wait follows the selected active jobs, and a visible failure produces a nonzero exit. The terminal monitors queue state. Another client can also remove a pending job, so disappearance alone cannot prove that a chapter was saved. Inspect the library for an independent availability check. A verification failure exits 4, a conflicting owner exits 5, a deadline exits 124 and interruption exits 130.
 
 ## Compatibility and fixtures
+
+The app stops requesting pages from each installed guest when that guest reports its last page. This also applies to a nonempty last page and to an unfiltered global search. In Chrome through the Windows server, the compiled fixture returned two cached pages each for Popular, Latest, global search and a filtered listing. Before the fix the unfiltered paths continued to a third request and showed a spurious error. The fixture accepts a Select option without changing the books it returns. Test provider-specific filtering separately.
 
 The separate `nextreader-source` developer utility retains its raw `inspect`, `popular`, `search`, `details`, `chapters` and `chapter` commands. It continues to operate directly on an explicit file and origin, independently of the installed registry. Its HTTP test exception is restricted to the exact loopback hosts used by controlled fixtures. Raw output may include module payloads. Keep it out of diagnostics.
 

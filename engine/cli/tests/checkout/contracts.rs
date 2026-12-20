@@ -117,10 +117,20 @@ fn explicit_checkout_preserves_dynamic_checks_and_detects_breaking_changes() {
 fn no_script_on_standalone_verification_dry_runs_or_unsafe_refs() {
     let c = Checkout::new();
     c.script("open('ran','w').close()");
-    assert_eq!(
-        c.tool("contracts", &["verify"], 0)["transport"],
-        "inProcessRpc"
-    );
+    let report = c.tool("contracts", &["verify"], 0);
+    assert_eq!(report["transport"], "inProcessRpc");
+    let methods = report["methods"].as_array().expect("checked operations");
+    assert_eq!(report["checks"], methods.len());
+    for method in [
+        "reader_position",
+        "set_position_checked",
+        "storage_list",
+        "storage_preview",
+        "storage_cleanup",
+        "downloads_repair",
+    ] {
+        assert!(methods.iter().any(|name| name == method), "{method}");
+    }
     for action in ["verify", "coverage", "diff"] {
         assert_eq!(c.contracts(action, &["--dry-run"], 0)["dryRun"], true);
     }

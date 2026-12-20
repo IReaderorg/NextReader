@@ -73,6 +73,12 @@ extension WorkflowStrings on AppStrings {
   String get catalogChanged =>
       _text('workflow.catalogChanged', 'The source changed. Open it again.');
   String get catalogFilter => _text('workflow.catalogFilter', 'Browse filter');
+  String get catalogFilterDefault =>
+      _text('workflow.catalogFilterDefault', 'Source default');
+  String get catalogFilterHint => _text(
+    'workflow.catalogFilterHint',
+    'The source may ignore some choices when browsing or searching.',
+  );
   String get catalogSearchHint =>
       _text('workflow.catalogSearchHint', 'Enter a book title to search.');
   String get catalogSaved => _text(
@@ -181,6 +187,40 @@ extension WorkflowStrings on AppStrings {
     'workflow.readerSaveProgressFailed',
     'Could not save reading progress.',
   );
+  String get readerPositionChanged => _text(
+    'workflow.readerPositionChanged',
+    'Your saved position changed. Review it when leaving the reader.',
+  );
+  String get readerChoosePosition => _text(
+    'workflow.readerChoosePosition',
+    'Which position do you want to save?',
+  );
+  String readerComparePosition(
+    int savedChapter,
+    int savedPercent,
+    int chapter,
+    int percent,
+  ) => _text(
+    'workflow.readerComparePosition',
+    'The library has chapter {0} at {1}. You are at chapter {2}, {3}.',
+    [
+      formatNumber(savedChapter),
+      readerProgressPercent(savedPercent),
+      formatNumber(chapter),
+      readerProgressPercent(percent),
+    ],
+  );
+  String readerRetryPosition(int chapter, int percent) => _text(
+    'workflow.readerRetryPosition',
+    'Try saving chapter {0} at {1} again, or leave without saving.',
+    [formatNumber(chapter), readerProgressPercent(percent)],
+  );
+  String get readerKeepSaved =>
+      _text('workflow.readerKeepSaved', 'Keep saved position');
+  String get readerUseCurrent =>
+      _text('workflow.readerUseCurrent', 'Use current position');
+  String get readerLeaveUnsaved =>
+      _text('workflow.readerLeaveUnsaved', 'Leave without saving');
   String get readerBookmarkFailed =>
       _text('workflow.readerBookmarkFailed', 'Could not update bookmark.');
   String get readerRemoveBookmark =>

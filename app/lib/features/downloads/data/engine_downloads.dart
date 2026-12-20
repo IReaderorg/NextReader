@@ -5,10 +5,12 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
 import '../../../bridge/wire.dart' as wire;
+import '../../library/domain/chapter_health.dart';
 import '../../sources/data/wasm_backend_native.dart';
 import '../../sources/domain/source.dart';
 import '../domain/downloads.dart';
 import '../domain/source_covers.dart';
+import 'download_errors.dart';
 
 /// Both transports return the same persisted queue snapshot. Keep wire types,
 /// verification requests and engine failures out of the presentation layer.
@@ -37,26 +39,8 @@ final class EngineDownloads implements DownloadStore, CoverRenderer {
     ),
   );
 
-  Future<T> _run<T>(Future<T> Function(String db) operation) async {
-    try {
-      return await operation(await _database.path);
-    } on DownloadException {
-      rethrow;
-    } catch (error, stack) {
-      final code = error.toString();
-      final issue = code == 'cover.unavailable'
-          ? DownloadIssue.unavailable
-          : code.startsWith('downloads.')
-          ? DownloadIssue.values.asNameMap()[code.substring(
-              'downloads.'.length,
-            )]
-          : null;
-      Error.throwWithStackTrace(
-        DownloadException(issue ?? DownloadIssue.storage),
-        stack,
-      );
-    }
-  }
+  Future<T> _run<T>(Future<T> Function(String db) operation) =>
+      checkedDownload(() async => operation(await _database.path));
 
   DownloadSnapshot _map(wire.DownloadQueue snapshot) {
     final challenge = snapshot.challenge;
@@ -114,6 +98,21 @@ final class EngineDownloads implements DownloadStore, CoverRenderer {
   Future<DownloadSnapshot> add(int bookId, List<int> chapters) => _run(
     (db) async => _map(
       await api.downloadsAdd(db: db, bookId: bookId, chapters: chapters),
+    ),
+  );
+
+  @override
+  Future<DownloadSnapshot> repair(
+    int bookId,
+    List<ChapterHealthRepair> chapters,
+  ) => _run(
+    (db) async => _map(
+      await api.downloadsRepair(
+        db: db,
+        bookId: bookId,
+        chapters: [for (final chapter in chapters) chapter.index],
+        tokens: [for (final chapter in chapters) chapter.token],
+      ),
     ),
   );
 

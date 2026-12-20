@@ -3,6 +3,77 @@ use super::{TestServer, queue_book, rpc_err, rpc_ok, translation_book};
 use serde_json::json;
 
 #[test]
+fn prepared_reads_pin_progress_and_reject_an_older_reader_after_another_client_saves() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let book = rpc_ok(
+        addr,
+        "save_book",
+        json!({
+            "title":"Test","author":"Fixture","chapters":[
+                {"title":"First","text":"Private opening."},{"title":"Last","text":"Private closing."}
+            ]
+        }),
+    );
+    let id = &book["id"];
+    let chapter = rpc_ok(addr, "read_prepared_chapter", json!({"id":id,"index":0}));
+    let original = &chapter["position"];
+    assert_eq!(original["chapter"], 0);
+    assert_eq!(original["lastRead"], 0.0);
+    assert_eq!(
+        original["revision"]
+            .as_str()
+            .expect("opaque revision")
+            .len(),
+        64
+    );
+    assert_eq!(rpc_ok(addr, "reader_position", json!({"id":id})), *original);
+    // The existing v1 client can still save a position.
+    rpc_ok(
+        addr,
+        "set_position",
+        json!({"id":id,"index":1,"progress":0.625}),
+    );
+    let save = |revision: &serde_json::Value| {
+        json!({
+            "db":"ignored", "id":id, "index":0, "progress":1.0, "expectedRevision":revision
+        })
+    };
+    let stale = rpc_ok(addr, "set_position_checked", save(&original["revision"]));
+    assert_eq!(stale["saved"], false);
+    assert_eq!(stale["current"]["chapter"], 1);
+    assert_eq!(stale["current"]["progress"], 0.625);
+    for field in ["title", "author", "text", "digest", "url", "operationId"] {
+        assert!(stale["current"].get(field).is_none());
+    }
+    let saved = rpc_ok(
+        addr,
+        "set_position_checked",
+        save(&stale["current"]["revision"]),
+    );
+    assert_eq!(saved["saved"], true);
+    assert_eq!(saved["current"]["progress"], 1.0);
+    assert_eq!(
+        saved["current"],
+        rpc_ok(addr, "reader_position", json!({"id":id}))
+    );
+    assert_eq!(
+        rpc_err(addr, "set_position_checked", save(&json!("private detail"))),
+        "collection.invalid"
+    );
+    let mut invalid = save(&saved["current"]["revision"]);
+    invalid["index"] = json!(2);
+    assert_eq!(
+        rpc_err(addr, "set_position_checked", invalid.clone()),
+        "collection.invalid"
+    );
+    invalid["expectedRevision"] = original["revision"].clone();
+    let stale = rpc_ok(addr, "set_position_checked", invalid);
+    assert_eq!(stale["saved"], false);
+    assert_eq!(stale["current"], saved["current"]);
+}
+
+#[test]
 fn shelf_and_chapter_pages_keep_source_ordinals_and_read_utf8_without_a_visit() {
     let server = TestServer::start();
     let addr = server.addr();

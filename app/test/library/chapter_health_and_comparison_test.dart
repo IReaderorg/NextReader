@@ -3,12 +3,17 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/library/domain/chapter_health.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/chapter_health_sheet.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../chapters/fixtures.dart';
+
+const _copy =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const _health = ChapterHealthReport(
   totalChapters: 3,
@@ -20,6 +25,7 @@ const _health = ChapterHealthReport(
       title: 'Broken Chapter',
       reason: ChapterIssueReason.errorPage,
       canRepair: true,
+      repairToken: _copy,
     ),
   ],
 );
@@ -56,7 +62,7 @@ Widget _sheet(
   _HealthLibrary library, {
   int id = 41,
   ValueChanged<int>? onOpen,
-  Future<void> Function(List<int>)? onRepair,
+  Future<void> Function(List<ChapterHealthRepair>)? onRepair,
   bool compact = false,
   Locale? locale,
 }) => MaterialApp(
@@ -101,6 +107,110 @@ String? Function() _captureClipboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('a short Spanish review keeps issues and repair reachable', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 420);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: AppStrings.delegates,
+        home: const Scaffold(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final queued = <List<ChapterHealthRepair>>[];
+    final context = tester.element(find.byType(Scaffold));
+    final labels = context.l10n;
+    unawaited(
+      sheet<void>(
+        context,
+        ChapterHealthSheet(
+          library: _HealthLibrary(),
+          bookId: 41,
+          bookTitle: 'Harbor',
+          onOpenChapter: (_) {},
+          onRepair: (copies) async => queued.add(copies),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final scroll = find.descendant(
+      of: find.byType(ChapterHealthSheet),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text(labels.open),
+      80,
+      scrollable: scroll.first,
+    );
+    await tester.pumpAndSettle();
+    final repair = find.text(labels.healthRepair(1));
+    expect(repair.hitTestable(), findsOneWidget);
+    await tester.tap(repair);
+    await tester.pumpAndSettle();
+    expect(queued.single, _health.repairs);
+    expect(find.byType(ChapterHealthSheet), findsNothing);
+  });
+
+  for (final stale in [false, true]) {
+    testWidgets(
+      'Escape during repair ignores ${stale ? 'a stale reply' : 'a late success'}',
+      (tester) async {
+        const book = Key('book-page');
+        final pending = Completer<void>();
+        final library = _HealthLibrary();
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        final navigator = Navigator.of(tester.element(find.byType(Scaffold)));
+        unawaited(
+          navigator.push<void>(
+            MaterialPageRoute(builder: (_) => const Scaffold(key: book)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byKey(book));
+        final labels = context.l10n;
+        unawaited(
+          sheet<void>(
+            context,
+            ChapterHealthSheet(
+              library: library,
+              bookId: 41,
+              bookTitle: 'Harbor',
+              onOpenChapter: (_) {},
+              onRepair: (_) => pending.future,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(labels.healthRepair(1)));
+        await tester.pump();
+        expect(find.text(labels.healthRepairing), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        // Complete while the dismissed sheet is still animating out.
+        expect(find.byType(ChapterHealthSheet), findsOneWidget);
+        expect(ModalRoute.of(context)!.isCurrent, isTrue);
+        if (stale) {
+          pending.completeError(const DownloadException(DownloadIssue.stale));
+        } else {
+          pending.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(ChapterHealthSheet), findsNothing);
+        expect(find.byKey(book), findsOneWidget);
+        expect(library.scans, [41]);
+        expect(find.byType(SnackBar), findsNothing);
+      },
+    );
+  }
+
   testWidgets('chapter health renders and copies a Spanish report', (
     tester,
   ) async {
@@ -121,6 +231,7 @@ void main() {
     expect(copied, contains('Broken Chapter: Página de error'));
     expect(copied, contains('Sin descargar: 1'));
     expect(copied, isNot(contains('Error page')));
+    expect(copied, isNot(contains(_copy)));
     expect(find.text('Copiado'), findsOneWidget);
     expect(library.scans, [41]);
   });
@@ -199,6 +310,56 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('older reports remain readable without offering unsafe repair', (
+    tester,
+  ) async {
+    final library = _HealthLibrary()
+      ..pending = (Completer<ChapterHealthReport>()
+        ..complete(
+          const ChapterHealthReport(
+            totalChapters: 1,
+            scannedChapters: 1,
+            missingOffline: 0,
+            issues: [
+              ChapterHealthIssue(
+                index: 0,
+                title: 'Offline',
+                reason: ChapterIssueReason.empty,
+                canRepair: true,
+              ),
+            ],
+          ),
+        ));
+    await tester.pumpWidget(
+      _sheet(library, onRepair: (_) async => fail('missing token')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('#1 · Offline'), findsOneWidget);
+    expect(find.text('Re-download 1'), findsNothing);
+    expect(find.byTooltip('Copy report'), findsOneWidget);
+  });
+
+  testWidgets('stale reports rescan before the next request in Spanish', (
+    tester,
+  ) async {
+    final library = _HealthLibrary();
+    await tester.pumpWidget(
+      _sheet(
+        library,
+        locale: const Locale('es'),
+        onRepair: (_) async =>
+            throw const DownloadException(DownloadIssue.stale),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Volver a descargar 1'));
+    await tester.pumpAndSettle();
+    expect(library.scans, [41, 41]);
+    expect(find.textContaining('La copia local ha cambiado'), findsOneWidget);
+    expect(find.textContaining(_copy), findsNothing);
+    expect(find.byType(ChapterHealthSheet), findsOneWidget);
   });
 
   testWidgets('Spanish repair failure stays actionable at large text sizes', (
@@ -301,7 +462,7 @@ void main() {
 
   test('report keeps repair indices and offline counts', () {
     expect(_health.healthyChapters, 1);
-    expect(_health.repairableIndices, [1]);
+    expect(_health.repairs, [(index: 1, token: _copy)]);
     expect(_health.missingOffline, 1);
     expect(_health.issues.single.kind, ChapterIssueKind.errorPage);
   });
@@ -309,7 +470,7 @@ void main() {
   testWidgets('ChapterHealthSheet displays issues and triggers repair', (
     tester,
   ) async {
-    List<int>? repaired;
+    List<ChapterHealthRepair>? repaired;
     final library = _HealthLibrary();
     await tester.pumpWidget(
       _sheet(library, onRepair: (indices) async => repaired = indices),
@@ -321,7 +482,7 @@ void main() {
     expect(find.byTooltip('Copy report'), findsOneWidget);
     await tester.tap(find.text('Re-download 1'));
     await tester.pumpAndSettle();
-    expect(repaired, [1]);
+    expect(repaired, [(index: 1, token: _copy)]);
     expect(library.scans, [41]);
     expect(library.reads, 0);
   });

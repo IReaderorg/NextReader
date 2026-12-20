@@ -132,6 +132,19 @@ pub fn terminal(method: &str) {
             self.assertNotIn(private, stream.getvalue())
         return body
 
+    def test_reader_progress_reports_both_operations_in_library_coverage(self):
+        self.write(API, FUNCTION + """
+pub fn reader_position(db: String, id: u32) -> Result<u32, String> {
+    load(db, id)
+}
+pub fn set_position_checked(db: String, id: u32) -> Result<u32, String> {
+    save(db, id)
+}
+""")
+        matrix = self.result("coverage")["matrix"]
+        counts = {row["feature"]: row["rust"] for row in matrix}
+        self.assertEqual(counts, {"library": 3})
+
     def test_summary_exposes_evidence_without_source_values_or_write_commands(self):
         verify = self.checkout("verify")
         self.assertEqual(verify["freshness"], "missing")

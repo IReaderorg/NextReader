@@ -269,6 +269,25 @@ abstract interface class Catalog {
   Future<String> read(Source source, RemoteChapter chapter);
 }
 
+typedef SourceFilterChoice = ({String id, String label, List<String> options});
+typedef CatalogPage = ({List<RemoteBook> books, bool hasNext});
+
+/// Optional capability of an installed guest. Each choice belongs to the
+/// current source. Other catalog adapters can continue offering order alone.
+abstract interface class FilteredCatalog implements OrderedCatalog {
+  Future<List<SourceFilterChoice>> filterChoices(Source source);
+
+  /// Preserve the guest's last-page signal even when no choices are selected.
+  Future<CatalogPage> browsePage(
+    Source source,
+    String query,
+    int page, {
+    required SourceOrder? order,
+    required Map<String, String> choices,
+    required bool Function() cancelled,
+  });
+}
+
 abstract interface class OrderedCatalog implements Catalog {
   Future<List<RemoteBook>> browseOrdered(
     Source source,

@@ -1,4 +1,5 @@
 //! Reader text preparation shared by native and server-backed clients.
+use super::ReaderPosition;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_RULES: usize = 512;
@@ -45,6 +46,8 @@ pub struct PreparedChapter {
     pub title: String,
     pub original: String,
     pub display: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<ReaderPosition>,
 }
 
 impl RuleKind {

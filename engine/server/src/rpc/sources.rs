@@ -1,8 +1,8 @@
 //! Server-owned installation selection. Ordinary GUI and guarded CLI reads
 //! share the same engine operations. Only the GUI may request a WebView.
 use super::{
-    ChallengeSolver, ServerState, api, bool_of, bytes, encode, lock, opt_u32, parse_challenge,
-    retry_with_challenge, store_verified_page, string, string_list, u32_of,
+    ChallengeSolver, ServerState, api, bool_of, bytes, encode, lock, opt_string, opt_u32,
+    parse_challenge, retry_with_challenge, store_verified_page, string, string_list, typed, u32_of,
 };
 use nextreader_engine::data::{
     source_comparison,
@@ -71,7 +71,15 @@ fn invoke(
     let dir = state.sources_dir();
     let guard = lock(&state.source_lock);
     let checked = if let Some(review) = review {
-        let row = active(&dir, &string(params, "sourceId")?)?;
+        let selected = if method == "wasm_source_filtered_books" {
+            params
+                .get("selection")
+                .and_then(Value::as_object)
+                .ok_or(INVALID)?
+        } else {
+            params
+        };
+        let row = active(&dir, &string(selected, "sourceId")?)?;
         if review
             .selected
             .get()
@@ -83,7 +91,7 @@ fn invoke(
     } else {
         None
     };
-    if method == "wasm_source_catalog" {
+    if matches!(method, "wasm_source_catalog" | "wasm_source_filtered_books") {
         // Several guest calls can run here. The engine guards each snapshot,
         // revalidation and final publication without a server mutex over I/O.
         drop(guard);
@@ -123,6 +131,18 @@ fn query(
             encode(api::wasm_source_catalog(dir, id()?, digest, key)?)
         }
         "wasm_source_listings" => encode(api::wasm_source_listings(dir, id()?)?),
+        "wasm_source_filters" => encode(api::wasm_source_filters(
+            dir,
+            typed(params, "selection").map_err(|_| INVALID)?,
+        )?),
+        "wasm_source_filtered_books" => encode(api::wasm_source_filtered_books(
+            dir,
+            typed(params, "selection").map_err(|_| INVALID)?,
+            opt_string(params, "listingId").map_err(|_| INVALID)?,
+            opt_string(params, "query").map_err(|_| INVALID)?,
+            u32_of(params, "page").map_err(|_| INVALID)?,
+            typed(params, "filters").map_err(|_| INVALID)?,
+        )?),
         "wasm_source_book_list" => encode(api::wasm_source_book_list(
             dir,
             id()?,
@@ -228,7 +248,8 @@ fn install(dir: String, params: &Map<String, Value>) -> Result<Value, String> {
 /// Headless requests never return guest diagnostics, browser markers or paths.
 fn query_error(error: String) -> String {
     match error.as_str() {
-        "catalog.stale" | "catalog.storage" | "catalog.limit" | "source.disabled" => error,
+        "catalog.stale" | "catalog.storage" | "catalog.limit" | "source.disabled" | INVALID
+        | CONFLICT => error,
         _ if error.contains(WEBVIEW_REQUIRED_MARKER) => "catalog.verification".into(),
         _ => "source.unavailable".into(),
     }
@@ -300,16 +321,26 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
                 api::wasm_set_source_enabled(dir, row.id, enabled).map_err(|_| "source.storage")?,
             )
         }
-        "wasm_source_book_list"
+        "wasm_source_filters"
+        | "wasm_source_filtered_books"
+        | "wasm_source_book_list"
         | "wasm_source_search"
         | "wasm_source_book_details"
         | "wasm_source_chapters" => {
-            consent(args)?;
-            let row = select(&mut rows, params)?;
+            if method != "wasm_source_filters" {
+                consent(args)?;
+            }
+            let selected = match method {
+                "wasm_source_filters" | "wasm_source_filtered_books" => {
+                    args.get("selection").ok_or(INVALID)?
+                }
+                _ => params,
+            };
+            let row = select(&mut rows, selected)?;
             if !row.enabled || row.approved_origins.is_empty() {
                 return Err(PERMISSION.into());
             }
-            if method != "wasm_source_book_details"
+            if !matches!(method, "wasm_source_book_details" | "wasm_source_filters")
                 && u32_of(args, "page").map_err(|_| INVALID)? == 0
             {
                 return Err(INVALID.into());

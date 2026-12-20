@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../downloads/domain/downloads.dart';
+import '../../downloads/presentation/download_messages.dart';
 import '../domain/chapter_health.dart';
 import '../domain/library.dart';
 
@@ -63,7 +65,7 @@ class ChapterHealthSheet extends StatefulWidget {
   final int bookId;
   final String bookTitle;
   final ValueChanged<int> onOpenChapter;
-  final Future<void> Function(List<int> indices)? onRepair;
+  final Future<void> Function(List<ChapterHealthRepair> chapters)? onRepair;
 
   @override
   State<ChapterHealthSheet> createState() => _ChapterHealthSheetState();
@@ -119,19 +121,36 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     }
   }
 
-  Future<void> _repairAll(List<int> indices) async {
+  Future<void> _repairAll(List<ChapterHealthRepair> chapters) async {
     final repair = widget.onRepair;
-    if (repair == null || indices.isEmpty || _repairing) return;
+    if (repair == null || chapters.isEmpty || _repairing) return;
     final request = _request;
+    final route = ModalRoute.of(context);
     setState(() => _repairing = true);
     try {
-      await repair(indices);
-      if (mounted && request == _request) Navigator.pop(context);
-    } catch (_) {
-      if (mounted && request == _request) {
-        notify(context, context.l10n.healthQueueFailed);
+      await repair(chapters);
+      if (!mounted || request != _request) return;
+      // A dismissed sheet stays mounted until its exit animation finishes.
+      if (route?.isCurrent == true) {
+        Navigator.pop(context);
+      } else if (route?.isActive == true) {
         setState(() => _repairing = false);
       }
+    } catch (error) {
+      if (!mounted || request != _request || route?.isActive != true) return;
+      final strings = context.l10n;
+      final issue = error is DownloadException ? error.issue : null;
+      if (issue == DownloadIssue.stale) {
+        notify(context, strings.healthRepairChanged);
+        await _scan();
+        return;
+      }
+      notify(context, switch (issue) {
+        null => strings.healthQueueFailed,
+        DownloadIssue.limit => strings.healthRepairLimit,
+        final DownloadIssue reason => strings.queueIssue(reason),
+      });
+      setState(() => _repairing = false);
     }
   }
 
@@ -140,7 +159,7 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final strings = context.l10n;
     final theme = Theme.of(context);
     final report = _report;
-    final repairable = report?.repairableIndices ?? const <int>[];
+    final repairable = report?.repairs ?? const <ChapterHealthRepair>[];
 
     return Padding(
       padding: Space.sheet,
@@ -152,28 +171,61 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    strings.healthTitle,
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-                if (report != null)
-                  IconButton(
-                    tooltip: strings.healthCopy,
-                    icon: const Icon(Icons.copy_rounded),
-                    onPressed: () => copyText(
-                      context,
-                      strings._summary(report, widget.bookTitle),
+            Flexible(
+              child: CustomScrollView(
+                shrinkWrap: true,
+                primary: false,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                strings.healthTitle,
+                                style: theme.textTheme.titleLarge,
+                              ),
+                            ),
+                            if (report != null)
+                              IconButton(
+                                tooltip: strings.healthCopy,
+                                icon: const Icon(Icons.copy_rounded),
+                                onPressed: () => copyText(
+                                  context,
+                                  strings._summary(report, widget.bookTitle),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: Space.sm),
+                        if (_failed)
+                          Text(strings.healthScanFailed)
+                        else if (report == null) ...[
+                          LinearProgressIndicator(
+                            value: _total == 0 ? null : _done / _total,
+                          ),
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            _total == 0
+                                ? strings.healthChecking
+                                : strings.healthProgress(_done, _total),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-              ],
+                  if (report != null)
+                    _ChapterResults(
+                      report: report,
+                      onOpenChapter: widget.onOpenChapter,
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: Space.sm),
             if (_failed) ...[
-              Text(strings.healthScanFailed),
               const SizedBox(height: Space.md),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
@@ -192,16 +244,6 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                 ],
               ),
             ] else if (report == null) ...[
-              LinearProgressIndicator(
-                value: _total == 0 ? null : _done / _total,
-              ),
-              const SizedBox(height: Space.sm),
-              Text(
-                _total == 0
-                    ? strings.healthChecking
-                    : strings.healthProgress(_done, _total),
-                style: theme.textTheme.bodyMedium,
-              ),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
@@ -213,12 +255,6 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                 ),
               ),
             ] else ...[
-              Flexible(
-                child: _ChapterResults(
-                  report: report,
-                  onOpenChapter: widget.onOpenChapter,
-                ),
-              ),
               const SizedBox(height: Space.lg),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
@@ -250,8 +286,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
   }
 }
 
-/// Keep long translated messages and badges scrollable alongside the issues,
-/// leaving the sheet's close and repair actions in view.
+/// The heading, badges and issues share one lazy viewport. Footer actions
+/// remain accessible even when large text makes the heading several lines.
 class _ChapterResults extends StatelessWidget {
   const _ChapterResults({required this.report, required this.onOpenChapter});
 
@@ -263,9 +299,7 @@ class _ChapterResults extends StatelessWidget {
     final strings = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return CustomScrollView(
-      shrinkWrap: true,
-      primary: false,
+    return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(

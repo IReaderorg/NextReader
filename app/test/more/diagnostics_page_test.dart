@@ -53,7 +53,7 @@ class _HealthStore extends PreviewLibrary {
     final status = checkIntegrity ? result : LibraryHealth.counted;
     return LibraryDiagnostics(
       status,
-      schemaVersion: 23,
+      schemaVersion: 24,
       runtime: runtime,
       counts: status == LibraryHealth.timedOut
           ? null

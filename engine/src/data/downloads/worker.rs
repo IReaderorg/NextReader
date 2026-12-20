@@ -35,6 +35,7 @@ pub(super) struct Task {
     pub source_id: String,
     pub ordinal: u32,
     pub url: String,
+    repair_token: Option<String>,
     pub cancelled: Arc<AtomicBool>,
 }
 
@@ -48,7 +49,8 @@ fn next_for(db: &str, scheduled: Option<&str>) -> Result<Option<Task>, String> {
     SqliteLibrary::open(db)?
         .connection()
         .prepare_cached(
-            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url,j.owner=?2,j.owner
+            "SELECT j.book_id,j.generation,j.link_revision,l.source_id,p.ordinal,c.chapter_url,
+             j.owner=?2,j.owner,p.repair_token
          FROM download_jobs j JOIN linked_books l USING(book_id)
          JOIN download_pending p ON p.position=(
             SELECT position FROM download_pending WHERE book_id=j.book_id ORDER BY position LIMIT 1)
@@ -58,17 +60,18 @@ fn next_for(db: &str, scheduled: Option<&str>) -> Result<Option<Task>, String> {
           ) ORDER BY j.position LIMIT 1",
         )
         .map_err(db_error)?
-        .query_row(params![session()?,terminal_session()?,scheduled], |row| {
+        .query_row(params![session()?, terminal_session()?, scheduled], |row| {
             Ok(Task {
                 terminal: row.get(6)?,
-                owner:row.get(7)?,
-                deferred:None,
+                owner: row.get(7)?,
+                deferred: None,
                 book_id: row.get(0)?,
                 generation: row.get(1)?,
                 revision: row.get(2)?,
                 source_id: row.get(3)?,
                 ordinal: row.get(4)?,
                 url: row.get(5)?,
+                repair_token: row.get("repair_token")?,
                 cancelled: Arc::default(),
             })
         })
@@ -83,7 +86,8 @@ impl Task {
              JOIN linked_books l USING(book_id) JOIN linked_chapters c USING(book_id,ordinal)
              JOIN books b ON b.id=j.book_id
              WHERE j.book_id=?1 AND j.generation=?2 AND j.owner=?3 AND j.state='queued'
-             AND b.link_revision=?4 AND l.source_id=?5 AND p.ordinal=?6 AND c.chapter_url=?7)",
+             AND b.link_revision=?4 AND l.source_id=?5 AND p.ordinal=?6 AND c.chapter_url=?7
+             AND p.repair_token IS ?8)",
         )
         .map_err(db_error)?
         .query_row(
@@ -94,7 +98,8 @@ impl Task {
                 self.revision,
                 self.source_id,
                 self.ordinal,
-                self.url
+                self.url,
+                self.repair_token,
             ],
             |r| r.get(0),
         )
@@ -103,6 +108,15 @@ impl Task {
 
     pub(super) fn pending(&self, db: &str) -> Result<bool, String> {
         self.current(SqliteLibrary::open(db)?.connection())
+    }
+
+    fn still_matches(&self, conn: &Connection) -> Result<bool, String> {
+        match &self.repair_token {
+            Some(token) => {
+                crate::data::health::matches(conn, self.book_id, self.ordinal, token, None)
+            }
+            None => Ok(true),
+        }
     }
 
     fn cancelled(&self) -> bool {
@@ -164,7 +178,7 @@ impl Task {
                 .map_err(db_error)?;
                 return Ok(false);
             }
-            if self.cancelled() {
+            if self.cancelled() || (outcome.is_ok() && !self.still_matches(conn)?) {
                 self.fail(conn, Failure::Changed.into(), lease)?;
                 return Ok(false);
             }
@@ -188,6 +202,11 @@ type Fetch<'a> = dyn Fn(&Task, &dyn Fn() -> bool) -> Result<String, Issue> + 'a;
 
 fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
+    // Check once before dispatch (including after restart), and again in
+    // the commit transaction. Normal request liveness probes stay cheap.
+    if task.repair_token.is_some() && !task.still_matches(SqliteLibrary::open(db)?.connection())? {
+        return task.checkpoint(db, lease, Err(Failure::Changed.into()));
+    }
     let mut retries = BACKOFF.into_iter();
     loop {
         let version = lease.version();
@@ -199,6 +218,9 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
         let result =
             trace_scope::during(trace.as_ref(), || fetch(task, &active)).and_then(|body| {
                 validate_text(&body).map_err(|_| Failure::Content)?;
+                if task.repair_token.is_some() && crate::domain::health::suspicious(&body) {
+                    return Err(Failure::Content.into());
+                }
                 Ok(body)
             });
         if let Some(trace) = trace {

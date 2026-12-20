@@ -219,6 +219,55 @@ enum Origin {
     },
 }
 
+pub(super) fn repair(
+    conn: &Connection,
+    id: u32,
+    chapters: &[u32],
+    tokens: &[String],
+    owner: &'static str,
+) -> Result<(), String> {
+    selection(id, chapters)?;
+    let mut seen = HashSet::with_capacity(chapters.len());
+    if chapters.is_empty()
+        || chapters.len() != tokens.len()
+        || chapters.iter().any(|&index| !seen.insert(index))
+        || tokens.iter().any(|token| !super::valid_review_id(token))
+    {
+        return Err(INVALID.into());
+    }
+    let (revision, busy): (u32, bool) = conn
+        .query_row(
+            "SELECT b.link_revision,EXISTS(SELECT 1 FROM download_jobs WHERE book_id=?1)
+             FROM books b JOIN linked_books l ON l.book_id=b.id WHERE b.id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(db_error)?
+        .ok_or("downloads.stale")?;
+    // Never implicitly resume, cancel, or change ownership of earlier choices.
+    if busy {
+        return Err("downloads.paused".into());
+    }
+    check_capacity(conn, 1, chapters.len())?;
+    let mut bytes = 0;
+    for (&index, token) in chapters.iter().zip(tokens) {
+        if !crate::data::health::matches(conn, id, index, token, Some(&mut bytes))? {
+            return Err("downloads.stale".into());
+        }
+    }
+    merge_job(conn, id, revision, Origin::User(owner), 0)?;
+    let mut add = conn
+        .prepare_cached(
+            "INSERT INTO download_pending(book_id,ordinal,repair_token) VALUES(?1,?2,?3)",
+        )
+        .map_err(db_error)?;
+    for (index, token) in chapters.iter().zip(tokens) {
+        add.execute(params![id, index, token]).map_err(db_error)?;
+    }
+    Ok(())
+}
+
 pub(super) fn add(conn: &Connection, id: u32, chapters: Vec<u32>) -> Result<(), String> {
     if chapters.is_empty() {
         return Err(INVALID.into());

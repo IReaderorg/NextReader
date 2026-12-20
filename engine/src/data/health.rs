@@ -1,32 +1,112 @@
-use super::sqlite::{SqliteLibrary, db_error};
+use super::{
+    downloads::replaceable_links,
+    sqlite::{SqliteLibrary, db_error},
+};
 use crate::domain::health::{ChapterHealthPage, finding};
-use rusqlite::params;
+use rusqlite::{Connection, Row, params};
+use sha2::{Digest, Sha256};
 
 const PAGE_ROWS: u32 = 64;
 const PAGE_BYTES: u32 = 2 * 1024 * 1024;
 const MAX_CHAPTER_BYTES: u32 = 32 * 1024 * 1024;
 
+// Identical bounded fields for the health page, admission and final commit.
+// The repair fingerprint is local optimistic concurrency data, never a grant.
+const COPY: &str = "
+    CASE WHEN octet_length(c.title)<=4096 THEN c.title END AS heading,
+    CASE WHEN octet_length(c.body)<=?3 THEN c.body END AS original,
+    octet_length(c.body) AS bytes,
+    b.link_revision,
+    CASE WHEN octet_length(s.source_id)<=512 THEN s.source_id END AS source,
+    CASE WHEN octet_length(s.book_url)<=4096 THEN s.book_url END AS book_key,
+    CASE WHEN octet_length(l.chapter_url)<=4096 THEN l.chapter_url END AS chapter_key";
+
 /// Stream downloaded chapters in ordinal order. The extra row provides the
 /// next cursor even when offline coverage is sparse. The uncorrelated count
 /// uses the availability index once, without reading missing chapter bodies.
-const SCAN: &str = "
-SELECT b.chapter_count,
-       (SELECT count(*) FROM chapters WHERE book_id=?1 AND available=0),
-       c.ordinal,
-       CASE WHEN octet_length(c.title)<=4096 THEN c.title END,
-       CASE WHEN octet_length(c.body)<=?4 THEN c.body END,
-       l.ordinal IS NOT NULL, octet_length(c.body)
-FROM books b
-LEFT JOIN chapters c INDEXED BY offline_chapters
-    ON c.book_id=b.id AND c.available=1 AND c.ordinal>=?2
-LEFT JOIN linked_chapters l ON l.book_id=c.book_id AND l.ordinal=c.ordinal
-WHERE b.id=?1 ORDER BY c.ordinal LIMIT ?3+1";
+fn scan_query(links: &str) -> String {
+    format!(
+        "SELECT b.chapter_count,
+          (SELECT count(*) FROM chapters WHERE book_id=?1 AND available=0),
+          c.ordinal, {COPY}
+         FROM books b
+         LEFT JOIN chapters c INDEXED BY offline_chapters
+            ON c.book_id=b.id AND c.available=1 AND c.ordinal>=?2
+         LEFT JOIN {links} l ON l.book_id=c.book_id AND l.ordinal=c.ordinal
+         LEFT JOIN linked_books s ON s.book_id=l.book_id
+         WHERE b.id=?1 ORDER BY c.ordinal LIMIT ?4+1"
+    )
+}
+
+fn fingerprint(row: &Row<'_>, id: u32, index: u32) -> Result<Option<String>, String> {
+    let revision: u32 = row.get("link_revision").map_err(db_error)?;
+    let mut digest = Sha256::new()
+        .chain_update(b"nextreader/chapter-repair/v1\0")
+        .chain_update(id.to_be_bytes())
+        .chain_update(index.to_be_bytes())
+        .chain_update(revision.to_be_bytes());
+    for name in ["source", "book_key", "chapter_key", "heading", "original"] {
+        let Ok(value) = row.get_ref(name).map_err(db_error)?.as_str() else {
+            return Ok(None);
+        };
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value.as_bytes());
+    }
+    Ok(Some(crate::domain::hex_digest(&digest.finalize())))
+}
+
+/// Recheck one snapshot with the write transaction held. Reuse one statement
+/// across the selection, with a total byte budget for the whole transaction.
+pub(super) fn matches(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    token: &str,
+    admission_bytes: Option<&mut u32>,
+) -> Result<bool, String> {
+    let links = replaceable_links(conn, Some(id))?;
+    let remaining = MAX_CHAPTER_BYTES - admission_bytes.as_deref().copied().unwrap_or_default();
+    let mut statement = conn
+        .prepare_cached(&format!(
+            "SELECT {COPY} FROM chapters c
+             JOIN {links} l USING(book_id,ordinal)
+             JOIN linked_books s USING(book_id)
+             JOIN books b ON b.id=c.book_id
+             WHERE c.book_id=?1 AND c.ordinal=?2 AND c.available=1"
+        ))
+        .map_err(db_error)?;
+    let mut rows = statement
+        .query(params![id, index, remaining])
+        .map_err(db_error)?;
+    let Some(row) = rows.next().map_err(db_error)? else {
+        return Ok(false);
+    };
+    let size = row.get::<_, u32>("bytes").map_err(db_error)?;
+    if let Some(bytes) = admission_bytes {
+        if size > remaining {
+            return Err("downloads.limit".into());
+        }
+        *bytes += size;
+        // Never allow a hand-built request to replace healthy offline text.
+        if !row
+            .get_ref("original")
+            .map_err(db_error)?
+            .as_str()
+            .is_ok_and(crate::domain::health::suspicious)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(fingerprint(row, id, index)?.as_deref() == Some(token))
+}
 
 pub fn scan(db: &str, id: u32, start: u32) -> Result<ChapterHealthPage, String> {
     let mut library = SqliteLibrary::open(db)?;
-    let mut stmt = library.connection().prepare(SCAN).map_err(db_error)?;
+    let tx = library.connection().transaction().map_err(db_error)?;
+    let links = replaceable_links(&tx, Some(id))?;
+    let mut stmt = tx.prepare(&scan_query(links)).map_err(db_error)?;
     let mut rows = stmt
-        .query(params![id, start, PAGE_ROWS, MAX_CHAPTER_BYTES])
+        .query(params![id, start, MAX_CHAPTER_BYTES, PAGE_ROWS])
         .map_err(db_error)?;
     let mut row = rows.next().map_err(db_error)?.ok_or("No such book.")?;
     let mut page = ChapterHealthPage {
@@ -38,7 +118,7 @@ pub fn scan(db: &str, id: u32, start: u32) -> Result<ChapterHealthPage, String> 
     };
     let mut bytes = 0u64;
     while let Some(index) = row.get::<_, Option<u32>>(2).map_err(db_error)? {
-        bytes += u64::from(row.get::<_, u32>(6).map_err(db_error)?);
+        bytes += u64::from(row.get::<_, u32>("bytes").map_err(db_error)?);
         // Let one large document occupy its own page so a resume always advances.
         if page.scanned_chapters == PAGE_ROWS
             || (page.scanned_chapters > 0 && bytes > u64::from(PAGE_BYTES))
@@ -47,13 +127,14 @@ pub fn scan(db: &str, id: u32, start: u32) -> Result<ChapterHealthPage, String> 
             break;
         }
         let title = row
-            .get_ref(3)
+            .get_ref("heading")
             .map_err(db_error)?
             .as_str()
             .unwrap_or_default();
-        let body = row.get_ref(4).map_err(db_error)?.as_str().ok();
-        let can_repair = row.get(5).map_err(db_error)?;
-        if let Some(issue) = finding(index, title, body, can_repair) {
+        let body = row.get_ref("original").map_err(db_error)?.as_str().ok();
+        if let Some(mut issue) = finding(index, title, body) {
+            issue.repair_token = fingerprint(row, id, index)?;
+            issue.can_repair = issue.repair_token.is_some();
             page.issues.push(issue);
         }
         page.scanned_chapters += 1;
@@ -74,7 +155,10 @@ mod tests {
         let mut db = SqliteLibrary::open(":memory:").expect("test database");
         let mut statement = db
             .connection()
-            .prepare(&format!("EXPLAIN QUERY PLAN {SCAN}"))
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN {}",
+                scan_query("linked_chapters")
+            ))
             .expect("query plan");
         let mut rows = statement.raw_query();
         let mut indexed = false;

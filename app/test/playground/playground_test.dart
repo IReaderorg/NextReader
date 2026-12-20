@@ -304,6 +304,8 @@ void main() {
       final cleanup = tester.element(find.byType(StorageCleanupPage));
       expect(DownloadScope.of(cleanup), same(service));
       expect(await service.library.linkedIds(), isEmpty);
+      expect(find.text(strings.storageHubOfflineRatio(8, 24)), findsOneWidget);
+      expect(find.text(strings.storageHubProtected(8)), findsOneWidget);
       expect(find.text(strings.playgroundSampleTitle), findsWidgets);
       Navigator.pop(cleanup);
       await tester.pumpAndSettle();

@@ -4,7 +4,9 @@ mod catalog;
 
 use crate::{CliError, CliResult, Context, files, output::safe_text};
 use nextreader_engine::{
-    data::wasm_sources::{WasmInstalledSource, inspect_bytes},
+    data::wasm_sources::{
+        WasmFilterValue, WasmInstalledSource, check_filter_values, inspect_bytes,
+    },
     domain::diagnostics::SourceDiagnostics,
 };
 use nextreader_source_host::repository::{
@@ -21,6 +23,14 @@ pub(crate) struct ProviderPage {
     /// First item within that provider page.
     #[arg(long, default_value_t = 0)]
     offset: u32,
+}
+
+fn parse_choice(raw: &str) -> Result<WasmFilterValue, &'static str> {
+    let (id, value) = raw.split_once('=').ok_or("invalid_input")?;
+    Ok(WasmFilterValue {
+        id: id.into(),
+        value: value.into(),
+    })
 }
 
 #[derive(clap::Subcommand)]
@@ -45,16 +55,28 @@ pub(crate) enum SourceCommand {
     Enable { id: String },
     /// Disable without removing linked books or downloaded chapters.
     Disable { id: String },
+    /// Inspect public choice labels from the installed module without a network request.
+    Filters {
+        id: String,
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+    },
     /// Search one enabled module with --consent.
     Search {
         id: String,
         query: String,
+        /// Repeat for each guest choice. The guest may ignore filters in search.
+        #[arg(long="filter",value_name="ID=OPTION",value_parser=parse_choice)]
+        filters: Vec<WasmFilterValue>,
         #[command(flatten)]
         page: ProviderPage,
     },
     /// Show one provider page from its popular listing.
     Popular {
         id: String,
+        /// Repeat once per guest choice from source filters.
+        #[arg(long="filter",value_name="ID=OPTION",value_parser=parse_choice)]
+        filters: Vec<WasmFilterValue>,
         #[command(flatten)]
         page: ProviderPage,
     },
@@ -212,6 +234,7 @@ pub(crate) fn run(ctx: &Context, command: SourceCommand) -> CliResult<Value> {
         Cmd::Enable { id }
         | Cmd::Disable { id }
         | Cmd::Diagnose { id }
+        | Cmd::Filters { id, .. }
         | Cmd::Popular { id, .. }
         | Cmd::Details { id, .. }
         | Cmd::Chapters { id, .. } => is_valid_source_id(id),
@@ -229,11 +252,16 @@ pub(crate) fn run(ctx: &Context, command: SourceCommand) -> CliResult<Value> {
     if !valid {
         return Err(CliError::new("invalid_input"));
     }
+    if let Cmd::Popular { filters, .. } | Cmd::Search { filters, .. } = &command
+        && !filters.is_empty()
+    {
+        check_filter_values(filters).map_err(CliError::engine)?;
+    }
     ctx.sources()?;
     if ctx.dry_run {
         let consent = !matches!(
             &command,
-            Cmd::List { .. } | Cmd::Diagnose { .. } | Cmd::Disable { .. }
+            Cmd::List { .. } | Cmd::Diagnose { .. } | Cmd::Disable { .. } | Cmd::Filters { .. }
         );
         let confirm = matches!(&command, Cmd::Enable { .. } | Cmd::Disable { .. });
         return Ok(json!({"dryRun":true,"requiresConsent":consent,"requiresConfirmation":confirm}));
@@ -251,8 +279,14 @@ pub(crate) fn run(ctx: &Context, command: SourceCommand) -> CliResult<Value> {
             sources,
             offset,
         } => catalog::compare(ctx, &query, &sources, offset),
-        Cmd::Search { id, query, page } => catalog::books(ctx, &id, Some(&query), page),
-        Cmd::Popular { id, page } => catalog::books(ctx, &id, None, page),
+        Cmd::Filters { id, offset } => catalog::filters(ctx, &id, offset),
+        Cmd::Search {
+            id,
+            query,
+            page,
+            filters,
+        } => catalog::books(ctx, &id, Some(&query), page, &filters),
+        Cmd::Popular { id, page, filters } => catalog::books(ctx, &id, None, page, &filters),
         Cmd::Details { id, book_key } => catalog::details(ctx, &id, &book_key),
         Cmd::Chapters { id, book_key, page } => catalog::chapters(ctx, &id, &book_key, page),
         Cmd::Inspect { .. } | Cmd::Install { .. } => unreachable!(),

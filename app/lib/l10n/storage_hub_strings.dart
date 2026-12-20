@@ -30,9 +30,18 @@ extension StorageHubStrings on AppStrings {
         'one': 'Removed {0} downloaded chapter.',
         'other': 'Removed {0} downloaded chapters.',
       });
-  String get storageHubPartial => _text(
-    'storageHub.partial',
-    'Some downloaded chapters could not be removed.',
+  String get storageHubChanged => _text(
+    'storageHub.changed',
+    'Downloads changed. Review the library and try again.',
+  );
+  String get storageHubLimit => _text(
+    'storageHub.limit',
+    'This selection is too large. Remove downloads from one book or individual chapters.',
+  );
+  String storageHubOfflineRatio(int done, int total) => _text(
+    'storageHub.offlineRatio',
+    '{0}/{1}',
+    [formatNumber(done), formatNumber(total)],
   );
   String get storageHubFailed =>
       _text('storageHub.failed', 'Could not remove downloaded chapters.');
@@ -57,6 +66,11 @@ extension StorageHubStrings on AppStrings {
   String get storageHubLinked => _text('storageHub.linked', 'Online-linked');
   String get storageHubReclaimable =>
       _text('storageHub.reclaimable', 'Read & cleanable');
+  String storageHubProtected(int count) => _text(
+    'storageHub.protected',
+    'Local and unverified copies stay on this device, as do chapters awaiting repair ({0} protected).',
+    [formatNumber(count)],
+  );
   String get storageHubNoRead =>
       _text('storageHub.noRead', 'No read downloads to clean');
   String storageHubCleanRead(int count) =>

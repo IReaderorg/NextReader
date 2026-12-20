@@ -15,6 +15,7 @@ class ChapterHealthFinding {
   final int? characterCount;
   final int? replacementCount;
   final bool canRepair;
+  final String? repairToken;
 
   const ChapterHealthFinding({
     required this.index,
@@ -24,6 +25,7 @@ class ChapterHealthFinding {
     this.characterCount,
     this.replacementCount,
     required this.canRepair,
+    this.repairToken,
   });
 
   @override
@@ -34,7 +36,8 @@ class ChapterHealthFinding {
       wordCount.hashCode ^
       characterCount.hashCode ^
       replacementCount.hashCode ^
-      canRepair.hashCode;
+      canRepair.hashCode ^
+      repairToken.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -47,7 +50,8 @@ class ChapterHealthFinding {
           wordCount == other.wordCount &&
           characterCount == other.characterCount &&
           replacementCount == other.replacementCount &&
-          canRepair == other.canRepair;
+          canRepair == other.canRepair &&
+          repairToken == other.repairToken;
 }
 
 class ChapterHealthPage {

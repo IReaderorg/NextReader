@@ -66,6 +66,38 @@ fn replacement(book_id: u32) -> MigrationDraft {
 }
 
 #[test]
+fn an_old_reader_cannot_reclaim_progress_after_source_replacement_or_undo() {
+    let (_tmp, db, id) = seed();
+    let first = api::reader_position(db.clone(), id).expect("position");
+    let save = |chapter, revision: &str| {
+        api::set_position_checked(db.clone(), id, chapter, 0.1, revision.into())
+    };
+    assert_eq!(
+        save(0, &first.revision).expect_err("not stored"),
+        "collection.unavailable"
+    );
+    assert_eq!(
+        api::reader_position(db.clone(), id).expect("unchanged"),
+        first
+    );
+    let draft = replacement(id);
+    let plan = api::preview_migration(db.clone(), draft.clone()).expect("review");
+    api::apply_migration(db.clone(), draft, plan.token).expect("apply");
+    let moved = save(1, &first.revision).expect("conflict");
+    assert!(!moved.saved);
+    assert_eq!(moved.current.progress, first.progress);
+    let active = linked_state(&mut open(&db).expect("open"), id)
+        .expect("mapping")
+        .expect("linked");
+    api::undo_migration(db.clone(), id, active.revision).expect("undo");
+    for revision in [&first.revision, &moved.current.revision] {
+        let result = save(1, revision).expect("old session");
+        assert!(!result.saved);
+        assert_eq!(result.current.progress, first.progress);
+    }
+}
+
+#[test]
 fn review_does_not_mutate_and_sparse_replacement_preserves_chapter_ordinals() {
     let (_tmp, db, id) = seed();
     let mut repo = open(&db).expect("migration");

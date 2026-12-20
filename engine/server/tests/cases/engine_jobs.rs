@@ -65,6 +65,56 @@ fn webview_receipts_recheck_the_account_and_cannot_be_replayed_or_overridden() {
 }
 
 #[test]
+fn web_source_filters_revalidate_selection_and_use_the_installed_guest() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    install_fixture_source(addr);
+    let source = &rpc_ok(addr, "wasm_list_sources", json!({}))[0];
+    let row = json!({"sourceId":source["id"],"expectedSha256":source["sha256"],
+        "expectedOrigins":source["approvedOrigins"],"expectedCoverOrigins":source["coverOrigins"]});
+    let schema = rpc_ok(addr, "wasm_source_filters", json!({"selection":row}));
+    assert_eq!(
+        schema,
+        json!([{"id":"genre","label":"Genre","options":["All","Fantasy","Sci-Fi"]}])
+    );
+    let url = "https://fixture.example.test/popular?page=1";
+    let receipt = rpc_ok(
+        addr,
+        "wasm_source_begin_webview",
+        json!({"sourceId":source["id"],"url":url}),
+    );
+    rpc_ok(
+        addr,
+        "wasm_source_cache_webview_checked",
+        json!({
+            "sourceId":source["id"],"url":url,"finalUrl":url,"cookies":[],"receipt":receipt,
+            "body":r#"<article class="book"><h2>Fixture</h2><a class="link" href="/book1"></a></article>"#
+        }),
+    );
+    let mut args = json!({"selection":row,"listingId":"popular","query":null,"page":1,
+        "filters":[{"id":"genre","value":"Fantasy"}]});
+    let page = rpc_ok(addr, "wasm_source_filtered_books", args.clone());
+    assert_eq!(page["books"][0]["title"], "Fixture");
+    args["filters"][0]["value"] = json!("sensitive-example");
+    assert_eq!(
+        rpc_err(addr, "wasm_source_filtered_books", args.clone()),
+        "source.invalid"
+    );
+    args["filters"][0]["value"] = json!("Fantasy");
+    args["selection"]["expectedCoverOrigins"] = json!(["https://unapproved.example.test"]);
+    assert_eq!(
+        rpc_err(addr, "wasm_source_filtered_books", args),
+        "source.conflict"
+    );
+    let mut changed = row;
+    changed["directory"] = json!("sensitive-example");
+    assert_eq!(
+        rpc_err(addr, "wasm_source_filters", json!({"selection":changed})),
+        "source.invalid"
+    );
+}
+
+#[test]
 fn web_comparison_pins_selected_installations_and_returns_only_compact_rows() {
     let server = TestServer::start();
     let addr = server.addr();

@@ -213,6 +213,24 @@ class WasmCookie {
           secure == other.secure;
 }
 
+class WasmFilterValue {
+  final String id;
+  final String value;
+
+  const WasmFilterValue({required this.id, required this.value});
+
+  @override
+  int get hashCode => id.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmFilterValue &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          value == other.value;
+}
+
 class WasmInstalledSource {
   final String id;
   final String name;
@@ -417,6 +435,30 @@ class WasmSourceCatalog {
           chapters == other.chapters;
 }
 
+class WasmSourceFilter {
+  final String id;
+  final String label;
+  final List<String> options;
+
+  const WasmSourceFilter({
+    required this.id,
+    required this.label,
+    required this.options,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ label.hashCode ^ options.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSourceFilter &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label &&
+          options == other.options;
+}
+
 class WasmSourceInspect {
   final String id;
   final String name;
@@ -466,4 +508,36 @@ class WasmSourceInspect {
           supportsLatest == other.supportsLatest &&
           description == other.description &&
           sha256 == other.sha256;
+}
+
+/// A filter choice belongs to the reviewed guest and its exact grants.
+class WasmSourceSelection {
+  final String sourceId;
+  final String expectedSha256;
+  final List<String> expectedOrigins;
+  final List<String> expectedCoverOrigins;
+
+  const WasmSourceSelection({
+    required this.sourceId,
+    required this.expectedSha256,
+    required this.expectedOrigins,
+    required this.expectedCoverOrigins,
+  });
+
+  @override
+  int get hashCode =>
+      sourceId.hashCode ^
+      expectedSha256.hashCode ^
+      expectedOrigins.hashCode ^
+      expectedCoverOrigins.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSourceSelection &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          expectedSha256 == other.expectedSha256 &&
+          expectedOrigins == other.expectedOrigins &&
+          expectedCoverOrigins == other.expectedCoverOrigins;
 }

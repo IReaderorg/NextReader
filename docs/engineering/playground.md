@@ -122,8 +122,8 @@ The behavior tests exercise every story at 320 logical pixels with enlarged
 Persian text. They also cover accessible button names and touch sizes,
 keyboard activation, locale and direction overrides, selection through the
 catalog, local retry, navigation into cleanup and reset. The visual tests
-render a fixed set of representative scenes from 320 × 680 through
-1280 × 760, including 430 × 932 and 800 × 1024. They set device pixel ratio
+render representative phone, tablet and desktop scenes, including
+320 × 680, 540 × 320, 430 × 932, 800 × 1024 and 1280 × 760. They set device pixel ratio
 1, explicit locale and scale, turn off theme transitions and capture the
 loading indicator after 500 ms of test time. With motion disabled the
 indicator is a labeled hourglass. Animated modal routes receive fixed pump durations.
@@ -142,6 +142,18 @@ catalog settings and actions when reviewing their screenshots.
 
 The short dialog test uses a 320 × 420 viewport to check that the final
 line scrolls into view while both actions stay in place.
+
+Four more tests use the same fonts and production controls. The chapter
+review tests open the health sheet over the chapter row. The cleanup tests
+open the storage page from Downloads. They use in-memory data and check
+accessible tap targets and labels.
+
+| Scene | Setup | Check |
+| --- | --- | --- |
+| `health-report-ar` | 320 × 680, Arabic, dark, 160% text. One repairable issue and two missing chapters. | Repair and Close are disabled while the request is pending. |
+| `health-failure-es` | 540 × 320, Spanish, E-Ink, 200% text. Fail the scan. | Tab to Retry and press Enter. Open the reported chapter after the next scan. |
+| `cleanup-protected-fa` | 320 × 680, Persian, E-Ink, 160% text. Use the partial downloads scene. | Eight of 24 chapters are available offline. All eight are protected and cleanup is disabled. |
+| `cleanup-confirm-es` | 320 × 680, Spanish, 160% text. Add one linked book to the empty scene. | Escape keeps both copies. Confirming removes only the read copy. |
 
 The test loads the bundled Roboto weights, Lora and Material Icons. For RTL
 text it adds [Noto Sans Arabic](https://github.com/google/fonts/tree/main/ofl/notosansarabic)

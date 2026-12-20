@@ -31,10 +31,10 @@ fn folder(path: &Path) -> &Path {
         .unwrap_or_else(|| Path::new("."))
 }
 
-pub(super) fn profile(db: &str) -> Result<Connection, String> {
+pub(super) fn profile(db: &str, allow_create: bool) -> Result<Connection, String> {
     let path = Path::new(db);
     let mut info = ownership::database_files(path)?;
-    if info.is_none() {
+    if info.is_none() && allow_create {
         // Another first opener may win. Validate its published file in exactly
         // the same way as any existing library before allowing a write.
         create(db)?;

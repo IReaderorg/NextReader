@@ -177,3 +177,154 @@ fn revoked_and_hidden_sources_cannot_be_resumed_or_revealed() {
     run(root, &["download", "resume", "--consent"], 4);
     run(root, &["download", "cancel", "--yes"], 4);
 }
+
+#[test]
+fn repair_checks_the_preview_and_keeps_the_old_copy_until_explicit_resume() {
+    use nextreader_server::{ServerConfig, start};
+    for remote in [false, true] {
+        let tmp = tempfile::tempdir().expect("private profile");
+        let root = tmp.path();
+        install(root);
+        let id = book(root, &["one", "two"]);
+        let db = root.join("library.sqlite3");
+        let sql = |statement: &str| {
+            Connection::open(&db)
+                .expect("fixture")
+                .execute_batch(statement)
+                .expect("edit")
+        };
+        sql(
+            "UPDATE chapters SET available=1,body='Brief.',was_read=1,bookmarked=1 WHERE ordinal=0",
+        );
+        let chapter =
+            || {
+                Connection::open(&db).expect("fixture").query_row(
+            "SELECT body,was_read,bookmarked FROM chapters WHERE ordinal=0 AND available=1",
+            [],
+            |row| Ok((row.get::<_, String>(0)?,row.get::<_, bool>(1)?,row.get::<_, bool>(2)?))
+        ).expect("readable offline copy")
+            };
+        let replacement =
+            "Corrected offline chapter with enough substantive text to pass the quality check.";
+        let html = format!(r#"<article id="chapter-body"><p>{replacement}</p></article>"#);
+        cache(root, &[("/one", &html)]);
+        let server = remote.then(|| {
+            let mut config = ServerConfig::new(root);
+            config.bind = "127.0.0.1:0".into();
+            start(config).expect("headless server")
+        });
+        let call = |cmd: &[&str], status| {
+            let mut args = vec!["--mode", if remote { "server" } else { "local" }];
+            args.extend_from_slice(cmd);
+            run(root, &args, status)
+        };
+        let repair = |more: &[&str], status| {
+            let mut args = vec!["health", "repair", "--book", &id, "--chapter", "1"];
+            args.extend_from_slice(more);
+            call(&args, status)
+        };
+        assert_eq!(
+            call(
+                &[
+                    "health",
+                    "repair",
+                    "--book",
+                    &id,
+                    "--chapter",
+                    "0",
+                    "--dry-run"
+                ],
+                2
+            )["code"],
+            "invalid_input"
+        );
+        assert_eq!(
+            call(
+                &[
+                    "health",
+                    "repair",
+                    "--book",
+                    &id,
+                    "--chapter",
+                    "2",
+                    "--dry-run"
+                ],
+                7
+            )["code"],
+            "unavailable"
+        );
+        let preview = repair(&["--dry-run"], 0);
+        assert_eq!(preview["dryRun"], true);
+        assert_eq!(preview["requiresConfirmation"], true);
+        assert_eq!(preview["reason"], "tooShort");
+        let old = preview["previewId"].as_str().expect("review");
+        assert_eq!(old.len(), 64);
+        assert!(!preview.to_string().contains("Brief."));
+        assert_eq!(
+            repair(&["--preview-id", old], 4)["code"],
+            "confirmation_required"
+        );
+        assert_eq!(repair(&["--yes"], 2)["code"], "invalid_input");
+        assert_eq!(call(&["download", "status"], 0)["pending"], 0);
+        sql("UPDATE chapters SET body='Edited' WHERE ordinal=0");
+        assert_eq!(
+            repair(&["--preview-id", old, "--yes"], 5)["code"],
+            "conflict"
+        );
+        assert_eq!(call(&["download", "status"], 0)["pending"], 0);
+        let current = repair(&["--dry-run"], 0);
+        let approved = current["previewId"].as_str().expect("new review");
+        assert_ne!(old, approved);
+        let confirm = ["--preview-id", approved, "--yes"];
+        call(&["download", "add", "--book", &id, "--enqueue-only"], 0);
+        assert_eq!(repair(&confirm, 5)["code"], "conflict");
+        call(&["download", "cancel", "--book", &id, "--yes"], 0);
+        let result = repair(&confirm, 0);
+        assert_eq!(result["state"], "paused");
+        assert_eq!(result["chapter"], 1);
+        assert!(result.get("previewId").is_none());
+        assert_eq!(call(&["download", "status"], 0)["paused"], 1);
+        assert_eq!(repair(&confirm, 5)["code"], "conflict");
+        call(&["download", "resume", "--book", &id], 4);
+        assert_eq!(chapter(), ("Edited".into(), true, true));
+        call(
+            &["download", "resume", "--book", &id, "--wait", "--consent"],
+            0,
+        );
+        assert_eq!(chapter(), (replacement.into(), true, true));
+        assert_eq!(call(&["download", "status"], 0)["pending"], 0);
+        if let Some(server) = server {
+            server.stop();
+        }
+    }
+}
+
+#[test]
+fn a_reviewed_repair_cannot_bypass_a_revoked_source() {
+    let tmp = tempfile::tempdir().expect("private profile");
+    let root = tmp.path();
+    install(root);
+    let id = book(root, &["one"]);
+    let db = Connection::open(root.join("library.sqlite3")).expect("fixture");
+    db.execute("UPDATE chapters SET available=1,body='Brief.'", [])
+        .expect("initial copy");
+    let repair = |more: &[&str], status| {
+        let mut args = vec!["health", "repair", "--book", &id, "--chapter", "1"];
+        args.extend_from_slice(more);
+        run(root, &args, status)
+    };
+    let preview = repair(&["--dry-run"], 0);
+    let approved = preview["previewId"].as_str().expect("review");
+    run(root, &["source", "disable", ID, "--yes"], 0);
+    assert_eq!(
+        repair(&["--preview-id", approved, "--yes"], 4)["code"],
+        "permission"
+    );
+    assert_eq!(run(root, &["download", "status"], 0)["pending"], 0);
+    let body: String = db
+        .query_row("SELECT body FROM chapters WHERE available=1", [], |row| {
+            row.get(0)
+        })
+        .expect("unchanged");
+    assert_eq!(body, "Brief.");
+}

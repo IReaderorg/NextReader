@@ -113,12 +113,14 @@ class EmptyPanel extends StatelessWidget {
   }
 }
 
-void notify(BuildContext context, String message) {
+void notify(
+  BuildContext context,
+  String message, {
+  SnackBarBehavior behavior = SnackBarBehavior.floating,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    ..showSnackBar(SnackBar(content: Text(message), behavior: behavior));
 }
 
 Future<T?> sheet<T>(BuildContext context, Widget child) =>

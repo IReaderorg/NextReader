@@ -30,6 +30,7 @@ import 'domain/source_comparison.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
+import 'domain/storage.dart';
 import 'domain/sync_config.dart';
 import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
@@ -67,6 +68,23 @@ Future<Chapter> readChapter({
   required int id,
   required int index,
 }) => RustLib.instance.api.crateApiReadChapter(db: db, id: id, index: index);
+
+Future<ReaderPosition> readerPosition({required String db, required int id}) =>
+    RustLib.instance.api.crateApiReaderPosition(db: db, id: id);
+
+Future<PositionUpdate> setPositionChecked({
+  required String db,
+  required int id,
+  required int index,
+  required double progress,
+  required String expectedRevision,
+}) => RustLib.instance.api.crateApiSetPositionChecked(
+  db: db,
+  id: id,
+  index: index,
+  progress: progress,
+  expectedRevision: expectedRevision,
+);
 
 Future<void> setPosition({
   required String db,
@@ -613,6 +631,32 @@ Future<List<WasmListing>> wasmSourceListings({
   sourceId: sourceId,
 );
 
+/// Discover guest-owned choices without granting network or account access.
+Future<List<WasmSourceFilter>> wasmSourceFilters({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourceFilters(
+  dir: dir,
+  selection: selection,
+);
+
+/// Request one filtered guest page. Supply a listing or a search query.
+Future<WasmBookPage> wasmSourceFilteredBooks({
+  required String dir,
+  required WasmSourceSelection selection,
+  String? listingId,
+  String? query,
+  required int page,
+  required List<WasmFilterValue> filters,
+}) => RustLib.instance.api.crateApiWasmSourceFilteredBooks(
+  dir: dir,
+  selection: selection,
+  listingId: listingId,
+  query: query,
+  page: page,
+  filters: filters,
+);
+
 Future<WasmBookPage> wasmSourceBookList({
   required String dir,
   required String sourceId,
@@ -1127,6 +1171,38 @@ Future<ReadingPreferences> readingReset({
   required PlatformInt64 revision,
 }) => RustLib.instance.api.crateApiReadingReset(db: db, revision: revision);
 
+Future<StoragePage> storageList({
+  required String db,
+  String? cursor,
+  required int limit,
+}) => RustLib.instance.api.crateApiStorageList(
+  db: db,
+  cursor: cursor,
+  limit: limit,
+);
+
+Future<StoragePreview> storagePreview({
+  required String db,
+  int? bookId,
+  required bool onlyReadChapters,
+}) => RustLib.instance.api.crateApiStoragePreview(
+  db: db,
+  bookId: bookId,
+  onlyReadChapters: onlyReadChapters,
+);
+
+Future<int> storageCleanup({
+  required String db,
+  int? bookId,
+  required bool onlyReadChapters,
+  required String previewId,
+}) => RustLib.instance.api.crateApiStorageCleanup(
+  db: db,
+  bookId: bookId,
+  onlyReadChapters: onlyReadChapters,
+  previewId: previewId,
+);
+
 Future<DownloadQueue> downloadsLoad({required String db}) =>
     RustLib.instance.api.crateApiDownloadsLoad(db: db);
 
@@ -1138,6 +1214,20 @@ Future<DownloadQueue> downloadsAdd({
   db: db,
   bookId: bookId,
   chapters: chapters,
+);
+
+/// Pair each ordinal with the opaque token from the same health finding.
+/// Queue replacements without evicting any locally readable text.
+Future<DownloadQueue> downloadsRepair({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+  required List<String> tokens,
+}) => RustLib.instance.api.crateApiDownloadsRepair(
+  db: db,
+  bookId: bookId,
+  chapters: chapters,
+  tokens: tokens,
 );
 
 /// Select missing chapters from at most one page of shelf IDs in SQLite.

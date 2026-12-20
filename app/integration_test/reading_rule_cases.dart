@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
+import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/translation/data/settings_store.dart';
 import 'package:nextreader/features/translation/domain/reading_rules.dart';
 import 'package:nextreader/features/translation/domain/translation_settings.dart';
@@ -34,6 +35,37 @@ void readingRuleTests() {
     Matcher failsWith(RuleIssue issue) => throwsA(
       isA<RuleFailure>().having((failure) => failure.issue, 'issue', issue),
     );
+
+    testWidgets('a prepared checkpoint guards the native reader save', (
+      _,
+    ) async {
+      final id = await book('Checkpoint', 'Opening.');
+      ReaderPosition? opening;
+      final result = await library.readPrepared(
+        id,
+        0,
+        onPosition: (value) => opening = value,
+      );
+      expect(result.original.text, 'Opening.');
+      expect(opening, await library.readerPosition(id));
+      final saved = await library.savePosition(
+        id,
+        0,
+        .25,
+        expectedRevision: opening!.revision,
+      );
+      expect(saved.saved, isTrue);
+      await library.position(id, 0, .75);
+      final stale = await library.savePosition(
+        id,
+        0,
+        1,
+        expectedRevision: saved.current.revision,
+      );
+      expect(stale.saved, isFalse);
+      expect(stale.current.progress, .75);
+      expect((await library.contents(id)).single.wasRead, isFalse);
+    });
 
     const filter = TextRule(
       id: '',

@@ -7,6 +7,8 @@ pub(super) fn operation(name: &str) -> &'static str {
     }
     let name = name.strip_prefix("nextreader ").unwrap_or(name);
     match name {
+        "storage_list" | "storage_preview" | "storage_cleanup" | "storage list"
+        | "storage preview" | "storage cleanup" => "downloads",
         "store_download" | "evict_download" | "store_linked_download" | "evict_linked_chapters" => {
             "downloads"
         }

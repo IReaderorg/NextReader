@@ -3,6 +3,7 @@ mod book;
 mod category;
 mod records;
 mod shelf;
+mod storage;
 mod update;
 
 use crate::{CliError, CliResult, Context};
@@ -30,6 +31,9 @@ pub(crate) enum CatalogCommand {
     /// Search, organize, update or export the library.
     #[command(subcommand)]
     Library(LibraryCommand),
+    /// Review offline chapters and remove approved downloads.
+    #[command(subcommand)]
+    Storage(storage::StorageCommand),
     /// Inspect a book, read chapters or update reading progress.
     #[command(subcommand)]
     Book(BookCommand),
@@ -63,6 +67,7 @@ pub(crate) fn run(ctx: &Context, command: CatalogCommand) -> CliResult<Value> {
     match command {
         Update { .. } => update::run(ctx),
         Library(cmd) => shelf::run(ctx, cmd),
+        Storage(cmd) => storage::run(ctx, cmd),
         Book(cmd) => book::run(ctx, cmd),
         Category(cmd) => category::run(ctx, cmd),
         History(cmd) => records::history(ctx, cmd),

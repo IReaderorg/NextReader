@@ -3,6 +3,7 @@ import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/sources/presentation/details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/features/library/domain/chapter_health.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
@@ -23,7 +24,67 @@ class UnavailableLibrary extends PreviewLibrary {
   ];
 }
 
+class _Flagged extends PreviewLibrary {
+  _Flagged() : super(empty: true);
+
+  @override
+  Future<ChapterHealthReport> scanChapterHealth(
+    int id, {
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async => const ChapterHealthReport(
+    totalChapters: 2,
+    scannedChapters: 1,
+    missingOffline: 1,
+    issues: [
+      ChapterHealthIssue(
+        index: 0,
+        title: 'Spring',
+        reason: ChapterIssueReason.tooShort,
+        canRepair: true,
+        repairToken:
+            '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      ),
+    ],
+  );
+}
+
 void main() {
+  testWidgets('book repair keeps its offline copy when the queue refuses', (
+    tester,
+  ) async {
+    final registry = SourceRegistry(Store());
+    await registry.install([testSource], null);
+    final library = _Flagged();
+    final catalog = TestCatalog();
+    final store = QueueProbe()
+      ..onRepair = () async =>
+          throw const DownloadException(DownloadIssue.paused);
+    final linked = SourceLibrary(library, registry, catalog, store);
+    addTearDown(linked.dispose);
+    final saved = await linked.save(testSource, catalog.current, []);
+    final first = catalog.current.chapters.first;
+    await library.storeLinked(saved.id, 0, 0, first.url, 'Saved');
+    await tester.pumpWidget(NextReader(library: library, downloads: linked));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(saved.title).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Book actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Check chapter health'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Re-download 1'));
+    await tester.pumpAndSettle();
+    expect((await library.read(saved.id, 0)).text, 'Saved');
+    expect(store.repairs.single.$1, saved.id);
+    expect(store.repairs.single.$2.single.index, 0);
+    expect(store.adds, isEmpty);
+    expect(store.excludes, isEmpty);
+    expect(store.starts, 0);
+    expect(catalog.calls, isEmpty);
+    expect(find.text('Re-download 1'), findsOneWidget);
+  });
+
   testWidgets(
     'an incomplete backup has no source grant and cannot fetch anything',
     (tester) async {
