@@ -5354,6 +5354,31 @@ class ShelfTab {
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'count': count};
 }
 
+class LegacyRecoveryReview {
+  final int books;
+  final int chapters;
+  final String previewId;
+
+  const LegacyRecoveryReview({
+    required this.books,
+    required this.chapters,
+    required this.previewId,
+  });
+
+  factory LegacyRecoveryReview.fromJson(Map<String, dynamic> json) =>
+      LegacyRecoveryReview(
+        books: (json['books'] as num).toInt(),
+        chapters: (json['chapters'] as num).toInt(),
+        previewId: json['previewId'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'books': books,
+    'chapters': chapters,
+    'previewId': previewId,
+  };
+}
+
 class RestoreNotice {
   final RestoreNoticeKind kind;
   final int count;

@@ -183,12 +183,17 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
             })?;
             encode(output.metadata().map_err(file_error)?.len())
         }
-        "terminal_backup_restore" | "terminal_backup_restore_checked" => {
+        "terminal_recover_legacy_checked"
+        | "terminal_backup_restore"
+        | "terminal_backup_restore_checked" => {
             if !bool_of(params, "confirmed")? {
                 return Err("transfer.confirmation".into());
             }
-            let legacy = bool_of(params, "legacy")?;
-            let mode = if method == "terminal_backup_restore_checked" {
+            let recovery = method == "terminal_recover_legacy_checked";
+            let legacy = recovery || bool_of(params, "legacy")?;
+            let mode = if recovery {
+                upload::RestoreMode::recovery_checked(params)?
+            } else if method == "terminal_backup_restore_checked" {
                 upload::RestoreMode::checked(params)?
             } else {
                 upload::RestoreMode::Legacy(true)
@@ -223,6 +228,7 @@ mod tests {
             for method in [
                 "terminal_backup_create",
                 "terminal_backup_create_without_covers",
+                "terminal_recover_legacy_checked",
             ] {
                 let result = dispatch(&state, method, &json!({"token":token}));
                 assert_eq!(result.expect_err("bad token"), INVALID);
@@ -235,9 +241,21 @@ mod tests {
             INVALID
         );
         let unconfirmed = json!({"token":slot.token(),"legacy":false,"confirmed":false});
+        for operation in [
+            "terminal_backup_restore",
+            "terminal_backup_restore_checked",
+            "terminal_recover_legacy_checked",
+        ] {
+            assert_eq!(
+                dispatch(&state, operation, &unconfirmed).expect_err("confirmation"),
+                "transfer.confirmation"
+            );
+        }
+        let confirmed = json!({"token":slot.token(),"confirmed":true, "previewId":"bad"});
         assert_eq!(
-            dispatch(&state, "terminal_backup_restore", &unconfirmed).expect_err("confirmation"),
-            "transfer.confirmation"
+            dispatch(&state, "terminal_recover_legacy_checked", &confirmed)
+                .expect_err("bad review before opening file"),
+            "restore.invalid"
         );
         assert!(!Path::new(&state.db_path()).exists());
     }

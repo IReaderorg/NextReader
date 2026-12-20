@@ -17,6 +17,11 @@ fn library(remote: bool) -> Library {
     assert_eq!(plain["total"], 0);
     assert_eq!(plain["items"], json!([]));
     assert!(plain["revision"].is_null());
+    attach_pages(&lib);
+    lib
+}
+
+fn attach_pages(lib: &Library) {
     // Two distinct synthetic 1x1 PNGs at sparse source positions. The v1
     // hashes are pinned to this exact original text, book and chapter.
     let mut db = rusqlite::Connection::open(lib.db()).expect("fixture");
@@ -34,7 +39,44 @@ fn library(remote: bool) -> Library {
         rusqlite::params![STANDARD.decode(FIRST).expect("first"), STANDARD.decode(LAST).expect("last")],
     ).expect("pictures");
     tx.commit().expect("fixture commit");
-    lib
+}
+
+#[test]
+fn illustrated_chapter_arriving_after_review_blocks_legacy_text_recovery() {
+    for remote in [false, true] {
+        let lib = Library::new(remote);
+        lib.put("metadata.pb", super::legacy::METADATA);
+        lib.put("sensitive.pb", super::legacy::COMPLETE);
+        lib.call(&["backup", "restore", "metadata.pb", "--yes"], 0);
+        let preview = ["backup", "recover-missing", "sensitive.pb", "--dry-run"];
+        let review = lib.call(&preview, 0);
+        assert_eq!(review["chapters"], 1);
+        let id = review["previewId"].as_str().expect("review");
+        rusqlite::Connection::open(lib.db())
+            .expect("fixture")
+            .execute(
+                "UPDATE chapters SET available=1,body='A🌊 test' WHERE book_id=1 AND ordinal=0",
+                [],
+            )
+            .expect("download text");
+        attach_pages(&lib);
+        let error = lib.call(
+            &[
+                "backup",
+                "recover-missing",
+                "sensitive.pb",
+                "--yes",
+                "--preview-id",
+                id,
+            ],
+            5,
+        );
+        assert_eq!(error["code"], "conflict");
+        assert_eq!(lib.call(&preview, 0)["chapters"], 0);
+        let pages = lib.call(&[&READ[..], &["--images"]].concat(), 0);
+        assert_eq!(pages["revision"], REVISION);
+        assert_eq!(pages["total"], 2);
+    }
 }
 
 // The EPUB writer stores these small PNG members uncompressed. Check the

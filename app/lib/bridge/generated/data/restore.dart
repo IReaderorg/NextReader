@@ -7,6 +7,32 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Existing IReader books and missing chapters eligible for text recovery.
+/// The same counts are returned after a successful checked apply.
+class LegacyRecoveryReview {
+  final int books;
+  final int chapters;
+  final String previewId;
+
+  const LegacyRecoveryReview({
+    required this.books,
+    required this.chapters,
+    required this.previewId,
+  });
+
+  @override
+  int get hashCode => books.hashCode ^ chapters.hashCode ^ previewId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LegacyRecoveryReview &&
+          runtimeType == other.runtimeType &&
+          books == other.books &&
+          chapters == other.chapters &&
+          previewId == other.previewId;
+}
+
 class RestoreNotice {
   final RestoreNoticeKind kind;
 

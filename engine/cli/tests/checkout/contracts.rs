@@ -131,6 +131,8 @@ fn no_script_on_standalone_verification_dry_runs_or_unsafe_refs() {
         "storage_preview",
         "storage_cleanup",
         "downloads_repair",
+        "recover_legacy_preview",
+        "recover_legacy_checked",
     ] {
         assert!(methods.iter().any(|name| name == method), "{method}");
     }

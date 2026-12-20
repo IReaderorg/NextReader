@@ -6,9 +6,12 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+import '../features/library/domain/library.dart' show RestoreIssue;
 import 'generated/api.dart';
 import 'generated/data/restore.dart' as restore_wire;
 import 'generated/domain.dart' as wire;
+import 'picked_file_upload.dart'
+    show backupSnapshotName, maxPickedDocumentBytes;
 
 export 'generated/api.dart';
 
@@ -17,13 +20,19 @@ String? get readerPaperOrigin => 'native';
 Future<T> _withTempFile<T>(
   String name,
   List<int> bytes,
-  Future<T> Function(String path) use,
-) async {
+  Future<T> Function(String path) use, {
+  bool snapshot = true,
+}) async {
   final temp = await (await getTemporaryDirectory()).createTemp('nextreader-');
   try {
-    final safe = path
-        .basename(name)
-        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+    // The caller can change its byte list while reviewing. Check the actual
+    // upload again immediately before staging each preview or checked apply.
+    if (snapshot && bytes.length > maxPickedDocumentBytes) {
+      throw RestoreIssue.limit;
+    }
+    final safe = snapshot
+        ? backupSnapshotName(name)
+        : path.basename(name).replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
     final file = File(path.join(temp.path, safe.isEmpty ? 'upload.bin' : safe));
     await file.writeAsBytes(bytes, flush: true);
     return await use(file.path);
@@ -36,7 +45,12 @@ Future<wire.BookSummary> importUpload({
   required String db,
   required String name,
   required List<int> bytes,
-}) => _withTempFile(name, bytes, (file) => importFile(db: db, path: file));
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => importFile(db: db, path: file),
+  snapshot: false,
+);
 
 Future<restore_wire.RestoreReport> restoreBackupUpload({
   required String db,
@@ -68,4 +82,25 @@ Future<restore_wire.RestoreReport> restoreBackupCheckedUpload({
   name,
   bytes,
   (file) => restoreBackupChecked(db: db, path: file, previewId: previewId),
+);
+
+Future<restore_wire.LegacyRecoveryReview> recoverLegacyPreviewUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverLegacyPreview(db: db, path: file),
+);
+
+Future<restore_wire.LegacyRecoveryReview> recoverLegacyCheckedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverLegacyChecked(db: db, path: file, previewId: previewId),
 );

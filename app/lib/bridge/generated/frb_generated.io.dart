@@ -509,6 +509,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LeaderboardEntry dco_decode_leaderboard_entry(dynamic raw);
 
   @protected
+  LegacyRecoveryReview dco_decode_legacy_recovery_review(dynamic raw);
+
+  @protected
   LibraryDiagnosticCounts dco_decode_library_diagnostic_counts(dynamic raw);
 
   @protected
@@ -1803,6 +1806,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LeaderboardEntry sse_decode_leaderboard_entry(SseDeserializer deserializer);
+
+  @protected
+  LegacyRecoveryReview sse_decode_legacy_recovery_review(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LibraryDiagnosticCounts sse_decode_library_diagnostic_counts(
@@ -3423,6 +3431,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_leaderboard_entry(
     LeaderboardEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_legacy_recovery_review(
+    LegacyRecoveryReview self,
     SseSerializer serializer,
   );
 

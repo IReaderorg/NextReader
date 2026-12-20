@@ -8,7 +8,7 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
-| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 26 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Keep integrated checks on the exact candidate. Verify bounded file import and reviewed recovery of missing IReader text. Keep ordinary duplicate restore unchanged. |
+| Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 26 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Prioritize IReader workflows and older-device performance. Verify offline scripts, chapter controls and restored reading position before the first frame. |
 | Rust source and queue | [Both existing sources migrated](universal-sources.md#measured-migration) after direct SDK builds. ABI 1, the optional factory, scoped artwork, reviewed updates, negotiated media and ordered images have controlled checks. | Keep the source list unchanged. Check network transitions, notification refusal, playback and authorized providers separately. |
 | Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Measure navigation and settings paging, fix offline scripts and verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
@@ -17,6 +17,13 @@ Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order).
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+[Missing-text recovery](production-readiness.md#recovering-missing-chapters) and
+scheduled backup changes passed 241 focused Rust, CLI and server tests, 19
+opt-in cases, 131 host Flutter tests and 81 Android unit tests. The contract
+audit found 11 additions, 294 Rust operations and 282 HTTP operations.
+The physical document and media control probes passed. No enabled TTS
+service was available. Keep real providers and audible playback open.
 
 The reader now opens a saved translation with its chapter. The original
 reply could attach another edition’s translation. Eleven reader and
@@ -244,6 +251,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `a157a83` | Reader opening, appearance, speech and diagnostic test isolation. | All 19 checks passed in 445.584 s on unchanged inputs. Samsung passed 73 cases and Windows 71. |
 | `4288ec7` | Illustrated reading, EPUB round trips, portable backups and pending chapter history. | All 19 checks passed in 455.649 s on unchanged inputs. Samsung passed 72 cases and Windows 70. |
 | `07f6422` | Reviewed linked updates, read-only snapshot parser and restored Android test coverage. | All 19 checks passed in 553.600 s on unchanged inputs. Samsung passed 70 cases and Windows 69. |
 | `4dcc2c9` | Compatible guest extensions, checked source icons, paused-source recovery and fewer reader control rebuilds. | All 19 checks passed in 469.579 s on unchanged inputs, including the Samsung probe. |

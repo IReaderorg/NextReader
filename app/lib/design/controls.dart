@@ -149,28 +149,32 @@ Future<bool> confirmReaderAction(
   String title,
   String detail, {
   String? action,
+  ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        // Keep room for the 280 dp dialog when 40 dp side insets won't fit.
-        insetPadding: MediaQuery.sizeOf(context).width < 360
-            ? const EdgeInsets.all(Space.lg)
-            : null,
-        title: Text(title),
-        content: Text(detail),
-        scrollable: true,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action ?? context.l10n.remove),
-          ),
-        ],
-      ),
+      builder: (context) {
+        onRoute?.call(ModalRoute.of(context)!);
+        return AlertDialog(
+          // Keep room for the 280 dp dialog when 40 dp side insets won't fit.
+          insetPadding: MediaQuery.sizeOf(context).width < 360
+              ? const EdgeInsets.all(Space.lg)
+              : null,
+          title: Text(title),
+          content: Text(detail),
+          scrollable: true,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(action ?? context.l10n.remove),
+            ),
+          ],
+        );
+      },
     ) ??
     false;
 

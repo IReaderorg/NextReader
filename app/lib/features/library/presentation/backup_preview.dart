@@ -49,12 +49,14 @@ Future<bool> showBackupPreview(
   BuildContext context,
   BackupReport report, {
   bool fromDrive = false,
+  ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async {
   final personal =
       report.quotes > 0 || report.reviews > 0 || report.translations > 0;
   return await showDialog<bool>(
         context: context,
         builder: (context) {
+          onRoute?.call(ModalRoute.of(context)!);
           final strings = context.l10n;
           return AlertDialog(
             title: Text(

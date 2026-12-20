@@ -53,6 +53,12 @@
     "fa": "بازیابی ممکن نشد. نسخهٔ پشتیبان سالمی از IReader یا NextReader با حجم حداکثر ۱۲۸ مگابایت انتخاب کنید.",
     "ar": "تعذّرت استعادة النسخة الاحتياطية. اختر نسخة سليمة من IReader أو NextReader لا يتجاوز حجمها 128 ميبي بايت."
   },
+  "backup.writeUnconfirmed": {
+    "en": "Couldn’t confirm the backup. Check the destination before trying again.",
+    "es": "No se pudo confirmar la copia de seguridad. Revisa la carpeta de destino antes de volver a intentarlo.",
+    "fa": "ذخیرهٔ نسخهٔ پشتیبان تأیید نشد. پیش از تلاش دوباره، پوشهٔ مقصد را بررسی کنید.",
+    "ar": "تعذّر تأكيد حفظ النسخة الاحتياطية. تحقّق من مجلد الوجهة قبل المحاولة مجددًا."
+  },
   "backup.saveFailed": {
     "en": "Couldn’t save the backup. Check file access and available space.",
     "es": "No se pudo guardar la copia. Comprueba el acceso a los archivos y el espacio disponible.",
@@ -88,6 +94,66 @@
     "es": "Elige una copia de IReader o un archivo .nrb de NextReader para revisarlo.",
     "fa": "نسخهٔ پشتیبان IReader یا فایل ‎.nrb از NextReader را برای بررسی انتخاب کنید.",
     "ar": "اختر نسخة احتياطية من IReader أو ملف ‎.nrb من NextReader لمراجعته."
+  },
+  "backup.recoverText": {
+    "en": "Recover missing text",
+    "es": "Recuperar texto faltante",
+    "fa": "بازیابی متن فصل‌های خالی",
+    "ar": "استعادة النص المفقود"
+  },
+  "backup.recoverHint": {
+    "en": "Choose a local IReader backup (ZIP or Protobuf) for books you already imported.",
+    "es": "Usa una copia local de IReader (ZIP o Protobuf) para libros ya importados.",
+    "fa": "برای کتاب‌های واردشده، یک نسخهٔ پشتیبان محلی IReader با قالب ZIP یا Protobuf انتخاب کنید.",
+    "ar": "اختر نسخة احتياطية محلية من IReader بصيغة ZIP أو Protobuf للكتب التي استوردتها سابقًا."
+  },
+  "backup.recoverTitle": {
+    "en": "Recover chapter text?",
+    "es": "¿Recuperar el texto?",
+    "fa": "متن فصل‌ها بازیابی شود؟",
+    "ar": "هل تريد استعادة نص الفصول؟"
+  },
+  "backup.recoverDetail": {
+    "en": "Empty chapters · {0}\nMatching books · {1}\n\nBooks moved to another source are skipped. Existing text, notes, bookmarks and reading progress stay intact. No chapters, links, sources or downloads will be added. On Android, approval stops scheduled backups.",
+    "es": "Capítulos vacíos · {0}\nLibros · {1}\n\nSe omitirán los libros que cambiaron de fuente. Se conservarán el texto, las notas, los marcadores y el progreso de lectura. No se añadirán capítulos, enlaces, fuentes ni descargas. En Android, confirmar detiene las copias de seguridad programadas.",
+    "fa": "فصل‌های خالی برای بازیابی · {0}\nکتاب‌های منطبق · {1}\n\nکتاب‌هایی که منبعشان تغییر کرده است نادیده گرفته می‌شوند. متن موجود، یادداشت‌ها، نشانک‌ها و پیشرفت مطالعه حفظ می‌شوند. هیچ فصل، پیوند، منبع یا بارگیری جدیدی اضافه نمی‌شود. در اندروید، با تأیید شما پشتیبان‌گیری زمان‌بندی‌شده متوقف می‌شود.",
+    "ar": "الفصول الفارغة التي ستُملأ · {0}\nالكتب المطابقة · {1}\n\nسيتم تخطي الكتب التي انتقلت إلى مصدر آخر. سيبقى النص الحالي والملاحظات والإشارات المرجعية وتقدم القراءة كما هي. لن تُضاف فصول أو روابط أو مصادر أو تنزيلات. على Android، يؤدي التأكيد إلى إيقاف النسخ الاحتياطية المجدولة."
+  },
+  "backup.recoverConfirm": {
+    "en": "Recover",
+    "es": "Recuperar",
+    "fa": "بازیابی",
+    "ar": "استعادة النص"
+  },
+  "backup.recoverEmpty": {
+    "en": "No empty chapters matched. Try an IReader backup with offline text for the same books.",
+    "es": "No hay texto que recuperar. Prueba con una copia de IReader que incluya el texto de los mismos libros.",
+    "fa": "فصل خالی منطبقی پیدا نشد. نسخهٔ پشتیبان IReader را با متن آفلاین همین کتاب‌ها امتحان کنید.",
+    "ar": "لم تتطابق أي فصول فارغة. جرّب نسخة احتياطية من IReader تحتوي على نص هذه الكتب بلا اتصال."
+  },
+  "backup.recoverChanged": {
+    "en": "The backup or library changed. Review the matching chapters again.",
+    "es": "La copia o la biblioteca ha cambiado. Vuelve a revisar los capítulos coincidentes.",
+    "fa": "نسخهٔ پشتیبان یا کتابخانه تغییر کرده است. فصل‌های منطبق را دوباره بررسی کنید.",
+    "ar": "تغيّرت النسخة الاحتياطية أو المكتبة. راجع الفصول المطابقة مجددًا."
+  },
+  "backup.recoverLimit": {
+    "en": "There’s too much data to check safely. Choose a smaller IReader backup.",
+    "es": "Hay demasiados datos para comprobarlos con seguridad. Elige una copia de IReader más pequeña.",
+    "fa": "حجم نسخهٔ پشتیبان برای بررسی ایمن بیش از حد است. نسخهٔ کوچک‌تری از IReader انتخاب کنید.",
+    "ar": "النسخة الاحتياطية كبيرة جدًا ولا يمكن فحصها بأمان. اختر نسخة أصغر من IReader."
+  },
+  "backup.recoverFailed": {
+    "en": "Couldn’t recover text. Choose a complete, readable IReader backup with offline chapters.",
+    "es": "No se pudo recuperar el texto. Elige una copia de IReader completa y legible con capítulos guardados.",
+    "fa": "بازیابی متن ممکن نشد. یک نسخهٔ پشتیبان کامل و خوانا از IReader با فصل‌های آفلاین انتخاب کنید.",
+    "ar": "تعذّرت استعادة النص. اختر نسخة احتياطية كاملة ومقروءة من IReader تحتوي على فصول بلا اتصال."
+  },
+  "backup.recoverDone": {
+    "en": "Chapters recovered · {0}\nBooks updated · {1}",
+    "es": "Texto recuperado\nCapítulos · {0}\nLibros · {1}",
+    "fa": "فصل‌های بازیابی‌شده · {0}\nکتاب‌های به‌روزشده · {1}",
+    "ar": "الفصول المستعادة · {0}\nالكتب المحدّثة · {1}"
   },
   "backup.foldersFormats": {
     "en": "Local folders & formats",

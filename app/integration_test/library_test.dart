@@ -1,15 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
+import 'package:nextreader/features/storage/domain/destination.dart'
+    show BackupScheduleUnconfirmed;
 import 'package:integration_test/integration_test.dart';
 import 'package:nextreader/bridge/native_library.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart'
     show DownloadException, DownloadIssue;
 import 'package:nextreader/features/library/domain/library.dart'
-    show EpubExportOptions;
+    show EpubExportOptions, RestoreIssue;
 import 'package:nextreader/bridge/api_client_io.dart' as api;
 import 'package:nextreader/bridge/engine.dart' show ensureEngine;
 import 'package:nextreader/app_services.dart';
@@ -108,6 +112,103 @@ void main() {
       expect(await hasher.check('4609', record), isTrue);
     },
   );
+  testWidgets(
+    'a separate recovery fills only missing IReader text after review',
+    (_) async {
+      final dir = await Directory.systemTemp.createTemp('nextreader-recovery-');
+      addTearDown(() => dir.delete(recursive: true));
+      final database = '${dir.path}/legacy.sqlite3';
+      final library = NativeLibrary(database: database);
+      addTearDown(library.releaseIdleConnections);
+      // Independent protobuf records for the same bookmarked chapter.
+      final metadata = base64Decode(
+        'CiYIFRIFL2NvdmUaBkJlYWNvbnoTCgQvb25lEglGaXJzdCBkYXkoAQ==',
+      );
+      final complete = base64Decode(
+        'CjQIFRIFL2NvdmUaBkJlYWNvbnohCgQvb25lEglGaXJzdCBkYXkoAVIMUml2ZXIgbGlnaHQu',
+      );
+      final path = File('${dir.path}/copy.pb');
+      await path.writeAsBytes(complete);
+      // Exercise the real checked native calls while keeping scheduling private
+      // to this fixture, including on a Windows runner.
+      const folders = MethodChannel('dev.nextreader.app/folders');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final previous = debugDefaultTargetPlatformOverride;
+      var granted = true;
+      var revocations = 0;
+      messenger.setMockMethodCallHandler(folders, (call) async {
+        expect(call.method, 'revokeBackups');
+        revocations++;
+        return granted;
+      });
+      try {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        await library.restoreBytes(
+          'input.pb',
+          metadata,
+          (plan) async => plan.added == 1 && plan.unavailable == 1,
+        );
+        expect(revocations, 1);
+        revocations = 0;
+        final book = (await library.books()).single;
+        final part = (await library.contents(book.id)).single;
+        expect(part.available, isFalse);
+        expect(part.bookmarked, isTrue);
+        expect(
+          await library.recoverLegacyPath(path.path, (plan) async {
+            expect(plan, (books: 1, chapters: 1));
+            return false;
+          }),
+          isNull,
+        );
+        expect(revocations, 0);
+        granted = false;
+        await expectLater(
+          library.recoverLegacyPath(path.path, (_) async => true),
+          throwsA(isA<BackupScheduleUnconfirmed>()),
+        );
+        expect(revocations, 1);
+        expect((await library.contents(book.id)).single.available, isFalse);
+        granted = true;
+        await expectLater(
+          library.recoverLegacyPath(path.path, (plan) async {
+            await path.writeAsBytes(metadata);
+            return true;
+          }),
+          throwsA(RestoreIssue.stale),
+        );
+        expect((await library.contents(book.id)).single.available, isFalse);
+        expect(revocations, 2);
+        final result = await library.recoverLegacyBytes(
+          'input.pb',
+          complete,
+          (plan) async => plan == (books: 1, chapters: 1),
+        );
+        expect(result, (books: 1, chapters: 1));
+        expect(revocations, 3);
+        await library.releaseIdleConnections();
+        final reopened = NativeLibrary(database: database);
+        addTearDown(reopened.releaseIdleConnections);
+        expect((await reopened.books()).single.id, book.id);
+        expect((await reopened.contents(book.id)).single.bookmarked, isTrue);
+        expect((await reopened.read(book.id, 0)).text, 'River light.');
+        await path.writeAsBytes(complete);
+        expect(
+          await reopened.recoverLegacyPath(path.path, (plan) async {
+            expect(plan, (books: 0, chapters: 0));
+            return true;
+          }),
+          isNull,
+        );
+        expect(revocations, 3);
+      } finally {
+        debugDefaultTargetPlatformOverride = previous;
+        messenger.setMockMethodCallHandler(folders, null);
+      }
+    },
+  );
+
   testWidgets(
     'a published backup opens in a new database and never overwrites an existing file',
     (tester) async {

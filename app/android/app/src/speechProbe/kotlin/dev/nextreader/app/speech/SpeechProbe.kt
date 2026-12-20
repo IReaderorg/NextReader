@@ -10,12 +10,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import dev.nextreader.app.storage.BackupDocumentProbe
 import java.io.DataInputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
 internal const val TEST_PHRASE = "One.\nTwo.\nThree."
+private const val DOCUMENT_REQUEST = "documents:"
+private const val CONTROLS_REQUEST = "controls:"
 
 /** Debug-only instrumentation. This source set is never packaged in the reader.
  * It opens no activity, reader profile, system controller or speech service. */
@@ -30,8 +33,23 @@ class SpeechProbe : Instrumentation() {
             waitForIdleSync()
             val app = targetContext
             val run = identity(app)
-            val proof = consume(app.cacheDir, run)
-            SilentControls(this).verify(app, run)
+            val (proof, mode) = consume(app.cacheDir, run)
+            if (mode == DOCUMENT_REQUEST) {
+                val status = if (Build.VERSION.SDK_INT >= 29) {
+                    "verified.${BackupDocumentProbe.run(app)}"
+                } else "blocked.api"
+                return@runCatching Bundle().apply {
+                    putString("documents", "$run:$proof:$status")
+                }
+            }
+            val controlsOnly = mode == CONTROLS_REQUEST
+            SilentControls(this).verify(app, run, focusChecks = controlsOnly)
+            if (controlsOnly) {
+                return@runCatching Bundle().apply {
+                    putString("controls", "$run:$proof:focus.v1")
+                }
+            }
+            check(mode.isEmpty())
             val status = localSynthesis(app)
             Bundle().apply {
                 putString("speech", "$run:$proof:controls:$status")
@@ -57,19 +75,24 @@ class SpeechProbe : Instrumentation() {
         return requireNotNull(Regex("speech-v1-([a-f0-9]{32})").matchEntire(owner)).groupValues[1]
     }
 
-    private fun consume(cache: File, run: String): String {
+    private fun consume(cache: File, run: String): Pair<String, String> {
         val ticket = File(cache.canonicalFile, "speech-$run.json")
-        check(ticket.canonicalFile == ticket && ticket.isFile && ticket.length() == 65L)
-        val bytes = ByteArray(64)
+        check(ticket.canonicalFile == ticket && ticket.isFile)
+        val length = ticket.length()
+        // Distinct lengths let older runners reject unfamiliar requests.
+        val mode = listOf("", DOCUMENT_REQUEST, CONTROLS_REQUEST).single { length == 65L + it.length }
+        val bytes = ByteArray(length.toInt() - 1)
         DataInputStream(ticket.inputStream()).use {
             it.readFully(bytes)
             check(it.read() == 10 && it.read() == -1)
         }
-        check(bytes.all { it.toInt().toChar() in "0123456789abcdef" })
+        check(bytes.copyOfRange(0, mode.length).contentEquals(mode.toByteArray()))
+        check(bytes.takeLast(64).all { it.toInt().toChar() in "0123456789abcdef" })
         check(ticket.delete())
-        return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+        val proof = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
             "%02x".format(Locale.ROOT, it.toInt() and 255)
         }
+        return proof to mode
     }
 }
 

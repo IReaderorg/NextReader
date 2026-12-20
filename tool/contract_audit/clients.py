@@ -13,6 +13,7 @@ _KEY = re.compile(r'"([a-zA-Z]\w*)"')
 _CLOSURE = re.compile(r'let\s+(\w+)\s*=\s*\|\|[^;]*?params,\s*"([A-Za-z]\w*)"')
 _CALL = re.compile(r"\bapi::(\w+)\b")
 _RPC = re.compile(r'\b(?:ctx|self)\s*\.\s*(?:rpc|cleanup)\s*\(\s*"([a-z]\w*)"')
+_UPLOAD = re.compile(r'\.\s*upload\s*\(\s*ctx\s*,\s*"([a-z]\w*)"')
 _TRANSPORT = re.compile(r'\btransport::request\([^;]{0,160}?"([a-z]\w*)"')
 _SWITCH = re.compile(r'\blet\s+(?:\([^;=]*\bmethod\b[^;=]*\)|method)\s*=\s*([^;]+);')
 _IMPORT = re.compile(r"""import\s+['"][^'"]*\b(api_client(?:_io)?|generated/api)\.dart['"](?:\s+as\s+(\w+))?""")
@@ -48,33 +49,49 @@ def _function(text, name):
     return ""
 
 
-def _prepared_restore(files, name, body):
+def _prepared_restore(files, name, body, handlers):
     """Path and upload RPCs share a bounded file handle adapter. Follow
     the selected mode to the same PreparedRestore operation as the native API."""
-    if name not in {"restore_backup_preview", "restore_backup_checked"}:
+    if name not in {"restore_backup_preview", "restore_backup_checked",
+                    "recover_legacy_preview", "recover_legacy_checked"}:
         return None
     route = compact(body)
+    browser = compact(handlers.get(name + "_upload", ""))
     upload = clean(files.get("engine/server/src/rpc/upload.rs", "")).partition("#[cfg(test)]")[0]
     entry = compact(_function(upload, "restore_path"))
+    uploaded = compact(_function(upload, "restore_upload"))
     restore = compact(_function(upload, "restore"))
     native = compact(_function(clean(files.get(API, "")), name))
-    if ("upload::restore_path(" not in route or "restore(state," not in entry
-            or ",mode)" not in entry or "PreparedRestore::read(" not in restore
+    if ("upload::restore_path(" not in route or "upload::restore_upload(state,params," not in browser
+            or any("restore(state," not in adapter or ",mode)" not in adapter for adapter in (entry, uploaded))
+            or "PreparedRestore::read(" not in restore
             or "matchmode{" not in restore or "PreparedRestore::path(" not in native):
         return None
     preview = name.endswith("_preview")
-    mode = "Preview" if preview else "Checked(id)"
+    recovery = name.startswith("recover_legacy_")
+    prefix = "Recovery" if recovery else ""
+    mode = prefix + ("Preview" if preview else "Checked(id)")
     branch = restore.partition("RestoreMode::" + mode + "=>")[2].split("RestoreMode::", 1)[0]
     if preview:
-        if "upload::RestoreMode::Preview" in route and ".preview(" in branch and ".preview(" in native:
+        operation = ".preview_missing(" if recovery else ".preview("
+        if (all("upload::RestoreMode::" + mode in arm for arm in (route, browser))
+                and operation in branch and operation in native):
             return body
         return None
-    checked = _function(upload, "checked")
-    if ("upload::RestoreMode::checked(params)?" in route
-            and "validate_preview_id(id)?" in compact(checked) and "Self::Checked(id)" in compact(checked)
-            and ".confirm(&db,id)" in branch and ".confirm(&db,&preview_id)" in native
+    factory = "recovery_checked" if recovery else "checked"
+    checked = _function(upload, factory)
+    review_id = _function(upload, "preview_id")
+    operation = ".confirm_missing" if recovery else ".confirm"
+    shared = ("validate_preview_id(id)?" in compact(review_id)
+              and "Self::" + prefix + "Checked(Self::preview_id(params)?)" in compact(checked))
+    # Older revisions validated the restore ID directly inside checked().
+    inline = (not recovery and "validate_preview_id(id)?" in compact(checked)
+              and "Self::Checked(id)" in compact(checked))
+    if (all("upload::RestoreMode::" + factory + "(params)?" in arm for arm in (route, browser))
+            and (shared or inline)
+            and operation + "(&db,id)" in branch and operation + "(&db,&preview_id)" in native
             and ".apply()" in branch and ".apply()" in native):
-        return body + checked
+        return body + checked + (review_id if shared else '')
     return None
 
 
@@ -118,7 +135,7 @@ def routes(files, findings, api=None):
         linked = _CALL.findall(body)
         private.update(linked)
         if name not in linked:
-            body = _prepared_restore(files, name, body)
+            body = _prepared_restore(files, name, body, handlers)
             if body is None:
                 continue
         implemented.add(name)
@@ -159,6 +176,7 @@ def _cli(files, api, terminal, findings):
         text = clean(files[path]).partition("#[cfg(test)]")[0]
         direct.update(_CALL.findall(text))
         calls.update(_RPC.findall(text))
+        calls.update(_UPLOAD.findall(text))
         calls.update(_TRANSPORT.findall(text))
         if re.search(r"\.rpc\(\s*method\b", text):
             for block in _SWITCH.findall(text):
@@ -227,7 +245,7 @@ _GROUPS = {
     "diagnostics": ("library_diagnostics", "source_diagnostics"),
     "security": ("device_vault_", "create_lock_", "verify_lock_", "import_cloud_credential"),
     "preferences": ("kv_",),
-    "backup": ("backup_", "restore_backup", "restore_preview"),
+    "backup": ("backup_", "restore_backup", "restore_preview", "recover_legacy_"),
     "downloads": ("storage_", "downloads_", "store_download", "evict_download", "store_linked_download", "evict_linked"),
     "sources": ("wasm_", "source_"),
     "translation": ("translation_",),

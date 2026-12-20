@@ -4,6 +4,8 @@ import 'package:nextreader/app.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/library/presentation/backup_preview.dart';
+import 'package:nextreader/features/storage/domain/destination.dart';
+import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 
@@ -25,7 +27,7 @@ class ReviewLibrary extends PreviewLibrary {
     ),
   });
 
-  final RestoreIssue? issue;
+  final Exception? issue;
   final BackupReport plan;
   int writes = 0;
   @override
@@ -39,7 +41,98 @@ class ReviewLibrary extends PreviewLibrary {
   }
 }
 
+class _FolderArchive extends Fake implements BackupRepository, BackupArchive {}
+
+class _FolderDelivery extends Fake implements BackupDestination {
+  int attempts = 0;
+  @override
+  bool get canChooseFolder => true;
+  @override
+  String get label => 'Carpeta';
+
+  @override
+  Future<void> write(BackupArchive archive) async {
+    if (++attempts == 1) {
+      throw const BackupWriteUnconfirmed('private-provider-error');
+    }
+  }
+}
+
 void main() {
+  testWidgets(
+    'a provider with uncertain delivery waits for a deliberate retry',
+    (tester) async {
+      final delivery = _FolderDelivery();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: StorageScope(
+            storage: delivery,
+            child: BackupPage(library: _FolderArchive(), onChanged: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final messages = tester.element(find.byType(BackupPage)).l10n;
+      final action = find.text(messages.createBackup);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(delivery.attempts, 1);
+      expect(
+        find.text(
+          'No se pudo confirmar la copia de seguridad. Revisa la carpeta de destino antes de volver a intentarlo.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(messages.backupSaveFailed), findsNothing);
+      expect(find.text(messages.backupSaved), findsNothing);
+      expect(find.textContaining('private-provider-error'), findsNothing);
+      expect(find.text('Carpeta'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(delivery.attempts, 1);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(delivery.attempts, 2);
+      expect(find.text(messages.backupSaved), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'manual restore distinguishes a schedule error from a bad backup',
+    (tester) async {
+      final library = ReviewLibrary(
+        issue: const BackupScheduleUnconfirmed('private'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppStrings.delegates,
+          supportedLocales: AppStrings.supportedLocales,
+          home: BackupPage(
+            library: library,
+            onChanged: () => fail('No restore'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(BackupPage)).l10n;
+      final action = find.text(s.restoreBackup);
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restaurar'));
+      await tester.pumpAndSettle();
+      expect(library.writes, 0);
+      expect(find.text(s.cloudScheduleError), findsOneWidget);
+      expect(find.text(s.backupRestoreFailed), findsNothing);
+      expect(find.textContaining('private'), findsNothing);
+    },
+  );
+
   testWidgets('a stale preview in Spanish prompts review without success', (
     tester,
   ) async {

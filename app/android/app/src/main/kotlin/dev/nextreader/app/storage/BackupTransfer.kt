@@ -5,6 +5,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
+/** All input bytes were handed to the provider. The document may already exist. */
+internal class BackupWriteUnconfirmed(cause: Exception) : IOException("backup.unconfirmed", cause)
+
 /** Platform file operations for one app-private staged backup. The key must
  * identify the containing directory and file independently of their names. */
 internal interface BackupStage {
@@ -53,19 +56,28 @@ internal object BackupTransfer {
     ) {
         require(size in 1L..MAX_BYTES && verified(0))
         var written = 0L
+        var delivered = false
         try {
             open().use { output ->
                 copyBytes(source, size, output, { true }) { written = it }
+                delivered = true
+                output.flush()
             }
+            // Providers can defer updates until close or report unknown size.
+            // Neither case grants permission to discard or retry this document.
+            check(verified(size))
         } catch (failure: Exception) {
+            if (delivered) throw BackupWriteUnconfirmed(failure)
             // A replacement or unverifiable partial document is not ours to delete.
             runCatching { if (verified(written)) discard() }
             throw failure
         }
     }
 
-    fun stream(source: InputStream, size: Long, output: OutputStream, proceed: () -> Boolean = { true }) =
+    fun stream(source: InputStream, size: Long, output: OutputStream, proceed: () -> Boolean = { true }) {
         copyBytes(source, size, output, proceed) {}
+        output.flush()
+    }
 
     private fun copyBytes(
         source: InputStream, size: Long, output: OutputStream,
@@ -83,6 +95,5 @@ internal object BackupTransfer {
             progress(size - remaining)
         }
         if (source.read() != -1) throw IOException("Incomplete backup")
-        output.flush()
     }
 }

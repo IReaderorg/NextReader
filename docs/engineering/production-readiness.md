@@ -81,6 +81,26 @@ Trace the active default route, preferences and behavior before comparing a scre
 
 ## Repeatable storage checks for phases 27 and 29
 
+### Recovering missing chapters
+
+An offline Chrome session on the Windows server declined a ZIP review,
+rejected a damaged gzip file and refused a stale approval after the CLI
+filled a chapter. A second book recovered two of three chapters. Opening
+all three retained the original middle text. The CLI confirmed both books,
+four readable chapters and both bookmarks after restarting the same test
+profile in Windows app mode. The 50,000-page limit now spans
+repeated fields and delimited lists. Separate tests cover concurrent
+updates, missing tables, interrupted writes and the scheduled reader lock.
+Eight extra browser tests passed with a private runner copy using URL
+separators and the shipped Arabic and Spanish catalogs. The stock Windows
+Chrome test runner returned 404 for CanvasKit. Live runs used the normal app.
+
+The Samsung test package passed eight private provider cases and Media3
+controls with simulated focus loss. The probe and ordinary debug APK
+passed manifest and compiled class checks. This covers neither external
+grants nor elapsed schedules. No enabled TTS service was present. A process
+exit before cleanup can leave a bounded private picker copy.
+
 ### Reading and exporting imported text
 
 The Windows debug CLI and loopback server exercised a synthetic EPUB

@@ -3,7 +3,7 @@
 //! matching failures cannot masquerade as working contracts.
 use crate::{
     CliError, CliResult, Context,
-    fixture::{Preset, Recipe},
+    fixture::{Preset, Recipe, legacy},
 };
 use nextreader_engine::{api, domain::shelf::FilingPurpose};
 use nextreader_server::{ServerConfig, ServerState, rpc};
@@ -186,6 +186,51 @@ pub(super) fn verify(ctx: &Context) -> CliResult<Value> {
         api::set_position(native.db(), 2, 0, 2.0),
         false,
     )?;
+    // Archive approvals are bound to an absolute database path. Compare the
+    // preview against the same snapshot, then require each side to honor its
+    // own ID when applying to two independently seeded copies.
+    let file = native.root().join("legacy.pb");
+    let path = file
+        .to_str()
+        .ok_or_else(|| CliError::new("storage"))?
+        .to_owned();
+    std::fs::write(&file, legacy::METADATA)?;
+    for db in [native.db(), server.db()] {
+        api::restore_backup(db, path.clone(), true).map_err(CliError::engine)?;
+    }
+    std::fs::write(&file, legacy::COMPLETE)?;
+    let preview = |db| api::recover_legacy_preview(db, path.clone()).map_err(CliError::engine);
+    let local = preview(native.db())?;
+    let remote = preview(server.db())?;
+    if (local.books, local.chapters) != (1, 1) || local.preview_id == remote.preview_id {
+        return Err(CliError::new("contract"));
+    }
+    checks.check(
+        "recover_legacy_preview",
+        json!({"path":path}),
+        Ok(&remote),
+        true,
+    )?;
+    checks.check(
+        "recover_legacy_checked",
+        json!({"path":path,"previewId":local.preview_id}),
+        api::recover_legacy_checked(native.db(), path.clone(), remote.preview_id.clone()),
+        false,
+    )?;
+    let saved = api::recover_legacy_checked(native.db(), path.clone(), local.preview_id.clone())
+        .map_err(CliError::engine)?;
+    if saved != local || (remote.books, remote.chapters) != (saved.books, saved.chapters) {
+        return Err(CliError::new("contract"));
+    }
+    checks.check(
+        "recover_legacy_checked",
+        json!({"path":path,"previewId":remote.preview_id}),
+        Ok(&remote),
+        true,
+    )?;
+    if preview(native.db())?.chapters != 0 || preview(server.db())?.chapters != 0 {
+        return Err(CliError::new("contract"));
+    }
     Ok(
         json!({"dryRun":false,"transport":"inProcessRpc","checks":checks.passed.len(),"methods":checks.passed}),
     )

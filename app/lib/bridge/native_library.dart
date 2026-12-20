@@ -60,6 +60,7 @@ class NativeLibrary
         ReaderChapterOpener,
         CheckedReaderPositions,
         BackupArchive,
+        LegacyTextRecovery,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
@@ -453,26 +454,92 @@ class NativeLibrary
 
   // A file path or in-memory upload can change while the dialog is open.
   // Never downgrade to unchecked apply when the server lacks this contract.
-  Future<BackupReport?> _restore(
-    Future<wire.RestorePreview> Function() preview,
-    Future<wire.RestoreReport> Function(String previewId) apply,
-    Future<bool> Function(BackupReport) approve,
+  Future<T?> _reviewAndApply<T>(
+    Future<({T report, String previewId})> Function() preview,
+    Future<T> Function(String previewId) apply,
+    Future<bool> Function(T) approve,
   ) async {
     try {
       final plan = await preview();
-      if (!await approve(mapBackupReport(plan.report))) return null;
+      if (!await approve(plan.report)) return null;
       return await platformBackupSchedule.duringRestore(
-        () async => mapBackupReport(await apply(plan.previewId)),
+        () => apply(plan.previewId),
       );
     } catch (error, stack) {
       final issue = switch (error.toString()) {
         'restore.stale' => RestoreIssue.stale,
-        'restore.limit' => RestoreIssue.limit,
+        'restore.limit' || 'transfer.limit' => RestoreIssue.limit,
         _ => null,
       };
       if (issue == null) rethrow;
       Error.throwWithStackTrace(issue, stack);
     }
+  }
+
+  Future<BackupReport?> _restore(
+    Future<wire.RestorePreview> Function() preview,
+    Future<wire.RestoreReport> Function(String previewId) apply,
+    Future<bool> Function(BackupReport) approve,
+  ) => _reviewAndApply<BackupReport>(
+    () async {
+      final plan = await preview();
+      return (report: mapBackupReport(plan.report), previewId: plan.previewId);
+    },
+    (id) async => mapBackupReport(await apply(id)),
+    approve,
+  );
+
+  @override
+  Future<LegacyRecovery?> recoverLegacyText(
+    Future<bool> Function(LegacyRecovery) approve,
+  ) => pickLibraryDocument<LegacyRecovery?>(
+    backup: true,
+    local: (path) => recoverLegacyPath(path, approve),
+    bytes: (name, data) => recoverLegacyBytes(name, data, approve),
+  );
+
+  Future<LegacyRecovery?> recoverLegacyPath(
+    String path,
+    Future<bool> Function(LegacyRecovery) approve,
+  ) => _recover(
+    () async => api.recoverLegacyPreview(db: await _db, path: path),
+    (id) async =>
+        api.recoverLegacyChecked(db: await _db, path: path, previewId: id),
+    approve,
+  );
+
+  Future<LegacyRecovery?> recoverLegacyBytes(
+    String name,
+    List<int> bytes,
+    Future<bool> Function(LegacyRecovery) approve,
+  ) => _recover(
+    () async =>
+        api.recoverLegacyPreviewUpload(db: await _db, name: name, bytes: bytes),
+    (id) async => api.recoverLegacyCheckedUpload(
+      db: await _db,
+      name: name,
+      bytes: bytes,
+      previewId: id,
+    ),
+    approve,
+  );
+
+  Future<LegacyRecovery?> _recover(
+    Future<wire.LegacyRecoveryReview> Function() preview,
+    Future<wire.LegacyRecoveryReview> Function(String previewId) apply,
+    Future<bool> Function(LegacyRecovery) approve,
+  ) {
+    LegacyRecovery counts(wire.LegacyRecoveryReview data) =>
+        (books: data.books, chapters: data.chapters);
+    return _reviewAndApply<LegacyRecovery>(
+      () async {
+        final plan = await preview();
+        return (report: counts(plan), previewId: plan.previewId);
+      },
+      (id) async => counts(await apply(id)),
+      (report) async =>
+          await approve(report) && report.books > 0 && report.chapters > 0,
+    );
   }
 
   Future<BackupReport?> restorePath(

@@ -5,14 +5,17 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+import '../features/library/domain/library.dart' show RestoreIssue;
+import 'picked_file_upload.dart'
+    show backupSnapshotName, maxPickedDocumentBytes;
+
 Future<PlatformFile?> pickInputFile(List<String>? extensions) =>
     FilePicker.pickFile(
       type: extensions == null ? FileType.any : FileType.custom,
       allowedExtensions: extensions,
     );
 
-/// Gives [local] a readable filesystem path for [file]. Android document
-/// provider content URIs are copied to a bounded temporary file first.
+/// Give [local] a stable copy for review, or the original import path.
 Future<T> withPickedFile<T>(
   PlatformFile file, {
   required bool snapshot,
@@ -31,18 +34,15 @@ Future<T> withPickedFile<T>(
     if (original.isEmpty || original == '.' || original == '..') {
       throw const FormatException('Invalid file name.');
     }
-    final safeName = snapshot
-        ? (path.extension(original).toLowerCase() == '.nrb'
-              ? 'snapshot.nrb'
-              : 'snapshot.backup')
-        : original;
+    final safeName = snapshot ? backupSnapshotName(original) : original;
     final copy = File(path.join(temp.path, safeName));
     var total = 0;
     await file
         .readAsByteStream()
         .map<List<int>>((part) {
           total += part.length;
-          if (total > 128 * 1024 * 1024) {
+          if (total > maxPickedDocumentBytes) {
+            if (snapshot) throw RestoreIssue.limit;
             throw const FormatException('File exceeds 128 MiB.');
           }
           return part;

@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../features/storage/domain/destination.dart'
+    show BackupScheduleUnconfirmed;
+
 enum DeviceBackupState { off, active, full, interrupted }
 
 typedef DeviceBackupPlan = ({int hours, int maximum, bool covers});
@@ -75,7 +78,11 @@ final class PlatformBackupSchedule extends ChangeNotifier {
     if (!supportedPlatform) return apply();
     _restores++;
     try {
-      await revoke();
+      try {
+        await revoke();
+      } catch (error, stack) {
+        Error.throwWithStackTrace(BackupScheduleUnconfirmed(error), stack);
+      }
       return await apply();
     } finally {
       _restores--;

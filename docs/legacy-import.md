@@ -36,6 +36,30 @@ When you apply a restore, NextReader reads the backup again and checks identitie
 - Restored books are marked as favorites. The reader resumes at the most recent matching history entry, falling back to the first unread chapter or the start of the book. Categories with the same trimmed name share an entry. A matching collection already in NextReader keeps its ID and existing members. The activity screen shows the most recent matching chapter as visited. Older per-chapter timestamps stay in the original source metadata.
 - `legacy_books` retains source IDs, keys, descriptions, cover URLs and original category names. `legacy_chapters` keeps chapter keys, original ordering, numbers, page positions, timestamps and progress. The restore process never opens the stored URLs or installs extensions.
 
+## Recovering missing offline text
+
+If you restored a metadata-only backup and later find a copy with offline
+chapters, keep both files. Under **Backup and restore**, choose **Recover
+missing text** and select the more complete IReader archive. Check the
+number of matching books and empty chapters before choosing **Recover**.
+On Android, approval stops scheduled backups. Review the folder and
+turn the schedule on again when ready. Cancellation leaves it unchanged.
+
+The original book, chapter keys and source ID must all match. Only empty,
+unavailable chapters in the original import can receive text. A book that
+has been linked to another source, even if the change was undone, or has
+a pending download stays untouched. This preserves current text, titles,
+notes, bookmarks, categories and progress. Recovery cannot add chapters
+or install or contact a source.
+
+A zero count means the selection has no eligible text. Ordinary restore
+still skips duplicates. Use it for a new library or a portable NextReader
+archive. If the decoder had to skip unsupported pages, recovery rejects
+the whole file to avoid marking partial chapters as complete. Try a more
+complete local archive. When a file or the matches change during review,
+start a new review. [The command line](engineering/transfer-cli.md#recover-missing-ireader-text)
+can run the same check in a private copy of the library.
+
 ## Reconnecting a restored book
 
 The backup keys identify records in the old library. They do not establish which installed source should be trusted. IReader stores a signed 64-bit source number with the book's URL key and scopes each chapter URL key to its book. The original SQL indexes are in `data/src/commonMain/sqldelight/data/book.sq` and `chapter.sq`. The exporter preserves these keys verbatim, including relative paths and opaque identifiers.

@@ -3,11 +3,16 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
 
+import '../features/library/domain/library.dart' show RestoreIssue;
 import '../features/reader/domain/reader_backdrop.dart';
 import 'picked_file_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart';
+
+const _documents = MethodChannel('dev.nextreader.app/reader_photo');
+bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 /// Keep platform file handles here. Imports can use a path on desktop or
 /// bytes in the browser. A restore always snapshots the approved content.
@@ -16,6 +21,27 @@ Future<T?> pickLibraryDocument<T>({
   required Future<T> Function(String path) local,
   required Future<T> Function(String name, Uint8List data) bytes,
 }) async {
+  if (backup && _android) {
+    // The Android plugin would cache the full document before Dart can
+    // enforce the size limit. Review one bounded, app-private copy instead.
+    final String? path;
+    try {
+      path = await _documents.invokeMethod<String>('pickBackup');
+    } on PlatformException catch (error, stack) {
+      if (error.code != 'restore.limit') rethrow;
+      Error.throwWithStackTrace(RestoreIssue.limit, stack);
+    }
+    if (path == null) return null;
+    try {
+      return await local(path);
+    } finally {
+      try {
+        await _documents.invokeMethod<void>('releaseBackup', path);
+      } on MissingPluginException {
+        // The activity releases any outstanding snapshot on teardown.
+      }
+    }
+  }
   final file = await pickInputFile(
     backup ? null : const ['txt', 'md', 'epub', 'pdf'],
   );
@@ -32,7 +58,7 @@ Future<Stream<List<int>>?> pickFontStream() =>
     _pickStream(const ['ttf', 'otf']);
 
 Future<Stream<List<int>>?> pickReaderBackdropStream() async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+  if (!_android) {
     final file = await pickInputFile(const ['png', 'jpg', 'jpeg']);
     if (file == null) return null;
     // Reject known oversized files before fetching even the first slice.
@@ -45,10 +71,7 @@ Future<Stream<List<int>>?> pickReaderBackdropStream() async {
     }
     return file.readAsByteStream();
   }
-  // The Android file picker copies the entire original into cache before
-  // providing a stream. Read the selected document once with a native bound.
-  const channel = MethodChannel('dev.nextreader.app/reader_photo');
-  final bytes = await channel.invokeMethod<Uint8List>('pick');
+  final bytes = await _documents.invokeMethod<Uint8List>('pick');
   return bytes == null ? null : Stream.value(bytes);
 }
 

@@ -133,6 +133,14 @@ abstract interface class BackupRepository {
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve);
 }
 
+typedef LegacyRecovery = ({int books, int chapters});
+
+abstract interface class LegacyTextRecovery {
+  Future<LegacyRecovery?> recoverLegacyText(
+    Future<bool> Function(LegacyRecovery) approve,
+  );
+}
+
 abstract interface class RestorableBackupArchive {
   Future<Uint8List> backupBytes();
   Future<BackupReport?> restoreBytes(

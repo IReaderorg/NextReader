@@ -43,9 +43,9 @@ open class MainActivity : FlutterFragmentActivity() {
         folders?.close()
         folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger)
         photos?.close()
-        photos = ReaderPhotoChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger) {
+        photos = ReaderPhotoChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { backup ->
             check(readerResumed && hasWindowFocus())
-            photoDocument.launch(arrayOf("image/png", "image/jpeg"))
+            photoDocument.launch(if (backup) arrayOf("*/*") else arrayOf("image/png", "image/jpeg"))
         }
         downloads?.close()
         downloads = DownloadPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger) {

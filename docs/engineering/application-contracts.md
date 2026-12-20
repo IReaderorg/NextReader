@@ -62,6 +62,7 @@ The native bridge, web adapter, server and explicit terminal allowlist expose ei
 
 | Workflow | Operations | Compatibility and evidence |
 | --- | --- | --- |
+| [Missing IReader text](transfer-cli.md#recover-missing-ireader-text) | `recover_legacy_preview`, `recover_legacy_checked` and their HTTP upload forms | Native and GUI HTTP review the same local input. Only checked apply is a terminal write, with a staged input, confirmation and the exact recovery ID. Ordinary restore IDs cannot approve it. A changed target or file is a conflict. No LAN exposure. |
 | [Reading progress](library-cli.md) | `reader_position`, `set_position_checked` | `PreparedChapter.position` is optional. Conflicts return the current position without writing. The CLI reports a conflict with exit 5. |
 | Chapter opening | `open_reader_chapter` | Native and GUI HTTP return text, rules, artwork, position and matching translation from one read transaction. A damaged translation does not block the original. Older servers fall back to `read_prepared_chapter` with a translation warning. CLI reads and prefetch remain independent of private translations. |
 | Reader background | `reader_paper_prepare`, `reader_paper_selection`, `reader_paper_read`, `reader_paper_replace`, `reader_paper_remove` | Native and loopback GUI only. Review a normalized still PNG before saving. Require the current revision for reads, replacement and removal. No terminal or LAN access. |

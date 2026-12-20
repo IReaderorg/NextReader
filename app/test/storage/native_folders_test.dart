@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/features/storage/data/native_folders.dart';
+import 'package:nextreader/features/storage/domain/destination.dart';
 import 'package:path/path.dart' as path;
 
 import 'storage_test.dart' show RecordingArchive;
@@ -150,6 +151,48 @@ void main() {
         'release',
       ]);
     });
+
+    test(
+      'an unconfirmed delivery retains its cause without retry or cleanup',
+      () async {
+        final file = File(path.join(root.path, stage));
+        final archive = RecordingArchive()
+          ..onExport = (_, _) async {
+            await file.writeAsBytes([30, 42]);
+            return stage;
+          };
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          messages.add(call.method);
+          if (call.method == 'prepareWrite') return root.resolveSymbolicLinks();
+          expect(call.method, 'write');
+          await file.delete();
+          await file.writeAsString('replacement');
+          throw PlatformException(
+            code: 'backup.unconfirmed',
+            message: 'private metadata',
+          );
+        });
+        await expectLater(
+          folder.write(id, name, archive),
+          throwsA(
+            isA<BackupWriteUnconfirmed>()
+                .having(
+                  (notice) => (notice.cause as PlatformException).code,
+                  'platform code',
+                  'backup.unconfirmed',
+                )
+                .having(
+                  (notice) => notice.toString(),
+                  'diagnostic',
+                  isNot(contains('private metadata')),
+                ),
+          ),
+        );
+        expect(messages, ['prepareWrite', 'write']);
+        expect(archive.requests, hasLength(1));
+        expect(await file.readAsString(), 'replacement');
+      },
+    );
 
     test(
       'a provider result cannot delete a replacement at the old staging name',

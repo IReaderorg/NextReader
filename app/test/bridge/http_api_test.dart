@@ -1123,6 +1123,67 @@ void main() {
     ]);
   });
 
+  test(
+    'legacy text recovery sends only the selected input and reviewed decision',
+    () async {
+      final log = <_Call>[];
+      final id = 'a' * 64;
+      api.configureHttpApi(
+        _client((call) {
+          final upload = call.method.endsWith('_upload');
+          final checked = call.method.startsWith('recover_legacy_checked');
+          expect(call.params, {
+            if (upload) ...{
+              'data': base64Encode([3, 4]),
+              'name': 'input.pb',
+            } else
+              'path': 'legacy.gz',
+            if (checked) 'previewId': id,
+          });
+          if (checked && upload) return const _Failure('restore.stale');
+          return {'books': 1, 'chapters': 2, 'previewId': id};
+        }, log: log),
+      );
+      final plan = await api.recoverLegacyPreview(
+        db: 'server',
+        path: 'legacy.gz',
+      );
+      expect(plan.chapters, 2);
+      final saved = await api.recoverLegacyChecked(
+        db: 'server',
+        path: 'legacy.gz',
+        previewId: plan.previewId,
+      );
+      expect(saved.books, 1);
+      final upload = await api.recoverLegacyPreviewUpload(
+        db: 'server',
+        name: 'input.pb',
+        bytes: [3, 4],
+      );
+      await expectLater(
+        api.recoverLegacyCheckedUpload(
+          db: 'server',
+          name: 'input.pb',
+          bytes: [3, 4],
+          previewId: upload.previewId,
+        ),
+        throwsA(
+          isA<api.RpcFailure>().having(
+            (e) => e.message,
+            'stable code',
+            'restore.stale',
+          ),
+        ),
+      );
+      expect(log.map((call) => call.method), [
+        'recover_legacy_preview',
+        'recover_legacy_checked',
+        'recover_legacy_preview_upload',
+        'recover_legacy_checked_upload',
+      ]);
+    },
+  );
+
   test('upload helpers send name and base64 payload', () async {
     api.configureHttpApi(
       _client((call) {

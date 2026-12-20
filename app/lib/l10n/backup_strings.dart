@@ -29,6 +29,10 @@ extension BackupStrings on AppStrings {
     'backup.restoreFailed',
     'Couldn’t restore this backup. Choose an intact IReader or NextReader backup up to 128 MiB.',
   );
+  String get backupWriteUnconfirmed => _text(
+    'backup.writeUnconfirmed',
+    'Couldn’t confirm the backup. Check the destination before trying again.',
+  );
   String get backupSaveFailed => _text(
     'backup.saveFailed',
     'Couldn’t save the backup. Check file access and available space.',
@@ -45,6 +49,47 @@ extension BackupStrings on AppStrings {
     'backup.select',
     'Choose an IReader backup or a NextReader .nrb file to review.',
   );
+
+  String get backupRecoverText =>
+      _text('backup.recoverText', 'Recover missing text');
+  String get backupRecoverHint => _text(
+    'backup.recoverHint',
+    'Choose a local IReader backup (ZIP or Protobuf) for books you already imported.',
+  );
+  String get backupRecoverTitle =>
+      _text('backup.recoverTitle', 'Recover chapter text?');
+  String backupRecoverDetail(int chapters, int books) => _text(
+    'backup.recoverDetail',
+    'Empty chapters · {0}\nMatching books · {1}\n\n'
+        'Books moved to another source are skipped. '
+        'Existing text, notes, bookmarks and reading progress stay intact. '
+        'No chapters, links, sources or downloads will be added. '
+        'On Android, approval stops scheduled backups.',
+    [formatNumber(chapters), formatNumber(books)],
+  );
+  String get backupRecoverConfirm => _text('backup.recoverConfirm', 'Recover');
+  String get backupRecoverEmpty => _text(
+    'backup.recoverEmpty',
+    'No empty chapters matched. Try an IReader backup with offline text for the same books.',
+  );
+  String get backupRecoverChanged => _text(
+    'backup.recoverChanged',
+    'The backup or library changed. Review the matching chapters again.',
+  );
+  String get backupRecoverLimit => _text(
+    'backup.recoverLimit',
+    'There’s too much data to check safely. Choose a smaller IReader backup.',
+  );
+  String get backupRecoverFailed => _text(
+    'backup.recoverFailed',
+    'Couldn’t recover text. Choose a complete, readable IReader backup with offline chapters.',
+  );
+  String backupRecoverDone(int chapters, int books) => _text(
+    'backup.recoverDone',
+    'Chapters recovered · {0}\nBooks updated · {1}',
+    [formatNumber(chapters), formatNumber(books)],
+  );
+
   String get backupFoldersFormats =>
       _text('backup.foldersFormats', 'Local folders & formats');
   String get backupLibraryStorage =>

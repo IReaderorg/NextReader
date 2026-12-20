@@ -592,6 +592,52 @@ Future<RestoreReport> restoreBackupCheckedUpload({
   RestoreReport.fromJson,
 );
 
+Future<LegacyRecoveryReview> recoverLegacyPreview({
+  required String db,
+  required String path,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_preview', {'path': path}),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverLegacyChecked({
+  required String db,
+  required String path,
+  required String previewId,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_checked', {
+    'path': path,
+    'previewId': previewId,
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverLegacyPreviewUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_preview_upload', {
+    'name': name,
+    'data': _b64(bytes),
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverLegacyCheckedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_checked_upload', {
+    'name': name,
+    'data': _b64(bytes),
+    'previewId': previewId,
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
 Future<Uint8List> backupLibrary({required String db}) async =>
     _unb64(await httpApiClient.call('backup_library'));
 

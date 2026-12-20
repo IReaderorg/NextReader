@@ -69,6 +69,13 @@ pub(crate) enum BackupCommand {
     Inspect { file: PathBuf },
     /// Plan an additive merge against the current library.
     Preview { file: PathBuf },
+    /// Fill missing text in previously imported IReader books. Review with --dry-run.
+    RecoverMissing {
+        file: PathBuf,
+        /// Apply only this reviewed selection. Requires --yes.
+        #[arg(long)]
+        preview_id: Option<String>,
+    },
     /// Merge a NextReader or legacy IReader archive. Requires --yes.
     Restore {
         file: PathBuf,
@@ -238,11 +245,64 @@ pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> 
         }
         BackupCommand::Inspect { file } => archive(ctx, &file, true, false, None),
         BackupCommand::Preview { file } => archive(ctx, &file, false, false, None),
+        BackupCommand::RecoverMissing { file, preview_id } => {
+            recover_missing(ctx, &file, preview_id.as_deref())
+        }
         BackupCommand::Restore { file, preview_id } => {
             ctx.confirm()?;
             archive(ctx, &file, false, !ctx.dry_run, preview_id.as_deref())
         }
     }
+}
+
+// A preview may inspect an empty destination. It must not create one.
+fn preview_access(ctx: &Context) -> CliResult<()> {
+    match ctx.read_only() {
+        Err(error) if error.code == "not_found" => Ok(()),
+        result => result,
+    }
+}
+
+fn recover_missing(ctx: &Context, path: &Path, preview_id: Option<&str>) -> CliResult<Value> {
+    ctx.confirm()?;
+    if !restore::legacy_path(path) || (!ctx.dry_run && preview_id.is_none()) {
+        return Err(CliError::new("invalid_input"));
+    }
+    if let Some(id) = preview_id {
+        restore::validate_preview_id(id).map_err(CliError::engine)?;
+    }
+    let input = Input::open(path, legacy::MAX_FILE_BYTES as u64)?;
+    let bytes = input.bytes;
+    let review: restore::LegacyRecoveryReview = if ctx.dry_run {
+        preview_access(ctx)?;
+        let review = restore::PreparedRestore::read(input.file, true)
+            .and_then(|input| input.preview_missing(&ctx.db()))
+            .map_err(|error| CliError::engine(restore::checked_error(error)))?;
+        ctx.check()?;
+        review
+    } else {
+        ctx.library()?;
+        serde_json::from_value(input.upload(
+            ctx,
+            "terminal_recover_legacy_checked",
+            json!({"confirmed":true, "previewId":preview_id}),
+        )?)?
+    };
+    if preview_id.is_some_and(|id| id != review.preview_id) {
+        return Err(CliError::new(if ctx.dry_run {
+            "conflict"
+        } else {
+            "contract"
+        }));
+    }
+    let mut result = json!({
+        "dryRun":ctx.dry_run, "applied":!ctx.dry_run && review.chapters > 0,
+        "format":"legacy", "bytes":bytes, "books":review.books, "chapters":review.chapters
+    });
+    if ctx.dry_run && preview_id.is_none() {
+        result["previewId"] = review.preview_id.into();
+    }
+    Ok(result)
 }
 
 fn archive(
@@ -285,11 +345,7 @@ fn archive(
     } else {
         // The selected local or verified server profile is the same read-only
         // snapshot source. No upload or database creation for preview.
-        match ctx.read_only() {
-            Ok(()) => {}
-            Err(error) if error.code == "not_found" => {}
-            Err(error) => return Err(error),
-        }
+        preview_access(ctx)?;
         let preview = restore::PreparedRestore::read(input.file, old)
             .and_then(|input| input.preview(&ctx.db()))
             .map_err(|error| CliError::engine(restore::checked_error(error)))?;

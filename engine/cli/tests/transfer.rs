@@ -1,6 +1,8 @@
 //! Public commands, disposable profiles and the real loopback server.
 #[path = "transfer/images.rs"]
 mod images;
+#[path = "../src/fixture/legacy.rs"]
+mod legacy;
 #[path = "transfer/limits.rs"]
 mod limits;
 use nextreader_engine::api;
@@ -61,6 +63,7 @@ impl Library {
             for private in [
                 "Private book",
                 "private-chapter",
+                "River light.",
                 "iVBORw0KGgo",
                 "sensitive",
                 "hidden settings",
@@ -232,11 +235,9 @@ fn local_and_loopback_backup_can_omit_covers_once_without_changing_defaults() {
 
 #[test]
 fn historical_ireader_archive_preserves_missing_text_and_deduplicates() {
-    // Stable Kotlin protobuf. One book with a chapter key and no body.
-    const LEGACY: &[u8] = b"\x0a\x16\x08\x01\x12\x02/b\x1a\x03Sky\x7a\x09\x0a\x02/c\x12\x03One";
     for remote in [false, true] {
         let lib = Library::new(remote);
-        lib.put("sensitive.gz", LEGACY);
+        lib.put("sensitive.gz", legacy::METADATA);
         let plan = lib.call(&["backup", "preview", "sensitive.gz"], 0);
         assert_eq!(plan["format"], "legacy");
         assert_eq!(plan["report"]["unavailable"], 1);
@@ -289,6 +290,89 @@ fn historical_ireader_archive_preserves_missing_text_and_deduplicates() {
             lib.call(&["backup", "preview", "sensitive.gz"], 0)["report"]["duplicates"],
             1
         );
+    }
+}
+
+#[test]
+fn legacy_text_needs_its_own_current_decision_locally_and_over_loopback() {
+    for remote in [false, true] {
+        let lib = Library::new(remote);
+        lib.put("metadata.pb", legacy::METADATA);
+        lib.put("sensitive.pb", legacy::COMPLETE);
+        lib.put("portable.nrb", legacy::COMPLETE);
+        let recover = ["backup", "recover-missing", "sensitive.pb"];
+        let review = ["backup", "recover-missing", "sensitive.pb", "--dry-run"];
+        let apply = |id: &str, exit| {
+            lib.call(
+                &[
+                    "backup",
+                    "recover-missing",
+                    "sensitive.pb",
+                    "--yes",
+                    "--preview-id",
+                    id,
+                ],
+                exit,
+            )
+        };
+        assert_eq!(lib.call(&review, 0)["chapters"], 0);
+        assert!(!lib.db().exists());
+        assert_eq!(lib.call(&recover, 4)["code"], "confirmation_required");
+        assert_eq!(
+            lib.call(&["backup", "recover-missing", "sensitive.pb", "--yes"], 2)["code"],
+            "invalid_input"
+        );
+        assert_eq!(apply("sensitive", 2)["code"], "invalid_input");
+        assert_eq!(
+            lib.call(
+                &["backup", "recover-missing", "portable.nrb", "--dry-run"],
+                2
+            )["code"],
+            "invalid_input"
+        );
+        assert!(!lib.db().exists());
+
+        lib.call(&["backup", "restore", "metadata.pb", "--yes"], 0);
+        let normal = lib.call(&["backup", "preview", "sensitive.pb"], 0);
+        assert_eq!(normal["report"]["duplicates"], 1);
+        assert_eq!(
+            apply(normal["previewId"].as_str().expect("restore decision"), 5)["code"],
+            "conflict"
+        );
+        lib.call(&["backup", "restore", "sensitive.pb", "--yes"], 0);
+        assert_eq!(
+            lib.call(&["health", "scan", "--all"], 0)["missingOffline"],
+            1
+        );
+
+        let plan = lib.call(&review, 0);
+        assert_eq!(plan["books"], 1);
+        assert_eq!(plan["chapters"], 1);
+        assert_eq!(plan["applied"], false);
+        let id = plan["previewId"].as_str().expect("text decision");
+        let recheck = [&review[..], &["--preview-id", id]].concat();
+        let current = lib.call(&recheck, 0);
+        assert_eq!(current["chapters"], 1);
+        assert!(current.get("previewId").is_none());
+        let mut changed = legacy::COMPLETE.to_vec();
+        *changed.last_mut().expect("final byte") = b'!';
+        lib.put("sensitive.pb", changed);
+        assert_eq!(lib.call(&recheck, 5)["code"], "conflict");
+        assert_eq!(apply(id, 5)["code"], "conflict");
+        lib.put("sensitive.pb", legacy::COMPLETE);
+        let applied = apply(id, 0);
+        assert_eq!(applied["books"], plan["books"]);
+        assert_eq!(applied["chapters"], plan["chapters"]);
+        assert_eq!(applied["applied"], true);
+        assert!(applied.get("previewId").is_none());
+        assert_eq!(apply(id, 5)["code"], "conflict");
+        assert_eq!(lib.call(&review, 0)["chapters"], 0);
+        assert_eq!(
+            lib.call(&["health", "scan", "--all"], 0)["missingOffline"],
+            0
+        );
+        let text = api::chapter_text(lib.db().display().to_string(), 1, 0, 0, 64).expect("reopen");
+        assert_eq!(text.text, "River light.");
     }
 }
 

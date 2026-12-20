@@ -217,6 +217,72 @@ fn occurrence_and_pixel_limits_include_repeated_items() {
 }
 
 #[test]
+fn scheduled_snapshots_keep_required_pages_and_leave_the_last_good_copy_recoverable() {
+    let dir = tempfile::tempdir().expect("profile");
+    let db = library(&dir, "library.sqlite3");
+    let destination = library(&dir, "restored.db");
+    save(&db, link(&db), 10);
+    sqlite::evict_path(&db);
+    let scheduled = |covers| scheduled::snapshot(dir.path(), covers, || true);
+    let mut archive = scheduled(false).expect("no optional covers");
+    let mut bytes = Vec::new();
+    archive.read_to_end(&mut bytes).expect("delivery");
+    assert_eq!(&bytes[..12], b"NextReader\x1a\x0e");
+    let name = "NextReader-20261220T000000.nrb";
+    let folder = dir.path().to_str().expect("test path");
+    let saved = dir.path().join(name);
+    write_to_folder(folder, name, &bytes).expect("retain archive");
+    let review = PreparedRestore::path(&saved)
+        .expect("saved")
+        .preview(&destination)
+        .expect("review");
+    assert_eq!((review.report.added, review.report.unavailable), (1, 0));
+
+    let mut checks = 0;
+    assert!(
+        scheduled::snapshot(dir.path(), true, || {
+            checks += 1;
+            checks < 2
+        })
+        .is_err()
+    );
+    let conn = Connection::open(&db).expect("later changes");
+    conn.execute("UPDATE books SET favorite=1-favorite", [])
+        .expect("edit");
+    let different =
+        PreparedRestore::read(scheduled(true).expect("retry"), false).expect("read new snapshot");
+    assert_eq!(
+        different
+            .confirm(&destination, &review.preview_id)
+            .err()
+            .as_deref(),
+        Some("restore.stale")
+    );
+    assert!(!std::path::Path::new(&destination).exists());
+
+    conn.execute(
+        "UPDATE chapter_images SET png=zeroblob(length(png)) WHERE ordinal=1 AND sequence=2",
+        [],
+    )
+    .expect("damaged page");
+    for covers in [false, true] {
+        assert!(scheduled(covers).is_err());
+    }
+    assert_eq!(
+        write_to_folder(folder, name, b"replacement").expect_err("no overwrite"),
+        "backup.exists"
+    );
+    assert_eq!(std::fs::read(&saved).expect("retained"), bytes);
+    PreparedRestore::path(&saved)
+        .expect("original")
+        .confirm(&destination, &review.preview_id)
+        .expect("still current")
+        .apply()
+        .expect("recover last good copy");
+    verify(&destination, 10);
+}
+
+#[test]
 fn required_images_survive_omitted_covers_checked_restore_reopen_and_duplicate_replay() {
     let dir = tempfile::tempdir().expect("scratch");
     let source = library(&dir, "source.db");

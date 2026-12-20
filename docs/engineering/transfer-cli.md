@@ -48,6 +48,29 @@ Older clients and `backup restore --yes` without an ID retain transactional re-p
 
 Keep the `.nrb` extension for portable NextReader archives. Other file extensions select the existing IReader compatibility parser, which recognizes supported protobuf, gzip and ZIP backups. Legacy metadata may describe chapters for which no offline text was saved. The report identifies those gaps and unsupported fields. The importer never executes archived plugins.
 
+## Recover missing IReader text
+
+For an existing [IReader import](../legacy-import.md#recovering-missing-offline-text),
+use a copy of the archive containing offline text. Run the dry run in the
+same profile as the eventual write.
+
+```sh
+nextreader backup recover-missing complete.gz --dry-run --json
+# Check result.books and result.chapters, then set TEXT_ID to result.previewId.
+nextreader backup recover-missing complete.gz --preview-id "$TEXT_ID" --yes --json
+```
+
+The counts include only existing, unavailable, empty chapters in unmigrated
+books identified by the original source, book and chapter keys. Books with
+download jobs are skipped. A zero-count review is safe to stop. Applying
+requires an existing library and both flags. An ordinary restore ID, another
+profile's review, different input or changed matches produce `conflict`
+(exit 5). A malformed ID, portable `.nrb` file or archive with skipped
+pages is invalid (exit 2). The command never falls back to unchecked restore.
+The result reports counts, input size and whether any text was applied.
+Only the initial review returns the opaque ID. Progress and bookmarks may
+change independently. The final transaction rechecks the exact selection.
+
 ## When the application cannot open
 
 1. Run `nextreader recovery inspect --json` for a read-only integrity check. Check the reported database status before attempting a restore. A lock, active writer or incompatible schema requires separate attention.

@@ -1,6 +1,8 @@
 //! Import a verified IReader backup without replacing existing library records.
 mod consent;
+mod recovery;
 pub(super) use consent::Guard;
+pub use recovery::ApprovedRecovery;
 
 use super::legacy::{self, LegacyBackup, LegacyBook};
 use super::sqlite::{SqliteLibrary, db_error};
@@ -65,16 +67,19 @@ pub struct RestoreReport {
     pub warnings: Vec<RestoreNotice>,
 }
 
-fn read_backup(file: File, digest: &mut Sha256) -> Result<LegacyBackup, String> {
+fn read_backup(file: File, digest: &mut Sha256) -> Result<legacy::Decoded, String> {
     let limit = legacy::MAX_FILE_BYTES as u64;
     let info = file.metadata().map_err(|_| "Cannot inspect backup file.")?;
-    if !info.is_file() || info.len() > limit {
+    if !info.is_file() {
         return Err("Select a backup file no larger than 128 MiB.".into());
+    }
+    if info.len() > limit {
+        return Err(super::backup::LIMIT.into());
     }
     let bytes = super::local::read_complete(file, info.len())
         .map_err(|_| "Could not read the selected backup.")?;
     digest.update(&bytes);
-    legacy::decode(&bytes)
+    legacy::decode_for_restore(&bytes)
 }
 
 /// The server must validate the entire archive before taking its preferences
@@ -89,6 +94,16 @@ pub struct PreparedRestore {
 #[serde(rename_all = "camelCase")]
 pub struct RestorePreview {
     pub report: RestoreReport,
+    pub preview_id: String,
+}
+
+/// Existing IReader books and missing chapters eligible for text recovery.
+/// The same counts are returned after a successful checked apply.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyRecoveryReview {
+    pub books: u32,
+    pub chapters: u32,
     pub preview_id: String,
 }
 
@@ -116,7 +131,7 @@ impl ApprovedRestore {
 }
 
 enum Archive {
-    Legacy(LegacyBackup),
+    Legacy(legacy::Decoded),
     Portable(Box<super::backup::Snapshot>),
 }
 
@@ -265,7 +280,7 @@ impl PreparedRestore {
 
     fn merge_in(self, txn: &Transaction<'_>, apply: bool) -> Result<RestoreReport, String> {
         match self.archive {
-            Archive::Legacy(backup) => merge_legacy(txn, backup, apply),
+            Archive::Legacy(input) => merge_legacy(txn, input.backup, apply),
             Archive::Portable(snapshot) => super::backup::merge_snapshot(txn, *snapshot, apply),
         }
     }
@@ -503,7 +518,7 @@ pub fn restore(db: &str, path: &str, apply: bool) -> Result<RestoreReport, Strin
 /// Validate an IReader archive independently of the selected library.
 pub fn inspect_file(file: File) -> Result<RestoreReport, String> {
     let empty = Connection::open_in_memory().map_err(db_error)?;
-    plan(&empty, read_backup(file, &mut Sha256::new())?)
+    plan(&empty, read_backup(file, &mut Sha256::new())?.backup)
         .map(|(report, _)| report)
         .map_err(db_error)
 }

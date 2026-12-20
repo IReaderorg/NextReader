@@ -74,6 +74,76 @@ class BackupTransferTest {
         }
     }
 
+    @Test fun successfulCloseConfirmsOnlyTheSameCompleteDocument() {
+        val initial = BackupDocument("id", name, true, 0)
+        val complete = BackupDocument("id", name, true, 3)
+        for (finalRow in listOf(
+            complete, initial, null, BackupDocument("id", name, true, null),
+            BackupDocument("id", name, true, 2), BackupDocument("id", name, true, 4),
+            BackupDocument("other", name, true, 3), BackupDocument("id", "other", true, 3),
+            BackupDocument("id", name, false, 3),
+        )) {
+            var closed = false
+            var opens = 0
+            val checks = mutableListOf<Long>()
+            val output = object : ByteArrayOutputStream() {
+                override fun close() { closed = true }
+            }
+            val copy = {
+                BackupTransfer.copy(
+                    "abc".byteInputStream(), 3,
+                    { bytes ->
+                        checks.add(bytes)
+                        val row = if (closed) finalRow else initial
+                        row?.matches("id", name, bytes) == true
+                    },
+                    { opens++; output }, { fail("Never discard after delivery") },
+                )
+            }
+            if (finalRow === complete) copy()
+            else {
+                val notice = assertThrows(IOException::class.java) { copy() }
+                assertEquals("backup.unconfirmed", notice.message)
+            }
+            assertEquals(1, opens)
+            assertTrue(closed)
+            assertEquals(listOf(0L, 3L), checks)
+            assertEquals("abc", output.toString())
+        }
+    }
+
+    @Test fun anUncertainFlushCloseOrQueryNeverDeletesOrRetriesTheDeliveredBytes() {
+        for (phase in listOf("flush", "close", "query")) {
+            val failure = IOException("provider")
+            var closed = false
+            var opens = 0
+            val output = object : ByteArrayOutputStream() {
+                override fun flush() {
+                    if (phase == "flush") throw failure
+                }
+                override fun close() {
+                    closed = true
+                    if (phase == "close") throw failure
+                }
+            }
+            val notice = assertThrows(IOException::class.java) {
+                BackupTransfer.copy(
+                    "abc".byteInputStream(), 3,
+                    { bytes ->
+                        if (phase == "query" && bytes > 0) throw failure
+                        true
+                    },
+                    { opens++; output }, { fail("Never delete an uncertain delivery") },
+                )
+            }
+            assertEquals("backup.unconfirmed", notice.message)
+            assertSame(failure, notice.cause)
+            assertEquals(1, opens)
+            assertTrue(closed)
+            assertEquals("abc", output.toString())
+        }
+    }
+
     @Test fun aFailedWriteOnlyDiscardsTheMatchingPartialDocument() {
         val initial = BackupDocument("id", name, true, 0)
         val ours = BackupDocument("id", name, true, 3)

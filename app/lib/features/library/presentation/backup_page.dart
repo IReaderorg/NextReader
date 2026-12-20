@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -5,6 +7,7 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../domain/library.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../../storage/domain/destination.dart';
 import '../../storage/storage_scope.dart';
 import 'backup_preview.dart';
@@ -30,16 +33,185 @@ class _BackupView extends StatefulWidget {
   State<_BackupView> createState() => _BackupPageState();
 }
 
+/// The picker can temporarily cover the Android activity. Keep a pending
+/// selection through that pause unless the vault actually locks. Any later
+/// loss of the reviewed session requires a fresh, explicit decision.
+final class _RestoreReview {
+  _RestoreReview(this.page, this.security) {
+    security?.addListener(_check);
+  }
+
+  final ModalRoute<dynamic> page;
+  final SecurityController? security;
+  ModalRoute<dynamic>? _dialog;
+  Completer<void>? _resume;
+  bool _cancelled = false;
+  bool reviewing = false;
+  bool approved = false;
+
+  bool get active => !_cancelled && page.isCurrent && security?.sealed != true;
+
+  void _check() {
+    final owner = security!;
+    if (!owner.ready ||
+        owner.session.locked ||
+        (reviewing || approved) && owner.sealed) {
+      cancel();
+    } else if (!owner.sealed) {
+      _resume?.complete();
+      _resume = null;
+    }
+  }
+
+  Future<void> waitForPicker() async {
+    if (!_cancelled && security?.obscured == true) {
+      await (_resume ??= Completer<void>()).future;
+    }
+  }
+
+  void watch(ModalRoute<dynamic> route) {
+    if (!route.isActive) return;
+    _dialog = route;
+    if (_cancelled || !route.isCurrent) cancel();
+  }
+
+  void cancel() {
+    _cancelled = true;
+    detach();
+    _resume?.complete();
+    _resume = null;
+    final dialog = _dialog;
+    _dialog = null;
+    if (dialog == null) return;
+    // Never pop a newer route or the lock screen above the retained navigator.
+    scheduleMicrotask(() {
+      if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+    });
+  }
+
+  void detach() => security?.removeListener(_check);
+}
+
 class _BackupPageState extends State<_BackupView> {
   bool busy = false;
-  bool reviewing = false;
-  Future<bool> _approve(BackupReport report) async {
-    if (!mounted) return false;
-    setState(() => reviewing = true);
+  _RestoreReview? _pending;
+
+  @override
+  void didUpdateWidget(_BackupView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.library, widget.library)) _pending?.cancel();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final pending = _pending;
+    if (pending == null) return;
+    if (!identical(ModalRoute.of(context), pending.page) ||
+        !identical(SecurityScope.maybeOf(context), pending.security) ||
+        !pending.reviewing && !pending.page.isCurrent) {
+      pending.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pending?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _restore({LegacyTextRecovery? recovery}) async {
+    final route = ModalRoute.of(context);
+    final owner = SecurityScope.maybeOf(context);
+    if (busy ||
+        route == null ||
+        !route.isCurrent ||
+        owner?.sealed == true ||
+        recovery != null && !identical(recovery, widget.library)) {
+      return;
+    }
+    final review = _RestoreReview(route, owner);
+    final library = widget.library;
+    final onChanged = widget.onChanged;
+    final legacy = recovery != null;
+    var empty = false;
+    BackupReport? report;
+    LegacyRecovery? result;
+
+    Future<bool> decide(Future<bool> Function() prompt) async {
+      await review.waitForPicker();
+      if (!mounted || !review.active) return false;
+      setState(() => review.reviewing = true);
+      try {
+        final accepted = await prompt();
+        review.approved = accepted && mounted && review.active;
+        return review.approved;
+      } finally {
+        if (mounted) setState(() => review.reviewing = false);
+      }
+    }
+
+    setState(() {
+      busy = true;
+      _pending = review;
+    });
     try {
-      return await showBackupPreview(context, report);
+      if (recovery == null) {
+        report = await library.restore(
+          (plan) => decide(
+            () => showBackupPreview(context, plan, onRoute: review.watch),
+          ),
+        );
+      } else {
+        result = await recovery.recoverLegacyText((preview) async {
+          if (preview.chapters == 0 || preview.books == 0) {
+            empty = true;
+            return false;
+          }
+          return decide(() {
+            final strings = context.l10n;
+            return confirmReaderAction(
+              context,
+              strings.backupRecoverTitle,
+              strings.backupRecoverDetail(preview.chapters, preview.books),
+              action: strings.backupRecoverConfirm,
+              onRoute: review.watch,
+            );
+          });
+        });
+      }
+    } catch (error) {
+      if (!mounted || !review.active) return;
+      final strings = context.l10n;
+      notify(context, switch (error) {
+        BackupWriteUnconfirmed() => strings.backupWriteUnconfirmed,
+        BackupScheduleUnconfirmed() => strings.cloudScheduleError,
+        RestoreIssue.stale =>
+          legacy ? strings.backupRecoverChanged : strings.backupPreviewChanged,
+        RestoreIssue.limit =>
+          legacy ? strings.backupRecoverLimit : strings.backupPreviewLimit,
+        _ => legacy ? strings.backupRecoverFailed : strings.backupRestoreFailed,
+      });
+      return;
     } finally {
-      if (mounted) setState(() => reviewing = false);
+      review.detach();
+      _pending = null;
+      if (mounted) setState(() => busy = false);
+    }
+
+    final recovered = result != null && result.chapters > 0 && result.books > 0;
+    if (review.approved && (report != null || recovered)) {
+      // The write belongs to the original library even after Back.
+      onChanged();
+      if (!mounted || !review.active) return;
+      notify(
+        context,
+        report != null
+            ? backupRestoreMessage(context, report)
+            : context.l10n.backupRecoverDone(result!.chapters, result.books),
+      );
+    } else if (mounted && review.active && (empty || result?.chapters == 0)) {
+      notify(context, context.l10n.backupRecoverEmpty);
     }
   }
 
@@ -84,40 +256,32 @@ class _BackupPageState extends State<_BackupView> {
     }
   }
 
-  Future<void> _run({required bool restore, bool saveAs = false}) async {
+  Future<void> _save({bool saveAs = false}) async {
     if (busy) return;
     final storage = StorageScope.of(context);
+    final archive = widget.library;
     setState(() => busy = true);
     try {
-      if (restore) {
-        final report = await widget.library.restore(_approve);
-        if (report != null) {
-          widget.onChanged();
-          if (mounted) {
-            notify(context, backupRestoreMessage(context, report));
-          }
-        }
+      bool saved;
+      if (!saveAs &&
+          storage != null &&
+          storage.label != null &&
+          archive is BackupArchive) {
+        await storage.write(archive as BackupArchive);
+        saved = true;
       } else {
-        final archive = widget.library;
-        bool saved;
-        if (!saveAs &&
-            storage != null &&
-            storage.label != null &&
-            archive is BackupArchive) {
-          await storage.write(archive as BackupArchive);
-          saved = true;
-        } else {
-          saved = await widget.library.backup();
-        }
-        if (saved && mounted) notify(context, context.l10n.backupSaved);
+        saved = await archive.backup();
       }
+      if (saved && mounted) notify(context, context.l10n.backupSaved);
     } catch (error) {
       if (mounted) {
         final strings = context.l10n;
         notify(context, switch (error) {
+          BackupWriteUnconfirmed() => strings.backupWriteUnconfirmed,
+          BackupScheduleUnconfirmed() => strings.cloudScheduleError,
           RestoreIssue.stale => strings.backupPreviewChanged,
           RestoreIssue.limit => strings.backupPreviewLimit,
-          _ => restore ? strings.backupRestoreFailed : strings.backupSaveFailed,
+          _ => strings.backupSaveFailed,
         });
       }
     } finally {
@@ -144,7 +308,8 @@ class _BackupPageState extends State<_BackupView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (busy && !reviewing) const LinearProgressIndicator(),
+                  if (busy && _pending?.reviewing != true)
+                    const LinearProgressIndicator(),
                   if (folders)
                     ActionTile(
                       icon: Icons.folder_outlined,
@@ -156,22 +321,27 @@ class _BackupPageState extends State<_BackupView> {
                     icon: Icons.backup_outlined,
                     title: strings.createBackup,
                     subtitle: strings.backupContents,
-                    onTap: busy ? null : () => _run(restore: false),
+                    onTap: busy ? null : _save,
                   ),
                   if (folders && storage.label != null)
                     ActionTile(
                       icon: Icons.save_as_outlined,
                       title: strings.backupSaveAs,
-                      onTap: busy
-                          ? null
-                          : () => _run(restore: false, saveAs: true),
+                      onTap: busy ? null : () => _save(saveAs: true),
                     ),
                   ActionTile(
                     icon: Icons.restore_rounded,
                     title: strings.restoreBackup,
                     subtitle: strings.backupSelect,
-                    onTap: busy ? null : () => _run(restore: true),
+                    onTap: busy ? null : _restore,
                   ),
+                  if (widget.library case final LegacyTextRecovery library)
+                    ActionTile(
+                      icon: Icons.text_snippet_outlined,
+                      title: strings.backupRecoverText,
+                      subtitle: strings.backupRecoverHint,
+                      onTap: busy ? null : () => _restore(recovery: library),
+                    ),
                   const SizedBox(height: Space.lg),
                   SectionHeader(
                     strings.backupFoldersFormats,

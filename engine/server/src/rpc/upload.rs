@@ -85,16 +85,41 @@ pub(super) enum RestoreMode<'a> {
     Legacy(bool),
     Preview,
     Checked(&'a str),
+    RecoveryPreview,
+    RecoveryChecked(&'a str),
 }
 
 impl<'a> RestoreMode<'a> {
-    pub(super) fn checked(params: &'a Map<String, Value>) -> Result<Self, String> {
+    fn preview_id(params: &'a Map<String, Value>) -> Result<&'a str, String> {
         let id = params
             .get("previewId")
             .and_then(Value::as_str)
             .ok_or("restore.invalid")?;
         restore::validate_preview_id(id)?;
-        Ok(Self::Checked(id))
+        Ok(id)
+    }
+
+    pub(super) fn checked(params: &'a Map<String, Value>) -> Result<Self, String> {
+        Ok(Self::Checked(Self::preview_id(params)?))
+    }
+
+    pub(super) fn recovery_checked(params: &'a Map<String, Value>) -> Result<Self, String> {
+        Ok(Self::RecoveryChecked(Self::preview_id(params)?))
+    }
+
+    fn validate_format(&self, legacy: bool) -> Result<(), String> {
+        if !legacy && matches!(self, Self::RecoveryPreview | Self::RecoveryChecked(_)) {
+            return Err("restore.invalid".into());
+        }
+        Ok(())
+    }
+
+    fn upload_error(&self, error: String) -> String {
+        match self {
+            Self::Legacy(_) => error,
+            _ if error == LIMIT => "restore.limit".into(),
+            _ => restore::checked_error(error),
+        }
     }
 }
 
@@ -103,8 +128,10 @@ pub(super) fn restore_path(
     path: &Path,
     mode: RestoreMode<'_>,
 ) -> Result<Value, String> {
+    let old = restore::legacy_path(path);
+    mode.validate_format(old)?;
     let file = ownership::open_guarded(path, OpenOptions::new().read(true)).map_err(|_| STORAGE)?;
-    restore(state, file, restore::legacy_path(path), mode)
+    restore(state, file, old, mode)
 }
 
 pub(super) fn restore_upload(
@@ -112,13 +139,16 @@ pub(super) fn restore_upload(
     params: &Map<String, Value>,
     mode: RestoreMode<'_>,
 ) -> Result<Value, String> {
-    let old = restore::legacy_path(name(params, "backup.nrb")?);
+    let path = name(params, "backup.nrb").map_err(|error| mode.upload_error(error))?;
+    let old = restore::legacy_path(path);
+    mode.validate_format(old)?;
     let limit = if old {
         legacy::MAX_FILE_BYTES
     } else {
         backup::MAX_FILE
     };
-    restore(state, payload(params, limit as u64)?, old, mode)
+    let file = payload(params, limit as u64).map_err(|error| mode.upload_error(error))?;
+    restore(state, file, old, mode)
 }
 
 pub(super) fn restore(
@@ -154,6 +184,23 @@ pub(super) fn restore(
             let _guard = collection_lock(state)?;
             encode(approved.apply().map_err(restore::checked_error)?)
         }
+        RestoreMode::RecoveryPreview => {
+            let archive = input.map_err(restore::checked_error)?;
+            let _guard = lock(&state.db_lock);
+            encode(
+                archive
+                    .preview_missing(&db)
+                    .map_err(restore::checked_error)?,
+            )
+        }
+        RestoreMode::RecoveryChecked(id) => {
+            let approved = input
+                .and_then(|archive| archive.confirm_missing(&db, id))
+                .map_err(restore::checked_error)?;
+            // Text-only recovery must never create a library or migrate preferences.
+            let _guard = lock(&state.db_lock);
+            encode(approved.apply().map_err(restore::checked_error)?)
+        }
     }
 }
 
@@ -161,6 +208,24 @@ pub(super) fn restore(
 mod tests {
     use super::*;
     use base64::Engine as _;
+
+    #[test]
+    fn checked_backup_uploads_distinguish_malformed_data_from_oversize() {
+        let large = decode(&BASE64.encode([1, 2, 3]), 2).expect_err("over budget");
+        let malformed = decode("###=", 2).expect_err("malformed");
+        for mode in [
+            RestoreMode::Preview,
+            RestoreMode::Checked("review"),
+            RestoreMode::RecoveryPreview,
+            RestoreMode::RecoveryChecked("review"),
+        ] {
+            assert_eq!(mode.upload_error(large.clone()), "restore.limit");
+            assert_eq!(mode.upload_error(malformed.clone()), "restore.invalid");
+            assert_eq!(mode.upload_error(STORAGE.into()), STORAGE);
+        }
+        assert_eq!(RestoreMode::Legacy(false).upload_error(large), LIMIT);
+        assert_eq!(RestoreMode::Legacy(true).upload_error(malformed), BAD_DATA);
+    }
 
     #[test]
     fn padded_last_block_and_invalid_suffix_cannot_bypass_limits() {

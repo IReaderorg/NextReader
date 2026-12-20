@@ -39,7 +39,7 @@ impl<F: FnMut() -> bool> Write for Output<F> {
     }
 }
 
-fn snapshot(
+pub(super) fn snapshot(
     root: &Path,
     include_covers: bool,
     mut proceed: impl FnMut() -> bool,
@@ -56,13 +56,14 @@ fn snapshot(
     {
         return Err(STOPPED.into());
     }
-    for suffix in ["-wal", "-shm", "-journal"] {
-        let path = root.join(format!("library.sqlite3{suffix}"));
-        if let Err(error) = ownership::database_metadata(&path)
-            && error.kind() != ErrorKind::NotFound
-        {
-            return Err(STOPPED.into());
-        }
+    // Missing libraries must not acquire a new lock file. Recheck the
+    // database and journals under the lease before opening the snapshot.
+    let _profile = ownership::shared(root).map_err(|_| STOPPED)?;
+    if ownership::database_files(&db)
+        .map_err(|_| STOPPED)?
+        .is_none_or(|file| file.len() == 0)
+    {
+        return Err(STOPPED.into());
     }
     let mut conn = Connection::open_with_flags(
         db,

@@ -223,6 +223,23 @@ Future<RestoreReport> restoreBackupChecked({
   previewId: previewId,
 );
 
+/// Review only missing text in the original, unmigrated IReader records.
+Future<LegacyRecoveryReview> recoverLegacyPreview({
+  required String db,
+  required String path,
+}) => RustLib.instance.api.crateApiRecoverLegacyPreview(db: db, path: path);
+
+/// An ordinary restore decision cannot approve recovery of existing chapters.
+Future<LegacyRecoveryReview> recoverLegacyChecked({
+  required String db,
+  required String path,
+  required String previewId,
+}) => RustLib.instance.api.crateApiRecoverLegacyChecked(
+  db: db,
+  path: path,
+  previewId: previewId,
+);
+
 Future<Uint8List> backupLibrary({required String db}) =>
     RustLib.instance.api.crateApiBackupLibrary(db: db);
 

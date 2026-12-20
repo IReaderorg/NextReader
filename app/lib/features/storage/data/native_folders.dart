@@ -104,10 +104,15 @@ final class NativeFolders implements FolderDriver {
     if (!await _isStagedFile(File(path.join(root, staging)))) {
       throw StateError('Backup staging file unavailable.');
     }
-    await _channel.invokeMethod<void>('write', {
-      'id': id,
-      'name': name,
-      'staging': staging,
-    });
+    try {
+      await _channel.invokeMethod<void>('write', {
+        'id': id,
+        'name': name,
+        'staging': staging,
+      });
+    } on PlatformException catch (error) {
+      if (error.code != 'backup.unconfirmed') rethrow;
+      throw BackupWriteUnconfirmed(error);
+    }
   }
 }

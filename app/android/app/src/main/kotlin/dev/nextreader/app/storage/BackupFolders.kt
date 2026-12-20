@@ -2,25 +2,21 @@ package dev.nextreader.app.storage
 
 import android.app.Activity
 import android.content.Intent
-import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.io.OutputStream
 import java.util.concurrent.Executors
 
 /** App-private data stays private. A document tree is used only for explicit exports. */
 internal class BackupFolders(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "dev.nextreader.app/folders")
     private val resolver = activity.applicationContext.contentResolver
+    private val documents = BackupDocuments(resolver, ::granted)
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var picker: MethodChannel.Result? = null
@@ -61,72 +57,11 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                 "write" -> background(result) {
                     val name = requireNotNull(call.argument<String>("name"))
                     val stage = requireNotNull(call.argument<String>("staging"))
-                    BackupTransfer.useStaged(activity.cacheDir, name, stage, AndroidBackupStage) { input, size ->
-                        val tree = tree(call.argument<String>("id"))
-                        require(granted(tree))
-                        val document = DocumentsContract.createDocument(
-                            resolver, root(tree), "application/octet-stream", name
-                        ) ?: throw IOException("Could not create a new backup")
-                        val id = DocumentsContract.getDocumentId(document)
-                        require(!id.isNullOrBlank() && id != DocumentsContract.getTreeDocumentId(tree))
-                        require(document == DocumentsContract.buildDocumentUriUsingTree(tree, id))
-                        fun verified(bytes: Long) =
-                            granted(tree) && metadata(document)?.matches(id, name, bytes) == true
-                        var opened = false
-                        BackupTransfer.copy(
-                            input, size, ::verified,
-                            { openEmpty(document) { verified(0) }.also { opened = true } },
-                            { if (opened) DocumentsContract.deleteDocument(resolver, document) }
-                        )
-                    }
+                    documents.write(activity.cacheDir, name, stage) { tree(call.argument<String>("id")) }
                     null
                 }
                 else -> result.notImplemented()
             }
-        }
-    }
-
-    private fun metadata(document: Uri): BackupDocument? {
-        val columns = arrayOf(
-            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
-            Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE,
-        )
-        return resolver.query(document, columns, null, null, null)?.use { row ->
-            if (!row.moveToFirst() || !row.isLast) return@use null
-            val size = row.getColumnIndexOrThrow(Document.COLUMN_SIZE)
-            if (row.getType(size) != Cursor.FIELD_TYPE_INTEGER) return@use null
-            val type = row.getString(row.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE))
-            BackupDocument(
-                row.getString(row.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)),
-                row.getString(row.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)),
-                !type.isNullOrBlank() && type != Document.MIME_TYPE_DIR, row.getLong(size),
-            )
-        }
-    }
-
-    private fun openEmpty(document: Uri, verified: () -> Boolean): OutputStream {
-        // Prefer a non-truncating descriptor. Some document providers support
-        // only a stream. Recheck that exact new empty row before using it.
-        val descriptor = try {
-            resolver.openFileDescriptor(document, "rw") ?: throw IOException()
-        } catch (_: FileNotFoundException) {
-            null
-        } catch (_: UnsupportedOperationException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-        if (descriptor == null) {
-            check(verified())
-            return resolver.openOutputStream(document, "w") ?: throw IOException()
-        }
-        val output = ParcelFileDescriptor.AutoCloseOutputStream(descriptor)
-        try {
-            check(descriptor.statSize in -1L..0L && verified())
-            return output
-        } catch (failure: Exception) {
-            runCatching { output.close() }
-            throw failure
         }
     }
 
@@ -164,7 +99,7 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                 resolver.takePersistableUriPermission(selected, ACCESS)
                 require(granted(selected))
                 val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS)
-                val label = resolver.query(root(selected), columns, null, null, null)?.use { row ->
+                val label = resolver.query(backupRoot(selected), columns, null, null, null)?.use { row ->
                     require(row.moveToFirst() && row.getString(1) == Document.MIME_TYPE_DIR)
                     require(row.getInt(2) and Document.FLAG_DIR_SUPPORTS_CREATE != 0)
                     row.getString(0)?.trim()?.take(180)
@@ -182,7 +117,6 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     private fun tree(value: String?) = Uri.parse(requireNotNull(value)).also {
         require(it.scheme == "content" && DocumentsContract.isTreeUri(it))
     }
-    private fun root(tree: Uri) = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     private fun granted(tree: Uri) = resolver.persistedUriPermissions.any {
         it.uri == tree && it.isReadPermission && it.isWritePermission
     }
@@ -192,6 +126,8 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
             try {
                 val value = action()
                 main.post { if (!closed) result.success(value) }
+            } catch (_: BackupWriteUnconfirmed) {
+                main.post { if (!closed) result.error("backup.unconfirmed", null, null) }
             } catch (_: Exception) {
                 main.post { if (!closed) result.error("folder", "Check your folder access and free space.", null) }
             }

@@ -44,11 +44,56 @@ fn scheduled_copy_matches_the_manual_archive_and_never_takes_a_writer_lock() {
 }
 
 #[test]
+fn scheduled_snapshot_refuses_an_exclusive_profile_change_and_retries_after_release() {
+    let temp = tempfile::tempdir().expect("private folder");
+    let db = seed(temp.path());
+    // Drop the idle foreground connection so only the worker owns its lease.
+    api::release_idle_library(db);
+    let reset = ownership::exclusive(temp.path()).expect("profile change");
+    assert_eq!(
+        snapshot(temp.path(), false, || true).expect_err("reserved profile"),
+        STOPPED
+    );
+    drop(reset);
+    let archive = snapshot(temp.path(), false, || true).expect("retry");
+    assert!(archive.metadata().expect("archive").len() > 0);
+}
+
+#[test]
+fn the_profile_lease_ends_before_delivery_and_on_cancellation() {
+    let temp = tempfile::tempdir().expect("private folder");
+    let db = seed(temp.path());
+    api::release_idle_library(db);
+    for cancel in [false, true] {
+        let mut checkpoints = 0;
+        let result = snapshot(temp.path(), true, || {
+            checkpoints += 1;
+            if checkpoints == 1 {
+                return true;
+            }
+            assert_eq!(
+                ownership::exclusive(temp.path()).expect_err("encoding in progress"),
+                "profile.busy"
+            );
+            !cancel
+        });
+        assert!(checkpoints >= 2);
+        assert_eq!(result.is_err(), cancel);
+        let _reset = ownership::exclusive(temp.path()).expect("profile released");
+        if let Ok(mut delivery) = result {
+            let mut first = [0];
+            delivery.read_exact(&mut first).expect("rewound archive");
+        }
+    }
+}
+
+#[test]
 fn an_unavailable_library_is_not_created_repaired_or_upgraded() {
     let temp = tempfile::tempdir().expect("private folder");
     let path = temp.path().join("library.sqlite3");
     assert!(snapshot(temp.path(), true, || true).is_err());
     assert!(!path.exists());
+    assert!(!temp.path().join(".nextreader.lock").exists());
     for bytes in [&b""[..], &b"not a database"[..]] {
         std::fs::write(&path, bytes).expect("damaged");
         assert!(snapshot(temp.path(), true, || true).is_err());

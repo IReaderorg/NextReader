@@ -481,6 +481,24 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "restore_backup_checked_upload" => {
             upload::restore_upload(state, params, upload::RestoreMode::checked(params)?)
         }
+        "recover_legacy_preview" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::RecoveryPreview,
+        ),
+        "recover_legacy_preview_upload" => {
+            upload::restore_upload(state, params, upload::RestoreMode::RecoveryPreview)
+        }
+        "recover_legacy_checked" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::recovery_checked(params)?,
+        ),
+        "recover_legacy_checked_upload" => upload::restore_upload(
+            state,
+            params,
+            upload::RestoreMode::recovery_checked(params)?,
+        ),
         "backup_library" => {
             let _guard = collection_lock(state)?;
             encode(b64(api::backup_library(db())?))

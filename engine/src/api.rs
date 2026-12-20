@@ -157,7 +157,9 @@ pub fn delete_category(db: String, category: u32) -> Result<(), String> {
     SqliteLibrary::open(&db)?.delete(category)
 }
 
-use crate::data::restore::{self, PreparedRestore, RestorePreview, RestoreReport};
+use crate::data::restore::{
+    self, LegacyRecoveryReview, PreparedRestore, RestorePreview, RestoreReport,
+};
 pub fn restore_backup(db: String, path: String, apply: bool) -> Result<RestoreReport, String> {
     if restore::legacy_path(std::path::Path::new(&path)) {
         restore::restore(&db, &path, apply)
@@ -182,6 +184,34 @@ pub fn restore_backup_checked(
     restore::validate_preview_id(&preview_id)?;
     PreparedRestore::path(std::path::Path::new(&path))
         .and_then(|input| input.confirm(&db, &preview_id))
+        .and_then(|approved| approved.apply())
+        .map_err(restore::checked_error)
+}
+
+/// Review only missing text in the original, unmigrated IReader records.
+pub fn recover_legacy_preview(db: String, path: String) -> Result<LegacyRecoveryReview, String> {
+    let path = std::path::Path::new(&path);
+    if !restore::legacy_path(path) {
+        return Err("restore.invalid".into());
+    }
+    PreparedRestore::path(path)
+        .and_then(|input| input.preview_missing(&db))
+        .map_err(restore::checked_error)
+}
+
+/// An ordinary restore decision cannot approve recovery of existing chapters.
+pub fn recover_legacy_checked(
+    db: String,
+    path: String,
+    preview_id: String,
+) -> Result<LegacyRecoveryReview, String> {
+    restore::validate_preview_id(&preview_id)?;
+    let path = std::path::Path::new(&path);
+    if !restore::legacy_path(path) {
+        return Err("restore.invalid".into());
+    }
+    PreparedRestore::path(path)
+        .and_then(|input| input.confirm_missing(&db, &preview_id))
         .and_then(|approved| approved.apply())
         .map_err(restore::checked_error)
 }

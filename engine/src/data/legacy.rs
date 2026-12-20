@@ -1,4 +1,5 @@
 //! Import-only mapping of IReader local backups. Never install sources or follow URLs.
+use super::backup::LIMIT;
 use super::restore::{RestoreNotice, RestoreNoticeKind};
 use flate2::bufread::GzDecoder;
 use prost::encoding::{WireType, decode_key, decode_length_delimiter, decode_varint};
@@ -11,6 +12,7 @@ pub const MAX_FILE_BYTES: usize = 128 * MIB;
 const MAX_EXPANDED: usize = 96 * MIB;
 const MAX_BOOKS: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
+const MAX_PAGES: usize = 50_000;
 const INVALID: &str = "Invalid IReader backup metadata.";
 
 #[derive(Debug, Default)]
@@ -73,7 +75,7 @@ impl<'a> Field<'a> {
     fn string(self) -> Result<String, String> {
         let bytes = self.bytes()?;
         if bytes.len() > 64 * 1024 {
-            return Err("Backup metadata field is too long.".into());
+            return Err(LIMIT.into());
         }
         std::str::from_utf8(bytes)
             .map(str::to_owned)
@@ -114,6 +116,7 @@ struct Import {
     category_orders: Vec<Vec<i64>>,
     chapters: usize,
     skipped: usize,
+    uncertain_text: bool,
     stable: bool,
     numeric_histories: usize,
     books: HashMap<(i64, String), usize>,
@@ -126,7 +129,7 @@ impl Import {
     fn record_chapter(&mut self) -> Result<(), String> {
         self.chapters += 1;
         if self.chapters > MAX_CHAPTERS {
-            return Err("Too many chapters in backup.".into());
+            return Err(LIMIT.into());
         }
         Ok(())
     }
@@ -143,16 +146,25 @@ impl Import {
                 9 => chapter.source_order = f.int()?,
                 10 => {
                     pages += 1;
-                    if pages > 50_000 || (pages > 1 && !self.stable) {
+                    if pages > MAX_PAGES {
+                        return Err(LIMIT.into());
+                    }
+                    if pages > 1 && !self.stable {
                         return Err("Invalid IReader chapter page count.".into());
                     }
-                    if let Some(text) = page_text(f.bytes()?, self.stable, &mut self.skipped)? {
+                    if let Some(text) = page_text(
+                        f.bytes()?,
+                        self.stable,
+                        &mut self.skipped,
+                        &mut self.uncertain_text,
+                        &mut pages,
+                    )? {
                         let existing = chapter.text.get_or_insert_default();
                         if !existing.is_empty() {
                             existing.push_str("\n\n");
                         }
                         if existing.len() + text.len() > 8 * MIB {
-                            return Err("Chapter exceeds 8 MiB.".into());
+                            return Err(LIMIT.into());
                         }
                         existing.push_str(&text);
                     }
@@ -170,7 +182,7 @@ impl Import {
 
     fn book(&mut self, bytes: &[u8]) -> Result<(), String> {
         if self.backup.books.len() >= MAX_BOOKS {
-            return Err("Too many books in backup.".into());
+            return Err(LIMIT.into());
         }
         let mut book = LegacyBook::default();
         let mut orders = Vec::new();
@@ -197,7 +209,7 @@ impl Import {
                 }
                 16 => {
                     if orders.len() >= 256 {
-                        return Err("Too many categories on a book.".into());
+                        return Err(LIMIT.into());
                     }
                     orders.push(f.int()?);
                 }
@@ -235,7 +247,7 @@ impl Import {
             Ok(())
         })?;
         if name.len() > 512 || self.categories.len() >= 4096 {
-            return Err("Too many or oversized categories.".into());
+            return Err(LIMIT.into());
         }
         if self
             .categories
@@ -284,7 +296,7 @@ impl Import {
             for order in orders {
                 links += 1;
                 if links > 100_000 {
-                    return Err("Too many category links.".into());
+                    return Err(LIMIT.into());
                 }
                 if let Some(name) = self.categories.get(&order) {
                     book.categories.push(name.clone())
@@ -365,9 +377,19 @@ fn bounded_read(reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
         .read_to_end(&mut data)
         .map_err(|_| "Damaged compressed backup.")?;
     if data.len() > limit {
-        return Err("Backup exceeds expansion limit.".into());
+        return Err(LIMIT.into());
     }
     Ok(data)
+}
+
+#[test]
+fn compressed_budget_is_inclusive_and_classifies_only_overflow_as_a_limit() {
+    let exact = bounded_read(&b"data"[..], 4).expect("at budget");
+    assert_eq!(exact, b"data");
+    let over = bounded_read(&b"data!"[..], 4).expect_err("over budget");
+    assert_eq!(super::restore::checked_error(over), "restore.limit");
+    let error = bounded_read(GzDecoder::new(&b"bad"[..]), 4).expect_err("malformed");
+    assert_eq!(super::restore::checked_error(error), "restore.invalid");
 }
 
 fn unpack(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
@@ -383,8 +405,11 @@ fn unpack(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
         }
         data = Cow::Owned(output);
     }
-    if data.len() > MAX_EXPANDED || data.starts_with(&[0x1f, 0x8b]) {
-        return Err("Backup exceeds expansion limit.".into());
+    if data.len() > MAX_EXPANDED {
+        return Err(LIMIT.into());
+    }
+    if data.starts_with(&[0x1f, 0x8b]) {
+        return Err(INVALID.into());
     }
     Ok(data)
 }
@@ -423,7 +448,7 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
             })?,
             (false, 6) => {
                 if import.histories.len() >= MAX_CHAPTERS {
-                    return Err("Too many reading histories.".into());
+                    return Err(LIMIT.into());
                 }
                 import.histories.push(history(f.bytes()?)?);
             }
@@ -454,9 +479,15 @@ fn metadata(data: &[u8]) -> Result<Import, String> {
 }
 
 // Mirrors source-api Page.kt. Unsupported pages remain a warning, never an HTTP request.
-fn page_text(raw: &[u8], stable: bool, skipped: &mut usize) -> Result<Option<String>, String> {
+fn page_text(
+    raw: &[u8],
+    stable: bool,
+    skipped: &mut usize,
+    uncertain_text: &mut bool,
+    page_count: &mut usize,
+) -> Result<Option<String>, String> {
     if raw.len() > 8 * MIB {
-        return Err("Chapter page data exceeds 8 MiB.".into());
+        return Err(LIMIT.into());
     }
     let encoded = std::str::from_utf8(raw)
         .map_err(|_| "Invalid chapter page encoding.")?
@@ -465,22 +496,46 @@ fn page_text(raw: &[u8], stable: bool, skipped: &mut usize) -> Result<Option<Str
         return Ok(None);
     }
     let mut parts = Vec::new();
-    if encoded.starts_with('[') {
-        if encoded.matches('{').count() > 50_000 {
-            return Err("Too many pages in an IReader chapter.".into());
+    // The protobuf field already consumed one slot. A list can hold many
+    // pages, including unsupported ones, and all fields share this limit.
+    let mut count_list = |len: usize| {
+        *page_count += len.saturating_sub(1);
+        if *page_count > MAX_PAGES {
+            return Err(LIMIT);
         }
-        type Page = HashMap<String, Option<String>>;
+        Ok(())
+    };
+    if encoded.starts_with('[') {
+        if encoded.matches('{').count() > MAX_PAGES {
+            return Err(LIMIT.into());
+        }
+        // A map alone accepts duplicate type/text keys, using just the last.
+        // Preserve that decoder for ordinary import only.
+        #[derive(serde::Deserialize)]
+        #[serde(untagged, deny_unknown_fields)]
+        enum Page {
+            Simple { r#type: String, text: String },
+            Other(HashMap<String, Option<String>>),
+        }
         let pages =
             serde_json::from_str::<Vec<Page>>(encoded).map_err(|_| "Corrupt IReader page JSON.")?;
-        for mut page in pages {
+        count_list(pages.len())?;
+        for page in pages {
+            let (kind, text) = match page {
+                Page::Simple { r#type, text } => (Some(r#type), Some(text)),
+                Page::Other(mut fields) => {
+                    *uncertain_text = true;
+                    (
+                        fields.remove("type").flatten(),
+                        fields.remove("text").flatten(),
+                    )
+                }
+            };
             if matches!(
-                page.get("type").and_then(Option::as_deref),
+                kind.as_deref(),
                 Some("ireader.core.source.model.Text" | "Text")
             ) {
-                let text = page
-                    .remove("text")
-                    .flatten()
-                    .ok_or("Missing IReader text page.")?;
+                let text = text.ok_or("Missing IReader text page.")?;
                 if !text.trim().is_empty() {
                     parts.push(text);
                 }
@@ -489,14 +544,17 @@ fn page_text(raw: &[u8], stable: bool, skipped: &mut usize) -> Result<Option<Str
             }
         }
     } else if encoded.contains("##$@@") {
-        for entry in encoded
+        let entries = encoded
             .split("##$%%@@")
-            .filter(|item| !item.trim().is_empty())
-        {
+            .filter(|item| !item.trim().is_empty());
+        count_list(entries.clone().count())?;
+        for entry in entries {
             if let Some((kind, text)) = entry.split_once("##$@@")
                 && kind.to_ascii_lowercase().contains("text")
                 && !text.trim().is_empty()
             {
+                *uncertain_text |= !kind.eq_ignore_ascii_case("text")
+                    && !kind.eq_ignore_ascii_case("ireader.core.source.model.Text");
                 parts.push(text.to_owned());
             } else {
                 *skipped += 1;
@@ -530,11 +588,14 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
         .find(|p| p.starts_with(b"PK\x05\x06"))
         .ok_or("Missing backup ZIP directory.")?;
     if usize::from(u16::from_le_bytes([directory[10], directory[11]])) > MAX_BOOKS + 1 {
-        return Err("Too many backup ZIP entries.".into());
+        return Err(LIMIT.into());
     }
     let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| "Invalid backup ZIP.")?;
-    if zip.len() > MAX_BOOKS + 1 || zip.has_duplicate_names() {
-        return Err("Oversized or ambiguous backup ZIP.".into());
+    if zip.len() > MAX_BOOKS + 1 {
+        return Err(LIMIT.into());
+    }
+    if zip.has_duplicate_names() {
+        return Err(INVALID.into());
     }
     let index = match (
         zip.index_for_name("metadata.pb"),
@@ -565,7 +626,7 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
             continue;
         }
         if entry.size() > budget as u64 {
-            return Err("Backup ZIP exceeds expansion limit.".into());
+            return Err(LIMIT.into());
         }
         let bytes = bounded_read(entry, budget)?;
         budget -= bytes.len();
@@ -579,7 +640,7 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
                 3 => {
                     content += 1;
                     if content > MAX_CHAPTERS {
-                        return Err("Too many offline chapter entries.".into());
+                        return Err(LIMIT.into());
                     }
                     records.push(f.bytes()?);
                 }
@@ -619,12 +680,52 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<LegacyBackup, String> {
+    Ok(decode_for_restore(bytes)?.backup)
+}
+
+pub(super) struct Decoded {
+    pub backup: LegacyBackup,
+    uncertain_text: bool,
+}
+
+impl Decoded {
+    pub(super) fn into_recoverable_books(self) -> Result<Vec<LegacyBook>, String> {
+        let backup = self.backup;
+        if self.uncertain_text
+            || backup
+                .warnings
+                .iter()
+                .any(|w| w.kind == RestoreNoticeKind::SkippedPages)
+            || backup
+                .books
+                .iter()
+                .flat_map(|b| &b.chapters)
+                .filter_map(|c| c.text.as_deref())
+                .any(|text| {
+                    // Legacy string lists and mixed delimiter variants can
+                    // leave serialized pages or binary data in a text field.
+                    text.contains("##$$@@")
+                        || text.contains("##$$%%@@")
+                        || text.chars().any(|c| c.is_control() && !c.is_whitespace())
+                })
+        {
+            return Err("restore.invalid".into());
+        }
+        Ok(backup.books)
+    }
+}
+
+pub(super) fn decode_for_restore(bytes: &[u8]) -> Result<Decoded, String> {
     if bytes.len() > MAX_FILE_BYTES {
-        return Err("Backup exceeds size limit.".into());
+        return Err(LIMIT.into());
     }
-    if bytes.starts_with(b"PK\x03\x04") {
-        archive(bytes)?.finish()
+    let import = if bytes.starts_with(b"PK\x03\x04") {
+        archive(bytes)?
     } else {
-        metadata(&unpack(bytes)?)?.finish()
-    }
+        metadata(&unpack(bytes)?)?
+    };
+    Ok(Decoded {
+        uncertain_text: import.uncertain_text,
+        backup: import.finish()?,
+    })
 }

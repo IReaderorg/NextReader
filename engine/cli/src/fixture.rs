@@ -1,4 +1,5 @@
 //! Single owner for private, disposable benchmark and development libraries.
+pub(crate) mod legacy;
 pub(crate) mod profile;
 pub(crate) use nextreader_engine::data::dev_fixture::{Preset, Recipe, VERSION};
 pub(crate) use profile::resolve;

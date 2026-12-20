@@ -128,6 +128,121 @@ fn legacy_path_preview_and_failed_apply_keep_the_original_profile_unchanged() {
 }
 
 #[test]
+fn legacy_text_recovery_shares_one_guard_across_path_and_upload_without_creating_a_library() {
+    const FULL: &[u8] =
+        b"\x0a\x24\x08\x01\x12\x02/b\x1a\x03Sky\x7a\x17\x0a\x02/c\x12\x03One\x52\x0cRiver light.";
+    let server = TestServer::start();
+    let addr = server.addr();
+    let file = server.data_dir().join("input.pb");
+    let prefs = server.data_dir().join("preferences.json");
+    let db = server.data_dir().join("library.sqlite3");
+    fs::write(&file, FULL).expect("fixture");
+    fs::write(&prefs, b"{}").expect("pending prefs");
+    let content = BASE64.encode(FULL);
+    let upload = json!({"name":"input.pb","data":content});
+    let preview = || rpc_ok(addr, "recover_legacy_preview_upload", upload.clone());
+    let empty = preview();
+    assert_eq!(empty["chapters"], 0);
+    for method in [
+        "recover_legacy_preview_upload",
+        "recover_legacy_checked_upload",
+    ] {
+        let error = rpc_err(
+            addr,
+            method,
+            json!({"name":"private.pb", "data":"###=", "previewId":empty["previewId"]}),
+        );
+        assert!(error.contains("restore.invalid") && !error.contains("private"));
+    }
+    assert_eq!(
+        empty,
+        rpc_ok(
+            addr,
+            "recover_legacy_checked",
+            json!({"path":file,"previewId":empty["previewId"]})
+        )
+    );
+    for (method, params) in [
+        (
+            "recover_legacy_preview_upload",
+            json!({"name":"private.nrb","data":content}),
+        ),
+        (
+            "recover_legacy_checked_upload",
+            json!({"name":"private.pb","data":"bad", "previewId":"private"}),
+        ),
+        ("recover_legacy_checked", json!({"path":file})),
+    ] {
+        let error = rpc_err(addr, method, params);
+        assert!(error.contains("restore.invalid") && !error.contains("private"));
+    }
+    assert!(!db.exists());
+    assert_eq!(fs::read(&prefs).expect("preferences untouched"), b"{}");
+    rpc_ok(
+        addr,
+        "restore_backup_upload",
+        json!({"name":"metadata.pb","data":BASE64.encode(LEGACY),"apply":true}),
+    );
+    let plan = preview();
+    assert_eq!(plan["books"], 1);
+    assert_eq!(plan["chapters"], 1);
+    assert_eq!(
+        plan,
+        rpc_ok(addr, "recover_legacy_preview", json!({"path":file}))
+    );
+    let apply = |id: &serde_json::Value| json!({"name":"input.pb","data":content,"previewId":id});
+    assert!(
+        rpc_err(
+            addr,
+            "recover_legacy_checked_upload",
+            apply(&empty["previewId"])
+        )
+        .contains("restore.stale")
+    );
+    let mut changed = FULL.to_vec();
+    *changed.last_mut().expect("last byte") = b'!';
+    fs::write(&file, &changed).expect("input replaced");
+    for (method, params) in [
+        (
+            "recover_legacy_checked",
+            json!({"path":file,"previewId":plan["previewId"]}),
+        ),
+        (
+            "recover_legacy_checked_upload",
+            json!({"name":"input.pb","data":BASE64.encode(changed),"previewId":plan["previewId"]}),
+        ),
+    ] {
+        let error = rpc_err(addr, method, params);
+        assert!(error.contains("restore.stale") && !error.contains("River light"));
+    }
+    assert_eq!(preview(), plan);
+    fs::write(&file, FULL).expect("original input");
+    assert_eq!(
+        rpc_ok(
+            addr,
+            "recover_legacy_checked_upload",
+            apply(&plan["previewId"])
+        ),
+        plan
+    );
+    let stale = rpc_err(
+        addr,
+        "recover_legacy_checked",
+        json!({"path":file,"previewId":plan["previewId"]}),
+    );
+    assert!(
+        stale.contains("restore.stale") && !stale.contains(plan["previewId"].as_str().expect("id"))
+    );
+    assert_eq!(preview()["chapters"], 0);
+    let text = rpc_ok(
+        addr,
+        "chapter_text",
+        json!({"bookId":1,"index":0,"offset":0,"limit":64}),
+    );
+    assert_eq!(text["text"], "River light.");
+}
+
+#[test]
 fn checked_upload_and_path_reject_different_inputs_or_changed_destinations() {
     let source = TestServer::start();
     rpc_ok(

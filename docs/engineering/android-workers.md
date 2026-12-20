@@ -24,6 +24,28 @@ An older listening position is a local recovery option. The selected chapter, st
 
 Use an authorized Android target with the primary profile active. Reserve one device run at a time. Use the host checkout that built and signed the test APK. The probe verifies the exact installed bytes and an existing ownership receipt before any replacement or profile access. Keep the private receipts in the ignored workspace. Never substitute a personal profile or copy an ownership receipt to a different device.
 
+Run this command by itself to check media controls without speech.
+
+```powershell
+./tool/dev.ps1 native -Device $device -SpeechControlsProbe
+```
+
+The signed speech probe opens its private Media3 controller and skips engine
+selection and synthesis. With other media idle, the probe simulates temporary
+focus loss, seeks while suspended, checks a single resume, then verifies that
+Pause, permanent loss and Stop each cancel automatic resume. It never requests
+system audio focus. A pass covers controller state and the playback policy.
+Actual focus delivery, disconnects, background and lock-screen playback,
+hardware controls and service shutdown still require separate device checks.
+
+Use `./tool/dev.ps1 native -Device $device -DocumentProbe` on API 29 or
+later to exercise backup delivery with a private in-process provider.
+No shared folder or persistent grant is needed. A completed write whose
+identity or size cannot be confirmed after close is left in place.
+Check the destination before trying again.
+
+Choose other checks separately. The speech probe can request file synthesis.
+
 ```powershell
 ./tool/dev.ps1 native -Device $device
 ./tool/dev.ps1 native -Device $device -SpeechProbe

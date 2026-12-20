@@ -21,6 +21,8 @@ param(
     [switch] $DownloadProbe,
     [switch] $FinishInterruptedDownload,
     [switch] $SpeechProbe,
+    [switch] $SpeechControlsProbe,
+    [switch] $DocumentProbe,
     [switch] $Web,
     [switch] $Integration,
     [switch] $CompareFull,
@@ -48,9 +50,13 @@ param(
     [switch] $Yes
 )
 $ErrorActionPreference = 'Stop'
-if ($SpeechProbe -and $DownloadProbe) { throw 'Choose one Android probe at a time.' }
+$instrumentation = $SpeechProbe -or $SpeechControlsProbe -or $DocumentProbe
+if (($instrumentation -and $DownloadProbe) -or ($SpeechProbe -and $DocumentProbe) -or
+    ($SpeechControlsProbe -and ($SpeechProbe -or $DocumentProbe))) {
+    throw 'Choose one Android probe at a time.'
+}
 if ($FinishInterruptedDownload -and !$DownloadProbe) { throw 'Finishing an interrupted run requires -DownloadProbe.' }
-if (($SpeechProbe -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device -or $Device -eq 'windows' -or $Release)) {
+if (($instrumentation -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device -or $Device -eq 'windows' -or $Release)) {
     throw 'This Android probe requires native -Device <id> in debug mode.'
 }
 if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
@@ -267,10 +273,12 @@ try {
         }
         test { Invoke-ReaderTool flutter @('test','--no-pub','--concurrency=1','--reporter','expanded',$TestPath) }
         native {
-            if ($DownloadProbe -or $SpeechProbe) {
+            if ($DownloadProbe -or $instrumentation) {
                 $run = [Guid]::NewGuid().ToString('N')
-                $probeScript = if ($SpeechProbe) { 'android_speech_probe.py' } else { 'android_download_probe.py' }
+                $probeScript = if ($instrumentation) { 'android_speech_probe.py' } else { 'android_download_probe.py' }
                 $probeArgs = @('-B',"$PSScriptRoot/$probeScript",'--device',$Device,'--run',$run)
+                if ($DocumentProbe) { $probeArgs += '--documents' }
+                if ($SpeechControlsProbe) { $probeArgs += '--controls' }
                 $previous = $null
                 if ($FinishInterruptedDownload) {
                     $previous = & python @probeArgs --preflight --interrupted-owner
@@ -283,10 +291,11 @@ try {
                 }
                 if ($DownloadProbe -and $LASTEXITCODE -eq 2) { throw 'Android is deferring scheduled work. Retry after normal foreground use.' }
                 if ($LASTEXITCODE) { throw 'Android probe preflight failed.' }
-                & "$PSScriptRoot/install-android.ps1" -Device $Device -ProbeId $run -DownloadProbe:$DownloadProbe -SpeechProbe:$SpeechProbe -PreviousDownload $previous
+                & "$PSScriptRoot/install-android.ps1" -Device $Device -ProbeId $run -DownloadProbe:$DownloadProbe -SpeechProbe:$instrumentation -PreviousDownload $previous
                 & python @probeArgs
                 if ($DownloadProbe -and $LASTEXITCODE -eq 2) { throw 'Android is deferring scheduled work. Retry after normal foreground use.' }
                 if ($SpeechProbe -and $LASTEXITCODE -eq 2) { throw 'Offline synthesis could not be verified.' }
+                if ($DocumentProbe -and $LASTEXITCODE -eq 2) { throw 'Document checks require Android API 29 or later.' }
                 if ($LASTEXITCODE) { throw 'Android probe failed.' }
                 break
             }

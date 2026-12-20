@@ -33,6 +33,29 @@ fn book(chapter: Vec<u8>) -> Vec<u8> {
 }
 
 #[test]
+fn repeated_fields_share_the_same_page_limit() {
+    let entries = "Text##$@@a##$%%@@".repeat(49_999);
+    let backup = field(
+        1,
+        book(
+            [
+                field(1, "/ch/1"),
+                field(10, entries),
+                field(
+                    10,
+                    r#"[{"type":"Text","text":"one"},{"type":"Text","text":"two"}]"#,
+                ),
+            ]
+            .concat(),
+        ),
+    );
+    assert_eq!(
+        nextreader_engine::data::restore::checked_error(decode(&backup).expect_err("many pages")),
+        "restore.limit"
+    );
+}
+
+#[test]
 fn stable_library_retains_metadata_without_inventing_missing_text() {
     let chapter = [
         field(1, "/ch/1"),
@@ -133,6 +156,97 @@ fn zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
 fn content(source_id: i64, key: &str, content: &str) -> Vec<u8> {
     let chapter = [field(1, key), field(2, "Offline title"), field(10, content)].concat();
     [field(1, "/book"), number(2, source_id), field(3, chapter)].concat()
+}
+
+#[test]
+fn legacy_text_pages_require_objects_even_if_an_array_has_two_strings() {
+    let bad = field(
+        3,
+        book(
+            [
+                field(1, "/ch/1"),
+                field(10, r#"[["Text","not a page object"]]"#),
+            ]
+            .concat(),
+        ),
+    );
+    assert!(decode(&bad).is_err());
+}
+
+#[test]
+fn recovery_never_treats_an_unrecognized_serialized_page_as_a_plain_string() {
+    use nextreader_engine::data::restore::PreparedRestore;
+    use std::io::Write;
+    let pages = field(
+        1,
+        book([field(1, "/ch/1"), field(10, "ImageUrl##$$@@asset")].concat()),
+    );
+    let mut file = tempfile::tempfile().expect("legacy string fixture");
+    file.write_all(&pages).expect("write fixture");
+    let tmp = tempfile::tempdir().expect("fixture");
+    let db = tmp.path().join("unopened.db");
+    assert_eq!(
+        PreparedRestore::read(file, true)
+            .expect("metadata")
+            .preview_missing(&db.display().to_string())
+            .expect_err("not plain text"),
+        "restore.invalid"
+    );
+    assert!(!db.exists());
+}
+
+#[test]
+fn recovery_accepts_text_from_zip_and_older_gzipped_string_lists() {
+    use nextreader_engine::{api, data::restore::PreparedRestore};
+    use std::io::Write;
+    let old = field(
+        1,
+        book([field(1, "/ch/1"), field(10, "One."), field(10, "دو")].concat()),
+    );
+    let zipped = zip(&[
+        ("metadata.proto.gz", gzip(&v4())),
+        (
+            "chapters/-42_0.pb",
+            content(
+                -42,
+                "/ch/1",
+                r#"[{"type":"Text","text":"One."},{"type":"Text","text":"دو"}]"#,
+            ),
+        ),
+    ]);
+    let read = |bytes: &[u8]| {
+        let mut file = tempfile::tempfile().expect("synthetic archive");
+        file.write_all(bytes).expect("fixture");
+        PreparedRestore::read(file, true).expect("legacy reader")
+    };
+    for bytes in [zipped, gzip(&gzip(&old))] {
+        let temp = tempfile::tempdir().expect("library");
+        let db = temp.path().join("library.db").display().to_string();
+        read(&v4()).merge(&db, true).expect("metadata");
+        let mut clipped = tempfile::tempfile().expect("clipped fixture");
+        clipped
+            .write_all(&bytes[..bytes.len() - 1])
+            .expect("short write");
+        assert!(PreparedRestore::read(clipped, true).is_err());
+        assert_eq!(
+            api::list_books(db.clone()).expect("no partial recovery")[0].downloaded,
+            0
+        );
+        let review = read(&bytes).preview_missing(&db).expect("review");
+        assert_eq!((review.books, review.chapters), (1, 1));
+        let receipt = read(&bytes)
+            .confirm_missing(&db, &review.preview_id)
+            .expect("approve")
+            .apply()
+            .expect("recover");
+        assert_eq!(receipt, review);
+        let id = api::list_books(db.clone()).expect("shelf")[0].id;
+        assert_eq!(
+            api::read_chapter(db.clone(), id, 0).expect("read").text,
+            "One.\n\nدو"
+        );
+        api::release_idle_library(db);
+    }
 }
 
 #[test]

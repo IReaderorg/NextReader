@@ -199,19 +199,40 @@ pub fn restore_backup_preview(db: String, path: String) -> Result<u32, String> {
 pub fn restore_backup_checked(db: String, path: String, preview_id: String) -> Result<u32, String> {
     PreparedRestore::path(file).and_then(|input| input.confirm(&db, &preview_id)).and_then(|approved| approved.apply())
 }
+pub fn recover_legacy_preview(db: String, path: String) -> Result<u32, String> {
+    PreparedRestore::path(file).and_then(|input| input.preview_missing(&db))
+}
+pub fn recover_legacy_checked(db: String, path: String, preview_id: String) -> Result<u32, String> {
+    PreparedRestore::path(file).and_then(|input| input.confirm_missing(&db, &preview_id)).and_then(|approved| approved.apply())
+}
 """)
         routes = ROUTE.replace('_ => Err', """
         "restore_backup_preview" => upload::restore_path(state, string(params,"path")?, upload::RestoreMode::Preview),
         "restore_backup_checked" => upload::restore_path(state, string(params,"path")?, upload::RestoreMode::checked(params)?),
+        "recover_legacy_preview" => upload::restore_path(state, string(params,"path")?, upload::RestoreMode::RecoveryPreview),
+        "recover_legacy_checked" => upload::restore_path(state, string(params,"path")?, upload::RestoreMode::recovery_checked(params)?),
+        "restore_backup_preview_upload" => upload::restore_upload(state, params, upload::RestoreMode::Preview),
+        "restore_backup_checked_upload" => upload::restore_upload(state, params, upload::RestoreMode::checked(params)?),
+        "recover_legacy_preview_upload" => upload::restore_upload(state, params, upload::RestoreMode::RecoveryPreview),
+        "recover_legacy_checked_upload" => upload::restore_upload(state, params, upload::RestoreMode::recovery_checked(params)?),
         _ => Err""")
         helper = """
-    pub(super) fn checked(params: &Map) -> Result<Self, String> {
+    fn preview_id(params: &Map) -> Result<&str, String> {
         let id = params.get("previewId")?;
         restore::validate_preview_id(id)?;
-        Ok(Self::Checked(id))
+        Ok(id)
+    }
+    pub(super) fn checked(params: &Map) -> Result<Self, String> {
+        Ok(Self::Checked(Self::preview_id(params)?))
+    }
+    pub(super) fn recovery_checked(params: &Map) -> Result<Self, String> {
+        Ok(Self::RecoveryChecked(Self::preview_id(params)?))
     }
 pub(super) fn restore_path(state: &State, path: &Path, mode: RestoreMode) -> Result<Value, String> {
     restore(state, file, old, mode)
+}
+pub(super) fn restore_upload(state: &State, params: &Map, mode: RestoreMode) -> Result<Value, String> {
+    restore(state, payload(params, limit as u64)?, old, mode)
 }
 pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -> Result<Value, String> {
     let input = PreparedRestore::read(file, old);
@@ -219,6 +240,11 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
         RestoreMode::Preview => { encode(archive.preview(&db)) }
         RestoreMode::Checked(id) => {
             let approved = input.and_then(|archive| archive.confirm(&db, id))?;
+            encode(approved.apply())
+        }
+        RestoreMode::RecoveryPreview => { encode(archive.preview_missing(&db)) }
+        RestoreMode::RecoveryChecked(id) => {
+            let approved = input.and_then(|archive| archive.confirm_missing(&db, id))?;
             encode(approved.apply())
         }
     }
@@ -229,13 +255,38 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
         self.write(path, helper)
         body = self.result()
         self.assertTrue(body["ok"], body)
-        self.assertEqual(body["counts"]["http"], 3)
-        for token in ("confirm(", "validate_preview_id(", "apply(", "preview("):
+        self.assertEqual(body["counts"]["http"], 5)
+        for token in ("confirm(", "validate_preview_id(", "apply(", "preview(",
+                      "confirm_missing(", "preview_missing(", "Self::RecoveryChecked("):
             self.write(path, helper.replace(token, "removed("))
             self.failure("contracts.missingDispatch")
         self.write(path, helper)
         self.write(RPC, routes.replace("RestoreMode::checked(params)?", "RestoreMode::Preview"))
         self.failure("contracts.missingDispatch")
+        for operation, wrong in (("::recovery_checked(", "::checked("),
+                                 ("::RecoveryPreview", "::Preview")):
+            self.write(RPC, routes.replace(operation, wrong))
+            self.failure("contracts.missingDispatch")
+        # A correct path adapter cannot cover an unchecked browser upload.
+        for operation, wrong in (("::recovery_checked(params)?", "::checked(params)?"),
+                                 ("::RecoveryPreview", "::Preview"),
+                                 ("::checked(params)?", "::Preview"),
+                                 ("::Preview", "::checked(params)?")):
+            target = "restore_upload(state, params, upload::RestoreMode" + operation
+            self.write(RPC, routes.replace(target, target.replace(operation, wrong)))
+            self.failure("contracts.missingDispatch")
+        self.write(RPC, routes)
+        self.write(path, helper.replace("old, mode)\n}\npub(super) fn restore(",
+                                        "old, RestoreMode::Legacy(true))\n}\npub(super) fn restore("))
+        self.failure("contracts.missingDispatch")
+
+    def test_terminal_uploads_must_have_a_matching_allowlist_entry(self):
+        source = "engine/cli/src/transfer.rs"
+        self.write(source, 'fn recover() { input.upload(ctx, "terminal_recover_legacy_checked", params) }')
+        self.failure("contracts.terminalRoute")
+        base = (self.root / TERMINAL).read_text()
+        self.write(TERMINAL, base.replace('_ => Err', '"terminal_recover_legacy_checked" => run(), _ => Err'))
+        self.assertTrue(self.result()["ok"])
 
     def test_matrix_requires_real_call_sites_and_keeps_native_only_methods_private(self):
         self.write(API, FUNCTION + "\npub fn device_vault_slot(db: String) -> String { slot(db) }\n")

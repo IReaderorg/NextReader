@@ -40,7 +40,7 @@ pub struct Chapter {
     #[prost(bool, tag = "5")]
     bookmark: bool,
     #[prost(string, tag = "10")]
-    content: String,
+    pub(crate) content: String,
     #[prost(int64, tag = "12")]
     page: i64,
 }

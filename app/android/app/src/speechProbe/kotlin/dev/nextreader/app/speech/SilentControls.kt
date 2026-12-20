@@ -31,6 +31,9 @@ internal class SilentControls(private val host: Instrumentation) {
     private var session: MediaSession? = null
     private var pending: ListenableFuture<MediaController>? = null
 
+    // Keep focus suppression across timeline updates, as SpeechService does.
+    private fun updatePlayer() = player.update(playback, focus.pendingResume)
+
     private fun setPlaying(play: Boolean) {
         if (play) {
             if (focus.requestPlay()) playback.resume()
@@ -38,7 +41,7 @@ internal class SilentControls(private val host: Instrumentation) {
             focus.userPaused()
             playback.pause()
         }
-        player.update(playback, focus.pendingResume)
+        updatePlayer()
         callbacks.offer(if (play) "play" else "pause")
     }
 
@@ -47,17 +50,18 @@ internal class SilentControls(private val host: Instrumentation) {
             callbacks.offer("unexpected")
             return
         }
-        player.update(playback)
+        updatePlayer()
         callbacks.offer(if (next) "next" else "previous")
     }
 
     private fun open(app: Context, run: String): ListenableFuture<MediaController> {
         player = SpeechPlayer(::setPlaying, ::seek) {
+            focus.userPaused()
             playback.pause()
             player.update(null)
             callbacks.offer("stop")
         }
-        player.update(playback)
+        updatePlayer()
         val guard = object : MediaSession.Callback {
             override fun onConnect(
                 session: MediaSession,
@@ -77,7 +81,7 @@ internal class SilentControls(private val host: Instrumentation) {
             .buildAsync().also { pending = it }
     }
 
-    fun verify(app: Context, run: String) {
+    fun verify(app: Context, run: String, focusChecks: Boolean) {
         val audio = checkNotNull(app.getSystemService(AudioManager::class.java))
         check(!audio.isMusicActive)
         try {
@@ -96,6 +100,24 @@ internal class SilentControls(private val host: Instrumentation) {
                 }
                 check(callbacks.poll(1, TimeUnit.SECONDS) == name)
             }
+            fun interrupt(transient: Boolean = true) {
+                // Feed only the production policy and player. Never acquire
+                // system focus, start the speech service or send a broadcast.
+                host.onAppMain {
+                    check(!audio.isMusicActive)
+                    focus.interrupt(transient, wasPlaying = playback.playWhenReady)
+                    playback.pause()
+                    updatePlayer()
+                }
+                if (transient) {
+                    awaitState {
+                        playWhenReady && !isPlaying &&
+                            playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+                    }
+                } else {
+                    awaitState { !playWhenReady && !isPlaying }
+                }
+            }
             awaitState { !playWhenReady && !hasPreviousMediaItem() && hasNextMediaItem() }
             command("next") { seekToNext() }
             awaitState { !playWhenReady && hasPreviousMediaItem() && hasNextMediaItem() }
@@ -107,22 +129,45 @@ internal class SilentControls(private val host: Instrumentation) {
             awaitState { !hasPreviousMediaItem() && hasNextMediaItem() }
             command("play") { play() }
             awaitState { playWhenReady }
-            // Simulate an interruption without requesting or taking system
-            // audio focus. The controller must still be able to cancel Play.
-            host.onAppMain {
-                focus.interrupt(transient = true, wasPlaying = playback.playWhenReady)
-                playback.pause()
-                player.update(playback, focus.pendingResume)
-            }
-            awaitState {
-                playWhenReady && !isPlaying &&
-                    playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            interrupt()
+            if (focusChecks) {
+                command("next") { seekToNextMediaItem() }
+                // Check the player too. A controller can optimistically
+                // project a seek before it receives the player's state.
+                host.onAppMain {
+                    check(player.playbackSuppressionReason ==
+                        Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+                }
+                awaitState { playWhenReady && !isPlaying && hasPreviousMediaItem() }
+                host.onAppMain {
+                    check(!audio.isMusicActive)
+                    check(focus.resumeOnGain() && focus.requestPlay())
+                    playback.resume()
+                    updatePlayer()
+                }
+                awaitState { isPlaying && hasPreviousMediaItem() }
+                check(!host.onAppMain { focus.resumeOnGain() })
+                interrupt()
             }
             command("pause") { pause() }
             awaitState { !playWhenReady }
             check(!host.onAppMain { focus.resumeOnGain() })
+            if (focusChecks) {
+                command("play") { play() }
+                awaitState { isPlaying }
+                interrupt()
+                interrupt(transient = false)
+                check(!host.onAppMain { focus.resumeOnGain() })
+                command("play") { play() }
+                awaitState { isPlaying }
+                interrupt()
+            }
             command("stop") { stop() }
             awaitState { playbackState == Player.STATE_IDLE }
+            if (focusChecks) {
+                awaitState { !playWhenReady && !isPlaying && mediaItemCount == 0 }
+                check(!host.onAppMain { focus.resumeOnGain() })
+            }
         } finally {
             host.onAppMain {
                 pending?.let { MediaController.releaseFuture(it) }
