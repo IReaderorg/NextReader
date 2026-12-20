@@ -93,3 +93,37 @@ milestones unchanged for comparisons. Investigate work preceding the first
 frame and the privacy-gated shelf separately. Repeat in release mode and
 on lower-end hardware before deciding shipping budgets. No discharge,
 temperature or long-session conclusion follows from this run.
+
+### Startup after changing locale and privacy initialization
+
+The English delegate now returns the built-in catalog immediately. In the
+English widget test a pending protection request reached the gate in the
+first frame. A delayed Spanish catalog still waited for its own data.
+Restoring an imported face now starts after setup and unlock. A cover
+invalidates pending reads and publication. This is a privacy requirement
+even when the bundled face is the only one used in a timing run.
+
+The sealed profile above passed its integrity check on an upgraded build
+and on a second launch of that same installed APK. The production entry
+point, platform locale selection, fixture, lab, display, gestures and
+measurement code stayed the same. The probe did not record the resolved
+device locale. These samples cannot isolate the English delegate's cost.
+Each cell below gives first frame, usable shelf, interactive chapter
+and guard time in ms for one launch, rounded independently.
+
+| Pair | Upgrade cold | Upgrade warm | Repeat cold | Repeat warm |
+| --- | --- | --- | --- | --- |
+| 1 | 2254 / 2936 / 405 / 489 | 772 / 987 / 187 / 183 | 2982 / 3697 / 322 / 518 | 733 / 981 / 205 / 155 |
+| 2 | 2258 / 2873 / 204 / 410 | 474 / 719 / 167 / 130 | 3122 / 3681 / 278 / 542 | 854 / 1057 / 253 / 154 |
+| 3 | 2489 / 2937 / 209 / 96 | 512 / 760 / 382 / 119 | 3258 / 3912 / 242 / 659 | 939 / 1144 / 214 / 166 |
+| 4 | 2740 / 3360 / 227 / 441 | 922 / 1195 / 240 / 170 | 2124 / 2574 / 229 / 308 | 484 / 728 / 194 / 137 |
+| 5 | 3620 / 4399 / 285 / 932 | 853 / 1100 / 207 / 171 | 2448 / 2851 / 216 / 358 | 498 / 709 / 219 / 146 |
+
+Median shelf times were 2,937 and 3,681 ms cold, 987 and 981 ms warm.
+Both runs were slower than the first five-pair baseline. Cold first-frame
+medians rose to 2,489 and 2,982 ms. Median time from that frame to a
+usable shelf was 619 and 560 ms cold, 246 and 211 ms warm. Peak RSS
+reached 250.3 and 254.3 MB. Clock bounds stayed below 2 ms. The two
+observations on the same APK also differed substantially. No improvement
+is established. Keep launch timing open and isolate startup before the
+first frame before changing the reader or weakening any privacy checks.

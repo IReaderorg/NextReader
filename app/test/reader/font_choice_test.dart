@@ -29,7 +29,7 @@ class _Files implements ReaderFontRepository {
   }
 
   @override
-  Future<void> activate(ReaderFont selected) async {
+  Future<void> activate(ReaderFont selected, {bool Function()? current}) async {
     if (broken) throw const ReaderFontFailure();
     expect(selected.digest, face.digest);
   }

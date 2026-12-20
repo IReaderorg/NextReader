@@ -17,7 +17,7 @@ class _Repository implements ReaderFontRepository {
   }
 
   @override
-  Future<void> activate(ReaderFont face) async {
+  Future<void> activate(ReaderFont face, {bool Function()? current}) async {
     if (broken) throw const ReaderFontFailure();
   }
 

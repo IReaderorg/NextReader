@@ -47,7 +47,7 @@ impl Snapshot {
             .books
             .iter()
             .any(|entry| !entry.saved.reviews.is_empty());
-        if reviews || translations || !self.downloads.is_empty() {
+        if reviews || translations || self.log.linked || !self.downloads.is_empty() {
             guard.scan(
                 conn,
                 "linked_books",
@@ -82,7 +82,7 @@ impl Snapshot {
                 "SELECT * FROM download_pending ORDER BY position",
             )?;
         }
-        if reviews || translations {
+        if reviews || translations || self.log.legacy {
             guard.scan(
                 conn,
                 "legacy_chapters",

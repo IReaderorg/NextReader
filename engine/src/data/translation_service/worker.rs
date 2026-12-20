@@ -3,7 +3,7 @@
 //! transactions. Each attempt holds its own cancellation token.
 use super::{
     Issue, Permit, Session, Shared, Status, provider,
-    queue::{self, Job},
+    queue::{self, Inputs, Job},
 };
 use crate::{
     data::{
@@ -13,7 +13,6 @@ use crate::{
         trace_scope, translations,
     },
     domain::{
-        reading_preferences::ReadingServer,
         reading_rules::apply,
         translation_service::Plan,
         translations::{MAX_TEXT_BYTES, TranslationRecord, source_hash},
@@ -175,7 +174,7 @@ fn execute(
     id: &str,
     permit: &Permit,
 ) -> Result<Outcome, Issue> {
-    let (job, server, original, rules) = {
+    let (job, inputs, rules) = {
         let local = live(shared, permit)?;
         let tx = conn.transaction()?;
         let job = queue::job(&tx, id)?;
@@ -183,20 +182,22 @@ fn execute(
             return Err(Issue::Cancelled);
         }
         let speech = local.views.get(id).and_then(|view| view.speech.as_deref());
-        let (server, original) = job.load(&tx, speech)?;
+        let inputs = job.load(&tx, speech)?;
         let rules =
             reading_rules::rules_in(&tx, Some(job.task.book_id)).map_err(|_| Issue::Storage)?;
         tx.commit()?;
-        (job, server, original, rules)
+        (job, inputs, rules)
     };
-    let prepared = apply(&rules, job.task.book_id, &original, job.task.use_glossary).map_err(
-        |code| match code.as_str() {
-            "rules.tooLong" | "rules.expansion" | "rules.complexity" | "rules.limit" => {
-                Issue::TooLarge
-            }
-            _ => Issue::Unavailable,
-        },
-    )?;
+    let prepared = apply(
+        &rules,
+        job.task.book_id,
+        &inputs.original,
+        job.task.use_glossary,
+    )
+    .map_err(|code| match code.as_str() {
+        "rules.tooLong" | "rules.expansion" | "rules.complexity" | "rules.limit" => Issue::TooLarge,
+        _ => Issue::Unavailable,
+    })?;
     let hash = source_hash(&prepared);
     let mut plan = Plan::new(prepared)?;
     {
@@ -215,14 +216,15 @@ fn execute(
                 tx.commit()?;
                 return Ok(Outcome::Paused);
             }
-            job.current(&tx, &original)?;
+            job.current(&tx, &inputs)?;
             tx.commit()?;
         }
         let trace = permit
             .trace
             .as_ref()
             .map(|pending| pending.scope.child(Layer::Http, "translation"));
-        let response = provider::translate(&server, &texts, permit.key.trim(), &permit.cancelled);
+        let response =
+            provider::translate(&inputs.server, &texts, permit.key.trim(), &permit.cancelled);
         if let Some(trace) = trace {
             // UTF-8 text bytes only. Provider envelopes can contain credentials.
             trace.finish(
@@ -245,7 +247,7 @@ fn execute(
     }
     let output = plan.finish()?;
     let mut local = live(shared, permit)?;
-    publish(conn, &mut local, job, server, &original, output)?;
+    publish(conn, &mut local, job, inputs, output)?;
     Ok(Outcome::Completed)
 }
 
@@ -342,12 +344,11 @@ fn publish(
     conn: &mut Connection,
     local: &mut Session,
     job: Job,
-    server: ReadingServer,
-    original: &str,
+    inputs: Inputs,
     output: String,
 ) -> Result<(), Issue> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    job.current(&tx, original)?;
+    job.current(&tx, &inputs)?;
     let task = job.task;
     let mut saved = false;
     let mut issue = None;
@@ -356,8 +357,8 @@ fn publish(
             book_id: task.book_id,
             chapter_index,
             title: task.title,
-            source_lang: server.source,
-            target_lang: server.target,
+            source_lang: inputs.server.source,
+            target_lang: inputs.server.target,
             source_hash: job.source_hash,
             text: output,
             updated_at_ms: tx.query_row(

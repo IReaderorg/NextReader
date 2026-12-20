@@ -26,6 +26,14 @@ Clearing chapter history leaves reading statistics intact. Removing a book detac
 
 Resetting statistics deletes the reading sessions while preserving goals, books, annotations and reading positions. A previous [portable backup](backup.md) can restore sessions after a reset. Review the merge summary before applying a backup.
 
+When chapters move within a linked or imported book, overlapping portable
+backups use the [chapter identities](backup.md#reading-sessions-and-goals)
+to count the same completed chapter once. A later checkpoint for that
+chapter can extend the time even if its number changed. A different chapter
+at the old number cannot extend that attached session. Historical activity
+without a chapter key still has only its opaque book identifier and number.
+An earlier incorrect merge cannot be reconstructed from those values.
+
 ## Implementation and verification
 
 The domain use cases and repository contract live in `engine/src/domain/statistics.rs`. SQLite schema version 7 stores one row per session, with an optional row for goal settings. A write transaction checks session identity and elapsed time before accepting the newest checkpoint. The dashboard groups these rows by date within a single read transaction. There is no independent counter to become inconsistent on retry.

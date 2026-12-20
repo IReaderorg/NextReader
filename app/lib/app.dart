@@ -32,6 +32,7 @@ import 'features/library/presentation/open_library_book.dart';
 import 'features/library/presentation/book_lookup.dart';
 import 'features/library/presentation/epub_transfer_sheet.dart';
 import 'features/library/presentation/shelf.dart';
+import 'features/reader/fonts.dart' show ReaderFontRepository;
 import 'features/sources/domain/source.dart';
 import 'features/sources/webview_challenge.dart';
 import 'features/sources/presentation/add_source_page.dart';
@@ -49,6 +50,7 @@ class NextReader extends StatefulWidget {
     super.key,
     required this.library,
     this.preferences,
+    this.fontRepository,
     this.downloads,
     this.statistics,
     this.storage,
@@ -61,6 +63,7 @@ class NextReader extends StatefulWidget {
   final SourceLibrary? downloads;
   final StatisticsRepository? statistics;
   final SharedPreferences? preferences;
+  final ReaderFontRepository? fontRepository;
   final AppServices? services;
   @override
   State<NextReader> createState() => _NextReaderState();
@@ -69,7 +72,11 @@ class NextReader extends StatefulWidget {
 class _NextReaderState extends State<NextReader> {
   late bool _started = widget.storage?.completed ?? true;
   late final downloads = widget.downloads ?? createDownloads(widget.library);
-  late final settings = ReadingPreferences(widget.preferences);
+  late final settings = ReadingPreferences(
+    widget.preferences,
+    fontRepository: widget.fontRepository,
+    restoreFont: false,
+  );
   late final AppServices services =
       widget.services ?? AppServices.create(preferences: widget.preferences);
   late final ReadingActivity? activity = _activity();
@@ -173,6 +180,34 @@ class _HomeState extends State<_Home> {
   bool updating = false;
   bool _stopUpdate = false;
   double? updateProgress;
+  bool _fontRequested = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final fonts = widget.settings.fonts;
+    if (_fontRequested || fonts == null || fonts.selected == null) return;
+    if (SecurityScope.maybeOf(context)?.sealed == true) return;
+    _fontRequested = true;
+    // Home is mounted only after setup and unlock. A cover can still arrive
+    // before this frame ends or while the previous session's read is pending.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      SecurityController? owner() =>
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier;
+      while (mounted && owner()?.sealed != true) {
+        final security = owner();
+        final session = security?.coverSession;
+        bool current() =>
+            mounted &&
+            identical(owner(), security) &&
+            security?.sealed != true &&
+            security?.coverSession == session;
+        await fonts.restore(current: current);
+        if (current()) return;
+      }
+      _fontRequested = false;
+    });
+  }
 
   @override
   void initState() {
@@ -185,10 +220,20 @@ class _HomeState extends State<_Home> {
   }
 
   Future<void> _openInitialLink() async {
+    // Called in initState. Capture the cover session without subscribing yet.
+    final owner = context
+        .getInheritedWidgetOfExactType<SecurityScope>()
+        ?.notifier;
+    final session = owner?.coverSession;
     final link = await deepLinkChannel.initialLink();
     if (link == null || !mounted || _linkRequest != 0) return;
     await WidgetsBinding.instance.endOfFrame;
-    if (mounted && _linkRequest == 0) await _handleDeepLink(link);
+    if (!mounted || _linkRequest != 0) return;
+    if (!identical(owner, SecurityScope.maybeOf(context)) ||
+        owner?.coverSession != session) {
+      return;
+    }
+    await _handleDeepLink(link);
   }
 
   @override

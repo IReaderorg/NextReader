@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
@@ -68,6 +69,67 @@ Future<void> _unlock(WidgetTester tester) async {
 
 void main() {
   final desktop = TargetPlatformVariant.only(TargetPlatform.windows);
+
+  for (final delayed in [false, true]) {
+    testWidgets(
+      'a pending initial link expires at cover before ${delayed ? 'the first frame' : 'the platform reply'}',
+      (tester) async {
+        const channel = MethodChannel('dev.nextreader.app/deep_links');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final result = Completer<String>();
+        var requests = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'initialDeepLink');
+          requests++;
+          return result.future;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        final books = _Books();
+        final owner = await _locked(tester, books);
+        expect(requests, 0);
+        await _unlock(tester);
+        expect(requests, 1);
+        if (delayed) {
+          await owner.session.changePrivacy(delay: LockDelay.minute);
+          result.complete('nextreader://book/2');
+          await tester.idle();
+        }
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        expect(owner.sealed, isTrue);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(owner.sealed, !delayed);
+        if (!delayed) {
+          await _unlock(tester);
+          result.complete('nextreader://book/2');
+          await tester.pumpAndSettle();
+        }
+        expect(books.lookups, isEmpty);
+        expect(find.byType(BookPage, skipOffstage: false), findsNothing);
+        deepLinkChannel.dispatchRaw('nextreader://book/1');
+        await tester.pumpAndSettle();
+        expect(books.lookups, [
+          [1],
+        ]);
+        expect(tester.widget<BookPage>(find.byType(BookPage)).book.id, 1);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      skip: kIsWeb,
+    );
+  }
 
   testWidgets('a pending Resume cannot cross lock and unlock', (tester) async {
     final books = _Books();

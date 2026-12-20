@@ -1,6 +1,6 @@
 # Production readiness and release evidence
 
-[Phase order](productivity-roadmap.md#two-active-tracks) · [Progress](progress.md) · [Workflow parity](../../PARITY.md) · [UI references](../ireader-ui-reference/README.md) · [Engine contracts](../../ARCHITECTURE.md)
+[Phase order](productivity-roadmap.md#execution-order) · [Progress](progress.md) · [Workflow parity](../../PARITY.md) · [UI references and motion](ireader-screen-coverage.md) · [Source compatibility plan](universal-sources.md) · [Engine contracts](../../ARCHITECTURE.md)
 
 **Decision pending. No platform is approved for release.** This guide records the gates for phases 22–32. A verified development workflow can support a gate. A release decision requires direct evidence on the candidate, including its distribution and upgrade path. Keep a separate row for each release target, OS version and browser family. If the supported set changes, record the scope decision explicitly.
 
@@ -127,6 +127,85 @@ cargo test --locked -p nextreader_engine --test backup -- --exact repeated_resto
 ```
 
 In two Windows development runs the ten integrity checks passed after 120 restores, 60 repeated imports and 240 progress and bookmark updates per run. The first run reported 2.738 seconds inside the test loop. The second took 2.523 seconds wall time for the test process and peaked at 13,062,144 sampled working-set bytes at 50 ms intervals. These are separate observations. Keep the exercise free of timing assertions. Actual device storage exhaustion, long sessions and physical interruption still require separate testing.
+
+### Reading history and translation approvals
+
+The Windows debug CLI restored a synthetic book containing three chapters
+with the same heading. It started with a 60-second completed visit to A.
+Each of seven cases merged, replayed, exported, restored to a fresh profile
+and replayed again. The control used the original order. The other cases
+changed the order or the active source, including a simulated reconnection
+and undo. Six cases originally miscounted completions. All seven now report
+two sessions and 120 seconds. Distinct chapters receive ten words of credit
+and repeat visits to A receive five. The local 42% position, read state,
+bookmark, text, history, highlight, note and quote cards survived.
+
+A later checkpoint using the same session and reordered key A reached
+120 seconds. A different chapter in A's original slot could not extend
+the 60-second session. The Rust tests include a real reconnect and undo,
+a changed link after review, refusal of a conflicting key and exact replay
+of a retained chapter with no remaining link. Previously detached records
+have no durable chapter identity. Their session time survives but a reused
+ordinal can still affect completion credit.
+
+The same build used a synthetic loopback translation responder. An edit
+one millisecond later was the control. Previously, a same-time edit was
+lost on a late reply or a retry after interruption, HTTP 503 or timeout.
+Both late replies now returned conflict (exit 5). The other requests
+returned unavailable (7) and timeout (124). All four retries returned
+conflict before contacting the responder. All four original and four
+reopened integrity checks passed. The actual HTTP adapter also rejected
+a late reply after an edit through a second client. The upgrade test
+requires explicit new approval for old replacements and verifies the
+new operation succeeds. No external service or account was used.
+
+On the Windows-backed Chrome client, two reviewed uploads added one new
+book and then merged a second visit into the duplicate. Reading Hub showed
+two minutes and two chapters. A replay, a third visit and a later
+checkpoint through the CLI left three visits, four minutes and ten words.
+The conflicting preview failed. Reopening Reading Hub showed the four
+minutes. The local position, bookmark, history, note, two quotes and all
+three offline passages matched after the merge. The restore notification
+counts books and duplicates, not newly merged personal records.
+
+The same browser approved a translation through a loopback responder.
+Another client changed the stored translation without changing its time.
+The reply was refused and cancelling left just one provider request. The
+reader still showed its earlier view until refresh, which loaded the
+other client's edit. A second explicit approval succeeded. The result
+survived closing the responder and reopening the chapter. This exercise
+used synthetic text, no account and no API key.
+
+### Protected browser sessions and diagnostics
+
+The same isolated Chrome profile imported a test font. A normal restart
+read it. After enabling app lock, a direct chapter launch showed only
+the lock page. No shelf, saved font or chapter request was observed.
+A failed unlock only submitted verification. A successful unlock then
+loaded the shelf, saved font, selected chapter and translation. The
+test disabled its temporary lock through the authenticated settings flow.
+This tests the app's privacy boundary. Server access control is separate.
+
+A controlled browser clipboard first denied the diagnostic report. The
+UI reported the failure. On a second attempt the test received one bounded
+plain-text report without the synthetic title, note, host or book text.
+The host clipboard was untouched. Actual OS clipboard behavior, screenshots
+and lifecycle protection require separate platform checks.
+
+### Concurrent category review
+
+On Windows, the CLI assigned synthetic books 2 and 3 to the first
+category and book 1 to the second. Chrome selected both books in the
+first category and opened the editor. After the CLI removed book 2 from
+the first category, the still-open editor added both books to the second.
+The first category contained 3 and the second contained 1, 2 and 3.
+After a browser reload, cancelling the reopened editor left the selection
+unchanged in storage. The CLI connected to the same synthetic profile
+after a Windows WebView2 app-mode restart. Both category sets, three
+sessions, four minutes, the bookmark, note and two quotes survived.
+Database integrity passed. This reproduces a stale approval even with
+UI checks for observed changes. Verify the same replay rejects the
+entire write, then reopen, review the new selection and apply again.
 
 ### Rollback during a batch cancellation
 

@@ -26,11 +26,18 @@ translations keep their existing format and backup behavior.
    by a crash may reserve that chapter for up to 15 minutes after its last
    checkpoint, preventing duplicate requests from another process.
 
-The engine reads settings and scoped rules from one snapshot. It compares
-the approved revision, provider fingerprint, original text and previous
-saved timestamp before sending another batch or publishing a translation.
-A different provider or changed original requires a new approval. Tasks
-cannot switch to a new endpoint on retry.
+The engine reads settings and scoped rules from one snapshot. A replacement
+approval binds the provider fingerprint to the prior saved text, timestamp,
+title, languages and original fingerprint. The worker checks the approved
+revision, provider, original chapter and prior saved values before sending
+each batch and again inside the publication transaction. A change requires
+new approval even if two edits used the same millisecond.
+
+Earlier queue entries recorded only the provider fingerprint and timestamp.
+For an older replacement, retry returns `translation.stale` before dispatch.
+Dismiss the old attempt after checking that no other process is working on
+it, then review the current text and start a new request. An older task
+without a prior translation can still resume if the slot remains empty.
 
 LibreTranslate receives an array of fragments and an optional API key in
 the JSON body. DeepL and OpenAI-compatible servers receive optional
@@ -78,7 +85,7 @@ Completed checkpoints are never sent again.
 
 - At most 256 tasks per library, including history, and four retained
   foreground tasks. Clear finished tasks to make space. A group can contain
-  at most 32 MiB of original UTF-8 text.
+  at most 32 MiB of UTF-8 text across originals and translations being replaced.
 - Each chapter is limited to 500,000 UTF-16 units before and after preparation.
   Batches contain at most 32 fragments and 2,000 UTF-16 units. Each chapter
   can use at most 256 batches.

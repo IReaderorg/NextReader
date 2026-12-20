@@ -1,0 +1,53 @@
+# Universal sources and the shared factory
+
+[Execution order](productivity-roadmap.md#execution-order) · [Current ABI and checks](source-compatibility.md) · [Source CLI](source-cli.md) · [Workflow inventory](workflow-inventory.md) · [UI checks](ireader-screen-coverage.md#sources-details-and-chapters)
+
+This is the implementation and verification plan for phases 11, 14–16, 20 and 22–29. **Keep the list of sources unchanged.** Work in the NextReader host and the separate `nextreader-sources` SDK, factory and build tools. Use the existing compiled modules, fixtures and data-only test vectors. No new sources, demos, site ports, registrations, hardcoded sites, remote index changes or publication. Read IReader and its `source-api` as a reference only.
+
+## Baseline and compatibility
+
+The v1 host accepts exported WebAssembly entry points with tagged JSON. Existing guests use the `Source` trait, listings, filters, search, details, chapter lists and content. The external SDK already has a simple HTML helper. The v1 response can include `ImageUrl`, but inspecting output alone misses losses in aggregation, persistence and display. The index builder can publish a separate PNG and an optional `icon_url`. Installation and presentation still need end-to-end checks.
+
+| Existing module | Local locked release build (bytes) | Packaged WASM (bytes) | Separate PNG (bytes) |
+| --- | ---: | ---: | ---: |
+| Test Source | 117,016 | 101,682 | — |
+| FreeWebNovel | 150,718 | 129,211 | 30,512 |
+
+These are separate baselines. Packaged sizes are from the locally available repository revision `2b97c283c3f4`. Compare identical compiler, optimizer and packaging steps before attributing any improvement. Track raw WASM, optimized WASM, actual compressed transfer, index and icon costs separately. Preserve the digest of the installed bytes.
+
+## What to reuse from IReader
+
+The read-only `source-api` reference at `1773288d520e` splits a family of sites into listing and search, detail, chapter list and content fetchers in `SourceFactory.kt`. Pre-fetched pages share the same parsing rules. Reuse that separation. Name the two chapter orders explicitly. The original factory reverses document order when its reverse flag is false, while the existing Rust helper reverses only on request. Test the final order and pagination across pages before adopting either default.
+
+`CatalogSource.kt`, `HttpSource.kt`, `simple/ChapterContent.kt` and `model/Page.kt` distinguish catalog types, optional capabilities, ordered prose and images, deferred pages, movie links and subtitles. Keep stable NextReader identifiers, including when a display name changes. The current external template ignores its chapter page argument. Exercise the next URL, last page and repeated-page refusal. Keep rules and selectors specific to any one site outside the app.
+
+## Delivery order
+
+1. **Keep old sources working.** Pin the unmodified v1 binaries, imports, request tags, Rust trait implementations, struct construction, existing IDs and keys. Exercise old guest on new host, ordinary updated guest on old host, missing optional data, malformed declarations, unsupported required features and rollback. Preserve working installations, grants, library links, offline data, notes, history and progress. Never infer authority from a label or icon.
+2. **Separate media kind from capability.** Extend the contract additively. Model a work with stable items and ordered content. A standalone film can have a single playable item. A series can group episodes by season. Prose can contain illustrations. A comic can consist entirely of ordered pages. A source may mix kinds. Optional data must not change the required v1 memory interface, imports or existing Rust struct literals. Discover extensions before calling them. Treat legacy responses as v1. Preserve unknown identifiers, skip unsupported optional presentation and give a localized explanation for unsupported actions. Reject incompatible required versions before activation.
+3. **Support images throughout.** Separate package icons, catalog covers, illustrations and ordered pages. Validate URLs, repository and image permissions, redirects, digests when provided, encoded size, dimensions, decoded pixels and types in Rust. Avoid sending credentials to unrelated origins. Bound concurrency and memory. Keep optional icons outside WASM, cache by verified identity and content, invalidate safely on replacement and render a local fallback for absent or invalid icons. Preserve the order of mixed content, page identity and offline state. A missing required page must be visible and retryable. Never mark partial content fully downloaded.
+4. **Simplify source authoring.** Compare IReader's factory, shared families, defaults, overrides and error handling with the existing SDK. Offer a reusable validated definition for metadata, origins, media capabilities, listings, pagination, search, details, items and content. Share common URL resolution, selectors and mapping, with typed overrides for exceptional behavior. Keep the existing custom trait available. Validate definitions and reject inconsistent permissions, duplicate keys and invalid selectors before packaging. Use the same input to compare factory outcomes with an existing guest. No separate registration path or copied per-site runtime.
+5. **Keep downloads small.** Keep HTTP, cookies, HTML and structured parsing, verification, image processing, caching, storage, retries and media resolution in the main Rust host. Keep site configuration and genuinely specific decisions in the module. Avoid carrying a network client, DOM, codec, image payload or duplicated general-purpose factory runtime in every WASM. Measure stripped releases with and without the optimizer, record changes to the host binary and memory, and check runtime behavior after optimization. Require comparable, repeatable savings before adopting a size optimization. Keep offline locked builds and the old artifact format available.
+6. **Run through the whole app.** Use the same Rust operation for native, Windows server and useful CLI workflows. Regenerate bridge changes once under one owner. Exercise source inventory, inspect, install or upgrade, filter, browse, search, add, resolve, resume, download when supported, offline reopen, clear cache, revoke grants and roll back. Match source icons in list and detail screens. New capability badges and actions must reflect actual host support. Preserve the reading path for older modules and test with limited memory and rapid navigation.
+
+## Reader-controlled WebView actions
+
+Include this in the factory and source UI work, following reference images 20–21. Reuse the app's normal platform WebView and the existing [checked handoff](source-compatibility.md#browser-handoff-compatibility). The reader opens an approved page and personally completes any site verification. Leave the platform browser identity and the site's controls intact.
+
+- Show loading progress, the current origin and a single fetch menu. Offer **Fetch Book Details**, **Fetch All Chapters** and **Cancel** for the selected book when supported. Cancellation and closing the window leave the library unchanged.
+- Only after a reader requests the operation, pass the bounded, accessible page to the existing parser for that source, book, origin and active session. Use the same selectors and ordering rules as ordinary source operations. A verification or sign-in page is never book data. Do not copy a browser profile, store page HTML in diagnostic output or grant broader access.
+- Reject a changed page, stale permission, unsupported parser, redirected origin or incomplete chapter list. Recheck the selected book before applying an update. Preserve known chapters, progress, notes and offline files on failure. Show retry or an explanation when the platform cannot supply the page. A paginated source must reach a valid end before reporting all chapters fetched.
+- Test authorized synthetic pages, blocked pages, missing markup, repeated pages, cancellation, stale responses, revoked origins and relaunch. Check native Android and Windows WebView2 separately. A remote browser or CLI cannot stand in for the user's interactive WebView.
+
+## Acceptance examples
+
+| Input | Check |
+| --- | --- |
+| Existing v1 novel and illustrated chapter | All previous actions and stored identifiers work. Mixed text and image segments retain order across download and reopen. |
+| Manga, manhua and other sequential art | Distinct kinds share page handling. Preserve ordered pages, orientation or reading direction when declared, page progress, missing-page retry and offline reopening. |
+| Movie and serialized video | Distinguish a film from seasons and episodes. Resolve bounded media choices, quality, expiry and subtitle metadata where provided. Do not retain temporary access tokens as identity. Verify refusal or renewal on expiry. A descriptor alone cannot establish playback. |
+| Mixed or future kind | Keep stable opaque identifiers and usable supported content. Skip optional unknowns. Decline an unsupported required renderer or permission without corrupting local data or pretending success. |
+| Stale or untrusted response | Test revoked origins, private redirects, oversized or malformed images and payloads, duplicate items, changing installation, denied verification, offline retry and interrupted replacement. No credentials in diagnostics. |
+| Existing repository and SDK | Rebuild only current package IDs. Compare lists, sizes, digests and behavior before and after. Keep the application binary free of site-specific modules and locations. |
+
+Report contract-only, simulated media, real compiled WASM, HTTP, rendered UI, physical device and authorized provider evidence separately. Live compatibility and actual playback require their own checks. No site addition is needed to test an extensible contract.

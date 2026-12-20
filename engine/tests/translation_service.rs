@@ -9,6 +9,7 @@ use nextreader_engine::{
             TranslationAction as Action, TranslationIssue as Issue, TranslationRequest,
             TranslationTaskRecord, TranslationTaskStatus as Status, bilingual,
         },
+        translations::TranslationRecord,
     },
 };
 use rusqlite::Connection;
@@ -819,6 +820,225 @@ fn another_process_can_observe_work_without_stealing_it_and_late_results_do_not_
         "Mer"
     );
     server.join().expect("server");
+}
+
+fn manual_translation(db: &str, book: u32, text: &str) -> TranslationRecord {
+    translations::save(
+        db,
+        TranslationRecord {
+            book_id: book,
+            chapter_index: 0,
+            title: "One".into(),
+            source_lang: "auto".into(),
+            target_lang: "fr".into(),
+            source_hash: String::new(),
+            text: text.into(),
+            updated_at_ms: 123,
+        },
+        Some("Sea".into()),
+    )
+    .expect("manual save");
+    translations::get(db, book, 0, true)
+        .expect("lookup")
+        .expect("saved translation")
+}
+
+#[test]
+fn same_stamp_translation_edit_survives_a_late_result_and_retry() {
+    for foreground in [false, true] {
+        let fixture = Fixture::new("libreTranslate", "Sea");
+        let prior = manual_translation(&fixture.db, fixture.book, "Bleu");
+        let mut request = fixture.request();
+        if foreground {
+            request.text = Some("Sea".into());
+        }
+        let id = service::start(&fixture.db, request)
+            .expect("replace")
+            .submitted
+            .remove(0);
+        let mut socket = accept(&fixture.listener);
+        read_request(&socket);
+        let edit = manual_translation(&fixture.db, fixture.book, "Vert");
+        assert_eq!(prior.updated_at_ms, edit.updated_at_ms);
+        assert_eq!(prior.text.len(), edit.text.len());
+        let reply = json!({"translatedText":"Gris"}).to_string();
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
+            reply.len()
+        )
+        .expect("late result");
+        assert_eq!(fixture.wait(&id, Status::Failed).issue, Some(Issue::Stale));
+        assert_eq!(
+            service::control(&fixture.db, Action::Retry, Some(id), None).expect_err("stale"),
+            "translation.stale"
+        );
+        assert_eq!(
+            translations::get(&fixture.db, fixture.book, 0, true).expect("retained"),
+            Some(edit)
+        );
+        assert!(fixture.listener.accept().is_err());
+    }
+}
+
+#[test]
+fn same_stamp_translation_edit_blocks_a_cancelled_or_interrupted_replacement() {
+    let fixture = Fixture::new("libreTranslate", "Sea");
+    manual_translation(&fixture.db, fixture.book, "Bleu");
+    let id = service::start(&fixture.db, fixture.request())
+        .expect("replace")
+        .submitted
+        .remove(0);
+    let socket = accept(&fixture.listener);
+    read_request(&socket);
+    let copy = fixture._root.path().join("interrupted.sqlite");
+    let copy = copy.display().to_string();
+    Connection::open(&fixture.db)
+        .expect("database")
+        .execute("VACUUM INTO ?1", [&copy])
+        .expect("capture the running request");
+    service::control(&fixture.db, Action::Cancel, Some(id.clone()), None).expect("cancel");
+    drop(socket);
+    assert_eq!(fixture.wait(&id, Status::Cancelled).done, 0);
+    assert_eq!(
+        service::state(&copy).expect("reopen").tasks[0].issue,
+        Some(Issue::Interrupted)
+    );
+    for db in [&fixture.db, &copy] {
+        let edit = manual_translation(db, fixture.book, "Vert");
+        assert_eq!(
+            service::control(db, Action::Retry, Some(id.clone()), None).expect_err("stale"),
+            "translation.stale"
+        );
+        assert_eq!(
+            translations::get(db, fixture.book, 0, true).expect("retained"),
+            Some(edit)
+        );
+    }
+    assert!(fixture.listener.accept().is_err());
+    evict_path(&copy);
+}
+
+#[test]
+fn same_stamp_unchanged_translation_can_retry_after_a_provider_failure() {
+    let fixture = Fixture::new("libreTranslate", "Sea");
+    let prior = manual_translation(&fixture.db, fixture.book, "Bleu");
+    let server = fixture.serve(2, |index, _, _| {
+        if index == 0 {
+            (503, String::new())
+        } else {
+            (200, json!({"translatedText":"Gris"}).to_string())
+        }
+    });
+    let id = service::start(&fixture.db, fixture.request())
+        .expect("replace")
+        .submitted
+        .remove(0);
+    fixture.wait(&id, Status::Failed);
+    assert_eq!(
+        translations::get(&fixture.db, fixture.book, 0, true).expect("retained"),
+        Some(prior)
+    );
+    manual_translation(&fixture.db, fixture.book, "Bleu");
+    service::control(&fixture.db, Action::Retry, Some(id.clone()), None).expect("retry");
+    assert!(fixture.wait(&id, Status::Completed).saved);
+    assert_eq!(
+        translations::get(&fixture.db, fixture.book, 0, true)
+            .expect("lookup")
+            .expect("matching source")
+            .text,
+        "Gris"
+    );
+    server.join().expect("provider");
+}
+
+#[test]
+fn same_stamp_replacement_binds_prior_metadata_before_dispatch() {
+    let fixture = Fixture::new("libreTranslate", "Sea");
+    let server = fixture.serve(2, |index, _, _| {
+        if index == 0 {
+            (200, json!({"translatedText":"Bleu"}).to_string())
+        } else {
+            (503, String::new())
+        }
+    });
+    let original = service::start(&fixture.db, fixture.request())
+        .expect("first translation")
+        .submitted
+        .remove(0);
+    fixture.wait(&original, Status::Completed);
+    service::control(&fixture.db, Action::Pause, None, None).expect("pause");
+    let id = service::start(&fixture.db, fixture.request())
+        .expect("queue replacement")
+        .submitted
+        .remove(0);
+    service::control(&fixture.db, Action::Resume, None, None).expect("resume");
+    assert_eq!(
+        fixture.wait(&id, Status::Failed).issue,
+        Some(Issue::Unavailable)
+    );
+    server.join().expect("two requests");
+    let mut edit = translations::get(&fixture.db, fixture.book, 0, true)
+        .expect("lookup")
+        .expect("prior translation");
+    edit.target_lang = "de".into();
+    translations::save(&fixture.db, edit.clone(), Some("Sea".into())).expect("metadata edit");
+    assert_eq!(
+        service::control(&fixture.db, Action::Retry, Some(id), None).expect_err("stale"),
+        "translation.stale"
+    );
+    assert_eq!(
+        translations::get(&fixture.db, fixture.book, 0, true).expect("retained"),
+        Some(edit)
+    );
+    assert!(fixture.listener.accept().is_err());
+}
+
+#[test]
+fn same_stamp_legacy_replacement_requires_a_fresh_decision() {
+    let fixture = Fixture::new("libreTranslate", "Sea");
+    service::control(&fixture.db, Action::Pause, None, None).expect("pause");
+    let original = service::start(&fixture.db, fixture.request())
+        .expect("queue original")
+        .submitted
+        .remove(0);
+    service::control(&fixture.db, Action::Cancel, Some(original.clone()), None).expect("cancel");
+    manual_translation(&fixture.db, fixture.book, "Bleu");
+    let id = service::start(&fixture.db, fixture.request())
+        .expect("queue replacement")
+        .submitted
+        .remove(0);
+    // Older builds stored a provider-only fingerprint even on replacements.
+    let sql = Connection::open(&fixture.db).expect("database");
+    sql.execute(
+        "UPDATE translation_jobs SET provider_hash=(
+           SELECT provider_hash FROM translation_jobs WHERE id=?1
+         ), owner=lower(hex(randomblob(16))) WHERE id=?2",
+        [&original, &id],
+    )
+    .expect("pre-upgrade interrupted replacement");
+    let edit = manual_translation(&fixture.db, fixture.book, "Vert");
+    assert_eq!(
+        service::control(&fixture.db, Action::Retry, Some(id.clone()), None)
+            .expect_err("cannot prove approval from a timestamp alone"),
+        "translation.stale"
+    );
+    service::control(&fixture.db, Action::Dismiss, Some(id), None).expect("dismiss interrupted");
+    let next = service::start(&fixture.db, fixture.request())
+        .expect("fresh approval")
+        .submitted
+        .remove(0);
+    assert_eq!(
+        translations::get(&fixture.db, fixture.book, 0, true).expect("retained"),
+        Some(edit)
+    );
+    let server = fixture.serve(1, |_, _, _| {
+        (200, json!({"translatedText":"Gris"}).to_string())
+    });
+    service::control(&fixture.db, Action::Resume, None, None).expect("resume fresh");
+    assert!(fixture.wait(&next, Status::Completed).saved);
+    server.join().expect("exactly one request");
+    assert!(fixture.listener.accept().is_err());
 }
 
 #[test]

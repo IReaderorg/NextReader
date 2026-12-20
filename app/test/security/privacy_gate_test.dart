@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_queries.dart';
@@ -53,6 +56,70 @@ SecurityController _controller(
 );
 
 void main() {
+  testWidgets('a pending translation never flashes English or the shelf', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('es')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final previous = AppStrings.testCatalogLoader;
+    addTearDown(() => AppStrings.testCatalogLoader = previous);
+    final catalog = Completer<String>();
+    AppStrings.testCatalogLoader = (_) => catalog.future;
+    final library = _Library();
+    final store = TestVault()
+      ..saved = const PrivacyProfile(
+        credential: (kind: SecretKind.pin, verifier: 'fixture'),
+      );
+    final controller = _controller(store, []);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(NextReader(library: library, security: controller));
+    await tester.pump();
+    expect(find.text('Unlock'), findsNothing);
+    expect(controller.sealed, isTrue);
+    expect(library.reads, 0);
+
+    catalog.complete('{"unlockApp":"Desbloquear aplicación"}');
+    await tester.pumpAndSettle();
+    expect(find.text('Desbloquear aplicación'), findsOneWidget);
+    expect(find.text('Unlock'), findsNothing);
+    expect(controller.sealed, isTrue);
+    expect(library.reads, 0);
+  });
+
+  testWidgets('built-in English reaches the privacy gate on the first frame', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('en', 'GB')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final library = _Library();
+    final store = TestVault()..saved = const PrivacyProfile(secureScreen: true);
+    final screen = Completer<bool>();
+    final requests = <bool>[];
+    final controller = SecurityController(
+      AppLock(store, TestVerifier()),
+      protect: (enabled) {
+        requests.add(enabled);
+        return screen.future;
+      },
+      authenticate: (_) async => false,
+      supportsDevice: () async => false,
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(NextReader(library: library, security: controller));
+    expect(find.byType(PrivacyGate), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(requests, [true]);
+    expect(controller.sealed, isTrue);
+    expect(library.reads, 0);
+
+    screen.complete(true);
+    await tester.pumpAndSettle();
+    expect(requests, [true]);
+    expect(controller.sealed, isFalse);
+    expect(library.shelfReads, 1);
+    expect(library.fullReads, 0);
+  });
+
   testWidgets(
     'cold start is sealed, failed verification stays sealed, returning from background preserves the current route',
     (tester) async {

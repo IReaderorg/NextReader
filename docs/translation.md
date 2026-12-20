@@ -55,10 +55,17 @@ After a restart, check whether a translation is still running in another session
 - The engine limits compiled filters to 256 KiB per expression and 2 MiB for the set, with a nesting limit of 64. It also limits cumulative matching work across the chapter. A large chapter can exhaust that budget even when every rule is individually valid. Simplify patterns or disable some rules and retry.
 - The worker preserves paragraph separators, avoids cutting surrogate pairs and groups up to 32 fragments or 2,000 UTF-16 code units per request. A chapter has at most 256 requests.
 - Each request times out after 40 seconds. The engine enforces a 256 KiB decoded response limit while streaming. Total output is bounded at 2,000,000 UTF-16 code units. A saved translation can contain at most 2 MiB of UTF-8 text.
-- A library holds up to 256 tasks, including completed entries. A background selection can contain up to 32 MiB of original text. Try fewer chapters or clear finished tasks if the selection does not fit.
+- A library holds up to 256 tasks, including completed entries. A background selection can contain up to 32 MiB of original and previously translated text combined. Try fewer chapters or clear finished tasks if the selection does not fit.
 - The engine runs one foreground and one background job at a time per library. **Retry** resumes at the first unconfirmed batch. Changing the glossary choice or server starts a new request. Partial results are never applied to the book.
 
 ### Saved translations
+
+If you edit a translation while a replacement is running, your edit stays
+in the library. A late reply cannot replace it. Some interrupted jobs
+from older versions lack a record of the text they would replace. If
+**Retry** reports a change, check that the other session has stopped,
+remove that job, review the saved translation and start a new request
+only if you still want to replace it. A new request can incur a charge.
 
 The reader and translation queue save completed translations in the library database. Reopening a chapter checks its original text against the saved fingerprint before showing a translation. Editing a reading rule leaves the original chapter unchanged. The native app and Windows-backed web app can read fingerprints saved by either older client.
 

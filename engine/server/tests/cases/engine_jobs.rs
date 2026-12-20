@@ -243,30 +243,36 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
     assert!(provider.accept().is_err());
     let next = rpc_ok(addr, "translation_start", submit(&request));
     let id = &next["submitted"][0];
-    let deadline = Instant::now() + Duration::from_secs(6);
-    loop {
-        let mut client = super::accept_provider(&provider, deadline);
-        let mut reader = BufReader::new(&mut client);
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or_default() == 0 {
-            continue;
-        }
-        assert!(line.starts_with("POST /translate "));
-        let mut len = 0;
+    let receive = || {
+        let deadline = Instant::now() + Duration::from_secs(6);
         loop {
-            line.clear();
-            reader.read_line(&mut line).expect("header");
-            if line.trim().is_empty() {
-                break;
+            let mut client = super::accept_provider(&provider, deadline);
+            let mut reader = BufReader::new(&mut client);
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or_default() == 0 {
+                continue;
             }
-            if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
-                len = v.trim().parse::<usize>().expect("length");
+            assert!(line.starts_with("POST /translate "));
+            let mut len = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).expect("header");
+                if line.trim().is_empty() {
+                    break;
+                }
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
+                    len = v.trim().parse::<usize>().expect("length");
+                }
             }
+            assert!(len > 0 && len < 4096);
+            let mut body = vec![0; len];
+            reader.read_exact(&mut body).expect("body");
+            assert!(String::from_utf8_lossy(&body).contains("The last ferry."));
+            break client;
         }
-        assert!(len > 0 && len < 4096);
-        let mut body = vec![0; len];
-        reader.read_exact(&mut body).expect("body");
-        assert!(String::from_utf8_lossy(&body).contains("The last ferry."));
+    };
+    {
+        let mut client = receive();
         let reply = r#"{"translatedText":["Le dernier ferry."]}"#;
         write!(
             client,
@@ -274,7 +280,6 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
             reply.len()
         )
         .expect("provider");
-        break;
     }
     let result = wait(|| {
         let state = rpc_ok(addr, "translation_state", json!({}));
@@ -302,4 +307,42 @@ fn web_translation_consent_cancellation_and_durable_foreground_result() {
         rpc_ok(addr, "translation_list", json!({}))[0]["bookId"],
         book
     );
+
+    // Keep an active replacement from publishing over an edit made at
+    // the same millisecond through another client of the HTTP API.
+    let key = json!({"bookId":book,"chapterIndex":0,"matching":true});
+    let mut current = rpc_ok(addr, "translation_get", key.clone());
+    let replacement = rpc_ok(addr, "translation_start", submit(&queued));
+    let id = &replacement["submitted"][0];
+    let mut client = receive();
+    current["text"] = json!("La modification.");
+    rpc_ok(
+        addr,
+        "translation_save",
+        json!({"entry":current,"original":"The last ferry."}),
+    );
+    let reply = r#"{"translatedText":["La réponse tardive."]}"#;
+    write!(
+        client,
+        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
+        reply.len()
+    )
+    .expect("late result");
+    drop(client);
+    let task = wait(|| {
+        let state = rpc_ok(addr, "translation_state", json!({}));
+        let task = &state["tasks"][0];
+        (task["status"] == "failed" || task["status"] == "completed").then(|| task.clone())
+    });
+    assert_eq!(task["issue"], "stale");
+    assert_eq!(rpc_ok(addr, "translation_get", key), current);
+    assert_eq!(
+        rpc_err(
+            addr,
+            "translation_control",
+            json!({"id":id,"action":"retry"})
+        ),
+        "translation.stale"
+    );
+    assert!(provider.accept().is_err());
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show Bidi, Intl, NumberFormat;
 import 'package:material_ui/material_ui.dart';
@@ -228,7 +229,9 @@ final class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
   bool isSupported(Locale locale) =>
       AppStrings.localeFor(locale.toLanguageTag()) != null;
   @override
-  Future<AppStrings> load(Locale locale) => AppStrings.load(locale);
+  Future<AppStrings> load(Locale locale) => locale.languageCode == 'en'
+      ? SynchronousFuture(AppStrings._english)
+      : AppStrings.load(locale);
   @override
   bool shouldReload(_AppStringsDelegate old) => false;
 }

@@ -95,10 +95,18 @@ pub fn get(
     chapter_index: u32,
     matching: bool,
 ) -> Result<Option<TranslationRecord>, String> {
-    let mut library = library(db)?;
+    get_in(library(db)?.connection(), book_id, chapter_index, matching)
+}
+
+pub(super) fn get_in(
+    conn: &Connection,
+    book_id: u32,
+    chapter_index: u32,
+    matching: bool,
+) -> Result<Option<TranslationRecord>, String> {
     // Only inspect the original text after finding a translation for this
     // chapter. Most reader opens have no translation to verify.
-    let mut query = library.connection().prepare(GET).map_err(db_error)?;
+    let mut query = conn.prepare_cached(GET).map_err(db_error)?;
     let mut rows = query
         .query(params![
             book_id,

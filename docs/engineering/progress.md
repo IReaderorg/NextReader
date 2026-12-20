@@ -4,19 +4,48 @@ Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadm
 
 ## Current owners and handoff
 
-The [two active tracks](productivity-roadmap.md#two-active-tracks) supersede serial execution. All phases 0–32 and their acceptance criteria remain. Keep the [matrix](capability-matrix.md), [parity](../../PARITY.md) and [release evidence](production-readiness.md) current. No release is approved.
+Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order). All phases 0–32 and their acceptance criteria remain. Keep the [matrix](capability-matrix.md), [parity](../../PARITY.md) and [release evidence](production-readiness.md) current. No release is approved.
 
 | Owner | In progress or ready | Next verification |
 | --- | --- | --- |
 | Coordinator | Phase 14 and both Phase 15 milestones passed their full integrated runs. The [schema 24 baseline](benchmarking.md) and [Phase 16 checks](architecture-checks.md) cover reproducible inputs and inherited findings. | Keep integrated checks on the exact candidate. Verify bounded file import and reviewed recovery of missing IReader text. Keep ordinary duplicate restore unchanged. |
-| Rust source and queue | The existing compiled guest exercised Select choices and paging on the server and native probe. The signed Samsung probe completed a scheduled download after process interruption. | Check network transitions, notification refusal and live provider behavior separately. Never add a source to fill a test gap. |
-| Product parity and UI | [33 workflow comparisons](workflow-inventory.md) cover defaults and risks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Verify speech cancellation and reader appearance controls. Continue the offline script and reader accessibility checks. |
+| Rust source and queue | Existing compiled guests, Select choices, paging, Samsung download recovery and [baseline package sizes](universal-sources.md#baseline-and-compatibility) anchor compatibility. | Pin ABI v1 before optional media support. Preserve images, add a shared factory and compare sizes. Keep the source list unchanged. Check network transitions, notification refusal and authorized providers separately. |
+| Product parity and UI | [33 workflow comparisons](workflow-inventory.md) and [94 reference images](ireader-screen-coverage.md) cover workflows, defaults and remaining checks. Five shortcuts, wake-lock grant and refusal, imported presets, progress conflicts and chapter repair have browser evidence. | Measure navigation and settings paging, fix offline scripts and verify accessibility, speech cancellation and reader appearance. Continue every open screen comparison, including optional workflows. |
 | Data safety | Reviewed cleanup, repair and progress checks are shared by all clients. SQL rollback, reassigned mappings and stale selection tests supplement [browser evidence](production-readiness.md#phase-22-inventory). | Retain the protected-copy and migration fixtures. Exercise recovery under load and check actual document providers separately. |
 | Physical and release checks | ARM64 Samsung API 34 is the Android target. [Profile rendering](rendering.md#android-repeats-after-the-chapter-layout-change) and [app startup](android-startup.md#physical-android-measurements) missed opening and memory targets. Reserve one device run at a time. | Investigate work before the first frame and on the way to a usable shelf. Repeat the same measurements after fixes. Speech needs an available local engine. Discharge, lock-screen, lifecycle and extended tests stay open. |
 
 Continue automated checks on frozen inputs while independent work stays in separate scopes. Keep the working playground and server changes. Preserve deferred drafts for 17, 19 and 21. Prioritize contract, performance, architecture and accessibility gates that catch current regressions. Real provider accounts, consented archives, more hardware, signing, distribution and participants remain external dependencies. Continue safe local work while those gates are open.
 
 ## Recent evidence
+
+The [screen inventory](ireader-screen-coverage.md) matches all 94 entries
+in the supplied order, including two duplicate pairs. The reordered plan
+retains all 33 phases. The [factory comparison](universal-sources.md)
+records the current SDK, the two packaged module sizes and the separate
+icon. It keeps existing source IDs and adds no source.
+
+Four shelf confirmation cases and two undo cases initially failed. All
+136 targeted checks passed after guarding observed revision, owner, route,
+selection and privacy session. An actual second client could still change
+membership without notifying the open editor. See the [two-client
+replay](production-readiness.md#concurrent-category-review). Compare a
+reviewed snapshot inside the write transaction before closing this gap.
+
+The first reading-history comparison failed six of seven CLI cases after
+chapter reordering, and it accepted the wrong checkpoint. Six Rust merge
+regressions now pass, including exact replay after undo. Four translation
+engine tests and a two-client HTTP test reproduced saved edits at risk.
+All 159 focused Rust, server and CLI checks passed after the fixes. A
+separate concurrent restore and reading run passed in 3.17 s. The CLI
+replay passed all seven history comparisons, both checkpoint decisions and
+four translation recovery cases. See the [transfer and replacement evidence](production-readiness.md#reading-history-and-translation-approvals).
+
+Before the privacy fixes nine widget tests failed. Among them were two
+pending link launches after a cover, a stale diagnostic copy and a saved
+font request before unlock. All 208 focused Flutter tests passed after
+the changes. The three architecture reports agreed with Python, with
+81 inherited findings and no new ones. The contract check reported
+274 operations and a current stamp.
 
 The first combined import and startup run flagged one redundant foundation
 import after moving the bundled license registrations. The remaining 18
@@ -100,7 +129,7 @@ On the Windows-backed server, CLI preview recognized all four synthetic books. B
 
 Phase 12 added checked restore and one-time cover exclusion, safe creation of named recovery copies and bounded EPUB encoding. A four-process stress test caught two failed concurrent restores in 120 runs before the publication fix. All 120 passed afterwards. A separate Windows race during replacement of a SQLite shared-memory file caused a concurrent profile test to fail. The new targeted Windows check passed 25 times with full revalidation and hard-link rejection. All 210 engine library tests then passed four consecutive runs, along with strict workspace linting. The transfer and catalog paths use synthetic local and loopback libraries.
 
-The [reader comparison](rendering.md#bounded-paragraph-layout) records faster warm opens and a slower first frame in Chrome. The first [production-entry startup probe](android-startup.md) failed during setup and supplied no timing data. The signed, separate profile build and host checks passed after adding fixed stage errors and an explicit, guarded setup resume path. A visible phone is still required. Keep the unsealed startup installation and the preserved paired artifact for that retry. Never clear a reader package.
+The [reader comparison](rendering.md#bounded-paragraph-layout) records faster warm opens and a slower first frame in Chrome. The first [production-entry startup probe](android-startup.md) failed during setup and supplied no timing data. The signed, separate profile build and host checks passed after adding fixed stage errors and an explicit, guarded setup resume path. The authorized startup installation is now sealed. Keep the paired artifact. Use `-ReuseInstalled` or `-UpgradeProbe` on the visible device. Never clear a reader package.
 
 The [component playground](playground.md) uses 29 entries with one independent launcher. All 61 playground tests passed, including 16 reviewed Windows images. Initial review caught an untranslated online status, a clipped rail hit area and a frozen loading indicator. The real Spanish rail also truncated Updates. Each has a regression test. Chrome exercised Persian E-Ink reading, large text, catalog search, a Spanish paused download fixture, then source pinning and book navigation against the isolated Windows-backed server. The WebView2 server returned the same four books and 73 available chapters.
 
@@ -126,6 +155,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 
 | Commit | Result | Evidence |
 | --- | --- | --- |
+| `6f9f466` | Phases 24, 26 and 27. Bounded EPUB headings, offline Persian and Arabic rendering, reader direction, signed startup recovery and safe Android failure hints. | All 19 checks passed in 497.376 s on unchanged inputs. Five physical startup pairs and three rendering runs still missed targets. Chrome, WebView2 and the CLI exercised the isolated import profile. |
 | `cba1b35` | Phases 18, 23, 24 and 26. Chapter identity, manual window launches, fresh resume and read-only paragraph rendering. | All 19 checks passed in 361.738 s on unchanged inputs. Also verified 208 focused Flutter tests, the isolated native launch probe, two Chrome tabs and a WebView2 restart. The 14 profile sessions measured 28 warm chapter visits per build. Physical foreground timing remains open. |
 | `b21ef92` | Phase 16 architecture checks, CLI reports and safe Cargo failure reproduction. | All 19 checks passed in 403.080 s on unchanged inputs. Both base comparisons agreed between Python and Rust. Cargo failure output selected the checked-in checkout test without exposing private paths or raw output. |
 | `f581e24` | Phase 15 checked positions, source filters and pagination, repair and reviewed storage cleanup. Phase 18 coverage for the affected controls. | All 19 checks passed in 475.621 s on unchanged inputs. Six opt-in Rust tests, 168 focused Flutter tests and a separate 96 control and playground checks passed. Chrome, WebView2, the CLI and the isolated Samsung probe exercised schema 24. |
@@ -136,7 +166,7 @@ A1 added [resource-aware verification](smart-tests.md#parallel-checks). Eight sc
 | `e019713` | Recheck opened SQLite databases and guard recovery under storage limits. | Hard-link regression failed before the change. Disk-full migration rollback and retry passed. Ten integrity checks across 120 restores, 60 imports and 240 progress edits passed on synthetic copies. |
 | `67ca27b` | Report a safe Flutter replay as soon as the suite fails while remaining checks continue. | The integration failure exposed a 264 s reporting delay. Twelve targeted checks and the integrated gate passed. |
 | 5da9e46 | Checked restore and safe transfer, recovery, navigation, localized workflows and reader access | All 18 verification steps, separate source challenge, live Chrome restore under edits, CLI recheck and WebView2 server after restart passed on isolated data. Native Android passed via the physical Samsung probe. |
-| 6f97d0d | Isolated Android startup and reading harness | Host guards, widget tests and profile APK identity checks passed. The first run stopped during setup on the locked Samsung. Retry on a visible device with `-ResumeSetup`. No launch timing from that attempt. |
+| 6f97d0d | Isolated Android startup and reading harness | Host guards, widget tests and profile APK identity checks passed. The first run stopped during setup on the locked Samsung. See `6f9f466` for the successful guarded recovery and first measurements. |
 | 1bbe6e1 | Shared catalog, installed-source CLI, queue ownership and library updates, typed source failures and browser voice checks | All 18 gates passed against unchanged inputs in 681 s including Windows native and the Samsung probe. The separate source CLI, mutual TLS and controlled verification cases passed. In Chrome and the server CLI, two overlapping compiled-fixture pages yielded four chapters. Updates added one then zero, preserved a read and reported the unavailable second link (exit 3). The delegated queue drained after explicit resume. All four chapters survived the WebView2 restart. A simulated browser voice list allowed one local submission and zero remote submissions when the voice disappeared. |
 | 8535419 | Isolate mocked Flutter launchers and report safe test-file rerun commands | The real failing visual suite returned an allowlisted relative path in 7.5 s. A private full Flutter replay took 109 s. The separate tool suite ran 179 cases with one skip in 44.4 s during native verification. See [smart tests](smart-tests.md#reproducing-a-failed-flutter-suite). |
 | 76b3f86 | Samsung, Windows and browser profile rendering | All 18 integrated checks passed in 348.164 s with stable inputs. Two matched Android runs missed the 100 ms warm chapter target. [Results and conditions](rendering.md#first-physical-android-measurements). |

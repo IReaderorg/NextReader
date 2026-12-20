@@ -1,30 +1,48 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
 import 'package:nextreader/features/downloads/download_services.dart';
+import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_mutations.dart';
 import 'package:nextreader/features/library/domain/shelf/shelf_view.dart';
 import 'package:nextreader/features/library/presentation/shelf.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
+import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:nextreader/features/security/presentation/privacy_gate.dart';
+import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
+import '../security/session_case.dart' show TestVault, TestVerifier;
 import '../support/category_rules_fixture.dart';
 
 class BulkLibrary extends PreviewLibrary implements ShelfMutations {
   final changes = <List<int>>[];
   final unfiled = <int>[];
+  Completer<void>? categoriesReady;
+  Completer<void>? readReady;
+
+  @override
+  Future<Map<Collection, int>> selectionCategories(List<int> ids) async {
+    final snapshot = await super.selectionCategories(ids);
+    await categoriesReady?.future;
+    return snapshot;
+  }
+
   String? restored;
   bool reject = false;
   @override
   Future<String?> markShelfRead(List<int> ids, bool read) async {
     if (reject) throw StateError('internal');
     changes.add([...ids]);
+    await readReady?.future;
     return 'opaque';
   }
 
@@ -64,6 +82,8 @@ Future<void> mount(
   ReadingPreferences? settings,
   ValueChanged<bool>? selection,
   VoidCallback? changed,
+  int revision = 0,
+  SecurityController? security,
 }) async {
   final preferences = settings ?? ReadingPreferences(null);
   final services = AppServices.create(
@@ -73,6 +93,7 @@ Future<void> mount(
   addTearDown(preferences.dispose);
   final shelf = LibraryShelf(
     library: library,
+    revision: revision,
     settings: preferences,
     open: (_, _) async {},
     onImport: () {},
@@ -89,6 +110,9 @@ Future<void> mount(
     AppServicesScope(
       services: services,
       child: MaterialApp(
+        builder: security == null
+            ? null
+            : (_, child) => PrivacyGate(controller: security, child: child!),
         home: Scaffold(
           body: downloads == null
               ? shelf
@@ -107,7 +131,183 @@ Future<void> press(WidgetTester tester, Finder item) async {
   await tester.pumpAndSettle();
 }
 
+Future<SecurityController> protectedShelf() async {
+  final security = SecurityController(
+    AppLock(TestVault(), TestVerifier()),
+    protect: (_) async => true,
+    authenticate: (_) async => false,
+    supportsDevice: () async => false,
+  );
+  addTearDown(security.dispose);
+  await security.load();
+  await security.session.setSecret(SecretKind.pin, '4567');
+  return security;
+}
+
 void main() {
+  testWidgets(
+    'a late read result refreshes the shelf without offering an old undo',
+    (tester) async {
+      final library = BulkLibrary()..readReady = Completer<void>();
+      final security = await protectedShelf();
+      var changed = 0;
+      await mount(
+        tester,
+        library,
+        security: security,
+        changed: () => changed++,
+      );
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip('Mark as read'));
+      expect(library.changes.single, [1]);
+      security.lockNow();
+      await tester.pumpAndSettle();
+      expect(await security.run(() => security.session.unlock('4567')), isTrue);
+      await tester.pumpAndSettle();
+      library.readReady!.complete();
+      await tester.pumpAndSettle();
+      expect(changed, 1);
+      expect(find.text('Undo'), findsNothing);
+    },
+  );
+
+  testWidgets('a queued undo tap cannot reach the library during lock', (
+    tester,
+  ) async {
+    final library = BulkLibrary();
+    final security = await protectedShelf();
+    await mount(tester, library, security: security);
+    await tester.longPress(find.text('An Atlas of Rain'));
+    await tester.pumpAndSettle();
+    await press(tester, find.byTooltip('Mark as read'));
+    final undo = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
+    security.lockNow();
+    undo.onPressed();
+    await tester.pumpAndSettle();
+    expect(library.restored, isNull);
+  });
+
+  testWidgets(
+    'a late membership snapshot cannot open an editor after lock and unlock',
+    (tester) async {
+      final library = BulkLibrary()..categoriesReady = Completer<void>();
+      await library.createCollection('Weekend');
+      final security = await protectedShelf();
+      await mount(tester, library, security: security);
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip('Change category'));
+      security.lockNow();
+      await tester.pumpAndSettle();
+      expect(security.sealed, isTrue);
+      expect(await security.run(() => security.session.unlock('4567')), isTrue);
+      await tester.pumpAndSettle();
+      library.categoriesReady!.complete();
+      await tester.pumpAndSettle();
+      final option = find.widgetWithText(CheckboxListTile, 'Weekend');
+      expect(option, findsNothing);
+      await press(tester, find.byTooltip('Change category'));
+      await press(tester, option);
+      await press(tester, find.text('Apply'));
+      expect(library.changes, [
+        [1],
+      ]);
+    },
+  );
+
+  testWidgets(
+    'a refresh invalidates old membership counts even for the same books',
+    (tester) async {
+      final library = BulkLibrary()..categoriesReady = Completer<void>();
+      final weekend = await library.createCollection('Weekend', bookId: 1);
+      await mount(tester, library);
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip('Change category'));
+      await library.assign(weekend, 1, false);
+      await mount(tester, library, revision: 1);
+      library.categoriesReady!.complete();
+      await tester.pumpAndSettle();
+      final option = find.widgetWithText(CheckboxListTile, 'Weekend');
+      expect(option, findsNothing);
+      await press(tester, find.byTooltip('Change category'));
+      expect(tester.widget<CheckboxListTile>(option).value, isFalse);
+      await press(tester, find.text('Cancel'));
+      expect(library.changes, isEmpty);
+      expect(await library.members(weekend), isEmpty);
+    },
+  );
+
+  for (final remove in [false, true]) {
+    final action = remove ? 'Remove' : 'Change category';
+    testWidgets(
+      '$action approval expires when another client narrows the active category',
+      (tester) async {
+        final library = BulkLibrary();
+        final group = await library.createCollection('Batch', bookId: 1);
+        await library.assign(group, 2, true);
+        final other = await library.createCollection('Weekend', bookId: 3);
+        await mount(tester, library);
+        await press(tester, find.text('Batch'));
+        await tester.longPress(find.text('An Atlas of Rain'));
+        await tester.pumpAndSettle();
+        await press(tester, find.byTooltip('Select All'));
+        final option = find.widgetWithText(CheckboxListTile, 'Weekend');
+        Future<void> start() async {
+          await press(tester, find.byTooltip(action));
+          if (!remove) await press(tester, option);
+        }
+
+        await start();
+        await library.assign(group, 1, false);
+        await mount(tester, library, revision: 1);
+        final submit = find.text(remove ? 'Remove' : 'Apply');
+        await press(tester, submit);
+        expect(library.changes, isEmpty);
+        expect(library.unfiled, isEmpty);
+        expect(await library.members(other), {3});
+        expect(find.text('An Atlas of Rain'), findsNothing);
+        expect(
+          find.text('Could not update the selected books. Try again.'),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        await start();
+        await press(tester, submit);
+        if (remove) {
+          expect(library.unfiled, [2]);
+          expect(await library.members(other), {3});
+        } else {
+          expect(library.changes, [
+            [2],
+          ]);
+          expect(await library.members(other), {2, 3});
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'the first category can still be created and assigned in one flow',
+    (tester) async {
+      final library = BulkLibrary();
+      await mount(tester, library);
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byTooltip('Change category'));
+      await tester.enterText(find.byType(TextField), 'Weekend');
+      await press(tester, find.byTooltip('Create category'));
+      await press(tester, find.text('Weekend'));
+      await press(tester, find.widgetWithText(CheckboxListTile, 'Weekend'));
+      await press(tester, find.text('Apply'));
+      expect(await library.members((await library.collections()).single.id), {
+        1,
+      });
+    },
+  );
+
   testWidgets(
     'shelf download retries a rejected selection and reports queue counts',
     (tester) async {

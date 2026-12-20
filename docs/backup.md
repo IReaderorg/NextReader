@@ -152,6 +152,13 @@ Preview reports the number of new or longer sessions that would merge, even when
 
 Removing a book leaves its dated statistics in the log. A backup may therefore contain only activity or goals. If a linked book on this device has fewer chapters than the copy in the backup, its local chapter list stays intact and the additional session time remains in the statistics. Restoring an old backup can bring back previously reset activity.
 
+For duplicate books, the reader looks for the original IReader source,
+book and chapter keys first, then an exact active source and chapter URL.
+Two identical chapter titles do not select a match. If the order has changed,
+the session follows the matching chapter. A conflicting session identifier
+stops the merge. A change to the matching links after review requires a new
+preview. Text, bookmarks, notes and positions on duplicate books stay local.
+
 ## Format and limits
 
 The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte. The exporter selects the lowest version that preserves the library. Older readers can reject unsupported versions before importing anything.

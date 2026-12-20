@@ -126,10 +126,9 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     );
   }
 
-  Widget _details(BuildContext context, LibraryDiagnostics data, bool busy) {
-    final s = context.l10n;
+  _Report _report(AppStrings s, LibraryDiagnostics data) {
     final sources = _registry.entries;
-    final summary = _Report(
+    return _Report(
       s,
       data,
       _sourcesReady == true
@@ -139,8 +138,32 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
             )
           : s.diagnosticsUnknown,
     );
+  }
+
+  Widget _details(BuildContext context, LibraryDiagnostics data, bool busy) {
+    final s = context.l10n;
+    final summary = _report(s, data);
     final counts = data.counts;
     final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final request = _loading;
+    Future<void> copy() async {
+      // The lock and source visibility can change before the next frame.
+      if (!context.mounted ||
+          !identical(security, SecurityScope.maybeOf(context)) ||
+          security?.sealed == true ||
+          security?.coverSession != session ||
+          request != _loading ||
+          _sourcesReady == null) {
+        return;
+      }
+      await copyText(
+        context,
+        _report(s, data).text,
+        success: s.diagnosticsCopied,
+      );
+    }
+
     final destination =
         StorageScope.of(context)?.label ?? s.diagnosticsAppStorage;
     String lock(bool? enabled) => enabled == null
@@ -302,13 +325,10 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
             ),
             const SizedBox(height: Space.sm),
             FilledButton.tonalIcon(
-              onPressed: busy || _sourcesReady == null
+              onPressed:
+                  busy || _sourcesReady == null || security?.sealed == true
                   ? null
-                  : () => copyText(
-                      context,
-                      summary.text,
-                      success: s.diagnosticsCopied,
-                    ),
+                  : copy,
               icon: const Icon(Icons.copy_rounded),
               label: Text(s.diagnosticsCopy),
             ),

@@ -16,6 +16,7 @@ import '../../downloads/download_services.dart';
 import '../../downloads/domain/downloads.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/presentation/download_messages.dart';
+import '../../security/security_controller.dart';
 import 'book_cover.dart';
 import 'book_viewport.dart';
 import 'chapter_actions/chapter_bar.dart';
@@ -235,17 +236,22 @@ class LibraryShelfState extends State<LibraryShelf> {
     widget.onChanged?.call();
   }
 
-  Future<void> _restore(ShelfMutations repository, String token) async {
+  Future<void> _restore(
+    ShelfMutations repository,
+    String token,
+    bool Function() current,
+  ) async {
+    if (!current()) return;
     try {
       final restored = await repository.restoreShelfRead(token);
-      if (!mounted) return;
+      if (!mounted || !identical(repository, widget.library)) return;
       if (restored) {
         _changed();
-      } else {
+      } else if (current()) {
         notify(context, context.l10n.shelfUndoExpired);
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && current()) {
         notify(context, context.l10n.shelfUndoFailed);
       }
     }
@@ -255,6 +261,33 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (busy || !selection.active) return;
     final ids = selection.ids;
     final repo = widget.library as ShelfMutations;
+    final revision = widget.revision;
+    final route = ModalRoute.of(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool visible() =>
+        mounted &&
+        identical(repo, widget.library) &&
+        route?.isCurrent != false &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        identical(security, SecurityScope.maybeOf(context));
+
+    // The shelf can refresh behind a dialog. Never apply the old selection
+    // or silently retarget its approval to the books that remain.
+    bool current({bool submitting = false}) {
+      if (!visible()) return false;
+      if (revision == widget.revision &&
+          selection.count == ids.length &&
+          ids.every(selection.contains) &&
+          (!submitting || _pages != null)) {
+        return true;
+      }
+      if (submitting) notify(context, context.l10n.shelfUpdateFailed);
+      return false;
+    }
+
+    if (!visible()) return;
     final strings = context.l10n;
     setState(() {
       busy = true;
@@ -267,17 +300,17 @@ class LibraryShelfState extends State<LibraryShelf> {
           var memberships = await widget.library.selectionCategories(
             ids.toList(),
           );
-          if (!mounted) return;
           if (memberships.isEmpty) {
+            if (!current()) return;
             await _categories();
-            if (!mounted) return;
+            if (!current()) return;
             memberships = await widget.library.selectionCategories(
               ids.toList(),
             );
           }
-          if (!mounted || memberships.isEmpty) return;
+          if (!mounted || memberships.isEmpty || !current()) return;
           final edits = await editShelfCategories(context, memberships, ids);
-          if (!mounted || edits == null) return;
+          if (edits == null || !current(submitting: true)) return;
           await edits.apply(repo);
         case ShelfAction.read:
         case ShelfAction.unread:
@@ -286,7 +319,10 @@ class LibraryShelfState extends State<LibraryShelf> {
             action == ShelfAction.read,
           );
         case ShelfAction.remove:
-          if (!await confirmUnfile(context, ids.length) || !mounted) return;
+          if (!await confirmUnfile(context, ids.length) ||
+              !current(submitting: true)) {
+            return;
+          }
           await repo.unfileShelf(ids.toList());
         case ShelfAction.download:
         case ShelfAction.downloadUnread:
@@ -297,10 +333,10 @@ class LibraryShelfState extends State<LibraryShelf> {
                 : TransferKind.unread,
           );
       }
-      if (!mounted) return;
+      if (!mounted || !identical(repo, widget.library)) return;
       _changeSelection(selection.clear);
       _changed();
-      if (undo != null) {
+      if (undo != null && visible()) {
         final token = undo;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -313,16 +349,16 @@ class LibraryShelfState extends State<LibraryShelf> {
               ),
               action: SnackBarAction(
                 label: strings.undo,
-                onPressed: () => _restore(repo, token),
+                onPressed: () => _restore(repo, token, visible),
               ),
             ),
           );
       }
     } on DownloadException catch (error) {
       // A floating message would cover the buttons needed for a retry.
-      if (mounted) setState(() => _downloadIssue = error.issue);
+      if (current()) setState(() => _downloadIssue = error.issue);
     } catch (error) {
-      if (mounted) {
+      if (mounted && current()) {
         if (error is StaleShelf) setState(_reload);
         notify(context, strings.shelfUpdateFailed);
       }

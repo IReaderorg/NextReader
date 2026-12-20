@@ -1155,7 +1155,7 @@ fn insert(
 }
 
 /// Duplicate linked or imported books can have a different chapter order.
-/// Never apply a saved review or translation to a replacement at the same index.
+/// Match reviews, translations and timed sessions by their stable chapter keys.
 fn matched_ordinal(
     conn: &Connection,
     id: u32,
@@ -1163,7 +1163,9 @@ fn matched_ordinal(
     chapter: &BackupChapter,
     ordinal: u32,
 ) -> rusqlite::Result<Option<u32>> {
-    if let (Some(source), Some(original)) = (&book.source, &chapter.source) {
+    if let (Some(source), Some(original)) = (&book.source, &chapter.source)
+        && (book.link.is_none() || table_exists(conn, "legacy_chapters")?)
+    {
         let matched = conn
             .prepare_cached(
                 "SELECT ordinal FROM legacy_chapters JOIN legacy_books USING(book_id)
@@ -1388,13 +1390,14 @@ pub(super) fn merge_snapshot(
 ) -> Result<RestoreReport, String> {
     let Snapshot {
         shelf,
-        log,
+        mut log,
         quotes,
         mut rules,
         text_rules,
         downloads,
         strategy,
     } = snapshot;
+    log.remap(conn, &shelf.books).map_err(db_error)?;
     let mut resolved_books = Vec::with_capacity(shelf.books.len());
     let (mut report, saved) =
         merge(conn, shelf, apply, &mut rules, &mut resolved_books).map_err(db_error)?;

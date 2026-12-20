@@ -1,5 +1,7 @@
 # Source compatibility checks
 
+The [source platform plan](universal-sources.md) keeps these modules as compatibility fixtures while extending the SDK, host and image handling. The current source list stays unchanged.
+
 These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
 
 ## What the host supports

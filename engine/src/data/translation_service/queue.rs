@@ -2,11 +2,11 @@
 //! credential, checkpoint, original text, or the provider's error body.
 use super::{Issue, MAX_TASKS, Request, State, Status, Task};
 use crate::{
-    data::reading_rules,
+    data::{reading_rules, translations},
     domain::{
         reading_preferences::ReadingServer,
         translation_service::{MAX_INPUT_BYTES, validate_input},
-        translations::source_hash,
+        translations::{TranslationRecord, source_hash},
     },
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -130,6 +130,57 @@ fn previous(conn: &Connection, book: u32, chapter: u32) -> Result<Option<i64>, I
         .optional()?)
 }
 
+// Equal timestamps are valid for manual saves. Bind replacement approval to
+// the saved content too, keeping the chapter hash and public records unchanged.
+fn approval(provider: &str, prior: Option<&TranslationRecord>) -> Result<String, Issue> {
+    let Some(prior) = prior else {
+        return Ok(provider.to_owned());
+    };
+    let fields = serde_json::to_string(&(
+        provider,
+        prior.updated_at_ms,
+        &prior.title,
+        &prior.source_lang,
+        &prior.target_lang,
+        &prior.source_hash,
+        source_hash(&prior.text),
+    ))
+    .map_err(|_| Issue::Storage)?;
+    Ok(source_hash(&fields))
+}
+
+pub(super) struct Inputs {
+    pub server: ReadingServer,
+    pub original: String,
+    prior: Option<TranslationRecord>,
+}
+
+impl Inputs {
+    // Compare the borrowed values in SQLite. Avoid hashing a large saved
+    // translation again before every provider request and during publication.
+    fn unchanged(&self, conn: &Connection, book: u32, index: u32) -> Result<bool, Issue> {
+        let Some(prior) = &self.prior else {
+            return Ok(previous(conn, book, index)?.is_none());
+        };
+        Ok(conn
+            .prepare_cached(
+                "SELECT 1 FROM saved_translations WHERE book_id=?1 AND ordinal=?2
+                 AND updated_at_ms=?3 AND title=?4 AND source_lang=?5 AND target_lang=?6
+                 AND source_hash=?7 AND text=?8",
+            )?
+            .exists(params![
+                book,
+                index,
+                prior.updated_at_ms,
+                prior.title,
+                prior.source_lang,
+                prior.target_lang,
+                prior.source_hash,
+                prior.text
+            ])?)
+    }
+}
+
 fn chapter(conn: &Connection, book: u32, index: u32) -> Result<(String, String), Issue> {
     let mut stmt = conn.prepare_cached(
         "SELECT CASE WHEN octet_length(title)<=2048 THEN title END,
@@ -148,35 +199,40 @@ fn chapter(conn: &Connection, book: u32, index: u32) -> Result<(String, String),
 }
 
 impl Job {
-    pub(super) fn load(
-        &self,
-        conn: &Connection,
-        speech: Option<&str>,
-    ) -> Result<(ReadingServer, String), Issue> {
+    pub(super) fn load(&self, conn: &Connection, speech: Option<&str>) -> Result<Inputs, Issue> {
         let task = &self.task;
         let (server, fingerprint) = settings(conn, task.revision)?;
-        if fingerprint != self.provider_hash {
-            return Err(Issue::Stale);
-        }
+        let mut prior = None;
         let source = if let Some(index) = task.chapter_index {
             let (title, body) = chapter(conn, task.book_id, index)?;
-            if title != task.title || previous(conn, task.book_id, index)? != self.prior_stamp {
+            prior = translations::get_in(conn, task.book_id, index, false)
+                .map_err(|_| Issue::Storage)?;
+            if title != task.title
+                || prior.as_ref().map(|row| row.updated_at_ms) != self.prior_stamp
+            {
                 return Err(Issue::Stale);
             }
             body
         } else {
             speech.ok_or(Issue::Interrupted)?.to_owned()
         };
-        if source_hash(&source) != self.source_hash {
+        let approval = approval(&fingerprint, prior.as_ref())?;
+        // A provider-only fingerprint cannot prove which earlier text
+        // was approved for replacement. Old replacements need fresh approval.
+        if approval != self.provider_hash || source_hash(&source) != self.source_hash {
             return Err(Issue::Stale);
         }
-        Ok((server, source))
+        Ok(Inputs {
+            server,
+            original: source,
+            prior,
+        })
     }
 
     /// Check the exact source even after a download, provider change or a
     /// simultaneous manual translation. SQLite borrows the prepared parameter
     /// while doing the comparison, so no full chapter comes back to the worker.
-    pub(super) fn current(&self, conn: &Connection, original: &str) -> Result<(), Issue> {
+    pub(super) fn current(&self, conn: &Connection, inputs: &Inputs) -> Result<(), Issue> {
         let task = &self.task;
         if !conn
             .prepare_cached(
@@ -186,8 +242,7 @@ impl Job {
         {
             return Err(Issue::Cancelled);
         }
-        let (_, fingerprint) = settings(conn, task.revision)?;
-        if fingerprint != self.provider_hash {
+        if settings(conn, task.revision)?.0 != inputs.server {
             return Err(Issue::Stale);
         }
         if let Some(index) = task.chapter_index {
@@ -196,10 +251,11 @@ impl Job {
                     "SELECT EXISTS(SELECT 1 FROM chapters WHERE book_id=?1 AND ordinal=?2
                  AND available=1 AND title=?3 AND body=?4)",
                 )?
-                .query_row(params![task.book_id, index, task.title, original], |r| {
-                    r.get(0)
-                })?;
-            if !matches || previous(conn, task.book_id, index)? != self.prior_stamp {
+                .query_row(
+                    params![task.book_id, index, task.title, inputs.original],
+                    |r| r.get(0),
+                )?;
+            if !matches || !inputs.unchanged(conn, task.book_id, index)? {
                 return Err(Issue::Stale);
             }
         }
@@ -285,7 +341,14 @@ pub(super) fn enqueue(
                 if request.text.as_ref().is_some_and(|text| *text != source) {
                     return Err(Issue::Stale);
                 }
-                (title, source_hash(&source), previous(conn, book, index)?)
+                let prior =
+                    translations::get_in(conn, book, index, false).map_err(|_| Issue::Storage)?;
+                if let Some(entry) = &prior {
+                    budget = budget
+                        .checked_sub(entry.text.len())
+                        .ok_or(Issue::TooLarge)?;
+                }
+                (title, source_hash(&source), prior)
             }
             None => (
                 String::new(),
@@ -293,6 +356,8 @@ pub(super) fn enqueue(
                 None,
             ),
         };
+        let approved = approval(&fingerprint, prior.as_ref())?;
+        let stamp = prior.as_ref().map(|entry| entry.updated_at_ms);
         let existing = active(conn, book, ordinal)?;
         if let Some(id) = existing {
             let previous = job(conn, &id)?;
@@ -300,7 +365,8 @@ pub(super) fn enqueue(
                 || previous.task.foreground
                 || previous.task.use_glossary != request.use_glossary
                 || previous.task.revision != request.revision
-                || previous.provider_hash != fingerprint
+                || previous.prior_stamp != stamp
+                || previous.provider_hash != approved
                 || previous.source_hash != hash
             {
                 return Err(Issue::Busy);
@@ -318,7 +384,7 @@ pub(super) fn enqueue(
              VALUES(lower(hex(randomblob(16))),?1,?2,?3,?4,?5,?6,?7,?8,?9,'queued',?10) RETURNING id"
         )?.query_row(
             params![book, ordinal, title, foreground, request.use_glossary, request.revision,
-                    fingerprint, hash, prior,owner],
+                    approved, hash, stamp,owner],
             |r| r.get(0)
         )?;
         entries.ids.push(id.clone());

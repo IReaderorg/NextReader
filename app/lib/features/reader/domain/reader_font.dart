@@ -52,6 +52,6 @@ final class ReaderFont {
 
 abstract interface class ReaderFontRepository {
   Future<ReaderFont?> importFont();
-  Future<void> activate(ReaderFont font);
+  Future<void> activate(ReaderFont font, {bool Function()? current});
   Future<void> collect(ReaderFont? selected);
 }

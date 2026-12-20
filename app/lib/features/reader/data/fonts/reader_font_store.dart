@@ -87,16 +87,19 @@ final class ReaderFontStore implements ReaderFontRepository {
   }
 
   @override
-  Future<void> activate(ReaderFont font) async {
-    final bytes = await _run(
-      ReaderFontOperation.read,
-      () async => api.readerFontRead(
-        db: await _database.path,
+  Future<void> activate(ReaderFont font, {bool Function()? current}) async {
+    if (current?.call() == false) return;
+    final bytes = await _run(ReaderFontOperation.read, () async {
+      final db = await _database.path;
+      if (current?.call() == false) return null;
+      return api.readerFontRead(
+        db: db,
         digest: font.digest,
         name: font.name,
         size: font.size,
-      ),
-    );
+      );
+    });
+    if (current?.call() == false) return;
     if (bytes == null) throw const ReaderFontFailure(ReaderFontOperation.read);
     await _load(font, bytes);
   }

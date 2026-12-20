@@ -752,6 +752,169 @@ fn a_newer_chapter_in_an_existing_linked_book_remains_portable_if_destination_to
     assert_eq!((totals.sessions, totals.books, totals.chapters), (1, 1, 1));
 }
 
+fn linked_reading(db: &str, order: [&str; 3], index: u32, key: u32, elapsed: u32) -> u32 {
+    use nextreader_engine::domain::linked::{LinkedChapter, LinkedDetails};
+    let details = LinkedDetails {
+        source_id: "fixture".into(),
+        book_url: "https://first.example/book".into(),
+        title: "Repeated".into(),
+        author: "Fixture".into(),
+        synopsis: String::new(),
+        chapters: order
+            .iter()
+            .map(|code| LinkedChapter {
+                url: format!("https://first.example/{code}"),
+                title: "Same chapter".into(),
+            })
+            .collect(),
+    };
+    let url = details.chapters[index as usize].url.clone();
+    let id = api::link_source_book(db.into(), details).expect("link").id;
+    api::store_download(db.into(), id, url, "One two three four five.".into()).expect("text");
+    let mut visit = reading(id, key, MONDAY, elapsed, 1.0);
+    visit.index = index;
+    api::record_reading(db.into(), visit).expect("checkpoint");
+    id
+}
+
+#[test]
+fn restored_sessions_count_distinct_chapter_keys_after_reordering_and_replay() {
+    for (incoming, expected) in [(0, 2), (1, 1)] {
+        let folder = tempfile::tempdir().expect("workspace");
+        let path = |name: &str| folder.path().join(name).display().to_string();
+        let src = path("source.db");
+        let dst = path("destination.db");
+        linked_reading(&src, ["b", "a", "c"], incoming, 2, 60_000);
+        let id = linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+        api::bookmark(dst.clone(), id, 0, true).expect("bookmark");
+        api::set_position(dst.clone(), id, 0, 0.42).expect("position");
+        let archive = backup_file(&folder, &src, "incoming.nrb");
+        for _ in 0..2 {
+            let preview =
+                api::restore_backup_preview(dst.clone(), archive.clone()).expect("review");
+            assert_eq!(preview.report.duplicates, 1);
+            let saved =
+                api::restore_backup_checked(dst.clone(), archive.clone(), preview.preview_id)
+                    .expect("merge");
+            assert_eq!(saved.warnings, preview.report.warnings);
+            let stats = api::reading_statistics(dst.clone(), MONDAY).expect("summary");
+            assert_eq!((stats.sessions, stats.total_seconds), (2, 120));
+            assert_eq!((stats.chapters, stats.words), (expected, expected * 5));
+            assert!(api::contents(dst.clone(), id).expect("index")[0].bookmarked);
+            assert_eq!(
+                api::list_books(dst.clone()).expect("shelf")[0].progress,
+                0.42
+            );
+        }
+        let merged = backup_file(&folder, &dst, "merged.nrb");
+        let fresh = path("fresh.db");
+        nextreader_engine::data::backup::restore(&fresh, &merged, true).expect("reopen");
+        let stats = api::reading_statistics(fresh, MONDAY).expect("restored");
+        assert_eq!((stats.chapters, stats.words), (expected, expected * 5));
+    }
+}
+
+#[test]
+fn reordered_session_checkpoints_require_the_same_chapter_key() {
+    use nextreader_engine::data::backup::restore;
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let different = path("different.db");
+    linked_reading(&different, ["b", "a", "c"], 0, 1, 120_000);
+    let conflict = backup_file(&folder, &different, "different.nrb");
+    for apply in [false, true] {
+        assert!(
+            restore(&dst, &conflict, apply)
+                .expect_err("same number, different chapter")
+                .contains("session identifier")
+        );
+    }
+    let before = api::reading_statistics(dst.clone(), MONDAY).expect("unchanged");
+    assert_eq!(before.total_seconds, 60);
+    let same = path("same.db");
+    linked_reading(&same, ["b", "a", "c"], 1, 1, 120_000);
+    let next = backup_file(&folder, &same, "same.nrb");
+    let plan = restore(&dst, &next, false).expect("same key, different number");
+    assert_eq!(
+        restore(&dst, &next, true).expect("update").warnings,
+        plan.warnings
+    );
+    let after = api::reading_statistics(dst, MONDAY).expect("extended");
+    assert_eq!(
+        (after.sessions, after.total_seconds, after.chapters),
+        (1, 120, 1)
+    );
+}
+
+#[test]
+fn an_unmatched_chapter_cannot_extend_an_attached_checkpoint() {
+    use nextreader_engine::data::backup::restore;
+    let folder = tempfile::tempdir().expect("workspace");
+    let path = |name: &str| folder.path().join(name).display().to_string();
+    let dst = path("local.db");
+    linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let incoming = |name: &str, session_id| {
+        let src = path(&format!("{name}.db"));
+        linked_reading(&src, ["d", "a", "c"], 0, session_id, 120_000);
+        backup_file(&folder, &src, &format!("{name}.nrb"))
+    };
+    let conflict = incoming("conflict", 1);
+    for apply in [false, true] {
+        assert!(
+            restore(&dst, &conflict, apply)
+                .expect_err("no matching chapter URL for this session")
+                .contains("session identifier")
+        );
+        let before = api::reading_statistics(dst.clone(), MONDAY).expect("unchanged");
+        assert_eq!((before.sessions, before.total_seconds), (1, 60));
+    }
+
+    // A separate visit can still contribute its time once without attaching to /a.
+    let other = incoming("other", 2);
+    for _ in 0..2 {
+        restore(&dst, &other, true).expect("numeric activity");
+    }
+    let after = api::reading_statistics(dst.clone(), MONDAY).expect("replay");
+    assert_eq!((after.sessions, after.total_seconds), (2, 180));
+    let detached: u32 = rusqlite::Connection::open(dst)
+        .expect("fixture")
+        .query_row(
+            "SELECT count(*) FROM reading_sessions WHERE book_id IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .expect("detached");
+    assert_eq!(detached, 1);
+}
+
+#[test]
+fn replacing_a_link_invalidates_an_approved_session_merge() {
+    let folder = tempfile::tempdir().expect("workspace");
+    let src = folder.path().join("source.db").display().to_string();
+    let dst = folder.path().join("target.db").display().to_string();
+    linked_reading(&src, ["b", "a", "c"], 0, 2, 60_000);
+    let id = linked_reading(&dst, ["a", "b", "c"], 0, 1, 60_000);
+    let archive = backup_file(&folder, &src, "incoming.nrb");
+    let preview = api::restore_backup_preview(dst.clone(), archive.clone()).expect("review");
+    rusqlite::Connection::open(&dst)
+        .expect("writer")
+        .execute(
+            "UPDATE linked_chapters SET chapter_url='https://first.example/d'
+             WHERE book_id=? AND ordinal=1",
+            [id],
+        )
+        .expect("replacement");
+    assert_eq!(
+        api::restore_backup_checked(dst.clone(), archive, preview.preview_id)
+            .expect_err("new review"),
+        "restore.stale"
+    );
+    let stats = api::reading_statistics(dst, MONDAY).expect("preserved");
+    assert_eq!((stats.sessions, stats.total_seconds), (1, 60));
+}
+
 #[test]
 fn goals_only_preview_does_not_upgrade_a_v6_library_or_invent_time_from_history() {
     use nextreader_engine::data::backup::restore;

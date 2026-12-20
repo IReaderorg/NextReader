@@ -49,13 +49,13 @@ final class ReaderFonts {
 
   /// No family name from preferences reaches a renderer until the file has
   /// been rechecked. Keep the choice visible for removal if activation fails.
-  Future<void> restore() async {
+  Future<void> restore({bool Function()? current}) async {
     final previous = _selected;
     if (previous == null || _active != null || _busy) return;
     await _run(() async {
       try {
-        await _files.activate(previous);
-        _active = previous;
+        await _files.activate(previous, current: current);
+        if (current?.call() != false) _active = previous;
       } on Object {
         _active = null;
       }

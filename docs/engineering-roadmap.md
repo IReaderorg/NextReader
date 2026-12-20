@@ -4,13 +4,13 @@
 
 ## Priorities
 
-Run [core CLI and product readiness](engineering/productivity-roadmap.md#two-active-tracks) concurrently. Keep all phases 0–32, a [client capability matrix](engineering/capability-matrix.md) and a separate [release decision](engineering/production-readiness.md) per platform. Record externally blocked evidence and continue independent verification.
+Follow the [current execution order](engineering/productivity-roadmap.md#execution-order) on two parallel tracks. Finish active data and privacy checks first. Then prioritize [complete IReader feature coverage and smooth navigation on older hardware](engineering/ireader-screen-coverage.md) alongside [backward-compatible universal sources and the shared factory](engineering/universal-sources.md). The source list stays unchanged. Keep all phases 0–32, a [client capability matrix](engineering/capability-matrix.md) and a separate [release decision](engineering/production-readiness.md) per platform. Record externally blocked evidence and continue independent verification.
 
 The [developer productivity plan](engineering/productivity-roadmap.md) uses existing verification and CLI infrastructure to advance the v1 reader, downloads, speech, offline use and data recovery. See the [progress log](engineering/progress.md) for verified milestones, measurements and the next integration step. The [CLI design and initial baseline](cli-roadmap.md) identifies reusable operations and missing application APIs.
 
 Carry automated architecture checks, data recovery tests and privacy-safe diagnostics into each migration where they apply. Preserve the reading experience on low-memory and E-Ink devices. Keep the core reader usable offline without accounts, external sources or model providers.
 
-| Order | Focus | Evidence of progress |
+| Area | Focus | Evidence of progress |
 | --- | --- | --- |
 | 1 | Finish the Rust application engine | One callable Rust operation serves native Flutter and the headless server. Adapters own vendor types. Shared fixtures exercise version changes, cancellation, errors and older clients. |
 | 2 | Establish performance baselines | Record startup, open chapter, a 10,000-book shelf, search, backup, sync and large chapter filtering. Capture latency distributions, peak memory, database work and bytes per bridge call on named build profiles. Gate stable budgets in CI and investigate sustained timing changes on comparable hardware. |

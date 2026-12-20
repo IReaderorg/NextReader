@@ -1,13 +1,27 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/more/presentation/diagnostics_page.dart';
+import 'package:nextreader/features/more/presentation/info_pages.dart';
+import 'package:nextreader/features/security/domain/app_lock.dart';
+import 'package:nextreader/features/security/presentation/privacy_gate.dart';
+import 'package:nextreader/features/security/security_controller.dart';
+import 'package:nextreader/features/storage/domain/destination.dart';
+import 'package:nextreader/features/storage/storage_scope.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/library_diagnostics.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
+
+import '../security/session_case.dart' show TestVerifier, TestVault;
+
+class _Destination extends Fake implements BackupDestination {
+  @override
+  String get label => 'fixture-root/private-shelf?token=fixture-only';
+}
 
 class _Sources implements SourceRepository {
   bool fail = false;
@@ -91,6 +105,148 @@ LibraryRuntime _runtime({bool partial = true, bool paused = true}) => (
 );
 
 void main() {
+  testWidgets(
+    'copy rechecks source access and shares only the approved Spanish fields',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final submitted = <String>[];
+      var deny = false;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          submitted.add((call.arguments as Map)['text'] as String);
+          if (deny) {
+            throw PlatformException(code: 'denied', message: 'private-error');
+          }
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final library = _HealthStore()..runtime = _runtime();
+      final book = await library.saveBook('private-title', 'private-author', [
+        (title: 'private-chapter', text: 'private-quote'),
+      ]);
+      await library.annotate(
+        book.id,
+        0,
+        0,
+        13,
+        'private-quote',
+        'private-note',
+        0,
+      );
+      final registry = SourceRegistry(_Sources());
+      await registry.setShowAdult(true);
+      final destination = _Destination();
+      await tester.binding.setSurfaceSize(const Size(620, 2800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        StorageScope(
+          storage: destination,
+          child: MaterialApp(
+            locale: const Locale('es'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: DiagnosticsPage(library: library, registry: registry),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(DiagnosticsPage)).l10n;
+      expect(find.text(destination.label), findsOneWidget);
+      expect(find.text(s.diagnosticsSourceCounts(2, 3)), findsOneWidget);
+      final approved = [
+        s.diagnosticsReport,
+        s.diagnosticsVersion(AboutPage.appVersion),
+        s.diagnosticsLine(
+          s.diagnosticsPlatform,
+          kIsWeb ? s.diagnosticsWeb : s.diagnosticsAndroid,
+        ),
+        s.diagnosticsLine(s.diagnosticsSchema, s.formatNumber(24)),
+        s.diagnosticsLine(s.books, s.diagnosticsBooks(501, 21)),
+        s.diagnosticsLine(s.chapters, s.diagnosticsChapters(1200, 120, 23)),
+        s.diagnosticsLine(s.categories, s.formatNumber(3)),
+        s.diagnosticsLine(s.diagnosticsQueue, s.formatNumber(4)),
+        s.diagnosticsLine(
+          s.diagnosticsSources,
+          s.diagnosticsSourceCounts(1, 2),
+        ),
+        s.diagnosticsLine(s.diagnosticsIntegrity, s.diagnosticsNotChecked),
+      ].join('\n');
+      // The registry has revoked access, but its stream hasn't repainted yet.
+      registry.restrictAdult(true);
+      await tester.tap(find.text(s.diagnosticsCopy));
+      await tester.pumpAndSettle();
+      expect(submitted, [approved]);
+      deny = true;
+      library.runtime = null;
+      await tester.tap(find.byTooltip(s.diagnosticsRefresh));
+      await tester.pumpAndSettle();
+      expect(find.text(s.diagnosticsRuntimeUnavailable), findsOneWidget);
+      await tester.tap(find.text(s.diagnosticsCopy));
+      await tester.pumpAndSettle();
+      expect(submitted, [approved, approved]);
+      expect(find.text(s.copyFailed), findsOneWidget);
+      expect(find.textContaining('private-error'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('a sealed diagnostic action sends nothing before repaint', (
+    tester,
+  ) async {
+    final controller = SecurityController(
+      AppLock(TestVault(), TestVerifier()),
+      protect: (_) async => true,
+      authenticate: (_) async => false,
+      supportsDevice: () async => false,
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    await controller.session.setSecret(SecretKind.pin, '4567');
+    await controller.session.changePrivacy(delay: LockDelay.minute);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var sent = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') sent++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.binding.setSurfaceSize(const Size(620, 2800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) =>
+            PrivacyGate(controller: controller, child: child!),
+        supportedLocales: AppStrings.supportedLocales,
+        localizationsDelegates: AppStrings.delegates,
+        home: DiagnosticsPage(
+          library: _HealthStore(),
+          registry: SourceRegistry(_Sources()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(DiagnosticsPage)).l10n;
+    controller.background();
+    controller.resume();
+    expect(controller.sealed, isFalse);
+    await tester.tap(find.text(s.diagnosticsCopy));
+    await tester.pumpAndSettle();
+    expect(sent, 0);
+    await tester.tap(find.text(s.diagnosticsCopy));
+    await tester.pumpAndSettle();
+    expect(sent, 1);
+    controller.lockNow();
+    await tester.tap(find.text(s.diagnosticsCopy));
+    await tester.pumpAndSettle();
+    expect(sent, 1);
+  });
+
   testWidgets(
     'Spanish saved work distinguishes partial counts and stays out of the report',
     (tester) async {

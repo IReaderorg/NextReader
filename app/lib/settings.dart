@@ -17,7 +17,11 @@ import 'features/translation/translation.dart';
 enum ShelfLayout { compact, comfortable, cover, list }
 
 class ReadingPreferences extends ChangeNotifier {
-  ReadingPreferences(this._store, {ReaderFontRepository? fontRepository}) {
+  ReadingPreferences(
+    this._store, {
+    ReaderFontRepository? fontRepository,
+    bool restoreFont = true,
+  }) {
     final repository =
         fontRepository ?? (_store == null ? null : readerFontRepository);
     fonts = repository == null
@@ -30,7 +34,7 @@ class ReadingPreferences extends ChangeNotifier {
               if (hasListeners) notifyListeners();
             },
           );
-    unawaited(fonts?.restore());
+    if (restoreFont) unawaited(fonts?.restore());
   }
 
   /// A player can change layout without taking ownership of file selection.

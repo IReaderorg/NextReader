@@ -61,12 +61,102 @@ impl Record for BackupSession {
     const MAX_BYTES: usize = 256;
 }
 
+// Only a failed lookup of a known chapter key proves that the incoming
+// visit cannot extend a locally attached session. Older numeric history
+// has no key to look up. Keep this distinction out of the archive format.
+struct PendingSession {
+    record: BackupSession,
+    unmatched: bool,
+    // Undo can retain a chapter added by a replacement source without
+    // either a historical key or a current link. Only an exact replay of
+    // an attached visit to this same local book is safe in that case.
+    keyless_book: Option<u32>,
+}
+
 pub(super) struct Log {
     goals: Option<ReadingGoals>,
-    sessions: Vec<BackupSession>,
+    sessions: Vec<PendingSession>,
+    pub(super) linked: bool,
+    pub(super) legacy: bool,
 }
 
 impl Log {
+    /// Only duplicate books can have different ordinals. Resolve them before
+    /// consuming the archive or testing a checkpoint against an earlier visit.
+    pub(super) fn remap(&mut self, conn: &Connection, books: &[Entry]) -> rusqlite::Result<()> {
+        if !(self.linked || self.legacy) || !table_exists(conn, "reading_sessions")? {
+            return Ok(());
+        }
+        let has_sources = self.legacy && table_exists(conn, "legacy_books")?;
+        let mut attached = HashMap::<_, Vec<_>>::new();
+        for entry in books {
+            if entry.book.link.is_some() || entry.book.source.is_some() {
+                attached.insert(entry.book.digest.as_slice(), Vec::new());
+            }
+        }
+        for session in &mut self.sessions {
+            if let Some(digest) = session.record.active_digest.as_deref()
+                && let Some(group) = attached.get_mut(digest)
+            {
+                group.push(session);
+            }
+        }
+        for entry in books {
+            let book = &entry.book;
+            let Some(sessions) = attached.remove(book.digest.as_slice()) else {
+                continue;
+            };
+            if sessions.is_empty() {
+                continue;
+            }
+            let Some(id) = super::existing_book(conn, book, has_sources, true)? else {
+                continue;
+            };
+            // Reconnected IReader books can match by their original identity
+            // even though the destination has a different active provider.
+            let digest: Vec<u8> = if book.source.is_some() {
+                conn.prepare_cached("SELECT digest FROM books WHERE id=?")?
+                    .query_row([id], |row| row.get(0))?
+            } else {
+                book.digest.clone()
+            };
+            let mut mapped = HashMap::new();
+            for pending in sessions {
+                let session = &mut pending.record;
+                let ordinal = match mapped.entry(session.index) {
+                    Slot::Occupied(value) => *value.get(),
+                    Slot::Vacant(slot) => {
+                        let chapter = entry.chapters.get(session.index as usize);
+                        let target = match chapter {
+                            Some(c) => super::matched_ordinal(conn, id, book, c, session.index)?,
+                            None => None,
+                        };
+                        *slot.insert(target)
+                    }
+                };
+                if let Some(index) = ordinal {
+                    session.index = index;
+                    if digest != book.digest {
+                        session.active_digest = Some(digest.clone());
+                    }
+                } else {
+                    // Retain numeric activity without claiming an unrelated
+                    // chapter merely because its number is in bounds.
+                    session.active_digest = None;
+                    pending.unmatched = true;
+                    if entry
+                        .chapters
+                        .get(session.index as usize)
+                        .is_some_and(|c| c.source.is_none() && c.link_url.is_none())
+                    {
+                        pending.keyless_book = Some(id);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn bind(
         &self,
         conn: &Connection,
@@ -186,20 +276,37 @@ pub(super) fn read(
             return Err(INVALID.into());
         }
         totals.reserve(None, s.day, s.elapsed, s.words)?;
-        sessions.push(s);
+        sessions.push(PendingSession {
+            record: s,
+            unmatched: false,
+            keyless_book: None,
+        });
     }
     let mut keys = HashMap::new();
     let mut ids = HashSet::new();
-    for s in &sessions {
+    for pending in &sessions {
+        let s = &pending.record;
         if !ids.insert(&s.id)
-            || s.active_digest
-                .as_ref()
-                .is_some_and(|d| keys.insert(d, &s.key).is_some_and(|key| key != &s.key))
+            || s.active_digest.as_ref().is_some_and(|d| {
+                keys.insert(d.as_slice(), &s.key)
+                    .is_some_and(|key| key != &s.key)
+            })
         {
             return Err(INVALID.into());
         }
     }
-    Ok(Log { goals, sessions })
+    let linked = books
+        .iter()
+        .any(|entry| entry.book.link.is_some() && keys.contains_key(entry.book.digest.as_slice()));
+    let legacy = books.iter().any(|entry| {
+        entry.book.source.is_some() && keys.contains_key(entry.book.digest.as_slice())
+    });
+    Ok(Log {
+        goals,
+        sessions,
+        linked,
+        legacy,
+    })
 }
 
 struct Attachment {
@@ -265,7 +372,8 @@ pub(super) fn merge(
     };
     let mut attachments = HashMap::new();
     let mut changed = 0;
-    for s in log.sessions {
+    for pending in log.sessions {
+        let s = pending.record;
         let mut key = s.key;
         let mut book_id = None;
         if active && let Some(digest) = s.active_digest {
@@ -290,7 +398,12 @@ pub(super) fn merge(
         let mut elapsed = s.elapsed;
         let mut words = s.words;
         if active && let Some(old) = SavedSession::find(conn, &s.id).map_err(db_error)? {
-            if old.key != key
+            let unchanged = pending.keyless_book == old.book_id
+                && old.elapsed == s.elapsed
+                && old.words == s.words
+                && old.terminal == s.terminal;
+            if (pending.unmatched && old.book_id.is_some() && !unchanged)
+                || old.key != key
                 || old.day != s.day
                 || old.index != s.index
                 || old.listening != s.listening

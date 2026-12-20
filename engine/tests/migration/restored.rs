@@ -218,6 +218,125 @@ fn archives_keep_sparse_links_legacy_provenance_and_duplicate_protection_across_
 }
 
 #[test]
+fn restored_sessions_match_the_original_chapter_after_reconnect_and_undo() {
+    use nextreader_engine::domain::statistics::ReadingSession;
+    let mut reversed = book("/harbour");
+    reversed.chapters.swap(0, 1);
+    let (tmp, db, path) = fixture(vec![reversed]);
+    let (_local, dst, original) = fixture(vec![book("/harbour")]);
+    let visit = |library: &str, input: &str, index| {
+        restore(library, input, true).expect("import");
+        let id = api::list_books(library.into()).expect("shelf")[0].id;
+        let session = ReadingSession {
+            session_id: format!("legacy-chapter-session-{index}"),
+            book_id: id,
+            index,
+            day: 20_123,
+            elapsed_ms: 60_000,
+            progress: 1.0,
+            listening: false,
+        };
+        api::record_reading(library.into(), session).expect("read");
+        id
+    };
+    let id = visit(&db, &path, 0);
+    let local_id = visit(&dst, &original, 1);
+    let draft = same_source(id);
+    let plan = api::preview_migration(db.clone(), draft.clone()).expect("review");
+    api::apply_migration(db.clone(), draft, plan.token).expect("reconnect");
+    let links = api::linked_state(db.clone(), id)
+        .expect("lookup")
+        .expect("linked");
+    for undo in [false, true] {
+        if undo {
+            api::undo_migration(db.clone(), id, links.revision).expect("undo");
+        }
+        let archive = tmp.path().join(format!("reading-{undo}.nrb"));
+        std::fs::write(&archive, api::backup_library(db.clone()).expect("archive")).expect("save");
+        let file = archive.display().to_string();
+        let preview = api::restore_backup_preview(dst.clone(), file.clone()).expect("preview");
+        let result =
+            api::restore_backup_checked(dst.clone(), file, preview.preview_id).expect("apply");
+        assert_eq!((result.added, result.duplicates), (0, 1));
+        let stats = api::reading_statistics(dst.clone(), 20_123).expect("summary");
+        assert_eq!((stats.sessions, stats.total_seconds), (2, 120));
+        assert_eq!((stats.chapters, stats.words), (1, 3));
+        assert!(api::contents(dst.clone(), local_id).expect("index")[1].bookmarked);
+        assert_eq!(
+            api::list_books(dst.clone()).expect("shelf")[0].progress,
+            0.625
+        );
+    }
+}
+
+#[test]
+fn detached_history_replaying_an_unchanged_added_chapter_after_undo_is_a_no_op() {
+    use nextreader_engine::domain::statistics::ReadingSession;
+    let (tmp, db, path) = fixture(vec![book("/harbour")]);
+    restore(&db, &path, true).expect("legacy");
+    let id = api::list_books(db.clone()).expect("shelf")[0].id;
+    let draft = same_source(id);
+    let plan = api::preview_migration(db.clone(), draft.clone()).expect("review");
+    api::apply_migration(db.clone(), draft, plan.token).expect("reconnect");
+    let state = api::linked_state(db.clone(), id)
+        .expect("lookup")
+        .expect("linked");
+    let mut repo = open(&db).expect("repo");
+    store_linked_download(
+        &mut repo,
+        id,
+        state.revision,
+        2,
+        &state.details.chapters[2].url,
+        "A new ending.",
+    )
+    .expect("added chapter");
+    let mut session = ReadingSession {
+        session_id: "legacy-added-chapter-visit".into(),
+        book_id: id,
+        index: 2,
+        day: 20_123,
+        elapsed_ms: 60_000,
+        progress: 1.0,
+        listening: false,
+    };
+    api::record_reading(db.clone(), session.clone()).expect("added chapter");
+    api::undo_migration(db.clone(), id, state.revision).expect("undo");
+    assert!(api::linked_ids(db.clone()).expect("unlinked").is_empty());
+    // This appended chapter has no original IReader key and no longer has a link.
+    let archive = tmp.path().join("undo.nrb");
+    std::fs::write(&archive, api::backup_library(db.clone()).expect("archive")).expect("save");
+    let file = archive.display().to_string();
+    let plan = api::restore_backup_preview(db.clone(), file.clone()).expect("review unchanged");
+    let peer = tmp.path().join("peer.db").display().to_string();
+    nextreader_engine::data::backup::restore(&peer, &file, true).expect("copy before continuing");
+    let saved = api::restore_backup_checked(db.clone(), file, plan.preview_id).expect("replay");
+    assert_eq!((saved.added, saved.duplicates), (0, 1));
+    assert_eq!(saved.warnings, plan.report.warnings);
+    session.elapsed_ms = 90_000;
+    api::record_reading(db.clone(), session).expect("still attached");
+    std::fs::write(&archive, api::backup_library(db.clone()).expect("updated")).expect("save");
+    for apply in [false, true] {
+        assert!(
+            nextreader_engine::data::backup::restore(&peer, &archive.display().to_string(), apply)
+                .expect_err("no key to authorize an extension")
+                .contains("session identifier")
+        );
+        assert_eq!(
+            api::reading_statistics(peer.clone(), 20_123)
+                .expect("unchanged")
+                .total_seconds,
+            60
+        );
+    }
+    let stats = api::reading_statistics(db, 20_123).expect("one visit");
+    assert_eq!(
+        (stats.sessions, stats.total_seconds, stats.chapters),
+        (1, 90, 1)
+    );
+}
+
+#[test]
 fn ambiguous_old_urls_require_manual_matches_even_when_one_title_looks_right() {
     use nextreader_engine::domain::migration::MigrationChoice;
     let mut source = book("/harbour");
