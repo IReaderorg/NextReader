@@ -57,10 +57,10 @@ A1–A7 remain operating practices for both tracks. Reuse the selection runner, 
 | A3 | Overlap development and checks | Pin the exact revision and working inputs being verified. Develop independent work in disjoint scopes or separate worktrees. Detect mid-run edits, reject stale evidence and retest the integrated result. |
 | A4 | Warm tools and services | Reuse compatible build caches, server, browser, emulator, Gradle and synthetic services after checking identity, health, profile isolation and input freshness. Restart only owned stale resources. Protect private profiles and avoid racing installers or generated output. |
 | A5 | Integrate compatible batches | Associate tasks with base revisions and dependencies. Assemble independent scopes, flag overlaps and conflicts, isolate failures, preserve successful work and test the combined revision before each coherent local commit. |
-| A6 | Exact evidence and safe reuse | Key focused evidence and artifacts by relevant source, dependencies, tools, flags, fixtures, target and environment. Record every check against the precise integrated tree. Treat missing or uncertain inputs as a miss. Always run complete milestone tests afresh. |
+| A6 | Exact evidence and safe reuse | Key focused evidence and artifacts by relevant source, dependencies, tools, flags, fixtures, target and environment. Record every check against the precise integrated tree. Treat missing or uncertain inputs as a miss. Run complete major milestone tests afresh. |
 | A7 | Private reproduction | Provide `nextreader dev reproduce <id>` for isolated failures. Record revision, fixture version and seed, safe configuration, operation ID, redacted trace, assertions and only approved synthetic screenshots. Test deterministic replay, malformed artifacts, refusal of private inputs and bounded retention. |
 
-Use four feedback levels. Aim for 1–5 seconds for immediate editing checks, 5–30 seconds for focused behavior, 1–3 minutes for integrated checks and 4–10 minutes for the complete milestone. These ranges guide measurement. A slow check still needs to finish and pass.
+Use four feedback levels. Aim for 1–5 seconds for immediate editing checks, 5–30 seconds for focused behavior, 1–3 minutes for integrated checks and 4–10 minutes for the complete major milestone. These ranges guide measurement. A slow check still needs to finish and pass.
 
 ### Follow-on improvements
 
@@ -122,13 +122,27 @@ Run phases 22–29 in parallel with the core CLI and shared engine. Prepare phas
 
 Planning and local verification do not authorize any push, publication, tester contact, external data sharing, account charges, signing with private keys or irreversible external action. Request specific authorization when required and retain safe alternatives.
 
+## Verification cadence
+
+Use the [repository rules](../../AGENTS.md#verification-cadence) for both tracks. Group checks by risk and workflow. An ordinary local commit does not trigger a device matrix.
+
+| Checkpoint | Required evidence |
+| --- | --- |
+| Development and local feature commits | Run only affected regression and integration tests, formatting and analysis. Include affected Rust, HTTP, CLI and Flutter callers, architecture for Flutter changes and localization for catalog edits. Commit coherent changes after these checks and any applicable platform checks pass. |
+| Roughly 5–10 related features or a natural integration boundary | Run the full automated suite on the combined tree, including Rust format, tests and Clippy, Dart format, analysis, Flutter tests, HTTP, contract, architecture, localization and controlled WASM checks. Exercise affected flows in the Windows-backed browser. Skip routine device runs. |
+| Platform-specific change | Before committing, run full checks on the affected platform only. Cover services, permissions, file providers, notifications, audio, lifecycle, native integration, packaging, WebView2 or device performance as applicable. Measure rendering changes on target hardware. |
+| Major milestone, such as completing Updates and History together | Freeze the integrated tree. Run the full automated suite, server-backed web, WebView2, native Windows, isolated Android probe and other supported targets. Recheck older-device navigation, reading and memory. |
+| Release candidate | Repeat the major milestone checks and complete the [release gates](#product-readiness-and-release-gates), including upgrades, rollback and long sessions. |
+
+When checkpoints coincide, run the broader checks once on the same inputs. Record scope, results and outstanding checks in [progress](progress.md). Missing platform evidence leaves that gate open. Continue independent work.
+
 ## Development rules
 
 - **Keep everyday changes simple.** Start with the smallest complete feature or fix in the existing owner. Reuse shared controls, operations and test fixtures. Add a layer, dependency or tool only when it solves a concrete problem worth its maintenance cost. Skip pass-through wrappers, speculative extension points and duplicate documentation.
-- Make bugs easy to reproduce with a focused test and a repeatable command. Run affected tests and integrations while iterating. Run the full required suite and platform checks on the exact combined milestone before committing. Keep independent work moving without changing the inputs under verification.
+- Make bugs easy to reproduce with a focused test and a repeatable command. Follow the [verification cadence](#verification-cadence) for each change. Keep independent work moving without changing the inputs under verification.
 - The engine owns application behavior and durable work. FFI, server and CLI share operations. Keep UI, native lifecycle and developer helpers in their own layers. Consider the CLI for every data, automation, debugging or job feature. UI-only behavior stays in Flutter.
 - One integrator owns public contracts, schemas, dependency locks and generated code. Assign independent files or worktrees, isolated databases and unique runtime resources. Never touch the sibling IReader project or assume another checkout is disposable.
-- Start with a failing behavior check. Verify the smallest useful workflow, then the combined milestone. Use fast, feature, milestone and release verification levels. Run full Rust format, tests and Clippy, Dart formatting, analysis, Flutter tests, architecture and localization checks for integrated software. Verify changed bridge behavior through HTTP, the real Windows-backed UI, Windows native and the isolated Android probe.
+- Start with a failing behavior check. Verify changed bridge contracts through affected clients and keep generated bindings current.
 - Use isolated temporary state and synthetic credentials. Keep secrets, personal paths and text out of diagnostics, logs and benchmark exports. Require explicit destructive consent. Do not initialize a damaged database or silently discard data.
 - Every verified milestone gets a local commit. Keep CI validation, distribution, platform checks and live external checks distinct. Do not push or publish without authorization.
 
